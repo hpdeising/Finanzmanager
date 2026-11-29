@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Umsatz aus einem Kontoauszug, Wertstellung (P-16) und Erkennung von Duplikaten (Kap. 8).
+"""Umsatz aus einem Kontoauszug, Wertstellung (E-39) und Erkennung von Duplikaten (Kap. 8).
 
 Ein Umsatz ist eine Zeile des Auszugs, noch keine Buchung. Erst wenn der Nutzer eine
 Zuordnung bestätigt, entsteht im Modul je Akte eine Buchung (Kap. 8, Schritt 6). Der Kern
@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
+from typing import Final
 
 from app.kern.geld import als_text, ohne_nullen
 
@@ -25,13 +26,17 @@ class Richtung(StrEnum):
 
 
 class WertstellungAus(StrEnum):
-    """Prüfpunkt P-16: Welches Datum des Auszugs die Wertstellung wird.
+    """Welches Datum des Auszugs die Wertstellung wird (E-39, schließt P-16).
 
-    Das Fachkonzept legt keine Voreinstellung fest; die Wahl ist deshalb Pflicht.
+    Voreinstellung ist der Buchungstag (``WERTSTELLUNG_VORGABE``), umstellbar auf die Valuta.
     """
 
     BUCHUNGSTAG = "buchungstag"
     VALUTA = "valuta"
+
+
+# E-39: Der Buchungstag ist immer vorhanden und der früheste belastbare Tag (E-36).
+WERTSTELLUNG_VORGABE: Final = WertstellungAus.BUCHUNGSTAG
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,17 +67,17 @@ class Umsatz:
         return self.richtung is Richtung.BELASTUNG and not self.rueckbuchung
 
 
-def wertstellung(umsatz: Umsatz, aus: WertstellungAus) -> date:
-    """Wertstellung nach der Einstellung zu P-16.
+def wertstellung(umsatz: Umsatz, aus: WertstellungAus = WERTSTELLUNG_VORGABE) -> date:
+    """Wertstellung nach der Einstellung (E-39).
 
     Raises:
         ImportUngueltigError: wenn die Valuta gewählt ist, der Auszug aber keine nennt; es wird
-            nicht geschätzt.
+            nicht geschätzt, auch nicht mit dem Buchungstag.
     """
     if aus is WertstellungAus.BUCHUNGSTAG:
         return umsatz.buchungstag
     if umsatz.valuta is None:
-        msg = "Valuta fehlt, ist aber als Wertstellung eingestellt (P-16)."
+        msg = "Valuta fehlt, ist aber als Wertstellung eingestellt (E-39)."
         raise ImportUngueltigError(msg)
     return umsatz.valuta
 
@@ -88,7 +93,7 @@ def iban_normiert(iban: str | None) -> str | None:
 def duplikat_schluessel(umsatz: Umsatz, datum: date) -> str:
     """SHA-256 aus Datum, Betrag, Gegen-IBAN und Verwendungszweck (Kap. 8, Schritt 3).
 
-    ``datum`` ist die Wertstellung nach P-16. Der Betrag zählt mit Richtung und ohne
+    ``datum`` ist die Wertstellung nach E-39. Der Betrag zählt mit Richtung und ohne
     überzählige Nullen, der Verwendungszweck mit zusammengefassten Leerzeichen; der Name des
     Gegenübers zählt nicht.
     """

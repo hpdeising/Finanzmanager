@@ -91,6 +91,7 @@ E-01 bis E-27 vom 11.10.2026; die Präzisierungen in E-25 und E-26 sowie E-28 vo
 | E-36 | Schutz des Schuldners bei Unsicherheit | Wo eine Rechtslage oder ein Datum unsicher ist, rechnet das Programm zum Schutz des Schuldners: Fristen, die der Schuldner wahren muss, im Zweifel früher, Verjährung im Zweifel später. Der Grundsatz bestimmt die Voreinstellungen offener Prüfpunkte und den Umgang mit unsicheren Stammdaten, etwa Feiertagen, die nur in Teilen eines Landes gelten (Kap. 5.4, 5.5) |
 | E-37 | Rückweg im Statusmodell | Steigt die Restschuld einer ausgeglichenen oder geschlossenen Akte wieder über 0,00 €, gleich aus welcher Ursache (Kap. 5.2 Schritt 7), gilt wieder der Status, den die Ereignisse ergeben. Schließt P-19 (Kap. 6) |
 | E-38 | Status wird berechnet | Status, Merkmale und Nachwirkungs-Aufgaben werden aus Ereignissen und der Restschuld berechnet, nie gespeichert; die Spalte `akte.status` wird nie geschrieben. `geschlossen` setzt der Nutzer mit dem Ereignis `akte_geschlossen` (Kap. 6) |
+| E-39 | Wertstellung importierter Zahlungen | Entscheidung vom 26.11.2026. Beim Import (Kap. 8) wird der Buchungstag des Kontoauszugs die Wertstellung der Buchung; je Import umstellbar auf die Valuta. Ist die Valuta gewählt und fehlt sie bei einer Belastung, bricht der Import ab; der Buchungstag ersetzt sie nicht. Begründung: (1) Der Buchungstag ist immer vorhanden; die Valuta fehlt oft in CSV-Dateien und ist in CAMT.053 optional. (2) Er ist der früheste belastbare Tag (E-36). (3) Abweichungen zur Aufstellung des Gläubigers zeigt der Abgleich. Schließt P-16 (Kap. 8) |
 
 ---
 
@@ -297,7 +298,10 @@ Kern-Tabellen verweisen nur auf Kern-Tabellen; Tabellen eines Moduls dürfen auf
 | `konto`, `buchung`, `posting` | siehe Kap. 4.4 |
 | `konto_sperre` | Konto, gesperrt bis, erfasst am; nur anhängend (Kap. 4.4). Umsetzung der Kontosperre (E-27) |
 | `dokument` | Art, Dateiname, SHA-256, Größe, Schlüsselversion |
-| `import_zeile` | Quelle, Datum, Betrag, Gegen-IBAN, Verwendungszweck, Status; nach der Verarbeitung die erzeugten Buchungen (je Akte eine, Kap. 4.3). Die Zuordnung zur Akte macht das Modul |
+| `csv_profil` | Haushalt, Name (je Haushalt eindeutig), Spaltenzuordnung, Trennzeichen, Kodierung, Datumsformat, Dezimal- und Tausendertrennzeichen, übersprungene Kopfzeilen (Kap. 8) |
+| `import_lauf` | Haushalt, Format (`csv`, `camt053`), Name des CSV-Profils, Wertstellung aus Buchungstag oder Valuta (E-39), Zahl der gelesenen Umsätze, angelegt am, abgeschlossen am. Die Datei selbst wird nicht gespeichert (Kap. 8) |
+| `import_zeile` | Lauf (Quelle), Position in der Datei, Datum (Wertstellung nach E-39), Buchungstag, Valuta, Betrag, Gegen-IBAN, Name des Gegenübers, Verwendungszweck, Schlüssel für Duplikate, Status (`offen`, `gebucht`). Nur Zahlungskandidaten; Duplikate werden markiert, nicht verhindert; eine gebuchte Zeile ist unveränderlich. Die Zuordnung zur Akte macht das Modul |
+| `import_zeile_buchung` | Importzeile, Buchung: die erzeugten Buchungen einer Zeile (je Akte eine, Kap. 4.3); jede Buchung stammt aus höchstens einer Zeile; nur anhängend |
 | `audit_log` | Wer, wann, welche Entität (`entitaet_typ`, `entitaet_id`, ohne Fremdschlüssel), welche Aktion – ohne Inhaltsdaten; nur anhängend |
 
 **Tabellen des Moduls Verbindlichkeiten**
@@ -320,6 +324,8 @@ Kern-Tabellen verweisen nur auf Kern-Tabellen; Tabellen eines Moduls dürfen auf
 In Meilenstein M1 entstehen davon nur `haushalt`, `konto`, `buchung` und `posting`.
 
 In Meilenstein M5 kommen `glaeubiger`, `akte`, `akte_konto`, `akte_teilungstag`, `bestandteil`, `zinsregel` und `ereignis` dazu sowie das Bundesland in `haushalt`. Eine Zahlung ist keine eigene Tabelle: Sie ist eine Buchung `verbindlichkeiten.zahlung` (Kap. 4.3) und ein Ereignis `zahlung`, das auf sie verweist; ein solches Ereignis ändert und löscht die Datenbank nicht, eine falsch erfasste Zahlung wird storniert. `akte` hat noch keine Felder für Eigentümer und Freigaben (sie folgen mit `benutzer`) und keine Titelart; der Status hat keine Spalte, er wird berechnet (E-38).
+
+In Meilenstein M6 kommen `csv_profil`, `import_lauf`, `import_zeile` und `import_zeile_buchung` dazu (Migration 0005).
 
 Ereignistypen in Release 1: `zustellung_mahnbescheid`, `zustellung_vollstreckungsbescheid`, `zustellung_urteil`, `rechtskraft`, `errichtung_titel`, `eintragungsanordnung`, `zahlung`, `vollstreckungsantrag`, `vollstreckungshandlung`, `anerkenntnis`, `glaeubigerwechsel`, `anrechnung_abgelehnt`, `ausgleich`, `quittung_erhalten`, `titel_erhalten`, `loeschung_schuldnerverzeichnis`, `erledigt_gemeldet_auskunftei`, `verjaehrung_eingewandt`, `einspruch`, `mahnverfahren_ohne_titel_beendet`, `letzte_verfahrenshandlung`, `verzug_eingetreten`. Die letzten vier dienen der Verjährung (Kap. 5.5): `einspruch` gegen den Vollstreckungsbescheid verhindert die berechnete Rechtskraft; `mahnverfahren_ohne_titel_beendet` und `letzte_verfahrenshandlung` beenden die Hemmung durch das Mahnverfahren; `verzug_eingetreten` beginnt die Hemmung bei Verbraucherdarlehen. Für das Statusmodell (Kap. 6) kommen dazu: `zustellung_kostenfestsetzungsbeschluss`, `akte_geschlossen`, `ratenplan_vereinbart`, `ratenplan_beendet`, `vollstreckungsmassnahme_begonnen`, `vollstreckungsmassnahme_aufgehoben`, `forderung_bestritten`, `bestreiten_beendet`. Für den Kostenfestsetzungsbeschluss (Kap. 5.4, 5.5) kommen `sofortige_beschwerde` und `erinnerung` dazu (Entscheidung vom 21.11.2026).
 
@@ -590,7 +596,7 @@ Die Pfändungsfreigrenzen dienen in Release 1 nur der Information auf dem Dashbo
 
 - **Formate:**
   - CSV mit Profilen je Bank (Trennzeichen, Datumsformat, Spaltenzuordnung konfigurierbar)
-  - CAMT.053 (ISO 20022); welches Datum des Auszugs die Wertstellung wird, klärt Prüfpunkt P-16
+  - CAMT.053 (ISO 20022); Wertstellung ist der Buchungstag, umstellbar auf die Valuta (E-39)
 - **Ablauf:**
   1. Datei hochladen.
   2. Belastungen werden als Zahlungskandidaten erkannt.
@@ -601,7 +607,8 @@ Die Pfändungsfreigrenzen dienen in Release 1 nur der Information auf dem Dashbo
 - **Zuordnungsregeln:** Gegen-IBAN des Gläubigers, Aktenzeichen im Verwendungszweck, Betrag entspricht der vereinbarten Rate.
 - **Ohne Bestätigung wird nichts gebucht.**
 - **Datenminimierung:** Nicht zugeordnete Zeilen werden nach dem Import verworfen. Die Importdatei wird nicht aufbewahrt.
-- **Umsetzung M6, Leser (Kern):** Die Leser für CSV und CAMT.053 liefern je Zeile Buchungstag, Valuta (falls vorhanden), Betrag, Richtung, Gegen-IBAN, Namen des Gegenübers und Verwendungszweck. Zahlungskandidaten sind Belastungen, die keine Rückbuchung der Bank sind. CAMT.053 zählt nur gebuchte Einträge in Euro und teilt Sammelbuchungen in ihre Teile. Welches Datum die Wertstellung wird, ist eine Einstellung ohne Voreinstellung, bis P-16 entschieden ist; fehlt das gewählte Datum, bricht der Import ab, statt zu schätzen. Der Hash für Duplikate nutzt die Wertstellung, den Betrag mit Richtung, die Gegen-IBAN und den Verwendungszweck mit zusammengefassten Leerzeichen.
+- **Umsetzung M6, Leser (Kern):** Die Leser für CSV und CAMT.053 liefern je Zeile Buchungstag, Valuta (falls vorhanden), Betrag, Richtung, Gegen-IBAN, Namen des Gegenübers und Verwendungszweck. Zahlungskandidaten sind Belastungen, die keine Rückbuchung der Bank sind. CAMT.053 zählt nur gebuchte Einträge in Euro und teilt Sammelbuchungen in ihre Teile. Welches Datum die Wertstellung wird, ist eine Einstellung je Import mit der Voreinstellung Buchungstag (E-39); fehlt die gewählte Valuta, bricht der Import ab, statt zu schätzen. Der Hash für Duplikate nutzt die Wertstellung, den Betrag mit Richtung, die Gegen-IBAN und den Verwendungszweck mit zusammengefassten Leerzeichen.
+- **Umsetzung M6, Speicherung (Kern):** Jede hochgeladene Datei wird ein Importlauf; die Datei selbst liest der Server nur im Speicher. Gespeichert werden nur Zahlungskandidaten, Gutschriften und Rückbuchungen nie. Fehlt bei einem Kandidaten das gewählte Datum (E-39), wird nichts gespeichert. Eine offene Zeile ist ein Duplikat, wenn ihr Schlüssel im Haushalt schon gebucht ist oder eine frühere Zeile desselben Laufs denselben Schlüssel hat; das wird bei jeder Abfrage berechnet, nicht gespeichert. Duplikate werden nur markiert, nie verworfen; gebucht wird ein Duplikat nur, wenn der Nutzer es ausdrücklich bestätigt, denn zwei gleiche Raten am selben Tag an denselben Gläubiger sind möglich (Entscheidung vom 26.11.2026). Nach der Bestätigung bucht das Modul je Akte eine Zahlung und meldet die Buchungen dem Kern; der Kern prüft, dass sie im selben Haushalt liegen, die Wertstellung der Zeile tragen, weder Storno noch storniert sind und zusammen genau den Betrag der Zeile aus den externen Mitteln bewegen, und setzt die Zeile auf `gebucht`. Auch eine Zeile, deren frühere Buchung storniert ist, bleibt gebucht; ein erneuter Import derselben Zeile ist ein Duplikat, über das der Nutzer entscheidet. Der Abschluss des Laufs verwirft alle Zeilen ohne Buchung; danach nimmt der Lauf keine Buchung mehr an. CSV-Profile speichert der Kern je Haushalt.
 
 ---
 
@@ -868,7 +875,7 @@ zahlung,betrag,bestandteil,gruppe,angerechnet,offen_danach
 
 ## 14 Offene Prüfpunkte
 
-Geschlossene Prüfpunkte stehen im Entscheidungsprotokoll (Kap. 2); ihre Nummern werden nicht neu vergeben. Geschlossen sind P-04 (E-22), P-05 (E-23), P-06 (E-24), P-12 (E-21), P-13 (E-33), P-14 (E-30), P-15 (E-34), P-07 (E-35) und P-19 (E-37).
+Geschlossene Prüfpunkte stehen im Entscheidungsprotokoll (Kap. 2); ihre Nummern werden nicht neu vergeben. Geschlossen sind P-04 (E-22), P-05 (E-23), P-06 (E-24), P-12 (E-21), P-13 (E-33), P-14 (E-30), P-15 (E-34), P-07 (E-35), P-19 (E-37) und P-16 (E-39).
 
 | Nr. | Frage | Auswirkung |
 |---|---|---|
@@ -879,7 +886,6 @@ Geschlossene Prüfpunkte stehen im Entscheidungsprotokoll (Kap. 2); ihre Nummern
 | P-09 | Wortlaut von Disclaimer und Abgrenzung zur Rechtsdienstleistung | Haftung |
 | P-10 | Löschkonzept: Wie werden eine irrtümlich angelegte Akte oder ein ganzer Haushalt endgültig gelöscht, obwohl Buchungen unveränderlich sind? Entscheidung spätestens mit M8 | Unveränderlichkeit der Buchungen, Datenschutz |
 | P-11 | Gläubigersicht: eigenes Modul mit eigenen Tabellen, oder Teil des Moduls Verbindlichkeiten (dann mit `akte.richtung`)? Wie wird die gemeinsame Rechenlogik (Zinsen, Anrechnung) genutzt, ohne E-17 zu verletzen? Entscheidung vor Beginn der Gläubigersicht | Zuschnitt der Module, Tabelle `akte` |
-| P-16 | Import aus CAMT.053 (M6): Welches Datum des Kontoauszugs wird die Wertstellung der Buchung, Buchungstag oder Valuta? | Wertstellung importierter Zahlungen und damit Zinsen, Anrechnung und Fristen |
 | P-17 | Rücklastschrift und zurückgegebene Zahlungen: Zählt eine zurückgegebene Zahlung für den Neubeginn der Verjährung (§ 212 Abs. 1 Nr. 1 BGB) noch? Das ist eine Rechtsfrage, die das Fachkonzept nicht beantwortet. Wie wird eine Rücklastschrift erfasst und gebucht? Fest steht nur: Sie ist kein Storno, sondern ein tatsächliches Ereignis (E-26). Für die Verjährung einstellbar, Voreinstellung: zählt als Abschlagszahlung (Neubeginn, E-36, Kap. 5.5); Erfassung und Buchung bleiben offen | Verjährung (Kap. 5.5), Ereignistypen, Buchungsarten |
 | P-18 | Ereignis `zahlung` und Buchung: Sind das Datum des Ereignisses und die Wertstellung der Buchung immer gleich? Kap. 3 richtet Fristen nach der Wertstellung, Kap. 5.4 und 5.5 leiten sie aus dem Ereignis ab. Bekommt die Neubuchung nach Storno und Neubuchung ein eigenes Ereignis `zahlung`? Ohne Ereignis gäbe es keinen Neubeginn der Verjährung. Welches Datum für den Neubeginn der Verjährung zählt, berührt eine Rechtsfrage | Fristen, Verjährung |
 | P-20 | Überzahlung: Wird eine Überzahlung auf Positionen angerechnet, die später entstehen, z. B. neue Vollstreckungskosten? Wenn ja, ab welcher Wertstellung? | Anrechnung, Restschuld, Status |
