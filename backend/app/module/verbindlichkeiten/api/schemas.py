@@ -25,6 +25,7 @@ from app.module.verbindlichkeiten.domain import (
 from app.module.verbindlichkeiten.fristen import Fristart
 from app.module.verbindlichkeiten.status import Aufgabentyp, Merkmal, Status
 from app.module.verbindlichkeiten.verjaehrung import Verjaehrungsfall
+from app.module.verbindlichkeiten.zuordnung import Grund
 
 
 class _Eingabe(BaseModel):
@@ -92,6 +93,18 @@ class EreignisEingabe(_Eingabe):
 class ZahlungEingabe(_Eingabe):
     datum: date
     betrag: Betragstext
+
+
+class ZuordnungEingabe(_Eingabe):
+    akte_id: uuid.UUID
+    betrag: Betragstext
+
+
+class BestaetigungEingabe(_Eingabe):
+    """Bestätigte Zuordnung einer Importzeile (Kap. 8, Schritt 5); je Akte ein Teilbetrag."""
+
+    zuordnungen: list[ZuordnungEingabe] = Field(min_length=1)
+    duplikat_bestaetigt: bool = False
 
 
 # --- Ausgaben ---------------------------------------------------------------------------------
@@ -198,6 +211,26 @@ class StatusAusgabe(BaseModel):
     ausgeglichen_am: date | None
     hinweise: list[str]
     warnungen: list[str]
+
+
+class TrefferAusgabe(BaseModel):
+    akte_id: uuid.UUID
+    gruende: list[Grund]
+
+
+class VorschlagAusgabe(BaseModel):
+    """Zuordnungsvorschlag für eine offene Importzeile (Kap. 8, Schritt 4).
+
+    ``vorgeschlagene_akte_id`` fehlt, wenn manuell zuzuordnen ist (Kap. 5.3).
+    """
+
+    zeile_id: uuid.UUID
+    vorgeschlagene_akte_id: uuid.UUID | None
+    treffer: list[TrefferAusgabe]
+
+
+class Bestaetigt(BaseModel):
+    ereignisse: list[uuid.UUID]
 
 
 class AkteDetail(BaseModel):

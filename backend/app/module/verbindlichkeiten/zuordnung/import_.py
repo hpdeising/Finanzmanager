@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Zuordnung und Bestätigung importierter Zahlungen (Fachkonzept Kap. 8, Schritte 4 bis 6).
+
+Der Kern speichert die Zahlungskandidaten eines Importlaufs (``app.kern.import_``). Das
+Modul schlägt je offener Zeile eine Akte vor und bucht erst nach der Bestätigung des Nutzers
+je Akte eine Zahlung: Buchung ``verbindlichkeiten.zahlung`` und Ereignis ``zahlung`` mit der
+Wertstellung der Zeile (Kap. 4.3, E-39). Danach meldet es die Buchungen dem Kern, der die
+Zeile als gebucht markiert. Ohne Bestätigung wird nichts gebucht.
+"""
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.kern.import_ import (
+    ImportZeile,
+    Zeilenstatus,
+    ZeileUnbekanntError,
+    kandidaten,
+    lauf,
+    markiere_gebucht,
+)
+from app.module.verbindlichkeiten.akten import erfasse_zahlung, lade_akte
+from app.module.verbindlichkeiten.db import Akte, EreignisZeile, Glaeubiger
+from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Zahlung
+from app.module.verbindlichkeiten.zuordnung.vorschlag import AktenMerkmal, Vorschlag, schlage_vor
+
+
+@dataclass(frozen=True, slots=True)
+class ZeilenVorschlag:
+    zeile_id: uuid.UUID
+    vorschlag: Vorschlag
+
+
+@dataclass(frozen=True, slots=True)
+class Zuordnung:
+    """Teil einer Zeile, der einer Akte zugeordnet wird."""
+
+    akte_id: uuid.UUID
+    betrag: Decimal
+
+
+def vorschlaege(
+    session: Session, haushalt_id: uuid.UUID, lauf_id: uuid.UUID
+) -> list[ZeilenVorschlag]:
+    """Vorschläge für die offenen Zeilen eines Laufs, in der Reihenfolge der Datei.
+
+    Raises:
+        LaufUnbekanntError: wenn es den Lauf im Haushalt nicht gibt.
+    """
+    gefunden = lauf(session, haushalt_id, lauf_id)
+    akten = _merkmale(session, haushalt_id)
+    return [
+        ZeilenVorschlag(
+            k.zeile.id, schlage_vor(k.zeile.gegen_iban, k.zeile.verwendungszweck, akten)
+        )
+        for k in kandidaten(session, gefunden)
+        if k.zeile.status == Zeilenstatus.OFFEN.value
+    ]
+
+
+def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
+    zeilen = session.execute(
+        select(Akte.id, Glaeubiger.iban, Akte.aktenzeichen_glaeubiger)
+        .join(Glaeubiger, Glaeubiger.id == Akte.glaeubiger_id)
+        .where(Akte.haushalt_id == haushalt_id)
+        .order_by(Akte.angelegt_am, Akte.id)
+    ).all()
+    return [AktenMerkmal(akte_id, iban, zeichen) for akte_id, iban, zeichen in zeilen]
+
+
+def bestaetige(
+    session: Session,
+    *,
+    haushalt_id: uuid.UUID,
+    zeile_id: uuid.UUID,
+    zuordnungen: Sequence[Zuordnung],
+    duplikat_bestaetigt: bool = False,
+) -> list[uuid.UUID]:
+    """Bestätigte Zuordnung buchen (Kap. 8, Schritte 5 und 6); liefert die IDs der Ereignisse.
+
+    Je Akte entstehen eine Buchung und ein Ereignis ``zahlung`` mit der Wertstellung der
+    Zeile; die Teilbeträge ergeben zusammen den Betrag der Zeile. Ein Duplikat wird nur mit
+    ``duplikat_bestaetigt`` gebucht (Entscheidung vom 26.11.2026). Schlägt ein Schritt fehl,
+    bleibt nichts gebucht.
+
+    Raises:
+        ZeileUnbekanntError: wenn es die Zeile im Haushalt nicht gibt.
+        AkteUnbekanntError: wenn eine Akte nicht zum Haushalt gehört.
+        EingabeUngueltigError: wenn die Aufteilung nicht aufgeht oder eine Akte doppelt steht.
+        LaufAbgeschlossenError, ZeileNichtBuchbarError: aus dem Kern (``markiere_gebucht``).
+    """
+    zeile = session.get(ImportZeile, zeile_id)
+    if zeile is None or zeile.haushalt_id != haushalt_id:
+        raise ZeileUnbekanntError(str(zeile_id))
+    _pruefe_aufteilung(zeile.betrag, zuordnungen)
+    for zuordnung in zuordnungen:
+        lade_akte(session, haushalt_id=haushalt_id, akte_id=zuordnung.akte_id)
+    with session.begin_nested():
+        ereignisse = [
+            erfasse_zahlung(session, akte_id=z.akte_id, zahlung=Zahlung(zeile.datum, z.betrag))
+            for z in zuordnungen
+        ]
+        buchungen = list(
+            session.scalars(
+                select(EreignisZeile.buchung_id).where(EreignisZeile.id.in_(ereignisse))
+            )
+        )
+        markiere_gebucht(
+            session,
+            haushalt_id=haushalt_id,
+            zeile_id=zeile_id,
+            buchung_ids=[b for b in buchungen if b is not None],
+            duplikat_bestaetigt=duplikat_bestaetigt,
+        )
+    return ereignisse
+
+
+def _pruefe_aufteilung(betrag: Decimal, zuordnungen: Sequence[Zuordnung]) -> None:
+    if not zuordnungen:
+        msg = "Eine Zahlung wird mindestens einer Akte zugeordnet."
+        raise EingabeUngueltigError(msg)
+    if len({z.akte_id for z in zuordnungen}) != len(zuordnungen):
+        msg = "Jede Akte steht höchstens einmal in der Zuordnung."
+        raise EingabeUngueltigError(msg)
+    if any(z.betrag <= 0 for z in zuordnungen):
+        msg = "Jeder Teilbetrag ist positiv."
+        raise EingabeUngueltigError(msg)
+    if sum((z.betrag for z in zuordnungen), Decimal(0)) != betrag:
+        msg = "Die Teilbeträge ergeben nicht den Betrag der Zeile."
+        raise EingabeUngueltigError(msg)

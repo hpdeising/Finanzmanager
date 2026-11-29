@@ -14,6 +14,12 @@ from typing import Annotated, Final
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
+from app.kern.import_ import (
+    LaufAbgeschlossenError,
+    LaufUnbekanntError,
+    ZeileNichtBuchbarError,
+    ZeileUnbekanntError,
+)
 from app.kern.ledger import EingabeUngueltigError as LedgerEingabeError
 from app.kern.ledger import KontoBelegtError, StornoNichtMoeglichError
 from app.kern.stammdaten import StammdatenError
@@ -42,6 +48,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     Angelegt,
     AufgabeAusgabe,
     Berechnung,
+    Bestaetigt,
+    BestaetigungEingabe,
     BestandteilAusgabe,
     BestandteilEingabe,
     EreignisAusgabe,
@@ -51,7 +59,9 @@ from app.module.verbindlichkeiten.api.schemas import (
     GlaeubigerEingabe,
     Parameter,
     StatusAusgabe,
+    TrefferAusgabe,
     VerjaehrungAusgabe,
+    VorschlagAusgabe,
     ZahlungEingabe,
     ZinsregelSchema,
 )
@@ -68,6 +78,7 @@ from app.module.verbindlichkeiten.domain import (
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
 from app.module.verbindlichkeiten.status import status_berechnen
 from app.module.verbindlichkeiten.verjaehrung import PFLICHTHINWEIS, verjaehrung_berechnen
+from app.module.verbindlichkeiten.zuordnung import Zuordnung, bestaetige, vorschlaege
 
 OHNE_BUNDESLAND: Final = (
     "Bundesland des Haushalts fehlt: ohne Feiertage keine Fristen und keine Verjährung."
@@ -83,9 +94,20 @@ def _fachfehler() -> Generator[None]:
     """Fachliche Fehler in HTTP-Antworten übersetzen; die Meldungen nennen keine Personendaten."""
     try:
         yield
-    except (AkteUnbekanntError, EreignisUnbekanntError, GlaeubigerUnbekanntError) as fehler:
+    except (
+        AkteUnbekanntError,
+        EreignisUnbekanntError,
+        GlaeubigerUnbekanntError,
+        LaufUnbekanntError,
+        ZeileUnbekanntError,
+    ) as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
-    except (StornoNichtMoeglichError, KontoBelegtError) as fehler:
+    except (
+        StornoNichtMoeglichError,
+        KontoBelegtError,
+        LaufAbgeschlossenError,
+        ZeileNichtBuchbarError,
+    ) as fehler:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
     except (EingabeUngueltigError, LedgerEingabeError) as fehler:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
@@ -247,6 +269,44 @@ def storno(
     with _fachfehler():
         lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
         storniere_zahlung(session, akte_id=akte_id, ereignis_id=ereignis_id)
+
+
+# --- Import: Zuordnung und Bestätigung (Kap. 8) -------------------------------------------------
+
+
+@router.get("/import/laeufe/{lauf_id}/vorschlaege")
+def liste_vorschlaege(
+    lauf_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
+) -> list[VorschlagAusgabe]:
+    """Zuordnungsvorschläge für die offenen Zeilen eines Importlaufs (Kap. 8, Schritt 4)."""
+    with _fachfehler():
+        return [
+            VorschlagAusgabe(
+                zeile_id=v.zeile_id,
+                vorgeschlagene_akte_id=v.vorschlag.akte_id,
+                treffer=[
+                    TrefferAusgabe(akte_id=t.akte_id, gruende=list(t.gruende))
+                    for t in v.vorschlag.treffer
+                ],
+            )
+            for v in vorschlaege(session, haushalt_id, lauf_id)
+        ]
+
+
+@router.post("/import/zeilen/{zeile_id}/bestaetigung", status_code=status.HTTP_201_CREATED)
+def bestaetige_zeile(
+    zeile_id: uuid.UUID, eingabe: BestaetigungEingabe, session: Sitzung, haushalt_id: HaushaltId
+) -> Bestaetigt:
+    """Zuordnung bestätigen: je Akte eine Zahlung buchen (Kap. 8, Schritte 5 und 6)."""
+    with _fachfehler():
+        ereignisse = bestaetige(
+            session,
+            haushalt_id=haushalt_id,
+            zeile_id=zeile_id,
+            zuordnungen=[Zuordnung(z.akte_id, z.betrag) for z in eingabe.zuordnungen],
+            duplikat_bestaetigt=eingabe.duplikat_bestaetigt,
+        )
+        return Bestaetigt(ereignisse=ereignisse)
 
 
 # --- Auswertung ---------------------------------------------------------------------------------
