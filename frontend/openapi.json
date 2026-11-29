@@ -1727,7 +1727,7 @@
         "type": "string"
       },
       "WertstellungAus": {
-        "description": "Prüfpunkt P-16: Welches Datum des Auszugs die Wertstellung wird.\n\nDas Fachkonzept legt keine Voreinstellung fest; die Wahl ist deshalb Pflicht.",
+        "description": "Welches Datum des Auszugs die Wertstellung wird (E-39, schließt P-16).\n\nVoreinstellung ist der Buchungstag (``WERTSTELLUNG_VORGABE``), umstellbar auf die Valuta.",
         "enum": [
           "buchungstag",
           "valuta"
@@ -1769,7 +1769,7 @@
         "type": "object"
       },
       "ZeileAusgabe": {
-        "description": "Zahlungskandidat (Kap. 8): eine Belastung; ``datum`` ist die Wertstellung nach P-16.",
+        "description": "Zahlungskandidat (Kap. 8): eine Belastung; ``datum`` ist die Wertstellung nach E-39.",
         "properties": {
           "betrag": {
             "examples": [
@@ -2163,13 +2163,14 @@
             }
           },
           {
-            "description": "Einstellung zu P-16",
+            "description": "Wertstellung aus Buchungstag oder Valuta (E-39)",
             "in": "query",
             "name": "wertstellung_aus",
-            "required": true,
+            "required": false,
             "schema": {
               "$ref": "#/components/schemas/WertstellungAus",
-              "description": "Einstellung zu P-16"
+              "default": "buchungstag",
+              "description": "Wertstellung aus Buchungstag oder Valuta (E-39)"
             }
           },
           {

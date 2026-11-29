@@ -19,13 +19,11 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import delete, exists, func, select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.kern.import_.camt053 import lies_camt053
 from app.kern.import_.csv_profil import CsvProfil, lies_csv
 from app.kern.import_.modelle import (
-    GEBUCHT_EINDEUTIG,
     CsvProfilZeile,
     Format,
     ImportLauf,
@@ -34,6 +32,7 @@ from app.kern.import_.modelle import (
     Zeilenstatus,
 )
 from app.kern.import_.umsatz import (
+    WERTSTELLUNG_VORGABE,
     ImportUngueltigError,
     Umsatz,
     WertstellungAus,
@@ -221,17 +220,17 @@ def importiere(
     umsaetze: Sequence[Umsatz],
     dateiformat: Format,
     profil_name: str | None,
-    wertstellung_aus: WertstellungAus,
+    wertstellung_aus: WertstellungAus = WERTSTELLUNG_VORGABE,
 ) -> ImportLauf:
     """Lauf anlegen und seine Zahlungskandidaten speichern (Kap. 8, Schritte 1 bis 3).
 
     Gespeichert werden nur Kandidaten, also Belastungen, die keine Rückbuchung sind;
     Gutschriften und Rückbuchungen nie (Datenminimierung). Die Wertstellung folgt der
-    Einstellung zu P-16.
+    Einstellung; Voreinstellung ist der Buchungstag (E-39).
 
     Raises:
         ImportUngueltigError: wenn bei einem Kandidaten das gewählte Datum fehlt. Dann wird
-            nichts gespeichert; es wird nicht geschätzt.
+            nichts gespeichert; es wird nicht geschätzt (E-39).
     """
     if (dateiformat is Format.CSV) != (profil_name is not None):
         msg = "Den Namen eines Profils hat genau ein CSV-Import."
@@ -301,7 +300,10 @@ def kandidaten(session: Session, lauf: ImportLauf) -> list[Kandidat]:
 
     Eine offene Zeile ist ein Duplikat, wenn ihr Schlüssel im Haushalt schon gebucht ist oder
     eine frühere Zeile desselben Laufs denselben Schlüssel hat. Das Ergebnis wird berechnet,
-    nicht gespeichert: Es ändert sich, sobald eine andere Zeile gebucht wird.
+    nicht gespeichert: Es ändert sich, sobald eine andere Zeile gebucht wird. Ein Duplikat
+    wird nur markiert, nie verworfen; ob es gebucht wird, entscheidet der Nutzer, denn zwei
+    gleiche Raten am selben Tag an denselben Gläubiger sind möglich (Entscheidung vom
+    26.11.2026).
     """
     andere = aliased(ImportZeile)
     gebucht = exists().where(
@@ -366,6 +368,7 @@ def markiere_gebucht(
     haushalt_id: uuid.UUID,
     zeile_id: uuid.UUID,
     buchung_ids: Sequence[uuid.UUID],
+    duplikat_bestaetigt: bool = False,
 ) -> None:
     """Zeile als gebucht markieren und mit ihren Buchungen verknüpfen (Kap. 8, Schritt 6).
 
@@ -373,13 +376,14 @@ def markiere_gebucht(
     auf. Der Kern prüft, dass die Buchungen zur Zeile passen: gleicher Haushalt, Wertstellung
     gleich dem Datum der Zeile, keine Stornos, nicht storniert, nicht schon mit einer Zeile
     verknüpft, und zusammen fließt genau der Betrag der Zeile aus den externen Mitteln ab
-    (Kap. 4.3).
+    (Kap. 4.3). Ein Duplikat bucht er nur, wenn der Nutzer es ausdrücklich bestätigt hat
+    (``duplikat_bestaetigt``; Entscheidung vom 26.11.2026).
 
     Raises:
         ZeileUnbekanntError: wenn es die Zeile im Haushalt nicht gibt.
         LaufAbgeschlossenError: wenn ihr Lauf abgeschlossen ist.
-        ZeileNichtBuchbarError: wenn die Zeile gebucht oder ein Duplikat ist oder die
-            Buchungen nicht zu ihr passen.
+        ZeileNichtBuchbarError: wenn die Zeile gebucht ist, ein unbestätigtes Duplikat ist
+            oder die Buchungen nicht zu ihr passen.
     """
     zeile = session.get(ImportZeile, zeile_id)
     if zeile is None or zeile.haushalt_id != haushalt_id:
@@ -397,23 +401,17 @@ def markiere_gebucht(
     if zeile.status != Zeilenstatus.OFFEN.value:
         msg = "Die Zeile ist schon gebucht."
         raise ZeileNichtBuchbarError(msg)
-    if next(k.duplikat for k in kandidaten(session, lauf_der_zeile) if k.zeile.id == zeile.id):
-        msg = "Die Zeile ist ein Duplikat (Fachkonzept 8, Schritt 3)."
+    if not duplikat_bestaetigt and next(
+        k.duplikat for k in kandidaten(session, lauf_der_zeile) if k.zeile.id == zeile.id
+    ):
+        msg = "Die Zeile ist ein Duplikat (Fachkonzept 8, Schritt 3); buchen nur nach Bestätigung."
         raise ZeileNichtBuchbarError(msg)
     _pruefe_buchungen(session, zeile, buchung_ids)
-    try:
-        with session.begin_nested():
-            zeile.status = Zeilenstatus.GEBUCHT.value
-            session.add_all(
-                ImportZeileBuchung(zeile_id=zeile.id, buchung_id=buchung_id)
-                for buchung_id in buchung_ids
-            )
-            session.flush()
-    except IntegrityError as fehler:
-        if _constraint(fehler) != GEBUCHT_EINDEUTIG:
-            raise
-        msg = "Die Zeile ist ein Duplikat (Fachkonzept 8, Schritt 3)."
-        raise ZeileNichtBuchbarError(msg) from fehler
+    zeile.status = Zeilenstatus.GEBUCHT.value
+    session.add_all(
+        ImportZeileBuchung(zeile_id=zeile.id, buchung_id=buchung_id) for buchung_id in buchung_ids
+    )
+    session.flush()
 
 
 def _pruefe_buchungen(
@@ -452,9 +450,3 @@ def _pruefe_buchungen(
     if abfluss != -zeile.betrag:
         msg = "Die Buchungen bewegen nicht genau den Betrag der Zeile aus den externen Mitteln."
         raise ZeileNichtBuchbarError(msg)
-
-
-def _constraint(fehler: IntegrityError) -> str | None:
-    diag = getattr(fehler.orig, "diag", None)
-    name = getattr(diag, "constraint_name", None)
-    return name if isinstance(name, str) else None

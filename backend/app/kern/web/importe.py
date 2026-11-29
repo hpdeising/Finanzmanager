@@ -2,8 +2,8 @@
 """Routen des Imports (Fachkonzept Kap. 8): CSV-Profile, Hochladen, Läufe, Abschluss.
 
 Die Datei kommt als roher Inhalt (``application/octet-stream``) und wird nur im Speicher
-gelesen, nie gespeichert (Kap. 8, Datenminimierung). Die Einstellung zu P-16 ist bei jedem
-Hochladen anzugeben, solange das Fachkonzept keine Voreinstellung festlegt.
+gelesen, nie gespeichert (Kap. 8, Datenminimierung). Welches Datum die Wertstellung wird,
+gilt je Hochladen; ohne Angabe der Buchungstag (E-39).
 
 Gebucht wird hier nichts. Die Zuordnung zur Akte und die Bestätigung macht ein Modul.
 """
@@ -16,6 +16,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.import_ import (
+    WERTSTELLUNG_VORGABE,
     CsvProfil,
     Format,
     ImportLauf,
@@ -70,7 +71,7 @@ class CsvProfilAusgabe(CsvProfilEingabe):
 
 
 class ZeileAusgabe(BaseModel):
-    """Zahlungskandidat (Kap. 8): eine Belastung; ``datum`` ist die Wertstellung nach P-16."""
+    """Zahlungskandidat (Kap. 8): eine Belastung; ``datum`` ist die Wertstellung nach E-39."""
 
     id: uuid.UUID
     position: int
@@ -193,7 +194,9 @@ def lade_hoch(
     session: Sitzung,
     haushalt_id: HaushaltId,
     dateiformat: Annotated[Format, Query()],
-    wertstellung_aus: Annotated[WertstellungAus, Query(description="Einstellung zu P-16")],
+    wertstellung_aus: Annotated[
+        WertstellungAus, Query(description="Wertstellung aus Buchungstag oder Valuta (E-39)")
+    ] = WERTSTELLUNG_VORGABE,
     profil_id: Annotated[uuid.UUID | None, Query(description="Nur bei CSV")] = None,
 ) -> LaufAusgabe:
     """Datei hochladen: Zahlungskandidaten und Duplikate erkennen (Kap. 8, Schritte 1 bis 3).

@@ -10,7 +10,6 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Final
 
 from sqlalchemy import (
     ARRAY,
@@ -110,7 +109,7 @@ class ImportLauf(Basis):
     format: Mapped[str] = mapped_column(Text)
     # Name des CSV-Profils beim Import; kein Verweis, damit ein Profil löschbar bleibt.
     profil_name: Mapped[str | None] = mapped_column(Text)
-    # Einstellung zu P-16 für diesen Lauf.
+    # Einstellung nach E-39 für diesen Lauf.
     wertstellung_aus: Mapped[str] = mapped_column(Text)
     # Alle Umsätze der Datei, auch Gutschriften und Rückbuchungen, die nicht gespeichert sind.
     umsaetze_gelesen: Mapped[int] = mapped_column(Integer)
@@ -120,14 +119,12 @@ class ImportLauf(Basis):
     abgeschlossen_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-GEBUCHT_EINDEUTIG: Final = "uq_import_zeile_gebucht_schluessel"
-
-
 class ImportZeile(Basis):
     """Zahlungskandidat eines Laufs (Kap. 8, Schritt 2); immer eine Belastung, Betrag positiv.
 
-    ``datum`` ist die Wertstellung nach P-16. ``schluessel`` ist der Hash für Duplikate
-    (Kap. 8, Schritt 3); gebucht ist er je Haushalt höchstens einmal.
+    ``datum`` ist die Wertstellung nach E-39. ``schluessel`` ist der Hash für Duplikate
+    (Kap. 8, Schritt 3). Duplikate werden nur markiert; ob eines gebucht wird, entscheidet
+    der Nutzer (Entscheidung vom 26.11.2026).
     """
 
     __tablename__ = "import_zeile"
@@ -140,13 +137,7 @@ class ImportZeile(Basis):
         CheckConstraint("position >= 1", name="position_positiv"),
         CheckConstraint("schluessel ~ '^[0-9a-f]{64}$'", name="schluessel_format"),
         CheckConstraint(_werte_in("status", Zeilenstatus), name="status"),
-        Index(
-            GEBUCHT_EINDEUTIG,
-            "haushalt_id",
-            "schluessel",
-            unique=True,
-            postgresql_where=sql_text("status = 'gebucht'"),
-        ),
+        Index(None, "haushalt_id", "schluessel"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()

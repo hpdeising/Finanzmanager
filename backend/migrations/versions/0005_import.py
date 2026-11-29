@@ -11,14 +11,15 @@ Modul.
 - csv_profil: Profil je Bank und Haushalt (Kap. 8, Formate). Ein Name kommt je Haushalt
   einmal vor.
 - import_lauf: eine hochgeladene Datei. Die Datei selbst wird nicht gespeichert (Kap. 8,
-  Datenminimierung); gespeichert sind Format, Name des CSV-Profils, die Einstellung zu P-16
+  Datenminimierung); gespeichert sind Format, Name des CSV-Profils, die Einstellung nach E-39
   und die Zahl der gelesenen Umsätze. Ist der Lauf abgeschlossen, nimmt er keine Buchung
   mehr an.
 - import_zeile: ein Zahlungskandidat, also eine Belastung, die keine Rückbuchung ist
   (Kap. 8, Schritt 2). Gutschriften und Rückbuchungen werden nie gespeichert. ``datum`` ist
-  die Wertstellung nach P-16, ``schluessel`` der Hash für Duplikate (Kap. 8, Schritt 3).
-  Status ``offen`` oder ``gebucht``. Ein Schlüssel ist je Haushalt höchstens einmal gebucht;
-  das erzwingt ein eindeutiger Teilindex.
+  die Wertstellung nach E-39, ``schluessel`` der Hash für Duplikate (Kap. 8, Schritt 3).
+  Status ``offen`` oder ``gebucht``. Duplikate werden nur markiert, nicht verhindert: Zwei
+  gleiche Raten am selben Tag sind möglich, der Nutzer entscheidet (Entscheidung vom
+  26.11.2026). Ein Index auf Haushalt und Schlüssel trägt die Erkennung.
 - import_zeile_buchung: die Buchungen, die aus einer Zeile entstanden sind, je Akte eine
   (Kap. 4.5). Jede Buchung stammt aus höchstens einer Zeile.
 
@@ -216,11 +217,7 @@ def upgrade() -> None:
         sa.CheckConstraint(_in("status", STATUS), name=op.f("ck_import_zeile_status")),
     )
     op.create_index(
-        "uq_import_zeile_gebucht_schluessel",
-        "import_zeile",
-        ["haushalt_id", "schluessel"],
-        unique=True,
-        postgresql_where=sa.text("status = 'gebucht'"),
+        op.f("ix_import_zeile_haushalt_id"), "import_zeile", ["haushalt_id", "schluessel"]
     )
 
     op.create_table(

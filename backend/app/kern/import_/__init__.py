@@ -33,6 +33,7 @@ from app.kern.import_.modelle import (
     Zeilenstatus,
 )
 from app.kern.import_.umsatz import (
+    WERTSTELLUNG_VORGABE,
     ImportUngueltigError,
     Richtung,
     Umsatz,
@@ -43,6 +44,7 @@ from app.kern.import_.umsatz import (
 )
 
 __all__ = [
+    "WERTSTELLUNG_VORGABE",
     "CsvProfil",
     "CsvProfilZeile",
     "Format",

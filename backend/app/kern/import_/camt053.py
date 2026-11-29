@@ -4,7 +4,7 @@
 Gelesen werden gebuchte Einträge (``Sts`` ``BOOK``) in Euro, unabhängig von der Version
 (``camt.053.001.02`` bis ``.08``) über die lokalen Namen der Elemente. Eine Sammelbuchung mit
 mehreren ``TxDtls`` mit eigenem Betrag ergibt je Teil einen Umsatz. Der Leser liefert
-Buchungstag und Valuta; welches die Wertstellung wird, entscheidet die Einstellung zu P-16.
+Buchungstag und Valuta; welches die Wertstellung wird, entscheidet die Einstellung nach E-39.
 
 Die Datei wird mit ``defusedxml`` gelesen: keine Entitäten, keine externen Verweise.
 """
