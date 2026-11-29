@@ -465,6 +465,47 @@
         "title": "Berechnung",
         "type": "object"
       },
+      "Bestaetigt": {
+        "properties": {
+          "ereignisse": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Ereignisse",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ereignisse"
+        ],
+        "title": "Bestaetigt",
+        "type": "object"
+      },
+      "BestaetigungEingabe": {
+        "additionalProperties": false,
+        "description": "Bestätigte Zuordnung einer Importzeile (Kap. 8, Schritt 5); je Akte ein Teilbetrag.",
+        "properties": {
+          "duplikat_bestaetigt": {
+            "default": false,
+            "title": "Duplikat Bestaetigt",
+            "type": "boolean"
+          },
+          "zuordnungen": {
+            "items": {
+              "$ref": "#/components/schemas/ZuordnungEingabe"
+            },
+            "minItems": 1,
+            "title": "Zuordnungen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "zuordnungen"
+        ],
+        "title": "BestaetigungEingabe",
+        "type": "object"
+      },
       "BestandteilAusgabe": {
         "properties": {
           "art": {
@@ -1179,6 +1220,15 @@
         "title": "GlaeubigerEingabe",
         "type": "object"
       },
+      "Grund": {
+        "description": "Warum eine Akte zur Zeile passt (Kap. 8, Zuordnungsregeln).",
+        "enum": [
+          "gegen_iban",
+          "aktenzeichen"
+        ],
+        "title": "Grund",
+        "type": "string"
+      },
       "Gruppe": {
         "description": "Gruppe, auf die eine Zahlung angerechnet wird (Kap. 5.3).",
         "enum": [
@@ -1584,6 +1634,28 @@
         "title": "Teilung",
         "type": "string"
       },
+      "TrefferAusgabe": {
+        "properties": {
+          "akte_id": {
+            "format": "uuid",
+            "title": "Akte Id",
+            "type": "string"
+          },
+          "gruende": {
+            "items": {
+              "$ref": "#/components/schemas/Grund"
+            },
+            "title": "Gruende",
+            "type": "array"
+          }
+        },
+        "required": [
+          "akte_id",
+          "gruende"
+        ],
+        "title": "TrefferAusgabe",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1725,6 +1797,42 @@
         ],
         "title": "Verjaehrungsfall",
         "type": "string"
+      },
+      "VorschlagAusgabe": {
+        "description": "Zuordnungsvorschlag für eine offene Importzeile (Kap. 8, Schritt 4).\n\n``vorgeschlagene_akte_id`` fehlt, wenn manuell zuzuordnen ist (Kap. 5.3).",
+        "properties": {
+          "treffer": {
+            "items": {
+              "$ref": "#/components/schemas/TrefferAusgabe"
+            },
+            "title": "Treffer",
+            "type": "array"
+          },
+          "vorgeschlagene_akte_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vorgeschlagene Akte Id"
+          },
+          "zeile_id": {
+            "format": "uuid",
+            "title": "Zeile Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zeile_id",
+          "vorgeschlagene_akte_id",
+          "treffer"
+        ],
+        "title": "VorschlagAusgabe",
+        "type": "object"
       },
       "WertstellungAus": {
         "description": "Welches Datum des Auszugs die Wertstellung wird (E-39, schließt P-16).\n\nVoreinstellung ist der Buchungstag (``WERTSTELLUNG_VORGABE``), umstellbar auf die Valuta.",
@@ -1956,6 +2064,30 @@
         ],
         "title": "Zinsregeltyp",
         "type": "string"
+      },
+      "ZuordnungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "akte_id": {
+            "format": "uuid",
+            "title": "Akte Id",
+            "type": "string"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "akte_id",
+          "betrag"
+        ],
+        "title": "ZuordnungEingabe",
+        "type": "object"
       }
     }
   },
@@ -2838,6 +2970,108 @@
           }
         },
         "summary": "Neuer Glaeubiger",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/import/laeufe/{lauf_id}/vorschlaege": {
+      "get": {
+        "description": "Zuordnungsvorschläge für die offenen Zeilen eines Importlaufs (Kap. 8, Schritt 4).",
+        "operationId": "liste_vorschlaege_api_verbindlichkeiten_import_laeufe__lauf_id__vorschlaege_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lauf_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lauf Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VorschlagAusgabe"
+                  },
+                  "title": "Response Liste Vorschlaege Api Verbindlichkeiten Import Laeufe  Lauf Id  Vorschlaege Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Vorschlaege",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/import/zeilen/{zeile_id}/bestaetigung": {
+      "post": {
+        "description": "Zuordnung bestätigen: je Akte eine Zahlung buchen (Kap. 8, Schritte 5 und 6).",
+        "operationId": "bestaetige_zeile_api_verbindlichkeiten_import_zeilen__zeile_id__bestaetigung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zeile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Zeile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BestaetigungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bestaetigt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bestaetige Zeile",
         "tags": [
           "verbindlichkeiten"
         ]
