@@ -138,9 +138,13 @@ def test_camt_hochladen(client: TestClient) -> None:
     assert [(z["datum"], z["betrag"]) for z in lauf["zeilen"]] == [("2025-02-03", "150.00")]
 
 
-def test_einstellung_zu_p16_ist_pflicht(client: TestClient) -> None:
-    """Das Fachkonzept legt keine Voreinstellung fest (P-16)."""
-    assert hochladen(client, auszug(eintrag()), dateiformat="camt053").status_code == 422
+def test_voreinstellung_buchungstag(client: TestClient) -> None:
+    """E-39 (schließt P-16): ohne Angabe der Buchungstag."""
+    antwort = hochladen(client, auszug(eintrag()), dateiformat="camt053")
+    assert antwort.status_code == 201, antwort.text
+    lauf = antwort.json()
+    assert lauf["wertstellung_aus"] == "buchungstag"
+    assert [z["datum"] for z in lauf["zeilen"]] == ["2025-02-03"]
 
 
 def test_fehlende_valuta(client: TestClient) -> None:

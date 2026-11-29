@@ -43,7 +43,7 @@ def auszug(*eintraege: str, version: str = "camt.053.001.02") -> bytes:
 
 
 def test_belastung_mit_beiden_daten() -> None:
-    """P-16: Der Leser liefert Buchungstag und Valuta; welches die Wertstellung wird, ist eine
+    """E-39: Der Leser liefert Buchungstag und Valuta; welches die Wertstellung wird, ist eine
     Einstellung (wertstellung)."""
     (umsatz,) = lies_camt053(auszug(eintrag()))
     assert (umsatz.buchungstag, umsatz.valuta) == (date(2025, 2, 3), date(2025, 2, 4))

@@ -209,13 +209,26 @@ def test_speichert_nur_zahlungskandidaten(session: Session, haushalt_id: uuid.UU
     assert len(erste.schluessel) == 64
 
 
-def test_wertstellung_nach_einstellung_zu_p16(session: Session, haushalt_id: uuid.UUID) -> None:
+def test_wertstellung_nach_einstellung(session: Session, haushalt_id: uuid.UUID) -> None:
     neu = camt(session, haushalt_id, umsatz(), aus=WertstellungAus.BUCHUNGSTAG)
     assert kandidaten(session, neu)[0].zeile.datum == date(2025, 2, 3)
 
 
+def test_voreinstellung_buchungstag(session: Session, haushalt_id: uuid.UUID) -> None:
+    """E-39 (schließt P-16): ohne Angabe wird der Buchungstag die Wertstellung."""
+    neu = importiere(
+        session,
+        haushalt_id=haushalt_id,
+        umsaetze=[umsatz(valuta=None)],
+        dateiformat=Format.CAMT053,
+        profil_name=None,
+    )
+    assert neu.wertstellung_aus == "buchungstag"
+    assert kandidaten(session, neu)[0].zeile.datum == date(2025, 2, 3)
+
+
 def test_fehlende_valuta_bricht_ab(session: Session, haushalt_id: uuid.UUID) -> None:
-    """Es wird nicht geschätzt und nichts gespeichert (Kap. 8, P-16)."""
+    """Kein Ersatz durch den Buchungstag, nichts gespeichert (Kap. 8, E-39)."""
     with pytest.raises(ImportUngueltigError, match=r"Belastung Nr\. 2"):
         camt(session, haushalt_id, umsatz(), umsatz("80.00", valuta=None))
     assert laeufe(session, haushalt_id) == []
@@ -383,7 +396,24 @@ def test_buchung_schon_aus_anderer_zeile(session: Session, haushalt_id: uuid.UUI
         )
 
 
-def test_zweimal_gebucht_und_duplikat(session: Session, haushalt_id: uuid.UUID) -> None:
+def test_zweimal_gebucht(session: Session, haushalt_id: uuid.UUID) -> None:
+    konten = Konten(session, haushalt_id)
+    zeile = kandidaten(session, camt(session, haushalt_id, umsatz()))[0].zeile
+    markiere_gebucht(
+        session, haushalt_id=haushalt_id, zeile_id=zeile.id, buchung_ids=[konten.zahlung("150.00")]
+    )
+    with pytest.raises(ZeileNichtBuchbarError, match="schon gebucht"):
+        markiere_gebucht(
+            session,
+            haushalt_id=haushalt_id,
+            zeile_id=zeile.id,
+            buchung_ids=[konten.zahlung("150.00")],
+            duplikat_bestaetigt=True,
+        )
+
+
+def test_duplikat_nur_mit_bestaetigung(session: Session, haushalt_id: uuid.UUID) -> None:
+    """Zwei gleiche Raten am selben Tag sind möglich; der Nutzer entscheidet (26.11.2026)."""
     konten = Konten(session, haushalt_id)
     erste, zweite = (
         k.zeile for k in kandidaten(session, camt(session, haushalt_id, umsatz(), umsatz()))
@@ -391,30 +421,32 @@ def test_zweimal_gebucht_und_duplikat(session: Session, haushalt_id: uuid.UUID) 
     markiere_gebucht(
         session, haushalt_id=haushalt_id, zeile_id=erste.id, buchung_ids=[konten.zahlung("150.00")]
     )
-    with pytest.raises(ZeileNichtBuchbarError, match="schon gebucht"):
-        markiere_gebucht(
-            session,
-            haushalt_id=haushalt_id,
-            zeile_id=erste.id,
-            buchung_ids=[konten.zahlung("150.00")],
-        )
+    buchung = konten.zahlung("150.00")
     with pytest.raises(ZeileNichtBuchbarError, match="Duplikat"):
         markiere_gebucht(
-            session,
-            haushalt_id=haushalt_id,
-            zeile_id=zweite.id,
-            buchung_ids=[konten.zahlung("150.00")],
+            session, haushalt_id=haushalt_id, zeile_id=zweite.id, buchung_ids=[buchung]
         )
+    assert zweite.status == "offen"
+    markiere_gebucht(
+        session,
+        haushalt_id=haushalt_id,
+        zeile_id=zweite.id,
+        buchung_ids=[buchung],
+        duplikat_bestaetigt=True,
+    )
+    assert zweite.status == "gebucht"
 
 
 def test_duplikat_aus_offenem_parallellauf(session: Session, haushalt_id: uuid.UUID) -> None:
-    """Zwei offene Läufe mit derselben Zeile: Nur eine wird gebucht."""
+    """Zwei offene Läufe mit derselben Zeile: Ist eine gebucht, ist die andere ein Duplikat."""
     konten = Konten(session, haushalt_id)
-    erste = kandidaten(session, camt(session, haushalt_id, umsatz()))[0].zeile
+    erste_lauf = camt(session, haushalt_id, umsatz())
+    erste = kandidaten(session, erste_lauf)[0].zeile
     zweite = kandidaten(session, camt(session, haushalt_id, umsatz()))[0].zeile
     markiere_gebucht(
         session, haushalt_id=haushalt_id, zeile_id=zweite.id, buchung_ids=[konten.zahlung("150.00")]
     )
+    assert kandidaten(session, erste_lauf)[0].duplikat
     with pytest.raises(ZeileNichtBuchbarError, match="Duplikat"):
         markiere_gebucht(
             session,
@@ -422,6 +454,26 @@ def test_duplikat_aus_offenem_parallellauf(session: Session, haushalt_id: uuid.U
             zeile_id=erste.id,
             buchung_ids=[konten.zahlung("150.00")],
         )
+
+
+def test_duplikat_einer_stornierten_zahlung(session: Session, haushalt_id: uuid.UUID) -> None:
+    """Die frühere Zeile bleibt gebucht, auch wenn ihre Buchung storniert ist; die neue ist ein
+    Duplikat, und der Nutzer entscheidet."""
+    konten = Konten(session, haushalt_id)
+    erste = kandidaten(session, camt(session, haushalt_id, umsatz()))[0].zeile
+    alt = konten.zahlung("150.00")
+    markiere_gebucht(session, haushalt_id=haushalt_id, zeile_id=erste.id, buchung_ids=[alt])
+    storniere(session, buchung_id=alt)
+    neu_lauf = camt(session, haushalt_id, umsatz())
+    (kandidat,) = kandidaten(session, neu_lauf)
+    assert kandidat.duplikat
+    markiere_gebucht(
+        session,
+        haushalt_id=haushalt_id,
+        zeile_id=kandidat.zeile.id,
+        buchung_ids=[konten.zahlung("150.00")],
+        duplikat_bestaetigt=True,
+    )
 
 
 def test_zeile_eines_anderen_haushalts_ist_unbekannt(

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Wertstellung (P-16) und Erkennung von Duplikaten (Fachkonzept Kap. 8)."""
+"""Wertstellung (E-39) und Erkennung von Duplikaten (Fachkonzept Kap. 8)."""
 
 from datetime import date
 from decimal import Decimal
@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app.kern.import_ import (
+    WERTSTELLUNG_VORGABE,
     ImportUngueltigError,
     Richtung,
     Umsatz,
@@ -26,14 +27,19 @@ UMSATZ = Umsatz(
 )
 
 
-def test_p16_ist_eine_einstellung_ohne_voreinstellung() -> None:
-    """P-16 ist offen: Die Wahl ist Pflicht, das Programm entscheidet nichts."""
+def test_wertstellung_ist_umstellbar() -> None:
     assert wertstellung(UMSATZ, WertstellungAus.BUCHUNGSTAG) == date(2025, 2, 3)
     assert wertstellung(UMSATZ, WertstellungAus.VALUTA) == date(2025, 2, 4)
 
 
+def test_voreinstellung_ist_der_buchungstag() -> None:
+    """E-39 (Entscheidung vom 26.11.2026, schließt P-16)."""
+    assert WERTSTELLUNG_VORGABE is WertstellungAus.BUCHUNGSTAG
+    assert wertstellung(UMSATZ) == date(2025, 2, 3)
+
+
 def test_valuta_gewaehlt_aber_nicht_vorhanden() -> None:
-    """Fehlt die Valuta, wird nicht geschätzt (CLAUDE.md)."""
+    """Fehlt die Valuta, wird nicht geschätzt, auch nicht mit dem Buchungstag (E-39)."""
     ohne = Umsatz(
         buchungstag=UMSATZ.buchungstag,
         valuta=None,

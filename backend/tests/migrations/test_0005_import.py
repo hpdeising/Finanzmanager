@@ -103,20 +103,26 @@ def test_aendern_nur_einer_spalte(owner_engine: Engine, tabelle: str, spalte: st
     assert zeilen == [(spalte,)]
 
 
-def test_schluessel_je_haushalt_hoechstens_einmal_gebucht(session: Session) -> None:
+def test_gleicher_schluessel_darf_zweimal_gebucht_sein(session: Session) -> None:
+    """Duplikate werden nur markiert; ob gebucht wird, entscheidet der Nutzer (26.11.2026)."""
     haushalt_id = roh_haushalt(session)
-    erster, zweiter = roh_lauf(session, haushalt_id), roh_lauf(session, haushalt_id)
-    roh_zeile(session, erster, haushalt_id, status="gebucht")
-    roh_zeile(session, zweiter, haushalt_id)  # offen: erlaubt
-    with pytest.raises(DBAPIError) as fehler:
-        roh_zeile(session, zweiter, haushalt_id, position=2, status="gebucht")
-    assert constraint_name(fehler.value) == "uq_import_zeile_gebucht_schluessel"
+    lauf_id = roh_lauf(session, haushalt_id)
+    roh_zeile(session, lauf_id, haushalt_id, status="gebucht")
+    roh_zeile(session, lauf_id, haushalt_id, position=2, status="gebucht")
 
 
-def test_gleicher_schluessel_in_anderem_haushalt(session: Session) -> None:
-    for _ in range(2):
-        haushalt_id = roh_haushalt(session)
-        roh_zeile(session, roh_lauf(session, haushalt_id), haushalt_id, status="gebucht")
+def test_index_fuer_die_duplikaterkennung(owner_engine: Engine) -> None:
+    zeilen = katalog(
+        owner_engine,
+        "SELECT indexdef FROM pg_indexes WHERE tablename = 'import_zeile'"
+        " AND indexname = 'ix_import_zeile_haushalt_id'",
+    )
+    assert zeilen == [
+        (
+            "CREATE INDEX ix_import_zeile_haushalt_id ON public.import_zeile"
+            " USING btree (haushalt_id, schluessel)",
+        )
+    ]
 
 
 def test_zeile_gehoert_zum_haushalt_ihres_laufs(session: Session) -> None:
