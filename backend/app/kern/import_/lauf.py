@@ -7,6 +7,10 @@ Bestätigung bucht das Modul je Akte eine Zahlung und meldet die Buchungen mit
 ``markiere_gebucht`` zurück. ``schliesse_ab`` verwirft danach alle Zeilen ohne Buchung
 (Datenminimierung). Ohne Bestätigung wird nichts gebucht; der Kern bucht selbst nie.
 
+Ein offener Lauf gilt ``ABSCHLUSS_NACH`` nach seiner Anlage als abgeschlossen (Entscheidung
+vom 29.11.2026). Geprüft wird bei jedem Zugriff auf Läufe des Haushalts und vor jeder
+Buchung; einen Hintergrunddienst braucht es dafür nicht.
+
 Keine Funktion committet; das entscheidet der Aufrufer. Meldungen nennen nie Werte aus der
 Datei (CLAUDE.md, Datenschutz).
 """
@@ -15,8 +19,9 @@ import codecs
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from typing import Final
 
 from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.orm import Session, aliased
@@ -272,8 +277,46 @@ def importiere(
     return lauf
 
 
+# Produkteinstellung (Entscheidung vom 29.11.2026), keine Rechtsfrist und kein Stammdatum.
+ABSCHLUSS_NACH: Final = timedelta(days=7)
+
+
+def schliesse_abgelaufene_ab(session: Session, haushalt_id: uuid.UUID) -> None:
+    """Offene Läufe des Haushalts abschließen, die ``ABSCHLUSS_NACH`` alt sind (Kap. 8).
+
+    Wie beim ausdrücklichen Abschluss werden ihre offenen Zeilen verworfen. Als Zeitpunkt des
+    Abschlusses gilt ``angelegt_am + ABSCHLUSS_NACH``, unabhängig davon, wann geprüft wird.
+    Ein neuer Lauf schließt ältere nicht ab.
+    """
+    abgelaufen = list(
+        session.scalars(
+            select(ImportLauf.id)
+            .where(
+                ImportLauf.haushalt_id == haushalt_id,
+                ImportLauf.abgeschlossen_am.is_(None),
+                ImportLauf.angelegt_am + ABSCHLUSS_NACH <= func.now(),
+            )
+            .with_for_update()
+        )
+    )
+    if not abgelaufen:
+        return
+    session.execute(
+        delete(ImportZeile).where(
+            ImportZeile.lauf_id.in_(abgelaufen), ImportZeile.status == Zeilenstatus.OFFEN.value
+        )
+    )
+    session.execute(
+        update(ImportLauf)
+        .where(ImportLauf.id.in_(abgelaufen))
+        .values(abgeschlossen_am=ImportLauf.angelegt_am + ABSCHLUSS_NACH)
+        .execution_options(synchronize_session="fetch")
+    )
+
+
 def laeufe(session: Session, haushalt_id: uuid.UUID) -> list[ImportLauf]:
     """Läufe des Haushalts, der neueste zuerst."""
+    schliesse_abgelaufene_ab(session, haushalt_id)
     return list(
         session.scalars(
             select(ImportLauf)
@@ -289,6 +332,7 @@ def lauf(session: Session, haushalt_id: uuid.UUID, lauf_id: uuid.UUID) -> Import
     Raises:
         LaufUnbekanntError: wenn es den Lauf im Haushalt nicht gibt.
     """
+    schliesse_abgelaufene_ab(session, haushalt_id)
     gefunden = session.get(ImportLauf, lauf_id)
     if gefunden is None or gefunden.haushalt_id != haushalt_id:
         raise LaufUnbekanntError(str(lauf_id))
@@ -348,6 +392,7 @@ def schliesse_ab(session: Session, haushalt_id: uuid.UUID, lauf_id: uuid.UUID) -
 
 
 def _gesperrter_lauf(session: Session, haushalt_id: uuid.UUID, lauf_id: uuid.UUID) -> ImportLauf:
+    schliesse_abgelaufene_ab(session, haushalt_id)
     gefunden = session.scalars(
         select(ImportLauf)
         .where(ImportLauf.id == lauf_id, ImportLauf.haushalt_id == haushalt_id)
