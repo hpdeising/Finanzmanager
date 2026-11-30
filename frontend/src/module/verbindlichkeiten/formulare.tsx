@@ -201,19 +201,28 @@ const ERFASSBAR = Object.fromEntries(
 export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: Fertig }) {
   const [typ, setTyp] = useState<Erfassbar>("zustellung_mahnbescheid");
   const [datum, setDatum] = useState("");
+  const [rate, setRate] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
+  const mitRate = typ === "ratenplan_vereinbart";
 
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
+    // Die Rate dient der Zuordnung importierter Zahlungen (Fachkonzept Kap. 8).
+    const rateText = mitRate && rate ? betragAusEingabe(rate) : null;
+    if (mitRate && rate && rateText === null) {
+      setFehler("Die Rate ist ungültig, etwa 50,00.");
+      return;
+    }
     const { error } = await api.POST("/api/verbindlichkeiten/akten/{akte_id}/ereignisse", {
       params: { path: { akte_id: akteId } },
-      body: { typ, datum: datum || null },
+      body: { typ, datum: datum || null, ...(rateText ? { rate: rateText } : {}) },
     });
     if (error) {
       setFehler(fehlertext(error));
       return;
     }
     setFehler(null);
+    setRate("");
     fertig();
   }
 
@@ -233,6 +242,17 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
             onChange={(e) => setDatum(e.target.value)}
           />
         </Feld>
+        {mitRate && (
+          <Feld id="e-rate" label={<>Rate in Euro {OPTIONAL}</>}>
+            <input
+              id="e-rate"
+              className="kern-form-input__input"
+              inputMode="decimal"
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+            />
+          </Feld>
+        )}
       </div>
       <Absenden>Ereignis erfassen</Absenden>
     </form>

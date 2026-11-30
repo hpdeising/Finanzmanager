@@ -11,6 +11,7 @@ from datetime import date
 from decimal import Decimal
 from typing import NoReturn
 
+from app.kern.geld import speicherbar
 from app.kern.stammdaten import LAENDER
 from app.module.verbindlichkeiten.domain.begriffe import (
     Anrechnungsregel,
@@ -175,6 +176,8 @@ class Ereignis:
     bei ``eintragungsanordnung`` den Tag der Bekanntgabe. ``gericht_land`` ist das Land des
     Gerichts, bei dem die Handlung vorzunehmen ist; nach ihm richten sich die Feiertage (Kap. 5.4).
     ``zurueckgegeben`` markiert eine Zahlung, die per Rücklastschrift zurückgegeben wurde (P-17).
+    ``rate`` ist bei ``ratenplan_vereinbart`` der optionale Betrag der vereinbarten Rate; er dient
+    der Zuordnung importierter Zahlungen (Kap. 8, Entscheidung vom 29.11.2026).
     """
 
     typ: Ereignistyp
@@ -183,8 +186,18 @@ class Ereignis:
     bekanntgabe_am: date | None = None
     gericht_land: str | None = None
     zurueckgegeben: bool = False
+    rate: Decimal | None = None
 
     def __post_init__(self) -> None:
+        if self.rate is not None:
+            if self.typ is not Ereignistyp.RATENPLAN_VEREINBART:
+                _fehler("rate gibt es nur bei ratenplan_vereinbart.")
+            if self.rate <= 0:
+                _fehler("Die Rate muss positiv sein.")
+            try:
+                speicherbar(self.rate)
+            except (TypeError, ValueError):
+                _fehler("Die Rate hat höchstens vier Nachkommastellen.")
         if self.zurueckgegeben and self.typ is not Ereignistyp.ZAHLUNG:
             _fehler("zurueckgegeben gibt es nur bei zahlung.")
         if self.gericht_land is not None and self.gericht_land not in LAENDER:

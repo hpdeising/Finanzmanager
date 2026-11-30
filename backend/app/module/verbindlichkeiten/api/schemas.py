@@ -88,6 +88,8 @@ class EreignisEingabe(_Eingabe):
     versaeumnisurteil: bool = False
     bekanntgabe_am: date | None = None
     gericht_land: str | None = None
+    # Nur bei ratenplan_vereinbart: Betrag der vereinbarten Rate (Kap. 8, 29.11.2026).
+    rate: Betragstext | None = None
 
 
 class ZahlungEingabe(_Eingabe):
@@ -146,6 +148,7 @@ class EreignisAusgabe(BaseModel):
     bekanntgabe_am: date | None
     gericht_land: str | None
     betrag: Betragstext | None
+    rate: Betragstext | None
     storniert: bool
 
 
