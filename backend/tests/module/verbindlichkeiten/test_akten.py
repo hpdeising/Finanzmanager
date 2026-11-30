@@ -324,6 +324,18 @@ def test_laden_liefert_die_eingaben_der_berechnung(session: Session) -> None:
     berechne(inhalt.parameter, inhalt.bestandteile, inhalt.zahlungen, T(2025, 6, 30), REIHE)
 
 
+def test_rate_des_ratenplans_bleibt_erhalten(session: Session) -> None:
+    """Optionaler Betrag ``rate`` bei ``ratenplan_vereinbart`` (Entscheidung vom 29.11.2026)."""
+    haushalt_id, akte_id = neue_akte(session)
+    vereinbart = Ereignis(E.RATENPLAN_VEREINBART, T(2024, 6, 3), rate=D("150.5"))
+    ereignis_id = erfasse_ereignis(session, akte_id=akte_id, ereignis=vereinbart)
+    zeile = session.get(EreignisZeile, ereignis_id)
+    assert zeile is not None
+    assert zeile.details == {"rate": "150.50"}
+    inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    assert inhalt.ereignisse == (vereinbart,)
+
+
 def test_versaeumnisurteil_bleibt_erhalten(session: Session) -> None:
     haushalt_id, akte_id = neue_akte(session)
     urteil = Ereignis(E.ZUSTELLUNG_URTEIL, T(2024, 6, 3), versaeumnisurteil=True)

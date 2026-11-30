@@ -170,6 +170,28 @@ def test_ereignis_loeschen_aber_keine_zahlung(eingerichtet: TestClient) -> None:
     assert eingerichtet.delete(f"{V}/akten/{akte_id}/ereignisse/{zahlung_id}").status_code == 422
 
 
+def test_rate_im_ratenplan(eingerichtet: TestClient) -> None:
+    """Optionaler Betrag ``rate`` bei ``ratenplan_vereinbart``, als Text (29.11.2026)."""
+    akte_id = akte_mit_hauptforderung(eingerichtet)
+    antwort = eingerichtet.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={"typ": "ratenplan_vereinbart", "datum": "2025-01-02", "rate": "50.00"},
+    )
+    assert antwort.status_code == 201, antwort.text
+    (ereignis,) = detail(eingerichtet, akte_id)["ereignisse"]
+    assert (ereignis["typ"], ereignis["rate"]) == ("ratenplan_vereinbart", "50.00")
+    als_zahl = eingerichtet.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={"typ": "ratenplan_vereinbart", "datum": "2025-01-02", "rate": 50.0},
+    )
+    assert als_zahl.status_code == 422
+    falscher_typ = eingerichtet.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={"typ": "anerkenntnis", "datum": "2025-01-02", "rate": "50.00"},
+    )
+    assert falscher_typ.status_code == 422
+
+
 def test_zahlung_nicht_ueber_ereignisse(eingerichtet: TestClient) -> None:
     akte_id = akte_mit_hauptforderung(eingerichtet)
     antwort = eingerichtet.post(
