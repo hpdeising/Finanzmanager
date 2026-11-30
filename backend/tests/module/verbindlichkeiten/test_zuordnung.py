@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Zuordnung importierter Zahlungen zu Akten (Fachkonzept Kap. 8, 5.3).
 
-Zuordnungsregeln nach Kap. 8: Gegen-IBAN des Gläubigers und Aktenzeichen im
-Verwendungszweck. Bestimmt der Verwendungszweck eine Akte, gilt sie (§ 366 Abs. 1 BGB,
-Kap. 5.3); fehlt eine Bestimmung bei mehreren Akten, wird manuell zugeordnet. Gebucht wird
-erst nach Bestätigung. Alle Namen, IBANs und Beträge sind erfunden.
+Zuordnungsregeln nach Kap. 8: Gegen-IBAN des Gläubigers, Aktenzeichen im Verwendungszweck und
+Betrag der vereinbarten Rate (Entscheidung vom 29.11.2026). Bestimmt der Verwendungszweck eine
+Akte, gilt sie (§ 366 Abs. 1 BGB, Kap. 5.3); fehlt eine Bestimmung bei mehreren Akten, wird
+manuell zugeordnet. Gebucht wird erst nach Bestätigung. Alle Namen, IBANs und Beträge sind erfunden.
 """
 
 import uuid
@@ -31,29 +31,53 @@ from app.kern.import_ import (
 )
 from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
+    erfasse_ereignis,
     lade_akte,
     lege_akte_an,
     lege_glaeubiger_an,
 )
 from app.module.verbindlichkeiten.db import Akte, EreignisZeile
-from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Ereignistyp
+from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Ereignis, Ereignistyp
 from app.module.verbindlichkeiten.zuordnung import (
     AktenMerkmal,
     Grund,
     Treffer,
+    Vorschlag,
     Zuordnung,
     bestaetige,
     kompakt,
+    laufende_rate,
     schlage_vor,
     vorschlaege,
 )
 
 IBAN_A = "DE02120300000000202051"
+TAG = date(2025, 2, 3)
 IBAN_B = "DE02100500000054540402"
 A, B, C = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 
 
 # --- Vorschlag (ohne Datenbank) ---------------------------------------------------------------
+
+
+def vorschlag(
+    iban: str | None,
+    zweck: str,
+    akten: list[AktenMerkmal],
+    betrag: str = "150.00",
+    datum: date = TAG,
+) -> Vorschlag:
+    return schlage_vor(iban, zweck, akten, betrag=Decimal(betrag), datum=datum)
+
+
+def plan(*eintraege: tuple[date, str | None]) -> tuple[Ereignis, ...]:
+    """Ratenplan-Ereignisse: (Tag, Rate) vereinbart, (Tag, None) beendet."""
+    return tuple(
+        Ereignis(Ereignistyp.RATENPLAN_VEREINBART, tag, rate=Decimal(rate))
+        if rate is not None
+        else Ereignis(Ereignistyp.RATENPLAN_BEENDET, tag)
+        for tag, rate in eintraege
+    )
 
 
 def test_kompakt_ohne_leerzeichen_und_gross_klein() -> None:
@@ -63,9 +87,9 @@ def test_kompakt_ohne_leerzeichen_und_gross_klein() -> None:
 
 def test_aktenzeichen_im_verwendungszweck_auch_zerteilt() -> None:
     akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_A, "AZ-0815")]
-    vorschlag = schlage_vor(IBAN_A, "Rate November AZ- 47 11", akten)
-    assert vorschlag.akte_id == A
-    assert vorschlag.treffer == (
+    ergebnis = vorschlag(IBAN_A, "Rate November AZ- 47 11", akten)
+    assert ergebnis.akte_id == A
+    assert ergebnis.treffer == (
         Treffer(A, (Grund.GEGEN_IBAN, Grund.AKTENZEICHEN)),
         Treffer(B, (Grund.GEGEN_IBAN,)),
     )
@@ -74,9 +98,9 @@ def test_aktenzeichen_im_verwendungszweck_auch_zerteilt() -> None:
 def test_aktenzeichen_bestimmt_auch_ohne_passende_iban() -> None:
     """Die Bestimmung des Schuldners im Verwendungszweck gilt (§ 366 Abs. 1 BGB)."""
     akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_B, None)]
-    vorschlag = schlage_vor(IBAN_B, "AZ-4711", akten)
-    assert vorschlag.akte_id == A
-    assert vorschlag.treffer == (
+    ergebnis = vorschlag(IBAN_B, "AZ-4711", akten)
+    assert ergebnis.akte_id == A
+    assert ergebnis.treffer == (
         Treffer(A, (Grund.AKTENZEICHEN,)),
         Treffer(B, (Grund.GEGEN_IBAN,)),
     )
@@ -84,39 +108,107 @@ def test_aktenzeichen_bestimmt_auch_ohne_passende_iban() -> None:
 
 def test_iban_einer_einzigen_akte() -> None:
     akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_B, "AZ-0815")]
-    vorschlag = schlage_vor("de02 1005 0000 0054 5404 02", "Rate", akten)
-    assert vorschlag.akte_id == B
-    assert vorschlag.treffer == (Treffer(B, (Grund.GEGEN_IBAN,)),)
+    ergebnis = vorschlag("de02 1005 0000 0054 5404 02", "Rate", akten)
+    assert ergebnis.akte_id == B
+    assert ergebnis.treffer == (Treffer(B, (Grund.GEGEN_IBAN,)),)
 
 
 def test_mehrere_akten_desselben_glaeubigers_ohne_bestimmung() -> None:
     """Kap. 5.3: Fehlt eine Bestimmung, wird die Zahlung zur manuellen Zuordnung vorgelegt."""
     akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_A, "AZ-0815")]
-    vorschlag = schlage_vor(IBAN_A, "Rate November", akten)
-    assert vorschlag.akte_id is None
-    assert [t.akte_id for t in vorschlag.treffer] == [A, B]
+    ergebnis = vorschlag(IBAN_A, "Rate November", akten)
+    assert ergebnis.akte_id is None
+    assert [t.akte_id for t in ergebnis.treffer] == [A, B]
 
 
 def test_mehrdeutiges_aktenzeichen() -> None:
     akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_B, "AZ-0815")]
-    vorschlag = schlage_vor(None, "AZ-4711 und AZ-0815", akten)
-    assert vorschlag.akte_id is None
-    assert [t.akte_id for t in vorschlag.treffer] == [A, B]
+    ergebnis = vorschlag(None, "AZ-4711 und AZ-0815", akten)
+    assert ergebnis.akte_id is None
+    assert [t.akte_id for t in ergebnis.treffer] == [A, B]
 
 
 def test_laengeres_aktenzeichen_schliesst_enthaltenes_aus() -> None:
     """„AZ-12“ enthält „AZ-1“; bestimmt ist die Akte mit dem längeren Aktenzeichen."""
     akten = [AktenMerkmal(A, None, "AZ-1"), AktenMerkmal(B, None, "AZ-12")]
-    vorschlag = schlage_vor(None, "Zahlung AZ-12", akten)
-    assert vorschlag.akte_id == B
-    assert vorschlag.treffer == (Treffer(B, (Grund.AKTENZEICHEN,)),)
+    ergebnis = vorschlag(None, "Zahlung AZ-12", akten)
+    assert ergebnis.akte_id == B
+    assert ergebnis.treffer == (Treffer(B, (Grund.AKTENZEICHEN,)),)
 
 
 def test_kein_treffer() -> None:
     akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(C, None, " ")]
-    vorschlag = schlage_vor(IBAN_B, "Miete", akten)
-    assert vorschlag.akte_id is None
-    assert vorschlag.treffer == ()
+    ergebnis = vorschlag(IBAN_B, "Miete", akten)
+    assert ergebnis.akte_id is None
+    assert ergebnis.treffer == ()
+
+
+def test_laufende_rate() -> None:
+    """Maßgeblich ist der Ratenplan, der zur Wertstellung läuft (29.11.2026)."""
+    ereignisse = plan(
+        (date(2024, 1, 10), "100.00"), (date(2024, 6, 1), None), (date(2024, 9, 1), "150.00")
+    )
+    assert laufende_rate(ereignisse, date(2024, 1, 9)) is None
+    assert laufende_rate(ereignisse, date(2024, 1, 10)) == Decimal("100.00")
+    assert laufende_rate(ereignisse, date(2024, 6, 1)) is None
+    assert laufende_rate(ereignisse, date(2025, 2, 3)) == Decimal("150.00")
+    ohne_rate = (Ereignis(Ereignistyp.RATENPLAN_VEREINBART, date(2024, 1, 10)),)
+    assert laufende_rate(ohne_rate, date(2025, 2, 3)) is None
+
+
+def test_rate_entscheidet_zwischen_akten_mit_gleicher_iban() -> None:
+    akten = [
+        AktenMerkmal(A, IBAN_A, "AZ-4711", plan((date(2024, 1, 1), "100.00"))),
+        AktenMerkmal(B, IBAN_A, "AZ-0815", plan((date(2024, 1, 1), "150.00"))),
+    ]
+    ergebnis = vorschlag(IBAN_A, "Rate November", akten, betrag="150.00")
+    assert ergebnis.akte_id == B
+    assert ergebnis.treffer == (
+        Treffer(A, (Grund.GEGEN_IBAN,)),
+        Treffer(B, (Grund.GEGEN_IBAN, Grund.RATE)),
+    )
+
+
+def test_rate_nie_ohne_iban() -> None:
+    """Sonst passte jede gleich hohe Abbuchung (29.11.2026)."""
+    akten = [AktenMerkmal(A, IBAN_A, "AZ-4711", plan((date(2024, 1, 1), "150.00")))]
+    ergebnis = vorschlag(IBAN_B, "Miete", akten, betrag="150.00")
+    assert ergebnis.akte_id is None
+    assert ergebnis.treffer == ()
+
+
+def test_rate_bei_einziger_iban_akte_als_grund() -> None:
+    akten = [AktenMerkmal(A, IBAN_A, None, plan((date(2024, 1, 1), "150.00")))]
+    ergebnis = vorschlag(IBAN_A, "Rate", akten, betrag="150.00")
+    assert ergebnis.akte_id == A
+    assert ergebnis.treffer == (Treffer(A, (Grund.GEGEN_IBAN, Grund.RATE)),)
+
+
+def test_beendeter_oder_spaeterer_ratenplan_zaehlt_nicht() -> None:
+    akten = [
+        AktenMerkmal(A, IBAN_A, None, plan((date(2024, 1, 1), "150.00"), (date(2025, 1, 1), None))),
+        AktenMerkmal(B, IBAN_A, None, plan((date(2025, 3, 1), "150.00"))),
+    ]
+    ergebnis = vorschlag(IBAN_A, "Rate", akten, betrag="150.00")
+    assert ergebnis.akte_id is None
+    assert all(Grund.RATE not in t.gruende for t in ergebnis.treffer)
+
+
+def test_rate_passt_bei_mehreren_akten() -> None:
+    akten = [
+        AktenMerkmal(A, IBAN_A, None, plan((date(2024, 1, 1), "150.00"))),
+        AktenMerkmal(B, IBAN_A, None, plan((date(2024, 1, 1), "150.0"))),
+    ]
+    assert vorschlag(IBAN_A, "Rate", akten, betrag="150.00").akte_id is None
+
+
+def test_aktenzeichen_vor_rate() -> None:
+    """§ 366 Abs. 1 BGB: Die Bestimmung des Schuldners geht vor (unverändert)."""
+    akten = [
+        AktenMerkmal(A, IBAN_A, "AZ-4711", plan((date(2024, 1, 1), "100.00"))),
+        AktenMerkmal(B, IBAN_A, "AZ-0815", plan((date(2024, 1, 1), "150.00"))),
+    ]
+    assert vorschlag(IBAN_A, "AZ-4711", akten, betrag="150.00").akte_id == A
 
 
 # --- Mit Datenbank ----------------------------------------------------------------------------
@@ -180,6 +272,24 @@ def test_vorschlaege_eines_laufs(session: Session) -> None:
     assert ergebnis[0].vorschlag.akte_id == erste
     assert ergebnis[1].vorschlag.akte_id is None
     assert {t.akte_id for t in ergebnis[1].vorschlag.treffer} == {erste, zweite}
+
+
+def test_vorschlaege_mit_rate(session: Session) -> None:
+    haushalt = Haushalt(session)
+    erste = haushalt.akte(IBAN_A, "AZ 4711")
+    zweite = haushalt.akte(IBAN_A, "AZ 0815")
+    for akte, rate in ((erste, "100.00"), (zweite, "150.00")):
+        erfasse_ereignis(
+            session,
+            akte_id=akte,
+            ereignis=Ereignis(
+                Ereignistyp.RATENPLAN_VEREINBART, date(2024, 1, 1), rate=Decimal(rate)
+            ),
+        )
+    lauf = haushalt.lauf("Rate November")
+    (ergebnis,) = vorschlaege(session, haushalt.id, lauf.id)
+    assert ergebnis.vorschlag.akte_id == zweite
+    assert Treffer(zweite, (Grund.GEGEN_IBAN, Grund.RATE)) in ergebnis.vorschlag.treffer
 
 
 def test_vorschlaege_nur_fuer_offene_zeilen(session: Session) -> None:

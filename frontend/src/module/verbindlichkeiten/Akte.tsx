@@ -263,7 +263,11 @@ export function Akte({ id }: { id: string }) {
                       {e.storniert ? " (storniert)" : ""}
                     </td>
                     <td className="kern-table__cell kern-table__cell--numeric">
-                      {e.betrag ? formatiereBetrag(e.betrag) : "–"}
+                      {e.betrag
+                        ? formatiereBetrag(e.betrag)
+                        : e.rate
+                          ? `Rate ${formatiereBetrag(e.rate)}`
+                          : "–"}
                     </td>
                     <td className="kern-table__cell kern-table__cell--action">
                       {e.typ === "zahlung" && !e.storniert && (

@@ -9,6 +9,7 @@ Zeile als gebucht markiert. Ohne Bestätigung wird nichts gebucht.
 """
 
 import uuid
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -25,8 +26,14 @@ from app.kern.import_ import (
     markiere_gebucht,
 )
 from app.module.verbindlichkeiten.akten import erfasse_zahlung, lade_akte
+from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus
 from app.module.verbindlichkeiten.db import Akte, EreignisZeile, Glaeubiger
-from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Zahlung
+from app.module.verbindlichkeiten.domain import (
+    EingabeUngueltigError,
+    Ereignis,
+    Ereignistyp,
+    Zahlung,
+)
 from app.module.verbindlichkeiten.zuordnung.vorschlag import AktenMerkmal, Vorschlag, schlage_vor
 
 
@@ -56,7 +63,14 @@ def vorschlaege(
     akten = _merkmale(session, haushalt_id)
     return [
         ZeilenVorschlag(
-            k.zeile.id, schlage_vor(k.zeile.gegen_iban, k.zeile.verwendungszweck, akten)
+            k.zeile.id,
+            schlage_vor(
+                k.zeile.gegen_iban,
+                k.zeile.verwendungszweck,
+                akten,
+                betrag=k.zeile.betrag,
+                datum=k.zeile.datum,
+            ),
         )
         for k in kandidaten(session, gefunden)
         if k.zeile.status == Zeilenstatus.OFFEN.value
@@ -70,7 +84,25 @@ def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
         .where(Akte.haushalt_id == haushalt_id)
         .order_by(Akte.angelegt_am, Akte.id)
     ).all()
-    return [AktenMerkmal(akte_id, iban, zeichen) for akte_id, iban, zeichen in zeilen]
+    plaene: dict[uuid.UUID, list[Ereignis]] = defaultdict(list)
+    for zeile in session.scalars(
+        select(EreignisZeile)
+        .join(Akte, Akte.id == EreignisZeile.akte_id)
+        .where(
+            Akte.haushalt_id == haushalt_id,
+            EreignisZeile.typ.in_(
+                [Ereignistyp.RATENPLAN_VEREINBART.value, Ereignistyp.RATENPLAN_BEENDET.value]
+            ),
+        )
+        .order_by(
+            EreignisZeile.datum.asc().nulls_last(), EreignisZeile.erfasst_am, EreignisZeile.id
+        )
+    ):
+        plaene[zeile.akte_id].append(ereignis_aus(zeile.typ, zeile.datum, zeile.details))
+    return [
+        AktenMerkmal(akte_id, iban, zeichen, tuple(plaene[akte_id]))
+        for akte_id, iban, zeichen in zeilen
+    ]
 
 
 def bestaetige(
