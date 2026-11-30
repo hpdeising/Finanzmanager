@@ -27,6 +27,9 @@ export function Rahmen({ children }: { children: ReactNode }) {
             <a className="kern-link" href="#/">
               Akten
             </a>
+            <a className="kern-link" href="#/importe">
+              Import
+            </a>
           </nav>
         </div>
       </header>

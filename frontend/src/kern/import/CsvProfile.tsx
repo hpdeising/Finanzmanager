@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// CSV-Profile je Bank (Fachkonzept Kap. 8): Spaltenüberschriften und Schreibweisen der Datei.
+import { useState, type FormEvent } from "react";
+
+import { api, fehlertext, type Schemas } from "../api/client";
+import { Meldung } from "../Meldung";
+
+const OPTIONAL = <span className="kern-label__optional">(optional)</span>;
+
+function Textfeld({
+  id,
+  label,
+  wert,
+  setWert,
+  pflicht = false,
+}: {
+  id: string;
+  label: string;
+  wert: string;
+  setWert: (wert: string) => void;
+  pflicht?: boolean;
+}) {
+  return (
+    <div className="kern-form-input">
+      <label className="kern-label" htmlFor={id}>
+        {label} {!pflicht && OPTIONAL}
+      </label>
+      <input
+        id={id}
+        className="kern-form-input__input"
+        required={pflicht}
+        value={wert}
+        onChange={(e) => setWert(e.target.value)}
+      />
+    </div>
+  );
+}
+
+export function CsvProfile({
+  profile,
+  geaendert,
+}: {
+  profile: Schemas["CsvProfilAusgabe"][];
+  geaendert: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [buchungstag, setBuchungstag] = useState("Buchungstag");
+  const [valuta, setValuta] = useState("Valuta");
+  const [betrag, setBetrag] = useState("Betrag");
+  const [zweck, setZweck] = useState("Verwendungszweck");
+  const [gegenName, setGegenName] = useState("");
+  const [gegenIban, setGegenIban] = useState("");
+  const [trennzeichen, setTrennzeichen] = useState(";");
+  const [kodierung, setKodierung] = useState("utf-8");
+  const [kopfzeilen, setKopfzeilen] = useState("0");
+  const [fehler, setFehler] = useState<string | null>(null);
+
+  async function anlegen(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    const { error } = await api.POST("/api/import/csv-profile", {
+      body: {
+        name,
+        spalte_buchungstag: buchungstag,
+        spalte_valuta: valuta || null,
+        spalte_betrag: betrag,
+        spalten_verwendungszweck: zweck
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        spalte_gegen_name: gegenName || null,
+        spalte_gegen_iban: gegenIban || null,
+        trennzeichen,
+        kodierung,
+        kopfzeilen_ueberspringen: Number.parseInt(kopfzeilen, 10) || 0,
+      },
+    });
+    if (error) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    setFehler(null);
+    setName("");
+    geaendert();
+  }
+
+  async function entfernen(id: string) {
+    const { error } = await api.DELETE("/api/import/csv-profile/{profil_id}", {
+      params: { path: { profil_id: id } },
+    });
+    if (error) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    geaendert();
+  }
+
+  return (
+    <section className="kern-stack" aria-labelledby="csv-profile">
+      <h2 className="kern-heading-medium" id="csv-profile">
+        CSV-Profile
+      </h2>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {profile.length === 0 ? (
+        <p className="kern-body">Noch kein Profil. Für CAMT.053 braucht es keins.</p>
+      ) : (
+        <ul className="kern-list">
+          {profile.map((profil) => (
+            <li key={profil.id}>
+              {profil.name}{" "}
+              <button
+                type="button"
+                className="kern-btn kern-btn--tertiary"
+                onClick={() => void entfernen(profil.id)}
+              >
+                <span className="kern-label">Profil {profil.name} löschen</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={(e) => void anlegen(e)} className="kern-stack" aria-label="Neues CSV-Profil">
+        <p className="kern-body">
+          Spalten werden über ihre Überschrift in der Datei angesprochen. Mehrere Spalten für den
+          Verwendungszweck trennst du mit Komma.
+        </p>
+        <div className="fm-formular">
+          <Textfeld id="p-name" label="Name des Profils" wert={name} setWert={setName} pflicht />
+          <Textfeld
+            id="p-buchungstag"
+            label="Spalte Buchungstag"
+            wert={buchungstag}
+            setWert={setBuchungstag}
+            pflicht
+          />
+          <Textfeld id="p-valuta" label="Spalte Valuta" wert={valuta} setWert={setValuta} />
+          <Textfeld
+            id="p-betrag"
+            label="Spalte Betrag"
+            wert={betrag}
+            setWert={setBetrag}
+            pflicht
+          />
+          <Textfeld
+            id="p-zweck"
+            label="Spalten Verwendungszweck"
+            wert={zweck}
+            setWert={setZweck}
+            pflicht
+          />
+          <Textfeld
+            id="p-gegen-name"
+            label="Spalte Empfänger"
+            wert={gegenName}
+            setWert={setGegenName}
+          />
+          <Textfeld
+            id="p-gegen-iban"
+            label="Spalte IBAN des Empfängers"
+            wert={gegenIban}
+            setWert={setGegenIban}
+          />
+          <Textfeld
+            id="p-trennzeichen"
+            label="Trennzeichen"
+            wert={trennzeichen}
+            setWert={setTrennzeichen}
+            pflicht
+          />
+          <Textfeld
+            id="p-kodierung"
+            label="Kodierung"
+            wert={kodierung}
+            setWert={setKodierung}
+            pflicht
+          />
+          <div className="kern-form-input">
+            <label className="kern-label" htmlFor="p-kopfzeilen">
+              Zeilen vor der Überschrift
+            </label>
+            <input
+              id="p-kopfzeilen"
+              className="kern-form-input__input"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={kopfzeilen}
+              onChange={(e) => setKopfzeilen(e.target.value)}
+            />
+          </div>
+        </div>
+        <div>
+          <button type="submit" className="kern-btn kern-btn--secondary">
+            <span className="kern-label">Profil speichern</span>
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

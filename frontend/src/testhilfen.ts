@@ -5,22 +5,30 @@ import { vi } from "vitest";
 
 type Antworten = Record<string, unknown>;
 
-/** fetch ersetzen: Pfad (ohne Query) → JSON-Antwort; unbekannte Pfade antworten mit 404. */
-export function bildeApiNach(antworten: Antworten): void {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((anfrage: Request) => {
-      const pfad = new URL(anfrage.url).pathname;
-      const koerper = antworten[pfad];
-      const status = koerper === undefined ? 404 : 200;
-      return Promise.resolve(
-        new Response(JSON.stringify(koerper ?? { detail: "Nicht gefunden." }), {
-          status,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
-    }),
-  );
+/**
+ * fetch ersetzen: "METHODE /pfad" oder "/pfad" (ohne Query) → JSON-Antwort; ein Schlüssel mit
+ * Methode hat Vorrang. Unbekannte Pfade antworten mit 404. Liefert die Attrappe, damit Tests
+ * die gesendeten Anfragen prüfen können.
+ */
+export function bildeApiNach(antworten: Antworten) {
+  const attrappe = vi.fn((anfrage: Request) => {
+    const pfad = new URL(anfrage.url).pathname;
+    const koerper = antworten[`${anfrage.method} ${pfad}`] ?? antworten[pfad];
+    const status = koerper === undefined ? 404 : 200;
+    return Promise.resolve(
+      new Response(JSON.stringify(koerper ?? { detail: "Nicht gefunden." }), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+  });
+  vi.stubGlobal("fetch", attrappe);
+  return attrappe;
+}
+
+/** Die gesendeten Anfragen mit Methode und Pfad, in der Reihenfolge des Sendens. */
+export function anfragen(attrappe: ReturnType<typeof bildeApiNach>): Request[] {
+  return attrappe.mock.calls.map(([anfrage]) => anfrage);
 }
 
 /** Verstöße gegen WCAG 2.1 A/AA laut axe-core; Farbkontraste prüft die Testumgebung nicht. */
