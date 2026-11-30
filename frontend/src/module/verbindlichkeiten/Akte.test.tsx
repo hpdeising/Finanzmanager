@@ -94,6 +94,29 @@ describe("Akte", () => {
     expect(screen.getByText("Verjährung tritt nicht von selbst ein.")).toBeTruthy();
   });
 
+  it("zeigt die Rate eines Ratenplans", async () => {
+    const mitRatenplan = {
+      ...DETAIL,
+      ereignisse: [
+        ...DETAIL.ereignisse,
+        {
+          id: "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+          typ: "ratenplan_vereinbart",
+          datum: "2025-01-02",
+          versaeumnisurteil: false,
+          bekanntgabe_am: null,
+          gericht_land: null,
+          betrag: null,
+          rate: "50.00",
+          storniert: false,
+        },
+      ],
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitRatenplan });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText("Rate 50,00 €")).toBeTruthy();
+  });
+
   it("hat keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
     const { container } = render(<Akte id={ID} />);
