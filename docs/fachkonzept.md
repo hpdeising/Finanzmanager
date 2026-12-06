@@ -583,8 +583,8 @@ eintraege:
 
 Weitere Dateien in Release 1:
 - `feiertage.yaml`: landesweite gesetzliche Feiertage aller 16 Länder für 2000 bis 2080, einmalig erzeugt mit python-holidays aus den Feiertagsgesetzen der Länder. Die Bibliothek ist keine Abhängigkeit des Programms, die Datei ist die Quelle. Feiertage, die nur in Teilen eines Landes gelten, stehen gesondert unter `regionale_feiertage` (Kap. 5.4)
-- `vollstreckungsgerichte.yaml` (Schleswig-Holstein: Zentrales Vollstreckungsgericht beim Amtsgericht Schleswig)
-- `auskunfteien.yaml` (Löschfristen)
+- `vollstreckungsgerichte.yaml`: das zentrale Vollstreckungsgericht jedes der 16 Länder (§ 882h ZPO; Schleswig-Holstein: Amtsgericht Schleswig) mit Anschrift und Quelle je Eintrag, Empfänger von V-04 (Kap. 9). Die Oberfläche wählt das Gericht des Bundeslands des Haushalts vor, änderbar (Entscheidung vom 06.12.2026)
+- `auskunfteien.yaml`: Auskunfteien mit Name, Anschrift für die Datenkopie und Quelle, Empfänger von V-05 (Kap. 9). Die Löschfristen bleiben zurückgestellt (Kap. 5.4) und stehen noch nicht in der Datei (Entscheidung vom 06.12.2026)
 
 Die Pfändungsfreigrenzen dienen in Release 1 nur der Information auf dem Dashboard.
 
