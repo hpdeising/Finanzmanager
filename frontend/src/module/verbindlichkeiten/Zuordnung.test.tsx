@@ -130,6 +130,21 @@ describe("Zuordnung", () => {
     expect((screen.getByLabelText("Akte") as HTMLSelectElement).value).toBe("");
   });
 
+  it("nennt die Rate als Grund", async () => {
+    nachbilden({
+      zeile_id: ZEILE.id,
+      vorgeschlagene_akte_id: AKTE_A,
+      treffer: [
+        { akte_id: AKTE_A, gruende: ["gegen_iban", "rate"] },
+        { akte_id: AKTE_B, gruende: ["gegen_iban"] },
+      ],
+    });
+    render(<Zuordnung laufId={LAUF} zeilen={[ZEILE]} gebucht={() => {}} />);
+    expect(
+      await screen.findByText(/erkannt an IBAN des Gläubigers und Betrag der vereinbarten Rate/),
+    ).toBeTruthy();
+  });
+
   it("ein Duplikat bucht nur nach ausdrücklicher Bestätigung", async () => {
     const duplikat = { ...ZEILE, duplikat: true };
     const { attrappe } = nachbilden(MIT_VORSCHLAG, duplikat);

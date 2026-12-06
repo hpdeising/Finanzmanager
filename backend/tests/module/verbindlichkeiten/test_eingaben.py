@@ -13,6 +13,8 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteil,
     Bestandteilart,
     EingabeUngueltigError,
+    Ereignis,
+    Ereignistyp,
     Gruppe,
     Zahlung,
     Zinsregel,
@@ -166,3 +168,19 @@ def test_gruppenfolge_der_gesetzlichen_regeln(
     regel: Anrechnungsregel, folge: tuple[Gruppe, ...]
 ) -> None:
     assert Aktenparameter(anrechnung=regel).gruppenfolge == folge
+
+
+@pytest.mark.parametrize(
+    "erzeuge",
+    [
+        lambda: Ereignis(Ereignistyp.RATENPLAN_BEENDET, date(2024, 1, 1), rate=Decimal("10")),
+        lambda: Ereignis(Ereignistyp.RATENPLAN_VEREINBART, date(2024, 1, 1), rate=Decimal("0")),
+        lambda: Ereignis(
+            Ereignistyp.RATENPLAN_VEREINBART, date(2024, 1, 1), rate=Decimal("1.00001")
+        ),
+    ],
+)
+def test_rate_nur_positiv_speicherbar_und_beim_ratenplan(erzeuge: Callable[[], object]) -> None:
+    """Rate nur bei ``ratenplan_vereinbart``, positiv, in NUMERIC(19,4) (29.11.2026)."""
+    with pytest.raises(EingabeUngueltigError):
+        erzeuge()

@@ -23,6 +23,7 @@ from typing import Any, Final
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.kern.geld import als_text, betrag
 from app.kern.haushalt import Haushalt
 from app.kern.ledger import (
     EXTERNE_MITTEL,
@@ -329,6 +330,8 @@ def details(ereignis: Ereignis) -> dict[str, Any]:
         werte["gericht_land"] = ereignis.gericht_land
     if ereignis.zurueckgegeben:
         werte["zurueckgegeben"] = True
+    if ereignis.rate is not None:
+        werte["rate"] = als_text(ereignis.rate)  # Betrag als Text (CLAUDE.md, Geld)
     return werte
 
 
@@ -346,6 +349,7 @@ def ereignis_aus(typ: str, datum: date | None, werte: dict[str, Any]) -> Ereigni
         bekanntgabe_am=date.fromisoformat(bekanntgabe) if bekanntgabe else None,
         gericht_land=werte.get("gericht_land"),
         zurueckgegeben=bool(werte.get("zurueckgegeben", False)),
+        rate=betrag(werte["rate"]) if "rate" in werte else None,
     )
 
 

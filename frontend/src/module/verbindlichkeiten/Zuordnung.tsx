@@ -15,6 +15,7 @@ type Vorschlag = Schemas["VorschlagAusgabe"];
 const GRUND: Record<Schemas["Grund"], string> = {
   gegen_iban: "IBAN des Gläubigers",
   aktenzeichen: "Aktenzeichen im Verwendungszweck",
+  rate: "Betrag der vereinbarten Rate",
 };
 
 function aktenname(akte: Akte | undefined): string {

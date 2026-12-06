@@ -950,6 +950,21 @@
             "title": "Id",
             "type": "string"
           },
+          "rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
           "storniert": {
             "title": "Storniert",
             "type": "boolean"
@@ -970,6 +985,7 @@
           "bekanntgabe_am",
           "gericht_land",
           "betrag",
+          "rate",
           "storniert"
         ],
         "title": "EreignisAusgabe",
@@ -1013,6 +1029,21 @@
               }
             ],
             "title": "Gericht Land"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
           },
           "typ": {
             "$ref": "#/components/schemas/Ereignistyp"
@@ -1224,7 +1255,8 @@
         "description": "Warum eine Akte zur Zeile passt (Kap. 8, Zuordnungsregeln).",
         "enum": [
           "gegen_iban",
-          "aktenzeichen"
+          "aktenzeichen",
+          "rate"
         ],
         "title": "Grund",
         "type": "string"

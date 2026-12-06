@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Zuordnungsvorschlag für eine importierte Zahlung (Fachkonzept Kap. 8, Schritt 4; Kap. 5.3).
 
-Zuordnungsregeln nach Kap. 8: Gegen-IBAN des Gläubigers und Aktenzeichen im
-Verwendungszweck. Die dritte Regel, der Betrag der vereinbarten Rate, fehlt, solange das
-Datenmodell keine vereinbarte Rate kennt.
+Zuordnungsregeln nach Kap. 8: Gegen-IBAN des Gläubigers, Aktenzeichen im Verwendungszweck und
+Betrag der vereinbarten Rate. Die Rate steht als optionaler Betrag im Ereignis
+``ratenplan_vereinbart`` (Entscheidung vom 29.11.2026).
 
 Ein Vorschlag bucht nichts; erst die Bestätigung des Nutzers (Schritt 5) führt zur Buchung.
 """
@@ -11,9 +11,12 @@ Ein Vorschlag bucht nichts; erst die Bestätigung des Nutzers (Schritt 5) führt
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 
 from app.kern.import_ import iban_normiert
+from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp
 
 
 class Grund(StrEnum):
@@ -21,15 +24,21 @@ class Grund(StrEnum):
 
     GEGEN_IBAN = "gegen_iban"
     AKTENZEICHEN = "aktenzeichen"
+    RATE = "rate"
 
 
 @dataclass(frozen=True, slots=True)
 class AktenMerkmal:
-    """Was von einer Akte für die Zuordnung zählt."""
+    """Was von einer Akte für die Zuordnung zählt.
+
+    ``ratenplan`` sind die Ereignisse ``ratenplan_vereinbart`` und ``ratenplan_beendet`` der Akte
+    in der Reihenfolge, in der die Akte sie führt.
+    """
 
     akte_id: uuid.UUID
     glaeubiger_iban: str | None
     aktenzeichen: str | None
+    ratenplan: tuple[Ereignis, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,17 +64,44 @@ def kompakt(text: str) -> str:
     return "".join(text.split()).casefold()
 
 
-def schlage_vor(
-    gegen_iban: str | None, verwendungszweck: str, akten: Sequence[AktenMerkmal]
-) -> Vorschlag:
-    """Akte für eine Zahlung vorschlagen (Kap. 8, Schritt 4).
+def laufende_rate(ratenplan: Sequence[Ereignis], tag: date) -> Decimal | None:
+    """Rate des Ratenplans, der am ``tag`` läuft (Entscheidung vom 29.11.2026).
 
-    § 366 Abs. 1 BGB (Kap. 5.3): Bestimmt der Schuldner die Akte, etwa mit dem Aktenzeichen
-    im Verwendungszweck, gilt sie, auch wenn die Gegen-IBAN zu einer anderen Akte passt.
-    Enthält ein gefundenes Aktenzeichen ein anderes gefundenes („AZ-12“ enthält „AZ-1“),
-    zählt nur das längere. Ohne Bestimmung wird die Akte vorgeschlagen, deren Gläubiger als
-    einziger die Gegen-IBAN hat. Bleiben mehrere Akten, legt Release 1 die Zahlung zur
-    manuellen Zuordnung vor (Kap. 5.3); dann ist ``akte_id`` ``None``.
+    Maßgeblich ist das letzte Ereignis ``ratenplan_vereinbart`` oder ``ratenplan_beendet`` bis
+    einschließlich ``tag``. Ist es eine Vereinbarung, gilt ihre Rate; sonst läuft kein Plan.
+    Ereignisse ohne Datum zählen nicht.
+    """
+    letztes = None
+    for ereignis in ratenplan:
+        if ereignis.datum is not None and ereignis.datum <= tag:
+            letztes = ereignis
+    if letztes is None or letztes.typ is not Ereignistyp.RATENPLAN_VEREINBART:
+        return None
+    return letztes.rate
+
+
+def schlage_vor(
+    gegen_iban: str | None,
+    verwendungszweck: str,
+    akten: Sequence[AktenMerkmal],
+    *,
+    betrag: Decimal,
+    datum: date,
+) -> Vorschlag:
+    """Akte für eine Zahlung vorschlagen (Kap. 8, Schritt 4; Entscheidung vom 29.11.2026).
+
+    1. § 366 Abs. 1 BGB (Kap. 5.3): Bestimmt der Schuldner die Akte, etwa mit dem Aktenzeichen
+       im Verwendungszweck, gilt sie, auch wenn die Gegen-IBAN zu einer anderen Akte passt.
+       Enthält ein gefundenes Aktenzeichen ein anderes gefundenes („AZ-12“ enthält „AZ-1“),
+       zählt nur das längere.
+    2. Sonst die Akte, deren Gläubiger als einziger die Gegen-IBAN hat.
+    3. Sonst unter mehreren Akten mit der Gegen-IBAN die einzige, deren laufende Rate dem
+       Betrag der Zeile entspricht. Die Rate zählt nur zusammen mit der IBAN, nie allein.
+    4. Sonst legt Release 1 die Zahlung zur manuellen Zuordnung vor (Kap. 5.3); dann ist
+       ``akte_id`` ``None``.
+
+    Passen mehrere Aktenzeichen, wird ebenfalls manuell zugeordnet. Ein Vorschlag ist keine
+    Tilgungsbestimmung; der Nutzer bestätigt ihn.
     """
     zweck = kompakt(verwendungszweck)
     iban = iban_normiert(gegen_iban)
@@ -81,6 +117,7 @@ def schlage_vor(
     }
     treffer: list[Treffer] = []
     per_iban: list[uuid.UUID] = []
+    per_rate: list[uuid.UUID] = []
     for akte in akten:
         gruende: list[Grund] = []
         if iban is not None and iban_normiert(akte.glaeubiger_iban) == iban:
@@ -88,12 +125,17 @@ def schlage_vor(
             per_iban.append(akte.akte_id)
         if akte.akte_id in bestimmt:
             gruende.append(Grund.AKTENZEICHEN)
+        if Grund.GEGEN_IBAN in gruende and laufende_rate(akte.ratenplan, datum) == betrag:
+            gruende.append(Grund.RATE)
+            per_rate.append(akte.akte_id)
         if gruende:
             treffer.append(Treffer(akte.akte_id, tuple(gruende)))
     if len(bestimmt) == 1:
         vorgeschlagen = next(iter(bestimmt))
     elif not bestimmt and len(per_iban) == 1:
         vorgeschlagen = per_iban[0]
+    elif not bestimmt and len(per_rate) == 1:
+        vorgeschlagen = per_rate[0]
     else:
         vorgeschlagen = None
     return Vorschlag(vorgeschlagen, tuple(treffer))
