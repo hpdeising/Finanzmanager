@@ -7,6 +7,59 @@ import { Meldung } from "../Meldung";
 
 const OPTIONAL = <span className="kern-label__optional">(optional)</span>;
 
+// Auswahl im Formular (Entscheidung vom 06.12.2026); die Werte sind die der Schnittstelle.
+const DATUMSFORMATE: ReadonlyArray<readonly [string, string]> = [
+  ["%d.%m.%Y", "TT.MM.JJJJ"],
+  ["%d.%m.%y", "TT.MM.JJ"],
+  ["%Y-%m-%d", "JJJJ-MM-TT"],
+];
+const DEZIMALZEICHEN: ReadonlyArray<readonly [string, string]> = [
+  [",", "Komma"],
+  [".", "Punkt"],
+];
+const TAUSENDERZEICHEN: ReadonlyArray<readonly [string, string]> = [
+  ["", "keins"],
+  [".", "Punkt"],
+  [",", "Komma"],
+  [" ", "Leerzeichen"],
+];
+
+function Auswahl({
+  id,
+  label,
+  werte,
+  wert,
+  setWert,
+}: {
+  id: string;
+  label: string;
+  werte: ReadonlyArray<readonly [string, string]>;
+  wert: string;
+  setWert: (wert: string) => void;
+}) {
+  return (
+    <div className="kern-form-input">
+      <label className="kern-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="kern-form-input__select-wrapper">
+        <select
+          id={id}
+          className="kern-form-input__select"
+          value={wert}
+          onChange={(e) => setWert(e.target.value)}
+        >
+          {werte.map(([w, name]) => (
+            <option key={name} value={w}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
 function Textfeld({
   id,
   label,
@@ -53,10 +106,17 @@ export function CsvProfile({
   const [trennzeichen, setTrennzeichen] = useState(";");
   const [kodierung, setKodierung] = useState("utf-8");
   const [kopfzeilen, setKopfzeilen] = useState("0");
+  const [datumsformat, setDatumsformat] = useState("%d.%m.%Y");
+  const [dezimal, setDezimal] = useState(",");
+  const [tausender, setTausender] = useState(".");
   const [fehler, setFehler] = useState<string | null>(null);
 
   async function anlegen(ereignis: FormEvent) {
     ereignis.preventDefault();
+    if (dezimal === tausender) {
+      setFehler("Dezimal- und Tausenderzeichen müssen sich unterscheiden.");
+      return;
+    }
     const { error } = await api.POST("/api/import/csv-profile", {
       body: {
         name,
@@ -71,6 +131,9 @@ export function CsvProfile({
         spalte_gegen_iban: gegenIban || null,
         trennzeichen,
         kodierung,
+        datumsformat,
+        dezimaltrennzeichen: dezimal,
+        tausendertrennzeichen: tausender || null,
         kopfzeilen_ueberspringen: Number.parseInt(kopfzeilen, 10) || 0,
       },
     });
@@ -172,6 +235,27 @@ export function CsvProfile({
             wert={kodierung}
             setWert={setKodierung}
             pflicht
+          />
+          <Auswahl
+            id="p-datumsformat"
+            label="Datumsformat"
+            werte={DATUMSFORMATE}
+            wert={datumsformat}
+            setWert={setDatumsformat}
+          />
+          <Auswahl
+            id="p-dezimal"
+            label="Dezimalzeichen"
+            werte={DEZIMALZEICHEN}
+            wert={dezimal}
+            setWert={setDezimal}
+          />
+          <Auswahl
+            id="p-tausender"
+            label="Tausenderzeichen"
+            werte={TAUSENDERZEICHEN}
+            wert={tausender}
+            setWert={setTausender}
           />
           <div className="kern-form-input">
             <label className="kern-label" htmlFor="p-kopfzeilen">
