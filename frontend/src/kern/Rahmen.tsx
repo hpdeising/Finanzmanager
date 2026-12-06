@@ -25,6 +25,9 @@ export function Rahmen({ children }: { children: ReactNode }) {
               Finanzmanager
             </a>
             <a className="kern-link" href="#/">
+              Übersicht
+            </a>
+            <a className="kern-link" href="#/akten">
               Akten
             </a>
             <a className="kern-link" href="#/importe">

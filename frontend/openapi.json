@@ -255,6 +255,37 @@
         "title": "AkteEingabe",
         "type": "object"
       },
+      "AkteVerweis": {
+        "properties": {
+          "aktenzeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aktenzeichen"
+          },
+          "glaeubiger_name": {
+            "title": "Glaeubiger Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "glaeubiger_name",
+          "aktenzeichen"
+        ],
+        "title": "AkteVerweis",
+        "type": "object"
+      },
       "AktenZeile": {
         "properties": {
           "aktenzeichen_glaeubiger": {
@@ -318,6 +349,15 @@
         ],
         "title": "AktenZeile",
         "type": "object"
+      },
+      "Ampel": {
+        "enum": [
+          "gruen",
+          "gelb",
+          "rot"
+        ],
+        "title": "Ampel",
+        "type": "string"
       },
       "Angelegt": {
         "properties": {
@@ -389,6 +429,45 @@
           "information"
         ],
         "title": "AufgabeAusgabe",
+        "type": "object"
+      },
+      "AufgabeZeile": {
+        "properties": {
+          "akte": {
+            "$ref": "#/components/schemas/AkteVerweis"
+          },
+          "faellig_ab": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faellig Ab"
+          },
+          "information": {
+            "title": "Information",
+            "type": "boolean"
+          },
+          "norm": {
+            "title": "Norm",
+            "type": "string"
+          },
+          "typ": {
+            "$ref": "#/components/schemas/Aufgabentyp"
+          }
+        },
+        "required": [
+          "akte",
+          "typ",
+          "norm",
+          "faellig_ab",
+          "information"
+        ],
+        "title": "AufgabeZeile",
         "type": "object"
       },
       "Aufgabentyp": {
@@ -1161,6 +1240,71 @@
         "title": "FristAusgabe",
         "type": "object"
       },
+      "FristKurz": {
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Fristart"
+          },
+          "ende": {
+            "format": "date",
+            "title": "Ende",
+            "type": "string"
+          },
+          "hinweis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hinweis"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "norm": {
+            "title": "Norm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "norm",
+          "ende",
+          "art",
+          "hinweis"
+        ],
+        "title": "FristKurz",
+        "type": "object"
+      },
+      "FristWidgetZeile": {
+        "properties": {
+          "akte": {
+            "$ref": "#/components/schemas/AkteVerweis"
+          },
+          "ampel": {
+            "$ref": "#/components/schemas/Ampel"
+          },
+          "frist": {
+            "$ref": "#/components/schemas/FristKurz"
+          },
+          "tage_bis": {
+            "title": "Tage Bis",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "akte",
+          "frist",
+          "ampel",
+          "tage_bis"
+        ],
+        "title": "FristWidgetZeile",
+        "type": "object"
+      },
       "Fristart": {
         "description": "Art einer Frist (Kap. 5.4).",
         "enum": [
@@ -1514,6 +1658,29 @@
         "title": "Lizenz",
         "type": "object"
       },
+      "LoeschdatumZeile": {
+        "properties": {
+          "akte": {
+            "$ref": "#/components/schemas/AkteVerweis"
+          },
+          "norm": {
+            "title": "Norm",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "akte",
+          "tag",
+          "norm"
+        ],
+        "title": "LoeschdatumZeile",
+        "type": "object"
+      },
       "Merkmal": {
         "description": "Merkmale unabhängig vom Status (Kap. 6), abgeleitet aus Ereignissen.",
         "enum": [
@@ -1525,6 +1692,30 @@
         ],
         "title": "Merkmal",
         "type": "string"
+      },
+      "NachwirkungWidget": {
+        "properties": {
+          "aufgaben": {
+            "items": {
+              "$ref": "#/components/schemas/AufgabeZeile"
+            },
+            "title": "Aufgaben",
+            "type": "array"
+          },
+          "loeschdaten": {
+            "items": {
+              "$ref": "#/components/schemas/LoeschdatumZeile"
+            },
+            "title": "Loeschdaten",
+            "type": "array"
+          }
+        },
+        "required": [
+          "aufgaben",
+          "loeschdaten"
+        ],
+        "title": "NachwirkungWidget",
+        "type": "object"
       },
       "Parameter": {
         "additionalProperties": false,
@@ -1576,6 +1767,111 @@
         "title": "Parameter",
         "type": "object"
       },
+      "RatenWidgetZeile": {
+        "properties": {
+          "akte": {
+            "$ref": "#/components/schemas/AkteVerweis"
+          },
+          "deckt_zinszuwachs_nicht": {
+            "title": "Deckt Zinszuwachs Nicht",
+            "type": "boolean"
+          },
+          "fortschritt": {
+            "title": "Fortschritt",
+            "type": "integer"
+          },
+          "gezahlt": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Gezahlt",
+            "type": "string"
+          },
+          "laufende_rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Laufende Rate"
+          },
+          "restschuld": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Restschuld",
+            "type": "string"
+          }
+        },
+        "required": [
+          "akte",
+          "gezahlt",
+          "restschuld",
+          "fortschritt",
+          "laufende_rate",
+          "deckt_zinszuwachs_nicht"
+        ],
+        "title": "RatenWidgetZeile",
+        "type": "object"
+      },
+      "RestschuldWidget": {
+        "properties": {
+          "gesamt": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Gesamt",
+            "type": "string"
+          },
+          "hauptforderung": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Hauptforderung",
+            "type": "string"
+          },
+          "kosten": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kosten",
+            "type": "string"
+          },
+          "nicht_berechnet": {
+            "title": "Nicht Berechnet",
+            "type": "integer"
+          },
+          "zinsen": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Zinsen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hauptforderung",
+          "zinsen",
+          "kosten",
+          "gesamt",
+          "nicht_berechnet"
+        ],
+        "title": "RestschuldWidget",
+        "type": "object"
+      },
       "Status": {
         "description": "Lebenszyklus einer Akte (Kap. 6), in seiner Reihenfolge.",
         "enum": [
@@ -1588,6 +1884,23 @@
         ],
         "title": "Status",
         "type": "string"
+      },
+      "StatusAnzahl": {
+        "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        },
+        "required": [
+          "status",
+          "anzahl"
+        ],
+        "title": "StatusAnzahl",
+        "type": "object"
       },
       "StatusAusgabe": {
         "properties": {
@@ -1644,6 +1957,27 @@
           "warnungen"
         ],
         "title": "StatusAusgabe",
+        "type": "object"
+      },
+      "StatusWidget": {
+        "properties": {
+          "anzahl": {
+            "items": {
+              "$ref": "#/components/schemas/StatusAnzahl"
+            },
+            "title": "Anzahl",
+            "type": "array"
+          },
+          "nicht_berechnet": {
+            "title": "Nicht Berechnet",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anzahl",
+          "nicht_berechnet"
+        ],
+        "title": "StatusWidget",
         "type": "object"
       },
       "Tageszaehlung": {
@@ -1875,6 +2209,29 @@
         "title": "WertstellungAus",
         "type": "string"
       },
+      "WidgetAusgabe": {
+        "properties": {
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "pfad": {
+            "title": "Pfad",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung",
+          "titel",
+          "pfad"
+        ],
+        "title": "WidgetAusgabe",
+        "type": "object"
+      },
       "Zahltag": {
         "description": "Aktenparameter ``zahltag`` (Kap. 5.1, E-30).",
         "enum": [
@@ -2097,6 +2454,53 @@
         "title": "Zinsregeltyp",
         "type": "string"
       },
+      "ZinszuwachsWidget": {
+        "description": "Zinsen, die beim heutigen Stand in 30 Tagen auflaufen, je Akte und zusammen.",
+        "properties": {
+          "gesamt": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Gesamt",
+            "type": "string"
+          },
+          "je_akte": {
+            "items": {
+              "$ref": "#/components/schemas/ZinszuwachsZeile"
+            },
+            "title": "Je Akte",
+            "type": "array"
+          }
+        },
+        "required": [
+          "gesamt",
+          "je_akte"
+        ],
+        "title": "ZinszuwachsWidget",
+        "type": "object"
+      },
+      "ZinszuwachsZeile": {
+        "properties": {
+          "akte": {
+            "$ref": "#/components/schemas/AkteVerweis"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "akte",
+          "betrag"
+        ],
+        "title": "ZinszuwachsZeile",
+        "type": "object"
+      },
       "ZuordnungEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -2129,6 +2533,32 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/dashboard": {
+      "get": {
+        "description": "Angemeldete Widgets in ihrer Reihenfolge (Fachkonzept Kap. 10).",
+        "operationId": "dashboard_api_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WidgetAusgabe"
+                  },
+                  "title": "Response Dashboard Api Dashboard Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Dashboard",
+        "tags": [
+          "kern"
+        ]
+      }
+    },
     "/api/haushalt": {
       "get": {
         "operationId": "lies_haushalt_api_haushalt_get",
@@ -2940,6 +3370,338 @@
         "summary": "Storno",
         "tags": [
           "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/dashboard/fristen": {
+      "get": {
+        "description": "Nächste Fristen mit Ampel; Notfristen stehen immer oben (Kap. 10).",
+        "operationId": "fristen_widget_api_verbindlichkeiten_dashboard_fristen_get",
+        "parameters": [
+          {
+            "description": "Stichtag; ohne Angabe heute",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stichtag; ohne Angabe heute",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FristWidgetZeile"
+                  },
+                  "title": "Response Fristen Widget Api Verbindlichkeiten Dashboard Fristen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fristen Widget",
+        "tags": [
+          "verbindlichkeiten",
+          "dashboard"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/dashboard/nachwirkung": {
+      "get": {
+        "description": "Offene Nachwirkungs-Aufgaben und Löschdaten (Kap. 6, 10).",
+        "operationId": "nachwirkung_widget_api_verbindlichkeiten_dashboard_nachwirkung_get",
+        "parameters": [
+          {
+            "description": "Stichtag; ohne Angabe heute",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stichtag; ohne Angabe heute",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NachwirkungWidget"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Nachwirkung Widget",
+        "tags": [
+          "verbindlichkeiten",
+          "dashboard"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/dashboard/raten": {
+      "get": {
+        "description": "Fortschritt je Akte und Warnung „Rate deckt Zinszuwachs nicht“ (Kap. 5.3, 10).",
+        "operationId": "raten_widget_api_verbindlichkeiten_dashboard_raten_get",
+        "parameters": [
+          {
+            "description": "Stichtag; ohne Angabe heute",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stichtag; ohne Angabe heute",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RatenWidgetZeile"
+                  },
+                  "title": "Response Raten Widget Api Verbindlichkeiten Dashboard Raten Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Raten Widget",
+        "tags": [
+          "verbindlichkeiten",
+          "dashboard"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/dashboard/restschuld": {
+      "get": {
+        "description": "Restschuld über alle Akten, aufgeteilt in Hauptforderung, Zinsen, Kosten (Kap. 10).",
+        "operationId": "restschuld_widget_api_verbindlichkeiten_dashboard_restschuld_get",
+        "parameters": [
+          {
+            "description": "Stichtag; ohne Angabe heute",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stichtag; ohne Angabe heute",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestschuldWidget"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restschuld Widget",
+        "tags": [
+          "verbindlichkeiten",
+          "dashboard"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/dashboard/status": {
+      "get": {
+        "description": "Akten nach Status (Kap. 6, 10).",
+        "operationId": "status_widget_api_verbindlichkeiten_dashboard_status_get",
+        "parameters": [
+          {
+            "description": "Stichtag; ohne Angabe heute",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stichtag; ohne Angabe heute",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusWidget"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Status Widget",
+        "tags": [
+          "verbindlichkeiten",
+          "dashboard"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/dashboard/zinszuwachs": {
+      "get": {
+        "description": "Zinszuwachs pro Monat über alle Akten (Kap. 10).",
+        "operationId": "zinszuwachs_widget_api_verbindlichkeiten_dashboard_zinszuwachs_get",
+        "parameters": [
+          {
+            "description": "Stichtag; ohne Angabe heute",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stichtag; ohne Angabe heute",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZinszuwachsWidget"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Zinszuwachs Widget",
+        "tags": [
+          "verbindlichkeiten",
+          "dashboard"
         ]
       }
     },

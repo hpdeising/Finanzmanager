@@ -43,3 +43,10 @@ body {
   max-height: 24rem;
   overflow: auto;
 }
+
+.fm-widgets {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+  align-items: start;
+}
