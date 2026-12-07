@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """CSV-Import mit Profilen je Bank (Fachkonzept Kap. 8). Alle Daten sind erfunden."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -108,3 +109,34 @@ def test_falsche_kodierung() -> None:
 def test_profil_braucht_verwendungszweck() -> None:
     with pytest.raises(ValueError, match="Verwendungszweck"):
         CsvProfil(name="x", spalte_buchungstag="a", spalte_betrag="b", spalten_verwendungszweck=())
+
+
+@pytest.mark.parametrize(
+    ("datumsformat", "dezimal", "tausender", "datum", "betrag"),
+    [
+        ("%d.%m.%Y", ",", ".", "03.02.2025", "-1.234,56"),
+        ("%d.%m.%y", ",", None, "03.02.25", "-1234,56"),
+        ("%Y-%m-%d", ".", ",", "2025-02-03", "-1,234.56"),
+        ("%d.%m.%Y", ",", " ", "03.02.2025", "-1 234,56"),
+        ("%d.%m.%Y", ",", " ", "03.02.2025", "-1\u00a0234,56"),
+        ("%d.%m.%Y", ",", " ", "03.02.2025", "-1\u202f234,56"),
+    ],
+)
+def test_auswahl_im_profil(
+    datumsformat: str, dezimal: str, tausender: str | None, datum: str, betrag: str
+) -> None:
+    """Die Auswahl im Formular (Entscheidung vom 06.12.2026): Datum TT.MM.JJJJ, TT.MM.JJ oder
+    JJJJ-MM-TT; Dezimalzeichen Komma oder Punkt; Tausender keins, Punkt, Komma oder Leerzeichen,
+    auch das geschützte Leerzeichen, das manche Banken schreiben."""
+    profil = replace(
+        PROFIL,
+        datumsformat=datumsformat,
+        dezimaltrennzeichen=dezimal,
+        tausendertrennzeichen=tausender,
+    )
+    text = (
+        "Buchungstag;Valuta;Empfänger;IBAN;Verwendungszweck;Betrag\n"
+        f"{datum};;Muster Inkasso GmbH;;Rate;{betrag}\n"
+    )
+    (umsatz,) = lies_csv(text.encode(), profil)
+    assert (umsatz.buchungstag, umsatz.betrag) == (date(2025, 2, 3), Decimal("1234.56"))

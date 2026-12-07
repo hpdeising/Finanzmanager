@@ -107,8 +107,12 @@ def _datum(text: str, profil: CsvProfil, nummer: int, feld: str) -> date:
 
 
 def _betrag(text: str, profil: CsvProfil, nummer: int) -> Decimal:
-    """Betrag in der Schreibweise des Profils in den kanonischen Text und dann in Decimal."""
-    roh = text.replace(" ", "")
+    """Betrag in der Schreibweise des Profils in den kanonischen Text und dann in Decimal.
+
+    Leerzeichen fallen weg, auch geschützte (U+00A0, U+202F), die manche Banken als
+    Tausenderzeichen schreiben.
+    """
+    roh = re.sub("[ \u00a0\u202f]", "", text)
     if profil.tausendertrennzeichen:
         teile = roh.split(profil.dezimaltrennzeichen)
         ganz = teile[0]
