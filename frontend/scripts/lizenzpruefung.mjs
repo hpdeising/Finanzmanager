@@ -17,6 +17,7 @@ export const SPDX_FAMILIE = {
   PostgreSQL: "PostgreSQL",
   "OLDAP-2.8": "OLDAP-2.8",
   "OFL-1.1": "OFL-1.1",
+  Zlib: "Zlib",
   "LGPL-2.1-only": "LGPL",
   "LGPL-2.1-or-later": "LGPL",
   "LGPL-3.0-only": "LGPL",
