@@ -202,6 +202,14 @@ def test_0bsd_und_ofl_sind_erlaubt(
     assert not erlaubt_nach_spdx(angabe, BEISPIEL_ERLAUBT)
 
 
+def test_zlib_ist_erlaubt(erlaubt: frozenset[str]) -> None:
+    """Entscheidung vom 07.12.2026: Zlib steht auf der Liste in CLAUDE.md (für die nativen
+    Bibliotheken der lxml-Wheels, die docxtpl braucht)."""
+    assert erlaubt_nach_spdx("Zlib", erlaubt)
+    assert erlaubt_nach_klassifikatoren(["zlib/libpng License"], erlaubt)
+    assert not erlaubt_nach_spdx("Zlib", BEISPIEL_ERLAUBT)
+
+
 def test_abbildungen_zeigen_nur_auf_familien_aus_claude_md(erlaubt: frozenset[str]) -> None:
     familien = set(SPDX_FAMILIE.values()) | set(KLASSIFIKATOR_FAMILIE.values())
     assert familien <= erlaubt, f"Nicht in CLAUDE.md erlaubt: {sorted(familien - erlaubt)}"

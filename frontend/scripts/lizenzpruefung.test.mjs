@@ -50,6 +50,13 @@ describe("erlaubtNachSpdx", () => {
     expect(erlaubtNachSpdx(k, MIT_OFL_UND_0BSD)).toBe(true);
   });
 
+  it("Zlib nur, wenn die Liste es nennt (Entscheidung vom 07.12.2026)", () => {
+    expect(erlaubtNachSpdx("Zlib", BEISPIEL)).toBe(false);
+    expect(erlaubtNachSpdx("Zlib", new Set([...BEISPIEL, "Zlib"]))).toBe(true);
+    const liste = readFileSync(new URL("../../CLAUDE.md", import.meta.url), "utf8");
+    expect(erlaubteFamilien(liste).has("Zlib")).toBe(true);
+  });
+
   it("die Liste in CLAUDE.md nennt 0BSD und OFL-1.1", () => {
     const erlaubt = erlaubteFamilien(readFileSync(new URL("../../CLAUDE.md", import.meta.url), "utf8"));
     expect(erlaubt.has("0BSD")).toBe(true);
