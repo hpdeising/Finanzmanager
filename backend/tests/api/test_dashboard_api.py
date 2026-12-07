@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Schnittstelle des Dashboards (Fachkonzept Kap. 10): Widgets des Kerns und des Moduls.
+
+Jeder Test läuft in einer äußeren Transaktion, die am Ende zurückgerollt wird. Alle Namen und
+Beträge sind erfunden.
+"""
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+from sqlalchemy.orm import sessionmaker
+
+from app.api import erzeuge_app
+
+V = "/api/verbindlichkeiten"
+WIDGETS = ["restschuld", "fristen", "raten", "zinszuwachs", "status", "nachwirkung"]
+
+
+@pytest.fixture
+def client(app_engine: Engine) -> Iterator[TestClient]:
+    with app_engine.connect() as verbindung:
+        transaktion = verbindung.begin()
+        fabrik = sessionmaker(
+            bind=verbindung, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        try:
+            with TestClient(erzeuge_app(fabrik)) as testclient:
+                antwort = testclient.post("/api/haushalt", json={"bundesland": "SH"})
+                assert antwort.status_code == 201, antwort.text
+                yield testclient
+        finally:
+            transaktion.rollback()
+
+
+def akte(client: TestClient) -> str:
+    glaeubiger = client.post(f"{V}/glaeubiger", json={"name": "Muster Inkasso"}).json()["id"]
+    akte_id = client.post(
+        f"{V}/akten", json={"glaeubiger_id": glaeubiger, "aktenzeichen_glaeubiger": "AZ-7"}
+    ).json()["id"]
+    antwort = client.post(
+        f"{V}/akten/{akte_id}/bestandteile",
+        json={
+            "kennung": "hauptforderung",
+            "art": "hauptforderung",
+            "betrag": "1000.00",
+            "entstanden_am": "2024-01-15",
+            "zinsregeln": [{"typ": "fest", "ab": "2024-02-01", "satz": "5"}],
+        },
+    )
+    assert antwort.status_code == 201, antwort.text
+    return akte_id
+
+
+def lies(client: TestClient, pfad: str, **parameter: str) -> Any:
+    antwort = client.get(pfad, params=parameter)
+    assert antwort.status_code == 200, antwort.text
+    return antwort.json()
+
+
+def test_widgets_sind_beim_kern_angemeldet(client: TestClient) -> None:
+    widgets = lies(client, "/api/dashboard")
+    assert [w["kennung"] for w in widgets] == [f"verbindlichkeiten.{n}" for n in WIDGETS]
+    assert [w["pfad"] for w in widgets] == [f"{V}/dashboard/{n}" for n in WIDGETS]
+    for widget in widgets:
+        lies(client, widget["pfad"])
+
+
+def test_restschuld_und_status(client: TestClient) -> None:
+    akte(client)
+    summe = lies(client, f"{V}/dashboard/restschuld", stichtag="2025-06-30")
+    assert summe["hauptforderung"] == "1000.00"
+    assert isinstance(summe["zinsen"], str)
+    assert summe["nicht_berechnet"] == 0
+    status = lies(client, f"{V}/dashboard/status", stichtag="2025-06-30")
+    assert status == {"anzahl": [{"status": "offen", "anzahl": 1}], "nicht_berechnet": 0}
+
+
+def test_zinszuwachs_und_raten(client: TestClient) -> None:
+    akte_id = akte(client)
+    client.post(f"{V}/akten/{akte_id}/zahlungen", json={"datum": "2025-03-01", "betrag": "10.00"})
+    client.post(f"{V}/akten/{akte_id}/zahlungen", json={"datum": "2025-06-01", "betrag": "10.00"})
+    client.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={"typ": "ratenplan_vereinbart", "datum": "2025-02-01", "rate": "10.00"},
+    )
+    zuwachs = lies(client, f"{V}/dashboard/zinszuwachs", stichtag="2025-06-30")
+    assert zuwachs["gesamt"] == "4.11"
+    assert zuwachs["je_akte"][0]["akte"]["id"] == akte_id
+    (rate,) = lies(client, f"{V}/dashboard/raten", stichtag="2025-06-30")
+    assert rate["gezahlt"] == "20.00"
+    assert rate["laufende_rate"] == "10.00"
+    assert rate["deckt_zinszuwachs_nicht"] is True
+
+
+def test_fristen_mit_ampel(client: TestClient) -> None:
+    akte_id = akte(client)
+    client.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={"typ": "zustellung_vollstreckungsbescheid", "datum": "2025-06-20"},
+    )
+    fristen = lies(client, f"{V}/dashboard/fristen", stichtag="2025-06-30")
+    assert fristen[0]["frist"]["art"] == "notfrist"
+    assert fristen[0]["ampel"] in {"gruen", "gelb", "rot"}
+    assert fristen[0]["akte"]["aktenzeichen"] == "AZ-7"
+
+
+def test_ohne_haushalt(app_engine: Engine) -> None:
+    with app_engine.connect() as verbindung:
+        transaktion = verbindung.begin()
+        fabrik = sessionmaker(bind=verbindung, join_transaction_mode="create_savepoint")
+        try:
+            with TestClient(erzeuge_app(fabrik)) as testclient:
+                assert testclient.get("/api/dashboard").status_code == 200
+                assert testclient.get(f"{V}/dashboard/restschuld").status_code == 409
+        finally:
+            transaktion.rollback()

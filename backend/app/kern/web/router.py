@@ -12,6 +12,7 @@ from typing import Final, Literal
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict
 
+from app.kern.dashboard import REGISTER
 from app.kern.haushalt import BETRIEBSARTEN, Betriebsart, lege_haushalt_an
 from app.kern.stammdaten import LAENDER
 from app.kern.web.abhaengigkeiten import Sitzung, installierter_haushalt
@@ -35,6 +36,12 @@ class Lizenz(BaseModel):
     version: str
     lizenz: str
     text: str
+
+
+class WidgetAusgabe(BaseModel):
+    kennung: str
+    titel: str
+    pfad: str
 
 
 class HaushaltEingabe(BaseModel):
@@ -72,6 +79,14 @@ def lizenzen() -> list[Lizenz]:
     return [
         Lizenz(name=h.name, version=h.version, lizenz=h.lizenz, text=h.text)
         for h in lizenzhinweise()
+    ]
+
+
+@router.get("/dashboard")
+def dashboard() -> list[WidgetAusgabe]:
+    """Angemeldete Widgets in ihrer Reihenfolge (Fachkonzept Kap. 10)."""
+    return [
+        WidgetAusgabe(kennung=w.kennung, titel=w.titel, pfad=w.pfad) for w in REGISTER.widgets()
     ]
 
 

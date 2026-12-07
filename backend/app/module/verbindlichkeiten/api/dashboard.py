@@ -1,0 +1,302 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Dashboard-Widgets des Moduls Verbindlichkeiten (Fachkonzept Kap. 10).
+
+Das Modul meldet seine Widgets beim Kern an (CLAUDE.md, Modulgrenzen); jedes Widget hat eine
+eigene Abfrage unter ``/api/verbindlichkeiten/dashboard``. Ausgewertet wird bei jeder Abfrage
+zum Stichtag, ohne Stichtag zum heutigen Tag; gespeichert wird nichts (E-21, E-38).
+"""
+
+import uuid
+from datetime import date
+from typing import Annotated, Final
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.kern.dashboard import REGISTER, Widget
+from app.kern.stammdaten import StammdatenError
+from app.kern.web import Betragstext, HaushaltId, Sitzung, Stammdaten, StammdatenAbh
+from app.kern.zeit import heute
+from app.module.verbindlichkeiten.akten import akten, lade_akte
+from app.module.verbindlichkeiten.berechnung import berechne
+from app.module.verbindlichkeiten.dashboard import (
+    Akteninfo,
+    Aktenstand,
+    Ampel,
+    nachwirkung,
+    naechste_fristen,
+    raten,
+    summe_restschuld,
+    verteilung_nach_status,
+    zinszuwachs,
+)
+from app.module.verbindlichkeiten.domain import Ereignistyp
+from app.module.verbindlichkeiten.fristen import Fristart, fristen_aus_ereignissen
+from app.module.verbindlichkeiten.status import Aufgabentyp, Status, status_berechnen
+from app.module.verbindlichkeiten.zuordnung import laufende_rate
+
+PFAD: Final = "/api/verbindlichkeiten/dashboard"
+
+router = APIRouter(prefix=PFAD, tags=["verbindlichkeiten", "dashboard"])
+
+for _reihenfolge, (_name, _titel) in enumerate(
+    (
+        ("restschuld", "Restschuld"),
+        ("fristen", "Fristen"),
+        ("raten", "Raten"),
+        ("zinszuwachs", "Zinszuwachs"),
+        ("status", "Status"),
+        ("nachwirkung", "Nachwirkung"),
+    ),
+    start=1,
+):
+    REGISTER.melde_an(
+        Widget(f"verbindlichkeiten.{_name}", _titel, f"{PFAD}/{_name}", reihenfolge=_reihenfolge)
+    )
+
+Stichtag = Annotated[date | None, Query(description="Stichtag; ohne Angabe heute")]
+
+_RATENPLAN: Final = (Ereignistyp.RATENPLAN_VEREINBART, Ereignistyp.RATENPLAN_BEENDET)
+
+
+def staende(
+    session: Session, haushalt_id: uuid.UUID, stammdaten: Stammdaten, stichtag: date
+) -> list[Aktenstand]:
+    """Stand jeder Akte des Haushalts zum Stichtag; ohne Stammdaten ohne Berechnung."""
+    ergebnisse: list[Aktenstand] = []
+    for kopf in akten(session, haushalt_id=haushalt_id):
+        inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=kopf.id)
+        try:
+            ergebnis = berechne(
+                inhalt.parameter,
+                inhalt.bestandteile,
+                inhalt.zahlungen,
+                stichtag,
+                stammdaten.basiszinsreihe,
+            )
+        except StammdatenError:
+            ergebnis = None
+        fristen = ()
+        if inhalt.haushalt_land is not None:
+            try:
+                gefunden, _ = fristen_aus_ereignissen(
+                    inhalt.ereignisse, stammdaten.feiertage, inhalt.haushalt_land
+                )
+                fristen = tuple(gefunden)
+            except StammdatenError:
+                fristen = ()
+        ergebnisse.append(
+            Aktenstand(
+                stichtag=stichtag,
+                akte=Akteninfo(kopf.id, kopf.glaeubiger_name, kopf.aktenzeichen_glaeubiger),
+                parameter=inhalt.parameter,
+                zahlungen=inhalt.zahlungen,
+                ergebnis=ergebnis,
+                fristen=fristen,
+                status=(
+                    status_berechnen(inhalt.ereignisse, stichtag, ergebnis)
+                    if ergebnis is not None
+                    else None
+                ),
+                laufende_rate=laufende_rate(
+                    [e for e in inhalt.ereignisse if e.typ in _RATENPLAN], stichtag
+                ),
+            )
+        )
+    return ergebnisse
+
+
+# --- Ausgaben ---------------------------------------------------------------------------------
+
+
+class AkteVerweis(BaseModel):
+    id: uuid.UUID
+    glaeubiger_name: str
+    aktenzeichen: str | None
+
+
+def _verweis(akte: Akteninfo) -> AkteVerweis:
+    return AkteVerweis(
+        id=akte.id, glaeubiger_name=akte.glaeubiger_name, aktenzeichen=akte.aktenzeichen
+    )
+
+
+class RestschuldWidget(BaseModel):
+    hauptforderung: Betragstext
+    zinsen: Betragstext
+    kosten: Betragstext
+    gesamt: Betragstext
+    nicht_berechnet: int
+
+
+class FristKurz(BaseModel):
+    name: str
+    norm: str
+    ende: date
+    art: Fristart
+    hinweis: str | None
+
+
+class FristWidgetZeile(BaseModel):
+    akte: AkteVerweis
+    frist: FristKurz
+    ampel: Ampel
+    tage_bis: int
+
+
+class RatenWidgetZeile(BaseModel):
+    akte: AkteVerweis
+    gezahlt: Betragstext
+    restschuld: Betragstext
+    fortschritt: int
+    laufende_rate: Betragstext | None
+    deckt_zinszuwachs_nicht: bool
+
+
+class ZinszuwachsZeile(BaseModel):
+    akte: AkteVerweis
+    betrag: Betragstext
+
+
+class ZinszuwachsWidget(BaseModel):
+    """Zinsen, die beim heutigen Stand in 30 Tagen auflaufen, je Akte und zusammen."""
+
+    gesamt: Betragstext
+    je_akte: list[ZinszuwachsZeile]
+
+
+class StatusAnzahl(BaseModel):
+    status: Status
+    anzahl: int
+
+
+class StatusWidget(BaseModel):
+    anzahl: list[StatusAnzahl]
+    nicht_berechnet: int
+
+
+class AufgabeZeile(BaseModel):
+    akte: AkteVerweis
+    typ: Aufgabentyp
+    norm: str
+    faellig_ab: date | None
+    information: bool
+
+
+class LoeschdatumZeile(BaseModel):
+    akte: AkteVerweis
+    tag: date
+    norm: str
+
+
+class NachwirkungWidget(BaseModel):
+    aufgaben: list[AufgabeZeile]
+    loeschdaten: list[LoeschdatumZeile]
+
+
+# --- Routen -----------------------------------------------------------------------------------
+
+
+@router.get("/restschuld")
+def restschuld_widget(
+    session: Sitzung, haushalt_id: HaushaltId, stammdaten: StammdatenAbh, stichtag: Stichtag = None
+) -> RestschuldWidget:
+    """Restschuld über alle Akten, aufgeteilt in Hauptforderung, Zinsen, Kosten (Kap. 10)."""
+    s = summe_restschuld(staende(session, haushalt_id, stammdaten, stichtag or heute()))
+    return RestschuldWidget(
+        hauptforderung=s.hauptforderung,
+        zinsen=s.zinsen,
+        kosten=s.kosten,
+        gesamt=s.gesamt,
+        nicht_berechnet=s.nicht_berechnet,
+    )
+
+
+@router.get("/fristen")
+def fristen_widget(
+    session: Sitzung, haushalt_id: HaushaltId, stammdaten: StammdatenAbh, stichtag: Stichtag = None
+) -> list[FristWidgetZeile]:
+    """Nächste Fristen mit Ampel; Notfristen stehen immer oben (Kap. 10)."""
+    tag = stichtag or heute()
+    return [
+        FristWidgetZeile(
+            akte=_verweis(e.akte),
+            frist=FristKurz(
+                name=e.frist.name,
+                norm=e.frist.norm,
+                ende=e.frist.ende,
+                art=e.frist.art,
+                hinweis=e.frist.hinweis,
+            ),
+            ampel=e.ampel,
+            tage_bis=e.tage_bis,
+        )
+        for e in naechste_fristen(staende(session, haushalt_id, stammdaten, tag), tag)
+    ]
+
+
+@router.get("/raten")
+def raten_widget(
+    session: Sitzung, haushalt_id: HaushaltId, stammdaten: StammdatenAbh, stichtag: Stichtag = None
+) -> list[RatenWidgetZeile]:
+    """Fortschritt je Akte und Warnung „Rate deckt Zinszuwachs nicht“ (Kap. 5.3, 10)."""
+    return [
+        RatenWidgetZeile(
+            akte=_verweis(r.akte),
+            gezahlt=r.gezahlt,
+            restschuld=r.restschuld,
+            fortschritt=r.fortschritt,
+            laufende_rate=r.laufende_rate,
+            deckt_zinszuwachs_nicht=r.deckt_zinszuwachs_nicht,
+        )
+        for r in raten(staende(session, haushalt_id, stammdaten, stichtag or heute()))
+    ]
+
+
+@router.get("/zinszuwachs")
+def zinszuwachs_widget(
+    session: Sitzung, haushalt_id: HaushaltId, stammdaten: StammdatenAbh, stichtag: Stichtag = None
+) -> ZinszuwachsWidget:
+    """Zinszuwachs pro Monat über alle Akten (Kap. 10)."""
+    tag = stichtag or heute()
+    z = zinszuwachs(staende(session, haushalt_id, stammdaten, tag), tag)
+    return ZinszuwachsWidget(
+        gesamt=z.gesamt,
+        je_akte=[ZinszuwachsZeile(akte=_verweis(e.akte), betrag=e.betrag) for e in z.je_akte],
+    )
+
+
+@router.get("/status")
+def status_widget(
+    session: Sitzung, haushalt_id: HaushaltId, stammdaten: StammdatenAbh, stichtag: Stichtag = None
+) -> StatusWidget:
+    """Akten nach Status (Kap. 6, 10)."""
+    v = verteilung_nach_status(staende(session, haushalt_id, stammdaten, stichtag or heute()))
+    return StatusWidget(
+        anzahl=[StatusAnzahl(status=s, anzahl=n) for s, n in v.anzahl.items()],
+        nicht_berechnet=v.nicht_berechnet,
+    )
+
+
+@router.get("/nachwirkung")
+def nachwirkung_widget(
+    session: Sitzung, haushalt_id: HaushaltId, stammdaten: StammdatenAbh, stichtag: Stichtag = None
+) -> NachwirkungWidget:
+    """Offene Nachwirkungs-Aufgaben und Löschdaten (Kap. 6, 10)."""
+    n = nachwirkung(staende(session, haushalt_id, stammdaten, stichtag or heute()))
+    return NachwirkungWidget(
+        aufgaben=[
+            AufgabeZeile(
+                akte=_verweis(a.akte),
+                typ=a.aufgabe.typ,
+                norm=a.aufgabe.norm,
+                faellig_ab=a.aufgabe.faellig_ab,
+                information=a.aufgabe.information,
+            )
+            for a in n.aufgaben
+        ],
+        loeschdaten=[
+            LoeschdatumZeile(akte=_verweis(x.akte), tag=x.tag, norm=x.norm) for x in n.loeschdaten
+        ],
+    )
