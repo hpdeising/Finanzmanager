@@ -2,7 +2,7 @@
 
 Selbst gehostete, modulare Finanzverwaltung für Privatpersonen.
 
-> **Status: Konzeptphase.** Es gibt noch keinen lauffähigen Code. Die Software ist nicht für den Einsatz bereit.
+> **Status: in Entwicklung.** Ein Testbetrieb auf dem eigenen Rechner ist möglich (Abschnitt „Ausprobieren“). Für echte Daten ist die Software noch nicht bereit: Es gibt keine Anmeldung und keine Sicherung.
 
 ## Worum es geht
 
@@ -24,6 +24,25 @@ Weitere Module (Forderungen, Konten, Depot, Sachwerte) sind geplant bzw. noch of
 - Keine Bankanbindung im ersten Release; Zahlungen kommen per CSV- oder CAMT.053-Import
 - Doppelte Buchführung als Fundament
 - Barrierearme Oberfläche auf Basis von KERN-UX ([Erklärung zur Barrierefreiheit](ACCESSIBILITY.md))
+
+## Ausprobieren
+
+Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
+
+1. **Docker installieren:** unter Windows und macOS [Docker Desktop](https://docs.docker.com/desktop/), unter Linux Docker Engine mit dem Compose-Plugin.
+2. **Den Finanzmanager herunterladen:** auf GitHub unter „Code“ → „Download ZIP“ und entpacken, oder per `git clone`.
+3. **Starten:** im entpackten Ordner ein Terminal öffnen und
+   - unter Linux und macOS `./ausprobieren.sh`,
+   - unter Windows in PowerShell `.\ausprobieren.ps1`
+
+   eingeben. Beim ersten Start legt das Skript eine Datei `.env` mit zufälligen Passwörtern an und baut die Programme aus dem Quellcode; das dauert einige Minuten.
+4. **Öffnen:** im Browser <http://127.0.0.1:8080>. Beim ersten Aufruf fragt der Finanzmanager nach dem Bundesland.
+5. **Stoppen:** `docker compose down`. Die Daten bleiben erhalten; der nächste Start (Schritt 3) macht dort weiter.
+6. **Alle Daten löschen:** `docker compose down --volumes`.
+
+Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänzen und neu starten.
+
+**Wichtig:** Der Testbetrieb hat **keine Anmeldung** und **keine Sicherung**. Er ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Bitte nur ausgedachte Daten eingeben.
 
 ## Wichtiger Hinweis
 

@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Testbetrieb auf dem eigenen Rechner: PostgreSQL 16, Backend und Oberfläche.
+#
+#   ./ausprobieren.sh        (Windows: .\ausprobieren.ps1)
+#
+# legt beim ersten Start eine .env mit zufälligen Passwörtern an und startet alles. Erreichbar
+# ist nur die Oberfläche, und nur an 127.0.0.1 (Fachkonzept 11.1); Datenbank und Backend
+# bleiben im internen Netz. Ohne Anmeldung, ohne Sicherung, nur lokal (README, „Ausprobieren“).
+# Images werden aus dem Quellcode gebaut und nicht veröffentlicht; Gotenberg kommt mit M7.
+
+name: finanzmanager
+
+services:
+  db:
+    image: postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORT:?POSTGRES_PASSWORT fehlt in .env (siehe .env.example)}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - daten:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Einmal je Start: Rollen und Datenbank anlegen (wiederholbar), dann migrieren. Nur dieser
+  # Dienst kennt das Superuser-Passwort; das Backend arbeitet mit der Laufzeitrolle (E-19).
+  einrichtung:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: finanzmanager-backend:lokal
+    command: ["sh", "-c", "python -m app.kern.db.bootstrap && alembic upgrade head"]
+    environment:
+      FINANZMANAGER_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORT}@db:5432/postgres
+      FINANZMANAGER_MIGRATION_DATABASE_URL: postgresql+psycopg://finanzmanager_owner:${FINANZMANAGER_OWNER_PASSWORT:?FINANZMANAGER_OWNER_PASSWORT fehlt in .env}@db:5432/finanzmanager
+      FINANZMANAGER_DATABASE_URL: postgresql+psycopg://finanzmanager_app:${FINANZMANAGER_APP_PASSWORT:?FINANZMANAGER_APP_PASSWORT fehlt in .env}@db:5432/finanzmanager
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: finanzmanager-backend:lokal
+    environment:
+      FINANZMANAGER_DATABASE_URL: postgresql+psycopg://finanzmanager_app:${FINANZMANAGER_APP_PASSWORT}@db:5432/finanzmanager
+    depends_on:
+      einrichtung:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/info', timeout=2)"
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: finanzmanager-frontend:lokal
+    ports:
+      - "127.0.0.1:${FINANZMANAGER_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  daten:

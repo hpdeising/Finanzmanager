@@ -678,6 +678,8 @@ Architektur: Widgets sind registrierte Komponenten mit eigener API-Abfrage. Spä
 
 ### 11.2 Installer
 
+**Testbetrieb (vor M9, Entscheidung vom 07.12.2026):** `docker-compose.yml` startet PostgreSQL 16, Backend und Oberfläche mit einem Befehl (`ausprobieren.sh`, unter Windows `ausprobieren.ps1`); die Skripte erzeugen beim ersten Start eine `.env` mit zufälligen Passwörtern. Ein einmaliger Dienst legt bei jedem Start Rollen und Datenbank an (wiederholbar) und migriert; nur er kennt das Passwort des Superusers, das Backend arbeitet mit der Laufzeitrolle (E-19). Erreichbar ist nur die Oberfläche, an `127.0.0.1`; sie leitet `/api` an das Backend im internen Netz weiter. Die Images werden lokal aus dem Quellcode gebaut und nicht veröffentlicht; `THIRD-PARTY-LICENSES` und die Installer folgen mit M9, Gotenberg mit M7. Ohne Anmeldung und ohne Sicherung, nur für ausgedachte Daten.
+
 | System | Form | Voraussetzung |
 |---|---|---|
 | Linux | `install.sh` | Docker Engine und Compose; werden bei Bedarf installiert |
