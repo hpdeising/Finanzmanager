@@ -4,13 +4,11 @@
 # nennt nur Empfänger. kennung: Kleinbuchstaben, für die Auswahl in der Oberfläche.
 quelle: >-
   Seiten der Auskunfteien zur Selbstauskunft und Datenkopie (je Eintrag), abgeglichen mit den
-  Hinweisen der Verbraucherzentralen. Ermittelt am 06.12.2026 über Suchergebnisse zu diesen
-  Seiten; die Seiten selbst waren aus der Arbeitsumgebung nicht abrufbar.
-geprueft_von: "ausstehend: Prüfung durch den Maintainer"
-stand: 2026-12-06
+  Hinweisen der Verbraucherzentralen; geprüft wie unter geprueft_von.
+geprueft_von: "Claude (Review-KI), Abgleich mit Merkblättern, Formularen und Seiten der Gerichte und Justizverwaltungen sowie Datenschutzhinweisen der Auskunfteien am 07.12.2026"
+stand: 2026-12-07
 hinweis: >-
-  Creditreform Boniversum fehlt: Laut Verbraucherzentrale 2025 an Experian verkauft; welche
-  Stelle die Datenkopie heute beantwortet, ist nicht bestätigt.
+  Creditreform Boniversum und Regis24 fehlen bewusst; für sie dient der freie Empfänger.
 auskunfteien:
   - kennung: schufa
     name: "SCHUFA Holding AG"

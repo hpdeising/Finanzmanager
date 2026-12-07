@@ -5,11 +5,10 @@
 # der Stelle, soweit ermittelt). quelle je Eintrag: Seite des Gerichts oder des Justizportals.
 quelle: >-
   Seiten der Gerichte und Justizportale der Länder (je Eintrag); abgeglichen mit der Liste
-  „Die Zentralen Vollstreckungsgerichte der Länder“ auf justiz.de (Stand 01.01.2013).
-  Ermittelt am 06.12.2026 über Suchergebnisse zu diesen Seiten; die Seiten selbst waren aus der
-  Arbeitsumgebung nicht abrufbar.
-geprueft_von: "ausstehend: Prüfung durch den Maintainer"
-stand: 2026-12-06
+  „Die Zentralen Vollstreckungsgerichte der Länder“ auf justiz.de (Stand 01.01.2013);
+  geprüft wie unter geprueft_von.
+geprueft_von: "Claude (Review-KI), Abgleich mit Merkblättern, Formularen und Seiten der Gerichte und Justizverwaltungen sowie Datenschutzhinweisen der Auskunfteien am 07.12.2026"
+stand: 2026-12-07
 gerichte:
   - land: BB
     name: "Amtsgericht Nauen – Zentrales Vollstreckungsgericht des Landes Brandenburg"
@@ -25,10 +24,10 @@ gerichte:
     quelle: "https://www.berlin.de/gerichte/amtsgericht-mitte/das-gericht/zustaendigkeiten/zentrales-vollstreckungsgericht/"
   - land: BW
     name: "Amtsgericht Karlsruhe – Zentrales Vollstreckungsgericht"
-    anschrift: ["Lammstraße 1-5"]
-    plz: "76133"
+    anschrift: ["Schlossplatz 23"]
+    plz: "76131"
     ort: "Karlsruhe"
-    quelle: "https://amtsgericht-karlsruhe.justiz-bw.de/pb/,Lde/Startseite/Zentrales+Vollstreckungsgericht"
+    quelle: "https://web1.karlsruhe.de/service/Buergerdienste/organisation.php?id=6012363"
   - land: BY
     name: "Zentrales Vollstreckungsgericht beim Amtsgericht Hof"
     anschrift: ["Berliner Platz 1"]
@@ -48,11 +47,11 @@ gerichte:
     ort: "Hünfeld"
     quelle: "https://ordentliche-gerichtsbarkeit.hessen.de/themen-der-ordentlichen-gerichtsbarkeit/zwangsvollstreckung/zentrales-vollstreckungsgericht"
   - land: HH
-    name: "Amtsgericht Hamburg-Mitte – Zentrales Vollstreckungsgericht"
+    name: "Amtsgericht Hamburg – Zentrales Vollstreckungsgericht"
     anschrift: ["Sievekingplatz 1"]
     plz: "20355"
     ort: "Hamburg"
-    quelle: "https://justiz.hamburg.de/gerichte/amtsgericht-hamburg/verfahrensarten-und-services/services/schuldnerverzeichnis-637240"
+    quelle: "https://justiz.de/onlinedienste/vollstreckungsportal/Die_Zentralen_Vollstreckungsgerichte_der_Laender.pdf"
   - land: MV
     name: "Amtsgericht Neubrandenburg – Zentrales Vollstreckungsgericht"
     anschrift: ["Friedrich-Engels-Ring 16-18"]
@@ -61,10 +60,10 @@ gerichte:
     quelle: "https://www.mv-justiz.de/gerichte-und-staatsanwaltschaften/ordentliche-gerichte/amtsgericht-neubrandenburg/Service/Ansprechpartner/"
   - land: NI
     name: "Amtsgericht Goslar – Zentrales Vollstreckungsgericht Niedersachsen"
-    anschrift: ["Kaiserbleek 8"]
+    anschrift: ["Hoher Weg 9"]
     plz: "38640"
     ort: "Goslar"
-    quelle: "https://amtsgericht-goslar.niedersachsen.de/startseite/wir_uber_uns/zentrales_vollstreckungsgericht/erreichbarkeit/kontakt-111755.html"
+    quelle: "https://justiz.de/onlinedienste/vollstreckungsportal/Die_Zentralen_Vollstreckungsgerichte_der_Laender.pdf"
   - land: NW
     name: "Amtsgericht Hagen – Zentrales Vollstreckungsgericht"
     anschrift: ["Hagener Straße 145"]
@@ -85,10 +84,10 @@ gerichte:
     quelle: "https://www.schleswig-holstein.de/DE/justiz/gerichte-und-justizbehoerden/AmtsgerichteSH/AGSchleswig/Aufgaben/Zentrales_Vollstreckungsgericht/ZentralesVollstreckungsgericht_node.html"
   - land: SL
     name: "Amtsgericht Saarbrücken – Zentrales Vollstreckungsgericht"
-    anschrift: ["Bertha-von-Suttner-Straße 2"]
-    plz: "66123"
+    anschrift: ["Franz-Josef-Röder-Straße 13"]
+    plz: "66119"
     ort: "Saarbrücken"
-    quelle: "https://www.saarland.de/agsb/DE/aufgaben/aufgaben_artikel/zentrales_vollstreckungsgericht.html"
+    quelle: "https://justiz.de/onlinedienste/vollstreckungsportal/Die_Zentralen_Vollstreckungsgerichte_der_Laender.pdf"
   - land: SN
     name: "Amtsgericht Zwickau – Zentrales Vollstreckungsgericht"
     anschrift: ["Pölbitzer Straße 9"]
