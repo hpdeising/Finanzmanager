@@ -16,6 +16,7 @@ from app.kern.stammdaten import lade_basiszinsreihe, lade_feiertagskalender
 from app.kern.web import Stammdaten, import_router
 from app.kern.web import router as kern_router
 from app.kern.web.router import laufende_version
+from app.module.verbindlichkeiten.api import dashboard_router as verbindlichkeiten_dashboard
 from app.module.verbindlichkeiten.api import router as verbindlichkeiten_router
 
 
@@ -33,4 +34,5 @@ def erzeuge_app(sitzungen: sessionmaker[Session] | None = None) -> FastAPI:
     app.include_router(kern_router)
     app.include_router(import_router)
     app.include_router(verbindlichkeiten_router)
+    app.include_router(verbindlichkeiten_dashboard)
     return app

@@ -644,6 +644,13 @@ Jeder Entwurf trägt den Vermerk „Vor Versand prüfen“. V-06 wird nur nach a
 
 Architektur: Widgets sind registrierte Komponenten mit eigener API-Abfrage. Spätere Module melden eigene Widgets an, ohne dass das Dashboard geändert wird. Jedes Diagramm hat eine gleichwertige Tabellenansicht (Barrierefreiheit).
 
+**Umsetzung (nachgezogen aus M5):** Der Kern führt ein Register der Widgets (Kennung `<modul>.<name>`, Titel, Pfad der Abfrage, Reihenfolge) und liefert es unter `/api/dashboard`; das Modul Verbindlichkeiten meldet seine sechs Widgets dort an und beantwortet ihre Abfragen unter `/api/verbindlichkeiten/dashboard`. Ausgewertet wird bei jeder Abfrage zum heutigen Tag; eine Akte ohne Berechnung (etwa ohne Stammdaten) fehlt in den Summen und wird gezählt. Die Oberfläche zeigt jedes Widget als Tabelle, Farben stehen immer auch als Text da. Festlegungen:
+
+- **Fristen:** Fristen aus Kap. 5.4, die heute oder später enden, höchstens zehn; Notfristen oben, sonst nach Fristende. Ampel aus den Warnstufen: gelb ab der ersten, rot ab der zweiten Warnstufe und am letzten Tag; eine Frist mit nur einer Warnstufe (Information) bleibt bis zum letzten Tag gelb. Rot schon ab der zweiten Warnstufe schützt den Schuldner (E-36). Die Verjährung steht in der Akte, nicht in diesem Widget.
+- **Raten:** Akten mit Zahlungen oder laufendem Ratenplan. Fortschritt ist der Anteil des Gezahlten an Gezahltem und Restschuld, in ganzen Prozent abgeschnitten. Die Warnung „Rate deckt Zinszuwachs nicht“ (Kap. 5.3) vergleicht die letzte Zahlung mit den Zinsen der Abschnitte seit der vorigen Zahlung; ohne vorige Zahlung keine Warnung.
+- **Zinszuwachs:** Zinsen, die beim heutigen Stand in 30 Tagen auflaufen: je Bestandteil Basis × Jahressatz × 30 / Tagesbasis aus dem Abschnitt, der den heutigen Tag enthält, ohne Zwischenrundung, je Akte auf Cent gerundet; künftige Zahlungen, Satzwechsel und Teilungen bleiben außer Betracht.
+- **Nachwirkung:** offene Nachwirkungs-Aufgaben aller Akten (Kap. 6) und das Ende der Eintragung im Schuldnerverzeichnis von Amts wegen (§ 882e Abs. 1 ZPO), solange eine Akte eingetragen ist. Löschdaten der Auskunfteien sind zurückgestellt (Kap. 5.4) und erscheinen als Aufgabe ohne Datum.
+
 ---
 
 ## 11 Sicherheit und Betrieb

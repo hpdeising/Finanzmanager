@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Seitenwahl über den Hash der Adresse: #/ ist die Aktenliste, #/akten/<id> eine Akte,
-// #/importe der Import, #/importe/<id> ein Importlauf, #/lizenzen die Lizenzen (auch vor der
-// Einrichtung erreichbar). Hier, nicht im Kern, setzt sich ein Importlauf (Kern) mit der
+// Seitenwahl über den Hash der Adresse: #/ ist die Übersicht (Dashboard), #/akten die
+// Aktenliste, #/akten/<id> eine Akte, #/importe der Import, #/importe/<id> ein Importlauf,
+// #/lizenzen die Lizenzen (auch vor der Einrichtung erreichbar). Hier, nicht im Kern, setzt sich ein Importlauf (Kern) mit der
 // Zuordnung des Moduls zusammen; der Kern kennt kein Modul.
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "./kern/api/client";
+import { Dashboard } from "./kern/dashboard/Dashboard";
 import { Einrichtung } from "./kern/Einrichtung";
 import { Importe } from "./kern/import/Importe";
 import { Lauf } from "./kern/import/Lauf";
@@ -14,6 +15,8 @@ import { Rahmen } from "./kern/Rahmen";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
+// Registriert die Dashboard-Widgets des Moduls beim Kern.
+import "./module/verbindlichkeiten/widgets";
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash);
@@ -36,13 +39,15 @@ export function App() {
 
   const akte = /^#\/akten\/([0-9a-f-]{36})$/.exec(hash);
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
-  let seite = <Aktenliste />;
+  let seite = <Dashboard />;
   if (hash === "#/lizenzen") {
     seite = <Lizenzen />;
   } else if (eingerichtet === null) {
     seite = <p className="kern-body">Lädt …</p>;
   } else if (!eingerichtet) {
     seite = <Einrichtung fertig={pruefe} />;
+  } else if (hash === "#/akten") {
+    seite = <Aktenliste />;
   } else if (akte?.[1]) {
     seite = <Akte id={akte[1]} />;
   } else if (hash === "#/importe") {
