@@ -12,7 +12,7 @@ name: finanzmanager
 
 services:
   db:
-    image: postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORT:?POSTGRES_PASSWORT fehlt in .env (siehe .env.example)}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
