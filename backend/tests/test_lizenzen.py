@@ -28,6 +28,7 @@ SPDX_FAMILIE: dict[str, str] = {
     "PostgreSQL": "PostgreSQL",
     "OLDAP-2.8": "OLDAP-2.8",
     "OFL-1.1": "OFL-1.1",
+    "Zlib": "Zlib",
     "LGPL-2.1-only": "LGPL",
     "LGPL-2.1-or-later": "LGPL",
     "LGPL-3.0-only": "LGPL",
@@ -50,6 +51,7 @@ KLASSIFIKATOR_FAMILIE: dict[str, str] = {
     "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
     "Python Software Foundation License": "PSF-2.0",
     "SIL Open Font License 1.1 (OFL-1.1)": "OFL-1.1",
+    "zlib/libpng License": "Zlib",
     "Public Domain": "Public Domain",
     "GNU Lesser General Public License v2 (LGPLv2)": "LGPL",
     "GNU Lesser General Public License v2 or later (LGPLv2+)": "LGPL",
@@ -200,6 +202,14 @@ def test_0bsd_und_ofl_sind_erlaubt(
     assert erlaubt_nach_spdx(angabe, erlaubt)
     assert erlaubt_nach_klassifikatoren([klassifikator], erlaubt)
     assert not erlaubt_nach_spdx(angabe, BEISPIEL_ERLAUBT)
+
+
+def test_zlib_ist_erlaubt(erlaubt: frozenset[str]) -> None:
+    """Entscheidung vom 07.12.2026: Zlib steht auf der Liste in CLAUDE.md (für die nativen
+    Bibliotheken der lxml-Wheels, die docxtpl braucht)."""
+    assert erlaubt_nach_spdx("Zlib", erlaubt)
+    assert erlaubt_nach_klassifikatoren(["zlib/libpng License"], erlaubt)
+    assert not erlaubt_nach_spdx("Zlib", BEISPIEL_ERLAUBT)
 
 
 def test_abbildungen_zeigen_nur_auf_familien_aus_claude_md(erlaubt: frozenset[str]) -> None:
