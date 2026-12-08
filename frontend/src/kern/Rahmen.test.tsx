@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { barrieren, bildeApiNach } from "../testhilfen";
@@ -27,9 +27,28 @@ describe("Rahmen", () => {
     expect(screen.getByText(/AGPL-3.0-or-later/)).toBeTruthy();
   });
 
+  it("zeigt ohne Anmeldung keine Navigation", () => {
+    bildeApiNach({});
+    render(<Rahmen>Inhalt</Rahmen>);
+    expect(screen.queryByRole("link", { name: "Akten" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Abmelden" })).toBeNull();
+  });
+
+  it("zeigt angemeldet Navigation, Namen und Abmelden", () => {
+    bildeApiNach({});
+    const abmelden = vi.fn();
+    render(<Rahmen angemeldet={{ anmeldename: "erika", abmelden }}>Inhalt</Rahmen>);
+    expect(screen.getByRole("link", { name: "Akten" })).toBeTruthy();
+    expect(screen.getByText("Angemeldet als erika")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Abmelden" }));
+    expect(abmelden).toHaveBeenCalledOnce();
+  });
+
   it("hat keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({});
-    const { container } = render(<Rahmen>Inhalt</Rahmen>);
+    const { container } = render(
+      <Rahmen angemeldet={{ anmeldename: "erika", abmelden: () => {} }}>Inhalt</Rahmen>,
+    );
     expect(await barrieren(container)).toEqual([]);
   });
 });
