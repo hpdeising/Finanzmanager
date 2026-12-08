@@ -12,6 +12,18 @@ import { AUFGABE, BESTANDTEILART, EREIGNISTYP, FRISTART, MERKMAL, STATUS } from 
 
 type Detail = Schemas["AkteDetail"];
 
+/** Angaben zur Eintragungsanordnung in einer Zeile (Fachkonzept Kap. 4.5); sonst leer. */
+function angabenText(e: Schemas["EreignisAusgabe"]): string {
+  if (e.typ !== "eintragungsanordnung") return "";
+  return [
+    e.bekanntgabe_am ? `Bekanntgabe ${formatiereDatum(e.bekanntgabe_am)}` : null,
+    e.dr_aktenzeichen,
+    e.gerichtsvollzieher,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function Zeile({ name, wert }: { name: string; wert: string }) {
   return (
     <div className="kern-description-list-item">
@@ -267,6 +279,12 @@ export function Akte({ id }: { id: string }) {
                     <td className="kern-table__cell">
                       {EREIGNISTYP[e.typ]}
                       {e.storniert ? " (storniert)" : ""}
+                      {angabenText(e) && (
+                        <>
+                          <br />
+                          <span className="kern-body kern-body--small">{angabenText(e)}</span>
+                        </>
+                      )}
                     </td>
                     <td className="kern-table__cell kern-table__cell--numeric">
                       {e.betrag

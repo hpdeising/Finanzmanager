@@ -7,8 +7,9 @@ Schemas entsteht die OpenAPI-Beschreibung, aus der die Oberfläche ihre Typen er
 
 import uuid
 from datetime import date, datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.kern.web import Betragstext, Dezimaltext
 from app.module.verbindlichkeiten.domain import (
@@ -30,6 +31,16 @@ from app.module.verbindlichkeiten.zuordnung import Grund
 
 class _Eingabe(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+def _ohne_rand(wert: object) -> object:
+    """Leerzeichen am Rand fallen weg; eine leere Eingabe heißt „keine Angabe“."""
+    if isinstance(wert, str):
+        return wert.strip() or None
+    return wert
+
+
+Textangabe = Annotated[str | None, BeforeValidator(_ohne_rand)]
 
 
 # --- Eingaben ---------------------------------------------------------------------------------
@@ -90,6 +101,9 @@ class EreignisEingabe(_Eingabe):
     gericht_land: str | None = None
     # Nur bei ratenplan_vereinbart: Betrag der vereinbarten Rate (Kap. 8, 29.11.2026).
     rate: Betragstext | None = None
+    # Nur bei eintragungsanordnung, optional; belegt V-04 vor (Kap. 4.5, 9, 08.12.2026).
+    dr_aktenzeichen: Textangabe = None
+    gerichtsvollzieher: Textangabe = None
 
 
 class ZahlungEingabe(_Eingabe):
@@ -149,6 +163,8 @@ class EreignisAusgabe(BaseModel):
     gericht_land: str | None
     betrag: Betragstext | None
     rate: Betragstext | None
+    dr_aktenzeichen: str | None
+    gerichtsvollzieher: str | None
     storniert: bool
 
 

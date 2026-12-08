@@ -237,6 +237,8 @@ def neues_ereignis(
             bekanntgabe_am=eingabe.bekanntgabe_am,
             gericht_land=eingabe.gericht_land,
             rate=eingabe.rate,
+            dr_aktenzeichen=eingabe.dr_aktenzeichen,
+            gerichtsvollzieher=eingabe.gerichtsvollzieher,
         )
         return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=ereignis))
 
@@ -471,6 +473,8 @@ def _detail(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> Akte
                 gericht_land=e.ereignis.gericht_land,
                 betrag=e.betrag,
                 rate=e.ereignis.rate,
+                dr_aktenzeichen=e.ereignis.dr_aktenzeichen,
+                gerichtsvollzieher=e.ereignis.gerichtsvollzieher,
                 storniert=e.storniert,
             )
             for e in inhalt.erfasst
