@@ -73,3 +73,27 @@ def test_fremdes_ereignis_vor_dem_ablegen_abgelehnt(
     assert list(tmp_path.iterdir()) == []
     assert session.scalars(select(Dokument)).all() == []
     assert dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id) == []
+
+
+def test_entwurf_bleibt_gekennzeichnet(
+    session: Session, akte: tuple[uuid.UUID, uuid.UUID], tmp_path: Path
+) -> None:
+    """Ein abgelegtes Schreiben ist ein Entwurf, ein hochgeladenes Dokument nicht (Kap. 9)."""
+    haushalt_id, akte_id = akte
+    ablage = Ablage(tmp_path)
+    for dateiname, entwurf in (("Titel.pdf", False), ("V-01 Entwurf 2026-12-08.pdf", True)):
+        lege_aktendokument_an(
+            session,
+            ablage,
+            haushalt_id=haushalt_id,
+            akte_id=akte_id,
+            dek=DEK,
+            dateiname=dateiname,
+            daten=PDF,
+            entwurf=entwurf,
+        )
+    gefunden = dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    assert sorted((d.dokument.dateiname, d.entwurf) for d in gefunden) == [
+        ("Titel.pdf", False),
+        ("V-01 Entwurf 2026-12-08.pdf", True),
+    ]

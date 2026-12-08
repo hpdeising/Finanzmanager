@@ -98,11 +98,12 @@ def test_hochladen_auflisten_herunterladen(client: TestClient, akte: str, ablage
     antwort = hochladen(client, akte, PNG, "C:\\Scans\\Überweisung März.png")
     assert antwort.status_code == 201, antwort.text
     neu = antwort.json()
-    assert (neu["art"], neu["dateiname"], neu["groesse"], neu["belegt"]) == (
+    assert (neu["art"], neu["dateiname"], neu["groesse"], neu["belegt"], neu["entwurf"]) == (
         "png",
         "Überweisung März.png",
         len(PNG),
         [],
+        False,
     )
     assert liste(client, akte) == [neu]
     gespeichert = ablage.lies(uuid.UUID(neu["id"]))

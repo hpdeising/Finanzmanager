@@ -32,6 +32,14 @@ const DOKUMENT = {
   groesse: 153600,
   angelegt_am: "2026-12-08T12:00:00Z",
   belegt: [ZAHLUNG.id],
+  entwurf: false,
+};
+const ENTWURF = {
+  ...DOKUMENT,
+  id: "7c6b5a49-3827-4615-a4b3-c2d1e0f9a8b7",
+  dateiname: "V-01 Entwurf 2026-12-08.pdf",
+  belegt: [],
+  entwurf: true,
 };
 const LEER = () => new Response(null, { status: 204 });
 
@@ -46,6 +54,16 @@ describe("Dokumente", () => {
     expect(screen.getByText("150 KB")).toBeTruthy();
     expect(screen.getByText("08.12.2026")).toBeTruthy();
     expect(screen.getAllByText(/Zahlung vom 03\.02\.2025/).length).toBeGreaterThan(0);
+  });
+
+  it("kennzeichnet ein abgelegtes Schreiben als Entwurf", async () => {
+    bildeApiNach({ [`${BASIS}/dokumente`]: [ENTWURF, DOKUMENT] });
+    render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    const entwurf = await screen.findByRole("link", { name: "V-01 Entwurf 2026-12-08.pdf" });
+    expect(entwurf.closest("td")!.textContent).toContain("Entwurf");
+    const zeile = screen.getByRole("link", { name: "Kontoauszug Februar.pdf" }).closest("td")!;
+    expect(zeile.querySelector(".kern-badge")).toBeNull();
+    expect(screen.getAllByText("Entwurf")).toHaveLength(1);
   });
 
   it("sagt, wenn es noch keine Dokumente gibt", async () => {
