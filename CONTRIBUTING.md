@@ -88,6 +88,12 @@ Die Tests laufen gegen echtes PostgreSQL 18, weil die Datenbank die Regeln des B
    export FINANZMANAGER_TEST_ADMIN_DATABASE_URL=postgresql+psycopg://postgres:<passwort>@127.0.0.1:5433/postgres
    ```
 
+3. Für die Tests von Sichern und Wiederherstellen das Verzeichnis mit `pg_dump` und `pg_restore` 18 setzen; ohne die Variable schlagen diese Tests fehl:
+
+   ```bash
+   export FINANZMANAGER_TEST_PG_BIN=/usr/lib/postgresql/18/bin   # Debian/Ubuntu, Paket postgresql-client-18
+   ```
+
 Jede Testsitzung legt über das Bootstrap-Skript die Rollen `finanzmanager_owner` und `finanzmanager_app` sowie eine eigene Datenbank `fm_test_<zufall>` an und löscht die Datenbank am Ende wieder. Die Tests laufen als Laufzeitrolle `finanzmanager_app`. Rollen gelten für den ganzen Cluster, und jede Testsitzung setzt ihre Passwörter neu. Deshalb:
 
 - nie gegen den Cluster einer echten Instanz testen; liegt dort eine Datenbank, die einer der beiden Rollen gehört oder ihnen Rechte gibt, brechen die Tests ab,

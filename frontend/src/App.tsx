@@ -10,8 +10,9 @@
 // gewählte Seite. Lehnt der Server später eine Anfrage mit 401 ab (Sitzung abgelaufen),
 // erscheint wieder die Anmeldung (Fachkonzept 11.1). Ist die Sicherung des
 // Wiederherstellungsschlüssels nicht bestätigt, zeigt die App nur sie (E-42); den Schlüssel
-// hält sie nur in diesem Zustand, nie im Speicher des Browsers.
-import { useCallback, useEffect, useState } from "react";
+// hält sie nur in diesem Zustand, nie im Speicher des Browsers. Nach einem neuen Passwort oder
+// einem neuen, bestätigten Wiederherstellungsschlüssel verlangt sie eine neue Sicherung (E-44).
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, beiAbgelaufenerSitzung, setzeCsrfToken, type Schemas } from "./kern/api/client";
 import { Anmeldung } from "./kern/Anmeldung";
@@ -22,6 +23,7 @@ import { Lauf } from "./kern/import/Lauf";
 import { Lizenzen } from "./kern/Lizenzen";
 import { PasswortVergessen } from "./kern/PasswortVergessen";
 import { Rahmen } from "./kern/Rahmen";
+import { SicherungFaellig } from "./kern/SicherungFaellig";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { Akte } from "./module/verbindlichkeiten/Akte";
@@ -45,6 +47,10 @@ export function App() {
   const hash = useHash();
   const [sitzung, setSitzung] = useState<Schemas["SitzungAusgabe"] | null>(null);
   const [fehler, setFehler] = useState(false);
+  const [sicherungFaellig, setSicherungFaellig] = useState(false);
+  // Ein neuer Schlüssel zählt erst, wenn er bestätigt ist; der erste nach der Einrichtung
+  // ersetzt keinen, den eine Sicherung schon trägt.
+  const schluesselErneuert = useRef(false);
 
   const uebernimm = useCallback((neu: Schemas["SitzungAusgabe"]) => {
     setzeCsrfToken(neu.csrf_token ?? null);
@@ -66,13 +72,23 @@ export function App() {
   const zurueckgesetzt = useCallback(
     (neu: Schemas["SitzungAusgabe"]) => {
       uebernimm(neu);
+      setSicherungFaellig(true);
       window.location.hash = "#/";
+    },
+    [uebernimm],
+  );
+
+  const passwortGeaendert = useCallback(
+    (neu: Schemas["SitzungAusgabe"]) => {
+      uebernimm(neu);
+      setSicherungFaellig(true);
     },
     [uebernimm],
   );
 
   // Ein neuer Schlüssel ersetzt den alten sofort und ist erst nach der Eingabe bestätigt.
   const neuerSchluessel = useCallback((schluessel: string) => {
+    schluesselErneuert.current = true;
     setSitzung(
       (alt) =>
         alt && {
@@ -84,6 +100,10 @@ export function App() {
   }, []);
 
   const bestaetigt = useCallback(() => {
+    if (schluesselErneuert.current) {
+      schluesselErneuert.current = false;
+      setSicherungFaellig(true);
+    }
     setSitzung(
       (alt) =>
         alt && { ...alt, wiederherstellung_bestaetigt: true, wiederherstellungsschluessel: null },
@@ -92,6 +112,7 @@ export function App() {
 
   const abmelden = useCallback(() => {
     void api.POST("/api/abmeldung").finally(() => {
+      setSicherungFaellig(false);
       uebernimm({ eingerichtet: true, angemeldet: false });
       window.location.hash = "#/";
     });
@@ -125,7 +146,7 @@ export function App() {
       />
     );
   } else if (hash === "#/zugang") {
-    seite = <Zugang geaendert={uebernimm} neuerSchluessel={neuerSchluessel} />;
+    seite = <Zugang geaendert={passwortGeaendert} neuerSchluessel={neuerSchluessel} />;
   } else if (hash === "#/akten") {
     seite = <Aktenliste />;
   } else if (akte?.[1]) {
@@ -149,5 +170,14 @@ export function App() {
     sitzung?.angemeldet && sitzung.anmeldename
       ? { anmeldename: sitzung.anmeldename, abmelden }
       : null;
-  return <Rahmen angemeldet={angemeldet}>{seite}</Rahmen>;
+  const hinweis =
+    sicherungFaellig && angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
+      <SicherungFaellig schliessen={() => setSicherungFaellig(false)} />
+    ) : null;
+  return (
+    <Rahmen angemeldet={angemeldet}>
+      {hinweis}
+      {seite}
+    </Rahmen>
+  );
 }

@@ -20,6 +20,16 @@ const ANGEMELDET = {
   csrf_token: "c".repeat(64),
 };
 const SCHLUESSEL = "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567";
+const ALTE_SICHERUNGEN =
+  "Ältere Sicherungen öffnen nur das damalige Passwort oder der damalige Wiederherstellungsschlüssel.";
+
+function sicherungsHinweis(): HTMLElement | null {
+  return screen.queryByText((_, element) =>
+    Boolean(
+      element?.matches(".kern-alert__body p") && element.textContent?.includes(ALTE_SICHERUNGEN),
+    ),
+  );
+}
 
 describe("App", () => {
   it("richtet vor allem anderen den Haushalt ein", async () => {
@@ -88,6 +98,8 @@ describe("App", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Sicherung bestätigen" }));
     await waitFor(() => expect(screen.queryByText(SCHLUESSEL)).toBeNull());
+    // Vor der ersten Sicherung gibt es keine ältere, die nur das damalige Geheimnis öffnet.
+    expect(sicherungsHinweis()).toBeNull();
   });
 
   it("verlangt einen neuen Schlüssel, wenn die Sicherung nach dem Neuladen offen ist", async () => {
@@ -117,6 +129,64 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Passwort neu setzen" }));
     expect(await screen.findByText("Angemeldet als erika")).toBeTruthy();
     expect(window.location.hash).toBe("#/");
+    expect(sicherungsHinweis()?.textContent).toContain("./sichern.sh");
+  });
+
+  it("verlangt nach einem neuen Passwort eine neue Sicherung, bis der Hinweis geschlossen ist", async () => {
+    bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "POST /api/zugang/passwort": {
+        ...ANGEMELDET,
+        csrf_token: "e".repeat(64),
+        wiederherstellung_bestaetigt: true,
+      },
+      "/api/dashboard": [],
+    });
+    window.location.hash = "#/zugang";
+    render(<App />);
+    await screen.findByRole("heading", { name: "Zugang" });
+    expect(sicherungsHinweis()).toBeNull();
+    fireEvent.change(screen.getByLabelText("Bisheriges Passwort"), {
+      target: { value: "Kartoffelsalat-42" },
+    });
+    for (const feld of ["Neues Passwort", "Neues Passwort wiederholen"]) {
+      fireEvent.change(screen.getByLabelText(feld), { target: { value: "Bratkartoffeln-mit-Ei" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Passwort ändern" }));
+    await waitFor(() => expect(sicherungsHinweis()).not.toBeNull());
+    window.location.hash = "#/";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "Übersicht" })).toBeTruthy();
+    expect(sicherungsHinweis()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hinweis schließen" }));
+    expect(sicherungsHinweis()).toBeNull();
+  });
+
+  it("verlangt nach einem neuen Wiederherstellungsschlüssel eine neue Sicherung", async () => {
+    bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "POST /api/zugang/wiederherstellungsschluessel": { wiederherstellungsschluessel: SCHLUESSEL },
+      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": new Response(null, {
+        status: 204,
+      }),
+    });
+    window.location.hash = "#/zugang";
+    render(<App />);
+    await screen.findByRole("heading", { name: "Zugang" });
+    fireEvent.change(screen.getByLabelText("Dein Passwort"), {
+      target: { value: "Kartoffelsalat-42" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Neuen Wiederherstellungsschlüssel erzeugen" }),
+    );
+    expect(await screen.findByText(SCHLUESSEL)).toBeTruthy();
+    // Solange der neue Schlüssel nicht bestätigt ist, zählt nur er.
+    expect(sicherungsHinweis()).toBeNull();
+    fireEvent.change(screen.getByLabelText("Schlüssel zur Bestätigung eingeben"), {
+      target: { value: SCHLUESSEL },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sicherung bestätigen" }));
+    await waitFor(() => expect(sicherungsHinweis()).not.toBeNull());
   });
 
   it("zeigt die Anmeldung, sobald der Server eine Anfrage mit 401 ablehnt", async () => {

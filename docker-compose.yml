@@ -6,7 +6,8 @@
 #
 # legt beim ersten Start eine .env mit zufälligen Passwörtern an und startet alles. Erreichbar
 # ist nur die Oberfläche, und nur an 127.0.0.1 (Fachkonzept 11.1); Datenbank und Backend
-# bleiben im internen Netz. Ohne Anmeldung, ohne Sicherung, nur lokal (README, „Ausprobieren“).
+# bleiben im internen Netz. Sichern und Wiederherstellen: ./sichern.sh und
+# ./wiederherstellen.sh (README, „Ausprobieren“).
 # Images werden aus dem Quellcode gebaut und nicht veröffentlicht.
 
 name: finanzmanager
@@ -56,7 +57,7 @@ services:
       FINANZMANAGER_GOTENBERG_URL: http://gotenberg:3000
       FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
     # Verschlüsselte Dokumente (Fachkonzept 11.1); eine Sicherung erfasst das Volume zusammen
-    # mit der Datenbank (M8-4).
+    # mit der Datenbank (Dienst „werkzeug“, E-44).
     volumes:
       - dokumente:/var/lib/finanzmanager/dokumente
     networks:
@@ -77,6 +78,29 @@ services:
       timeout: 3s
       retries: 30
     restart: unless-stopped
+
+  # Sichern und Wiederherstellen (Fachkonzept 11.1, E-44); läuft nur auf Abruf über
+  # sichern.sh und wiederherstellen.sh, nie mit „up“. Als root, weil es das Volume der
+  # Dokumente liest und schreibt und die Sicherung dem Benutzer des Rechners übergibt; wie die
+  # Einrichtung kennt es das Superuser-Passwort (für die Prüfdatenbank beim Wiederherstellen).
+  # Die Sicherungen landen in ./sicherungen; die Wahl des Ziels folgt mit M9.
+  werkzeug:
+    image: finanzmanager-backend:lokal
+    profiles: ["werkzeug"]
+    user: root
+    command: ["python", "-m", "app.kern.sicherung", "--help"]
+    environment:
+      FINANZMANAGER_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORT}@db:5432/postgres
+      FINANZMANAGER_MIGRATION_DATABASE_URL: postgresql+psycopg://finanzmanager_owner:${FINANZMANAGER_OWNER_PASSWORT}@db:5432/finanzmanager
+      FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
+      FINANZMANAGER_SICHERUNGEN: /sicherungen
+    volumes:
+      - dokumente:/var/lib/finanzmanager/dokumente
+      - ./sicherungen:/sicherungen
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   # PDF aus Word (Fachkonzept Kap. 9). Nur die Umwandlung mit LibreOffice: Chromium, die
   # PDF-Werkzeuge, Webhooks und Downloads aus dem Netz sind abgeschaltet. Gotenberg hängt nur

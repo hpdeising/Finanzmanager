@@ -31,6 +31,7 @@ from app.kern.sicherheit import (
     wiederherstellung_bestaetigt,
     zugang_nach_anmeldung,
 )
+from app.kern.sicherung import stelle_sicherungsschluessel_sicher
 from app.kern.web.abhaengigkeiten import (
     SITZUNG_COOKIE,
     AngemeldetAbh,
@@ -90,7 +91,12 @@ class SitzungAusgabe(BaseModel):
 def melde_an_mit_zugang(
     session: Session, antwort: Response, benutzer: Benutzer, zugang: Zugang
 ) -> SitzungAusgabe:
-    """Neue Sitzung mit dem DEK, Cookie setzen und den Stand für die Oberfläche liefern."""
+    """Neue Sitzung mit dem DEK, Cookie setzen und den Stand für die Oberfläche liefern.
+
+    Hat der Haushalt noch keinen Sicherungsschlüssel, entsteht er hier, solange der DEK in der
+    Hand ist (E-44).
+    """
+    stelle_sicherungsschluessel_sicher(session, haushalt_id=benutzer.haushalt_id, dek=zugang.dek)
     neu = starte_sitzung(session, benutzer_id=benutzer.id, dek=zugang.dek, zeitpunkt=jetzt())
     setze_sitzungscookie(antwort, neu)
     return SitzungAusgabe(
