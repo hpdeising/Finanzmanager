@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Nicht in den Build-Kontext: Abhängigkeiten werden im Image installiert, Geheimnisse und
+# lokale Daten bleiben draußen.
+.git
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.hypothesis
+backend/.venv
+frontend/node_modules
+frontend/dist
+frontend/public/kern
+frontend/src/kern/api/schema.d.ts
+frontend/src/kern/lizenzen/drittanbieter.json
+daten
+backup

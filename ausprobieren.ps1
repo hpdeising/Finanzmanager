@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Testbetrieb unter Windows starten (README, Abschnitt Ausprobieren): legt beim ersten Mal eine .env mit
+# zufälligen Passwörtern an, baut die Images aus dem Quellcode und startet alles im Hintergrund.
+$ErrorActionPreference = "Stop"
+Set-Location -Path $PSScriptRoot
+
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    Write-Error "Docker fehlt. Bitte Docker Desktop installieren (README, Abschnitt Ausprobieren)."
+}
+
+function Zufall {
+    $bytes = New-Object byte[] 24
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+}
+
+if (-not (Test-Path .env)) {
+    @(
+        "# Erzeugt von ausprobieren.ps1; nur fuer den Testbetrieb auf diesem Rechner."
+        "POSTGRES_PASSWORT=$(Zufall)"
+        "FINANZMANAGER_OWNER_PASSWORT=$(Zufall)"
+        "FINANZMANAGER_APP_PASSWORT=$(Zufall)"
+    ) | Set-Content -Path .env -Encoding ascii
+    Write-Host "Neue .env mit zufaelligen Passwoertern angelegt."
+}
+
+docker compose up --build --detach --wait
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$port = (Select-String -Path .env -Pattern '^FINANZMANAGER_PORT=(.+)$').Matches.Groups[1].Value
+if (-not $port) { $port = "8080" }
+Write-Host ""
+Write-Host "Der Finanzmanager laeuft: http://127.0.0.1:$port"
+Write-Host "Stoppen: docker compose down   Daten loeschen: docker compose down --volumes"

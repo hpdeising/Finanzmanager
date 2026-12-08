@@ -137,3 +137,48 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  compose:
+    name: Testbetrieb (Compose)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Derselbe Weg wie im README („Ausprobieren“): ausprobieren.sh legt die .env mit
+      # zufälligen Passwörtern an, baut die Images und wartet, bis alle Dienste bereit sind.
+      - name: Starten wie im README
+        run: ./ausprobieren.sh
+
+      - name: Oberfläche und Schnittstelle über 127.0.0.1
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/info | grep -q AGPL-3.0-or-later
+          curl --fail --silent --show-error -X POST -H 'content-type: application/json' \
+            -d '{"bundesland":"SH"}' http://127.0.0.1:8080/api/haushalt
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/dashboard | grep -q verbindlichkeiten.restschuld
+
+      - name: Neustart behält die Daten
+        run: |
+          docker compose down
+          docker compose up --detach --wait
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/haushalt | grep -q SH
+
+      - name: Nur die Oberfläche ist veröffentlicht, nur an 127.0.0.1
+        run: |
+          docker compose ps --format '{{.Service}} {{.Publishers}}'
+          test "$(docker compose port frontend 80)" = "127.0.0.1:8080"
+          for dienst in db backend; do
+            test -z "$(docker compose ps --format '{{range .Publishers}}{{if .PublishedPort}}x{{end}}{{end}}' "$dienst")"
+          done
+
+      - name: Protokolle bei Fehler
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Aufräumen
+        if: always()
+        run: docker compose down --volumes
