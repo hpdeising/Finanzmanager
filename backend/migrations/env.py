@@ -17,7 +17,7 @@ from app.kern.db.bootstrap import MIGRATION_URL_VARIABLE
 from app.kern.haushalt import Haushalt
 from app.kern.import_.modelle import CsvProfilZeile, ImportLauf, ImportZeile, ImportZeileBuchung
 from app.kern.ledger import Buchung, Konto, Posting
-from app.kern.sicherheit.modelle import Benutzer, Sitzung
+from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag, Sitzung
 from app.module.verbindlichkeiten.db import (
     Akte,
     AkteKonto,
@@ -37,6 +37,7 @@ MODELLE = (
     Posting,
     Benutzer,
     Sitzung,
+    SchluesselUmschlag,
     CsvProfilZeile,
     ImportLauf,
     ImportZeile,

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Benutzer und Sitzung (Fachkonzept 4.5, 11.1; Migration 0006).
+"""Benutzer, Sitzung und Schlüsselumschläge (Fachkonzept 4.5, 11.1; Migrationen 0006, 0007).
 
 Kern-Tabellen; sie verweisen nur auf Kern-Tabellen (E-17). Die Rechte der Laufzeitrolle setzt
 die Migration: Benutzer werden nie gelöscht, an ihnen ändern sich nur Passwort-Hash,
-Fehlversuche und Sperre; an einer Sitzung nur der Zeitpunkt der letzten Aktivität.
+Fehlversuche und Sperre; an einer Sitzung nur der Zeitpunkt der letzten Aktivität. Ein
+Schlüsselumschlag wird nie gelöscht, nur neu umschlossen oder bestätigt.
 """
 
 import uuid
@@ -15,6 +16,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Text,
     UniqueConstraint,
     func,
@@ -66,6 +68,7 @@ class Sitzung(Basis):
         CheckConstraint("token_hash ~ '^[0-9a-f]{64}$'", name="token_hash_format"),
         CheckConstraint("csrf_token ~ '^[0-9a-f]{64}$'", name="csrf_token_format"),
         CheckConstraint("zuletzt_aktiv >= angelegt_am", name="aktiv_nach_beginn"),
+        CheckConstraint("octet_length(dek) = 60", name="dek_laenge"),
     )
 
     token_hash: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -77,3 +80,34 @@ class Sitzung(Basis):
     zuletzt_aktiv: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    dek: Mapped[bytes] = mapped_column(LargeBinary)
+    """DEK, umschlossen mit einem Schlüssel aus dem Token (``umschliesse_fuer_sitzung``)."""
+
+
+class SchluesselUmschlag(Basis):
+    """DEK eines Benutzers, umschlossen mit Passwort oder Wiederherstellungsschlüssel."""
+
+    __tablename__ = "schluessel_umschlag"
+    __table_args__ = (
+        CheckConstraint("art IN ('passwort', 'wiederherstellung')", name="art"),
+        CheckConstraint("octet_length(salz) = 16", name="salz_laenge"),
+        CheckConstraint("octet_length(umschlag) = 60", name="umschlag_laenge"),
+        CheckConstraint(
+            "kdf_speicher >= 8 * kdf_parallel AND kdf_durchlaeufe >= 1 AND kdf_parallel >= 1",
+            name="kdf_parameter",
+        ),
+        CheckConstraint(
+            "art = 'wiederherstellung' OR bestaetigt_am IS NULL",
+            name="bestaetigt_nur_wiederherstellung",
+        ),
+    )
+
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), primary_key=True)
+    art: Mapped[str] = mapped_column(Text, primary_key=True)
+    salz: Mapped[bytes] = mapped_column(LargeBinary)
+    kdf_speicher: Mapped[int] = mapped_column(Integer)
+    kdf_durchlaeufe: Mapped[int] = mapped_column(Integer)
+    kdf_parallel: Mapped[int] = mapped_column(Integer)
+    umschlag: Mapped[bytes] = mapped_column(LargeBinary)
+    umschlossen_am: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    bestaetigt_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

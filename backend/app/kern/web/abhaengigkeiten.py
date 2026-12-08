@@ -19,7 +19,7 @@ import hmac
 import os
 import uuid
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Final
 
 from argon2 import PasswordHasher
@@ -29,7 +29,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.dokumente import Gotenberg
 from app.kern.haushalt import Haushalt
-from app.kern.sicherheit import HOECHSTDAUER, Benutzer, NeueSitzung, jetzt, pruefe_sitzung
+from app.kern.sicherheit import (
+    HOECHSTDAUER,
+    Benutzer,
+    NeueSitzung,
+    dek_der_sitzung,
+    jetzt,
+    pruefe_sitzung,
+)
 from app.kern.stammdaten import (
     Auskunfteien,
     Basiszinsreihe,
@@ -77,13 +84,14 @@ BENUTZER_EINSTELLUNG: Final = "finanzmanager.benutzer"
 
 @dataclass(frozen=True, slots=True)
 class Angemeldet:
-    """Benutzer und Sitzung einer angemeldeten Anfrage."""
+    """Benutzer und Sitzung einer angemeldeten Anfrage, mit dem DEK der Sitzung."""
 
     benutzer_id: uuid.UUID
     haushalt_id: uuid.UUID
     anmeldename: str
-    csrf_token: str
-    token: str
+    csrf_token: str = field(repr=False)
+    token: str = field(repr=False)
+    dek: bytes = field(repr=False)
 
 
 def angemeldet(request: Request, session: Sitzung) -> Angemeldet:
@@ -108,6 +116,7 @@ def angemeldet(request: Request, session: Sitzung) -> Angemeldet:
         anmeldename=benutzer.anmeldename,
         csrf_token=sitzung_.csrf_token,
         token=token,
+        dek=dek_der_sitzung(sitzung_, token),
     )
 
 

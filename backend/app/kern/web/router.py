@@ -22,7 +22,7 @@ from app.kern.sicherheit import (
     PasswortUngueltigError,
     jetzt,
     lege_benutzer_an,
-    starte_sitzung,
+    lege_schluessel_an,
 )
 from app.kern.stammdaten import LAENDER
 from app.kern.web.abhaengigkeiten import (
@@ -30,9 +30,8 @@ from app.kern.web.abhaengigkeiten import (
     Sitzung,
     haushalt,
     installierter_haushalt,
-    setze_sitzungscookie,
 )
-from app.kern.web.anmeldung import SitzungAusgabe
+from app.kern.web.anmeldung import SitzungAusgabe, melde_an_mit_zugang
 from app.kern.web.lizenzen import lizenzhinweise
 
 QUELLCODE_VARIABLE: Final = "FINANZMANAGER_QUELLCODE_URL"
@@ -125,7 +124,8 @@ def richte_haushalt_ein(
     eingabe: HaushaltEingabe, antwort: Response, session: Sitzung, hasher: PasswortHasherAbh
 ) -> SitzungAusgabe:
     """Haushalt mit erstem Benutzer einrichten und diesen anmelden; es gibt genau einen
-    Haushalt je Installation (Fachkonzept 3, 11.2)."""
+    Haushalt je Installation (Fachkonzept 3, 11.2). Dabei entstehen der DEK und der
+    Wiederherstellungsschlüssel, den die Antwort genau einmal enthält (Kap. 11.2, Schritt 6)."""
     if installierter_haushalt(session) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Der Haushalt ist schon eingerichtet.")
     if eingabe.bundesland not in LAENDER:
@@ -141,11 +141,7 @@ def richte_haushalt_ein(
         )
     except (BenutzerUngueltigError, PasswortUngueltigError) as fehler:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
-    neu = starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=jetzt())
-    setze_sitzungscookie(antwort, neu)
-    return SitzungAusgabe(
-        eingerichtet=True,
-        angemeldet=True,
-        anmeldename=benutzer.anmeldename,
-        csrf_token=neu.csrf_token,
+    zugang = lege_schluessel_an(
+        session, benutzer=benutzer, passwort=eingabe.passwort, hasher=hasher, zeitpunkt=jetzt()
     )
+    return melde_an_mit_zugang(session, antwort, benutzer, zugang)

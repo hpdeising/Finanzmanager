@@ -17,6 +17,7 @@ import hashlib
 import re
 import secrets
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Final
@@ -28,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.kern.sicherheit.modelle import Benutzer, Sitzung
 from app.kern.sicherheit.passwort import pruefe_passwortregeln
+from app.kern.sicherheit.schluessel import oeffne_aus_sitzung, umschliesse_fuer_sitzung
 
 SPERRE_NACH: Final = 5
 SPERRDAUER: Final = timedelta(minutes=15)
@@ -112,6 +114,48 @@ def _passt(hasher: PasswordHasher, passwort_hash: str, passwort: str) -> bool:
         return False
 
 
+def finde_zum_versuch(session: Session, anmeldename: str) -> Benutzer | None:
+    """Benutzer zum Anmeldenamen, für den Versuch gesperrt (FOR UPDATE); sonst ``None``."""
+    try:
+        name = normalisiere_anmeldename(anmeldename)
+    except BenutzerUngueltigError:
+        return None
+    return _finde(session, name, sperren=True)
+
+
+def versuche(
+    benutzer: Benutzer | None,
+    *,
+    zeitpunkt: datetime,
+    pruefe: Callable[[Benutzer], bool],
+    leerlauf: Callable[[], object],
+) -> bool:
+    """Ein Versuch mit Passwort oder Wiederherstellungsschlüssel, mit Sperre (ohne Commit).
+
+    ``pruefe`` läuft immer, auch während der Sperre, ``leerlauf`` bei unbekanntem Benutzer:
+    So verrät die Antwortzeit nicht, ob der Name existiert oder gesperrt ist. Ein Fehlversuch
+    zählt nur bei einem bekannten, nicht gesperrten Benutzer; nach ``SPERRE_NACH`` Fehlversuchen
+    in Folge ist er ``SPERRDAUER`` gesperrt. Ein Erfolg setzt den Zähler zurück. Der Aufrufer
+    committet auch bei ``False``, damit Zähler und Sperre erhalten bleiben.
+    """
+    if benutzer is None:
+        leerlauf()
+        return False
+    gesperrt = benutzer.gesperrt_bis is not None and benutzer.gesperrt_bis > zeitpunkt
+    richtig = pruefe(benutzer)
+    if gesperrt:
+        return False
+    if not richtig:
+        benutzer.fehlversuche += 1
+        if benutzer.fehlversuche >= SPERRE_NACH:
+            benutzer.fehlversuche = 0
+            benutzer.gesperrt_bis = zeitpunkt + SPERRDAUER
+        return False
+    benutzer.fehlversuche = 0
+    benutzer.gesperrt_bis = None
+    return True
+
+
 def melde_an(
     session: Session,
     *,
@@ -122,32 +166,54 @@ def melde_an(
 ) -> Benutzer | None:
     """Benutzer zu Anmeldename und Passwort; ``None`` bei jedem Fehlschlag (ohne Commit).
 
-    Ein Fehlversuch zählt nur bei einem bekannten, nicht gesperrten Benutzer. Der Aufrufer
-    committet auch bei ``None``, damit Zähler und Sperre erhalten bleiben.
+    Sperre und Zähler wie in ``versuche``. Der Aufrufer committet auch bei ``None``.
     """
-    try:
-        name = normalisiere_anmeldename(anmeldename)
-    except BenutzerUngueltigError:
-        name = None
-    benutzer = _finde(session, name, sperren=True) if name else None
-    if benutzer is None:
-        hasher.hash(passwort)  # gleiche Arbeit wie bei einem bekannten Namen
+    benutzer = finde_zum_versuch(session, anmeldename)
+    if not versuche(
+        benutzer,
+        zeitpunkt=zeitpunkt,
+        pruefe=lambda b: _passt(hasher, b.passwort_hash, passwort),
+        leerlauf=lambda: hasher.hash(passwort),
+    ):
         return None
-    gesperrt = benutzer.gesperrt_bis is not None and benutzer.gesperrt_bis > zeitpunkt
-    richtig = _passt(hasher, benutzer.passwort_hash, passwort)
-    if gesperrt:
-        return None
-    if not richtig:
-        benutzer.fehlversuche += 1
-        if benutzer.fehlversuche >= SPERRE_NACH:
-            benutzer.fehlversuche = 0
-            benutzer.gesperrt_bis = zeitpunkt + SPERRDAUER
-        return None
-    benutzer.fehlversuche = 0
-    benutzer.gesperrt_bis = None
+    assert benutzer is not None  # noqa: S101 - versuche() ist ohne Benutzer nie erfolgreich
     if hasher.check_needs_rehash(benutzer.passwort_hash):
         benutzer.passwort_hash = hasher.hash(passwort)
     return benutzer
+
+
+def pruefe_passwort(
+    session: Session,
+    *,
+    benutzer_id: uuid.UUID,
+    passwort: str,
+    hasher: PasswordHasher,
+    zeitpunkt: datetime,
+) -> Benutzer | None:
+    """Passwort eines angemeldeten Benutzers erneut prüfen, mit Sperre (ohne Commit).
+
+    Für Änderungen am Zugang (Passwort, Wiederherstellungsschlüssel). Fehlversuche zählen wie
+    bei der Anmeldung, damit eine offene Sitzung kein Raten des Passworts erlaubt.
+    """
+    benutzer = session.get(Benutzer, benutzer_id, with_for_update=True)
+    if not versuche(
+        benutzer,
+        zeitpunkt=zeitpunkt,
+        pruefe=lambda b: _passt(hasher, b.passwort_hash, passwort),
+        leerlauf=lambda: hasher.hash(passwort),
+    ):
+        return None
+    return benutzer
+
+
+def setze_passwort_hash(benutzer: Benutzer, passwort: str, hasher: PasswordHasher) -> None:
+    """Neues Passwort nach den Regeln hashen (ohne Commit).
+
+    Raises:
+        PasswortUngueltigError: wenn das Passwort die Regeln nicht erfüllt.
+    """
+    pruefe_passwortregeln(passwort)
+    benutzer.passwort_hash = hasher.hash(passwort)
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,19 +231,27 @@ def _abgelaufen(zeitpunkt: datetime) -> ColumnElement[bool]:
     )
 
 
-def starte_sitzung(session: Session, *, benutzer_id: uuid.UUID, zeitpunkt: datetime) -> NeueSitzung:
-    """Neue Sitzung; abgelaufene Sitzungen des Benutzers fallen dabei weg (ohne Commit)."""
+def starte_sitzung(
+    session: Session, *, benutzer_id: uuid.UUID, dek: bytes, zeitpunkt: datetime
+) -> NeueSitzung:
+    """Neue Sitzung mit dem DEK des Benutzers (Fachkonzept 11.1, ohne Commit).
+
+    Der DEK wird mit einem Schlüssel aus dem Token umschlossen; abgelaufene Sitzungen des
+    Benutzers fallen dabei weg.
+    """
     session.execute(
         delete(Sitzung).where(Sitzung.benutzer_id == benutzer_id, _abgelaufen(zeitpunkt))
     )
     neu = NeueSitzung(token=secrets.token_hex(32), csrf_token=secrets.token_hex(32))
+    hash_ = token_hash(neu.token)
     session.add(
         Sitzung(
-            token_hash=token_hash(neu.token),
+            token_hash=hash_,
             benutzer_id=benutzer_id,
             csrf_token=neu.csrf_token,
             angelegt_am=zeitpunkt,
             zuletzt_aktiv=zeitpunkt,
+            dek=umschliesse_fuer_sitzung(neu.token, hash_, dek),
         )
     )
     session.flush()
@@ -198,6 +272,20 @@ def pruefe_sitzung(session: Session, *, token: str, zeitpunkt: datetime) -> Sitz
         return None
     sitzung.zuletzt_aktiv = max(sitzung.zuletzt_aktiv, zeitpunkt)
     return sitzung
+
+
+def dek_der_sitzung(sitzung: Sitzung, token: str) -> bytes:
+    """DEK aus der Sitzungszeile, geöffnet mit dem Token aus dem Cookie.
+
+    Raises:
+        RuntimeError: wenn der Umschlag nicht zum Token passt; das kann nur bei einer
+            manipulierten Sitzungszeile vorkommen.
+    """
+    dek = oeffne_aus_sitzung(token, sitzung.token_hash, sitzung.dek)
+    if dek is None:
+        msg = "Der Schlüssel der Sitzung lässt sich nicht öffnen."
+        raise RuntimeError(msg)
+    return dek
 
 
 def beende_sitzung(session: Session, *, token: str) -> None:

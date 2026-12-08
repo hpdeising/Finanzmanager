@@ -23,7 +23,14 @@ from app.kern.stammdaten import (
     lade_feiertagskalender,
     lade_vollstreckungsgerichte,
 )
-from app.kern.web import Stammdaten, angemeldet, anmeldung_router, geschuetzt, import_router
+from app.kern.web import (
+    Stammdaten,
+    angemeldet,
+    anmeldung_router,
+    geschuetzt,
+    import_router,
+    zugang_router,
+)
 from app.kern.web import router as kern_router
 from app.kern.web.router import laufende_version
 from app.module.verbindlichkeiten.api import dashboard_router as verbindlichkeiten_dashboard
@@ -64,6 +71,7 @@ def erzeuge_app(
     anmeldung = [Depends(angemeldet)]
     for geschuetzter_router in (
         geschuetzt,
+        zugang_router,
         import_router,
         verbindlichkeiten_router,
         verbindlichkeiten_dashboard,

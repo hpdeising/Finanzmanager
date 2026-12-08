@@ -10,18 +10,30 @@ from app.kern.sicherheit.anmeldung import (
     NeueSitzung,
     beende_alle_sitzungen,
     beende_sitzung,
+    dek_der_sitzung,
     jetzt,
     lege_benutzer_an,
     melde_an,
+    pruefe_passwort,
     pruefe_sitzung,
     starte_sitzung,
 )
-from app.kern.sicherheit.modelle import Benutzer, Sitzung
+from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag, Sitzung
 from app.kern.sicherheit.passwort import (
     MINDESTLAENGE,
     STANDARD_HASHER,
     PasswortUngueltigError,
     pruefe_passwortregeln,
+)
+from app.kern.sicherheit.zugang import (
+    Zugang,
+    aendere_passwort,
+    bestaetige_wiederherstellung,
+    erneuere_wiederherstellungsschluessel,
+    lege_schluessel_an,
+    setze_passwort_zurueck,
+    wiederherstellung_bestaetigt,
+    zugang_nach_anmeldung,
 )
 
 __all__ = [
@@ -35,13 +47,24 @@ __all__ = [
     "BenutzerUngueltigError",
     "NeueSitzung",
     "PasswortUngueltigError",
+    "SchluesselUmschlag",
     "Sitzung",
+    "Zugang",
+    "aendere_passwort",
     "beende_alle_sitzungen",
     "beende_sitzung",
+    "bestaetige_wiederherstellung",
+    "dek_der_sitzung",
+    "erneuere_wiederherstellungsschluessel",
     "jetzt",
     "lege_benutzer_an",
+    "lege_schluessel_an",
     "melde_an",
+    "pruefe_passwort",
     "pruefe_passwortregeln",
     "pruefe_sitzung",
+    "setze_passwort_zurueck",
     "starte_sitzung",
+    "wiederherstellung_bestaetigt",
+    "zugang_nach_anmeldung",
 ]
