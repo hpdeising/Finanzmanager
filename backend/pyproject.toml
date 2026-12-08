@@ -9,6 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.0",
     "defusedxml>=0.7.1",
+    "docxtpl>=0.20.2",
     "fastapi>=0.165.0",
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.4",

@@ -630,6 +630,12 @@ Grundlage sind Word-Vorlagen unter `vorlagen/verbindlichkeiten/*.docx` mit Platz
 
 Jeder Entwurf trägt den Vermerk „Vor Versand prüfen“. V-06 wird nur nach ausdrücklicher Bestätigung erzeugt und enthält einen Hinweis auf Schuldnerberatung und anwaltliche Hilfe.
 
+**Umsetzung im Kern (M7):** `kern/dokumente` füllt Vorlagen und wandelt sie in PDF um; welche Schreiben es gibt, bestimmt das Modul.
+
+- **Füllen:** docxtpl mit Jinja in der unveränderlichen Sandbox, weil Vorlagen ohne Programmierkenntnisse gepflegt werden und keinen Python-Code erreichen dürfen. Werte werden für XML maskiert. Ein Platzhalter ohne Wert bricht ab; ein Schreiben mit leerer Stelle entsteht nicht.
+- **PDF:** Gotenberg, nur die Umwandlung mit LibreOffice. Chromium, PDF-Werkzeuge, Webhooks und Downloads sind abgeschaltet. Der Dienst hängt an einem internen Netz ohne Weg nach außen; die Anfrage geht nie über einen Proxy. Die Adresse steht in `FINANZMANAGER_GOTENBERG_URL`.
+- **Meldungen** nennen Namen von Platzhaltern und HTTP-Status, nie Inhalte (Kap. 11.1, Protokolle).
+
 ---
 
 ## 10 Dashboard (Release 1)
@@ -679,7 +685,7 @@ Architektur: Widgets sind registrierte Komponenten mit eigener API-Abfrage. Spä
 
 ### 11.2 Installer
 
-**Testbetrieb (vor M9, Entscheidung vom 07.12.2026):** `docker-compose.yml` startet PostgreSQL 18, Backend und Oberfläche mit einem Befehl (`ausprobieren.sh`, unter Windows `ausprobieren.ps1`); die Skripte erzeugen beim ersten Start eine `.env` mit zufälligen Passwörtern. Ein einmaliger Dienst legt bei jedem Start Rollen und Datenbank an (wiederholbar) und migriert; nur er kennt das Passwort des Superusers, das Backend arbeitet mit der Laufzeitrolle (E-19). Erreichbar ist nur die Oberfläche, an `127.0.0.1`; sie leitet `/api` an das Backend im internen Netz weiter. Die Images werden lokal aus dem Quellcode gebaut und nicht veröffentlicht; `THIRD-PARTY-LICENSES` und die Installer folgen mit M9, Gotenberg mit M7. Ohne Anmeldung und ohne Sicherung, nur für ausgedachte Daten.
+**Testbetrieb (vor M9, Entscheidung vom 07.12.2026):** `docker-compose.yml` startet PostgreSQL 18, Backend, Gotenberg (Kap. 9) und Oberfläche mit einem Befehl (`ausprobieren.sh`, unter Windows `ausprobieren.ps1`); die Skripte erzeugen beim ersten Start eine `.env` mit zufälligen Passwörtern. Ein einmaliger Dienst legt bei jedem Start Rollen und Datenbank an (wiederholbar) und migriert; nur er kennt das Passwort des Superusers, das Backend arbeitet mit der Laufzeitrolle (E-19). Erreichbar ist nur die Oberfläche, an `127.0.0.1`; sie leitet `/api` an das Backend im internen Netz weiter. Die Images werden lokal aus dem Quellcode gebaut und nicht veröffentlicht; Gotenberg kommt als fertiges Image mit festem Digest und erreicht nur das Backend. `THIRD-PARTY-LICENSES` und die Installer folgen mit M9. Ohne Anmeldung und ohne Sicherung, nur für ausgedachte Daten.
 
 | System | Form | Voraussetzung |
 |---|---|---|

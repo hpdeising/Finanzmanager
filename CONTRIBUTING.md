@@ -95,6 +95,17 @@ Jede Testsitzung legt über das Bootstrap-Skript die Rollen `finanzmanager_owner
 
 Die Property-Tests mit Datenbank laufen lokal gründlich (Profil `db-gruendlich`); die CI setzt `FINANZMANAGER_HYPOTHESIS_DB_PROFIL=db-ci` mit weniger Beispielen.
 
+### Gotenberg für Tests
+
+Die Tests von `kern/dokumente` wandeln ein Word-Dokument mit einem echten Gotenberg in ein PDF um. Ohne Gotenberg schlagen sie fehl; sie werden nicht übersprungen.
+
+```bash
+docker run --rm -d --name fm-test-gotenberg -p 127.0.0.1:3001:3000 gotenberg/gotenberg:8.40.0
+export FINANZMANAGER_TEST_GOTENBERG_URL=http://127.0.0.1:3001
+```
+
+Port 3001, damit der Test-Gotenberg nicht mit einem anderen Dienst auf 3000 verwechselt wird. Die Tests schicken nur ausgedachte Daten.
+
 ## Testfälle (Golden Files)
 
 Die Testfälle unter `tests/golden/` gibt es in zwei Sorten: reale Fälle aus echten, anonymisierten Forderungsaufstellungen und konstruierte Fälle mit ausgedachten Daten (Fachkonzept Kap. 12). Erwartungswerte realer Fälle ändern ausschließlich Menschen, und zwar der Maintainer. Die Erwartungswerte konstruierter Fälle berechnet eine KI außerhalb der Sitzung, die den Programmcode schreibt, auf zwei voneinander unabhängigen Wegen, die centgenau übereinstimmen, nie mit dem Programm und ohne Freigabe durch den Maintainer; geändert werden sie nur durch eine neue Berechnung auf beiden Wegen, mit Begründung im Pull Request. Rechnet eine Aufstellung nachweislich falsch, gilt der vom Maintainer nachgerechnete Wert, und der Fall vermerkt die Abweichung; auch eine fehlerhafte Aufstellung taugt deshalb als Testfall. Wenn du einen realen Fall beisteuern möchtest, nutze die Issue-Vorlage „Rechenfehler“ und entferne vorher alle personenbezogenen Daten.

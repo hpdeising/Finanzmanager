@@ -35,7 +35,7 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
    - unter Linux und macOS `./ausprobieren.sh`,
    - unter Windows in PowerShell `.\ausprobieren.ps1`
 
-   eingeben. Beim ersten Start legt das Skript eine Datei `.env` mit zufälligen Passwörtern an und baut die Programme aus dem Quellcode; das dauert einige Minuten.
+   eingeben. Beim ersten Start legt das Skript eine Datei `.env` mit zufälligen Passwörtern an und baut die Programme aus dem Quellcode; das dauert einige Minuten. Dazu lädt Docker den PDF-Dienst Gotenberg herunter; er belegt rund 2,5 GB Speicherplatz.
 4. **Öffnen:** im Browser <http://127.0.0.1:8080>. Beim ersten Aufruf fragt der Finanzmanager nach dem Bundesland.
 5. **Stoppen:** `docker compose down`. Die Daten bleiben erhalten; der nächste Start (Schritt 3) macht dort weiter.
 6. **Alle Daten löschen:** `docker compose down --volumes`.
