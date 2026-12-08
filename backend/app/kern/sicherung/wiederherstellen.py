@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Sicherung wiederherstellen (Fachkonzept 11.1, E-44).
+
+Ablauf; bis Schritt 5 bleibt der laufende Bestand unberührt:
+
+1. Öffnen: Passwort oder Wiederherstellungsschlüssel zum Zeitpunkt der Sicherung öffnet einen
+   Umschlag aus dem Kopf, der DEK den privaten Sicherungsschlüssel, dieser den Dump.
+2. Dokumentdateien in ``.wiederherstellung`` in der Ablage auspacken.
+3. Eine Prüfdatenbank anlegen (Bootstrap) und den Dump als Eigentümerrolle in einer
+   Transaktion einspielen. ``pg_restore`` legt Trigger und Fremdschlüssel erst nach den Daten
+   an; keiner der Trigger auf ``buchung``, ``posting`` und ``konto_sperre`` greift, und
+   ``erfasst_am`` und ``erfasst_txid`` bleiben, wie sie waren (E-44, früher T-03). Danach
+   auf den neuesten Stand migrieren.
+4. Prüflauf (``pruefung.py``). Scheitert eine Prüfung, wird die Prüfdatenbank gelöscht, und
+   es wird nicht umgeschaltet.
+5. Umschalten: Datenbanken umbenennen, Dateien tauschen; scheitert der Tausch, werden die
+   Namen zurückgesetzt. Erst danach verschwinden der alte Bestand und die alten Dateien.
+
+Die Anwendung muss dabei stehen (``wiederherstellen.sh`` hält das Backend an). Alle Sitzungen
+enden, weil die Sicherung keine enthält.
+"""
+
+import os
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO, Final
+
+import psycopg
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from psycopg import sql
+from psycopg.rows import TupleRow
+from sqlalchemy import URL
+
+from app.kern.db import erzeuge_engine
+from app.kern.db.bootstrap import psycopg_verbindung, richte_datenbank_ein
+from app.kern.db.engine import lies_adresse
+from app.kern.sicherheit.schluessel import (
+    KdfParameter,
+    leite_ab,
+    normalisiere_wiederherstellungsschluessel,
+    oeffne,
+    zusatzdaten,
+)
+from app.kern.sicherung.erstellen import server_hauptversion
+from app.kern.sicherung.format import Kopf, SicherungUngueltigError, info
+from app.kern.sicherung.format import oeffne as oeffne_archiv
+from app.kern.sicherung.pruefung import STICHPROBE, pruefe_wiederherstellung
+from app.kern.sicherung.schluessel import entschluessele, oeffne_privat
+from app.kern.sicherung.werkzeuge import fuehre_aus, pg_werkzeuge
+
+ALEMBIC_INI: Final = Path(__file__).resolve().parents[3] / "alembic.ini"
+AUSGEPACKT: Final = ".wiederherstellung"
+VORHER: Final = ".vorher"
+
+
+class GeheimnisFalschError(ValueError):
+    """Weder Passwort noch Wiederherstellungsschlüssel aus der Zeit der Sicherung."""
+
+
+class PruefungFehlgeschlagenError(RuntimeError):
+    def __init__(self, befunde: list[str]) -> None:
+        super().__init__("Der Prüflauf ist gescheitert; es wurde nicht umgeschaltet.")
+        self.befunde = befunde
+
+
+@dataclass(frozen=True, slots=True)
+class Bericht:
+    revision: str
+    """Stand der Migrationen in der Sicherung; danach ist die Datenbank auf dem neuesten."""
+    dokumente: int
+    entschluesselt: int
+
+
+def oeffne_dek(kopf: Kopf, geheimnis: str) -> bytes | None:
+    """DEK aus einem Umschlag des Kopfs; ``None``, wenn das Geheimnis keinen öffnet.
+
+    Als Wiederherstellungsschlüssel zählt die Eingabe in jeder Schreibweise, die auch die
+    Anmeldung annimmt (E-42).
+    """
+    kanonisch = normalisiere_wiederherstellungsschluessel(geheimnis)
+    for umschlag in kopf.umschlaege:
+        eingabe = geheimnis if umschlag.art == "passwort" else kanonisch
+        if eingabe is None:
+            continue
+        parameter = KdfParameter(
+            speicher=umschlag.kdf_speicher,
+            durchlaeufe=umschlag.kdf_durchlaeufe,
+            parallel=umschlag.kdf_parallel,
+        )
+        dek = oeffne(
+            leite_ab(eingabe, umschlag.salz, parameter),
+            umschlag.umschlag,
+            zusatzdaten(umschlag.art, umschlag.benutzer_id),
+        )
+        if dek is not None:
+            return dek
+    return None
+
+
+def _alembic(verbindung: object) -> Config:
+    config = Config(ALEMBIC_INI)
+    config.attributes["connection"] = verbindung
+    return config
+
+
+def bekannte_revisionen() -> set[str]:
+    skripte = ScriptDirectory.from_config(Config(ALEMBIC_INI))
+    return {skript.revision for skript in skripte.walk_revisions()}
+
+
+def _gib_der_ablage(pfad: Path, ablage: Path, modus: int) -> None:
+    """Rechte wie in der Ablage (Kap. 11.1); als root auch deren Eigentümer."""
+    os.chmod(pfad, modus)
+    if os.geteuid() == 0:
+        stat = ablage.stat()
+        os.chown(pfad, stat.st_uid, stat.st_gid)
+
+
+def _packe_aus_nach(ablage: Path) -> Path:
+    ziel = ablage / AUSGEPACKT
+    shutil.rmtree(ziel, ignore_errors=True)
+    ziel.mkdir(mode=0o700)
+    _gib_der_ablage(ziel, ablage, 0o700)
+    return ziel
+
+
+def _schreibe_dokument(ziel: Path, ablage: Path, name: str, quelle: IO[bytes]) -> None:
+    pfad = ziel / name
+    deskriptor = os.open(pfad, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(deskriptor, "wb") as datei:
+        shutil.copyfileobj(quelle, datei)
+        datei.flush()
+        os.fsync(datei.fileno())
+    _gib_der_ablage(pfad, ablage, 0o600)
+
+
+def _beende_verbindungen(admin: psycopg.Connection[TupleRow], datenbank: str) -> None:
+    admin.execute(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+        " WHERE datname = %s AND pid <> pg_backend_pid()",
+        (datenbank,),
+    )
+
+
+def _benenne_um(admin: psycopg.Connection[TupleRow], von: str, nach: str) -> None:
+    _beende_verbindungen(admin, von)
+    admin.execute(
+        sql.SQL("ALTER DATABASE {} RENAME TO {}").format(sql.Identifier(von), sql.Identifier(nach))
+    )
+
+
+def _loesche_datenbank(admin: psycopg.Connection[TupleRow], datenbank: str) -> None:
+    admin.execute(
+        sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(datenbank))
+    )
+
+
+def _tausche_dateien(ablage: Path, ausgepackt: Path) -> None:
+    """Alte Dateien nach ``.vorher``, ausgepackte in die Ablage; bei Fehler zurück."""
+    vorher = ablage / VORHER
+    shutil.rmtree(vorher, ignore_errors=True)
+    vorher.mkdir(mode=0o700)
+    alt = [p for p in ablage.iterdir() if not p.is_dir() or p.is_symlink()]
+    verschoben_alt: list[Path] = []
+    verschoben_neu: list[Path] = []
+    try:
+        for pfad in alt:
+            pfad.rename(vorher / pfad.name)
+            verschoben_alt.append(pfad)
+        for pfad in sorted(ausgepackt.iterdir()):
+            pfad.rename(ablage / pfad.name)
+            verschoben_neu.append(pfad)
+    except BaseException:
+        for pfad in verschoben_neu:
+            (ablage / pfad.name).rename(pfad)
+        for pfad in verschoben_alt:
+            (vorher / pfad.name).rename(pfad)
+        raise
+    shutil.rmtree(vorher)
+    ausgepackt.rmdir()
+
+
+def stelle_wieder_her(
+    datei: Path,
+    geheimnis: str,
+    *,
+    admin_url: str | URL,
+    owner_url: str | URL,
+    ablage: Path | None,
+) -> Bericht:
+    """Sicherung einspielen, prüfen und erst dann umschalten.
+
+    Raises:
+        SicherungUngueltigError: wenn die Datei keine lesbare Sicherung ist, von einer neueren
+            Version stammt oder Dokumente enthält, aber keine Ablage eingerichtet ist.
+        GeheimnisFalschError: wenn das Geheimnis keinen Umschlag des Kopfs öffnet.
+        PruefungFehlgeschlagenError: mit den Befunden; dann ist nichts umgeschaltet.
+        WerkzeugError: wenn ``pg_restore`` fehlt, zu alt ist oder scheitert.
+    """
+    owner = lies_adresse(owner_url)
+    if not owner.database:
+        msg = "Die Adresse der Eigentümerrolle nennt keine Datenbank."
+        raise ValueError(msg)
+    live = owner.database
+    pruef = f"{live}_wiederherstellung"
+    alt = f"{live}_vorher"
+
+    with oeffne_archiv(datei) as inhalt:
+        kopf = inhalt.kopf
+        if kopf.revision not in bekannte_revisionen():
+            msg = "Die Sicherung stammt von einer neueren Version des Finanzmanagers."
+            raise SicherungUngueltigError(msg)
+        dek = oeffne_dek(kopf, geheimnis)
+        if dek is None:
+            msg = (
+                "Weder Passwort noch Wiederherstellungsschlüssel aus der Zeit der Sicherung."
+                " Ältere Sicherungen öffnen nur das damalige Passwort oder der damalige"
+                " Wiederherstellungsschlüssel."
+            )
+            raise GeheimnisFalschError(msg)
+        privat = oeffne_privat(kopf.haushalt_id, dek, kopf.privat)
+        dump = (
+            None
+            if privat is None
+            else entschluessele(privat, inhalt.datenbank, info(inhalt.kopf_bytes))
+        )
+        if dump is None:
+            raise SicherungUngueltigError(
+                "Die Sicherung ist beschädigt: Der Dump lässt sich nicht öffnen."
+            )
+        if kopf.dokumente and ablage is None:
+            msg = "Die Sicherung enthält Dokumente, aber es gibt keine Ablage."
+            raise SicherungUngueltigError(msg)
+        ausgepackt: Path | None = None
+        if ablage is not None:
+            ausgepackt = _packe_aus_nach(ablage)
+            for dokument_id, quelle in inhalt.dokumente():
+                _schreibe_dokument(ausgepackt, ablage, str(dokument_id), quelle)
+
+    admin_ziel = lies_adresse(admin_url)
+    try:
+        with psycopg_verbindung(admin_ziel) as admin:
+            _loesche_datenbank(admin, pruef)
+        richte_datenbank_ein(admin_ziel, datenbank=pruef)
+        pruef_url = owner.set(database=pruef)
+        engine = erzeuge_engine(pruef_url)
+        try:
+            with engine.connect() as verbindung:
+                werkzeuge = pg_werkzeuge(server_hauptversion(verbindung))
+            fuehre_aus(
+                werkzeuge.pg_restore,
+                ["--dbname", pruef, "--single-transaction", "--exit-on-error", "--no-password"],
+                pruef_url,
+                eingabe=dump,
+            )
+            with engine.begin() as verbindung:
+                command.upgrade(_alembic(verbindung), "head")
+            with engine.connect() as verbindung:
+                befunde = pruefe_wiederherstellung(verbindung, kopf, dek, ausgepackt)
+        finally:
+            engine.dispose()
+        if befunde:
+            raise PruefungFehlgeschlagenError(befunde)
+    except BaseException:
+        with psycopg_verbindung(admin_ziel) as admin:
+            _loesche_datenbank(admin, pruef)
+        if ausgepackt is not None:
+            shutil.rmtree(ausgepackt, ignore_errors=True)
+        raise
+
+    with psycopg_verbindung(admin_ziel) as admin:
+        _loesche_datenbank(admin, alt)
+        _benenne_um(admin, live, alt)
+        try:
+            _benenne_um(admin, pruef, live)
+        except BaseException:
+            _benenne_um(admin, alt, live)
+            raise
+        if ablage is not None and ausgepackt is not None:
+            try:
+                _tausche_dateien(ablage, ausgepackt)
+            except BaseException:
+                _benenne_um(admin, live, pruef)
+                _benenne_um(admin, alt, live)
+                raise
+        _loesche_datenbank(admin, alt)
+    return Bericht(
+        revision=kopf.revision,
+        dokumente=kopf.dokumente,
+        entschluesselt=min(kopf.dokumente, STICHPROBE),
+    )

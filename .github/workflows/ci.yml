@@ -59,6 +59,7 @@ jobs:
       FINANZMANAGER_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:ci-wegwerf-kein-geheimnis@127.0.0.1:5432/postgres
       FINANZMANAGER_TEST_GOTENBERG_URL: http://127.0.0.1:3000
       FINANZMANAGER_HYPOTHESIS_DB_PROFIL: db-ci
+      FINANZMANAGER_TEST_PG_BIN: /usr/lib/postgresql/18/bin
     steps:
       - name: Code auschecken
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,6 +76,15 @@ jobs:
 
       - name: Abhängigkeiten installieren
         run: uv sync --locked
+
+      # pg_dump und pg_restore ab Version 18 für die Tests von Sichern und Wiederherstellen
+      # (E-44); Ubuntu bringt nur ältere mit. Quelle ist das Repository des PostgreSQL-Projekts,
+      # eingerichtet mit dem Skript aus postgresql-common.
+      - name: PostgreSQL-Werkzeuge 18
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install --yes --no-install-recommends postgresql-client-18
+          "$FINANZMANAGER_TEST_PG_BIN/pg_dump" --version
 
       - name: Ruff (Lint)
         run: uv run --locked ruff check --output-format=github
@@ -308,6 +318,56 @@ jobs:
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             --output "$RUNNER_TEMP/nach-neustart.pdf" "$basis/$dokument/inhalt"
           cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/nach-neustart.pdf"
+
+      # Sichern und Wiederherstellen wie im README (Fachkonzept 11.1, E-44): Die Sicherung
+      # gehört dem Benutzer, enthält nichts im Klartext und stellt nach einer Änderung den
+      # gesicherten Stand wieder her, auch mit dem Wiederherstellungsschlüssel. Ein falsches
+      # Geheimnis ändert nichts. Danach sind alle abgemeldet.
+      - name: Sichern und Wiederherstellen
+        run: |
+          ./sichern.sh
+          datei="$(ls sicherungen/finanzmanager-*.sicherung)"
+          test "$(printf '%s\n' "$datei" | wc -l)" = 1
+          test "$(stat -c '%a %u' "$datei")" = "600 $(id -u)"
+          if grep -a -q -e GK-0001 -e Testbetrieb -e erika "$datei"; then
+            echo "Die Sicherung enthält Klartext." >&2
+            exit 1
+          fi
+          anmelden() {
+            curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+              -H 'content-type: application/json' \
+              -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-2"}' \
+              --output "$RUNNER_TEMP/anmeldung.json" http://127.0.0.1:8080/api/anmeldung
+          }
+          lies() {
+            curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" "http://127.0.0.1:8080$1"
+          }
+          anmelden
+          akte="$(lies /api/verbindlichkeiten/akten | jq -r '.[0].id')"
+          basis="/api/verbindlichkeiten/akten/$akte/dokumente"
+          lies "$basis" | jq -S . > "$RUNNER_TEMP/dokumente-vorher.json"
+          lies /api/verbindlichkeiten/akten | jq -S . > "$RUNNER_TEMP/akten-vorher.json"
+          test "$(jq length "$RUNNER_TEMP/dokumente-vorher.json")" = 1
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" -X POST \
+            -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/anmeldung.json")" \
+            -H 'content-type: application/octet-stream' --data-binary @"$RUNNER_TEMP/beleg.pdf" \
+            --output /dev/null "http://127.0.0.1:8080$basis?dateiname=nachtrag.pdf"
+          test "$(lies "$basis" | jq length)" = 2
+          if printf 'Falsches-Passwort-1\n' | ./wiederherstellen.sh "$datei"; then
+            echo "Ein falsches Passwort hat die Sicherung geöffnet." >&2
+            exit 1
+          fi
+          test "$(lies "$basis" | jq length)" = 2
+          ./wiederherstellen.sh "$datei" < "$RUNNER_TEMP/schluessel"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --cookie "$RUNNER_TEMP/sitzung" http://127.0.0.1:8080/api/dashboard)" = 401
+          anmelden
+          lies "$basis" | jq -S . | diff "$RUNNER_TEMP/dokumente-vorher.json" -
+          lies /api/verbindlichkeiten/akten | jq -S . | diff "$RUNNER_TEMP/akten-vorher.json" -
+          dokument="$(jq -r '.[0].id' "$RUNNER_TEMP/dokumente-vorher.json")"
+          lies "$basis/$dokument/inhalt" > "$RUNNER_TEMP/wiederhergestellt.pdf"
+          cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/wiederhergestellt.pdf"
+          test "$(docker compose exec -T backend ls -A /var/lib/finanzmanager/dokumente)" = "$dokument"
 
       - name: Nur die Oberfläche ist veröffentlicht, nur an 127.0.0.1
         run: |

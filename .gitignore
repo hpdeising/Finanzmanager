@@ -25,6 +25,8 @@ frontend/dist/
 # Echte Daten gehören nie ins Repository
 /daten/
 /backup/
+/sicherungen/
+*.sicherung
 *.dump
 
 # Editor und Betriebssystem

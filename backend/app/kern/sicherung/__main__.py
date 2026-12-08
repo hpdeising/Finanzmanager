@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Befehle für Sicherung und Wiederherstellung (Fachkonzept 11.1, E-44).
+
+Im Testbetrieb rufen ``sichern.sh`` und ``wiederherstellen.sh`` sie im Dienst ``werkzeug``
+auf; die tägliche Sicherung und die Wahl des Ziels folgen mit M9::
+
+    python -m app.kern.sicherung sichern [--ziel VERZEICHNIS]
+    python -m app.kern.sicherung wiederherstellen DATEI
+
+Gelesen werden ``FINANZMANAGER_MIGRATION_DATABASE_URL`` (Eigentümerrolle),
+``FINANZMANAGER_ADMIN_DATABASE_URL`` (Superuser, nur zum Wiederherstellen),
+``FINANZMANAGER_DOKUMENTE``, ``FINANZMANAGER_SICHERUNGEN`` (Ziel, wenn ``--ziel`` fehlt) und
+``FINANZMANAGER_PG_BIN``. Passwort oder Wiederherstellungsschlüssel kommen von der Tastatur
+(ohne Echo) oder, ohne Terminal, als erste Zeile der Standardeingabe; nie als Argument.
+Meldungen nennen keine Inhalte, nur Dateinamen, Zahlen und IDs.
+"""
+
+import argparse
+import getpass
+import os
+import sys
+from pathlib import Path
+
+from app.kern.db.bootstrap import ADMIN_URL_VARIABLE, MIGRATION_URL_VARIABLE
+from app.kern.dokumente.ablage import ABLAGE_VARIABLE
+from app.kern.sicherung.erstellen import (
+    SICHERUNGEN_VARIABLE,
+    SicherungNichtMoeglichError,
+    erstelle_sicherung,
+)
+from app.kern.sicherung.format import SicherungUngueltigError
+from app.kern.sicherung.werkzeuge import WerkzeugError
+from app.kern.sicherung.wiederherstellen import (
+    GeheimnisFalschError,
+    PruefungFehlgeschlagenError,
+    stelle_wieder_her,
+)
+
+
+def _melde(text: str, *, fehler: bool = False) -> None:
+    """Ausgabe der Befehlszeile; Meldungen für den Menschen am Terminal, kein Protokoll."""
+    (sys.stderr if fehler else sys.stdout).write(text + "\n")
+
+
+def _dokumente(anzahl: int) -> str:
+    return "1 Dokument" if anzahl == 1 else f"{anzahl} Dokumente"
+
+
+def _umgebung(variable: str) -> str:
+    wert = os.environ.get(variable)
+    if not wert:
+        msg = f"Umgebungsvariable {variable} ist nicht gesetzt."
+        raise SystemExit(msg)
+    return wert
+
+
+def _ablage() -> Path | None:
+    wert = os.environ.get(ABLAGE_VARIABLE)
+    return Path(wert) if wert else None
+
+
+def _geheimnis() -> str:
+    if sys.stdin.isatty():
+        return getpass.getpass(
+            "Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung: "
+        )
+    return sys.stdin.readline().rstrip("\r\n")
+
+
+def sichern(ziel: Path | None) -> int:
+    verzeichnis = ziel or Path(_umgebung(SICHERUNGEN_VARIABLE))
+    if not verzeichnis.is_dir():
+        msg = f"Das Ziel {verzeichnis} ist kein Verzeichnis."
+        raise SystemExit(msg)
+    ergebnis = erstelle_sicherung(
+        owner_url=_umgebung(MIGRATION_URL_VARIABLE), ablage=_ablage(), ziel=verzeichnis
+    )
+    _melde(f"Gesichert: {ergebnis.pfad.name} ({_dokumente(ergebnis.dokumente)}).")
+    for pfad in ergebnis.geloescht:
+        _melde(f"Nach der Aufbewahrung (7 tägliche, 4 wöchentliche) gelöscht: {pfad.name}")
+    return 0
+
+
+def wiederherstellen(datei: Path) -> int:
+    if not datei.is_file():
+        msg = f"Die Sicherung {datei} gibt es nicht."
+        raise SystemExit(msg)
+    try:
+        bericht = stelle_wieder_her(
+            datei,
+            _geheimnis(),
+            admin_url=_umgebung(ADMIN_URL_VARIABLE),
+            owner_url=_umgebung(MIGRATION_URL_VARIABLE),
+            ablage=_ablage(),
+        )
+    except PruefungFehlgeschlagenError as fehler:
+        for befund in fehler.befunde:
+            _melde(befund, fehler=True)
+        raise SystemExit(str(fehler)) from None
+    _melde(
+        f"Wiederhergestellt: Stand {bericht.revision}, {_dokumente(bericht.dokumente)},"
+        f" {bericht.entschluesselt} davon zur Probe entschlüsselt. Bitte neu anmelden."
+    )
+    return 0
+
+
+def main(argumente: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.kern.sicherung")
+    befehle = parser.add_subparsers(dest="befehl", required=True)
+    befehl_sichern = befehle.add_parser("sichern", help="Datenbank und Dokumente sichern")
+    befehl_sichern.add_argument("--ziel", type=Path, default=None)
+    befehl_wieder = befehle.add_parser("wiederherstellen", help="Sicherung einspielen")
+    befehl_wieder.add_argument("datei", type=Path)
+    args = parser.parse_args(argumente)
+    try:
+        if args.befehl == "sichern":
+            return sichern(args.ziel)
+        return wiederherstellen(args.datei)
+    except (
+        SicherungNichtMoeglichError,
+        SicherungUngueltigError,
+        GeheimnisFalschError,
+        WerkzeugError,
+    ) as fehler:
+        raise SystemExit(str(fehler)) from None
+
+
+if __name__ == "__main__":
+    sys.exit(main())

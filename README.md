@@ -2,7 +2,7 @@
 
 Selbst gehostete, modulare Finanzverwaltung für Privatpersonen.
 
-> **Status: in Entwicklung.** Ein Testbetrieb auf dem eigenen Rechner ist möglich (Abschnitt „Ausprobieren“). Für echte Daten ist die Software noch nicht bereit: Es gibt noch keine Sicherung.
+> **Status: in Entwicklung.** Ein Testbetrieb auf dem eigenen Rechner ist möglich (Abschnitt „Ausprobieren“). Für echte Daten ist die Software noch nicht freigegeben: Gesichert wird bisher nur von Hand; Installer, tägliche Sicherung und die Prüfung der Systemverschlüsselung folgen erst.
 
 ## Worum es geht
 
@@ -43,6 +43,10 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
 
 **Dokumente:** In einer Akte lädst du unter „Dokumente“ PDF-, JPEG- und PNG-Dateien bis 20 MiB hoch, auf Wunsch als Beleg zu einem Ereignis. Der Finanzmanager speichert sie verschlüsselt im Docker-Volume `dokumente`; öffnen kann sie nur, wer angemeldet ist. Schritt 7 löscht auch sie.
 
+**Sichern:** `./sichern.sh` (unter Windows `powershell -ExecutionPolicy Bypass -File .\sichern.ps1`) schreibt Datenbank und Dokumente verschlüsselt in eine Datei im Ordner `sicherungen`. Öffnen lässt sie sich nur mit dem Passwort oder dem Wiederherstellungsschlüssel, die beim Sichern galten. Änderst du eines davon, sichere gleich danach neu; der Finanzmanager erinnert dich daran. Behalten werden je eine Sicherung der 7 jüngsten Tage und der 4 jüngsten Wochen, an denen du gesichert hast; ältere löscht die nächste Sicherung. Kopiere die Dateien zusätzlich auf eine externe Platte oder ein NAS: Fällt der Rechner aus, ist auch der Ordner `sicherungen` weg. Schritt 7 löscht ihn nicht.
+
+**Wiederherstellen:** `./wiederherstellen.sh sicherungen/<Datei>` (unter Windows `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\<Datei>`) fragt nach Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung. Das Skript hält den Finanzmanager an, prüft die Sicherung und ersetzt erst dann alle Daten durch ihren Stand; schlägt eine Prüfung fehl, bleibt alles, wie es war. Danach meldest du dich neu an.
+
 Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänzen und neu starten.
 
 **Umstieg von PostgreSQL 16 auf 18:** Der Testbetrieb nutzt jetzt PostgreSQL 18. Wer schon mit einer früheren Fassung (PostgreSQL 16) getestet hat, löscht die alten Testdaten vorher mit `docker compose down --volumes`, noch mit der alten Fassung. Ist die neue Fassung schon da, entfernt `docker volume rm finanzmanager_daten` die alten Testdaten. Die Testdaten gehen dabei verloren; eine Übernahme gibt es nicht.
@@ -51,7 +55,7 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 
 **Umstieg auf die Fassung mit Wiederherstellungsschlüssel:** Wer schon mit Anmeldung getestet hat, meldet sich nach dem Neustart einmal neu an und bekommt dabei seinen Wiederherstellungsschlüssel. Die Daten bleiben erhalten.
 
-**Wichtig:** Der Testbetrieb hat **keine Sicherung**. Er ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Bitte nur ausgedachte Daten eingeben.
+**Wichtig:** Der Testbetrieb sichert **nur von Hand**, nicht täglich. Er ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Die Datenbank selbst ist nicht verschlüsselt; wer echte Daten eingibt, schützt den Rechner mit Systemverschlüsselung (BitLocker, FileVault, LUKS), sichert nach jeder Sitzung und bewahrt die Sicherungen auch außerhalb des Rechners auf.
 
 ## Wichtiger Hinweis
 
