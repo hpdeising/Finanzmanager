@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Testbetrieb auf dem eigenen Rechner: PostgreSQL 18, Backend, Gotenberg und Oberfläche.
 #
-#   ./ausprobieren.sh        (Windows: .\ausprobieren.ps1)
+#   ./ausprobieren.sh
+#   powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1   (Windows)
 #
 # legt beim ersten Start eine .env mit zufälligen Passwörtern an und startet alles. Erreichbar
 # ist nur die Oberfläche, und nur an 127.0.0.1 (Fachkonzept 11.1); Datenbank und Backend
