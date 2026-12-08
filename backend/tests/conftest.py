@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.kern.db import erzeuge_engine
 from app.kern.db.bootstrap import ADMIN_URL_VARIABLE, MIGRATION_URL_VARIABLE
 from app.kern.db.engine import URL_VARIABLE
+from app.kern.dokumente import GOTENBERG_URL_VARIABLE, Gotenberg
 from tests.datenbank import (
     MINDESTVERSION,
     TEST_ADMIN_URL_VARIABLE,
@@ -24,8 +25,9 @@ from tests.datenbank import (
     sitzung_mit_rollback,
 )
 
-# Tests dürfen nie eine echte Datenbank der Anwendung treffen.
-for _variable in (URL_VARIABLE, MIGRATION_URL_VARIABLE, ADMIN_URL_VARIABLE):
+# Tests dürfen nie eine echte Datenbank der Anwendung treffen, und kein Gotenberg der
+# Anwendung; der Test-Gotenberg kommt aus FINANZMANAGER_TEST_GOTENBERG_URL.
+for _variable in (URL_VARIABLE, MIGRATION_URL_VARIABLE, ADMIN_URL_VARIABLE, GOTENBERG_URL_VARIABLE):
     os.environ.pop(_variable, None)
 
 
@@ -93,3 +95,20 @@ def session(app_engine: Engine) -> Iterator[Session]:
 def owner_session(owner_engine: Engine) -> Iterator[Session]:
     with sitzung_mit_rollback(owner_engine) as sitzung:
         yield sitzung
+
+
+TEST_GOTENBERG_URL_VARIABLE = "FINANZMANAGER_TEST_GOTENBERG_URL"
+
+
+@pytest.fixture(scope="session")
+def gotenberg() -> Gotenberg:
+    """Echtes Gotenberg für Tests; fehlt die Variable, schlägt der Test fehl (CLAUDE.md)."""
+    url = os.environ.get(TEST_GOTENBERG_URL_VARIABLE)
+    if not url:
+        pytest.fail(
+            f"{TEST_GOTENBERG_URL_VARIABLE} fehlt. Gotenberg starten und die Variable setzen "
+            "(CONTRIBUTING.md, Abschnitt „Gotenberg für Tests“). Tests werden nicht "
+            "übersprungen (CLAUDE.md).",
+            pytrace=False,
+        )
+    return Gotenberg(url)
