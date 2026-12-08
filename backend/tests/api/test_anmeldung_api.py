@@ -16,8 +16,18 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import erzeuge_app
+from app.kern.haushalt import lege_haushalt_an
 from app.kern.ledger import Buchung
-from app.kern.sicherheit import HOECHSTDAUER, INAKTIV, SPERRE_NACH, Benutzer, jetzt
+from app.kern.sicherheit import (
+    HOECHSTDAUER,
+    INAKTIV,
+    SPERRE_NACH,
+    Benutzer,
+    jetzt,
+    lege_benutzer_an,
+    lege_schluessel_an,
+)
+from app.kern.sicherung import Sicherungsschluessel
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.kern.web.anmeldung import FEHLSCHLAG
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
@@ -249,3 +259,35 @@ def test_buchung_nennt_den_erfassenden_benutzer(eingerichtet: TestClient) -> Non
         benutzer_id = session.scalars(select(Benutzer.id)).one()
         erfasser = set(session.scalars(select(Buchung.erfasst_von)).all())
     assert erfasser == {benutzer_id}
+
+
+def test_einrichtung_und_anmeldung_legen_den_sicherungsschluessel_an(
+    eingerichtet: TestClient,
+) -> None:
+    """Der Sicherungsschlüssel entsteht, solange der DEK in der Hand ist (E-44); einmal."""
+    with sitzungen(eingerichtet)() as session:
+        erstes = session.scalars(select(Sicherungsschluessel.oeffentlich)).one()
+    assert anmeldung(abgemeldet(eingerichtet)) == 200
+    with sitzungen(eingerichtet)() as session:
+        assert session.scalars(select(Sicherungsschluessel.oeffentlich)).all() == [erstes]
+
+
+def test_anmeldung_legt_fehlenden_sicherungsschluessel_an(client: TestClient) -> None:
+    """Haushalte aus der Zeit vor Migration 0010 bekommen ihn bei der nächsten Anmeldung."""
+    with sitzungen(client)() as session:
+        haushalt = lege_haushalt_an(session, betriebsart="einzel", bundesland="SH")
+        benutzer = lege_benutzer_an(
+            session,
+            haushalt_id=haushalt.id,
+            anmeldename=ANMELDENAME,
+            passwort=PASSWORT,
+            hasher=GUENSTIG,
+        )
+        lege_schluessel_an(
+            session, benutzer=benutzer, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=jetzt()
+        )
+        session.commit()
+        assert session.scalars(select(Sicherungsschluessel)).all() == []
+    assert anmeldung(client) == 200
+    with sitzungen(client)() as session:
+        assert len(session.scalars(select(Sicherungsschluessel)).all()) == 1
