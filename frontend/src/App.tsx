@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Seitenwahl über den Hash der Adresse: #/ ist die Übersicht (Dashboard), #/akten die
-// Aktenliste, #/akten/<id> eine Akte, #/importe der Import, #/importe/<id> ein Importlauf,
+// Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben, #/importe der Import, #/importe/<id> ein Importlauf,
 // #/lizenzen die Lizenzen (auch vor der Einrichtung erreichbar). Hier, nicht im Kern, setzt sich ein Importlauf (Kern) mit der
 // Zuordnung des Moduls zusammen; der Kern kennt kein Modul.
 import { useCallback, useEffect, useState } from "react";
@@ -14,6 +14,7 @@ import { Lizenzen } from "./kern/Lizenzen";
 import { Rahmen } from "./kern/Rahmen";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
+import { Schreiben } from "./module/verbindlichkeiten/Schreiben";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
 // Registriert die Dashboard-Widgets des Moduls beim Kern.
 import "./module/verbindlichkeiten/widgets";
@@ -38,6 +39,7 @@ export function App() {
   useEffect(pruefe, [pruefe]);
 
   const akte = /^#\/akten\/([0-9a-f-]{36})$/.exec(hash);
+  const schreiben = /^#\/akten\/([0-9a-f-]{36})\/schreiben$/.exec(hash);
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
   let seite = <Dashboard />;
   if (hash === "#/lizenzen") {
@@ -50,6 +52,8 @@ export function App() {
     seite = <Aktenliste />;
   } else if (akte?.[1]) {
     seite = <Akte id={akte[1]} />;
+  } else if (schreiben?.[1]) {
+    seite = <Schreiben akteId={schreiben[1]} />;
   } else if (hash === "#/importe") {
     seite = <Importe />;
   } else if (lauf?.[1]) {

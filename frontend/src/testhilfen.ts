@@ -7,13 +7,17 @@ type Antworten = Record<string, unknown>;
 
 /**
  * fetch ersetzen: "METHODE /pfad" oder "/pfad" (ohne Query) → JSON-Antwort; ein Schlüssel mit
- * Methode hat Vorrang. Unbekannte Pfade antworten mit 404. Liefert die Attrappe, damit Tests
- * die gesendeten Anfragen prüfen können.
+ * Methode hat Vorrang. Ist der Wert eine Response, geht sie unverändert zurück (etwa eine
+ * Datei oder ein Fehlerstatus). Unbekannte Pfade antworten mit 404. Liefert die Attrappe,
+ * damit Tests die gesendeten Anfragen prüfen können.
  */
 export function bildeApiNach(antworten: Antworten) {
   const attrappe = vi.fn((anfrage: Request) => {
     const pfad = new URL(anfrage.url).pathname;
     const koerper = antworten[`${anfrage.method} ${pfad}`] ?? antworten[pfad];
+    if (koerper instanceof Response) {
+      return Promise.resolve(koerper.clone());
+    }
     const status = koerper === undefined ? 404 : 200;
     return Promise.resolve(
       new Response(JSON.stringify(koerper ?? { detail: "Nicht gefunden." }), {
