@@ -267,6 +267,48 @@ jobs:
           docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q "gibt es schon"
           test "$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" http://127.0.0.1:8080/api/verbindlichkeiten/akten | grep -o '"aktenzeichen_glaeubiger":"GK-0001"' | wc -l)" = 1
 
+      # Dokument an der Beispielakte (Fachkonzept 11.1): hoch- und wieder herunterladen. In der
+      # Ablage liegt es nur verschlüsselt, mit Rechten nur für das Backend, und es übersteht
+      # einen Neustart. Über 20 MiB lehnt das Backend ab, nicht schon nginx.
+      - name: Dokumente
+        run: |
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-2"}' \
+            --output "$RUNNER_TEMP/anmeldung.json" http://127.0.0.1:8080/api/anmeldung
+          csrf="$(jq -r .csrf_token "$RUNNER_TEMP/anmeldung.json")"
+          akte="$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            http://127.0.0.1:8080/api/verbindlichkeiten/akten | jq -r '.[0].id')"
+          basis="http://127.0.0.1:8080/api/verbindlichkeiten/akten/$akte/dokumente"
+          printf '%%PDF-1.4\nTestbetrieb Beleg\n%%%%EOF\n' > "$RUNNER_TEMP/beleg.pdf"
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" -X POST \
+            -H "X-CSRF-Token: $csrf" -H 'content-type: application/octet-stream' \
+            --data-binary @"$RUNNER_TEMP/beleg.pdf" --output "$RUNNER_TEMP/dokument.json" \
+            "$basis?dateiname=beleg.pdf"
+          test "$(jq -r .art "$RUNNER_TEMP/dokument.json")" = pdf
+          dokument="$(jq -r .id "$RUNNER_TEMP/dokument.json")"
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            --output "$RUNNER_TEMP/zurueck.pdf" "$basis/$dokument/inhalt"
+          cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/zurueck.pdf"
+          ablage=/var/lib/finanzmanager/dokumente
+          test "$(docker compose exec -T backend stat -c %a "$ablage")" = 700
+          test "$(docker compose exec -T backend stat -c %a "$ablage/$dokument")" = 600
+          if docker compose exec -T backend grep -q Testbetrieb "$ablage/$dokument"; then
+            echo "Das Dokument liegt unverschlüsselt in der Ablage." >&2
+            exit 1
+          fi
+          head -c 20971521 /dev/zero > "$RUNNER_TEMP/gross.pdf"
+          test "$(curl --silent --output "$RUNNER_TEMP/gross.json" --write-out '%{http_code}' \
+            --cookie "$RUNNER_TEMP/sitzung" -X POST \
+            -H "X-CSRF-Token: $csrf" -H 'content-type: application/octet-stream' \
+            --data-binary @"$RUNNER_TEMP/gross.pdf" "$basis?dateiname=gross.pdf")" = 413
+          grep -q '20 MiB' "$RUNNER_TEMP/gross.json"
+          docker compose down
+          docker compose up --detach --wait
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            --output "$RUNNER_TEMP/nach-neustart.pdf" "$basis/$dokument/inhalt"
+          cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/nach-neustart.pdf"
+
       - name: Nur die Oberfläche ist veröffentlicht, nur an 127.0.0.1
         run: |
           docker compose ps --format '{{.Service}} {{.Publishers}}'
