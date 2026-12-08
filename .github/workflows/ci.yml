@@ -166,13 +166,20 @@ jobs:
       - name: Starten wie im README
         run: ./ausprobieren.sh
 
+      # Wie im README: Die Einrichtung legt den ersten Benutzer an und meldet ihn an
+      # (Fachkonzept 11.1). Das Sitzungscookie hält curl in einer Datei außerhalb des Repos.
       - name: Oberfläche und Schnittstelle über 127.0.0.1
         run: |
           curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
           curl --fail --silent --show-error http://127.0.0.1:8080/api/info | grep -q AGPL-3.0-or-later
-          curl --fail --silent --show-error -X POST -H 'content-type: application/json' \
-            -d '{"bundesland":"SH"}' http://127.0.0.1:8080/api/haushalt
-          curl --fail --silent --show-error http://127.0.0.1:8080/api/dashboard | grep -q verbindlichkeiten.restschuld
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/sitzung | grep -q '"eingerichtet":false'
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -d '{"bundesland":"SH","anmeldename":"erika","passwort":"Testbetrieb-Passwort-1"}' \
+            http://127.0.0.1:8080/api/haushalt | grep -q '"angemeldet":true'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/dashboard)" = 401
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            http://127.0.0.1:8080/api/dashboard | grep -q verbindlichkeiten.restschuld
 
       # Backend erreicht Gotenberg im internen Netz; Gotenberg selbst kommt nicht nach außen,
       # und nur die Umwandlung mit LibreOffice ist offen (docker-compose.yml).
@@ -222,18 +229,24 @@ jobs:
                   raise AssertionError(pfad)
           EOF
 
+      # Nach dem Neustart neu anmelden: prüft die Anmeldung gegen den gespeicherten Hash.
       - name: Neustart behält die Daten
         run: |
           docker compose down
           docker compose up --detach --wait
-          curl --fail --silent --show-error http://127.0.0.1:8080/api/haushalt | grep -q SH
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-1"}' \
+            http://127.0.0.1:8080/api/anmeldung | grep -q '"angemeldet":true'
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            http://127.0.0.1:8080/api/haushalt | grep -q SH
 
       # Wie im README: Der Befehl legt GK-0001 an, ein zweiter Aufruf keine zweite Akte.
       - name: Beispielakte
         run: |
           docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q angelegt
           docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q "gibt es schon"
-          test "$(curl --fail --silent --show-error http://127.0.0.1:8080/api/verbindlichkeiten/akten | grep -o '"aktenzeichen_glaeubiger":"GK-0001"' | wc -l)" = 1
+          test "$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" http://127.0.0.1:8080/api/verbindlichkeiten/akten | grep -o '"aktenzeichen_glaeubiger":"GK-0001"' | wc -l)" = 1
 
       - name: Nur die Oberfläche ist veröffentlicht, nur an 127.0.0.1
         run: |
