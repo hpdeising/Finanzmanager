@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { barrieren, bildeApiNach } from "../../testhilfen";
+import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
 import { Akte } from "./Akte";
 
 afterEach(() => {
@@ -80,6 +80,14 @@ const DETAIL = {
     warnungen: [],
   },
   hinweise: [],
+  loeschung: { moeglich: false, ereignisse: 1, dokumente: 0, glaeubiger: true },
+};
+const OHNE_BUCHUNGEN = {
+  ...DETAIL,
+  bestandteile: [],
+  ereignisse: [],
+  berechnung: null,
+  loeschung: { moeglich: true, ereignisse: 1, dokumente: 2, glaeubiger: true },
 };
 
 describe("Akte", () => {
@@ -161,6 +169,46 @@ describe("Akte", () => {
     render(<Akte id={ID} />);
     expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
     expect(await screen.findByText("Zu dieser Akte gibt es noch keine Dokumente.")).toBeTruthy();
+  });
+
+  it("löscht eine Akte mit Buchungen nicht, sondern verweist aufs Schließen", async () => {
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByRole("heading", { name: "Akte löschen" })).toBeTruthy();
+    expect(screen.getByText(/Diese Akte hat Buchungen/).textContent).toContain(
+      "Ereignis „Akte geschlossen“",
+    );
+    expect(screen.queryByRole("button", { name: "Akte löschen" })).toBeNull();
+  });
+
+  it("löscht eine Akte ohne Buchungen erst nach Rückfrage und nennt, was verschwindet", async () => {
+    window.location.hash = `#/akten/${ID}`;
+    const attrappe = bildeApiNach({
+      [`GET /api/verbindlichkeiten/akten/${ID}`]: OHNE_BUCHUNGEN,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+      [`DELETE /api/verbindlichkeiten/akten/${ID}`]: new Response(null, { status: 204 }),
+    });
+    render(<Akte id={ID} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Akte löschen" }));
+    const frage = screen.getByRole("group", { name: /endgültig löschen\?/ });
+    expect(frage.textContent).toContain("1 Ereignis");
+    expect(frage.textContent).toContain("2 Dokumente mit ihren Dateien");
+    expect(frage.textContent).toContain("der Gläubiger „Muster Inkasso“");
+    expect(frage.textContent).toContain("In älteren Sicherungen bleibt sie bis zu deren Ablauf");
+    expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("group", { name: /endgültig löschen\?/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Akte löschen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/akten"));
+    const geloescht = anfragen(attrappe).find((a) => a.method === "DELETE");
+    expect(new URL(geloescht!.url).pathname).toBe(`/api/verbindlichkeiten/akten/${ID}`);
+    window.location.hash = "";
   });
 
   it("hat keine automatisch erkennbaren Barrieren", async () => {

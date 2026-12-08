@@ -200,12 +200,19 @@ def test_funktionen_mit_festem_suchpfad(owner_engine: Engine) -> None:
 def test_rechte_der_laufzeitrolle(
     owner_engine: Engine, tabelle: str, recht: str, erwartet: bool
 ) -> None:
-    """Nur lesen und einfügen (E-19), auch nicht über PUBLIC oder einzelne Spalten."""
+    """Nur lesen und einfügen (E-19), auch nicht über PUBLIC oder einzelne Spalten.
+
+    Ausnahme seit Migration 0012: ein ungebuchtes Konto löschen (E-45).
+    """
     sql = (
         "SELECT has_any_column_privilege(:rolle, :tabelle, :recht)"
         if recht in {"SELECT", "INSERT", "UPDATE", "REFERENCES"}
         else "SELECT has_table_privilege(:rolle, :tabelle, :recht)"
     )
+    if (tabelle, recht) == ("konto", "DELETE"):
+        # Seit Migration 0012 löscht sie ein Konto ohne Postings und Sperre (E-45); auf ein
+        # gebuchtes verweisen Fremdschlüssel, die sie nicht abschalten kann.
+        erwartet = True
     zeilen = katalog(owner_engine, sql, rolle=APP_ROLE, tabelle=f"public.{tabelle}", recht=recht)
     assert zeilen == [(erwartet,)]
 

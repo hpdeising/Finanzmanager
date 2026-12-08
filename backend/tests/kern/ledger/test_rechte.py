@@ -22,7 +22,7 @@ UNZULAESSIG = [
     "TRUNCATE posting",
     "UPDATE konto SET rolle = 'test.anders'",
     "UPDATE konto SET bezeichnung = 'x'",
-    "DELETE FROM konto",
+    "TRUNCATE konto",
     "UPDATE haushalt SET betriebsart = 'einzel'",
     "DELETE FROM haushalt",
     "UPDATE konto_sperre SET gesperrt_bis = '2000-01-01'",
