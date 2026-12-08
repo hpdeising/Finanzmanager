@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Schreiben entwerfen (Fachkonzept Kap. 9). Alle Namen und Anschriften sind erfunden.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+
+import type { Schemas } from "../../kern/api/client";
+import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
+import { ABSENDER_SCHLUESSEL, Schreiben } from "./Schreiben";
+
+const ID = "0b6c1e9e-8a8f-4c55-9a55-1f0d6f3c2b11";
+const V = "/api/verbindlichkeiten";
+const HINWEIS = "Dieses Schreiben ist ein Entwurf. Lassen Sie ihn prüfen.";
+
+const KATALOG: Schemas["SchreibenAusgabe"][] = [
+  {
+    nummer: "V-01",
+    titel: "Anforderung einer Forderungsaufstellung",
+    empfaenger: "glaeubiger",
+    grundlage: null,
+    felder: [],
+    mindestens_eins: [],
+    bestaetigung: null,
+  },
+  {
+    nummer: "V-02",
+    titel: "Ratenzahlungsangebot mit Tilgungsbestimmung",
+    empfaenger: "glaeubiger",
+    grundlage: "§ 366 Abs. 1 BGB",
+    felder: [
+      { name: "rate", beschriftung: "Monatliche Rate", typ: "betrag", pflicht: true },
+      { name: "beginn", beschriftung: "Erste Rate am", typ: "datum", pflicht: true },
+    ],
+    mindestens_eins: [],
+    bestaetigung: null,
+  },
+  {
+    nummer: "V-04",
+    titel: "Antrag auf vorzeitige Löschung aus dem Schuldnerverzeichnis",
+    empfaenger: "vollstreckungsgericht",
+    grundlage: "§ 882e Abs. 3 Nr. 1 ZPO",
+    felder: [
+      { name: "dr_aktenzeichen", beschriftung: "DR-Aktenzeichen", typ: "text", pflicht: true },
+      { name: "nachweis_quittung", beschriftung: "Quittung liegt bei", typ: "ja_nein", pflicht: false },
+    ],
+    mindestens_eins: ["nachweis_quittung"],
+    bestaetigung: null,
+  },
+  {
+    nummer: "V-06",
+    titel: "Erhebung der Einrede der Verjährung",
+    empfaenger: "glaeubiger",
+    grundlage: "§ 214 Abs. 1 BGB",
+    felder: [],
+    mindestens_eins: [],
+    bestaetigung: HINWEIS,
+  },
+];
+
+const GLAEUBIGER = {
+  kennung: "glaeubiger",
+  anschrift: { name: "Muster Inkasso GmbH", zeilen: ["Postfach 1"], plz: "54321", ort: "Musterort" },
+  vorausgewaehlt: true,
+};
+const NUR_GLAEUBIGER = { empfaenger: [GLAEUBIGER], felder: {} };
+const ABSENDER = { name: "Erika Beispiel", zeilen: "Testweg 1", plz: "12345", ort: "Beispielstadt" };
+
+function pdf(): Response {
+  return new Response(new Blob(["%PDF-1.7"], { type: "application/pdf" }), {
+    status: 200,
+    headers: { "Content-Type": "application/pdf" },
+  });
+}
+
+function nachbilden(weitere: Record<string, unknown> = {}) {
+  return bildeApiNach({
+    [`${V}/schreiben`]: KATALOG,
+    [`${V}/akten/${ID}/schreiben/V-01`]: NUR_GLAEUBIGER,
+    [`${V}/akten/${ID}/schreiben/V-06`]: NUR_GLAEUBIGER,
+    [`POST ${V}/akten/${ID}/schreiben/V-01`]: pdf(),
+    [`POST ${V}/akten/${ID}/schreiben/V-06`]: pdf(),
+    ...weitere,
+  });
+}
+
+async function waehle(nummer: string) {
+  const auswahl = await screen.findByLabelText("Schreiben");
+  fireEvent.change(auswahl, { target: { value: nummer } });
+  await screen.findByRole("button", { name: "Entwurf herunterladen" });
+}
+
+function posts(attrappe: ReturnType<typeof bildeApiNach>, endung: string): Request[] {
+  return anfragen(attrappe).filter((a) => a.method === "POST" && a.url.includes(endung));
+}
+
+let angeboten: MockInstance<typeof URL.createObjectURL>;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  angeboten = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:schreiben");
+  vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("Schreiben", () => {
+  it("lädt V-01 als PDF herunter; Absender und Empfänger aus dem Formular", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    const attrappe = nachbilden();
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-01");
+    expect((screen.getByLabelText("Empfänger") as HTMLSelectElement).value).toBe("glaeubiger");
+    expect((screen.getAllByLabelText("Name")[0] as HTMLInputElement).value).toBe("Erika Beispiel");
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    expect(await screen.findByText(/V-01.pdf ist heruntergeladen/)).toBeTruthy();
+    const [post] = posts(attrappe, "/schreiben/V-01");
+    expect(new URL(post!.url).searchParams.get("format")).toBe("pdf");
+    expect(JSON.parse(await post!.text())).toEqual({
+      absender: { name: "Erika Beispiel", zeilen: ["Testweg 1"], plz: "12345", ort: "Beispielstadt" },
+      empfaenger: GLAEUBIGER.anschrift,
+      felder: {},
+      bestaetigt: false,
+    });
+    expect(angeboten).toHaveBeenCalledOnce();
+    // Kein Ereignis beim Erzeugen (Kap. 9).
+    expect(posts(attrappe, "/ereignisse")).toEqual([]);
+  });
+
+  it("merkt den Absender nur auf Wunsch und nur im Browser", async () => {
+    nachbilden();
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-01");
+    fireEvent.change(screen.getAllByLabelText("Name")[0]!, { target: { value: "Erika Beispiel" } });
+    fireEvent.change(screen.getByLabelText("PLZ"), { target: { value: "12345" } });
+    fireEvent.change(screen.getByLabelText("Ort"), { target: { value: "Beispielstadt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    await screen.findByText(/ist heruntergeladen/);
+    expect(window.localStorage.getItem(ABSENDER_SCHLUESSEL)).toBeNull();
+
+    fireEvent.click(screen.getByLabelText(/Absender in diesem Browser merken/));
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem(ABSENDER_SCHLUESSEL)!)).toEqual({
+        name: "Erika Beispiel",
+        zeilen: "",
+        plz: "12345",
+        ort: "Beispielstadt",
+      }),
+    );
+  });
+
+  it("geht auch ohne Speicher im Browser", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("gesperrt");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("gesperrt");
+    });
+    nachbilden();
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-01");
+    fireEvent.change(screen.getAllByLabelText("Name")[0]!, { target: { value: "Erika Beispiel" } });
+    fireEvent.change(screen.getByLabelText("PLZ"), { target: { value: "12345" } });
+    fireEvent.change(screen.getByLabelText("Ort"), { target: { value: "Beispielstadt" } });
+    fireEvent.click(screen.getByLabelText(/Absender in diesem Browser merken/));
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    expect(await screen.findByText(/ist heruntergeladen/)).toBeTruthy();
+  });
+
+  it("wählt das Gericht des Landes vor, ein anderer Empfänger ist möglich", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    const gericht = (land: string, ort: string, vorausgewaehlt: boolean) => ({
+      kennung: `vollstreckungsgericht.${land}`,
+      anschrift: { name: `Amtsgericht ${ort}`, zeilen: ["Gerichtsweg 1"], plz: "11111", ort },
+      vorausgewaehlt,
+    });
+    const attrappe = nachbilden({
+      [`${V}/akten/${ID}/schreiben/V-04`]: {
+        empfaenger: [gericht("BY", "Hof", false), gericht("SH", "Schleswig", true)],
+        felder: { glaeubiger: "Muster Inkasso GmbH" },
+      },
+      [`POST ${V}/akten/${ID}/schreiben/V-04`]: pdf(),
+    });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-04");
+    const empfaenger = screen.getByLabelText("Empfänger") as HTMLSelectElement;
+    expect(empfaenger.value).toBe("vollstreckungsgericht.SH");
+    expect(screen.getByText("Mindestens einen Nachweis ankreuzen.")).toBeTruthy();
+
+    fireEvent.change(empfaenger, { target: { value: "frei" } });
+    const name = screen.getAllByLabelText("Name")[1] as HTMLInputElement;
+    expect(name.value).toBe("");
+    fireEvent.change(name, { target: { value: "Amtsgericht Beispielstadt" } });
+    fireEvent.change(screen.getByLabelText("DR-Aktenzeichen"), { target: { value: "DR II 1/26" } });
+    fireEvent.click(screen.getByLabelText("Quittung liegt bei"));
+    fireEvent.click(screen.getByLabelText("Word (zum Bearbeiten)"));
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    await screen.findByText(/V-04.docx ist heruntergeladen/);
+    const [post] = posts(attrappe, "/schreiben/V-04");
+    expect(new URL(post!.url).searchParams.get("format")).toBe("docx");
+    const koerper = JSON.parse(await post!.text());
+    expect(koerper.empfaenger).toEqual({ name: "Amtsgericht Beispielstadt", zeilen: [], plz: "", ort: "" });
+    expect(koerper.felder).toEqual({ dr_aktenzeichen: "DR II 1/26", nachweis_quittung: true });
+  });
+
+  it("zeigt die Rate deutsch und sendet sie als Text", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    const attrappe = nachbilden({
+      [`${V}/akten/${ID}/schreiben/V-02`]: { empfaenger: [GLAEUBIGER], felder: { rate: "75.00" } },
+      [`POST ${V}/akten/${ID}/schreiben/V-02`]: pdf(),
+    });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-02");
+    const rate = screen.getByLabelText("Monatliche Rate") as HTMLInputElement;
+    expect(rate.value).toBe("75,00");
+    fireEvent.change(screen.getByLabelText("Erste Rate am"), { target: { value: "2027-01-15" } });
+
+    fireEvent.change(rate, { target: { value: "75 Euro" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    expect(await screen.findByText(/Monatliche Rate: Der Betrag ist ungültig/)).toBeTruthy();
+    expect(posts(attrappe, "/schreiben/V-02")).toEqual([]);
+
+    fireEvent.change(rate, { target: { value: "1.250,50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    await screen.findByText(/V-02.pdf ist heruntergeladen/);
+    const [post] = posts(attrappe, "/schreiben/V-02");
+    expect(JSON.parse(await post!.text()).felder).toEqual({ rate: "1250.50", beginn: "2027-01-15" });
+  });
+
+  it("V-06 entsteht erst nach der Bestätigung des Hinweises im Wortlaut", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    const attrappe = nachbilden({ [`POST ${V}/akten/${ID}/ereignisse`]: { id: "e1" } });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-06");
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain(HINWEIS);
+    expect(posts(attrappe, "/schreiben/V-06")).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(posts(attrappe, "/schreiben/V-06")).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Gelesen, Entwurf erzeugen" }));
+    await screen.findByText(/V-06.pdf ist heruntergeladen/);
+    const [post] = posts(attrappe, "/schreiben/V-06");
+    expect(JSON.parse(await post!.text()).bestaetigt).toBe(true);
+    expect(posts(attrappe, "/ereignisse")).toEqual([]);
+
+    // Nach dem Versand bietet die Oberfläche das Ereignis an; erfasst wird es nur auf Klick.
+    fireEvent.change(screen.getByLabelText("Abgeschickt am"), { target: { value: "2026-12-09" } });
+    fireEvent.click(screen.getByRole("button", { name: "Als Ereignis erfassen" }));
+    expect(await screen.findByText(/„Verjährung eingewandt“ ist in der Akte erfasst/)).toBeTruthy();
+    const [ereignis] = posts(attrappe, "/ereignisse");
+    expect(JSON.parse(await ereignis!.text())).toEqual({
+      typ: "verjaehrung_eingewandt",
+      datum: "2026-12-09",
+    });
+  });
+
+  it("zeigt die Meldung der Schnittstelle", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    nachbilden({
+      [`POST ${V}/akten/${ID}/schreiben/V-01`]: new Response(
+        JSON.stringify({ detail: "PDF ist nicht eingerichtet; das Schreiben gibt es als Word-Dokument." }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      ),
+    });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-01");
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    expect(await screen.findByText(/PDF ist nicht eingerichtet/)).toBeTruthy();
+    expect(angeboten).not.toHaveBeenCalled();
+  });
+
+  it("hat keine automatisch erkennbaren Barrieren", async () => {
+    nachbilden({
+      [`${V}/akten/${ID}/schreiben/V-04`]: { empfaenger: [GLAEUBIGER], felder: {} },
+    });
+    const { container } = render(<Schreiben akteId={ID} />);
+    await waehle("V-04");
+    expect(await barrieren(container)).toEqual([]);
+  });
+});

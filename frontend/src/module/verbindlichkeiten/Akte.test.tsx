@@ -94,6 +94,13 @@ describe("Akte", () => {
     expect(screen.getByText("Verjährung tritt nicht von selbst ein.")).toBeTruthy();
   });
 
+  it("verlinkt die Schreiben zur Akte", async () => {
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
+    render(<Akte id={ID} />);
+    const link = await screen.findByRole("link", { name: "Schreiben entwerfen" });
+    expect(link.getAttribute("href")).toBe(`#/akten/${ID}/schreiben`);
+  });
+
   it("zeigt die Rate eines Ratenplans", async () => {
     const mitRatenplan = {
       ...DETAIL,
