@@ -147,31 +147,54 @@ describe("Dokumente", () => {
     expect(new URL(geloescht!.url).pathname).toBe(`${BASIS}/dokumente/${DOKUMENT.id}`);
   });
 
-  it("ordnet einen Beleg zu und löst ihn", async () => {
-    const pfad = `${BASIS}/ereignisse/${ZAHLUNG.id}/beleg`;
+  it("fügt einem Ereignis einen Beleg hinzu und entfernt ihn", async () => {
+    const pfad = `${BASIS}/ereignisse/${ZAHLUNG.id}/belege`;
     const attrappe = bildeApiNach({
       [`GET ${BASIS}/dokumente`]: [DOKUMENT],
-      [`PUT ${pfad}`]: LEER(),
-      [`DELETE ${pfad}`]: LEER(),
+      [`POST ${pfad}`]: LEER(),
+      [`DELETE ${pfad}/${DOKUMENT.id}`]: LEER(),
     });
     render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
     await screen.findByRole("link", { name: "Kontoauszug Februar.pdf" });
     fireEvent.change(screen.getByLabelText("Ereignis"), { target: { value: ZAHLUNG.id } });
     fireEvent.change(screen.getByLabelText("Dokument"), { target: { value: DOKUMENT.id } });
-    fireEvent.submit(screen.getByRole("form", { name: "Beleg zuordnen" }));
-    expect(await screen.findByText("Der Beleg ist zugeordnet.")).toBeTruthy();
-    const zugeordnet = anfragen(attrappe).find((a) => a.method === "PUT");
-    expect(new URL(zugeordnet!.url).pathname).toBe(pfad);
-    expect(await zugeordnet!.json()).toEqual({ dokument_id: DOKUMENT.id });
+    fireEvent.submit(screen.getByRole("form", { name: "Beleg hinzufügen" }));
+    expect(await screen.findByText("Der Beleg ist hinzugefügt.")).toBeTruthy();
+    const hinzugefuegt = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(new URL(hinzugefuegt!.url).pathname).toBe(pfad);
+    expect(await hinzugefuegt!.json()).toEqual({ dokument_id: DOKUMENT.id });
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Beleg lösen: Kontoauszug Februar.pdf von Zahlung vom 03.02.2025",
+        name: "Beleg entfernen: Kontoauszug Februar.pdf von Zahlung vom 03.02.2025",
       }),
     );
     await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(true));
-    const geloest = anfragen(attrappe).find((a) => a.method === "DELETE");
-    expect(new URL(geloest!.url).pathname).toBe(pfad);
+    const entfernt = anfragen(attrappe).find((a) => a.method === "DELETE");
+    expect(new URL(entfernt!.url).pathname).toBe(`${pfad}/${DOKUMENT.id}`);
+  });
+
+  it("listet mehrere Belege je Ereignis", async () => {
+    const seite2 = {
+      ...DOKUMENT,
+      id: "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d",
+      art: "jpeg" as const,
+      dateiname: "Brief Seite 2.jpg",
+    };
+    bildeApiNach({ [`${BASIS}/dokumente`]: [DOKUMENT, seite2] });
+    render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    const liste = await screen.findByRole("list", { name: "Belege nach Ereignis" });
+    expect(liste.textContent).toContain("Zahlung vom 03.02.2025");
+    expect(
+      screen.getByRole("button", {
+        name: "Beleg entfernen: Kontoauszug Februar.pdf von Zahlung vom 03.02.2025",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "Beleg entfernen: Brief Seite 2.jpg von Zahlung vom 03.02.2025",
+      }),
+    ).toBeTruthy();
   });
 
   it("formatiert Größen mit Basis 1024", () => {

@@ -169,19 +169,6 @@ def test_beleg_nur_aus_derselben_akte(session: Session) -> None:
     assert constraint_name(fehler.value) == "fk_ereignis_beleg_akte_id_ereignis"
 
 
-def test_je_ereignis_ein_beleg(session: Session) -> None:
-    haushalt_id = roh_haushalt(session)
-    akte = roh_akte(session, haushalt_id)
-    ereignis_id = roh_ereignis(session, akte)
-    erstes, zweites = roh_dokument(session, haushalt_id), roh_dokument(session, haushalt_id)
-    zuordnen(session, akte, erstes)
-    zuordnen(session, akte, zweites)
-    belegen(session, akte, ereignis_id, erstes)
-    with pytest.raises(DBAPIError) as fehler:
-        belegen(session, akte, ereignis_id, zweites)
-    assert constraint_name(fehler.value) == "pk_ereignis_beleg"
-
-
 def test_loeschen_entfernt_zuordnung_und_beleg(session: Session) -> None:
     """Die Laufzeitrolle löscht nur das Dokument; die Zuordnungen fallen mit (Kap. 11.1)."""
     haushalt_id = roh_haushalt(session)
