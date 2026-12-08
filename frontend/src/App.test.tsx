@@ -19,6 +19,7 @@ const ANGEMELDET = {
   anmeldename: "erika",
   csrf_token: "c".repeat(64),
 };
+const SCHLUESSEL = "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567";
 
 describe("App", () => {
   it("richtet vor allem anderen den Haushalt ein", async () => {
@@ -56,6 +57,66 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Anmelden" })).toBeTruthy();
     const abmeldung = anfragen(attrappe).find((a) => a.method === "POST");
     expect(abmeldung!.headers.get("X-CSRF-Token")).toBe(ANGEMELDET.csrf_token);
+  });
+
+  it("zeigt nach der Einrichtung nur den Wiederherstellungsschlüssel, bis er bestätigt ist", async () => {
+    bildeApiNach({
+      "/api/sitzung": { eingerichtet: false, angemeldet: false },
+      "POST /api/haushalt": {
+        ...ANGEMELDET,
+        wiederherstellung_bestaetigt: false,
+        wiederherstellungsschluessel: SCHLUESSEL,
+      },
+      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": new Response(null, {
+        status: 204,
+      }),
+      "/api/dashboard": [],
+    });
+    window.location.hash = "#/akten";
+    render(<App />);
+    await screen.findByRole("heading", { name: "Willkommen" });
+    fireEvent.change(screen.getByLabelText("Bundesland"), { target: { value: "SH" } });
+    fireEvent.change(screen.getByLabelText("Anmeldename"), { target: { value: "erika" } });
+    for (const feld of ["Passwort", "Passwort wiederholen"]) {
+      fireEvent.change(screen.getByLabelText(feld), { target: { value: "Kartoffelsalat-42" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Haushalt einrichten" }));
+    expect(await screen.findByText(SCHLUESSEL)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Akten" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Schlüssel zur Bestätigung eingeben"), {
+      target: { value: SCHLUESSEL },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sicherung bestätigen" }));
+    await waitFor(() => expect(screen.queryByText(SCHLUESSEL)).toBeNull());
+  });
+
+  it("verlangt einen neuen Schlüssel, wenn die Sicherung nach dem Neuladen offen ist", async () => {
+    bildeApiNach({ "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: false } });
+    render(<App />);
+    expect(
+      await screen.findByRole("button", { name: "Neuen Wiederherstellungsschlüssel erzeugen" }),
+    ).toBeTruthy();
+  });
+
+  it("setzt das Passwort mit dem Wiederherstellungsschlüssel zurück", async () => {
+    bildeApiNach({
+      "/api/sitzung": { eingerichtet: true, angemeldet: false },
+      "POST /api/passwort-vergessen": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "/api/dashboard": [],
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("link", { name: "Passwort vergessen?" }));
+    expect(await screen.findByRole("heading", { name: "Passwort vergessen" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Anmeldename"), { target: { value: "erika" } });
+    fireEvent.change(screen.getByLabelText("Wiederherstellungsschlüssel"), {
+      target: { value: SCHLUESSEL },
+    });
+    for (const feld of ["Neues Passwort", "Neues Passwort wiederholen"]) {
+      fireEvent.change(screen.getByLabelText(feld), { target: { value: "Bratkartoffeln-mit-Ei" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Passwort neu setzen" }));
+    expect(await screen.findByText("Angemeldet als erika")).toBeTruthy();
+    expect(window.location.hash).toBe("#/");
   });
 
   it("zeigt die Anmeldung, sobald der Server eine Anfrage mit 401 ablehnt", async () => {

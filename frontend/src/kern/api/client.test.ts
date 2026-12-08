@@ -56,4 +56,14 @@ describe("Client der Schnittstelle", () => {
     await api.POST("/api/anmeldung", { body: { anmeldename: "erika", passwort: "falsch" } });
     expect(abgelaufen).not.toHaveBeenCalled();
   });
+
+  it("wertet ein fehlgeschlagenes Zurücksetzen nicht als abgelaufene Sitzung", async () => {
+    bildeApiNach({ "/api/passwort-vergessen": antwort(401) });
+    const abgelaufen = vi.fn();
+    beiAbgelaufenerSitzung(abgelaufen);
+    await api.POST("/api/passwort-vergessen", {
+      body: { anmeldename: "erika", wiederherstellungsschluessel: "x", neues_passwort: "y" },
+    });
+    expect(abgelaufen).not.toHaveBeenCalled();
+  });
 });
