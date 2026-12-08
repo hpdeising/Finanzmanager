@@ -16,6 +16,7 @@ from app.kern.web.abhaengigkeiten import (
 from app.kern.web.anmeldung import router as anmeldung_router
 from app.kern.web.importe import router as import_router
 from app.kern.web.router import geschuetzt, router
+from app.kern.web.sicherung import router as sicherung_router
 from app.kern.web.typen import Betragstext, Dezimaltext
 from app.kern.web.zugang import router as zugang_router
 
@@ -36,5 +37,6 @@ __all__ = [
     "import_router",
     "installierter_haushalt",
     "router",
+    "sicherung_router",
     "zugang_router",
 ]

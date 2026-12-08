@@ -5,7 +5,7 @@
 #   ./wiederherstellen.sh sicherungen/finanzmanager-20261208T183000Z.sicherung
 #
 # Fragt nach dem Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung. Hält
-# Backend und Oberfläche an, spielt die Sicherung in eine Prüfdatenbank ein und schaltet erst
+# Backend, Oberfläche und Sicherungsdienst an, spielt die Sicherung in eine Prüfdatenbank ein und schaltet erst
 # um, wenn der Prüflauf nichts findet. Danach startet alles wieder; alle sind abgemeldet.
 set -eu
 cd "$(dirname "$0")"
@@ -23,7 +23,7 @@ fi
 # Ohne Terminal (etwa in der CI) kommt das Geheimnis über die Standardeingabe.
 if [ -t 0 ]; then terminal=""; else terminal="-T"; fi
 
-docker compose stop frontend backend
+docker compose stop frontend backend sicherung
 status=0
 docker compose run --rm $terminal werkzeug \
     python -m app.kern.sicherung wiederherstellen "/sicherungen/$name" || status=$?

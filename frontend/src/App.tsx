@@ -47,7 +47,8 @@ export function App() {
   const hash = useHash();
   const [sitzung, setSitzung] = useState<Schemas["SitzungAusgabe"] | null>(null);
   const [fehler, setFehler] = useState(false);
-  const [sicherungFaellig, setSicherungFaellig] = useState(false);
+  // Auftrag an den Sicherungsdienst, dessen Ergebnis der Hinweis zeigt (E-44).
+  const [sicherung, setSicherung] = useState<{ auftrag: string | null } | null>(null);
   // Ein neuer Schlüssel zählt erst, wenn er bestätigt ist; der erste nach der Einrichtung
   // ersetzt keinen, den eine Sicherung schon trägt.
   const schluesselErneuert = useRef(false);
@@ -72,7 +73,7 @@ export function App() {
   const zurueckgesetzt = useCallback(
     (neu: Schemas["SitzungAusgabe"]) => {
       uebernimm(neu);
-      setSicherungFaellig(true);
+      setSicherung({ auftrag: neu.sicherungsauftrag ?? null });
       window.location.hash = "#/";
     },
     [uebernimm],
@@ -81,7 +82,7 @@ export function App() {
   const passwortGeaendert = useCallback(
     (neu: Schemas["SitzungAusgabe"]) => {
       uebernimm(neu);
-      setSicherungFaellig(true);
+      setSicherung({ auftrag: neu.sicherungsauftrag ?? null });
     },
     [uebernimm],
   );
@@ -99,10 +100,10 @@ export function App() {
     );
   }, []);
 
-  const bestaetigt = useCallback(() => {
+  const bestaetigt = useCallback((auftrag: string | null) => {
     if (schluesselErneuert.current) {
       schluesselErneuert.current = false;
-      setSicherungFaellig(true);
+      setSicherung({ auftrag });
     }
     setSitzung(
       (alt) =>
@@ -112,7 +113,7 @@ export function App() {
 
   const abmelden = useCallback(() => {
     void api.POST("/api/abmeldung").finally(() => {
-      setSicherungFaellig(false);
+      setSicherung(null);
       uebernimm({ eingerichtet: true, angemeldet: false });
       window.location.hash = "#/";
     });
@@ -171,8 +172,12 @@ export function App() {
       ? { anmeldename: sitzung.anmeldename, abmelden }
       : null;
   const hinweis =
-    sicherungFaellig && angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
-      <SicherungFaellig schliessen={() => setSicherungFaellig(false)} />
+    sicherung && angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
+      <SicherungFaellig
+        key={sicherung.auftrag ?? "ohne"}
+        auftrag={sicherung.auftrag}
+        schliessen={() => setSicherung(null)}
+      />
     ) : null;
   return (
     <Rahmen angemeldet={angemeldet}>

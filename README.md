@@ -2,7 +2,7 @@
 
 Selbst gehostete, modulare Finanzverwaltung für Privatpersonen.
 
-> **Status: in Entwicklung.** Ein Testbetrieb auf dem eigenen Rechner ist möglich (Abschnitt „Ausprobieren“). Für echte Daten ist die Software noch nicht freigegeben: Gesichert wird bisher nur von Hand; Installer, tägliche Sicherung und die Prüfung der Systemverschlüsselung folgen erst.
+> **Status: in Entwicklung.** Ein Testbetrieb auf dem eigenen Rechner ist möglich (Abschnitt „Ausprobieren“). Für echte Daten ist die Software noch nicht freigegeben: Gesichert wird bisher nur auf Abruf und nach jeder Änderung an Passwort oder Wiederherstellungsschlüssel; Installer, tägliche Sicherung und die Prüfung der Systemverschlüsselung folgen erst.
 
 ## Worum es geht
 
@@ -43,7 +43,7 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
 
 **Dokumente:** In einer Akte lädst du unter „Dokumente“ PDF-, JPEG- und PNG-Dateien bis 20 MiB hoch, auf Wunsch als Beleg zu einem Ereignis. Der Finanzmanager speichert sie verschlüsselt im Docker-Volume `dokumente`; öffnen kann sie nur, wer angemeldet ist. Schritt 7 löscht auch sie. Ein Dokument löschst du endgültig in der Akte; in älteren Sicherungen bleibt es bis zu deren Ablauf. Eine Akte ohne Buchungen, etwa eine irrtümlich angelegte, löschst du unter „Akte löschen“ samt Ereignissen und Dokumenten; eine Akte mit Buchungen lässt sich nur schließen. Wurde sie irrtümlich angelegt, schließt du sie dort „als irrtümlich angelegt“: Der Finanzmanager storniert dann alle ihre Buchungen, die Akte nimmt nichts mehr an und erscheint nur noch mit dem Filter „auch irrtümlich angelegte“ in der Aktenliste.
 
-**Sichern:** `./sichern.sh` (unter Windows `powershell -ExecutionPolicy Bypass -File .\sichern.ps1`) schreibt Datenbank und Dokumente verschlüsselt in eine Datei im Ordner `sicherungen`. Öffnen lässt sie sich nur mit dem Passwort oder dem Wiederherstellungsschlüssel, die beim Sichern galten. Änderst du eines davon, sichere gleich danach neu; der Finanzmanager erinnert dich daran. Behalten werden je eine Sicherung der 7 jüngsten Tage und der 4 jüngsten Wochen, an denen du gesichert hast; ältere löscht die nächste Sicherung. Kopiere die Dateien zusätzlich auf eine externe Platte oder ein NAS: Fällt der Rechner aus, ist auch der Ordner `sicherungen` weg. Schritt 7 löscht ihn nicht.
+**Sichern:** `./sichern.sh` (unter Windows `powershell -ExecutionPolicy Bypass -File .\sichern.ps1`) schreibt Datenbank und Dokumente verschlüsselt in eine Datei im Ordner `sicherungen`. Öffnen lässt sie sich nur mit dem Passwort oder dem Wiederherstellungsschlüssel, die beim Sichern galten. Änderst du eines davon, legt der Finanzmanager sofort selbst eine neue Sicherung im Ordner `sicherungen` an und zeigt ihren Namen; scheitert das, sagt er es dir, und du sicherst mit `./sichern.sh`. Behalten werden je eine Sicherung der 7 jüngsten Tage und der 4 jüngsten Wochen, an denen du gesichert hast; ältere löscht die nächste Sicherung. Kopiere die Dateien zusätzlich auf eine externe Platte oder ein NAS: Fällt der Rechner aus, ist auch der Ordner `sicherungen` weg. Schritt 7 löscht ihn nicht.
 
 **Wiederherstellen:** `./wiederherstellen.sh sicherungen/<Datei>` (unter Windows `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\<Datei>`) fragt nach Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung. Das Skript hält den Finanzmanager an, prüft die Sicherung und ersetzt erst dann alle Daten durch ihren Stand; schlägt eine Prüfung fehl, bleibt alles, wie es war. Danach meldest du dich neu an.
 
@@ -55,7 +55,7 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 
 **Umstieg auf die Fassung mit Wiederherstellungsschlüssel:** Wer schon mit Anmeldung getestet hat, meldet sich nach dem Neustart einmal neu an und bekommt dabei seinen Wiederherstellungsschlüssel. Die Daten bleiben erhalten.
 
-**Wichtig:** Der Testbetrieb sichert **nur von Hand**, nicht täglich. Er ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Die Datenbank selbst ist nicht verschlüsselt; wer echte Daten eingibt, schützt den Rechner mit Systemverschlüsselung (BitLocker, FileVault, LUKS), sichert nach jeder Sitzung und bewahrt die Sicherungen auch außerhalb des Rechners auf.
+**Wichtig:** Der Testbetrieb sichert **nicht täglich**, nur auf Abruf und nach Änderungen an Passwort oder Wiederherstellungsschlüssel. Er ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Die Datenbank selbst ist nicht verschlüsselt; wer echte Daten eingibt, schützt den Rechner mit Systemverschlüsselung (BitLocker, FileVault, LUKS), sichert nach jeder Sitzung und bewahrt die Sicherungen auch außerhalb des Rechners auf.
 
 ## Wichtiger Hinweis
 

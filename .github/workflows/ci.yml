@@ -179,8 +179,27 @@ jobs:
       # Wie im README: Die Einrichtung legt den ersten Benutzer an und meldet ihn an
       # (Fachkonzept 11.1). Das Sitzungscookie hält curl in einer Datei außerhalb des Repos,
       # ebenso den Wiederherstellungsschlüssel; seine Sicherung bestätigt die erneute Eingabe.
+      # Die Bestätigung beauftragt den Dienst „sicherung“ (E-44); das Hilfsskript wartet, bis
+      # er den Auftrag erledigt hat, und gibt den Dateinamen aus.
       - name: Oberfläche und Schnittstelle über 127.0.0.1
         run: |
+          cat > "$RUNNER_TEMP/warte-auf-sicherung" <<'EOF'
+          #!/bin/sh
+          set -eu
+          for _ in $(seq 1 90); do
+            curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+              --output "$RUNNER_TEMP/auftrag.json" \
+              "http://127.0.0.1:8080/api/sicherungsauftraege/$1"
+            case "$(jq -r .status "$RUNNER_TEMP/auftrag.json")" in
+              fertig) jq -r .datei "$RUNNER_TEMP/auftrag.json"; exit 0 ;;
+              fehlgeschlagen) jq -r .fehler "$RUNNER_TEMP/auftrag.json" >&2; exit 1 ;;
+            esac
+            sleep 1
+          done
+          echo "Der Sicherungsdienst hat den Auftrag $1 nicht erledigt." >&2
+          exit 1
+          EOF
+          chmod +x "$RUNNER_TEMP/warte-auf-sicherung"
           curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
           curl --fail --silent --show-error http://127.0.0.1:8080/api/info | grep -q AGPL-3.0-or-later
           curl --fail --silent --show-error http://127.0.0.1:8080/api/sitzung | grep -q '"eingerichtet":false'
@@ -195,9 +214,12 @@ jobs:
             -H 'content-type: application/json' \
             -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/einrichtung.json")" \
             -d "$(jq -n --rawfile s "$RUNNER_TEMP/schluessel" '{wiederherstellungsschluessel: $s}')" \
+            --output "$RUNNER_TEMP/bestaetigung.json" \
             http://127.0.0.1:8080/api/zugang/wiederherstellungsschluessel/bestaetigung
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             http://127.0.0.1:8080/api/sitzung | grep -q '"wiederherstellung_bestaetigt":true'
+          datei="$("$RUNNER_TEMP/warte-auf-sicherung" "$(jq -r .sicherungsauftrag "$RUNNER_TEMP/bestaetigung.json")")"
+          test "$(stat -c '%a %u' "sicherungen/$datei")" = "600 $(id -u)"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/dashboard)" = 401
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             http://127.0.0.1:8080/api/dashboard | grep -q verbindlichkeiten.restschuld
@@ -252,6 +274,7 @@ jobs:
 
       # Nach dem Neustart neu anmelden: prüft die Anmeldung gegen den gespeicherten Hash und
       # den Wiederherstellungsschlüssel gegen seinen gespeicherten Umschlag (Passwort vergessen).
+      # Das Zurücksetzen beauftragt eine neue Sicherung; sie ist fertig, bevor es weitergeht.
       - name: Neustart behält die Daten
         run: |
           docker compose down
@@ -262,7 +285,10 @@ jobs:
           curl --fail --silent --show-error -X POST -H 'content-type: application/json' \
             -d "$(jq -n --rawfile s "$RUNNER_TEMP/schluessel" \
               '{anmeldename: "erika", wiederherstellungsschluessel: $s, neues_passwort: "Testbetrieb-Passwort-2"}')" \
-            http://127.0.0.1:8080/api/passwort-vergessen | grep -q '"angemeldet":true'
+            --cookie-jar "$RUNNER_TEMP/sitzung" --output "$RUNNER_TEMP/zurueckgesetzt.json" \
+            http://127.0.0.1:8080/api/passwort-vergessen
+          test "$(jq -r .angemeldet "$RUNNER_TEMP/zurueckgesetzt.json")" = true
+          "$RUNNER_TEMP/warte-auf-sicherung" "$(jq -r .sicherungsauftrag "$RUNNER_TEMP/zurueckgesetzt.json")"
           curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
             -H 'content-type: application/json' \
             -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-2"}' \
@@ -326,8 +352,9 @@ jobs:
       - name: Sichern und Wiederherstellen
         run: |
           ./sichern.sh
-          datei="$(ls sicherungen/finanzmanager-*.sicherung)"
-          test "$(printf '%s\n' "$datei" | wc -l)" = 1
+          # Die jüngste Sicherung; ältere desselben Tags (vom Sicherungsdienst) hat die
+          # Aufbewahrung schon gelöscht.
+          datei="$(ls -t sicherungen/finanzmanager-*.sicherung | head -n 1)"
           test "$(stat -c '%a %u' "$datei")" = "600 $(id -u)"
           if grep -a -q -e GK-0001 -e Testbetrieb -e erika "$datei"; then
             echo "Die Sicherung enthält Klartext." >&2
@@ -369,11 +396,50 @@ jobs:
           cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/wiederhergestellt.pdf"
           test "$(docker compose exec -T backend ls -A /var/lib/finanzmanager/dokumente)" = "$dokument"
 
+      # Sicherungsdienst (Fachkonzept 11.1, E-44, Variante C): Ein neues Passwort beauftragt
+      # sofort eine neue Sicherung. Sie gehört dem Benutzer, öffnet sich mit dem neuen Passwort
+      # und nicht mehr mit dem alten, und stellt den Stand nach der Änderung wieder her.
+      - name: Sicherungsdienst nach neuem Passwort
+        run: |
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-2"}' \
+            --output "$RUNNER_TEMP/anmeldung.json" http://127.0.0.1:8080/api/anmeldung
+          test "$(jq -r .sicherungsauftrag "$RUNNER_TEMP/anmeldung.json")" = null
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            --cookie-jar "$RUNNER_TEMP/sitzung" -X POST -H 'content-type: application/json' \
+            -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/anmeldung.json")" \
+            -d '{"passwort":"Testbetrieb-Passwort-2","neues_passwort":"Testbetrieb-Passwort-3"}' \
+            --output "$RUNNER_TEMP/neues-passwort.json" http://127.0.0.1:8080/api/zugang/passwort
+          datei="sicherungen/$("$RUNNER_TEMP/warte-auf-sicherung" "$(jq -r .sicherungsauftrag "$RUNNER_TEMP/neues-passwort.json")")"
+          test "$(stat -c '%a %u' "$datei")" = "600 $(id -u)"
+          lies() {
+            curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" "http://127.0.0.1:8080$1"
+          }
+          akte="$(lies /api/verbindlichkeiten/akten | jq -r '.[0].id')"
+          basis="/api/verbindlichkeiten/akten/$akte/dokumente"
+          test "$(lies "$basis" | jq length)" = 1
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" -X POST \
+            -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/neues-passwort.json")" \
+            -H 'content-type: application/octet-stream' --data-binary @"$RUNNER_TEMP/beleg.pdf" \
+            --output /dev/null "http://127.0.0.1:8080$basis?dateiname=nachtrag.pdf"
+          test "$(lies "$basis" | jq length)" = 2
+          if printf 'Testbetrieb-Passwort-2\n' | ./wiederherstellen.sh "$datei"; then
+            echo "Das alte Passwort hat die neue Sicherung geöffnet." >&2
+            exit 1
+          fi
+          printf 'Testbetrieb-Passwort-3\n' | ./wiederherstellen.sh "$datei"
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-3"}' \
+            --output /dev/null http://127.0.0.1:8080/api/anmeldung
+          test "$(lies "$basis" | jq length)" = 1
+
       - name: Nur die Oberfläche ist veröffentlicht, nur an 127.0.0.1
         run: |
           docker compose ps --format '{{.Service}} {{.Publishers}}'
           test "$(docker compose port frontend 80)" = "127.0.0.1:8080"
-          for dienst in db backend gotenberg; do
+          for dienst in db backend gotenberg sicherung; do
             test -z "$(docker compose ps --format '{{range .Publishers}}{{if .PublishedPort}}x{{end}}{{end}}' "$dienst")"
           done
 

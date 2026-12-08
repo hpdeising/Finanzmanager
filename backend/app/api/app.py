@@ -35,6 +35,7 @@ from app.kern.web import (
     anmeldung_router,
     geschuetzt,
     import_router,
+    sicherung_router,
     zugang_router,
 )
 from app.kern.web import router as kern_router
@@ -82,6 +83,7 @@ def erzeuge_app(
     for geschuetzter_router in (
         geschuetzt,
         zugang_router,
+        sicherung_router,
         import_router,
         verbindlichkeiten_router,
         verbindlichkeiten_dashboard,
