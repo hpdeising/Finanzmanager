@@ -28,6 +28,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Numeric,
     Text,
@@ -218,6 +219,7 @@ class EreignisZeile(Basis):
         CheckConstraint("typ ~ '^[a-z_]+$'", name="typ_format"),
         CheckConstraint("(typ = 'zahlung') = (buchung_id IS NOT NULL)", name="buchung_bei_zahlung"),
         CheckConstraint("jsonb_typeof(details) = 'object'", name="details_objekt"),
+        UniqueConstraint("akte_id", "id"),  # Ziel des Belegs (ereignis_beleg)
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -227,3 +229,43 @@ class EreignisZeile(Basis):
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"), unique=True)
     erfasst_am: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AkteDokument(Basis):
+    """Dokument einer Akte (Kap. 4.5); jedes Dokument gehört zu höchstens einer Akte.
+
+    Wird das Dokument gelöscht, verschwindet die Zuordnung mit (Entscheidung vom 08.12.2026).
+    """
+
+    __tablename__ = "akte_dokument"
+
+    akte_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("akte.id"), primary_key=True)
+    dokument_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("dokument.id", ondelete="CASCADE"), primary_key=True, unique=True
+    )
+
+
+class EreignisBeleg(Basis):
+    """Beleg eines Ereignisses (Kap. 4.5): ein Dokument derselben Akte.
+
+    Eine eigene Tabelle statt einer Spalte am Ereignis, weil ein Ereignis mit Buchung
+    unveränderlich ist (Kap. 4.1); der Beleg einer Zahlung lässt sich trotzdem nachreichen.
+    Je Ereignis höchstens ein Beleg. Die zusammengesetzten Fremdschlüssel sichern, dass Ereignis
+    und Dokument zur selben Akte gehören.
+    """
+
+    __tablename__ = "ereignis_beleg"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["akte_id", "ereignis_id"], ["ereignis.akte_id", "ereignis.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["akte_id", "dokument_id"],
+            ["akte_dokument.akte_id", "akte_dokument.dokument_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    ereignis_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    akte_id: Mapped[uuid.UUID] = mapped_column()
+    dokument_id: Mapped[uuid.UUID] = mapped_column(index=True)

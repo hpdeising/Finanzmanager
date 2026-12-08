@@ -27,7 +27,7 @@ from fastapi import Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.kern.dokumente import Gotenberg
+from app.kern.dokumente import Ablage, Gotenberg
 from app.kern.haushalt import Haushalt
 from app.kern.sicherheit import (
     HOECHSTDAUER,
@@ -148,6 +148,19 @@ def pdf_dienst(request: Request) -> Gotenberg | None:
 
 
 PdfDienst = Annotated[Gotenberg | None, Depends(pdf_dienst)]
+
+
+def dokument_ablage(request: Request) -> Ablage:
+    """Ablage der Dokumente (Fachkonzept 11.1); ohne eingerichtete Ablage 503."""
+    ablage: Ablage | None = request.app.state.dokumente
+    if ablage is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Für Dokumente ist kein Speicherort eingerichtet."
+        )
+    return ablage
+
+
+DokumentAblage = Annotated[Ablage, Depends(dokument_ablage)]
 
 
 def passwort_hasher(request: Request) -> PasswordHasher:

@@ -14,15 +14,18 @@ from sqlalchemy import Connection
 
 from app.kern.db import Basis, erzeuge_engine
 from app.kern.db.bootstrap import MIGRATION_URL_VARIABLE
+from app.kern.dokumente.modelle import Dokument
 from app.kern.haushalt import Haushalt
 from app.kern.import_.modelle import CsvProfilZeile, ImportLauf, ImportZeile, ImportZeileBuchung
 from app.kern.ledger import Buchung, Konto, Posting
 from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag, Sitzung
 from app.module.verbindlichkeiten.db import (
     Akte,
+    AkteDokument,
     AkteKonto,
     AkteTeilungstag,
     BestandteilZeile,
+    EreignisBeleg,
     EreignisZeile,
     Glaeubiger,
     ZinsregelZeile,
@@ -42,6 +45,7 @@ MODELLE = (
     ImportLauf,
     ImportZeile,
     ImportZeileBuchung,
+    Dokument,
     Glaeubiger,
     Akte,
     AkteKonto,
@@ -49,6 +53,8 @@ MODELLE = (
     BestandteilZeile,
     ZinsregelZeile,
     EreignisZeile,
+    AkteDokument,
+    EreignisBeleg,
 )
 
 

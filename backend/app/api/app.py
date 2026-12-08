@@ -15,7 +15,13 @@ from fastapi import Depends, FastAPI
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.db import erzeuge_engine, sitzungsfabrik
-from app.kern.dokumente import GOTENBERG_URL_VARIABLE, Gotenberg, gotenberg_aus_umgebung
+from app.kern.dokumente import (
+    GOTENBERG_URL_VARIABLE,
+    Ablage,
+    Gotenberg,
+    ablage_aus_umgebung,
+    gotenberg_aus_umgebung,
+)
 from app.kern.sicherheit import STANDARD_HASHER
 from app.kern.stammdaten import (
     lade_auskunfteien,
@@ -34,6 +40,7 @@ from app.kern.web import (
 from app.kern.web import router as kern_router
 from app.kern.web.router import laufende_version
 from app.module.verbindlichkeiten.api import dashboard_router as verbindlichkeiten_dashboard
+from app.module.verbindlichkeiten.api import dokumente_router as verbindlichkeiten_dokumente
 from app.module.verbindlichkeiten.api import router as verbindlichkeiten_router
 from app.module.verbindlichkeiten.api import schreiben_router as verbindlichkeiten_schreiben
 
@@ -42,13 +49,15 @@ def erzeuge_app(
     sitzungen: sessionmaker[Session] | None = None,
     pdf: Gotenberg | None = None,
     passwort_hasher: PasswordHasher | None = None,
+    dokumente: Ablage | None = None,
 ) -> FastAPI:
     """Anwendung mit Sitzungsfabrik; ohne Angabe aus ``FINANZMANAGER_DATABASE_URL``.
 
     Die Stammdaten werden beim Start geladen und geprüft; eine kaputte Datei verhindert den
     Start (Fachkonzept Kap. 7). PDF entsteht über ``pdf`` oder, ohne Angabe, über Gotenberg
     unter ``FINANZMANAGER_GOTENBERG_URL``; ist beides nicht da, gibt es Schreiben nur als
-    Word-Dokument (Kap. 9).
+    Word-Dokument (Kap. 9). Dokumente liegen in ``dokumente`` oder, ohne Angabe, im
+    Verzeichnis aus ``FINANZMANAGER_DOKUMENTE``; ohne beides antworten ihre Routen mit 503.
 
     Außer Version, Lizenzen, Einrichtung und Anmeldung braucht jede Route eine Sitzung
     (Fachkonzept 11.1). Passwörter hasht ``STANDARD_HASHER``; ``passwort_hasher`` ist nur für
@@ -66,6 +75,7 @@ def erzeuge_app(
         pdf = gotenberg_aus_umgebung()
     app.state.pdf = pdf
     app.state.passwort_hasher = passwort_hasher or STANDARD_HASHER
+    app.state.dokumente = dokumente or ablage_aus_umgebung()
     app.include_router(kern_router)
     app.include_router(anmeldung_router)
     anmeldung = [Depends(angemeldet)]
@@ -75,6 +85,7 @@ def erzeuge_app(
         import_router,
         verbindlichkeiten_router,
         verbindlichkeiten_dashboard,
+        verbindlichkeiten_dokumente,
         verbindlichkeiten_schreiben,
     ):
         app.include_router(geschuetzter_router, dependencies=anmeldung)

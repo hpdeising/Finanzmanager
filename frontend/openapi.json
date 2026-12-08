@@ -501,6 +501,20 @@
         "title": "Aufgabentyp",
         "type": "string"
       },
+      "BelegEingabe": {
+        "properties": {
+          "dokument_id": {
+            "format": "uuid",
+            "title": "Dokument Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dokument_id"
+        ],
+        "title": "BelegEingabe",
+        "type": "object"
+      },
       "Berechnung": {
         "description": "Zinsen und Anrechnung zum Stichtag (Kap. 5.2, 5.3); Restschuld nach Kap. 4.1.",
         "properties": {
@@ -989,6 +1003,58 @@
           "spalten_verwendungszweck"
         ],
         "title": "CsvProfilEingabe",
+        "type": "object"
+      },
+      "Dateiart": {
+        "enum": [
+          "pdf",
+          "jpeg",
+          "png"
+        ],
+        "title": "Dateiart",
+        "type": "string"
+      },
+      "DokumentAusgabe": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Dateiart"
+          },
+          "belegt": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Belegt",
+            "type": "array"
+          },
+          "dateiname": {
+            "title": "Dateiname",
+            "type": "string"
+          },
+          "groesse": {
+            "title": "Groesse",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "dateiname",
+          "groesse",
+          "angelegt_am",
+          "belegt"
+        ],
+        "title": "DokumentAusgabe",
         "type": "object"
       },
       "Empfaengerart": {
@@ -3740,6 +3806,240 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/dokumente": {
+      "get": {
+        "operationId": "liste_dokumente_api_verbindlichkeiten_akten__akte_id__dokumente_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DokumentAusgabe"
+                  },
+                  "title": "Response Liste Dokumente Api Verbindlichkeiten Akten  Akte Id  Dokumente Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Dokumente",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      },
+      "post": {
+        "description": "Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse.",
+        "operationId": "lade_dokument_hoch_api_verbindlichkeiten_akten__akte_id__dokumente_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dateiname",
+            "required": true,
+            "schema": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Dateiname",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional: Beleg dieses Ereignisses",
+            "in": "query",
+            "name": "ereignis_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional: Beleg dieses Ereignisses",
+              "title": "Ereignis Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "title": "Daten",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DokumentAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lade Dokument Hoch",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}": {
+      "delete": {
+        "description": "Dokument endgültig löschen; in älteren Sicherungen bleibt es enthalten.",
+        "operationId": "loesche_dokument_api_verbindlichkeiten_akten__akte_id__dokumente__dokument_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Dokument",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}/inhalt": {
+      "get": {
+        "description": "Entschlüsselter Inhalt zum Herunterladen, nie zum Anzeigen im Browserfenster.",
+        "operationId": "lade_dokument_herunter_api_verbindlichkeiten_akten__akte_id__dokumente__dokument_id__inhalt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lade Dokument Herunter",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/ereignisse": {
       "post": {
         "operationId": "neues_ereignis_api_verbindlichkeiten_akten__akte_id__ereignisse_post",
@@ -3836,6 +4136,110 @@
         "summary": "Entferne Ereignis",
         "tags": [
           "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/beleg": {
+      "delete": {
+        "description": "Beleg vom Ereignis lösen; das Dokument bleibt an der Akte.",
+        "operationId": "entferne_ereignisbeleg_api_verbindlichkeiten_akten__akte_id__ereignisse__ereignis_id__beleg_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entferne Ereignisbeleg",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      },
+      "put": {
+        "description": "Dokument der Akte als Beleg des Ereignisses; ein bisheriger Beleg wird ersetzt.",
+        "operationId": "setze_ereignisbeleg_api_verbindlichkeiten_akten__akte_id__ereignisse__ereignis_id__beleg_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BelegEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Ereignisbeleg",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
         ]
       }
     },
