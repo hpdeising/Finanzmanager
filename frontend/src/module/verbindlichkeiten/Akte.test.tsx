@@ -153,10 +153,24 @@ describe("Akte", () => {
     ).toBeTruthy();
   });
 
+  it("zeigt die Dokumente der Akte", async () => {
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
+    expect(await screen.findByText("Zu dieser Akte gibt es noch keine Dokumente.")).toBeTruthy();
+  });
+
   it("hat keine automatisch erkennbaren Barrieren", async () => {
-    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
     const { container } = render(<Akte id={ID} />);
     await screen.findByRole("heading", { name: "Muster Inkasso" });
+    await screen.findByText("Zu dieser Akte gibt es noch keine Dokumente.");
     expect(await barrieren(container)).toEqual([]);
   });
 });

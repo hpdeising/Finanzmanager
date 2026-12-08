@@ -54,6 +54,11 @@ services:
     environment:
       FINANZMANAGER_DATABASE_URL: postgresql+psycopg://finanzmanager_app:${FINANZMANAGER_APP_PASSWORT}@db:5432/finanzmanager
       FINANZMANAGER_GOTENBERG_URL: http://gotenberg:3000
+      FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
+    # Verschlüsselte Dokumente (Fachkonzept 11.1); eine Sicherung erfasst das Volume zusammen
+    # mit der Datenbank (M8-4).
+    volumes:
+      - dokumente:/var/lib/finanzmanager/dokumente
     networks:
       - default
       - pdf
@@ -112,3 +117,4 @@ networks:
 
 volumes:
   daten18:
+  dokumente:

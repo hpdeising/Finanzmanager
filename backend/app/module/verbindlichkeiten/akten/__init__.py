@@ -10,6 +10,15 @@ from app.module.verbindlichkeiten.akten.anlegen import (
     loesche_ereignis,
     storniere_zahlung,
 )
+from app.module.verbindlichkeiten.akten.dokumente import (
+    Aktendokument,
+    dokumente_der_akte,
+    entferne_beleg,
+    lege_aktendokument_an,
+    lies_aktendokument,
+    loesche_aktendokument,
+    setze_beleg,
+)
 from app.module.verbindlichkeiten.akten.fehler import (
     AkteUnbekanntError,
     EreignisUnbekanntError,
@@ -26,17 +35,24 @@ from app.module.verbindlichkeiten.akten.laden import (
 __all__ = [
     "AkteUnbekanntError",
     "AktenKopf",
+    "Aktendokument",
     "Akteninhalt",
     "EreignisUnbekanntError",
     "ErfasstesEreignis",
     "GlaeubigerUnbekanntError",
     "akten",
+    "dokumente_der_akte",
+    "entferne_beleg",
     "erfasse_ereignis",
     "erfasse_zahlung",
     "lade_akte",
     "lege_akte_an",
+    "lege_aktendokument_an",
     "lege_bestandteil_an",
     "lege_glaeubiger_an",
+    "lies_aktendokument",
+    "loesche_aktendokument",
     "loesche_ereignis",
+    "setze_beleg",
     "storniere_zahlung",
 ]

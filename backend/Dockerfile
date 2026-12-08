@@ -22,6 +22,12 @@ COPY stammdaten/ /app/stammdaten/
 COPY vorlagen/ /app/vorlagen/
 RUN uv sync --locked --no-dev && rm -rf tests
 
+# Ablage der verschlüsselten Dokumente (FINANZMANAGER_DOKUMENTE, Fachkonzept 11.1). Ein neues
+# Volume übernimmt Eigentümer und Rechte dieses Verzeichnisses.
+RUN mkdir -p /var/lib/finanzmanager/dokumente \
+    && chown finanzmanager /var/lib/finanzmanager/dokumente \
+    && chmod 700 /var/lib/finanzmanager/dokumente
+
 USER finanzmanager
 EXPOSE 8000
 # Im Container an alle Schnittstellen, aber nur im internen Netz von Compose erreichbar; nach

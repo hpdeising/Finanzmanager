@@ -41,6 +41,8 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
 6. **Stoppen:** `docker compose down`. Die Daten bleiben erhalten; der nächste Start (Schritt 3) macht dort weiter.
 7. **Alle Daten löschen:** `docker compose down --volumes`.
 
+**Dokumente:** In einer Akte lädst du unter „Dokumente“ PDF-, JPEG- und PNG-Dateien bis 20 MiB hoch, auf Wunsch als Beleg zu einem Ereignis. Der Finanzmanager speichert sie verschlüsselt im Docker-Volume `dokumente`; öffnen kann sie nur, wer angemeldet ist. Schritt 7 löscht auch sie.
+
 Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänzen und neu starten.
 
 **Umstieg von PostgreSQL 16 auf 18:** Der Testbetrieb nutzt jetzt PostgreSQL 18. Wer schon mit einer früheren Fassung (PostgreSQL 16) getestet hat, löscht die alten Testdaten vorher mit `docker compose down --volumes`, noch mit der alten Fassung. Ist die neue Fassung schon da, entfernt `docker volume rm finanzmanager_daten` die alten Testdaten. Die Testdaten gehen dabei verloren; eine Übernahme gibt es nicht.

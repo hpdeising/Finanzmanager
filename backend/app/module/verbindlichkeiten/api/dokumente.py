@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Dokumente einer Akte und Belege von Ereignissen unter ``/api/verbindlichkeiten``.
+
+Fachkonzept 4.5 und 11.1, Entscheidung vom 08.12.2026: PDF, JPEG und PNG bis 20 MiB, geprüft
+am Inhalt; verschlüsselt mit dem DEK der Sitzung; endgültig löschbar. Die Antworten nennen
+keine Dateinamen in Fehlermeldungen.
+"""
+
+import uuid
+from collections.abc import Generator
+from contextlib import contextmanager
+from datetime import datetime
+from typing import Annotated
+from urllib.parse import quote
+
+from fastapi import APIRouter, Body, HTTPException, Query, Response, status
+from pydantic import BaseModel
+
+from app.kern.dokumente import (
+    HOECHSTGROESSE,
+    MEDIENTYP,
+    Dateiart,
+    Dokument,
+    DokumentBeschaedigtError,
+    DokumentUnbekanntError,
+    DokumentUngueltigError,
+)
+from app.kern.web import AngemeldetAbh, DokumentAblage, HaushaltId, Sitzung
+from app.module.verbindlichkeiten.akten import (
+    AkteUnbekanntError,
+    EreignisUnbekanntError,
+    dokumente_der_akte,
+    entferne_beleg,
+    lege_aktendokument_an,
+    lies_aktendokument,
+    loesche_aktendokument,
+    setze_beleg,
+)
+
+router = APIRouter(prefix="/api/verbindlichkeiten", tags=["verbindlichkeiten", "dokumente"])
+
+
+class DokumentAusgabe(BaseModel):
+    id: uuid.UUID
+    art: Dateiart
+    dateiname: str
+    groesse: int
+    angelegt_am: datetime
+    belegt: list[uuid.UUID]
+    """Ereignisse der Akte, deren Beleg dieses Dokument ist."""
+
+
+class BelegEingabe(BaseModel):
+    dokument_id: uuid.UUID
+
+
+def _ausgabe(dokument: Dokument, belegt: tuple[uuid.UUID, ...]) -> DokumentAusgabe:
+    return DokumentAusgabe(
+        id=dokument.id,
+        art=Dateiart(dokument.art),
+        dateiname=dokument.dateiname,
+        groesse=dokument.groesse,
+        angelegt_am=dokument.angelegt_am,
+        belegt=list(belegt),
+    )
+
+
+@contextmanager
+def _fehler() -> Generator[None]:
+    try:
+        yield
+    except (AkteUnbekanntError, EreignisUnbekanntError, DokumentUnbekanntError) as fehler:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
+    except DokumentUngueltigError as fehler:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+    except DokumentBeschaedigtError as fehler:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(fehler)) from fehler
+
+
+def _content_disposition(dateiname: str) -> str:
+    """``attachment`` mit ASCII-Ersatz und dem vollen Namen nach RFC 6266 und RFC 8187."""
+    ersatz = "".join(
+        zeichen if 32 <= ord(zeichen) < 127 and zeichen not in '"\\' else "_"
+        for zeichen in dateiname
+    )
+    return f"attachment; filename=\"{ersatz}\"; filename*=UTF-8''{quote(dateiname, safe='')}"
+
+
+@router.get("/akten/{akte_id}/dokumente")
+def liste_dokumente(
+    akte_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
+) -> list[DokumentAusgabe]:
+    with _fehler():
+        return [
+            _ausgabe(a.dokument, a.ereignisse)
+            for a in dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        ]
+
+
+@router.post("/akten/{akte_id}/dokumente", status_code=status.HTTP_201_CREATED)
+def lade_dokument_hoch(
+    akte_id: uuid.UUID,
+    daten: Annotated[bytes, Body(media_type="application/octet-stream")],
+    dateiname: Annotated[str, Query(min_length=1, max_length=1024)],
+    session: Sitzung,
+    anmeldung: AngemeldetAbh,
+    ablage: DokumentAblage,
+    ereignis_id: Annotated[
+        uuid.UUID | None, Query(description="Optional: Beleg dieses Ereignisses")
+    ] = None,
+) -> DokumentAusgabe:
+    """Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse."""
+    if len(daten) > HOECHSTGROESSE:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 20 MiB.")
+    with _fehler():
+        neu = lege_aktendokument_an(
+            session,
+            ablage,
+            haushalt_id=anmeldung.haushalt_id,
+            akte_id=akte_id,
+            dek=anmeldung.dek,
+            dateiname=dateiname,
+            daten=daten,
+            ereignis_id=ereignis_id,
+        )
+    return _ausgabe(neu.dokument, neu.ereignisse)
+
+
+@router.get(
+    "/akten/{akte_id}/dokumente/{dokument_id}/inhalt",
+    response_class=Response,
+    responses={200: {"content": {typ: {} for typ in MEDIENTYP.values()}}},
+)
+def lade_dokument_herunter(
+    akte_id: uuid.UUID,
+    dokument_id: uuid.UUID,
+    session: Sitzung,
+    anmeldung: AngemeldetAbh,
+    ablage: DokumentAblage,
+) -> Response:
+    """Entschlüsselter Inhalt zum Herunterladen, nie zum Anzeigen im Browserfenster."""
+    with _fehler():
+        dokument, inhalt = lies_aktendokument(
+            session,
+            ablage,
+            haushalt_id=anmeldung.haushalt_id,
+            akte_id=akte_id,
+            dek=anmeldung.dek,
+            dokument_id=dokument_id,
+        )
+    return Response(
+        content=inhalt,
+        media_type=MEDIENTYP[Dateiart(dokument.art)],
+        headers={
+            "Content-Disposition": _content_disposition(dokument.dateiname),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.delete("/akten/{akte_id}/dokumente/{dokument_id}", status_code=status.HTTP_204_NO_CONTENT)
+def loesche_dokument(
+    akte_id: uuid.UUID,
+    dokument_id: uuid.UUID,
+    session: Sitzung,
+    haushalt_id: HaushaltId,
+    ablage: DokumentAblage,
+) -> None:
+    """Dokument endgültig löschen; in älteren Sicherungen bleibt es enthalten."""
+    with _fehler():
+        loesche_aktendokument(
+            session, ablage, haushalt_id=haushalt_id, akte_id=akte_id, dokument_id=dokument_id
+        )
+
+
+@router.put(
+    "/akten/{akte_id}/ereignisse/{ereignis_id}/beleg", status_code=status.HTTP_204_NO_CONTENT
+)
+def setze_ereignisbeleg(
+    akte_id: uuid.UUID,
+    ereignis_id: uuid.UUID,
+    eingabe: BelegEingabe,
+    session: Sitzung,
+    haushalt_id: HaushaltId,
+) -> None:
+    """Dokument der Akte als Beleg des Ereignisses; ein bisheriger Beleg wird ersetzt."""
+    with _fehler():
+        setze_beleg(
+            session,
+            haushalt_id=haushalt_id,
+            akte_id=akte_id,
+            ereignis_id=ereignis_id,
+            dokument_id=eingabe.dokument_id,
+        )
+
+
+@router.delete(
+    "/akten/{akte_id}/ereignisse/{ereignis_id}/beleg", status_code=status.HTTP_204_NO_CONTENT
+)
+def entferne_ereignisbeleg(
+    akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
+) -> None:
+    """Beleg vom Ereignis lösen; das Dokument bleibt an der Akte."""
+    with _fehler():
+        entferne_beleg(session, haushalt_id=haushalt_id, akte_id=akte_id, ereignis_id=ereignis_id)
