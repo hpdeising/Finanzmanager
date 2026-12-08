@@ -23,9 +23,23 @@ class Ablage:
             msg = f"{ABLAGE_VARIABLE} zeigt auf kein Verzeichnis."
             raise ValueError(msg)
         self.verzeichnis = verzeichnis
+        self._basis = os.path.realpath(verzeichnis)
 
-    def _pfad(self, dokument_id: uuid.UUID) -> Path:
-        return self.verzeichnis / str(dokument_id)
+    def _pfad(self, dokument_id: uuid.UUID, *, zwischen: bool = False) -> Path:
+        """Pfad der Datei (oder ihres Zwischennamens) direkt im Verzeichnis der Ablage.
+
+        Eine UUID führt nie aus dem Verzeichnis; die Prüfung sichert das trotzdem ab, damit
+        kein anderer Aufrufer mit einem fremden Namen daran vorbeikommt.
+
+        Raises:
+            ValueError: wenn der Pfad nicht direkt im Verzeichnis der Ablage läge.
+        """
+        name = f".{dokument_id}.neu" if zwischen else str(dokument_id)
+        pfad = os.path.normpath(os.path.join(self._basis, name))
+        if not pfad.startswith(self._basis + os.sep) or os.path.dirname(pfad) != self._basis:
+            msg = "Der Pfad läge nicht direkt in der Ablage."
+            raise ValueError(msg)
+        return Path(pfad)
 
     def schreibe(self, dokument_id: uuid.UUID, inhalt: bytes) -> None:
         """Neue Datei schreiben; erst vollständig unter einem Zwischennamen, dann umbenennen.
@@ -36,7 +50,7 @@ class Ablage:
         ziel = self._pfad(dokument_id)
         if ziel.exists():
             raise FileExistsError(ziel.name)
-        zwischen = self.verzeichnis / f".{dokument_id}.neu"
+        zwischen = self._pfad(dokument_id, zwischen=True)
         deskriptor = os.open(zwischen, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
             with os.fdopen(deskriptor, "wb") as datei:

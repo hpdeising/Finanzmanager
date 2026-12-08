@@ -4,6 +4,7 @@
 import stat
 import uuid
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -31,6 +32,31 @@ def test_ueberschreibt_nie(tmp_path: Path) -> None:
         ablage.schreibe(dokument_id, b"zweite")
     assert ablage.lies(dokument_id) == b"erste"
     assert len(list(tmp_path.iterdir())) == 1
+
+
+class _FremderName:
+    """Steht für eine ID, deren Text aus dem Verzeichnis führt; ein echtes UUID kann das nicht."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def __str__(self) -> str:
+        return self.text
+
+
+@pytest.mark.parametrize("text", ["../ausserhalb", "unter/ordner", "/etc/passwd", ".."])
+def test_pfad_bleibt_im_verzeichnis(tmp_path: Path, text: str) -> None:
+    (tmp_path / "ablage").mkdir()
+    ablage = Ablage(tmp_path / "ablage")
+    fremd = cast(uuid.UUID, _FremderName(text))
+    with pytest.raises(ValueError, match="Ablage"):
+        ablage.lies(fremd)
+    with pytest.raises(ValueError, match="Ablage"):
+        ablage.loesche(fremd)
+    with pytest.raises(ValueError, match="Ablage"):
+        ablage.schreibe(fremd, b"x")
+    assert list((tmp_path / "ablage").iterdir()) == []
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ablage"]
 
 
 def test_verzeichnis_muss_es_geben(tmp_path: Path) -> None:
