@@ -3941,7 +3941,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}": {
       "delete": {
-        "description": "Dokument endgültig löschen; in älteren Sicherungen bleibt es enthalten.",
+        "description": "Dokument endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem Ablauf.",
         "operationId": "loesche_dokument_api_verbindlichkeiten_akten__akte_id__dokumente__dokument_id__delete",
         "parameters": [
           {

@@ -5,7 +5,7 @@ Erlaubt sind PDF, JPEG und PNG bis 20 MiB. Die Art bestimmt der Inhalt, nicht de
 und nicht der Typ, den der Browser angibt. Gespeichert wird der Inhalt nur verschlüsselt mit
 dem DEK; die Datenbank hält Art, Dateiname, SHA-256 des Klartexts, Größe und
 Schlüsselversion. Ein gelöschtes Dokument ist endgültig weg; in älteren Sicherungen bleibt es
-enthalten.
+bis zu deren Ablauf enthalten.
 
 Die Fehlermeldungen nennen keine Dateinamen und keine Inhalte (CLAUDE.md, Logs).
 """
