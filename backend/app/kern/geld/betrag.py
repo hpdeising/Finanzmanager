@@ -121,6 +121,27 @@ def als_text(wert: Decimal) -> str:
     return format(wert, "f")
 
 
+def als_euro_text(wert: Decimal) -> str:
+    """Betrag in deutscher Schreibweise für Schreiben, z. B. ``1.234,56 €``.
+
+    Es wird nicht gerundet: Ein Betrag mit mehr als zwei Nachkommastellen (ohne abschließende
+    Nullen) ist ein Fehler, damit ein Schreiben keinen anderen Betrag nennt als erfasst.
+    """
+    _pruefe_endlich(wert)
+    if _nachkommastellen(wert) > 2:
+        msg = "Betrag hat mehr als zwei Nachkommastellen."
+        raise ValueError(msg)
+    text = als_text(ohne_nullen(wert))
+    vorzeichen, text = ("-", text[1:]) if text.startswith("-") else ("", text)
+    ganz, nachkomma = text.split(".")
+    gruppen: list[str] = []
+    while len(ganz) > 3:
+        gruppen.insert(0, ganz[-3:])
+        ganz = ganz[:-3]
+    gruppen.insert(0, ganz)
+    return f"{vorzeichen}{'.'.join(gruppen)},{nachkomma} €"
+
+
 def ohne_nullen(wert: Decimal) -> Decimal:
     """Abschließende Nullen nach dem Komma entfernen; der Wert bleibt exakt gleich.
 

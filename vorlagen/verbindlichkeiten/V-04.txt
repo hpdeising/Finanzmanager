@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Lesefassung von V-04.docx für das Review; maßgeblich ist die Word-Datei.
+# Neu schreiben: uv run python -m tests.module.verbindlichkeiten.schreiben.lesefassung
+
+Hinweis für Sie – nicht mitsenden
+Vor Versand prüfen
+Prüfen Sie den Entwurf vor dem Versand:
+– Stimmen Empfänger, Anschriften, Aktenzeichen, Daten und Beträge?
+– Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
+– Unterschreiben Sie das Schreiben.
+– Stellen Sie für jede Eintragung einen eigenen Antrag.
+– Fügen Sie einen Nachweis bei, dass die Forderung vollständig befriedigt ist: die Quittung des Gläubigers oder den zurückgegebenen Vollstreckungstitel. Eine Ratenzahlungsvereinbarung oder die bloße Zustimmung des Gläubigers reicht nicht.
+– Senden Sie den Antrag unterschrieben mit der Post. In Bayern ist Post oder Fax vorgeschrieben.
+Senden Sie nur das Schreiben auf den folgenden Seiten ab, nicht diese Seite.
+----
+
+{{ absender }}
+
+{{ empfaenger }}
+
+{{ ort }}, {{ datum }}
+Antrag auf vorzeitige Löschung meiner Eintragung im Schuldnerverzeichnis
+
+Sehr geehrte Damen und Herren,
+ich beantrage, die folgende Eintragung im Schuldnerverzeichnis vorzeitig zu löschen (§ 882e Abs. 3 Nr. 1 ZPO):
+Schuldner: {{ absender_einzeilig }}
+DR-Aktenzeichen des Gerichtsvollziehers: {{ dr_aktenzeichen }}
+Gerichtsvollzieher: {{ gerichtsvollzieher }}
+Datum der Eintragungsanordnung: {{ eintragungsanordnung_am }}
+Gläubiger: {{ glaeubiger }}
+Die Forderung des Gläubigers, wegen der die Eintragung angeordnet wurde, ist vollständig befriedigt. Als Nachweis füge ich bei:
+{% if nachweis_quittung %}– die Quittung des Gläubigers{% endif %}
+{% if nachweis_titel %}– den vom Gläubiger zurückgegebenen Vollstreckungstitel{% endif %}
+Mit freundlichen Grüßen
+
+
+{{ absender_name }}

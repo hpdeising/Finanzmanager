@@ -8,31 +8,51 @@ Start (nur an 127.0.0.1, Fachkonzept 11.1)::
 Die Datenbank kommt aus ``FINANZMANAGER_DATABASE_URL`` (Laufzeitrolle, ``.env.example``).
 """
 
+import os
+
 from fastapi import FastAPI
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.db import erzeuge_engine, sitzungsfabrik
-from app.kern.stammdaten import lade_basiszinsreihe, lade_feiertagskalender
+from app.kern.dokumente import GOTENBERG_URL_VARIABLE, Gotenberg, gotenberg_aus_umgebung
+from app.kern.stammdaten import (
+    lade_auskunfteien,
+    lade_basiszinsreihe,
+    lade_feiertagskalender,
+    lade_vollstreckungsgerichte,
+)
 from app.kern.web import Stammdaten, import_router
 from app.kern.web import router as kern_router
 from app.kern.web.router import laufende_version
 from app.module.verbindlichkeiten.api import dashboard_router as verbindlichkeiten_dashboard
 from app.module.verbindlichkeiten.api import router as verbindlichkeiten_router
+from app.module.verbindlichkeiten.api import schreiben_router as verbindlichkeiten_schreiben
 
 
-def erzeuge_app(sitzungen: sessionmaker[Session] | None = None) -> FastAPI:
+def erzeuge_app(
+    sitzungen: sessionmaker[Session] | None = None, pdf: Gotenberg | None = None
+) -> FastAPI:
     """Anwendung mit Sitzungsfabrik; ohne Angabe aus ``FINANZMANAGER_DATABASE_URL``.
 
     Die Stammdaten werden beim Start geladen und geprüft; eine kaputte Datei verhindert den
-    Start (Fachkonzept Kap. 7).
+    Start (Fachkonzept Kap. 7). PDF entsteht über ``pdf`` oder, ohne Angabe, über Gotenberg
+    unter ``FINANZMANAGER_GOTENBERG_URL``; ist beides nicht da, gibt es Schreiben nur als
+    Word-Dokument (Kap. 9).
     """
     app = FastAPI(title="Finanzmanager", version=laufende_version())
     app.state.sitzungen = sitzungen or sitzungsfabrik(erzeuge_engine())
     app.state.stammdaten = Stammdaten(
-        basiszinsreihe=lade_basiszinsreihe(), feiertage=lade_feiertagskalender()
+        basiszinsreihe=lade_basiszinsreihe(),
+        feiertage=lade_feiertagskalender(),
+        vollstreckungsgerichte=lade_vollstreckungsgerichte(),
+        auskunfteien=lade_auskunfteien(),
     )
+    if pdf is None and os.environ.get(GOTENBERG_URL_VARIABLE):
+        pdf = gotenberg_aus_umgebung()
+    app.state.pdf = pdf
     app.include_router(kern_router)
     app.include_router(import_router)
     app.include_router(verbindlichkeiten_router)
     app.include_router(verbindlichkeiten_dashboard)
+    app.include_router(verbindlichkeiten_schreiben)
     return app

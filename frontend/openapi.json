@@ -972,6 +972,37 @@
         "title": "CsvProfilEingabe",
         "type": "object"
       },
+      "Empfaengerart": {
+        "enum": [
+          "glaeubiger",
+          "vollstreckungsgericht",
+          "auskunftei"
+        ],
+        "title": "Empfaengerart",
+        "type": "string"
+      },
+      "EmpfaengervorschlagAusgabe": {
+        "properties": {
+          "anschrift": {
+            "$ref": "#/components/schemas/PostanschriftDaten"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "vorausgewaehlt": {
+            "title": "Vorausgewaehlt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kennung",
+          "anschrift",
+          "vorausgewaehlt"
+        ],
+        "title": "EmpfaengervorschlagAusgabe",
+        "type": "object"
+      },
       "EreignisAusgabe": {
         "properties": {
           "bekanntgabe_am": {
@@ -1177,6 +1208,44 @@
           "erinnerung"
         ],
         "title": "Ereignistyp",
+        "type": "string"
+      },
+      "FeldAusgabe": {
+        "properties": {
+          "beschriftung": {
+            "title": "Beschriftung",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pflicht": {
+            "title": "Pflicht",
+            "type": "boolean"
+          },
+          "typ": {
+            "$ref": "#/components/schemas/Feldtyp"
+          }
+        },
+        "required": [
+          "name",
+          "beschriftung",
+          "typ",
+          "pflicht"
+        ],
+        "title": "FeldAusgabe",
+        "type": "object"
+      },
+      "Feldtyp": {
+        "enum": [
+          "text",
+          "mehrzeilig",
+          "datum",
+          "betrag",
+          "ja_nein"
+        ],
+        "title": "Feldtyp",
         "type": "string"
       },
       "Format": {
@@ -1767,6 +1836,41 @@
         "title": "Parameter",
         "type": "object"
       },
+      "PostanschriftDaten": {
+        "properties": {
+          "name": {
+            "maxLength": 300,
+            "title": "Name",
+            "type": "string"
+          },
+          "ort": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Ort",
+            "type": "string"
+          },
+          "plz": {
+            "default": "",
+            "maxLength": 10,
+            "title": "Plz",
+            "type": "string"
+          },
+          "zeilen": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PostanschriftDaten",
+        "type": "object"
+      },
       "RatenWidgetZeile": {
         "properties": {
           "akte": {
@@ -1870,6 +1974,105 @@
           "nicht_berechnet"
         ],
         "title": "RestschuldWidget",
+        "type": "object"
+      },
+      "SchreibenAusgabe": {
+        "properties": {
+          "bestaetigung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bestaetigung"
+          },
+          "empfaenger": {
+            "$ref": "#/components/schemas/Empfaengerart"
+          },
+          "felder": {
+            "items": {
+              "$ref": "#/components/schemas/FeldAusgabe"
+            },
+            "title": "Felder",
+            "type": "array"
+          },
+          "grundlage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grundlage"
+          },
+          "mindestens_eins": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mindestens Eins",
+            "type": "array"
+          },
+          "nummer": {
+            "title": "Nummer",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nummer",
+          "titel",
+          "empfaenger",
+          "grundlage",
+          "felder",
+          "mindestens_eins",
+          "bestaetigung"
+        ],
+        "title": "SchreibenAusgabe",
+        "type": "object"
+      },
+      "SchreibenEingabe": {
+        "description": "Angaben zu einem Schreiben; ``felder`` nach der Liste des Schreibens.",
+        "properties": {
+          "absender": {
+            "$ref": "#/components/schemas/PostanschriftDaten"
+          },
+          "bestaetigt": {
+            "default": false,
+            "title": "Bestaetigt",
+            "type": "boolean"
+          },
+          "empfaenger": {
+            "$ref": "#/components/schemas/PostanschriftDaten"
+          },
+          "felder": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "maxProperties": 20,
+            "title": "Felder",
+            "type": "object"
+          }
+        },
+        "required": [
+          "absender",
+          "empfaenger"
+        ],
+        "title": "SchreibenEingabe",
         "type": "object"
       },
       "Status": {
@@ -2163,6 +2366,37 @@
         ],
         "title": "Verjaehrungsfall",
         "type": "string"
+      },
+      "VorbelegungAusgabe": {
+        "properties": {
+          "empfaenger": {
+            "items": {
+              "$ref": "#/components/schemas/EmpfaengervorschlagAusgabe"
+            },
+            "title": "Empfaenger",
+            "type": "array"
+          },
+          "felder": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "title": "Felder",
+            "type": "object"
+          }
+        },
+        "required": [
+          "empfaenger",
+          "felder"
+        ],
+        "title": "VorbelegungAusgabe",
+        "type": "object"
       },
       "VorschlagAusgabe": {
         "description": "Zuordnungsvorschlag für eine offene Importzeile (Kap. 8, Schritt 4).\n\n``vorgeschlagene_akte_id`` fehlt, wenn manuell zuzuordnen ist (Kap. 5.3).",
@@ -3273,6 +3507,141 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/schreiben/{nummer}": {
+      "get": {
+        "description": "Empfänger zur Auswahl und vorbelegte Felder; alles änderbar.",
+        "operationId": "lies_vorbelegung_api_verbindlichkeiten_akten__akte_id__schreiben__nummer__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "nummer",
+            "required": true,
+            "schema": {
+              "examples": [
+                "V-01"
+              ],
+              "pattern": "^V-0[1-6]$",
+              "title": "Nummer",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VorbelegungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Vorbelegung",
+        "tags": [
+          "verbindlichkeiten",
+          "schreiben"
+        ]
+      },
+      "post": {
+        "description": "Schreiben als PDF (Voreinstellung) oder Word-Dokument; wird nicht gespeichert.",
+        "operationId": "erzeuge_schreiben_api_verbindlichkeiten_akten__akte_id__schreiben__nummer__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "nummer",
+            "required": true,
+            "schema": {
+              "examples": [
+                "V-01"
+              ],
+              "pattern": "^V-0[1-6]$",
+              "title": "Nummer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "pdf",
+              "enum": [
+                "pdf",
+                "docx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchreibenEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}
+            },
+            "description": "Das Schreiben als PDF oder Word-Dokument zum Herunterladen."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Erzeuge Schreiben",
+        "tags": [
+          "verbindlichkeiten",
+          "schreiben"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/zahlungen": {
       "post": {
         "operationId": "neue_zahlung_api_verbindlichkeiten_akten__akte_id__zahlungen_post",
@@ -3868,6 +4237,33 @@
         "summary": "Bestaetige Zeile",
         "tags": [
           "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/schreiben": {
+      "get": {
+        "description": "Die Schreiben aus Kap. 9 mit ihren Feldern.",
+        "operationId": "liste_schreiben_api_verbindlichkeiten_schreiben_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SchreibenAusgabe"
+                  },
+                  "title": "Response Liste Schreiben Api Verbindlichkeiten Schreiben Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Schreiben",
+        "tags": [
+          "verbindlichkeiten",
+          "schreiben"
         ]
       }
     }
