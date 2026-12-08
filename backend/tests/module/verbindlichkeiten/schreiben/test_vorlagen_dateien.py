@@ -36,6 +36,7 @@ FELDER: dict[str, dict[str, str | bool]] = {
         "gerichtsvollzieher": "Gerichtsvollzieherin Beispiel",
         "eintragungsanordnung_am": "2025-03-01",
         "glaeubiger": "Muster Inkasso GmbH",
+        "geburtsdatum": "1980-05-17",
         "nachweis_quittung": True,
         "nachweis_titel": True,
     },
@@ -111,6 +112,55 @@ def test_nur_normen_aus_kapitel_9(nummer: str) -> None:
     assert set(NORM.findall(schreiben)) == NORMEN[nummer]
 
 
+@pytest.mark.parametrize("nummer", NUMMERN)
+def test_deckblatt_ohne_normen(nummer: str) -> None:
+    """Normen stehen nur im Schreiben (Vorgabe vom 08.12.2026)."""
+    deckblatt, _ = teile(erzeuge(schreibenart(nummer), FELDER[nummer]))
+    assert NORM.findall(deckblatt) == []
+    assert "§" not in deckblatt
+
+
+@pytest.mark.parametrize("nummer", ["V-01", "V-06"])
+def test_kein_anerkenntnis(nummer: str) -> None:
+    _, schreiben = teile(erzeuge(schreibenart(nummer), FELDER[nummer]))
+    assert "Dieses Schreiben ist kein Anerkenntnis der Forderung." in schreiben
+
+
+def test_v01_abtretung() -> None:
+    _, schreiben = teile(erzeuge(schreibenart("V-01"), {}))
+    assert (
+        "– falls die Forderung abgetreten wurde: den ursprünglichen Gläubiger und das Datum "
+        "der Abtretung." in schreiben
+    )
+
+
+def test_v02_vollstreckung_und_hinweis_zur_verjaehrung() -> None:
+    deckblatt, schreiben = teile(erzeuge(schreibenart("V-02"), FELDER["V-02"]))
+    assert (
+        "Solange ich die Raten vereinbarungsgemäß zahle, bitte ich Sie, von "
+        "Vollstreckungsmaßnahmen abzusehen." in schreiben
+    )
+    assert (
+        "Ein Ratenangebot und jede gezahlte Rate erkennen die Forderung an. Läuft die "
+        "Verjährung noch, beginnt sie damit neu. Ist die Forderung möglicherweise schon "
+        "verjährt, lassen Sie das vor dem Versand prüfen: Was Sie auf eine verjährte Forderung "
+        "zahlen, bekommen Sie in der Regel nicht zurück." in deckblatt
+    )
+    assert "Ein Ratenangebot" not in schreiben
+
+
+def test_v03_mit_titel_und_frist() -> None:
+    _, schreiben = teile(erzeuge(schreibenart("V-03"), FELDER["V-03"]))
+    assert (
+        "– mir die vollstreckbare Ausfertigung des Vollstreckungstitels herauszugeben "
+        "(§ 371 BGB analog): Vollstreckungsbescheid AG Musterort." in schreiben
+    )
+    assert (
+        "Bitte senden Sie mir beides innerhalb von zwei Wochen nach Erhalt dieses Schreibens "
+        "an die oben genannte Anschrift." in schreiben
+    )
+
+
 def test_v06_hinweis_im_wortlaut_auf_dem_deckblatt() -> None:
     deckblatt, schreiben = teile(erzeuge(schreibenart("V-06"), {}))
     assert V06_HINWEIS in deckblatt
@@ -122,7 +172,10 @@ def test_v03_ohne_titel() -> None:
     _, schreiben = teile(erzeuge(schreibenart("V-03"), {"ausgleich_am": "2026-11-30"}))
     assert "Vollstreckungstitel" not in schreiben
     assert set(NORM.findall(schreiben)) == {"§ 368 BGB"}
-    assert "die Quittung an die oben genannte Anschrift" in schreiben
+    assert (
+        "Bitte senden Sie mir die Quittung innerhalb von zwei Wochen nach Erhalt dieses "
+        "Schreibens an die oben genannte Anschrift." in schreiben
+    )
 
 
 def test_v04_hinweise_der_gerichte() -> None:
@@ -132,15 +185,27 @@ def test_v04_hinweise_der_gerichte() -> None:
     assert "Ratenzahlungsvereinbarung oder die bloße Zustimmung" in deckblatt
     assert "mit der Post" in deckblatt
     assert "Bayern" in deckblatt
+    assert (
+        "Bewahren Sie das Original des Titels auf. Verlangt das Gericht es, reichen Sie es nach."
+        in deckblatt
+    )
     for zeile in (
+        "Schuldner: Erika Beispiel, Testweg 1, 12345 Beispielstadt",
+        "Geburtsdatum: 17.05.1980",
         "DR-Aktenzeichen des Gerichtsvollziehers: DR II 123/26",
         "Gerichtsvollzieher: Gerichtsvollzieherin Beispiel",
         "Datum der Eintragungsanordnung: 01.03.2025",
         "Gläubiger: Muster Inkasso GmbH",
         "– die Quittung des Gläubigers",
-        "– den vom Gläubiger zurückgegebenen Vollstreckungstitel",
+        "– eine Kopie des vom Gläubiger zurückgegebenen Vollstreckungstitels",
     ):
         assert zeile in schreiben
+
+
+def test_v04_geburtsdatum_freiwillig() -> None:
+    felder = {k: v for k, v in FELDER["V-04"].items() if k != "geburtsdatum"}
+    _, schreiben = teile(erzeuge(schreibenart("V-04"), felder))
+    assert "Geburtsdatum" not in schreiben
 
 
 def test_v05_ohne_glaeubiger() -> None:
@@ -148,3 +213,8 @@ def test_v05_ohne_glaeubiger() -> None:
     _, schreiben = teile(erzeuge(schreibenart("V-05"), FELDER["V-05"]))
     assert "Muster Inkasso" not in schreiben.split("Sehr geehrte", 1)[1]
     assert "Geburtsdatum: 17.05.1980" in schreiben
+    assert (
+        "Bitte geben Sie dabei auch an, woher Sie die Daten haben, an wen Sie sie übermittelt "
+        "haben und welche Scorewerte Sie zu meiner Person gespeichert oder übermittelt haben."
+        in schreiben
+    )
