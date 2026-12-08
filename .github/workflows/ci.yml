@@ -43,8 +43,21 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
+      gotenberg:
+        # PDF aus Word für die Tests von kern/dokumente; dasselbe Image wie in
+        # docker-compose.yml, Digest ebenfalls von Hand. Service-Container nehmen keine
+        # Startargumente; die abgeschalteten Routen prüft der Job „Testbetrieb (Compose)“.
+        image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
+        ports:
+          - 127.0.0.1:3000:3000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:3000/health"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 40
     env:
       FINANZMANAGER_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:ci-wegwerf-kein-geheimnis@127.0.0.1:5432/postgres
+      FINANZMANAGER_TEST_GOTENBERG_URL: http://127.0.0.1:3000
       FINANZMANAGER_HYPOTHESIS_DB_PROFIL: db-ci
     steps:
       - name: Code auschecken
@@ -161,6 +174,41 @@ jobs:
             -d '{"bundesland":"SH"}' http://127.0.0.1:8080/api/haushalt
           curl --fail --silent --show-error http://127.0.0.1:8080/api/dashboard | grep -q verbindlichkeiten.restschuld
 
+      # Backend erreicht Gotenberg im internen Netz; Gotenberg selbst kommt nicht nach außen,
+      # und nur die Umwandlung mit LibreOffice ist offen (docker-compose.yml).
+      - name: PDF über Gotenberg
+        run: |
+          docker compose exec -T backend python - <<'EOF'
+          import io
+
+          from docx import Document
+
+          from app.kern.dokumente import gotenberg_aus_umgebung
+
+          dokument = Document()
+          dokument.add_paragraph("Probe")
+          puffer = io.BytesIO()
+          dokument.save(puffer)
+          assert gotenberg_aus_umgebung().docx_zu_pdf(puffer.getvalue()).startswith(b"%PDF-")
+          EOF
+          if docker compose exec -T gotenberg curl --silent --max-time 5 https://example.org; then
+            echo "Gotenberg erreicht das Internet." >&2
+            exit 1
+          fi
+          docker compose exec -T backend python - <<'EOF'
+          import urllib.error
+          import urllib.request
+
+          for pfad in ("/forms/chromium/convert/url", "/forms/pdfengines/merge"):
+              anfrage = urllib.request.Request("http://gotenberg:3000" + pfad, data=b"", method="POST")
+              try:
+                  urllib.request.urlopen(anfrage, timeout=5)
+              except urllib.error.HTTPError as fehler:
+                  assert fehler.code == 404, (pfad, fehler.code)
+              else:
+                  raise AssertionError(pfad)
+          EOF
+
       - name: Neustart behält die Daten
         run: |
           docker compose down
@@ -171,7 +219,7 @@ jobs:
         run: |
           docker compose ps --format '{{.Service}} {{.Publishers}}'
           test "$(docker compose port frontend 80)" = "127.0.0.1:8080"
-          for dienst in db backend; do
+          for dienst in db backend gotenberg; do
             test -z "$(docker compose ps --format '{{range .Publishers}}{{if .PublishedPort}}x{{end}}{{end}}' "$dienst")"
           done
 
