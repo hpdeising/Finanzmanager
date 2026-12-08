@@ -171,6 +171,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
   const [fehler, setFehler] = useState<string | null>(null);
   const [laedt, setLaedt] = useState(false);
   const [heruntergeladen, setHeruntergeladen] = useState<string | null>(null);
+  const [verjaehrt, setVerjaehrt] = useState<string[]>([]);
   const bestaetigung = useRef<HTMLDialogElement>(null);
 
   const art = katalog?.find((a) => a.nummer === nummer) ?? null;
@@ -209,6 +210,27 @@ export function Schreiben({ akteId }: { akteId: string }) {
       });
   }, [akteId, art]);
 
+  // V-02: Ist nach der Berechnung schon etwas verjährt, warnt die Seite vor dem Erzeugen
+  // (Vorgabe vom 08.12.2026). Verjährt ist ein Gegenstand nach dem letzten Tag seiner Frist.
+  useEffect(() => {
+    setVerjaehrt([]);
+    if (art?.nummer !== "V-02") {
+      return;
+    }
+    void api
+      .GET("/api/verbindlichkeiten/akten/{akte_id}", {
+        params: { path: { akte_id: akteId }, query: { stichtag: heute() } },
+      })
+      .then(({ data }) => {
+        const stichtag = data?.stichtag;
+        setVerjaehrt(
+          (data?.verjaehrung ?? [])
+            .filter((v) => v.ende !== null && stichtag !== undefined && v.ende < stichtag)
+            .map((v) => v.gegenstand),
+        );
+      });
+  }, [akteId, art]);
+
   function waehleEmpfaenger(kennung: string) {
     setWahl(kennung);
     const vorschlag = vorbelegung?.empfaenger.find((v) => v.kennung === kennung);
@@ -243,7 +265,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
       return;
     }
     setLaedt(true);
-    const { data, error } = await api.POST(
+    const { data, error, response } = await api.POST(
       "/api/verbindlichkeiten/akten/{akte_id}/schreiben/{nummer}",
       {
         params: { path: { akte_id: akteId, nummer: art.nummer }, query: { format } },
@@ -258,7 +280,13 @@ export function Schreiben({ akteId }: { akteId: string }) {
     );
     setLaedt(false);
     if (error || !(data instanceof Blob)) {
-      setFehler(fehlertext(error));
+      if (response.status === 503 && format === "pdf") {
+        // Ohne Gotenberg gibt es das Schreiben als Word-Dokument (Kap. 9).
+        setFormat("docx");
+        setFehler(`${fehlertext(error)} „Word“ ist jetzt ausgewählt.`);
+      } else {
+        setFehler(fehlertext(error));
+      }
       return;
     }
     setFehler(null);
@@ -333,6 +361,26 @@ export function Schreiben({ akteId }: { akteId: string }) {
       {art && vorbelegung && (
         <form onSubmit={absenden} className="kern-stack" aria-label={art.titel}>
           {art.grundlage && <p className="kern-body">Grundlage: {art.grundlage}</p>}
+          {verjaehrt.length > 0 && (
+            <div className="kern-stack">
+              <Meldung art="warning">
+                Nach der Berechnung ist die Verjährung schon eingetreten für: {verjaehrt.join(", ")}
+                . Ein Ratenangebot und jede gezahlte Rate erkennen die Forderung an. Was Sie auf
+                eine verjährte Forderung zahlen, bekommen Sie in der Regel nicht zurück. Prüfen Sie,
+                ob stattdessen V-06 (Einrede der Verjährung) passt. Sie können das Ratenangebot
+                trotzdem erzeugen.
+              </Meldung>
+              <div>
+                <button
+                  type="button"
+                  className="kern-btn kern-btn--secondary"
+                  onClick={() => setNummer("V-06")}
+                >
+                  <span className="kern-label">Stattdessen V-06 entwerfen</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           <AnschriftFelder
             id="s-absender"
