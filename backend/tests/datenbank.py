@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Hilfen für Tests gegen echtes PostgreSQL 16.
+"""Hilfen für Tests gegen echtes PostgreSQL 18.
 
 Jede Testsitzung legt über das Bootstrap-Skript eine eigene Datenbank ``fm_test_<hex>``
 an, migriert sie als Eigentümerrolle und löscht sie am Ende wieder. Die Tests laufen als
@@ -37,7 +37,7 @@ BACKEND: Final = Path(__file__).resolve().parent.parent
 HEAD: Final = "0005"
 TEST_ADMIN_URL_VARIABLE: Final = "FINANZMANAGER_TEST_ADMIN_DATABASE_URL"
 PRAEFIX: Final = "fm_test_"
-MINDESTVERSION: Final = 160000
+MINDESTVERSION: Final = 180000
 
 # --- Hypothesis-Profile für Property-Tests mit Datenbank ---------------------------
 # Die CI begrenzt die Beispielzahl, damit der Job unter etwa fünf Minuten bleibt; lokal

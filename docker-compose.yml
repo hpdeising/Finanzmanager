@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Testbetrieb auf dem eigenen Rechner: PostgreSQL 16, Backend und Oberfläche.
+# Testbetrieb auf dem eigenen Rechner: PostgreSQL 18, Backend und Oberfläche.
 #
 #   ./ausprobieren.sh        (Windows: .\ausprobieren.ps1)
 #
@@ -12,12 +12,15 @@ name: finanzmanager
 
 services:
   db:
-    image: postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORT:?POSTGRES_PASSWORT fehlt in .env (siehe .env.example)}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    # Ab PostgreSQL 18 liegt PGDATA unter /var/lib/postgresql/18/docker; das Volume gehört an
+    # /var/lib/postgresql (VOLUME des Images). Eigener Name, damit ein Volume aus dem
+    # Testbetrieb mit PostgreSQL 16 nicht im Weg ist: Ein neues Major liest es nicht.
     volumes:
-      - daten:/var/lib/postgresql/data
+      - daten18:/var/lib/postgresql
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
       interval: 2s
@@ -76,4 +79,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  daten:
+  daten18:

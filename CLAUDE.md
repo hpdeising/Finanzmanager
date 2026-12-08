@@ -14,7 +14,7 @@ Selbst gehostete, modulare Finanzverwaltung für Privatpersonen (AGPL-3.0-or-lat
 | Bereich | Technik |
 |---|---|
 | Backend | Python ≥ 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (typisiert), Alembic |
-| Datenbank | PostgreSQL ≥ 16 |
+| Datenbank | PostgreSQL ≥ 18 |
 | Frontend | React, TypeScript (strict), KERN-UX |
 | API-Typen | OpenAPI aus FastAPI; Frontend-Typen werden daraus generiert, nie von Hand geschrieben |
 | Dokumente | docxtpl, Gotenberg für PDF |
