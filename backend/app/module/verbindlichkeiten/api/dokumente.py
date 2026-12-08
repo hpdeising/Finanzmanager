@@ -167,7 +167,7 @@ def loesche_dokument(
     haushalt_id: HaushaltId,
     ablage: DokumentAblage,
 ) -> None:
-    """Dokument endgültig löschen; in älteren Sicherungen bleibt es enthalten."""
+    """Dokument endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem Ablauf."""
     with _fehler():
         loesche_aktendokument(
             session, ablage, haushalt_id=haushalt_id, akte_id=akte_id, dokument_id=dokument_id
