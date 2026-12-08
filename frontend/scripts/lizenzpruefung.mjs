@@ -6,6 +6,7 @@
 /** SPDX-Kennung → Lizenzfamilie aus CLAUDE.md. */
 export const SPDX_FAMILIE = {
   MIT: "MIT",
+  "MIT-0": "MIT-0",
   "BSD-2-Clause": "BSD",
   "BSD-3-Clause": "BSD",
   "0BSD": "0BSD",
