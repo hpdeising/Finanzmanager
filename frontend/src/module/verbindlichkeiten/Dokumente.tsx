@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Dokumente einer Akte (Fachkonzept 11.1, E-43): hochladen, herunterladen, löschen und einem
-// Ereignis als Beleg zuordnen. Erlaubt sind PDF, JPEG und PNG bis 20 MiB; die Art prüft der
-// Server am Inhalt. Der Server speichert jedes Dokument verschlüsselt; der Browser hält die
-// Datei nur für das Senden, nie in seinem Speicher. Gelöschte Dokumente bleiben in älteren
-// Sicherungen enthalten; das sagt die Oberfläche vor dem Löschen.
+// Ereignis als Beleg zuordnen; ein Ereignis kann mehrere Belege haben. Erlaubt sind PDF, JPEG
+// und PNG bis 20 MiB; die Art prüft der Server am Inhalt. Der Server speichert jedes Dokument
+// verschlüsselt; der Browser hält die Datei nur für das Senden, nie in seinem Speicher.
+// Gelöschte Dokumente bleiben in älteren Sicherungen enthalten; das sagt die Oberfläche vor
+// dem Löschen.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -87,6 +88,14 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
   }, [zuLoeschen]);
 
   const ereignisNach = new Map(ereignisse.map((e) => [e.id, e]));
+  const ereignisBezeichnung = (ereignisId: string) => {
+    const e = ereignisNach.get(ereignisId);
+    return e ? ereignisText(e) : "Ereignis";
+  };
+  // Belege je Ereignis in der Reihenfolge der Ereignisse der Akte (E-43: beliebig viele).
+  const belegeNachEreignis = ereignisse
+    .map((e) => [e.id, dokumente.filter((d) => d.belegt.includes(e.id))] as const)
+    .filter(([, belege]) => belege.length > 0);
 
   async function hochladen(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -126,8 +135,8 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
   async function zuordnen(ereignis: FormEvent) {
     ereignis.preventDefault();
     setErledigt(null);
-    const { error } = await api.PUT(
-      "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/beleg",
+    const { error } = await api.POST(
+      "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/belege",
       {
         params: { path: { akte_id: akteId, ereignis_id: zuordnungEreignis } },
         body: { dokument_id: zuordnungDokument },
@@ -137,18 +146,18 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
       setFehler(fehlertext(error));
     } else {
       setFehler(null);
-      setErledigt("Der Beleg ist zugeordnet.");
+      setErledigt("Der Beleg ist hinzugefügt.");
       setZuordnungDokument("");
       setZuordnungEreignis("");
     }
     lade();
   }
 
-  async function loeseBeleg(ereignisId: string) {
+  async function entferneBeleg(ereignisId: string, dokumentId: string) {
     setErledigt(null);
     const { error } = await api.DELETE(
-      "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/beleg",
-      { params: { path: { akte_id: akteId, ereignis_id: ereignisId } } },
+      "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/belege/{dokument_id}",
+      { params: { path: { akte_id: akteId, ereignis_id: ereignisId, dokument_id: dokumentId } } },
     );
     setFehler(error ? fehlertext(error) : null);
     lade();
@@ -247,23 +256,9 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
                   <td className="kern-table__cell">
                     {d.belegt.length === 0
                       ? "–"
-                      : d.belegt.map((ereignisId) => {
-                          const e = ereignisNach.get(ereignisId);
-                          const text = e ? ereignisText(e) : "Ereignis";
-                          return (
-                            <div key={ereignisId}>
-                              {text}{" "}
-                              <button
-                                type="button"
-                                className="kern-btn kern-btn--tertiary kern-btn--small"
-                                aria-label={`Beleg lösen: ${d.dateiname} von ${text}`}
-                                onClick={() => void loeseBeleg(ereignisId)}
-                              >
-                                <span className="kern-label">Beleg lösen</span>
-                              </button>
-                            </div>
-                          );
-                        })}
+                      : d.belegt.map((ereignisId) => (
+                          <div key={ereignisId}>{ereignisBezeichnung(ereignisId)}</div>
+                        ))}
                   </td>
                   <td className="kern-table__cell kern-table__cell--action">
                     <button
@@ -285,6 +280,39 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
         </div>
       ) : (
         <p className="kern-body">Zu dieser Akte gibt es noch keine Dokumente.</p>
+      )}
+
+      {belegeNachEreignis.length > 0 && (
+        <>
+          <h3 className="kern-heading-small" id="belege-nach-ereignis">
+            Belege nach Ereignis
+          </h3>
+          <ul className="kern-list" aria-labelledby="belege-nach-ereignis">
+            {belegeNachEreignis.map(([ereignisId, belege]) => {
+              const text = ereignisBezeichnung(ereignisId);
+              return (
+                <li key={ereignisId}>
+                  {text}
+                  <ul className="kern-list">
+                    {belege.map((d) => (
+                      <li key={d.id}>
+                        {d.dateiname}{" "}
+                        <button
+                          type="button"
+                          className="kern-btn kern-btn--tertiary kern-btn--small"
+                          aria-label={`Beleg entfernen: ${d.dateiname} von ${text}`}
+                          onClick={() => void entferneBeleg(ereignisId, d.id)}
+                        >
+                          <span className="kern-label">Entfernen</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
 
       <h3 className="kern-heading-small">Dokument hochladen</h3>
@@ -339,14 +367,14 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
 
       {dokumente.length > 0 && ereignisse.length > 0 && (
         <>
-          <h3 className="kern-heading-small">Beleg zuordnen</h3>
+          <h3 className="kern-heading-small">Beleg hinzufügen</h3>
           <p className="kern-body">
-            Ein Ereignis hat höchstens einen Beleg; ein neuer ersetzt den bisherigen.
+            Ein Ereignis kann mehrere Belege haben, etwa jede Seite eines Briefs als eigenes Foto.
           </p>
           <form
             onSubmit={(e) => void zuordnen(e)}
             className="kern-stack"
-            aria-label="Beleg zuordnen"
+            aria-label="Beleg hinzufügen"
           >
             <div className="fm-formular">
               <div className="kern-form-input">
@@ -394,7 +422,7 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
             </div>
             <div>
               <button type="submit" className="kern-btn kern-btn--secondary">
-                <span className="kern-label">Zuordnen</span>
+                <span className="kern-label">Hinzufügen</span>
               </button>
             </div>
           </form>

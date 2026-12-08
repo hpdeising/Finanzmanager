@@ -59,12 +59,14 @@ def _belegte_ereignisse(session: Session, dokument_id: uuid.UUID) -> tuple[uuid.
     )
 
 
-def _setze_beleg(
+def _fuege_beleg_hinzu(
     session: Session, akte_id: uuid.UUID, ereignis_id: uuid.UUID, dokument_id: uuid.UUID
 ) -> None:
-    session.execute(delete(EreignisBeleg).where(EreignisBeleg.ereignis_id == ereignis_id))
-    session.add(EreignisBeleg(ereignis_id=ereignis_id, akte_id=akte_id, dokument_id=dokument_id))
-    session.flush()
+    if session.get(EreignisBeleg, (ereignis_id, dokument_id)) is None:
+        session.add(
+            EreignisBeleg(ereignis_id=ereignis_id, akte_id=akte_id, dokument_id=dokument_id)
+        )
+        session.flush()
 
 
 def dokumente_der_akte(
@@ -116,7 +118,7 @@ def lege_aktendokument_an(
         session.add(AkteDokument(akte_id=akte_id, dokument_id=neu.id))
         session.flush()
         if ereignis_id is not None:
-            _setze_beleg(session, akte_id, ereignis_id, neu.id)
+            _fuege_beleg_hinzu(session, akte_id, ereignis_id, neu.id)
         session.commit()
     except BaseException:
         session.rollback()
@@ -165,7 +167,7 @@ def loesche_aktendokument(
     loesche_dokument(session, ablage, haushalt_id=haushalt_id, dokument_id=dokument_id)
 
 
-def setze_beleg(
+def fuege_beleg_hinzu(
     session: Session,
     *,
     haushalt_id: uuid.UUID,
@@ -173,7 +175,7 @@ def setze_beleg(
     ereignis_id: uuid.UUID,
     dokument_id: uuid.UUID,
 ) -> None:
-    """Dokument der Akte als Beleg des Ereignisses; ein bisheriger Beleg wird ersetzt.
+    """Dokument der Akte als weiteren Beleg des Ereignisses; ist es das schon, bleibt alles.
 
     Raises:
         AkteUnbekanntError: wenn die Akte nicht zum Haushalt gehört.
@@ -183,19 +185,30 @@ def setze_beleg(
     _pruefe_akte(session, haushalt_id, akte_id)
     _pruefe_ereignis(session, akte_id, ereignis_id)
     _pruefe_dokument(session, akte_id, dokument_id)
-    _setze_beleg(session, akte_id, ereignis_id, dokument_id)
+    _fuege_beleg_hinzu(session, akte_id, ereignis_id, dokument_id)
 
 
 def entferne_beleg(
-    session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID, ereignis_id: uuid.UUID
+    session: Session,
+    *,
+    haushalt_id: uuid.UUID,
+    akte_id: uuid.UUID,
+    ereignis_id: uuid.UUID,
+    dokument_id: uuid.UUID,
 ) -> None:
-    """Beleg vom Ereignis lösen; das Dokument bleibt an der Akte.
+    """Dokument als Beleg vom Ereignis lösen; es bleibt an der Akte. Ohne Beleg: nichts.
 
     Raises:
         AkteUnbekanntError: wenn die Akte nicht zum Haushalt gehört.
         EreignisUnbekanntError: wenn das Ereignis nicht zur Akte gehört.
+        DokumentUnbekanntError: wenn das Dokument nicht zur Akte gehört.
     """
     _pruefe_akte(session, haushalt_id, akte_id)
     _pruefe_ereignis(session, akte_id, ereignis_id)
-    session.execute(delete(EreignisBeleg).where(EreignisBeleg.ereignis_id == ereignis_id))
+    _pruefe_dokument(session, akte_id, dokument_id)
+    session.execute(
+        delete(EreignisBeleg).where(
+            EreignisBeleg.ereignis_id == ereignis_id, EreignisBeleg.dokument_id == dokument_id
+        )
+    )
     session.flush()

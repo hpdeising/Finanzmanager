@@ -4139,56 +4139,10 @@
         ]
       }
     },
-    "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/beleg": {
-      "delete": {
-        "description": "Beleg vom Ereignis lösen; das Dokument bleibt an der Akte.",
-        "operationId": "entferne_ereignisbeleg_api_verbindlichkeiten_akten__akte_id__ereignisse__ereignis_id__beleg_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "akte_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Akte Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "ereignis_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Ereignis Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Entferne Ereignisbeleg",
-        "tags": [
-          "verbindlichkeiten",
-          "dokumente"
-        ]
-      },
-      "put": {
-        "description": "Dokument der Akte als Beleg des Ereignisses; ein bisheriger Beleg wird ersetzt.",
-        "operationId": "setze_ereignisbeleg_api_verbindlichkeiten_akten__akte_id__ereignisse__ereignis_id__beleg_put",
+    "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/belege": {
+      "post": {
+        "description": "Dokument der Akte als weiteren Beleg des Ereignisses; ein Ereignis hat beliebig viele.",
+        "operationId": "fuege_ereignisbeleg_hinzu_api_verbindlichkeiten_akten__akte_id__ereignisse__ereignis_id__belege_post",
         "parameters": [
           {
             "in": "path",
@@ -4236,7 +4190,65 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Setze Ereignisbeleg",
+        "summary": "Fuege Ereignisbeleg Hinzu",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/belege/{dokument_id}": {
+      "delete": {
+        "description": "Dokument als Beleg vom Ereignis lösen; das Dokument bleibt an der Akte.",
+        "operationId": "entferne_ereignisbeleg_api_verbindlichkeiten_akten__akte_id__ereignisse__ereignis_id__belege__dokument_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entferne Ereignisbeleg",
         "tags": [
           "verbindlichkeiten",
           "dokumente"

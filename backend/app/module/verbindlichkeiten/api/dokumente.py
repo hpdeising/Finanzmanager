@@ -31,10 +31,10 @@ from app.module.verbindlichkeiten.akten import (
     EreignisUnbekanntError,
     dokumente_der_akte,
     entferne_beleg,
+    fuege_beleg_hinzu,
     lege_aktendokument_an,
     lies_aktendokument,
     loesche_aktendokument,
-    setze_beleg,
 )
 
 router = APIRouter(prefix="/api/verbindlichkeiten", tags=["verbindlichkeiten", "dokumente"])
@@ -47,7 +47,7 @@ class DokumentAusgabe(BaseModel):
     groesse: int
     angelegt_am: datetime
     belegt: list[uuid.UUID]
-    """Ereignisse der Akte, deren Beleg dieses Dokument ist."""
+    """Ereignisse der Akte, die dieses Dokument belegt."""
 
 
 class BelegEingabe(BaseModel):
@@ -174,19 +174,19 @@ def loesche_dokument(
         )
 
 
-@router.put(
-    "/akten/{akte_id}/ereignisse/{ereignis_id}/beleg", status_code=status.HTTP_204_NO_CONTENT
+@router.post(
+    "/akten/{akte_id}/ereignisse/{ereignis_id}/belege", status_code=status.HTTP_204_NO_CONTENT
 )
-def setze_ereignisbeleg(
+def fuege_ereignisbeleg_hinzu(
     akte_id: uuid.UUID,
     ereignis_id: uuid.UUID,
     eingabe: BelegEingabe,
     session: Sitzung,
     haushalt_id: HaushaltId,
 ) -> None:
-    """Dokument der Akte als Beleg des Ereignisses; ein bisheriger Beleg wird ersetzt."""
+    """Dokument der Akte als weiteren Beleg des Ereignisses; ein Ereignis hat beliebig viele."""
     with _fehler():
-        setze_beleg(
+        fuege_beleg_hinzu(
             session,
             haushalt_id=haushalt_id,
             akte_id=akte_id,
@@ -196,11 +196,22 @@ def setze_ereignisbeleg(
 
 
 @router.delete(
-    "/akten/{akte_id}/ereignisse/{ereignis_id}/beleg", status_code=status.HTTP_204_NO_CONTENT
+    "/akten/{akte_id}/ereignisse/{ereignis_id}/belege/{dokument_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
 )
 def entferne_ereignisbeleg(
-    akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
+    akte_id: uuid.UUID,
+    ereignis_id: uuid.UUID,
+    dokument_id: uuid.UUID,
+    session: Sitzung,
+    haushalt_id: HaushaltId,
 ) -> None:
-    """Beleg vom Ereignis lösen; das Dokument bleibt an der Akte."""
+    """Dokument als Beleg vom Ereignis lösen; das Dokument bleibt an der Akte."""
     with _fehler():
-        entferne_beleg(session, haushalt_id=haushalt_id, akte_id=akte_id, ereignis_id=ereignis_id)
+        entferne_beleg(
+            session,
+            haushalt_id=haushalt_id,
+            akte_id=akte_id,
+            ereignis_id=ereignis_id,
+            dokument_id=dokument_id,
+        )

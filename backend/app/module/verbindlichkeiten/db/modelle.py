@@ -250,8 +250,9 @@ class EreignisBeleg(Basis):
 
     Eine eigene Tabelle statt einer Spalte am Ereignis, weil ein Ereignis mit Buchung
     unveränderlich ist (Kap. 4.1); der Beleg einer Zahlung lässt sich trotzdem nachreichen.
-    Je Ereignis höchstens ein Beleg. Die zusammengesetzten Fremdschlüssel sichern, dass Ereignis
-    und Dokument zur selben Akte gehören.
+    Ein Ereignis kann mehrere Belege haben, etwa die Seiten eines Briefs als einzelne Fotos;
+    dasselbe Dokument belegt es höchstens einmal (E-43, Migration 0009). Die zusammengesetzten
+    Fremdschlüssel sichern, dass Ereignis und Dokument zur selben Akte gehören.
     """
 
     __tablename__ = "ereignis_beleg"
@@ -268,4 +269,4 @@ class EreignisBeleg(Basis):
 
     ereignis_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     akte_id: Mapped[uuid.UUID] = mapped_column()
-    dokument_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    dokument_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, index=True)
