@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Testbetrieb unter Windows starten (README, Abschnitt Ausprobieren): legt beim ersten Mal eine .env mit
 # zufälligen Passwörtern an, baut die Images aus dem Quellcode und startet alles im Hintergrund.
+# Aufruf: powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1
+# (die Ausführungsrichtlinie blockiert sonst das heruntergeladene Skript).
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
@@ -30,4 +32,6 @@ $port = (Select-String -Path .env -Pattern '^FINANZMANAGER_PORT=(.+)$').Matches.
 if (-not $port) { $port = "8080" }
 Write-Host ""
 Write-Host "Der Finanzmanager laeuft: http://127.0.0.1:$port"
+Write-Host "Beispielakte GK-0001 (nach Wahl des Bundeslands): docker compose exec backend python -m app.module.verbindlichkeiten.beispiel"
 Write-Host "Stoppen: docker compose down   Daten loeschen: docker compose down --volumes"
+Write-Host "Naechster Start: powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1"
