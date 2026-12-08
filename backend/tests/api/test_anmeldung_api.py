@@ -82,6 +82,7 @@ def test_sitzung_vor_der_einrichtung(client: TestClient) -> None:
         "csrf_token": None,
         "wiederherstellung_bestaetigt": None,
         "wiederherstellungsschluessel": None,
+        "sicherungsauftrag": None,
     }
 
 
