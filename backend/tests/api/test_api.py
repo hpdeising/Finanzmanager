@@ -192,6 +192,40 @@ def test_rate_im_ratenplan(eingerichtet: TestClient) -> None:
     assert falscher_typ.status_code == 422
 
 
+def test_angaben_zur_eintragungsanordnung(eingerichtet: TestClient) -> None:
+    """Optional DR-Aktenzeichen und Gerichtsvollzieher (Kap. 4.5, 9; 08.12.2026).
+
+    Leere Eingaben und Leerzeichen am Rand fallen weg; bei anderen Ereignissen gibt es beides
+    nicht.
+    """
+    akte_id = akte_mit_hauptforderung(eingerichtet)
+    antwort = eingerichtet.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={
+            "typ": "eintragungsanordnung",
+            "datum": "2025-03-01",
+            "bekanntgabe_am": "2025-03-04",
+            "dr_aktenzeichen": " DR II 123/26 ",
+            "gerichtsvollzieher": "",
+        },
+    )
+    assert antwort.status_code == 201, antwort.text
+    (ereignis,) = detail(eingerichtet, akte_id)["ereignisse"]
+    assert ereignis["dr_aktenzeichen"] == "DR II 123/26"
+    assert ereignis["gerichtsvollzieher"] is None
+    assert ereignis["bekanntgabe_am"] == "2025-03-04"
+    falscher_typ = eingerichtet.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={"typ": "anerkenntnis", "datum": "2025-01-02", "gerichtsvollzieher": "G. Beispiel"},
+    )
+    assert falscher_typ.status_code == 422
+    zeilenumbruch = eingerichtet.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={"typ": "eintragungsanordnung", "datum": "2025-03-01", "dr_aktenzeichen": "DR\nII"},
+    )
+    assert zeilenumbruch.status_code == 422
+
+
 def test_zahlung_nicht_ueber_ereignisse(eingerichtet: TestClient) -> None:
     akte_id = akte_mit_hauptforderung(eingerichtet)
     antwort = eingerichtet.post(

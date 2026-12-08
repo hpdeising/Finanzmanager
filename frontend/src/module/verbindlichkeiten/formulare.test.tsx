@@ -56,6 +56,57 @@ describe("EreignisFormular", () => {
     expect(JSON.parse(await post!.text())).toEqual({ typ: "zustellung_mahnbescheid", datum: null });
   });
 
+  it("fragt bei der Eintragungsanordnung Bekanntgabe, DR-Aktenzeichen und Gerichtsvollzieher ab", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    expect(screen.queryByLabelText(/DR-Aktenzeichen/)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "eintragungsanordnung" },
+    });
+    fireEvent.change(screen.getByLabelText(/Datum/), { target: { value: "2025-03-01" } });
+    fireEvent.change(screen.getByLabelText(/Tag der Bekanntgabe/), {
+      target: { value: "2025-03-04" },
+    });
+    fireEvent.change(screen.getByLabelText(/DR-Aktenzeichen/), {
+      target: { value: " DR II 123/26 " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "eintragungsanordnung",
+      datum: "2025-03-01",
+      bekanntgabe_am: "2025-03-04",
+      dr_aktenzeichen: "DR II 123/26",
+    });
+  });
+
+  it("sendet die Angaben zur Eintragungsanordnung nicht bei einem anderen Ereignis", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    const auswahl = screen.getByRole("combobox", { name: "Ereignis" });
+    fireEvent.change(auswahl, { target: { value: "eintragungsanordnung" } });
+    fireEvent.change(screen.getByLabelText(/Gerichtsvollzieher/), {
+      target: { value: "Gerichtsvollzieherin Beispiel" },
+    });
+    fireEvent.change(auswahl, { target: { value: "anerkenntnis" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({ typ: "anerkenntnis", datum: null });
+  });
+
+  it("hat bei der Eintragungsanordnung keine automatisch erkennbaren Barrieren", async () => {
+    bildeApiNach({});
+    const { container } = render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "eintragungsanordnung" },
+    });
+    expect(await barrieren(container)).toEqual([]);
+  });
+
   it("hat keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({});
     const { container } = render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);

@@ -336,6 +336,26 @@ def test_rate_des_ratenplans_bleibt_erhalten(session: Session) -> None:
     assert inhalt.ereignisse == (vereinbart,)
 
 
+def test_angaben_zur_eintragungsanordnung_bleiben_erhalten(session: Session) -> None:
+    """DR-Aktenzeichen und Gerichtsvollzieher in den Details (Kap. 4.5, 08.12.2026)."""
+    haushalt_id, akte_id = neue_akte(session)
+    eintragung = Ereignis(
+        E.EINTRAGUNGSANORDNUNG,
+        T(2025, 3, 1),
+        dr_aktenzeichen="DR II 123/26",
+        gerichtsvollzieher="Gerichtsvollzieherin Beispiel",
+    )
+    ereignis_id = erfasse_ereignis(session, akte_id=akte_id, ereignis=eintragung)
+    zeile = session.get(EreignisZeile, ereignis_id)
+    assert zeile is not None
+    assert zeile.details == {
+        "dr_aktenzeichen": "DR II 123/26",
+        "gerichtsvollzieher": "Gerichtsvollzieherin Beispiel",
+    }
+    inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    assert inhalt.ereignisse == (eintragung,)
+
+
 def test_versaeumnisurteil_bleibt_erhalten(session: Session) -> None:
     haushalt_id, akte_id = neue_akte(session)
     urteil = Ereignis(E.ZUSTELLUNG_URTEIL, T(2024, 6, 3), versaeumnisurteil=True)

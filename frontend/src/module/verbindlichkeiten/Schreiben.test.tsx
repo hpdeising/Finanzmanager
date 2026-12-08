@@ -133,6 +133,10 @@ describe("Schreiben", () => {
     nachbilden();
     render(<Schreiben akteId={ID} />);
     await waehle("V-01");
+    // Opt-in: ohne gemerkten Absender ist das Kästchen aus (Entscheidung vom 08.12.2026).
+    expect(
+      (screen.getByLabelText(/Absender in diesem Browser merken/) as HTMLInputElement).checked,
+    ).toBe(false);
     fireEvent.change(screen.getAllByLabelText("Name")[0]!, { target: { value: "Erika Beispiel" } });
     fireEvent.change(screen.getByLabelText("PLZ"), { target: { value: "12345" } });
     fireEvent.change(screen.getByLabelText("Ort"), { target: { value: "Beispielstadt" } });
