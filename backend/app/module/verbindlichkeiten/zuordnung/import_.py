@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.kern.import_ import (
@@ -78,10 +78,15 @@ def vorschlaege(
 
 
 def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
+    """Merkmale der Akten für Vorschläge; als irrtümlich angelegt geschlossene fehlen (E-46)."""
+    irrtuemlich = exists().where(
+        EreignisZeile.akte_id == Akte.id,
+        EreignisZeile.typ == Ereignistyp.AKTE_IRRTUEMLICH.value,
+    )
     zeilen = session.execute(
         select(Akte.id, Glaeubiger.iban, Akte.aktenzeichen_glaeubiger)
         .join(Glaeubiger, Glaeubiger.id == Akte.glaeubiger_id)
-        .where(Akte.haushalt_id == haushalt_id)
+        .where(Akte.haushalt_id == haushalt_id, ~irrtuemlich)
         .order_by(Akte.angelegt_am, Akte.id)
     ).all()
     plaene: dict[uuid.UUID, list[Ereignis]] = defaultdict(list)
@@ -124,6 +129,7 @@ def bestaetige(
         ZeileUnbekanntError: wenn es die Zeile im Haushalt nicht gibt.
         AkteUnbekanntError: wenn eine Akte nicht zum Haushalt gehört.
         EingabeUngueltigError: wenn die Aufteilung nicht aufgeht oder eine Akte doppelt steht.
+        AkteGesperrtError: wenn eine Akte als irrtümlich angelegt geschlossen ist (E-46).
         LaufAbgeschlossenError, ZeileNichtBuchbarError: aus dem Kern (``markiere_gebucht``).
     """
     zeile = session.get(ImportZeile, zeile_id)

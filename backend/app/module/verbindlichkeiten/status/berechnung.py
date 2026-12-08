@@ -18,6 +18,9 @@ Ablauf:
    Restschuld 0,00 € ist und alle Nachwirkungs-Aufgaben erledigt sind. Informationen bleiben
    sichtbar.
 4. Rückweg (E-37): Steigt die Restschuld wieder über 0,00 €, gilt wieder der Status aus 1.
+5. Als irrtümlich angelegt geschlossen (E-46, Entscheidung vom 08.12.2026): Ab dem Ereignis
+   ``akte_irrtuemlich`` ist die Akte ``geschlossen``, ohne Merkmale, Nachwirkungs-Aufgaben und
+   Warnungen. Alle ihre Buchungen sind dann storniert; Schritte 1 bis 4 entfallen.
 """
 
 from collections.abc import Sequence
@@ -30,6 +33,7 @@ from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp
 from app.module.verbindlichkeiten.fristen import Dauer, Einheit, Fristart, fristende
 
 EIN_TAG = timedelta(days=1)
+HINWEIS_IRRTUEMLICH = "Als irrtümlich angelegt geschlossen; alle Buchungen sind storniert."
 HINWEIS_VOLLSTRECKUNG_TROTZ_ERFUELLUNG = (
     "Der Gläubiger vollstreckt nach dem Ausgleich weiter. Dagegen kommen die "
     "Vollstreckungsabwehrklage (§ 767 ZPO) und die einstweilige Einstellung der "
@@ -138,8 +142,11 @@ def status_berechnen(
     """Status, Merkmale und Nachwirkungs-Aufgaben zum ``stichtag`` (Kap. 6).
 
     ``ergebnis`` ist die Berechnung zum selben Stichtag (``berechne``); aus ihr kommen Restschuld
-    und Ausgleichstag.
+    und Ausgleichstag. Eine als irrtümlich angelegt geschlossene Akte ist ab diesem Tag
+    ``geschlossen``, ohne Merkmale, Aufgaben und Warnungen (E-46).
     """
+    if irrtuemlich_am(ereignisse, stichtag) is not None:
+        return status_irrtuemlich()
     erfasst = sorted(
         (e for e in ereignisse if e.datum is not None and e.datum <= stichtag),
         key=lambda e: e.datum or date.min,
@@ -172,6 +179,25 @@ def status_berechnen(
         )
     return Statusergebnis(
         status, merkmale, aufgaben, ausgeglichen_am, tuple(hinweise), tuple(warnungen)
+    )
+
+
+def status_irrtuemlich() -> Statusergebnis:
+    """Status einer als irrtümlich angelegt geschlossenen Akte: ``geschlossen``, ohne Merkmale,
+    Aufgaben und Warnungen (E-46)."""
+    return Statusergebnis(Status.GESCHLOSSEN, frozenset(), hinweise=(HINWEIS_IRRTUEMLICH,))
+
+
+def irrtuemlich_am(ereignisse: Sequence[Ereignis], stichtag: date) -> date | None:
+    """Tag, an dem die Akte als irrtümlich angelegt geschlossen wurde, wenn er bis zum
+    ``stichtag`` liegt (E-46)."""
+    return min(
+        (
+            e.datum
+            for e in ereignisse
+            if e.typ is Ereignistyp.AKTE_IRRTUEMLICH and e.datum is not None and e.datum <= stichtag
+        ),
+        default=None,
     )
 
 

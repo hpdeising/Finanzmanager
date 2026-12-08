@@ -70,6 +70,7 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   bestreiten_beendet: "Bestreiten beendet",
   sofortige_beschwerde: "Sofortige Beschwerde (gegen Kostenfestsetzung)",
   erinnerung: "Erinnerung (gegen Kostenfestsetzung)",
+  akte_irrtuemlich: "Als irrtümlich angelegt geschlossen",
 };
 
 export const FRISTART: Record<Schemas["Fristart"], string> = {

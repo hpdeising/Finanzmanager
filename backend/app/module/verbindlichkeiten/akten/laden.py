@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, aliased
 
 from app.kern.haushalt import Haushalt
@@ -32,6 +32,7 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteil,
     Bestandteilart,
     Ereignis,
+    Ereignistyp,
     Gruppe,
     Tageszaehlung,
     Teilung,
@@ -54,6 +55,8 @@ class AktenKopf:
     richtung: str
     verbraucherdarlehen: bool
     angelegt_am: datetime
+    irrtuemlich: bool = False
+    """Als irrtümlich angelegt geschlossen (E-46)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,15 +84,34 @@ class Akteninhalt:
     erfasst: tuple[ErfasstesEreignis, ...]
 
 
-def akten(session: Session, *, haushalt_id: uuid.UUID) -> list[AktenKopf]:
-    """Akten des Haushalts, die zuletzt angelegte zuerst."""
-    zeilen = session.execute(
-        select(Akte, Glaeubiger.name)
+def akten(
+    session: Session, *, haushalt_id: uuid.UUID, auch_irrtuemliche: bool = False
+) -> list[AktenKopf]:
+    """Akten des Haushalts, die zuletzt angelegte zuerst.
+
+    Als irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``
+    (E-46). Normal geschlossene Akten sind dabei (Kap. 6).
+    """
+    irrtuemlich = (
+        exists()
+        .where(
+            EreignisZeile.akte_id == Akte.id,
+            EreignisZeile.typ == Ereignistyp.AKTE_IRRTUEMLICH.value,
+        )
+        .label("irrtuemlich")
+    )
+    abfrage = (
+        select(Akte, Glaeubiger.name, irrtuemlich)
         .join(Glaeubiger, Glaeubiger.id == Akte.glaeubiger_id)
         .where(Akte.haushalt_id == haushalt_id)
         .order_by(Akte.angelegt_am.desc(), Akte.id)
-    ).all()
-    return [_kopf(akte, name) for akte, name in zeilen]
+    )
+    zeilen = session.execute(abfrage).all()
+    return [
+        _kopf(akte, name, irrtuemlich=markiert)
+        for akte, name, markiert in zeilen
+        if auch_irrtuemliche or not markiert
+    ]
 
 
 def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -> Akteninhalt:
@@ -110,8 +132,9 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
     akte, name, land = zeile
     erfasst = _erfasst(session, akte_id)
     gueltig = [e for e in erfasst if not e.storniert]
+    irrtuemlich = any(e.ereignis.typ is Ereignistyp.AKTE_IRRTUEMLICH for e in erfasst)
     return Akteninhalt(
-        kopf=_kopf(akte, name),
+        kopf=_kopf(akte, name, irrtuemlich=irrtuemlich),
         parameter=_parameter(session, akte),
         verbraucherdarlehen=akte.verbraucherdarlehen,
         haushalt_land=land,
@@ -126,7 +149,7 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
     )
 
 
-def _kopf(akte: Akte, name: str) -> AktenKopf:
+def _kopf(akte: Akte, name: str, *, irrtuemlich: bool) -> AktenKopf:
     return AktenKopf(
         id=akte.id,
         glaeubiger_id=akte.glaeubiger_id,
@@ -135,6 +158,7 @@ def _kopf(akte: Akte, name: str) -> AktenKopf:
         richtung=akte.richtung,
         verbraucherdarlehen=akte.verbraucherdarlehen,
         angelegt_am=akte.angelegt_am,
+        irrtuemlich=irrtuemlich,
     )
 
 

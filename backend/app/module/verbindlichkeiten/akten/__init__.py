@@ -21,10 +21,19 @@ from app.module.verbindlichkeiten.akten.dokumente import (
 )
 from app.module.verbindlichkeiten.akten.fehler import (
     AblageFehltError,
+    AkteGesperrtError,
     AkteHatBuchungenError,
     AkteUnbekanntError,
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
+    IrrtuemlichNichtMoeglichError,
+)
+from app.module.verbindlichkeiten.akten.irrtuemlich import (
+    Irrtuemlich,
+    irrtuemlich,
+    ist_irrtuemlich,
+    schliesse_irrtuemlich,
+    von_der_datenbank_gesperrt,
 )
 from app.module.verbindlichkeiten.akten.laden import (
     Akteninhalt,
@@ -37,6 +46,7 @@ from app.module.verbindlichkeiten.akten.loeschen import Loeschung, loesche_akte,
 
 __all__ = [
     "AblageFehltError",
+    "AkteGesperrtError",
     "AkteHatBuchungenError",
     "AkteUnbekanntError",
     "AktenKopf",
@@ -45,6 +55,8 @@ __all__ = [
     "EreignisUnbekanntError",
     "ErfasstesEreignis",
     "GlaeubigerUnbekanntError",
+    "Irrtuemlich",
+    "IrrtuemlichNichtMoeglichError",
     "Loeschung",
     "akten",
     "dokumente_der_akte",
@@ -52,6 +64,8 @@ __all__ = [
     "erfasse_ereignis",
     "erfasse_zahlung",
     "fuege_beleg_hinzu",
+    "irrtuemlich",
+    "ist_irrtuemlich",
     "lade_akte",
     "lege_akte_an",
     "lege_aktendokument_an",
@@ -62,5 +76,7 @@ __all__ = [
     "loesche_aktendokument",
     "loesche_ereignis",
     "loeschung",
+    "schliesse_irrtuemlich",
     "storniere_zahlung",
+    "von_der_datenbank_gesperrt",
 ]

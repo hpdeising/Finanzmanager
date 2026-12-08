@@ -40,6 +40,7 @@ from app.module.verbindlichkeiten.akten.fehler import (
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
 )
+from app.module.verbindlichkeiten.akten.irrtuemlich import pruefe_offen
 from app.module.verbindlichkeiten.db import (
     RICHTUNGEN,
     Akte,
@@ -174,9 +175,10 @@ def lege_bestandteil_an(
 
     Raises:
         AkteUnbekanntError: bei unbekannter Akte.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
         EingabeUngueltigError: bei doppelter Kennung.
     """
-    akte = _akte(session, akte_id)
+    akte = _offene_akte(session, akte_id)
     eroeffnet = tag_von(akte.angelegt_am)
     vorhanden = session.scalar(
         select(BestandteilZeile.id).where(
@@ -245,11 +247,15 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
 
     Raises:
         AkteUnbekanntError: bei unbekannter Akte.
-        EingabeUngueltigError: bei einem Ereignis ``zahlung``.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
+        EingabeUngueltigError: bei einem Ereignis ``zahlung`` oder ``akte_irrtuemlich``.
     """
-    _akte(session, akte_id)
+    _offene_akte(session, akte_id)
     if ereignis.typ is Ereignistyp.ZAHLUNG:
         msg = "Eine Zahlung entsteht mit ihrer Buchung über erfasse_zahlung."
+        raise EingabeUngueltigError(msg)
+    if ereignis.typ is Ereignistyp.AKTE_IRRTUEMLICH:
+        msg = "Als irrtümlich angelegt wird eine Akte über die eigene Aktion geschlossen (E-46)."
         raise EingabeUngueltigError(msg)
     zeile = EreignisZeile(
         akte_id=akte_id, typ=ereignis.typ.value, datum=ereignis.datum, details=details(ereignis)
@@ -264,8 +270,12 @@ def erfasse_zahlung(session: Session, *, akte_id: uuid.UUID, zahlung: Zahlung) -
 
     Buchung ``verbindlichkeiten.zahlung``: Soll Zahlungen, Haben Externe Mittel (Kap. 4.3).
     Das Ereignis trägt die Wertstellung als Datum.
+
+    Raises:
+        AkteUnbekanntError: bei unbekannter Akte.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
     """
-    akte = _akte(session, akte_id)
+    akte = _offene_akte(session, akte_id)
     zahlungskonto = _zahlungskonto(session, akte_id)
     extern = _konto_mit_rolle(session, akte.haushalt_id, EXTERN[0])
     buchung = buche(
@@ -295,7 +305,9 @@ def storniere_zahlung(session: Session, *, akte_id: uuid.UUID, ereignis_id: uuid
         EreignisUnbekanntError: wenn das Ereignis nicht zur Akte gehört.
         EingabeUngueltigError: wenn das Ereignis keine Zahlung ist.
         StornoNichtMoeglichError: wenn die Buchung schon storniert ist.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
     """
+    pruefe_offen(session, akte_id)
     zeile = _ereignis(session, akte_id, ereignis_id)
     if zeile.buchung_id is None:
         msg = "Storniert wird nur eine Zahlung."
@@ -310,7 +322,9 @@ def loesche_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis_id: uuid.
     Raises:
         EreignisUnbekanntError: wenn das Ereignis nicht zur Akte gehört.
         EingabeUngueltigError: bei einer Zahlung.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
     """
+    pruefe_offen(session, akte_id)
     zeile = _ereignis(session, akte_id, ereignis_id)
     if zeile.buchung_id is not None:
         msg = "Eine Zahlung wird nicht gelöscht, sondern storniert (Kap. 4.1)."
@@ -366,6 +380,13 @@ def _akte(session: Session, akte_id: uuid.UUID) -> Akte:
     akte = session.get(Akte, akte_id)
     if akte is None:
         raise AkteUnbekanntError(str(akte_id))
+    return akte
+
+
+def _offene_akte(session: Session, akte_id: uuid.UUID) -> Akte:
+    """Akte, die noch etwas annimmt (E-46)."""
+    akte = _akte(session, akte_id)
+    pruefe_offen(session, akte_id)
     return akte
 
 

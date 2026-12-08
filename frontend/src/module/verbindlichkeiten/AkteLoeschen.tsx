@@ -70,7 +70,8 @@ export function AkteLoeschen({
       {!loeschung.moeglich ? (
         <p className="kern-body">
           Diese Akte hat Buchungen. Sie lässt sich nicht löschen, nur schließen: mit dem Ereignis „
-          {EREIGNISTYP.akte_geschlossen}“ unter „Ereignis erfassen“.
+          {EREIGNISTYP.akte_geschlossen}“ unter „Ereignis erfassen“ oder, wenn sie irrtümlich
+          angelegt wurde, als irrtümlich angelegt.
         </p>
       ) : fragen ? (
         <div

@@ -160,6 +160,9 @@
             "title": "Id",
             "type": "string"
           },
+          "irrtuemlich": {
+            "$ref": "#/components/schemas/IrrtuemlichAusgabe"
+          },
           "loeschung": {
             "$ref": "#/components/schemas/LoeschungAusgabe"
           },
@@ -220,7 +223,8 @@
           "verjaehrung_pflichthinweis",
           "status",
           "hinweise",
-          "loeschung"
+          "loeschung",
+          "irrtuemlich"
         ],
         "title": "AkteDetail",
         "type": "object"
@@ -317,6 +321,11 @@
             "title": "Id",
             "type": "string"
           },
+          "irrtuemlich": {
+            "description": "Als irrtümlich angelegt geschlossen (E-46).",
+            "title": "Irrtuemlich",
+            "type": "boolean"
+          },
           "restschuld": {
             "anyOf": [
               {
@@ -349,7 +358,8 @@
           "aktenzeichen_glaeubiger",
           "angelegt_am",
           "status",
-          "restschuld"
+          "restschuld",
+          "irrtuemlich"
         ],
         "title": "AktenZeile",
         "type": "object"
@@ -1345,7 +1355,8 @@
           "forderung_bestritten",
           "bestreiten_beendet",
           "sofortige_beschwerde",
-          "erinnerung"
+          "erinnerung",
+          "akte_irrtuemlich"
         ],
         "title": "Ereignistyp",
         "type": "string"
@@ -1714,6 +1725,42 @@
           "quellcode"
         ],
         "title": "Info",
+        "type": "object"
+      },
+      "IrrtuemlichAusgabe": {
+        "description": "Als irrtümlich angelegt schließen (E-46): Stand und Rückfrage.\n\n``stornos`` nennt die Rückfrage: so viele Buchungen werden storniert. ``grund`` sagt,\nwarum es nicht geht.",
+        "properties": {
+          "geschlossen": {
+            "title": "Geschlossen",
+            "type": "boolean"
+          },
+          "grund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grund"
+          },
+          "moeglich": {
+            "title": "Moeglich",
+            "type": "boolean"
+          },
+          "stornos": {
+            "title": "Stornos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geschlossen",
+          "moeglich",
+          "stornos",
+          "grund"
+        ],
+        "title": "IrrtuemlichAusgabe",
         "type": "object"
       },
       "LaufAusgabe": {
@@ -3635,7 +3682,7 @@
     },
     "/api/verbindlichkeiten/akten": {
       "get": {
-        "description": "Akten des Haushalts mit Status und Restschuld zum Stichtag.",
+        "description": "Akten des Haushalts mit Status und Restschuld zum Stichtag.\n\nAls irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``; sie\nhaben keine Restschuld (E-46).",
         "operationId": "liste_akten_api_verbindlichkeiten_akten_get",
         "parameters": [
           {
@@ -3655,6 +3702,18 @@
               ],
               "description": "Stichtag; ohne Angabe heute",
               "title": "Stichtag"
+            }
+          },
+          {
+            "description": "Auch als irrtümlich angelegt geschlossene Akten (E-46)",
+            "in": "query",
+            "name": "auch_irrtuemliche",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Auch als irrtümlich angelegt geschlossene Akten (E-46)",
+              "title": "Auch Irrtuemliche",
+              "type": "boolean"
             }
           }
         ],
@@ -3731,7 +3790,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}": {
       "delete": {
-        "description": "Akte ohne Buchungen endgültig löschen, mit Ereignissen und Dokumenten (E-45).\n\nEine Akte mit Buchungen wird nicht gelöscht (409); sie wird mit dem Ereignis\n``akte_geschlossen`` geschlossen.",
+        "description": "Akte ohne Buchungen endgültig löschen, mit Ereignissen und Dokumenten (E-45).\n\nEine Akte mit Buchungen wird nicht gelöscht (409); sie wird mit dem Ereignis\n``akte_geschlossen`` geschlossen oder als irrtümlich angelegt (E-46).",
         "operationId": "entferne_akte_api_verbindlichkeiten_akten__akte_id__delete",
         "parameters": [
           {
@@ -4326,6 +4385,43 @@
         "tags": [
           "verbindlichkeiten",
           "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/irrtuemlich": {
+      "post": {
+        "description": "Akte als irrtümlich angelegt schließen (Kap. 6, E-46).\n\nIn einer Transaktion werden alle noch nicht stornierten Buchungen der Akte storniert, dann\nwird das Ereignis ``akte_irrtuemlich`` erfasst. Nicht möglich (409) mit einer\nFestschreibung (E-28), ohne Buchungen (dann löschen, E-45) und ein zweites Mal.",
+        "operationId": "schliesse_als_irrtuemlich_api_verbindlichkeiten_akten__akte_id__irrtuemlich_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schliesse Als Irrtuemlich",
+        "tags": [
+          "verbindlichkeiten"
         ]
       }
     },

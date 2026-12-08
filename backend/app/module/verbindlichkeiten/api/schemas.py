@@ -142,6 +142,7 @@ class AktenZeile(BaseModel):
     angelegt_am: datetime
     status: Status | None
     restschuld: Betragstext | None
+    irrtuemlich: bool = Field(description="Als irrtümlich angelegt geschlossen (E-46).")
 
 
 class BestandteilAusgabe(BaseModel):
@@ -266,6 +267,19 @@ class LoeschungAusgabe(BaseModel):
     )
 
 
+class IrrtuemlichAusgabe(BaseModel):
+    """Als irrtümlich angelegt schließen (E-46): Stand und Rückfrage.
+
+    ``stornos`` nennt die Rückfrage: so viele Buchungen werden storniert. ``grund`` sagt,
+    warum es nicht geht.
+    """
+
+    geschlossen: bool
+    moeglich: bool
+    stornos: int
+    grund: str | None
+
+
 class AkteDetail(BaseModel):
     """Eine Akte mit allem, was zum Stichtag aus ihren Eingaben folgt.
 
@@ -289,3 +303,4 @@ class AkteDetail(BaseModel):
     status: StatusAusgabe | None
     hinweise: list[str]
     loeschung: LoeschungAusgabe
+    irrtuemlich: IrrtuemlichAusgabe
