@@ -1,25 +1,35 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Routen für Sitzung, Anmeldung und Abmeldung (Fachkonzept 11.1).
+"""Routen für Sitzung, Anmeldung, Abmeldung und vergessenes Passwort (Fachkonzept 11.1).
 
 ``GET /api/sitzung`` sagt der Oberfläche, ob der Haushalt eingerichtet und ob jemand angemeldet
 ist, und gibt dann das CSRF-Token der Sitzung zurück. Die Anmeldung setzt das Cookie der
 Sitzung; ein Fehlschlag antwortet immer gleich (Fachkonzept 11.1, Sperre nach Fehlversuchen).
+
+Mit der Anmeldung wird der Haushaltsschlüssel (DEK) geöffnet und in der Sitzung abgelegt.
+Fehlt er noch (Benutzer aus der Zeit vor dem Schlüsselmodell), legt die Anmeldung ihn an und
+gibt den neuen Wiederherstellungsschlüssel genau einmal zurück (E-42).
 """
 
 from typing import Final
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.orm import Session
 
 from app.kern.sicherheit import (
     SPERRDAUER,
     SPERRE_NACH,
     Benutzer,
+    PasswortUngueltigError,
+    Zugang,
     beende_sitzung,
     jetzt,
     melde_an,
     pruefe_sitzung,
+    setze_passwort_zurueck,
     starte_sitzung,
+    wiederherstellung_bestaetigt,
+    zugang_nach_anmeldung,
 )
 from app.kern.web.abhaengigkeiten import (
     SITZUNG_COOKIE,
@@ -31,10 +41,16 @@ from app.kern.web.abhaengigkeiten import (
     setze_sitzungscookie,
 )
 
+_GESPERRT: Final = (
+    f"oder die Anmeldung ist nach {SPERRE_NACH} Fehlversuchen für "
+    f"{int(SPERRDAUER.total_seconds() // 60)} Minuten gesperrt."
+)
 FEHLSCHLAG: Final = (
-    "Anmeldung fehlgeschlagen. Anmeldename oder Passwort stimmen nicht, oder die Anmeldung ist "
-    f"nach {SPERRE_NACH} Fehlversuchen für {int(SPERRDAUER.total_seconds() // 60)} Minuten "
-    "gesperrt."
+    f"Anmeldung fehlgeschlagen. Anmeldename oder Passwort stimmen nicht, {_GESPERRT}"
+)
+FEHLSCHLAG_WIEDERHERSTELLUNG: Final = (
+    "Das Passwort wurde nicht geändert. Anmeldename oder Wiederherstellungsschlüssel stimmen "
+    f"nicht, {_GESPERRT}"
 )
 
 router = APIRouter(prefix="/api", tags=["anmeldung"])
@@ -47,13 +63,44 @@ class AnmeldungEingabe(BaseModel):
     passwort: str
 
 
+class PasswortVergessenEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    anmeldename: str
+    wiederherstellungsschluessel: str
+    neues_passwort: str
+
+
 class SitzungAusgabe(BaseModel):
-    """Stand für die Oberfläche; ``csrf_token`` gehört in den Header jeder Änderung."""
+    """Stand für die Oberfläche; ``csrf_token`` gehört in den Header jeder Änderung.
+
+    ``wiederherstellungsschluessel`` steht nur in der Antwort, die ihn erzeugt hat; danach
+    kennt ihn der Server nicht mehr. ``wiederherstellung_bestaetigt`` sagt, ob der Benutzer
+    die Sicherung schon durch erneute Eingabe bestätigt hat.
+    """
 
     eingerichtet: bool
     angemeldet: bool
     anmeldename: str | None = None
     csrf_token: str | None = None
+    wiederherstellung_bestaetigt: bool | None = None
+    wiederherstellungsschluessel: str | None = None
+
+
+def melde_an_mit_zugang(
+    session: Session, antwort: Response, benutzer: Benutzer, zugang: Zugang
+) -> SitzungAusgabe:
+    """Neue Sitzung mit dem DEK, Cookie setzen und den Stand für die Oberfläche liefern."""
+    neu = starte_sitzung(session, benutzer_id=benutzer.id, dek=zugang.dek, zeitpunkt=jetzt())
+    setze_sitzungscookie(antwort, neu)
+    return SitzungAusgabe(
+        eingerichtet=True,
+        angemeldet=True,
+        anmeldename=benutzer.anmeldename,
+        csrf_token=neu.csrf_token,
+        wiederherstellung_bestaetigt=wiederherstellung_bestaetigt(session, benutzer.id),
+        wiederherstellungsschluessel=zugang.wiederherstellungsschluessel,
+    )
 
 
 @router.get("/sitzung")
@@ -69,6 +116,7 @@ def lies_sitzung(request: Request, session: Sitzung) -> SitzungAusgabe:
         angemeldet=True,
         anmeldename=benutzer.anmeldename,
         csrf_token=sitzung_.csrf_token,
+        wiederherstellung_bestaetigt=wiederherstellung_bestaetigt(session, benutzer.id),
     )
 
 
@@ -87,14 +135,36 @@ def melde_benutzer_an(
     if benutzer is None:
         session.commit()  # Fehlversuche und Sperre bleiben erhalten
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, FEHLSCHLAG)
-    neu = starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=zeitpunkt)
-    setze_sitzungscookie(antwort, neu)
-    return SitzungAusgabe(
-        eingerichtet=True,
-        angemeldet=True,
-        anmeldename=benutzer.anmeldename,
-        csrf_token=neu.csrf_token,
+    zugang = zugang_nach_anmeldung(
+        session, benutzer=benutzer, passwort=eingabe.passwort, hasher=hasher, zeitpunkt=zeitpunkt
     )
+    return melde_an_mit_zugang(session, antwort, benutzer, zugang)
+
+
+@router.post("/passwort-vergessen")
+def setze_vergessenes_passwort(
+    eingabe: PasswortVergessenEingabe,
+    antwort: Response,
+    session: Sitzung,
+    hasher: PasswortHasherAbh,
+) -> SitzungAusgabe:
+    """Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42)."""
+    try:
+        ergebnis = setze_passwort_zurueck(
+            session,
+            anmeldename=eingabe.anmeldename,
+            wiederherstellungsschluessel=eingabe.wiederherstellungsschluessel,
+            neues_passwort=eingabe.neues_passwort,
+            hasher=hasher,
+            zeitpunkt=jetzt(),
+        )
+    except PasswortUngueltigError as fehler:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+    if ergebnis is None:
+        session.commit()  # Fehlversuche und Sperre bleiben erhalten
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, FEHLSCHLAG_WIEDERHERSTELLUNG)
+    benutzer, zugang = ergebnis
+    return melde_an_mit_zugang(session, antwort, benutzer, zugang)
 
 
 @router.post("/abmeldung", status_code=status.HTTP_204_NO_CONTENT)

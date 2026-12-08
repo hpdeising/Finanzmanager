@@ -150,10 +150,16 @@ def test_pruefungen_sitzung(
     with pytest.raises(DBAPIError) as fehler:
         session.execute(
             text(
-                "INSERT INTO sitzung (token_hash, benutzer_id, csrf_token, zuletzt_aktiv)"
-                " VALUES (:t, :b, :c, now() - make_interval(secs => :vorher))"
+                "INSERT INTO sitzung (token_hash, benutzer_id, csrf_token, zuletzt_aktiv, dek)"
+                " VALUES (:t, :b, :c, now() - make_interval(secs => :vorher), :d)"
             ),
-            {"t": token_hash, "b": benutzer_id, "c": csrf_token, "vorher": vorher},
+            {
+                "t": token_hash,
+                "b": benutzer_id,
+                "c": csrf_token,
+                "vorher": vorher,
+                "d": bytes(60),
+            },
         )
     assert constraint_name(fehler.value) == constraint
 

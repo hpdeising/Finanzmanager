@@ -19,7 +19,7 @@ export const CSRF_HEADER = "X-CSRF-Token";
 const SICHERE_METHODEN = new Set(["GET", "HEAD", "OPTIONS"]);
 // Antworten mit 401, die nicht „Sitzung abgelaufen“ bedeuten, sondern einen Fehlschlag der
 // Anmeldung selbst.
-const ANMELDEPFADE = new Set(["/api/anmeldung"]);
+const ANMELDEPFADE = new Set(["/api/anmeldung", "/api/passwort-vergessen"]);
 
 let csrfToken: string | null = null;
 let sitzungAbgelaufen: (() => void) | null = null;

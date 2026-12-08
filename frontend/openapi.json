@@ -1902,6 +1902,63 @@
         "title": "Parameter",
         "type": "object"
       },
+      "PasswortAenderungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "neues_passwort": {
+            "title": "Neues Passwort",
+            "type": "string"
+          },
+          "passwort": {
+            "title": "Passwort",
+            "type": "string"
+          }
+        },
+        "required": [
+          "passwort",
+          "neues_passwort"
+        ],
+        "title": "PasswortAenderungEingabe",
+        "type": "object"
+      },
+      "PasswortEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "passwort": {
+            "title": "Passwort",
+            "type": "string"
+          }
+        },
+        "required": [
+          "passwort"
+        ],
+        "title": "PasswortEingabe",
+        "type": "object"
+      },
+      "PasswortVergessenEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "anmeldename": {
+            "title": "Anmeldename",
+            "type": "string"
+          },
+          "neues_passwort": {
+            "title": "Neues Passwort",
+            "type": "string"
+          },
+          "wiederherstellungsschluessel": {
+            "title": "Wiederherstellungsschluessel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anmeldename",
+          "wiederherstellungsschluessel",
+          "neues_passwort"
+        ],
+        "title": "PasswortVergessenEingabe",
+        "type": "object"
+      },
       "PostanschriftDaten": {
         "properties": {
           "name": {
@@ -2142,7 +2199,7 @@
         "type": "object"
       },
       "SitzungAusgabe": {
-        "description": "Stand für die Oberfläche; ``csrf_token`` gehört in den Header jeder Änderung.",
+        "description": "Stand für die Oberfläche; ``csrf_token`` gehört in den Header jeder Änderung.\n\n``wiederherstellungsschluessel`` steht nur in der Antwort, die ihn erzeugt hat; danach\nkennt ihn der Server nicht mehr. ``wiederherstellung_bestaetigt`` sagt, ob der Benutzer\ndie Sicherung schon durch erneute Eingabe bestätigt hat.",
         "properties": {
           "angemeldet": {
             "title": "Angemeldet",
@@ -2173,6 +2230,28 @@
           "eingerichtet": {
             "title": "Eingerichtet",
             "type": "boolean"
+          },
+          "wiederherstellung_bestaetigt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wiederherstellung Bestaetigt"
+          },
+          "wiederherstellungsschluessel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wiederherstellungsschluessel"
           }
         },
         "required": [
@@ -2571,6 +2650,34 @@
           "pfad"
         ],
         "title": "WidgetAusgabe",
+        "type": "object"
+      },
+      "WiederherstellungsschluesselAusgabe": {
+        "description": "Der neue Schlüssel; der Server gibt ihn nur dieses eine Mal heraus.",
+        "properties": {
+          "wiederherstellungsschluessel": {
+            "title": "Wiederherstellungsschluessel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiederherstellungsschluessel"
+        ],
+        "title": "WiederherstellungsschluesselAusgabe",
+        "type": "object"
+      },
+      "WiederherstellungsschluesselEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "wiederherstellungsschluessel": {
+            "title": "Wiederherstellungsschluessel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wiederherstellungsschluessel"
+        ],
+        "title": "WiederherstellungsschluesselEingabe",
         "type": "object"
       },
       "Zahltag": {
@@ -2976,7 +3083,7 @@
         ]
       },
       "post": {
-        "description": "Haushalt mit erstem Benutzer einrichten und diesen anmelden; es gibt genau einen\nHaushalt je Installation (Fachkonzept 3, 11.2).",
+        "description": "Haushalt mit erstem Benutzer einrichten und diesen anmelden; es gibt genau einen\nHaushalt je Installation (Fachkonzept 3, 11.2). Dabei entstehen der DEK und der\nWiederherstellungsschlüssel, den die Antwort genau einmal enthält (Kap. 11.2, Schritt 6).",
         "operationId": "richte_haushalt_ein_api_haushalt_post",
         "requestBody": {
           "content": {
@@ -3355,6 +3462,48 @@
         "summary": "Lizenzen",
         "tags": [
           "kern"
+        ]
+      }
+    },
+    "/api/passwort-vergessen": {
+      "post": {
+        "description": "Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42).",
+        "operationId": "setze_vergessenes_passwort_api_passwort_vergessen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswortVergessenEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitzungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Vergessenes Passwort",
+        "tags": [
+          "anmeldung"
         ]
       }
     },
@@ -4447,6 +4596,125 @@
         "tags": [
           "verbindlichkeiten",
           "schreiben"
+        ]
+      }
+    },
+    "/api/zugang/passwort": {
+      "post": {
+        "description": "Neues Passwort; der DEK wird nur neu umschlossen. Alle Sitzungen enden, diese Anfrage\nbekommt eine neue (Fachkonzept 11.1).",
+        "operationId": "aendere_eigenes_passwort_api_zugang_passwort_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswortAenderungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitzungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Eigenes Passwort",
+        "tags": [
+          "zugang"
+        ]
+      }
+    },
+    "/api/zugang/wiederherstellungsschluessel": {
+      "post": {
+        "description": "Neuer Wiederherstellungsschlüssel; der alte gilt sofort nicht mehr (E-42).",
+        "operationId": "erzeuge_wiederherstellungsschluessel_api_zugang_wiederherstellungsschluessel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswortEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WiederherstellungsschluesselAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Erzeuge Wiederherstellungsschluessel",
+        "tags": [
+          "zugang"
+        ]
+      }
+    },
+    "/api/zugang/wiederherstellungsschluessel/bestaetigung": {
+      "post": {
+        "description": "Der Benutzer bestätigt die Sicherung, indem er den Schlüssel erneut eingibt.",
+        "operationId": "bestaetige_sicherung_api_zugang_wiederherstellungsschluessel_bestaetigung_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WiederherstellungsschluesselEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bestaetige Sicherung",
+        "tags": [
+          "zugang"
         ]
       }
     }

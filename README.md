@@ -36,7 +36,7 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
    - unter Windows in PowerShell `powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1`
 
    eingeben. Unter Windows blockiert die Ausführungsrichtlinie ein heruntergeladenes Skript, wenn man es nur mit `.\ausprobieren.ps1` aufruft; der längere Befehl erlaubt es für diesen einen Aufruf. Beim ersten Start legt das Skript eine Datei `.env` mit zufälligen Passwörtern an und baut die Programme aus dem Quellcode; das dauert einige Minuten. Dazu lädt Docker den PDF-Dienst Gotenberg herunter; er belegt rund 2,5 GB Speicherplatz.
-4. **Öffnen:** im Browser <http://127.0.0.1:8080>. Beim ersten Aufruf fragt der Finanzmanager nach dem Bundesland und legt deinen Zugang an: einen Anmeldenamen und ein Passwort mit mindestens 12 Zeichen. Danach bist du angemeldet; nach 30 Minuten ohne Aktivität oder spätestens nach 12 Stunden meldet der Finanzmanager dich ab. Ein vergessenes Passwort lässt sich im Testbetrieb noch nicht zurücksetzen; dann bleibt nur, alle Daten zu löschen (Schritt 7).
+4. **Öffnen:** im Browser <http://127.0.0.1:8080>. Beim ersten Aufruf fragt der Finanzmanager nach dem Bundesland und legt deinen Zugang an: einen Anmeldenamen und ein Passwort mit mindestens 12 Zeichen. Danach zeigt er deinen **Wiederherstellungsschlüssel**: Schreib ihn auf und gib ihn zur Bestätigung noch einmal ein. Mit ihm setzt du über „Passwort vergessen?“ ein neues Passwort; ohne Passwort und ohne Schlüssel bleibt nur, alle Daten zu löschen (Schritt 7). Passwort und Schlüssel änderst du unter „Zugang“. Nach 30 Minuten ohne Aktivität oder spätestens nach 12 Stunden meldet der Finanzmanager dich ab.
 5. **Beispielakte (optional):** Nach Schritt 4 legt `docker compose exec backend python -m app.module.verbindlichkeiten.beispiel` eine Akte mit erfundenen Daten an (Aktenzeichen GK-0001, ein Vollstreckungsbescheid mit Zinsen, Kosten und zwei Zahlungen). Ein zweiter Aufruf legt keine zweite an.
 6. **Stoppen:** `docker compose down`. Die Daten bleiben erhalten; der nächste Start (Schritt 3) macht dort weiter.
 7. **Alle Daten löschen:** `docker compose down --volumes`.
@@ -46,6 +46,8 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 **Umstieg von PostgreSQL 16 auf 18:** Der Testbetrieb nutzt jetzt PostgreSQL 18. Wer schon mit einer früheren Fassung (PostgreSQL 16) getestet hat, löscht die alten Testdaten vorher mit `docker compose down --volumes`, noch mit der alten Fassung. Ist die neue Fassung schon da, entfernt `docker volume rm finanzmanager_daten` die alten Testdaten. Die Testdaten gehen dabei verloren; eine Übernahme gibt es nicht.
 
 **Umstieg auf die Fassung mit Anmeldung:** Wer schon mit einer Fassung ohne Anmeldung getestet hat, hat einen Haushalt ohne Benutzer und kann sich nicht anmelden. Dann die alten Testdaten mit `docker compose down --volumes` löschen und neu starten; eine Übernahme gibt es nicht.
+
+**Umstieg auf die Fassung mit Wiederherstellungsschlüssel:** Wer schon mit Anmeldung getestet hat, meldet sich nach dem Neustart einmal neu an und bekommt dabei seinen Wiederherstellungsschlüssel. Die Daten bleiben erhalten.
 
 **Wichtig:** Der Testbetrieb hat **keine Sicherung**. Er ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Bitte nur ausgedachte Daten eingeben.
 

@@ -67,6 +67,11 @@ export function Anmeldung({
           </button>
         </div>
       </form>
+      <p className="kern-body">
+        <a className="kern-link" href="#/passwort-vergessen">
+          Passwort vergessen?
+        </a>
+      </p>
     </section>
   );
 }

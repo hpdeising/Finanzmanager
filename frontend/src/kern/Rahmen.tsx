@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Rahmen jeder Seite: Kopf mit Navigation und Fuß mit Version, Lizenz und Link auf den
 // Quellcode der laufenden Version (AGPL-3.0 § 13). Dieser Link wird nicht entfernt.
-// Ohne Anmeldung zeigt der Kopf nur den Namen; angemeldet die Navigation und „Abmelden“.
+// Ohne Anmeldung zeigt der Kopf nur den Namen; angemeldet die Navigation, „Zugang“ und
+// „Abmelden“.
 import { useEffect, useState, type ReactNode } from "react";
 
 import { api, type Schemas } from "./api/client";
@@ -51,6 +52,9 @@ export function Rahmen({
                   <span className="kern-body kern-body--small">
                     Angemeldet als {angemeldet.anmeldename}
                   </span>
+                  <a className="kern-link" href="#/zugang">
+                    Zugang
+                  </a>
                   <button
                     type="button"
                     className="kern-btn kern-btn--tertiary"

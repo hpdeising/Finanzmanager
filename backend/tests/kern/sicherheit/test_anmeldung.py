@@ -34,6 +34,7 @@ from app.kern.sicherheit import (
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT
 
 T0 = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+DEK = bytes(range(32))
 
 
 def neuer_benutzer(session: Session, *, anmeldename: str = ANMELDENAME) -> Benutzer:
@@ -200,7 +201,7 @@ def test_neuer_hash_wenn_sich_die_parameter_aendern(session: Session) -> None:
 
 def test_nur_der_hash_des_tokens_wird_gespeichert(session: Session) -> None:
     benutzer = neuer_benutzer(session)
-    neu = starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=T0)
+    neu = starte_sitzung(session, benutzer_id=benutzer.id, dek=DEK, zeitpunkt=T0)
     assert len(neu.token) == len(neu.csrf_token) == 64
     assert neu.token != neu.csrf_token
     gespeichert = session.scalars(select(Sitzung)).one()
@@ -213,7 +214,7 @@ def test_nur_der_hash_des_tokens_wird_gespeichert(session: Session) -> None:
 def test_sitzung_endet_nach_inaktivitaet(session: Session) -> None:
     assert timedelta(minutes=30) == INAKTIV
     benutzer = neuer_benutzer(session)
-    token = starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=T0).token
+    token = starte_sitzung(session, benutzer_id=benutzer.id, dek=DEK, zeitpunkt=T0).token
     spaeter = T0 + INAKTIV - timedelta(seconds=1)
     assert pruefe_sitzung(session, token=token, zeitpunkt=spaeter) is not None
     noch_spaeter = spaeter + INAKTIV - timedelta(seconds=1)
@@ -224,7 +225,7 @@ def test_sitzung_endet_nach_inaktivitaet(session: Session) -> None:
 def test_sitzung_endet_spaetestens_nach_zwoelf_stunden(session: Session) -> None:
     assert timedelta(hours=12) == HOECHSTDAUER
     benutzer = neuer_benutzer(session)
-    token = starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=T0).token
+    token = starte_sitzung(session, benutzer_id=benutzer.id, dek=DEK, zeitpunkt=T0).token
     zeitpunkt = T0
     while zeitpunkt < T0 + HOECHSTDAUER - timedelta(minutes=20):
         zeitpunkt += timedelta(minutes=20)
@@ -235,14 +236,14 @@ def test_sitzung_endet_spaetestens_nach_zwoelf_stunden(session: Session) -> None
 @pytest.mark.parametrize("token", ["", "abc", "g" * 64, "A" * 64, uuid.uuid4().hex * 2])
 def test_unbekanntes_oder_ungueltiges_token(session: Session, token: str) -> None:
     benutzer = neuer_benutzer(session)
-    starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=T0)
+    starte_sitzung(session, benutzer_id=benutzer.id, dek=DEK, zeitpunkt=T0)
     assert pruefe_sitzung(session, token=token, zeitpunkt=T0) is None
 
 
 def test_abmelden(session: Session) -> None:
     benutzer = neuer_benutzer(session)
-    erste = starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=T0).token
-    zweite = starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=T0).token
+    erste = starte_sitzung(session, benutzer_id=benutzer.id, dek=DEK, zeitpunkt=T0).token
+    zweite = starte_sitzung(session, benutzer_id=benutzer.id, dek=DEK, zeitpunkt=T0).token
     beende_sitzung(session, token=erste)
     assert pruefe_sitzung(session, token=erste, zeitpunkt=T0) is None
     assert pruefe_sitzung(session, token=zweite, zeitpunkt=T0) is not None
@@ -252,6 +253,6 @@ def test_abmelden(session: Session) -> None:
 
 def test_abgelaufene_sitzungen_fallen_bei_neuer_anmeldung_weg(session: Session) -> None:
     benutzer = neuer_benutzer(session)
-    starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=T0)
-    starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=T0 + HOECHSTDAUER)
+    starte_sitzung(session, benutzer_id=benutzer.id, dek=DEK, zeitpunkt=T0)
+    starte_sitzung(session, benutzer_id=benutzer.id, dek=DEK, zeitpunkt=T0 + HOECHSTDAUER)
     assert len(session.scalars(select(Sitzung)).all()) == 1
