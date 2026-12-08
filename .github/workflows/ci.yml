@@ -167,6 +167,13 @@ jobs:
           docker compose up --detach --wait
           curl --fail --silent --show-error http://127.0.0.1:8080/api/haushalt | grep -q SH
 
+      # Wie im README: Der Befehl legt GK-0001 an, ein zweiter Aufruf keine zweite Akte.
+      - name: Beispielakte
+        run: |
+          docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q angelegt
+          docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q "gibt es schon"
+          test "$(curl --fail --silent --show-error http://127.0.0.1:8080/api/verbindlichkeiten/akten | grep -o '"aktenzeichen_glaeubiger":"GK-0001"' | wc -l)" = 1
+
       - name: Nur die Oberfläche ist veröffentlicht, nur an 127.0.0.1
         run: |
           docker compose ps --format '{{.Service}} {{.Publishers}}'

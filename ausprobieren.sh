@@ -26,4 +26,5 @@ docker compose up --build --detach --wait
 port="$(sed -n 's/^FINANZMANAGER_PORT=//p' .env)"
 echo
 echo "Der Finanzmanager läuft: http://127.0.0.1:${port:-8080}"
+echo "Beispielakte GK-0001 (nach Wahl des Bundeslands): docker compose exec backend python -m app.module.verbindlichkeiten.beispiel"
 echo "Stoppen: docker compose down   Daten löschen: docker compose down --volumes"

@@ -33,12 +33,13 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
 2. **Den Finanzmanager herunterladen:** auf GitHub unter „Code“ → „Download ZIP“ und entpacken, oder per `git clone`.
 3. **Starten:** im entpackten Ordner ein Terminal öffnen und
    - unter Linux und macOS `./ausprobieren.sh`,
-   - unter Windows in PowerShell `.\ausprobieren.ps1`
+   - unter Windows in PowerShell `powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1`
 
-   eingeben. Beim ersten Start legt das Skript eine Datei `.env` mit zufälligen Passwörtern an und baut die Programme aus dem Quellcode; das dauert einige Minuten.
+   eingeben. Unter Windows blockiert die Ausführungsrichtlinie ein heruntergeladenes Skript, wenn man es nur mit `.\ausprobieren.ps1` aufruft; der längere Befehl erlaubt es für diesen einen Aufruf. Beim ersten Start legt das Skript eine Datei `.env` mit zufälligen Passwörtern an und baut die Programme aus dem Quellcode; das dauert einige Minuten.
 4. **Öffnen:** im Browser <http://127.0.0.1:8080>. Beim ersten Aufruf fragt der Finanzmanager nach dem Bundesland.
-5. **Stoppen:** `docker compose down`. Die Daten bleiben erhalten; der nächste Start (Schritt 3) macht dort weiter.
-6. **Alle Daten löschen:** `docker compose down --volumes`.
+5. **Beispielakte (optional):** Nach Schritt 4 legt `docker compose exec backend python -m app.module.verbindlichkeiten.beispiel` eine Akte mit erfundenen Daten an (Aktenzeichen GK-0001, ein Vollstreckungsbescheid mit Zinsen, Kosten und zwei Zahlungen). Ein zweiter Aufruf legt keine zweite an.
+6. **Stoppen:** `docker compose down`. Die Daten bleiben erhalten; der nächste Start (Schritt 3) macht dort weiter.
+7. **Alle Daten löschen:** `docker compose down --volumes`.
 
 Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänzen und neu starten.
 
