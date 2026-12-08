@@ -643,7 +643,7 @@ Jeder Entwurf trägt den Vermerk „Vor Versand prüfen“. V-06 wird nur nach a
 - **Empfänger:** Gläubiger aus der Akte; das zentrale Vollstreckungsgericht aus `vollstreckungsgerichte.yaml`, vorausgewählt nach dem Bundesland des Haushalts; Auskunfteien aus `auskunfteien.yaml`. Jeder Vorschlag ist änderbar, ein freier Empfänger ist immer möglich.
 - **V-06:** Der Hinweis auf Schuldnerberatung und anwaltliche Hilfe steht im Wortlaut auf dem Deckblatt und in der Bestätigung vor dem Erzeugen. Ohne Bestätigung entsteht kein Schreiben. P-09 bleibt bis M10 offen.
 - **V-04:** Ein Antrag je Eintragung, mit Nachweis der vollständigen Befriedigung (Quittung oder zurückgegebener Titel). Eine Ratenzahlungsvereinbarung oder die bloße Zustimmung des Gläubigers genügt nicht. Versand mit der Post; in Bayern ist Post oder Fax vorgeschrieben. DR-Aktenzeichen und Gerichtsvollzieher werden je Schreiben eingegeben.
-- **Ausgabe:** PDF oder Word-Dokument zum Herunterladen. Bis M8 wird nichts gespeichert. Das Erzeugen legt kein Ereignis an; der Nutzer erfasst den Versand selbst, die Oberfläche darf es danach anbieten.
+- **Ausgabe:** PDF oder Word-Dokument zum Herunterladen. Bis M8 wird nichts gespeichert. Das Erzeugen legt kein Ereignis an; der Nutzer erfasst den Versand selbst, die Oberfläche darf es danach anbieten. Sie bietet es nach V-06 an: Ereignis `verjaehrung_eingewandt` mit dem Tag des Versands, erst auf Klick. Für die übrigen Schreiben gibt es kein Ereignis des Versands; Antworten wie `quittung_erhalten` erfasst der Nutzer in der Akte.
 - **Lesefassung:** Neben jeder Vorlage liegt ihr Text als `.txt`, damit Änderungen im Pull Request lesbar sind. Ein Test hält beide gleich.
 
 ---

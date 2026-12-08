@@ -79,6 +79,12 @@ export function Akte({ id }: { id: string }) {
           {akte.verbraucherdarlehen ? " · Verbraucherdarlehen" : ""}
         </p>
       </hgroup>
+      <p className="kern-body">
+        <a className="kern-link" href={`#/akten/${id}/schreiben`}>
+          Schreiben entwerfen
+        </a>{" "}
+        (Forderungsaufstellung, Ratenangebot, Quittung, Löschung, Datenkopie, Verjährung)
+      </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
 
       <div className="kern-form-input">
