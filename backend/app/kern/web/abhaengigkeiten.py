@@ -163,6 +163,14 @@ def dokument_ablage(request: Request) -> Ablage:
 DokumentAblage = Annotated[Ablage, Depends(dokument_ablage)]
 
 
+def optionale_ablage(request: Request) -> Ablage | None:
+    """Ablage der Dokumente oder ``None``; für Wege, die auch ohne Dokumente gehen."""
+    return request.app.state.dokumente
+
+
+OptionaleAblage = Annotated[Ablage | None, Depends(optionale_ablage)]
+
+
 def passwort_hasher(request: Request) -> PasswordHasher:
     """Argon2id-Hasher der Anwendung (``STANDARD_HASHER``; Tests übergeben einen billigeren)."""
     return request.app.state.passwort_hasher

@@ -1036,6 +1036,10 @@
             "title": "Dateiname",
             "type": "string"
           },
+          "entwurf": {
+            "title": "Entwurf",
+            "type": "boolean"
+          },
           "groesse": {
             "title": "Groesse",
             "type": "integer"
@@ -1052,7 +1056,8 @@
           "dateiname",
           "groesse",
           "angelegt_am",
-          "belegt"
+          "belegt",
+          "entwurf"
         ],
         "title": "DokumentAusgabe",
         "type": "object"
@@ -4313,7 +4318,7 @@
         ]
       },
       "post": {
-        "description": "Schreiben als PDF (Voreinstellung) oder Word-Dokument; wird nicht gespeichert.",
+        "description": "Schreiben als PDF (Voreinstellung) oder Word-Dokument; auf Wunsch als Entwurf abgelegt.\n\nAbgelegt wird nur das PDF, weil Dokumente PDF, JPEG oder PNG sind (E-43).",
         "operationId": "erzeuge_schreiben_api_verbindlichkeiten_akten__akte_id__schreiben__nummer__post",
         "parameters": [
           {
@@ -4352,6 +4357,18 @@
               "title": "Format",
               "type": "string"
             }
+          },
+          {
+            "description": "Das PDF als Entwurf bei den Dokumenten der Akte ablegen.",
+            "in": "query",
+            "name": "ablegen",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Das PDF als Entwurf bei den Dokumenten der Akte ablegen.",
+              "title": "Ablegen",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -4370,7 +4387,16 @@
               "application/pdf": {},
               "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}
             },
-            "description": "Das Schreiben als PDF oder Word-Dokument zum Herunterladen."
+            "description": "Das Schreiben als PDF oder Word-Dokument zum Herunterladen.",
+            "headers": {
+              "X-Dokument-Id": {
+                "description": "Nur mit ``ablegen``: ID des abgelegten Entwurfs.",
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {

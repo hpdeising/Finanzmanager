@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Schreiben V-01 bis V-06 erzeugen und herunterladen (Fachkonzept Kap. 9).
 
-Das Dokument entsteht bei jeder Anfrage neu und wird nicht gespeichert; es erzeugt kein
-Ereignis (Entscheidung vom 06.12.2026). Der Absender kommt mit jeder Anfrage und wird nicht
-gespeichert. Protokolliert wird nichts vom Inhalt (CLAUDE.md, Sicherheit).
+Das Dokument entsteht bei jeder Anfrage neu. Gespeichert wird es nur auf Wunsch
+(``ablegen``): als PDF bei den Dokumenten der Akte, gekennzeichnet als Entwurf, verschlüsselt
+wie jedes Dokument (Entscheidung vom 08.12.2026). Es erzeugt nie ein Ereignis (Entscheidung
+vom 06.12.2026). Der Absender kommt mit jeder Anfrage und wird nicht gespeichert.
+Protokolliert wird nichts vom Inhalt (CLAUDE.md, Sicherheit).
 """
 
 import uuid
@@ -13,11 +15,22 @@ from fastapi import APIRouter, HTTPException, Path, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.kern.dokumente import PdfError, fuelle_vorlage
+from app.kern.dokumente import DokumentUngueltigError, PdfError, fuelle_vorlage
 from app.kern.stammdaten import StammdatenError
-from app.kern.web import HaushaltId, PdfDienst, Sitzung, StammdatenAbh
+from app.kern.web import (
+    AngemeldetAbh,
+    HaushaltId,
+    OptionaleAblage,
+    PdfDienst,
+    Sitzung,
+    StammdatenAbh,
+)
 from app.kern.zeit import heute
-from app.module.verbindlichkeiten.akten import AkteUnbekanntError, lade_akte
+from app.module.verbindlichkeiten.akten import (
+    AkteUnbekanntError,
+    lade_akte,
+    lege_aktendokument_an,
+)
 from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Glaeubiger
 from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Ereignistyp
@@ -39,6 +52,8 @@ from app.module.verbindlichkeiten.zuordnung import laufende_rate
 router = APIRouter(prefix="/api/verbindlichkeiten", tags=["verbindlichkeiten", "schreiben"])
 
 DOCX_TYP: Final = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+DOKUMENT_HEADER: Final = "X-Dokument-Id"
+"""Antwort-Header mit der ID des abgelegten Entwurfs."""
 _ZEILE = Annotated[str, Field(max_length=300)]
 
 Nummer = Annotated[str, Path(pattern=r"^V-0[1-6]$", examples=["V-01"])]
@@ -189,6 +204,12 @@ def lies_vorbelegung(
         200: {
             "content": {"application/pdf": {}, DOCX_TYP: {}},
             "description": "Das Schreiben als PDF oder Word-Dokument zum Herunterladen.",
+            "headers": {
+                DOKUMENT_HEADER: {
+                    "description": "Nur mit ``ablegen``: ID des abgelegten Entwurfs.",
+                    "schema": {"type": "string", "format": "uuid"},
+                }
+            },
         }
     },
 )
@@ -197,12 +218,25 @@ def erzeuge_schreiben(
     nummer: Nummer,
     eingabe: SchreibenEingabe,
     session: Sitzung,
-    haushalt_id: HaushaltId,
+    anmeldung: AngemeldetAbh,
     pdf: PdfDienst,
+    ablage: OptionaleAblage,
     format: Annotated[Literal["pdf", "docx"], Query()] = "pdf",  # noqa: A002
+    ablegen: Annotated[
+        bool, Query(description="Das PDF als Entwurf bei den Dokumenten der Akte ablegen.")
+    ] = False,
 ) -> Response:
-    """Schreiben als PDF (Voreinstellung) oder Word-Dokument; wird nicht gespeichert."""
+    """Schreiben als PDF (Voreinstellung) oder Word-Dokument; auf Wunsch als Entwurf abgelegt.
+
+    Abgelegt wird nur das PDF, weil Dokumente PDF, JPEG oder PNG sind (E-43).
+    """
     art = _art(nummer)
+    haushalt_id = anmeldung.haushalt_id
+    if ablegen and format != "pdf":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Abgelegt wird nur das PDF; das Word-Dokument gibt es nur zum Herunterladen.",
+        )
     try:
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
     except AkteUnbekanntError as fehler:
@@ -224,6 +258,10 @@ def erzeuge_schreiben(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "PDF ist nicht eingerichtet; das Schreiben gibt es als Word-Dokument.",
         )
+    if ablegen and ablage is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Für Dokumente ist kein Speicherort eingerichtet."
+        )
     dokument = fuelle_vorlage(art.vorlage.pfad(), werte)
     if format == "pdf" and pdf is not None:
         try:
@@ -233,11 +271,23 @@ def erzeuge_schreiben(
         typ = "application/pdf"
     else:
         typ = DOCX_TYP
-    return Response(
-        content=dokument,
-        media_type=typ,
-        headers={
-            "Content-Disposition": f'attachment; filename="{art.nummer}.{format}"',
-            "Cache-Control": "no-store",
-        },
-    )
+    kopf = {
+        "Content-Disposition": f'attachment; filename="{art.nummer}.{format}"',
+        "Cache-Control": "no-store",
+    }
+    if ablegen and ablage is not None:
+        try:
+            abgelegt = lege_aktendokument_an(
+                session,
+                ablage,
+                haushalt_id=haushalt_id,
+                akte_id=akte_id,
+                dek=anmeldung.dek,
+                dateiname=f"{art.nummer} Entwurf {heute().isoformat()}.pdf",
+                daten=dokument,
+                entwurf=True,
+            )
+        except DokumentUngueltigError as fehler:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(fehler)) from fehler
+        kopf[DOKUMENT_HEADER] = str(abgelegt.dokument.id)
+    return Response(content=dokument, media_type=typ, headers=kopf)

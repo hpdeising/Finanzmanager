@@ -13,6 +13,7 @@ import { Meldung } from "../../kern/Meldung";
 type Art = Schemas["SchreibenAusgabe"];
 type Vorbelegung = Schemas["VorbelegungAusgabe"];
 type Format = "pdf" | "docx";
+type Heruntergeladen = { datei: string; abgelegt: boolean };
 
 /** Anschrift im Formular; die Zeilen zwischen Name und Ort als ein Text, eine Zeile je Zeile. */
 type Anschrift = { name: string; zeilen: string; plz: string; ort: string };
@@ -168,9 +169,10 @@ export function Schreiben({ akteId }: { akteId: string }) {
   const [empfaenger, setEmpfaenger] = useState<Anschrift>(LEER);
   const [felder, setFelder] = useState<Record<string, string | boolean>>({});
   const [format, setFormat] = useState<Format>("pdf");
+  const [ablegen, setAblegen] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laedt, setLaedt] = useState(false);
-  const [heruntergeladen, setHeruntergeladen] = useState<string | null>(null);
+  const [heruntergeladen, setHeruntergeladen] = useState<Heruntergeladen | null>(null);
   const [verjaehrt, setVerjaehrt] = useState<string[]>([]);
   const bestaetigung = useRef<HTMLDialogElement>(null);
 
@@ -265,10 +267,15 @@ export function Schreiben({ akteId }: { akteId: string }) {
       return;
     }
     setLaedt(true);
+    // Abgelegt wird nur das PDF, als Entwurf und ohne Ereignis (Kap. 9).
+    const ablage = ablegen && format === "pdf";
     const { data, error, response } = await api.POST(
       "/api/verbindlichkeiten/akten/{akte_id}/schreiben/{nummer}",
       {
-        params: { path: { akte_id: akteId, nummer: art.nummer }, query: { format } },
+        params: {
+          path: { akte_id: akteId, nummer: art.nummer },
+          query: { format, ablegen: ablage },
+        },
         body: {
           absender: alsDaten(absender),
           empfaenger: alsDaten(empfaenger),
@@ -283,6 +290,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
       if (response.status === 503 && format === "pdf") {
         // Ohne Gotenberg gibt es das Schreiben als Word-Dokument (Kap. 9).
         setFormat("docx");
+        setAblegen(false);
         setFehler(`${fehlertext(error)} „Word“ ist jetzt ausgewählt.`);
       } else {
         setFehler(fehlertext(error));
@@ -293,7 +301,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
     merkeAbsender(merken ? absender : null);
     const name = `${art.nummer}.${format}`;
     bieteAn(data, name);
-    setHeruntergeladen(name);
+    setHeruntergeladen({ datei: name, abgelegt: ablage });
   }
 
   function absenden(ereignis: FormEvent) {
@@ -331,7 +339,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
       </hgroup>
       <Meldung art="info">
         Jedes Schreiben ist ein Entwurf. Prüfen Sie es vor dem Versand. Das Programm speichert
-        das Schreiben nicht und erfasst keinen Versand.
+        das Schreiben nur auf Wunsch und erfasst keinen Versand.
       </Meldung>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
 
@@ -511,7 +519,10 @@ export function Schreiben({ akteId }: { akteId: string }) {
                     name="format"
                     className="kern-form-check__radio"
                     checked={format === wert}
-                    onChange={() => setFormat(wert)}
+                    onChange={() => {
+                      setFormat(wert);
+                      if (wert !== "pdf") setAblegen(false);
+                    }}
                   />
                   <label className="kern-label" htmlFor={`s-format-${wert}`}>
                     {name}
@@ -520,6 +531,25 @@ export function Schreiben({ akteId }: { akteId: string }) {
               ))}
             </div>
           </fieldset>
+
+          <div className="kern-form-check">
+            <input
+              id="s-ablegen"
+              type="checkbox"
+              className="kern-form-check__checkbox"
+              checked={ablegen}
+              disabled={format !== "pdf"}
+              aria-describedby="s-ablegen-hinweis"
+              onChange={(e) => setAblegen(e.target.checked)}
+            />
+            <label className="kern-label" htmlFor="s-ablegen">
+              Als Entwurf bei den Dokumenten der Akte ablegen
+            </label>
+          </div>
+          <div className="kern-hint" id="s-ablegen-hinweis">
+            Abgelegt wird nur das PDF, verschlüsselt wie jedes Dokument. Ein Ereignis entsteht
+            nicht; den Versand erfassen Sie selbst.
+          </div>
 
           <div>
             <button type="submit" className="kern-btn kern-btn--primary" disabled={laedt}>
@@ -569,7 +599,12 @@ export function Schreiben({ akteId }: { akteId: string }) {
       )}
 
       {art && heruntergeladen && (
-        <Nachher akteId={akteId} nummer={art.nummer} datei={heruntergeladen} />
+        <Nachher
+          akteId={akteId}
+          nummer={art.nummer}
+          datei={heruntergeladen.datei}
+          abgelegt={heruntergeladen.abgelegt}
+        />
       )}
     </article>
   );
@@ -579,7 +614,12 @@ export function Schreiben({ akteId }: { akteId: string }) {
  * Nach dem Herunterladen: Hinweis, und bei V-06 das Angebot, die erhobene Einrede nach dem
  * Versand als Ereignis zu erfassen (Kap. 9: kein Ereignis beim Erzeugen).
  */
-function Nachher({ akteId, nummer, datei }: { akteId: string; nummer: string; datei: string }) {
+function Nachher({
+  akteId,
+  nummer,
+  datei,
+  abgelegt,
+}: Heruntergeladen & { akteId: string; nummer: string }) {
   const [datum, setDatum] = useState(heute());
   const [erfasst, setErfasst] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -604,8 +644,9 @@ function Nachher({ akteId, nummer, datei }: { akteId: string; nummer: string; da
         Nach dem Versand
       </h2>
       <Meldung art="success">
-        {datei} ist heruntergeladen. Antworten des Empfängers, etwa eine Quittung, erfassen Sie
-        als Ereignis in der Akte.
+        {datei} ist heruntergeladen.
+        {abgelegt && " Es liegt als Entwurf bei den Dokumenten der Akte."} Antworten des
+        Empfängers, etwa eine Quittung, erfassen Sie als Ereignis in der Akte.
       </Meldung>
       {nummer === "V-06" &&
         (erfasst ? (
