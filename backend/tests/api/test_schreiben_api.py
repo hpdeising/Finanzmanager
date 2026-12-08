@@ -21,6 +21,7 @@ from app.api import erzeuge_app
 from app.kern.dokumente import Gotenberg
 from app.module.verbindlichkeiten.api import schreiben as schreiben_api
 from app.module.verbindlichkeiten.schreiben import V06_HINWEIS
+from tests.anmeldung import GUENSTIG, richte_ein
 
 V = "/api/verbindlichkeiten"
 DOCX_TYP = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -53,10 +54,10 @@ def neuer_client(app_engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterato
         offen: list[TestClient] = []
 
         def erzeuge(pdf: Gotenberg | None) -> TestClient:
-            testclient = TestClient(erzeuge_app(fabrik, pdf=pdf)).__enter__()
+            app = erzeuge_app(fabrik, pdf=pdf, passwort_hasher=GUENSTIG)
+            testclient = TestClient(app).__enter__()
             offen.append(testclient)
-            antwort = testclient.post("/api/haushalt", json={"bundesland": "SH"})
-            assert antwort.status_code == 201, antwort.text
+            richte_ein(testclient)
             return testclient
 
         try:

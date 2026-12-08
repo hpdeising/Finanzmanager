@@ -38,6 +38,7 @@ TABELLEN = ("haushalt", "konto", "buchung", "posting", "konto_sperre")
 TRIGGER = {
     ("buchung", "buchung_pruefen"),
     ("buchung", "buchung_vor_insert"),
+    ("buchung", "buchung_erfasst_von"),  # Migration 0006
     ("buchung", "buchung_unveraenderlich"),
     ("posting", "posting_pruefen"),
     ("posting", "posting_vor_insert"),
@@ -50,6 +51,7 @@ TRIGGER = {
 FUNKTIONEN = {
     "ledger_pruefe_buchung",
     "ledger_buchung_vor_insert",
+    "ledger_buchung_erfasst_von",  # Migration 0006
     "ledger_posting_vor_insert",
     "ledger_unveraenderlich",
     "ledger_konto_vor_update",
@@ -77,6 +79,7 @@ CONSTRAINTS = {
     "ck_buchung_storno_nicht_selbst",
     "ck_buchung_buchungsdatum_nicht_vor_wertstellung",
     "pk_posting",
+    "fk_buchung_erfasst_von_benutzer",  # Migration 0006
     "fk_posting_buchung_id_buchung",
     "fk_posting_konto_id_konto",
     "ck_posting_betrag_ungleich_null",

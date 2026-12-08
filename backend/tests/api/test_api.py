@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import erzeuge_app
 from app.kern.haushalt import lege_haushalt_an
+from app.kern.sicherheit import lege_benutzer_an
 from app.kern.web.router import QUELLCODE_STANDARD, QUELLCODE_VARIABLE
+from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
 
 V = "/api/verbindlichkeiten"
 
@@ -29,7 +31,7 @@ def client(app_engine: Engine) -> Iterator[TestClient]:
             bind=verbindung, join_transaction_mode="create_savepoint", expire_on_commit=False
         )
         try:
-            with TestClient(erzeuge_app(fabrik)) as testclient:
+            with TestClient(erzeuge_app(fabrik, passwort_hasher=GUENSTIG)) as testclient:
                 yield testclient
         finally:
             transaktion.rollback()
@@ -37,8 +39,7 @@ def client(app_engine: Engine) -> Iterator[TestClient]:
 
 @pytest.fixture
 def eingerichtet(client: TestClient) -> TestClient:
-    antwort = client.post("/api/haushalt", json={"bundesland": "SH"})
-    assert antwort.status_code == 201, antwort.text
+    richte_ein(client)
     return client
 
 
@@ -85,18 +86,27 @@ def test_info_mit_link_auf_den_quellcode(
     assert client.get("/api/info").json()["quellcode"] == "https://example.org/finanzmanager"
 
 
-def test_ohne_haushalt_keine_akten(client: TestClient) -> None:
-    assert client.get("/api/haushalt").status_code == 404
-    assert client.get(f"{V}/akten").status_code == 409
+def test_ohne_anmeldung_keine_akten(client: TestClient) -> None:
+    assert client.get("/api/haushalt").status_code == 401
+    assert client.get(f"{V}/akten").status_code == 401
 
 
 def test_haushalt_nur_einmal(eingerichtet: TestClient) -> None:
+    """Einrichtung mit Betriebsart ``einzel`` (Entscheidung vom 08.12.2026)."""
     assert eingerichtet.get("/api/haushalt").json() == {"betriebsart": "einzel", "bundesland": "SH"}
-    assert eingerichtet.post("/api/haushalt", json={"bundesland": "HH"}).status_code == 409
+    zweite = eingerichtet.post(
+        "/api/haushalt",
+        json={"bundesland": "HH", "anmeldename": "max", "passwort": PASSWORT},
+    )
+    assert zweite.status_code == 409
 
 
 def test_unbekanntes_bundesland(client: TestClient) -> None:
-    assert client.post("/api/haushalt", json={"bundesland": "XY"}).status_code == 422
+    antwort = client.post(
+        "/api/haushalt",
+        json={"bundesland": "XY", "anmeldename": ANMELDENAME, "passwort": PASSWORT},
+    )
+    assert antwort.status_code == 422
 
 
 # --- Akten --------------------------------------------------------------------------------------
@@ -275,8 +285,16 @@ def test_ohne_bundesland_keine_fristen(client: TestClient) -> None:
     app = cast(FastAPI, client.app)
     fabrik = cast("sessionmaker[Session]", app.state.sitzungen)
     with fabrik() as session:
-        lege_haushalt_an(session, betriebsart="einzel")
+        haushalt = lege_haushalt_an(session, betriebsart="einzel")
+        lege_benutzer_an(
+            session,
+            haushalt_id=haushalt.id,
+            anmeldename=ANMELDENAME,
+            passwort=PASSWORT,
+            hasher=GUENSTIG,
+        )
         session.commit()
+    melde_an(client)
     akte_id = akte_mit_hauptforderung(client)
     akte = detail(client, akte_id)
     assert akte["fristen"] is None

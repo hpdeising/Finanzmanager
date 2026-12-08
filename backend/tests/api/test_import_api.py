@@ -15,6 +15,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.api import erzeuge_app
 from app.kern.web.importe import HOECHSTGROESSE
+from tests.anmeldung import GUENSTIG, richte_ein
 from tests.kern.import_.test_camt053 import auszug, eintrag
 
 IMPORT = "/api/import"
@@ -46,9 +47,8 @@ def client(app_engine: Engine) -> Iterator[TestClient]:
             bind=verbindung, join_transaction_mode="create_savepoint", expire_on_commit=False
         )
         try:
-            with TestClient(erzeuge_app(fabrik)) as testclient:
-                antwort = testclient.post("/api/haushalt", json={"bundesland": "SH"})
-                assert antwort.status_code == 201, antwort.text
+            with TestClient(erzeuge_app(fabrik, passwort_hasher=GUENSTIG)) as testclient:
+                richte_ein(testclient)
                 yield testclient
         finally:
             transaktion.rollback()
