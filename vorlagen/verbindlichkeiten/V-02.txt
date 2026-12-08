@@ -4,6 +4,7 @@
 
 Hinweis für Sie – nicht mitsenden
 Vor Versand prüfen
+Ein Ratenangebot und jede gezahlte Rate erkennen die Forderung an. Läuft die Verjährung noch, beginnt sie damit neu. Ist die Forderung möglicherweise schon verjährt, lassen Sie das vor dem Versand prüfen: Was Sie auf eine verjährte Forderung zahlen, bekommen Sie in der Regel nicht zurück.
 Prüfen Sie den Entwurf vor dem Versand:
 – Stimmen Empfänger, Anschriften, Aktenzeichen, Daten und Beträge?
 – Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
@@ -22,6 +23,7 @@ Angebot einer Ratenzahlung
 Sehr geehrte Damen und Herren,
 ich biete Ihnen an, die oben genannte Forderung in monatlichen Raten von {{ rate }} zu begleichen. Die erste Rate zahle ich am {{ beginn }}, die weiteren jeweils einen Monat später.
 Jede Zahlung, die ich auf diese Vereinbarung leiste, bestimme ich nach § 366 Abs. 1 BGB für die Forderung {% if zeichen %}zu Ihrem Zeichen {{ zeichen }}. Ich gebe dieses Zeichen bei jeder Zahlung im Verwendungszweck an.{% else %}aus diesem Schreiben.{% endif %}
+Solange ich die Raten vereinbarungsgemäß zahle, bitte ich Sie, von Vollstreckungsmaßnahmen abzusehen.
 Bitte bestätigen Sie mir schriftlich, ob Sie das Angebot annehmen.
 Mit freundlichen Grüßen
 

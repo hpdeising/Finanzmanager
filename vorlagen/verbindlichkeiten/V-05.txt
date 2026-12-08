@@ -20,6 +20,7 @@ Auskunft und Datenkopie nach Art. 15 DSGVO
 
 Sehr geehrte Damen und Herren,
 ich bitte Sie um Auskunft, ob Sie personenbezogene Daten zu meiner Person verarbeiten, und, wenn ja, um Auskunft über diese Daten und eine Kopie davon (Art. 15 DSGVO).
+Bitte geben Sie dabei auch an, woher Sie die Daten haben, an wen Sie sie übermittelt haben und welche Scorewerte Sie zu meiner Person gespeichert oder übermittelt haben.
 Zu meiner Identifizierung:
 Name: {{ absender_name }}
 Anschrift: {{ absender_anschrift_einzeilig }}

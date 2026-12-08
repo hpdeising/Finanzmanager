@@ -117,6 +117,17 @@ def test_v04_braucht_einen_nachweis() -> None:
     assert werte["eintragungsanordnung_am"] == "01.03.2025"
 
 
+def test_v04_geburtsdatum_freiwillig() -> None:
+    """Hilft dem Gericht bei der Zuordnung (Vorgabe vom 08.12.2026); ohne Angabe leer."""
+    mit_nachweis = {**V04, "nachweis_quittung": True}
+    assert baue("V-04", mit_nachweis)["geburtsdatum"] == ""
+    assert baue("V-04", {**mit_nachweis, "geburtsdatum": "1980-05-17"})["geburtsdatum"] == (
+        "17.05.1980"
+    )
+    with pytest.raises(EingabeUngueltigError, match="Geburtsdatum: kein Datum"):
+        baue("V-04", {**mit_nachweis, "geburtsdatum": "17.05.1980"})
+
+
 def test_v04_pflichtfelder() -> None:
     with pytest.raises(EingabeUngueltigError, match="DR-Aktenzeichen"):
         baue("V-04", {"nachweis_titel": True})
