@@ -48,13 +48,15 @@ class DokumentAusgabe(BaseModel):
     angelegt_am: datetime
     belegt: list[uuid.UUID]
     """Ereignisse der Akte, die dieses Dokument belegt."""
+    entwurf: bool
+    """Ein abgelegtes Schreiben (Kap. 9), kein hochgeladenes Dokument."""
 
 
 class BelegEingabe(BaseModel):
     dokument_id: uuid.UUID
 
 
-def _ausgabe(dokument: Dokument, belegt: tuple[uuid.UUID, ...]) -> DokumentAusgabe:
+def _ausgabe(dokument: Dokument, belegt: tuple[uuid.UUID, ...], entwurf: bool) -> DokumentAusgabe:
     return DokumentAusgabe(
         id=dokument.id,
         art=Dateiart(dokument.art),
@@ -62,6 +64,7 @@ def _ausgabe(dokument: Dokument, belegt: tuple[uuid.UUID, ...]) -> DokumentAusga
         groesse=dokument.groesse,
         angelegt_am=dokument.angelegt_am,
         belegt=list(belegt),
+        entwurf=entwurf,
     )
 
 
@@ -92,7 +95,7 @@ def liste_dokumente(
 ) -> list[DokumentAusgabe]:
     with _fehler():
         return [
-            _ausgabe(a.dokument, a.ereignisse)
+            _ausgabe(a.dokument, a.ereignisse, a.entwurf)
             for a in dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
         ]
 
@@ -123,7 +126,7 @@ def lade_dokument_hoch(
             daten=daten,
             ereignis_id=ereignis_id,
         )
-    return _ausgabe(neu.dokument, neu.ereignisse)
+    return _ausgabe(neu.dokument, neu.ereignisse, neu.entwurf)
 
 
 @router.get(

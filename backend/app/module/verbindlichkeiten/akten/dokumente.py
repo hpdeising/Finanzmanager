@@ -30,6 +30,8 @@ class Aktendokument:
 
     dokument: Dokument
     ereignisse: tuple[uuid.UUID, ...]
+    entwurf: bool = False
+    """Ein abgelegtes Schreiben (Kap. 9), kein hochgeladenes Dokument."""
 
 
 def _pruefe_akte(session: Session, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -> None:
@@ -78,13 +80,13 @@ def dokumente_der_akte(
         AkteUnbekanntError: wenn die Akte nicht zum Haushalt gehört.
     """
     _pruefe_akte(session, haushalt_id, akte_id)
-    dokumente = session.scalars(
-        select(Dokument)
+    zeilen = session.execute(
+        select(Dokument, AkteDokument.entwurf)
         .join(AkteDokument, AkteDokument.dokument_id == Dokument.id)
         .where(AkteDokument.akte_id == akte_id)
         .order_by(Dokument.angelegt_am.desc(), Dokument.id)
     ).all()
-    return [Aktendokument(d, _belegte_ereignisse(session, d.id)) for d in dokumente]
+    return [Aktendokument(d, _belegte_ereignisse(session, d.id), entwurf) for d, entwurf in zeilen]
 
 
 def lege_aktendokument_an(
@@ -97,8 +99,11 @@ def lege_aktendokument_an(
     dateiname: str,
     daten: bytes,
     ereignis_id: uuid.UUID | None = None,
+    entwurf: bool = False,
 ) -> Aktendokument:
     """Dokument ablegen, der Akte zuordnen und optional als Beleg des Ereignisses; mit Commit.
+
+    ``entwurf`` kennzeichnet ein abgelegtes Schreiben (Kap. 9).
 
     Der Commit gehört hierher, weil die Datei schon vorher in der Ablage liegt: Scheitert er,
     wird die Datei wieder entfernt, damit keine Datei ohne Eintrag bleibt.
@@ -115,7 +120,7 @@ def lege_aktendokument_an(
         session, ablage, haushalt_id=haushalt_id, dek=dek, dateiname=dateiname, daten=daten
     )
     try:
-        session.add(AkteDokument(akte_id=akte_id, dokument_id=neu.id))
+        session.add(AkteDokument(akte_id=akte_id, dokument_id=neu.id, entwurf=entwurf))
         session.flush()
         if ereignis_id is not None:
             _fuege_beleg_hinzu(session, akte_id, ereignis_id, neu.id)
@@ -124,7 +129,7 @@ def lege_aktendokument_an(
         session.rollback()
         ablage.loesche(neu.id)
         raise
-    return Aktendokument(neu, () if ereignis_id is None else (ereignis_id,))
+    return Aktendokument(neu, () if ereignis_id is None else (ereignis_id,), entwurf)
 
 
 def lies_aktendokument(

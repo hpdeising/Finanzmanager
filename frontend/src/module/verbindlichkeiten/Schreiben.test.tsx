@@ -129,6 +129,51 @@ describe("Schreiben", () => {
     expect(posts(attrappe, "/ereignisse")).toEqual([]);
   });
 
+  it("legt nichts ab, solange das Kästchen aus ist", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    const attrappe = nachbilden();
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-01");
+    const kaestchen = screen.getByLabelText(/Als Entwurf bei den Dokumenten der Akte ablegen/);
+    expect((kaestchen as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    expect(await screen.findByText(/V-01.pdf ist heruntergeladen/)).toBeTruthy();
+    const [post] = posts(attrappe, "/schreiben/V-01");
+    expect(new URL(post!.url).searchParams.get("ablegen")).toBe("false");
+    expect(screen.queryByText(/liegt als Entwurf bei den Dokumenten/)).toBeNull();
+  });
+
+  it("legt das PDF auf Wunsch als Entwurf ab, ohne Ereignis", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    const attrappe = nachbilden();
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-01");
+    fireEvent.click(screen.getByLabelText(/Als Entwurf bei den Dokumenten der Akte ablegen/));
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    expect(await screen.findByText(/liegt als Entwurf bei den Dokumenten der Akte/)).toBeTruthy();
+    const [post] = posts(attrappe, "/schreiben/V-01");
+    expect(new URL(post!.url).searchParams.get("ablegen")).toBe("true");
+    expect(new URL(post!.url).searchParams.get("format")).toBe("pdf");
+    expect(posts(attrappe, "/ereignisse")).toEqual([]);
+  });
+
+  it("legt ein Word-Dokument nicht ab", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    const attrappe = nachbilden();
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-01");
+    const kaestchen = screen.getByLabelText(/Als Entwurf bei den Dokumenten der Akte ablegen/);
+    fireEvent.click(kaestchen);
+    fireEvent.click(screen.getByLabelText("Word (zum Bearbeiten)"));
+    expect((kaestchen as HTMLInputElement).disabled).toBe(true);
+    expect((kaestchen as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText(/Abgelegt wird nur das PDF/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    expect(await screen.findByText(/V-01.docx ist heruntergeladen/)).toBeTruthy();
+    const [post] = posts(attrappe, "/schreiben/V-01");
+    expect(new URL(post!.url).searchParams.get("ablegen")).toBe("false");
+  });
+
   it("merkt den Absender nur auf Wunsch und nur im Browser", async () => {
     nachbilden();
     render(<Schreiben akteId={ID} />);

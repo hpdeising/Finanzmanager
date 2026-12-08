@@ -235,6 +235,7 @@ class AkteDokument(Basis):
     """Dokument einer Akte (Kap. 4.5); jedes Dokument gehört zu höchstens einer Akte.
 
     Wird das Dokument gelöscht, verschwindet die Zuordnung mit (Entscheidung vom 08.12.2026).
+    ``entwurf`` kennzeichnet ein abgelegtes Schreiben (Kap. 9); es wird nie geändert.
     """
 
     __tablename__ = "akte_dokument"
@@ -243,6 +244,7 @@ class AkteDokument(Basis):
     dokument_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("dokument.id", ondelete="CASCADE"), primary_key=True, unique=True
     )
+    entwurf: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
 
 
 class EreignisBeleg(Basis):

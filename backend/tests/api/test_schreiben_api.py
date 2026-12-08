@@ -9,6 +9,7 @@ erfunden.
 import io
 from collections.abc import Callable, Iterator
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,7 +19,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
 from app.api import erzeuge_app
-from app.kern.dokumente import Gotenberg
+from app.kern.dokumente import Ablage, Gotenberg
 from app.module.verbindlichkeiten.api import schreiben as schreiben_api
 from app.module.verbindlichkeiten.schreiben import V06_HINWEIS
 from tests.anmeldung import GUENSTIG, richte_ein
@@ -43,7 +44,9 @@ Fabrik = Callable[[Gotenberg | None], TestClient]
 
 
 @pytest.fixture
-def neuer_client(app_engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[Fabrik]:
+def neuer_client(
+    app_engine: Engine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Iterator[Fabrik]:
     """Client mit oder ohne PDF-Dienst; Haushalt in Schleswig-Holstein, heute 08.12.2026."""
     monkeypatch.setattr(schreiben_api, "heute", lambda: date(2026, 12, 8))
     with app_engine.connect() as verbindung:
@@ -54,7 +57,7 @@ def neuer_client(app_engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterato
         offen: list[TestClient] = []
 
         def erzeuge(pdf: Gotenberg | None) -> TestClient:
-            app = erzeuge_app(fabrik, pdf=pdf, passwort_hasher=GUENSTIG)
+            app = erzeuge_app(fabrik, pdf=pdf, passwort_hasher=GUENSTIG, dokumente=Ablage(tmp_path))
             testclient = TestClient(app).__enter__()
             offen.append(testclient)
             richte_ein(testclient)
@@ -92,12 +95,19 @@ def ereignis(client: TestClient, akte_id: str, **body: Any) -> None:
 
 
 def erzeuge(
-    client: TestClient, akte_id: str, nummer: str, *, dateiformat: str = "docx", **body: Any
+    client: TestClient,
+    akte_id: str,
+    nummer: str,
+    *,
+    dateiformat: str = "docx",
+    ablegen: bool | None = None,
+    **body: Any,
 ) -> Any:
     eingabe = {"absender": ABSENDER, "empfaenger": EMPFAENGER, **body}
-    return client.post(
-        f"{V}/akten/{akte_id}/schreiben/{nummer}", json=eingabe, params={"format": dateiformat}
-    )
+    parameter: dict[str, str] = {"format": dateiformat}
+    if ablegen is not None:
+        parameter["ablegen"] = "true" if ablegen else "false"
+    return client.post(f"{V}/akten/{akte_id}/schreiben/{nummer}", json=eingabe, params=parameter)
 
 
 def text(docx: bytes) -> str:
@@ -195,6 +205,61 @@ def test_pdf(neuer_client: Fabrik, gotenberg: Gotenberg) -> None:
     assert antwort.headers["content-type"] == "application/pdf"
     assert antwort.headers["content-disposition"] == 'attachment; filename="V-01.pdf"'
     assert antwort.content.startswith(b"%PDF-")
+
+
+def test_ablegen_als_entwurf(neuer_client: Fabrik, gotenberg: Gotenberg, tmp_path: Path) -> None:
+    """Auf Wunsch liegt das PDF als Entwurf bei den Dokumenten der Akte; kein Ereignis."""
+    client = neuer_client(gotenberg)
+    akte_id = akte(client)
+    antwort = erzeuge(client, akte_id, "V-01", dateiformat="pdf", ablegen=True)
+    assert antwort.status_code == 200, antwort.text
+    dokument_id = antwort.headers["x-dokument-id"]
+
+    dokumente = client.get(f"{V}/akten/{akte_id}/dokumente").json()
+    assert [(d["id"], d["art"], d["dateiname"], d["entwurf"], d["belegt"]) for d in dokumente] == [
+        (dokument_id, "pdf", "V-01 Entwurf 2026-12-08.pdf", True, [])
+    ]
+    inhalt = client.get(f"{V}/akten/{akte_id}/dokumente/{dokument_id}/inhalt")
+    assert inhalt.content == antwort.content
+    assert len(list(tmp_path.iterdir())) == 1
+    assert client.get(f"{V}/akten/{akte_id}").json()["ereignisse"] == []
+
+
+def test_ohne_kaestchen_wird_nichts_abgelegt(client: TestClient, tmp_path: Path) -> None:
+    akte_id = akte(client)
+    for ablegen in (None, False):
+        antwort = erzeuge(client, akte_id, "V-01", ablegen=ablegen)
+        assert antwort.status_code == 200, antwort.text
+        assert "x-dokument-id" not in antwort.headers
+    assert client.get(f"{V}/akten/{akte_id}/dokumente").json() == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_abgelegt_wird_nur_das_pdf(client: TestClient, tmp_path: Path) -> None:
+    """Dokumente sind PDF, JPEG oder PNG (E-43); ein Word-Dokument wird nicht abgelegt."""
+    akte_id = akte(client)
+    antwort = erzeuge(client, akte_id, "V-01", ablegen=True)
+    assert antwort.status_code == 422
+    assert "PDF" in antwort.json()["detail"]
+    assert client.get(f"{V}/akten/{akte_id}/dokumente").json() == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_ablegen_ohne_ablage(app_engine: Engine, gotenberg: Gotenberg) -> None:
+    with app_engine.connect() as verbindung:
+        transaktion = verbindung.begin()
+        fabrik = sessionmaker(
+            bind=verbindung, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        try:
+            with TestClient(erzeuge_app(fabrik, pdf=gotenberg, passwort_hasher=GUENSTIG)) as c:
+                richte_ein(c)
+                akte_id = akte(c)
+                antwort = erzeuge(c, akte_id, "V-01", dateiformat="pdf", ablegen=True)
+                assert antwort.status_code == 503
+                assert erzeuge(c, akte_id, "V-01", dateiformat="pdf").status_code == 200
+        finally:
+            transaktion.rollback()
 
 
 def test_pdf_nicht_eingerichtet(client: TestClient) -> None:

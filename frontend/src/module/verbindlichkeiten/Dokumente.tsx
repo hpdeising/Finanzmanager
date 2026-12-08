@@ -233,7 +233,7 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
                 <th scope="col" className="kern-table__header--numeric">
                   Größe
                 </th>
-                <th scope="col">Hochgeladen</th>
+                <th scope="col">Abgelegt am</th>
                 <th scope="col">Beleg zu</th>
                 <th scope="col" className="kern-table__header--action">
                   Aktion
@@ -247,6 +247,14 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
                     <a className="kern-link" href={inhaltPfad(akteId, d.id)} download={d.dateiname}>
                       {d.dateiname}
                     </a>
+                    {d.entwurf && (
+                      <>
+                        {" "}
+                        <span className="kern-badge kern-badge--info">
+                          <span className="kern-label">Entwurf</span>
+                        </span>
+                      </>
+                    )}
                   </td>
                   <td className="kern-table__cell">{DATEIART[d.art]}</td>
                   <td className="kern-table__cell kern-table__cell--numeric">
