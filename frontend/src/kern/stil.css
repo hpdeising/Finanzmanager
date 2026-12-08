@@ -64,3 +64,9 @@ body {
   letter-spacing: 0.05em;
   overflow-wrap: anywhere;
 }
+
+.fm-aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}

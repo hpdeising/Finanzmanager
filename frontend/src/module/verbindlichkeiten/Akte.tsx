@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Eine Akte zum Stichtag: Restschuld, Status, Fristen, Verjährung, Bestandteile, Ereignisse
-// und Rechenweg. Alles wird bei jeder Abfrage neu berechnet (Fachkonzept E-21).
+// Eine Akte zum Stichtag: Restschuld, Status, Fristen, Verjährung, Bestandteile, Ereignisse,
+// Dokumente und Rechenweg. Alles wird bei jeder Abfrage neu berechnet (Fachkonzept E-21).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Dokumente } from "./Dokumente";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
 import { AUFGABE, BESTANDTEILART, EREIGNISTYP, FRISTART, MERKMAL, STATUS } from "./texte";
 
@@ -324,6 +325,8 @@ export function Akte({ id }: { id: string }) {
         <h3 className="kern-heading-small">Ereignis erfassen</h3>
         <EreignisFormular akteId={id} fertig={lade} />
       </section>
+
+      <Dokumente akteId={id} ereignisse={akte.ereignisse} />
 
       {b && b.abschnitte.length > 0 && (
         <details className="kern-details">
