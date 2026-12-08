@@ -9,7 +9,8 @@ Prüfen Sie den Entwurf vor dem Versand:
 – Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
 – Unterschreiben Sie das Schreiben.
 – Stellen Sie für jede Eintragung einen eigenen Antrag.
-– Fügen Sie einen Nachweis bei, dass die Forderung vollständig befriedigt ist: die Quittung des Gläubigers oder den zurückgegebenen Vollstreckungstitel. Eine Ratenzahlungsvereinbarung oder die bloße Zustimmung des Gläubigers reicht nicht.
+– Fügen Sie einen Nachweis bei, dass die Forderung vollständig befriedigt ist: die Quittung des Gläubigers oder eine Kopie des zurückgegebenen Vollstreckungstitels. Eine Ratenzahlungsvereinbarung oder die bloße Zustimmung des Gläubigers reicht nicht.
+– Bewahren Sie das Original des Titels auf. Verlangt das Gericht es, reichen Sie es nach.
 – Senden Sie den Antrag unterschrieben mit der Post. In Bayern ist Post oder Fax vorgeschrieben.
 Senden Sie nur das Schreiben auf den folgenden Seiten ab, nicht diese Seite.
 ----
@@ -24,13 +25,14 @@ Antrag auf vorzeitige Löschung meiner Eintragung im Schuldnerverzeichnis
 Sehr geehrte Damen und Herren,
 ich beantrage, die folgende Eintragung im Schuldnerverzeichnis vorzeitig zu löschen (§ 882e Abs. 3 Nr. 1 ZPO):
 Schuldner: {{ absender_einzeilig }}
+{% if geburtsdatum %}Geburtsdatum: {{ geburtsdatum }}{% endif %}
 DR-Aktenzeichen des Gerichtsvollziehers: {{ dr_aktenzeichen }}
 Gerichtsvollzieher: {{ gerichtsvollzieher }}
 Datum der Eintragungsanordnung: {{ eintragungsanordnung_am }}
 Gläubiger: {{ glaeubiger }}
 Die Forderung des Gläubigers, wegen der die Eintragung angeordnet wurde, ist vollständig befriedigt. Als Nachweis füge ich bei:
 {% if nachweis_quittung %}– die Quittung des Gläubigers{% endif %}
-{% if nachweis_titel %}– den vom Gläubiger zurückgegebenen Vollstreckungstitel{% endif %}
+{% if nachweis_titel %}– eine Kopie des vom Gläubiger zurückgegebenen Vollstreckungstitels{% endif %}
 Mit freundlichen Grüßen
 
 

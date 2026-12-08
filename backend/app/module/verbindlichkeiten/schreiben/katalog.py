@@ -111,8 +111,14 @@ SCHREIBEN: Final = (
                 pflicht=True,
             ),
             Feld("glaeubiger", "Gläubiger", Feldtyp.TEXT, pflicht=True),
+            # Freiwillig; hilft dem Gericht bei der Zuordnung (Vorgabe vom 08.12.2026).
+            Feld("geburtsdatum", "Geburtsdatum", Feldtyp.DATUM),
             Feld("nachweis_quittung", "Quittung des Gläubigers liegt bei", Feldtyp.JA_NEIN),
-            Feld("nachweis_titel", "Zurückgegebener Titel liegt bei", Feldtyp.JA_NEIN),
+            Feld(
+                "nachweis_titel",
+                "Kopie des zurückgegebenen Vollstreckungstitels liegt bei",
+                Feldtyp.JA_NEIN,
+            ),
         ),
         mindestens_eins=("nachweis_quittung", "nachweis_titel"),
     ),
