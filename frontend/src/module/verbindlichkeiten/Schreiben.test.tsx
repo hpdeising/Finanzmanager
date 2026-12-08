@@ -230,6 +230,67 @@ describe("Schreiben", () => {
     expect(JSON.parse(await post!.text()).felder).toEqual({ rate: "1250.50", beginn: "2027-01-15" });
   });
 
+  it("warnt bei V-02 vor einer schon verjährten Forderung, erzeugt aber auf Wunsch", async () => {
+    window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
+    const gegenstand = (name: string, ende: string | null) => ({
+      gegenstand: name,
+      bestandteil: "hauptforderung",
+      fall: "titel",
+      norm: "§ 197 Abs. 1 Nr. 3 BGB",
+      beginn: null,
+      ende,
+      hemmungstage: 0,
+      neubeginn: null,
+      warnstufen: [],
+      hinweise: [],
+    });
+    const attrappe = nachbilden({
+      [`${V}/akten/${ID}/schreiben/V-02`]: { empfaenger: [GLAEUBIGER], felder: { rate: "75.00" } },
+      [`POST ${V}/akten/${ID}/schreiben/V-02`]: pdf(),
+      [`${V}/akten/${ID}`]: {
+        stichtag: "2026-12-08",
+        verjaehrung: [
+          gegenstand("Zinsen 2021", "2024-12-31"),
+          gegenstand("Hauptforderung", "2054-06-03"),
+          gegenstand("Kosten", null),
+          gegenstand("Zinsen 2023", "2026-12-08"),
+        ],
+      },
+    });
+    const { container } = render(<Schreiben akteId={ID} />);
+    await waehle("V-02");
+    // Am letzten Tag der Frist ist noch nichts verjährt.
+    expect(
+      await screen.findByText(/Verjährung schon eingetreten für: Zinsen 2021\. Ein Ratenangebot/),
+    ).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.change(screen.getByLabelText("Erste Rate am"), { target: { value: "2027-01-15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    await screen.findByText(/V-02.pdf ist heruntergeladen/);
+    expect(posts(attrappe, "/schreiben/V-02")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Stattdessen V-06 entwerfen" }));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Schreiben") as HTMLSelectElement).value).toBe("V-06"),
+    );
+    expect(screen.queryByText(/Verjährung schon eingetreten/)).toBeNull();
+  });
+
+  it("warnt bei V-02 nicht, solange nichts verjährt ist", async () => {
+    const attrappe = nachbilden({
+      [`${V}/akten/${ID}/schreiben/V-02`]: { empfaenger: [GLAEUBIGER], felder: {} },
+      [`${V}/akten/${ID}`]: { stichtag: "2026-12-08", verjaehrung: null },
+    });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-02");
+    await waitFor(() =>
+      expect(anfragen(attrappe).some((a) => new URL(a.url).pathname === `${V}/akten/${ID}`)).toBe(
+        true,
+      ),
+    );
+    expect(screen.queryByText(/Verjährung schon eingetreten/)).toBeNull();
+  });
+
   it("V-06 entsteht erst nach der Bestätigung des Hinweises im Wortlaut", async () => {
     window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(ABSENDER));
     const attrappe = nachbilden({ [`POST ${V}/akten/${ID}/ereignisse`]: { id: "e1" } });
@@ -273,6 +334,8 @@ describe("Schreiben", () => {
     await waehle("V-01");
     fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
     expect(await screen.findByText(/PDF ist nicht eingerichtet/)).toBeTruthy();
+    expect(screen.getByText(/„Word“ ist jetzt ausgewählt/)).toBeTruthy();
+    expect((screen.getByLabelText("Word (zum Bearbeiten)") as HTMLInputElement).checked).toBe(true);
     expect(angeboten).not.toHaveBeenCalled();
   });
 
