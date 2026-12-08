@@ -5,21 +5,31 @@ Die Anwendung legt Sitzungsfabrik und Stammdaten beim Start in ``app.state`` ab
 (``app.api.erzeuge_app``). Eine Anfrage bekommt eine Sitzung, die bei Erfolg committet und
 bei einem Fehler zurückrollt.
 
-Der Haushalt ist die Installationseinheit (Fachkonzept 3): Es gibt höchstens einen. Bis es
-Benutzer und Anmeldung gibt, arbeitet jede Anfrage in diesem Haushalt.
+Der Haushalt ist die Installationseinheit (Fachkonzept 3): Es gibt höchstens einen. Jede
+Anfrage außer Version, Lizenzen, Einrichtung und Anmeldung braucht eine Sitzung (Fachkonzept
+11.1); sie arbeitet im Haushalt des angemeldeten Benutzers.
+
+Sitzung und CSRF: Das Sitzungstoken steht im Cookie ``SITZUNG_COOKIE`` (HttpOnly,
+SameSite=Strict, Pfad ``/api``). Jede Anfrage, die etwas ändert, trägt zusätzlich das
+CSRF-Token der Sitzung im Header ``CSRF_HEADER``; eine fremde Seite kennt es nicht und kann den
+Header ohne Zustimmung des Servers (CORS) auch nicht setzen.
 """
 
+import hmac
+import os
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Final
 
-from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import select
+from argon2 import PasswordHasher
+from fastapi import Depends, HTTPException, Request, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.dokumente import Gotenberg
 from app.kern.haushalt import Haushalt
+from app.kern.sicherheit import HOECHSTDAUER, Benutzer, NeueSitzung, jetzt, pruefe_sitzung
 from app.kern.stammdaten import (
     Auskunfteien,
     Basiszinsreihe,
@@ -58,16 +68,59 @@ def installierter_haushalt(session: Session) -> Haushalt | None:
     return session.scalars(select(Haushalt).order_by(Haushalt.id).limit(1)).first()
 
 
-def haushalt(session: Sitzung) -> Haushalt:
-    """Haushalt der Installation; 409, solange er nicht eingerichtet ist."""
-    gefunden = installierter_haushalt(session)
-    if gefunden is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Der Haushalt ist noch nicht eingerichtet.")
-    return gefunden
+SITZUNG_COOKIE: Final = "fm_sitzung"
+CSRF_HEADER: Final = "X-CSRF-Token"
+COOKIE_SECURE_VARIABLE: Final = "FINANZMANAGER_COOKIE_SECURE"
+SICHERE_METHODEN: Final = frozenset({"GET", "HEAD", "OPTIONS"})
+BENUTZER_EINSTELLUNG: Final = "finanzmanager.benutzer"
 
 
-def haushalt_id(eingerichtet: Annotated[Haushalt, Depends(haushalt)]) -> uuid.UUID:
-    return eingerichtet.id
+@dataclass(frozen=True, slots=True)
+class Angemeldet:
+    """Benutzer und Sitzung einer angemeldeten Anfrage."""
+
+    benutzer_id: uuid.UUID
+    haushalt_id: uuid.UUID
+    anmeldename: str
+    csrf_token: str
+    token: str
+
+
+def angemeldet(request: Request, session: Sitzung) -> Angemeldet:
+    """Gültige Sitzung mit passendem CSRF-Token; sonst 401 oder 403.
+
+    Setzt für die Transaktion der Anfrage ``finanzmanager.benutzer``; daraus füllt die
+    Datenbank ``buchung.erfasst_von`` (Fachkonzept 4.4).
+    """
+    token = request.cookies.get(SITZUNG_COOKIE, "")
+    sitzung_ = pruefe_sitzung(session, token=token, zeitpunkt=jetzt()) if token else None
+    if sitzung_ is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nicht angemeldet.")
+    if request.method not in SICHERE_METHODEN:
+        gesendet = request.headers.get(CSRF_HEADER, "")
+        if not hmac.compare_digest(gesendet.encode(), sitzung_.csrf_token.encode()):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "CSRF-Token fehlt oder ist falsch.")
+    benutzer = session.get_one(Benutzer, sitzung_.benutzer_id)
+    session.execute(select(func.set_config(BENUTZER_EINSTELLUNG, str(benutzer.id), True)))
+    return Angemeldet(
+        benutzer_id=benutzer.id,
+        haushalt_id=benutzer.haushalt_id,
+        anmeldename=benutzer.anmeldename,
+        csrf_token=sitzung_.csrf_token,
+        token=token,
+    )
+
+
+AngemeldetAbh = Annotated[Angemeldet, Depends(angemeldet)]
+
+
+def haushalt(session: Sitzung, anmeldung: AngemeldetAbh) -> Haushalt:
+    """Haushalt des angemeldeten Benutzers."""
+    return session.get_one(Haushalt, anmeldung.haushalt_id)
+
+
+def haushalt_id(anmeldung: AngemeldetAbh) -> uuid.UUID:
+    return anmeldung.haushalt_id
 
 
 HaushaltId = Annotated[uuid.UUID, Depends(haushalt_id)]
@@ -86,3 +139,32 @@ def pdf_dienst(request: Request) -> Gotenberg | None:
 
 
 PdfDienst = Annotated[Gotenberg | None, Depends(pdf_dienst)]
+
+
+def passwort_hasher(request: Request) -> PasswordHasher:
+    """Argon2id-Hasher der Anwendung (``STANDARD_HASHER``; Tests übergeben einen billigeren)."""
+    return request.app.state.passwort_hasher
+
+
+PasswortHasherAbh = Annotated[PasswordHasher, Depends(passwort_hasher)]
+
+
+def setze_sitzungscookie(antwort: Response, neu: NeueSitzung) -> None:
+    """Cookie der neuen Sitzung: nur für ``/api``, nicht für Skripte lesbar, nie seitenfremd.
+
+    ``Secure`` setzt die Anwendung, wenn ``FINANZMANAGER_COOKIE_SECURE`` auf ``1`` steht, also
+    hinter HTTPS (Heimnetz-Modus, T-01); an ``127.0.0.1`` läuft der Testbetrieb ohne HTTPS.
+    """
+    antwort.set_cookie(
+        SITZUNG_COOKIE,
+        neu.token,
+        max_age=int(HOECHSTDAUER.total_seconds()),
+        path="/api",
+        httponly=True,
+        samesite="strict",
+        secure=os.environ.get(COOKIE_SECURE_VARIABLE) == "1",
+    )
+
+
+def loesche_sitzungscookie(antwort: Response) -> None:
+    antwort.delete_cookie(SITZUNG_COOKIE, path="/api", httponly=True, samesite="strict")

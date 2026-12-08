@@ -3,19 +3,36 @@
 
 Die Angaben zur Version enthalten den Link auf den Quellcode der laufenden Version
 (AGPL-3.0 § 13). Die Oberfläche zeigt ihn an; er wird nicht entfernt (CLAUDE.md, Lizenzen).
+
+``router`` ist ohne Anmeldung erreichbar (Version, Lizenzen, Einrichtung); ``geschuetzt``
+bindet die Anwendung mit der Anmeldung ein (Fachkonzept 11.1).
 """
 
 import os
 from importlib.metadata import PackageNotFoundError, version
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict
 
 from app.kern.dashboard import REGISTER
-from app.kern.haushalt import BETRIEBSARTEN, Betriebsart, lege_haushalt_an
+from app.kern.haushalt import Betriebsart, Haushalt, lege_haushalt_an
+from app.kern.sicherheit import (
+    BenutzerUngueltigError,
+    PasswortUngueltigError,
+    jetzt,
+    lege_benutzer_an,
+    starte_sitzung,
+)
 from app.kern.stammdaten import LAENDER
-from app.kern.web.abhaengigkeiten import Sitzung, installierter_haushalt
+from app.kern.web.abhaengigkeiten import (
+    PasswortHasherAbh,
+    Sitzung,
+    haushalt,
+    installierter_haushalt,
+    setze_sitzungscookie,
+)
+from app.kern.web.anmeldung import SitzungAusgabe
 from app.kern.web.lizenzen import lizenzhinweise
 
 QUELLCODE_VARIABLE: Final = "FINANZMANAGER_QUELLCODE_URL"
@@ -23,6 +40,7 @@ QUELLCODE_STANDARD: Final = "https://github.com/hpdeising/Finanzmanager"
 LIZENZ: Final = "AGPL-3.0-or-later"
 
 router = APIRouter(prefix="/api", tags=["kern"])
+geschuetzt = APIRouter(prefix="/api", tags=["kern"])
 
 
 class Info(BaseModel):
@@ -45,10 +63,17 @@ class WidgetAusgabe(BaseModel):
 
 
 class HaushaltEingabe(BaseModel):
+    """Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 5).
+
+    In M8 gibt es einen Benutzer je Haushalt; die Betriebsart ist fest ``einzel``
+    (Entscheidung vom 08.12.2026).
+    """
+
     model_config = ConfigDict(extra="forbid")
 
-    betriebsart: Betriebsart = "einzel"
     bundesland: str
+    anmeldename: str
+    passwort: str
 
 
 class HaushaltAusgabe(BaseModel):
@@ -82,7 +107,7 @@ def lizenzen() -> list[Lizenz]:
     ]
 
 
-@router.get("/dashboard")
+@geschuetzt.get("/dashboard")
 def dashboard() -> list[WidgetAusgabe]:
     """Angemeldete Widgets in ihrer Reihenfolge (Fachkonzept Kap. 10)."""
     return [
@@ -90,22 +115,37 @@ def dashboard() -> list[WidgetAusgabe]:
     ]
 
 
-@router.get("/haushalt")
-def lies_haushalt(session: Sitzung) -> HaushaltAusgabe:
-    haushalt = installierter_haushalt(session)
-    if haushalt is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Der Haushalt ist noch nicht eingerichtet.")
-    return HaushaltAusgabe(betriebsart=haushalt.betriebsart, bundesland=haushalt.bundesland)
+@geschuetzt.get("/haushalt")
+def lies_haushalt(eingerichtet: Annotated[Haushalt, Depends(haushalt)]) -> HaushaltAusgabe:
+    return HaushaltAusgabe(betriebsart=eingerichtet.betriebsart, bundesland=eingerichtet.bundesland)
 
 
 @router.post("/haushalt", status_code=status.HTTP_201_CREATED)
-def richte_haushalt_ein(eingabe: HaushaltEingabe, session: Sitzung) -> HaushaltAusgabe:
-    """Haushalt einrichten; es gibt genau einen je Installation (Fachkonzept 3)."""
+def richte_haushalt_ein(
+    eingabe: HaushaltEingabe, antwort: Response, session: Sitzung, hasher: PasswortHasherAbh
+) -> SitzungAusgabe:
+    """Haushalt mit erstem Benutzer einrichten und diesen anmelden; es gibt genau einen
+    Haushalt je Installation (Fachkonzept 3, 11.2)."""
     if installierter_haushalt(session) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Der Haushalt ist schon eingerichtet.")
-    if eingabe.betriebsart not in BETRIEBSARTEN or eingabe.bundesland not in LAENDER:
+    if eingabe.bundesland not in LAENDER:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unbekanntes Bundesland.")
-    haushalt = lege_haushalt_an(
-        session, betriebsart=eingabe.betriebsart, bundesland=eingabe.bundesland
+    haushalt = lege_haushalt_an(session, betriebsart="einzel", bundesland=eingabe.bundesland)
+    try:
+        benutzer = lege_benutzer_an(
+            session,
+            haushalt_id=haushalt.id,
+            anmeldename=eingabe.anmeldename,
+            passwort=eingabe.passwort,
+            hasher=hasher,
+        )
+    except (BenutzerUngueltigError, PasswortUngueltigError) as fehler:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+    neu = starte_sitzung(session, benutzer_id=benutzer.id, zeitpunkt=jetzt())
+    setze_sitzungscookie(antwort, neu)
+    return SitzungAusgabe(
+        eingerichtet=True,
+        angemeldet=True,
+        anmeldename=benutzer.anmeldename,
+        csrf_token=neu.csrf_token,
     )
-    return HaushaltAusgabe(betriebsart=haushalt.betriebsart, bundesland=haushalt.bundesland)

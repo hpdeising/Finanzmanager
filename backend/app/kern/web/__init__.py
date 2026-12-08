@@ -2,18 +2,22 @@
 """Bausteine der JSON-Schnittstelle, die Kern und Module gemeinsam nutzen."""
 
 from app.kern.web.abhaengigkeiten import (
+    AngemeldetAbh,
     HaushaltId,
     PdfDienst,
     Sitzung,
     Stammdaten,
     StammdatenAbh,
+    angemeldet,
     installierter_haushalt,
 )
+from app.kern.web.anmeldung import router as anmeldung_router
 from app.kern.web.importe import router as import_router
-from app.kern.web.router import router
+from app.kern.web.router import geschuetzt, router
 from app.kern.web.typen import Betragstext, Dezimaltext
 
 __all__ = [
+    "AngemeldetAbh",
     "Betragstext",
     "Dezimaltext",
     "HaushaltId",
@@ -21,6 +25,9 @@ __all__ = [
     "Sitzung",
     "Stammdaten",
     "StammdatenAbh",
+    "angemeldet",
+    "anmeldung_router",
+    "geschuetzt",
     "import_router",
     "installierter_haushalt",
     "router",

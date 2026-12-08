@@ -373,6 +373,25 @@
         "title": "Angelegt",
         "type": "object"
       },
+      "AnmeldungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "anmeldename": {
+            "title": "Anmeldename",
+            "type": "string"
+          },
+          "passwort": {
+            "title": "Passwort",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anmeldename",
+          "passwort"
+        ],
+        "title": "AnmeldungEingabe",
+        "type": "object"
+      },
       "Anrechnungsregel": {
         "description": "Aktenparameter ``anrechnung`` (Kap. 5.3).",
         "enum": [
@@ -1575,24 +1594,25 @@
       },
       "HaushaltEingabe": {
         "additionalProperties": false,
+        "description": "Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 5).\n\nIn M8 gibt es einen Benutzer je Haushalt; die Betriebsart ist fest ``einzel``\n(Entscheidung vom 08.12.2026).",
         "properties": {
-          "betriebsart": {
-            "default": "einzel",
-            "enum": [
-              "einzel",
-              "haushalt_gemeinsam",
-              "haushalt_getrennt"
-            ],
-            "title": "Betriebsart",
+          "anmeldename": {
+            "title": "Anmeldename",
             "type": "string"
           },
           "bundesland": {
             "title": "Bundesland",
             "type": "string"
+          },
+          "passwort": {
+            "title": "Passwort",
+            "type": "string"
           }
         },
         "required": [
-          "bundesland"
+          "bundesland",
+          "anmeldename",
+          "passwort"
         ],
         "title": "HaushaltEingabe",
         "type": "object"
@@ -2119,6 +2139,47 @@
           "empfaenger"
         ],
         "title": "SchreibenEingabe",
+        "type": "object"
+      },
+      "SitzungAusgabe": {
+        "description": "Stand für die Oberfläche; ``csrf_token`` gehört in den Header jeder Änderung.",
+        "properties": {
+          "angemeldet": {
+            "title": "Angemeldet",
+            "type": "boolean"
+          },
+          "anmeldename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anmeldename"
+          },
+          "csrf_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csrf Token"
+          },
+          "eingerichtet": {
+            "title": "Eingerichtet",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "eingerichtet",
+          "angemeldet"
+        ],
+        "title": "SitzungAusgabe",
         "type": "object"
       },
       "Status": {
@@ -2813,6 +2874,61 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/abmeldung": {
+      "post": {
+        "operationId": "melde_benutzer_ab_api_abmeldung_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Melde Benutzer Ab",
+        "tags": [
+          "anmeldung"
+        ]
+      }
+    },
+    "/api/anmeldung": {
+      "post": {
+        "operationId": "melde_benutzer_an_api_anmeldung_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnmeldungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitzungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Melde Benutzer An",
+        "tags": [
+          "anmeldung"
+        ]
+      }
+    },
     "/api/dashboard": {
       "get": {
         "description": "Angemeldete Widgets in ihrer Reihenfolge (Fachkonzept Kap. 10).",
@@ -2860,7 +2976,7 @@
         ]
       },
       "post": {
-        "description": "Haushalt einrichten; es gibt genau einen je Installation (Fachkonzept 3).",
+        "description": "Haushalt mit erstem Benutzer einrichten und diesen anmelden; es gibt genau einen\nHaushalt je Installation (Fachkonzept 3, 11.2).",
         "operationId": "richte_haushalt_ein_api_haushalt_post",
         "requestBody": {
           "content": {
@@ -2877,7 +2993,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HaushaltAusgabe"
+                  "$ref": "#/components/schemas/SitzungAusgabe"
                 }
               }
             },
@@ -3239,6 +3355,27 @@
         "summary": "Lizenzen",
         "tags": [
           "kern"
+        ]
+      }
+    },
+    "/api/sitzung": {
+      "get": {
+        "operationId": "lies_sitzung_api_sitzung_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitzungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Sitzung",
+        "tags": [
+          "anmeldung"
         ]
       }
     },
