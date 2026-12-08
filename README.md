@@ -35,7 +35,7 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
    - unter Linux und macOS `./ausprobieren.sh`,
    - unter Windows in PowerShell `powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1`
 
-   eingeben. Unter Windows blockiert die Ausführungsrichtlinie ein heruntergeladenes Skript, wenn man es nur mit `.\ausprobieren.ps1` aufruft; der längere Befehl erlaubt es für diesen einen Aufruf. Beim ersten Start legt das Skript eine Datei `.env` mit zufälligen Passwörtern an und baut die Programme aus dem Quellcode; das dauert einige Minuten.
+   eingeben. Unter Windows blockiert die Ausführungsrichtlinie ein heruntergeladenes Skript, wenn man es nur mit `.\ausprobieren.ps1` aufruft; der längere Befehl erlaubt es für diesen einen Aufruf. Beim ersten Start legt das Skript eine Datei `.env` mit zufälligen Passwörtern an und baut die Programme aus dem Quellcode; das dauert einige Minuten. Dazu lädt Docker den PDF-Dienst Gotenberg herunter; er belegt rund 2,5 GB Speicherplatz.
 4. **Öffnen:** im Browser <http://127.0.0.1:8080>. Beim ersten Aufruf fragt der Finanzmanager nach dem Bundesland.
 5. **Beispielakte (optional):** Nach Schritt 4 legt `docker compose exec backend python -m app.module.verbindlichkeiten.beispiel` eine Akte mit erfundenen Daten an (Aktenzeichen GK-0001, ein Vollstreckungsbescheid mit Zinsen, Kosten und zwei Zahlungen). Ein zweiter Aufruf legt keine zweite an.
 6. **Stoppen:** `docker compose down`. Die Daten bleiben erhalten; der nächste Start (Schritt 3) macht dort weiter.

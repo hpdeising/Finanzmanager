@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Testbetrieb auf dem eigenen Rechner: PostgreSQL 16, Backend und Oberfläche.
+# Testbetrieb auf dem eigenen Rechner: PostgreSQL 16, Backend, Gotenberg und Oberfläche.
 #
 #   ./ausprobieren.sh
 #   powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1   (Windows)
@@ -7,7 +7,7 @@
 # legt beim ersten Start eine .env mit zufälligen Passwörtern an und startet alles. Erreichbar
 # ist nur die Oberfläche, und nur an 127.0.0.1 (Fachkonzept 11.1); Datenbank und Backend
 # bleiben im internen Netz. Ohne Anmeldung, ohne Sicherung, nur lokal (README, „Ausprobieren“).
-# Images werden aus dem Quellcode gebaut und nicht veröffentlicht; Gotenberg kommt mit M7.
+# Images werden aus dem Quellcode gebaut und nicht veröffentlicht.
 
 name: finanzmanager
 
@@ -50,9 +50,15 @@ services:
     image: finanzmanager-backend:lokal
     environment:
       FINANZMANAGER_DATABASE_URL: postgresql+psycopg://finanzmanager_app:${FINANZMANAGER_APP_PASSWORT}@db:5432/finanzmanager
+      FINANZMANAGER_GOTENBERG_URL: http://gotenberg:3000
+    networks:
+      - default
+      - pdf
     depends_on:
       einrichtung:
         condition: service_completed_successfully
+      gotenberg:
+        condition: service_started
     healthcheck:
       test:
         - CMD
@@ -62,6 +68,27 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+    restart: unless-stopped
+
+  # PDF aus Word (Fachkonzept Kap. 9). Nur die Umwandlung mit LibreOffice: Chromium, die
+  # PDF-Werkzeuge, Webhooks und Downloads aus dem Netz sind abgeschaltet. Gotenberg hängt nur
+  # am internen Netz „pdf“ ohne Weg nach außen; die Dokumente verlassen den Rechner nicht.
+  gotenberg:
+    image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
+    command:
+      - gotenberg
+      - --chromium-disable-routes
+      - --pdfengines-disable-routes
+      - --webhook-disable
+      - --api-disable-download-from
+      - --log-level=warn
+    networks:
+      - pdf
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
     restart: unless-stopped
 
   frontend:
@@ -75,6 +102,10 @@ services:
       backend:
         condition: service_healthy
     restart: unless-stopped
+
+networks:
+  pdf:
+    internal: true
 
 volumes:
   daten:
