@@ -67,12 +67,17 @@ updates:
       prefix: "chore"
       include: "scope"
 
+  # Gotenberg: Mit einer neuen Hauptversion können sich Startparameter und Routen ändern (8 → 9
+  # benannte --pdfengines-disable-routes um, der Container startete nicht). Der Wechsel kommt
+  # bewusst, mit eigenem PR und Test im Compose-Job (Entscheidung vom 08.12.2026).
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
       interval: "weekly"
     ignore:
       - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "gotenberg/gotenberg"
         update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore"
