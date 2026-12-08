@@ -202,8 +202,12 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
   const [typ, setTyp] = useState<Erfassbar>("zustellung_mahnbescheid");
   const [datum, setDatum] = useState("");
   const [rate, setRate] = useState("");
+  const [bekanntgabe, setBekanntgabe] = useState("");
+  const [drAktenzeichen, setDrAktenzeichen] = useState("");
+  const [gerichtsvollzieher, setGerichtsvollzieher] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
   const mitRate = typ === "ratenplan_vereinbart";
+  const anordnung = typ === "eintragungsanordnung";
 
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -213,9 +217,22 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
       setFehler("Die Rate ist ungültig, etwa 50,00.");
       return;
     }
+    // Angaben zur Eintragungsanordnung (Fachkonzept Kap. 4.5, 9); leere Felder entfallen.
+    const zurAnordnung = anordnung
+      ? {
+          ...(bekanntgabe ? { bekanntgabe_am: bekanntgabe } : {}),
+          ...(drAktenzeichen.trim() ? { dr_aktenzeichen: drAktenzeichen.trim() } : {}),
+          ...(gerichtsvollzieher.trim() ? { gerichtsvollzieher: gerichtsvollzieher.trim() } : {}),
+        }
+      : {};
     const { error } = await api.POST("/api/verbindlichkeiten/akten/{akte_id}/ereignisse", {
       params: { path: { akte_id: akteId } },
-      body: { typ, datum: datum || null, ...(rateText ? { rate: rateText } : {}) },
+      body: {
+        typ,
+        datum: datum || null,
+        ...(rateText ? { rate: rateText } : {}),
+        ...zurAnordnung,
+      },
     });
     if (error) {
       setFehler(fehlertext(error));
@@ -223,6 +240,9 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
     }
     setFehler(null);
     setRate("");
+    setBekanntgabe("");
+    setDrAktenzeichen("");
+    setGerichtsvollzieher("");
     fertig();
   }
 
@@ -252,6 +272,37 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
               onChange={(e) => setRate(e.target.value)}
             />
           </Feld>
+        )}
+        {anordnung && (
+          <>
+            <Feld id="e-bekanntgabe" label={<>Tag der Bekanntgabe {OPTIONAL}</>}>
+              <input
+                id="e-bekanntgabe"
+                type="date"
+                className="kern-form-input__input"
+                value={bekanntgabe}
+                onChange={(e) => setBekanntgabe(e.target.value)}
+              />
+            </Feld>
+            <Feld id="e-dr" label={<>DR-Aktenzeichen {OPTIONAL}</>}>
+              <input
+                id="e-dr"
+                className="kern-form-input__input"
+                maxLength={300}
+                value={drAktenzeichen}
+                onChange={(e) => setDrAktenzeichen(e.target.value)}
+              />
+            </Feld>
+            <Feld id="e-gv" label={<>Gerichtsvollzieher {OPTIONAL}</>}>
+              <input
+                id="e-gv"
+                className="kern-form-input__input"
+                maxLength={300}
+                value={gerichtsvollzieher}
+                onChange={(e) => setGerichtsvollzieher(e.target.value)}
+              />
+            </Feld>
+          </>
         )}
       </div>
       <Absenden>Ereignis erfassen</Absenden>

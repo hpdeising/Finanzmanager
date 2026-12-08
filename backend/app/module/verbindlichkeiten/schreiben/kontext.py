@@ -13,10 +13,9 @@ from decimal import InvalidOperation
 from typing import Final
 
 from app.kern.geld import als_euro_text, betrag
-from app.module.verbindlichkeiten.domain import EingabeUngueltigError
+from app.module.verbindlichkeiten.domain import TEXT_LAENGE, EingabeUngueltigError
 from app.module.verbindlichkeiten.schreiben.katalog import Feld, Feldtyp, Schreibenart
 
-TEXT_LAENGE: Final = 300
 _STEUERZEICHEN: Final = re.compile(r"[\x00-\x1f\x7f]")
 
 

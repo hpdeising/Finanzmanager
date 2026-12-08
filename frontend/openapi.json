@@ -1044,6 +1044,17 @@
             ],
             "title": "Datum"
           },
+          "dr_aktenzeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dr Aktenzeichen"
+          },
           "gericht_land": {
             "anyOf": [
               {
@@ -1054,6 +1065,17 @@
               }
             ],
             "title": "Gericht Land"
+          },
+          "gerichtsvollzieher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gerichtsvollzieher"
           },
           "id": {
             "format": "uuid",
@@ -1096,6 +1118,8 @@
           "gericht_land",
           "betrag",
           "rate",
+          "dr_aktenzeichen",
+          "gerichtsvollzieher",
           "storniert"
         ],
         "title": "EreignisAusgabe",
@@ -1129,6 +1153,17 @@
             ],
             "title": "Datum"
           },
+          "dr_aktenzeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dr Aktenzeichen"
+          },
           "gericht_land": {
             "anyOf": [
               {
@@ -1139,6 +1174,17 @@
               }
             ],
             "title": "Gericht Land"
+          },
+          "gerichtsvollzieher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gerichtsvollzieher"
           },
           "rate": {
             "anyOf": [

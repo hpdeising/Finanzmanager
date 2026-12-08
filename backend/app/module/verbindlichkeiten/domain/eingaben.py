@@ -5,11 +5,12 @@ Die Berechnung arbeitet auf diesen Werten, nicht auf der Datenbank: Zinsen und A
 werden bei jeder Abfrage neu berechnet (E-21). Stornierte Zahlungen gibt der Aufrufer nicht mit.
 """
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import NoReturn
+from typing import Final, NoReturn
 
 from app.kern.geld import speicherbar
 from app.kern.stammdaten import LAENDER
@@ -25,6 +26,11 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Zinsregeltyp,
 )
 from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
+
+TEXT_LAENGE: Final = 300
+"""Höchstlänge einer einzeiligen Textangabe; so lang darf auch ein Feld eines Schreibens sein."""
+
+_STEUERZEICHEN: Final = re.compile(r"[\x00-\x1f\x7f]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +184,8 @@ class Ereignis:
     ``zurueckgegeben`` markiert eine Zahlung, die per Rücklastschrift zurückgegeben wurde (P-17).
     ``rate`` ist bei ``ratenplan_vereinbart`` der optionale Betrag der vereinbarten Rate; er dient
     der Zuordnung importierter Zahlungen (Kap. 8, Entscheidung vom 29.11.2026).
+    ``dr_aktenzeichen`` und ``gerichtsvollzieher`` sind bei ``eintragungsanordnung`` optionale
+    Angaben, mit denen V-04 vorbelegt wird (Kap. 4.5, 9, Entscheidung vom 08.12.2026).
     """
 
     typ: Ereignistyp
@@ -187,8 +195,19 @@ class Ereignis:
     gericht_land: str | None = None
     zurueckgegeben: bool = False
     rate: Decimal | None = None
+    dr_aktenzeichen: str | None = None
+    gerichtsvollzieher: str | None = None
 
     def __post_init__(self) -> None:
+        anordnung = self.typ is Ereignistyp.EINTRAGUNGSANORDNUNG
+        for name, wert in (
+            ("dr_aktenzeichen", self.dr_aktenzeichen),
+            ("gerichtsvollzieher", self.gerichtsvollzieher),
+        ):
+            if wert is not None:
+                if not anordnung:
+                    _fehler(f"{name} gibt es nur bei eintragungsanordnung.")
+                _pruefe_angabe(wert, name)
         if self.rate is not None:
             if self.typ is not Ereignistyp.RATENPLAN_VEREINBART:
                 _fehler("rate gibt es nur bei ratenplan_vereinbart.")
@@ -206,3 +225,16 @@ class Ereignis:
             _fehler("versaeumnisurteil gibt es nur bei zustellung_urteil.")
         if self.bekanntgabe_am is not None and self.typ is not Ereignistyp.EINTRAGUNGSANORDNUNG:
             _fehler("bekanntgabe_am gibt es nur bei eintragungsanordnung.")
+
+
+def _pruefe_angabe(wert: str, name: str) -> None:
+    """Einzeilige Textangabe: nicht leer, ohne Steuerzeichen und Leerzeichen am Rand, nicht zu
+    lang. Die Meldung nennt nur das Feld, nie den Wert (CLAUDE.md, Sicherheit)."""
+    if not wert.strip():
+        _fehler(f"{name} ist leer.")
+    if _STEUERZEICHEN.search(wert):
+        _fehler(f"{name}: Steuerzeichen und Zeilenumbrüche sind nicht erlaubt.")
+    if wert != wert.strip():
+        _fehler(f"{name}: Leerzeichen am Anfang oder Ende.")
+    if len(wert) > TEXT_LAENGE:
+        _fehler(f"{name}: höchstens {TEXT_LAENGE} Zeichen.")

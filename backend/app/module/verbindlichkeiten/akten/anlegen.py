@@ -332,6 +332,10 @@ def details(ereignis: Ereignis) -> dict[str, Any]:
         werte["zurueckgegeben"] = True
     if ereignis.rate is not None:
         werte["rate"] = als_text(ereignis.rate)  # Betrag als Text (CLAUDE.md, Geld)
+    if ereignis.dr_aktenzeichen is not None:
+        werte["dr_aktenzeichen"] = ereignis.dr_aktenzeichen
+    if ereignis.gerichtsvollzieher is not None:
+        werte["gerichtsvollzieher"] = ereignis.gerichtsvollzieher
     return werte
 
 
@@ -350,6 +354,8 @@ def ereignis_aus(typ: str, datum: date | None, werte: dict[str, Any]) -> Ereigni
         gericht_land=werte.get("gericht_land"),
         zurueckgegeben=bool(werte.get("zurueckgegeben", False)),
         rate=betrag(werte["rate"]) if "rate" in werte else None,
+        dr_aktenzeichen=werte.get("dr_aktenzeichen"),
+        gerichtsvollzieher=werte.get("gerichtsvollzieher"),
     )
 
 

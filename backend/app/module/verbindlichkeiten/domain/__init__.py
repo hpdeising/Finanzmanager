@@ -14,6 +14,7 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Zinsregeltyp,
 )
 from app.module.verbindlichkeiten.domain.eingaben import (
+    TEXT_LAENGE,
     Aktenparameter,
     Bestandteil,
     Ereignis,
@@ -23,6 +24,7 @@ from app.module.verbindlichkeiten.domain.eingaben import (
 from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
 
 __all__ = [
+    "TEXT_LAENGE",
     "Aktenparameter",
     "Anrechnungsregel",
     "Bestandteil",

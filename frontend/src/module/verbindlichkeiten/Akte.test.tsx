@@ -124,6 +124,35 @@ describe("Akte", () => {
     expect(await screen.findByText("Rate 50,00 €")).toBeTruthy();
   });
 
+  it("zeigt die Angaben zur Eintragungsanordnung", async () => {
+    const mitEintragung = {
+      ...DETAIL,
+      ereignisse: [
+        ...DETAIL.ereignisse,
+        {
+          id: "7c6b5a4d-3e2f-4a1b-8c9d-0f1e2d3c4b5a",
+          typ: "eintragungsanordnung",
+          datum: "2025-03-01",
+          versaeumnisurteil: false,
+          bekanntgabe_am: "2025-03-04",
+          gericht_land: null,
+          betrag: null,
+          rate: null,
+          dr_aktenzeichen: "DR II 123/26",
+          gerichtsvollzieher: "Gerichtsvollzieherin Beispiel",
+          storniert: false,
+        },
+      ],
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitEintragung });
+    render(<Akte id={ID} />);
+    expect(
+      await screen.findByText(
+        "Bekanntgabe 04.03.2025 · DR II 123/26 · Gerichtsvollzieherin Beispiel",
+      ),
+    ).toBeTruthy();
+  });
+
   it("hat keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
     const { container } = render(<Akte id={ID} />);

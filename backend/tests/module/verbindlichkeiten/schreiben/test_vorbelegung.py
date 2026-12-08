@@ -114,6 +114,44 @@ def test_letzte_eintragungsanordnung(
     assert felder == {"eintragungsanordnung_am": "2025-03-01", "glaeubiger": "Muster Inkasso GmbH"}
 
 
+def test_angaben_aus_der_letzten_eintragungsanordnung(
+    gerichte: Vollstreckungsgerichte, auskunfteien: Auskunfteien
+) -> None:
+    """V-04 übernimmt DR-Aktenzeichen und Gerichtsvollzieher aus derselben Eintragungsanordnung
+    wie ihr Datum, nie aus einer anderen (Kap. 9, Entscheidung vom 08.12.2026)."""
+    felder = belege(
+        "V-04",
+        gerichte,
+        auskunfteien,
+        Ereignis(
+            Ereignistyp.EINTRAGUNGSANORDNUNG,
+            date(2025, 3, 1),
+            dr_aktenzeichen="DR II 123/26",
+            gerichtsvollzieher="Gerichtsvollzieherin Beispiel",
+        ),
+        Ereignis(
+            Ereignistyp.EINTRAGUNGSANORDNUNG,
+            date(2024, 1, 5),
+            dr_aktenzeichen="DR I 7/24",
+            gerichtsvollzieher="Gerichtsvollzieher Muster",
+        ),
+    )
+    assert felder == {
+        "eintragungsanordnung_am": "2025-03-01",
+        "dr_aktenzeichen": "DR II 123/26",
+        "gerichtsvollzieher": "Gerichtsvollzieherin Beispiel",
+        "glaeubiger": "Muster Inkasso GmbH",
+    }
+    nur_aelter = belege(
+        "V-04",
+        gerichte,
+        auskunfteien,
+        Ereignis(Ereignistyp.EINTRAGUNGSANORDNUNG, date(2025, 3, 1)),
+        Ereignis(Ereignistyp.EINTRAGUNGSANORDNUNG, date(2024, 1, 5), dr_aktenzeichen="DR I 7/24"),
+    )
+    assert "dr_aktenzeichen" not in nur_aelter
+
+
 def test_ohne_land_kein_gericht_vorausgewaehlt(
     gerichte: Vollstreckungsgerichte, auskunfteien: Auskunfteien
 ) -> None:

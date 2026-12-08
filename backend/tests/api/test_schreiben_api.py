@@ -139,7 +139,14 @@ def test_vorbelegung_glaeubiger(client: TestClient) -> None:
 
 def test_vorbelegung_gericht_nach_land_des_haushalts(client: TestClient) -> None:
     akte_id = akte(client)
-    ereignis(client, akte_id, typ="eintragungsanordnung", datum="2025-03-01")
+    ereignis(
+        client,
+        akte_id,
+        typ="eintragungsanordnung",
+        datum="2025-03-01",
+        dr_aktenzeichen="DR II 123/26",
+        gerichtsvollzieher="Gerichtsvollzieherin Beispiel",
+    )
     antwort = client.get(f"{V}/akten/{akte_id}/schreiben/V-04")
     assert antwort.status_code == 200, antwort.text
     vorschlaege = antwort.json()["empfaenger"]
@@ -149,6 +156,8 @@ def test_vorbelegung_gericht_nach_land_des_haushalts(client: TestClient) -> None
     assert gewaehlt[0]["anschrift"]["ort"] == "Schleswig"
     assert antwort.json()["felder"] == {
         "eintragungsanordnung_am": "2025-03-01",
+        "dr_aktenzeichen": "DR II 123/26",
+        "gerichtsvollzieher": "Gerichtsvollzieherin Beispiel",
         "glaeubiger": "Muster Inkasso GmbH",
     }
 

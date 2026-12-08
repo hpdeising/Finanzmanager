@@ -184,3 +184,44 @@ def test_rate_nur_positiv_speicherbar_und_beim_ratenplan(erzeuge: Callable[[], o
     """Rate nur bei ``ratenplan_vereinbart``, positiv, in NUMERIC(19,4) (29.11.2026)."""
     with pytest.raises(EingabeUngueltigError):
         erzeuge()
+
+
+def test_angaben_zur_eintragungsanordnung() -> None:
+    """DR-Aktenzeichen und Gerichtsvollzieher, optional (Kap. 4.5, 9; Entscheidung 08.12.2026)."""
+    ereignis = Ereignis(
+        Ereignistyp.EINTRAGUNGSANORDNUNG,
+        T(2025, 3, 1),
+        dr_aktenzeichen="DR II 123/26",
+        gerichtsvollzieher="Gerichtsvollzieherin Beispiel",
+    )
+    assert (ereignis.dr_aktenzeichen, ereignis.gerichtsvollzieher) == (
+        "DR II 123/26",
+        "Gerichtsvollzieherin Beispiel",
+    )
+    ohne = Ereignis(Ereignistyp.EINTRAGUNGSANORDNUNG, T(2025, 3, 1))
+    assert (ohne.dr_aktenzeichen, ohne.gerichtsvollzieher) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("angaben", "meldung"),
+    [
+        ({"dr_aktenzeichen": ""}, "leer"),
+        ({"gerichtsvollzieher": "   "}, "leer"),
+        ({"dr_aktenzeichen": " DR II 1/26"}, "Leerzeichen"),
+        ({"gerichtsvollzieher": "Erika\nBeispiel"}, "Steuerzeichen"),
+        ({"dr_aktenzeichen": "x" * 301}, "300 Zeichen"),
+    ],
+)
+def test_angaben_zur_eintragungsanordnung_ungueltig(angaben: dict[str, str], meldung: str) -> None:
+    """Die Meldung nennt das Feld, nie den Wert (CLAUDE.md, Sicherheit und Datenschutz)."""
+    with pytest.raises(EingabeUngueltigError, match=meldung) as fehler:
+        Ereignis(Ereignistyp.EINTRAGUNGSANORDNUNG, T(2025, 3, 1), **angaben)  # type: ignore[arg-type]
+    (wert,) = angaben.values()
+    if wert.strip():
+        assert wert.strip()[:5] not in str(fehler.value)
+
+
+@pytest.mark.parametrize("feld", ["dr_aktenzeichen", "gerichtsvollzieher"])
+def test_angaben_nur_bei_eintragungsanordnung(feld: str) -> None:
+    with pytest.raises(EingabeUngueltigError, match="nur bei eintragungsanordnung"):
+        Ereignis(Ereignistyp.ANERKENNTNIS, T(2025, 3, 1), **{feld: "DR II 123/26"})  # type: ignore[arg-type]

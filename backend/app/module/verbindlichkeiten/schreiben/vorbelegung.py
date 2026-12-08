@@ -58,9 +58,10 @@ def aus_freitext(name: str, anschrift: str | None) -> Postanschrift:
     return Postanschrift(name, tuple(zeilen))
 
 
-def _letztes(ereignisse: Sequence[Ereignis], typ: Ereignistyp) -> date | None:
-    daten = [e.datum for e in ereignisse if e.typ is typ and e.datum is not None]
-    return max(daten) if daten else None
+def _letztes(ereignisse: Sequence[Ereignis], typ: Ereignistyp) -> Ereignis | None:
+    """Das Ereignis ``typ`` mit dem spätesten Datum; Ereignisse ohne Datum zählen nicht."""
+    datiert = [e for e in ereignisse if e.typ is typ and e.datum is not None]
+    return max(datiert, key=lambda e: e.datum or date.min) if datiert else None
 
 
 def _titel(ereignisse: Sequence[Ereignis]) -> str:
@@ -112,9 +113,16 @@ def vorbelegung(
     if "titel" in namen:
         felder["titel"] = _titel(ereignisse)
     if "eintragungsanordnung_am" in namen and (
-        tag := _letztes(ereignisse, Ereignistyp.EINTRAGUNGSANORDNUNG)
+        anordnung := _letztes(ereignisse, Ereignistyp.EINTRAGUNGSANORDNUNG)
     ):
-        felder["eintragungsanordnung_am"] = tag.isoformat()
+        # Datum, DR-Aktenzeichen und Gerichtsvollzieher immer aus derselben Anordnung
+        # (Entscheidung vom 08.12.2026).
+        if anordnung.datum is not None:
+            felder["eintragungsanordnung_am"] = anordnung.datum.isoformat()
+        if "dr_aktenzeichen" in namen and anordnung.dr_aktenzeichen is not None:
+            felder["dr_aktenzeichen"] = anordnung.dr_aktenzeichen
+        if "gerichtsvollzieher" in namen and anordnung.gerichtsvollzieher is not None:
+            felder["gerichtsvollzieher"] = anordnung.gerichtsvollzieher
     if "glaeubiger" in namen:
         felder["glaeubiger"] = glaeubiger.name
     return Vorbelegung(empfaenger, felder)
