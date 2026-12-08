@@ -154,12 +154,17 @@ def test_pruefungen_sind_zurueckgestellt(owner_engine: Engine, name: str) -> Non
 
 
 def test_constraint_namen(owner_engine: Engine) -> None:
+    """Benannte CHECK-, Schlüssel- und Fremdschlüssel-Constraints.
+
+    Ab PostgreSQL 18 stehen auch NOT-NULL-Constraints in ``pg_constraint`` (``contype = 'n'``);
+    sie heißen automatisch ``<tabelle>_<spalte>_not_null`` und zählen hier nicht mit.
+    """
     zeilen = katalog(
         owner_engine,
         "SELECT conname FROM pg_constraint"
         " WHERE conrelid IN ('public.haushalt'::regclass, 'public.konto'::regclass,"
         " 'public.buchung'::regclass, 'public.posting'::regclass,"
-        " 'public.konto_sperre'::regclass) AND contype <> 't'",
+        " 'public.konto_sperre'::regclass) AND contype NOT IN ('t', 'n')",
     )
     assert {name for (name,) in zeilen} == CONSTRAINTS
 

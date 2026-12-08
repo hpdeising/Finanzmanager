@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Gemeinsame Fixtures für Tests gegen echtes PostgreSQL 16.
+"""Gemeinsame Fixtures für Tests gegen echtes PostgreSQL 18.
 
 Fehlt ``FINANZMANAGER_TEST_ADMIN_DATABASE_URL``, schlagen alle Datenbanktests fehl; sie
 werden nicht übersprungen (CLAUDE.md). Einrichtung: CONTRIBUTING.md, Abschnitt
@@ -37,7 +37,7 @@ def admin_url() -> URL:
     roh = os.environ.get(TEST_ADMIN_URL_VARIABLE)
     if not roh:
         pytest.fail(
-            f"{TEST_ADMIN_URL_VARIABLE} fehlt. PostgreSQL 16 starten und die Variable setzen "
+            f"{TEST_ADMIN_URL_VARIABLE} fehlt. PostgreSQL 18 starten und die Variable setzen "
             "(CONTRIBUTING.md, Abschnitt „Test-Datenbank“). Datenbanktests werden nicht "
             "übersprungen (CLAUDE.md).",
             pytrace=False,
@@ -50,7 +50,7 @@ def admin_url() -> URL:
     finally:
         pruef_engine.dispose()
     if version < MINDESTVERSION:
-        pytest.fail(f"PostgreSQL ab 16 erforderlich, gefunden: {version}.", pytrace=False)
+        pytest.fail(f"PostgreSQL ab 18 erforderlich, gefunden: {version}.", pytrace=False)
     return url
 
 

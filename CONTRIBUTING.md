@@ -71,13 +71,13 @@ Das Backend dazu: `uv run uvicorn app.api:erzeuge_app --factory --host 127.0.0.1
 
 ### Test-Datenbank
 
-Die Tests laufen gegen echtes PostgreSQL 16, weil die Datenbank die Regeln des Buchungskerns selbst erzwingt. Ohne Datenbank schlagen `pytest` und der pre-commit-Hook fehl; Datenbanktests werden nicht übersprungen.
+Die Tests laufen gegen echtes PostgreSQL 18, weil die Datenbank die Regeln des Buchungskerns selbst erzwingt. Ohne Datenbank schlagen `pytest` und der pre-commit-Hook fehl; Datenbanktests werden nicht übersprungen.
 
-1. PostgreSQL 16 starten, nur an `127.0.0.1`, mit Passwort-Anmeldung, und zwar einen eigenen Cluster nur für Tests: entweder ein lokal installiertes PostgreSQL 16, auf dem keine Finanzmanager-Instanz läuft, oder:
+1. PostgreSQL 18 starten, nur an `127.0.0.1`, mit Passwort-Anmeldung, und zwar einen eigenen Cluster nur für Tests: entweder ein lokal installiertes PostgreSQL 18, auf dem keine Finanzmanager-Instanz läuft, oder:
 
    ```bash
    docker run --rm -d --name fm-test-db -p 127.0.0.1:5433:5432 \
-     -e POSTGRES_PASSWORD=<selbst gewählt> postgres:16.15
+     -e POSTGRES_PASSWORD=<selbst gewählt> postgres:18.7
    ```
 
    Port 5433, damit der Test-Cluster nicht mit einer Instanz auf 5432 verwechselt wird.

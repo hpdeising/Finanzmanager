@@ -48,10 +48,21 @@ updates:
   #     interval: "weekly"
 
   # Basis-Images des Testbetriebs (Dockerfiles und docker-compose.yml), auf Digests gepinnt.
+  # Sprünge zu einer neuen Hauptversion von PostgreSQL, Python und Node kommen nur bewusst, mit
+  # eigenem PR (Entscheidung vom 08.12.2026): Ein neues Datenbank-Major liest das vorhandene
+  # Datenverzeichnis nicht (Migrationspfad mit pg_upgrade oder Dump/Restore, M8/M9), und die
+  # Python- und Node-Version hängt an .python-version, pyproject.toml und .nvmrc. Bei Python ist
+  # die Hauptversion die zweite Stelle (3.12 → 3.15), deshalb sind dort auch Minor-Sprünge
+  # ausgenommen; Patch-Updates und neue Digests kommen weiter.
   - package-ecosystem: "docker"
     directories: ["/backend", "/frontend"]
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -60,6 +71,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore"
       include: "scope"
