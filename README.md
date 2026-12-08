@@ -43,6 +43,8 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
 
 Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänzen und neu starten.
 
+**Umstieg von PostgreSQL 16 auf 18:** Der Testbetrieb nutzt jetzt PostgreSQL 18. Wer schon mit einer früheren Fassung (PostgreSQL 16) getestet hat, löscht die alten Testdaten vorher mit `docker compose down --volumes`, noch mit der alten Fassung. Ist die neue Fassung schon da, entfernt `docker volume rm finanzmanager_daten` die alten Testdaten. Die Testdaten gehen dabei verloren; eine Übernahme gibt es nicht.
+
 **Wichtig:** Der Testbetrieb hat **keine Anmeldung** und **keine Sicherung**. Er ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Bitte nur ausgedachte Daten eingeben.
 
 ## Wichtiger Hinweis

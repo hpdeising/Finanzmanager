@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Lesefassung von V-06.docx für das Review; maßgeblich ist die Word-Datei.
+# Neu schreiben: uv run python -m tests.module.verbindlichkeiten.schreiben.lesefassung
+
+Hinweis für Sie – nicht mitsenden
+Vor Versand prüfen
+{{ hinweis }}
+Prüfen Sie den Entwurf vor dem Versand:
+– Stimmen Empfänger, Anschriften, Aktenzeichen, Daten und Beträge?
+– Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
+– Unterschreiben Sie das Schreiben.
+Senden Sie nur das Schreiben auf den folgenden Seiten ab, nicht diese Seite.
+----
+
+{{ absender }}
+
+{{ empfaenger }}
+
+{{ ort }}, {{ datum }}
+Einrede der Verjährung
+{% if zeichen %}Ihr Zeichen: {{ zeichen }}{% endif %}
+
+Sehr geehrte Damen und Herren,
+gegen die oben genannte Forderung erhebe ich die Einrede der Verjährung (§ 214 Abs. 1 BGB).
+Ich werde auf diese Forderung keine Zahlungen leisten. Bitte bestätigen Sie mir schriftlich, dass Sie die Forderung nicht weiter geltend machen.
+Dieses Schreiben ist kein Anerkenntnis der Forderung.
+Mit freundlichen Grüßen
+
+
+{{ absender_name }}

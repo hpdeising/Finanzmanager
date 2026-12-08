@@ -6,5 +6,6 @@ Der Import von ``dashboard`` meldet die Widgets des Moduls beim Kern an (Kap. 10
 
 from app.module.verbindlichkeiten.api.dashboard import router as dashboard_router
 from app.module.verbindlichkeiten.api.routen import router
+from app.module.verbindlichkeiten.api.schreiben import router as schreiben_router
 
-__all__ = ["dashboard_router", "router"]
+__all__ = ["dashboard_router", "router", "schreiben_router"]

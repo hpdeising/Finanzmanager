@@ -6,7 +6,6 @@ Gotenberg unter ``FINANZMANAGER_TEST_GOTENBERG_URL``; fehlt die Variable, schlä
 fehl und wird nicht übersprungen (CLAUDE.md, CONTRIBUTING.md „Gotenberg für Tests“).
 """
 
-import os
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -26,7 +25,6 @@ from app.kern.dokumente import (
     gotenberg_aus_umgebung,
 )
 
-TEST_GOTENBERG_URL_VARIABLE = "FINANZMANAGER_TEST_GOTENBERG_URL"
 DOCX_TYP = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
@@ -127,19 +125,6 @@ def test_adresse_aus_der_umgebung(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(GOTENBERG_URL_VARIABLE)
     with pytest.raises(PdfError, match=GOTENBERG_URL_VARIABLE):
         gotenberg_aus_umgebung()
-
-
-@pytest.fixture(scope="session")
-def gotenberg() -> Gotenberg:
-    url = os.environ.get(TEST_GOTENBERG_URL_VARIABLE)
-    if not url:
-        pytest.fail(
-            f"{TEST_GOTENBERG_URL_VARIABLE} fehlt. Gotenberg starten und die Variable setzen "
-            "(CONTRIBUTING.md, Abschnitt „Gotenberg für Tests“). Tests werden nicht "
-            "übersprungen (CLAUDE.md).",
-            pytrace=False,
-        )
-    return Gotenberg(url)
 
 
 def test_echte_umwandlung(gotenberg: Gotenberg, tmp_path: Path) -> None:

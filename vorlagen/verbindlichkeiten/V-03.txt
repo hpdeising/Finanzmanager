@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Lesefassung von V-03.docx für das Review; maßgeblich ist die Word-Datei.
+# Neu schreiben: uv run python -m tests.module.verbindlichkeiten.schreiben.lesefassung
+
+Hinweis für Sie – nicht mitsenden
+Vor Versand prüfen
+Prüfen Sie den Entwurf vor dem Versand:
+– Stimmen Empfänger, Anschriften, Aktenzeichen, Daten und Beträge?
+– Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
+– Unterschreiben Sie das Schreiben.
+Senden Sie nur das Schreiben auf den folgenden Seiten ab, nicht diese Seite.
+----
+
+{{ absender }}
+
+{{ empfaenger }}
+
+{{ ort }}, {{ datum }}
+Bitte um Quittung{% if titel %} und Herausgabe des Vollstreckungstitels{% endif %}
+{% if zeichen %}Ihr Zeichen: {{ zeichen }}{% endif %}
+
+Sehr geehrte Damen und Herren,
+die oben genannte Forderung habe ich mit der Zahlung vom {{ ausgleich_am }} vollständig beglichen. Ich bitte Sie deshalb,
+– mir den Empfang der Leistung schriftlich zu quittieren (§ 368 BGB){% if titel %} und{% else %}.{% endif %}
+{% if titel %}– mir den Vollstreckungstitel herauszugeben (§ 371 BGB analog): {{ titel }}.{% endif %}
+Bitte senden Sie mir {% if titel %}beides{% else %}die Quittung{% endif %} an die oben genannte Anschrift.
+Mit freundlichen Grüßen
+
+
+{{ absender_name }}
