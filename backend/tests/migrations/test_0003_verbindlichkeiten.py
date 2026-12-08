@@ -42,8 +42,9 @@ from tests.datenbank import (
 ALLE = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
 RECHTE = {
     "glaeubiger": {"SELECT", "INSERT", "UPDATE", "DELETE"},
-    "akte": {"SELECT", "INSERT", "UPDATE"},
-    "akte_konto": {"SELECT", "INSERT"},
+    # DELETE seit Migration 0012: Akte ohne Buchungen löschen (E-45).
+    "akte": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "akte_konto": {"SELECT", "INSERT", "DELETE"},
     "akte_teilungstag": {"SELECT", "INSERT", "DELETE"},
     "bestandteil": {"SELECT", "INSERT", "UPDATE"},  # UPDATE nur auf drei Spalten, s. u.
     "zinsregel": {"SELECT", "INSERT", "UPDATE", "DELETE"},

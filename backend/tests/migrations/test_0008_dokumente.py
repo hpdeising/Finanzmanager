@@ -99,7 +99,8 @@ def anzahl(sitzung: Session, tabelle: str) -> int:
     ("tabelle", "erlaubt"),
     [
         ("dokument", {"SELECT", "INSERT", "DELETE"}),
-        ("akte_dokument", {"SELECT", "INSERT"}),
+        # DELETE seit Migration 0012: Akte ohne Buchungen löschen (E-45).
+        ("akte_dokument", {"SELECT", "INSERT", "DELETE"}),
         ("ereignis_beleg", {"SELECT", "INSERT", "DELETE"}),
     ],
 )

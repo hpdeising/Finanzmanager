@@ -12,3 +12,11 @@ class GlaeubigerUnbekanntError(LookupError):
 
 class EreignisUnbekanntError(LookupError):
     """Das Ereignis gibt es nicht, oder es gehört zu einer anderen Akte."""
+
+
+class AkteHatBuchungenError(Exception):
+    """Die Akte hat Buchungen; sie wird nicht gelöscht, nur geschlossen (E-45)."""
+
+
+class AblageFehltError(RuntimeError):
+    """Die Akte hat Dokumente, aber es ist keine Ablage eingerichtet."""
