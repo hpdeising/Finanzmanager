@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Seitenwahl über den Hash der Adresse: #/ ist die Übersicht (Dashboard), #/akten die
-// Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben, #/importe der Import, #/importe/<id> ein Importlauf,
-// #/lizenzen die Lizenzen (auch vor der Einrichtung erreichbar). Hier, nicht im Kern, setzt sich ein Importlauf (Kern) mit der
+// Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben, #/importe der
+// Import, #/importe/<id> ein Importlauf, #/lizenzen die Lizenzen (auch vor der Einrichtung und
+// ohne Anmeldung erreichbar). Hier, nicht im Kern, setzt sich ein Importlauf (Kern) mit der
 // Zuordnung des Moduls zusammen; der Kern kennt kein Modul.
+// Vor allem anderen fragt die App den Stand der Sitzung ab: Einrichtung, Anmeldung oder die
+// gewählte Seite. Lehnt der Server später eine Anfrage mit 401 ab (Sitzung abgelaufen),
+// erscheint wieder die Anmeldung (Fachkonzept 11.1).
 import { useCallback, useEffect, useState } from "react";
 
-import { api } from "./kern/api/client";
+import { api, beiAbgelaufenerSitzung, setzeCsrfToken, type Schemas } from "./kern/api/client";
+import { Anmeldung } from "./kern/Anmeldung";
 import { Dashboard } from "./kern/dashboard/Dashboard";
 import { Einrichtung } from "./kern/Einrichtung";
 import { Importe } from "./kern/import/Importe";
@@ -31,12 +36,32 @@ function useHash(): string {
 
 export function App() {
   const hash = useHash();
-  const [eingerichtet, setEingerichtet] = useState<boolean | null>(null);
+  const [sitzung, setSitzung] = useState<Schemas["SitzungAusgabe"] | null>(null);
+  const [fehler, setFehler] = useState(false);
 
-  const pruefe = useCallback(() => {
-    void api.GET("/api/haushalt").then(({ response }) => setEingerichtet(response.ok));
+  const uebernimm = useCallback((neu: Schemas["SitzungAusgabe"]) => {
+    setzeCsrfToken(neu.csrf_token ?? null);
+    setSitzung(neu);
   }, []);
-  useEffect(pruefe, [pruefe]);
+
+  useEffect(() => {
+    beiAbgelaufenerSitzung(() => setSitzung({ eingerichtet: true, angemeldet: false }));
+    void api.GET("/api/sitzung").then(({ data }) => {
+      if (data) {
+        uebernimm(data);
+      } else {
+        setFehler(true);
+      }
+    });
+    return () => beiAbgelaufenerSitzung(null);
+  }, [uebernimm]);
+
+  const abmelden = useCallback(() => {
+    void api.POST("/api/abmeldung").finally(() => {
+      uebernimm({ eingerichtet: true, angemeldet: false });
+      window.location.hash = "#/";
+    });
+  }, [uebernimm]);
 
   const akte = /^#\/akten\/([0-9a-f-]{36})$/.exec(hash);
   const schreiben = /^#\/akten\/([0-9a-f-]{36})\/schreiben$/.exec(hash);
@@ -44,10 +69,14 @@ export function App() {
   let seite = <Dashboard />;
   if (hash === "#/lizenzen") {
     seite = <Lizenzen />;
-  } else if (eingerichtet === null) {
+  } else if (fehler) {
+    seite = <p className="kern-body">Der Server antwortet nicht. Bitte die Seite neu laden.</p>;
+  } else if (sitzung === null) {
     seite = <p className="kern-body">Lädt …</p>;
-  } else if (!eingerichtet) {
-    seite = <Einrichtung fertig={pruefe} />;
+  } else if (!sitzung.eingerichtet) {
+    seite = <Einrichtung fertig={uebernimm} />;
+  } else if (!sitzung.angemeldet) {
+    seite = <Anmeldung angemeldet={uebernimm} />;
   } else if (hash === "#/akten") {
     seite = <Aktenliste />;
   } else if (akte?.[1]) {
@@ -67,5 +96,9 @@ export function App() {
       />
     );
   }
-  return <Rahmen>{seite}</Rahmen>;
+  const angemeldet =
+    sitzung?.angemeldet && sitzung.anmeldename
+      ? { anmeldename: sitzung.anmeldename, abmelden }
+      : null;
+  return <Rahmen angemeldet={angemeldet}>{seite}</Rahmen>;
 }

@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Rahmen jeder Seite: Kopf mit Navigation und Fuß mit Version, Lizenz und Link auf den
 // Quellcode der laufenden Version (AGPL-3.0 § 13). Dieser Link wird nicht entfernt.
+// Ohne Anmeldung zeigt der Kopf nur den Namen; angemeldet die Navigation und „Abmelden“.
 import { useEffect, useState, type ReactNode } from "react";
 
 import { api, type Schemas } from "./api/client";
 
-export function Rahmen({ children }: { children: ReactNode }) {
+export interface Angemeldet {
+  anmeldename: string;
+  abmelden: () => void;
+}
+
+export function Rahmen({
+  children,
+  angemeldet = null,
+}: {
+  children: ReactNode;
+  angemeldet?: Angemeldet | null;
+}) {
   const [info, setInfo] = useState<Schemas["Info"] | null>(null);
 
   useEffect(() => {
@@ -24,15 +36,31 @@ export function Rahmen({ children }: { children: ReactNode }) {
             <a className="kern-link fm-marke" href="#/">
               Finanzmanager
             </a>
-            <a className="kern-link" href="#/">
-              Übersicht
-            </a>
-            <a className="kern-link" href="#/akten">
-              Akten
-            </a>
-            <a className="kern-link" href="#/importe">
-              Import
-            </a>
+            {angemeldet && (
+              <>
+                <a className="kern-link" href="#/">
+                  Übersicht
+                </a>
+                <a className="kern-link" href="#/akten">
+                  Akten
+                </a>
+                <a className="kern-link" href="#/importe">
+                  Import
+                </a>
+                <span className="fm-benutzer">
+                  <span className="kern-body kern-body--small">
+                    Angemeldet als {angemeldet.anmeldename}
+                  </span>
+                  <button
+                    type="button"
+                    className="kern-btn kern-btn--tertiary"
+                    onClick={angemeldet.abmelden}
+                  >
+                    <span className="kern-label">Abmelden</span>
+                  </button>
+                </span>
+              </>
+            )}
           </nav>
         </div>
       </header>

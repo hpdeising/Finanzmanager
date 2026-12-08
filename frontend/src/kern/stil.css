@@ -11,8 +11,16 @@ body {
 
 .fm-navigation {
   display: flex;
+  flex-wrap: wrap;
   gap: 1.5rem;
   align-items: baseline;
+}
+
+.fm-benutzer {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  margin-left: auto;
 }
 
 .fm-marke {
