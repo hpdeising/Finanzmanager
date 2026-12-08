@@ -305,8 +305,10 @@ describe("Akte", () => {
     expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
-    // Dokumente bleiben les- und löschbar (P-10).
+    // Dokumente bleiben les- und löschbar (P-10). Gewartet wird, bis die Liste geladen ist;
+    // sonst fragt sie erst nach dem Test an, wenn fetch schon nicht mehr nachgebildet ist.
     expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
+    expect(await screen.findByText("Zu dieser Akte gibt es noch keine Dokumente.")).toBeTruthy();
   });
 
   it("hat keine automatisch erkennbaren Barrieren", async () => {
