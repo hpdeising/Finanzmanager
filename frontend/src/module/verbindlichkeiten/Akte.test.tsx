@@ -81,6 +81,7 @@ const DETAIL = {
   },
   hinweise: [],
   loeschung: { moeglich: false, ereignisse: 1, dokumente: 0, glaeubiger: true },
+  irrtuemlich: { geschlossen: false, moeglich: true, stornos: 3, grund: null },
 };
 const OHNE_BUCHUNGEN = {
   ...DETAIL,
@@ -88,6 +89,32 @@ const OHNE_BUCHUNGEN = {
   ereignisse: [],
   berechnung: null,
   loeschung: { moeglich: true, ereignisse: 1, dokumente: 2, glaeubiger: true },
+  irrtuemlich: {
+    geschlossen: false,
+    moeglich: false,
+    stornos: 0,
+    grund: "Die Akte hat keine Buchungen; sie lässt sich endgültig löschen (E-45).",
+  },
+};
+const IRRTUEMLICH = {
+  ...DETAIL,
+  fristen: [],
+  verjaehrung: [],
+  berechnung: null,
+  status: {
+    status: "geschlossen",
+    merkmale: [],
+    aufgaben: [],
+    ausgeglichen_am: null,
+    hinweise: ["Als irrtümlich angelegt geschlossen; alle Buchungen sind storniert."],
+    warnungen: [],
+  },
+  irrtuemlich: {
+    geschlossen: true,
+    moeglich: false,
+    stornos: 0,
+    grund: "Die Akte ist schon als irrtümlich angelegt geschlossen.",
+  },
 };
 
 describe("Akte", () => {
@@ -209,6 +236,77 @@ describe("Akte", () => {
     const geloescht = anfragen(attrappe).find((a) => a.method === "DELETE");
     expect(new URL(geloescht!.url).pathname).toBe(`/api/verbindlichkeiten/akten/${ID}`);
     window.location.hash = "";
+  });
+
+  it("schließt eine Akte als irrtümlich angelegt erst nach Rückfrage mit Zahl der Stornos", async () => {
+    const attrappe = bildeApiNach({
+      [`GET /api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+      [`POST /api/verbindlichkeiten/akten/${ID}/irrtuemlich`]: new Response(null, { status: 204 }),
+    });
+    render(<Akte id={ID} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Als irrtümlich angelegt schließen" }),
+    );
+    const frage = screen.getByRole("group", { name: /als irrtümlich angelegt schließen\?/ });
+    expect(frage.textContent).toContain("3 Buchungen werden storniert");
+    expect(frage.textContent).toContain("Die Buchungen bleiben sichtbar");
+    expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("group", { name: /als irrtümlich angelegt schließen\?/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Als irrtümlich angelegt schließen" }));
+    const geladen = anfragen(attrappe).filter((a) => a.method === "GET").length;
+    fireEvent.click(screen.getByRole("button", { name: "Stornieren und schließen" }));
+    await waitFor(() =>
+      expect(anfragen(attrappe).filter((a) => a.method === "GET").length).toBeGreaterThan(geladen),
+    );
+    const gesendet = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(new URL(gesendet!.url).pathname).toBe(`/api/verbindlichkeiten/akten/${ID}/irrtuemlich`);
+  });
+
+  it("nennt den Grund, wenn die Akte sich nicht als irrtümlich schließen lässt", async () => {
+    const grund = "Die Akte hat eine Festschreibung; deren Buchungen werden nie storniert (E-28).";
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: {
+        ...DETAIL,
+        irrtuemlich: { geschlossen: false, moeglich: false, stornos: 0, grund },
+      },
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText(grund)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
+  });
+
+  it("bietet das irrtümliche Schließen ohne Buchungen nicht an", async () => {
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: OHNE_BUCHUNGEN,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    render(<Akte id={ID} />);
+    await screen.findByRole("button", { name: "Akte löschen" });
+    expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
+  });
+
+  it("eine als irrtümlich angelegt geschlossene Akte nimmt nichts mehr an", async () => {
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: IRRTUEMLICH,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    render(<Akte id={ID} />);
+    expect(
+      await screen.findByText(/Diese Akte ist als irrtümlich angelegt geschlossen/),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Zahlung erfassen" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Ereignis erfassen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bestandteil hinzufügen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
+    // Dokumente bleiben les- und löschbar (P-10).
+    expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
   });
 
   it("hat keine automatisch erkennbaren Barrieren", async () => {
