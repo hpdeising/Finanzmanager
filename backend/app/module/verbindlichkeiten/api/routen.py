@@ -23,9 +23,17 @@ from app.kern.import_ import (
 from app.kern.ledger import EingabeUngueltigError as LedgerEingabeError
 from app.kern.ledger import KontoBelegtError, StornoNichtMoeglichError
 from app.kern.stammdaten import StammdatenError
-from app.kern.web import HaushaltId, Sitzung, Stammdaten, StammdatenAbh
+from app.kern.web import (
+    HaushaltId,
+    OptionaleAblage,
+    Sitzung,
+    Stammdaten,
+    StammdatenAbh,
+)
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
+    AblageFehltError,
+    AkteHatBuchungenError,
     Akteninhalt,
     AkteUnbekanntError,
     EreignisUnbekanntError,
@@ -37,7 +45,9 @@ from app.module.verbindlichkeiten.akten import (
     lege_akte_an,
     lege_bestandteil_an,
     lege_glaeubiger_an,
+    loesche_akte,
     loesche_ereignis,
+    loeschung,
     storniere_zahlung,
 )
 from app.module.verbindlichkeiten.api.schemas import (
@@ -57,6 +67,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     FristAusgabe,
     GlaeubigerAusgabe,
     GlaeubigerEingabe,
+    LoeschungAusgabe,
     Parameter,
     StatusAusgabe,
     TrefferAusgabe,
@@ -103,6 +114,7 @@ def _fachfehler() -> Generator[None]:
     ) as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
     except (
+        AkteHatBuchungenError,
         StornoNichtMoeglichError,
         KontoBelegtError,
         LaufAbgeschlossenError,
@@ -111,6 +123,8 @@ def _fachfehler() -> Generator[None]:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
     except (EingabeUngueltigError, LedgerEingabeError) as fehler:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+    except AblageFehltError as fehler:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
 
 
 # --- Gläubiger ----------------------------------------------------------------------------------
@@ -200,7 +214,31 @@ def lies_akte(
     """Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag."""
     with _fachfehler():
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
-    return _detail(inhalt, stichtag or heute(), stammdaten)
+        was = loeschung(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    return _detail(
+        inhalt,
+        stichtag or heute(),
+        stammdaten,
+        LoeschungAusgabe(
+            moeglich=was.moeglich,
+            ereignisse=was.ereignisse,
+            dokumente=was.dokumente,
+            glaeubiger=was.glaeubiger,
+        ),
+    )
+
+
+@router.delete("/akten/{akte_id}", status_code=status.HTTP_204_NO_CONTENT)
+def entferne_akte(
+    akte_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId, ablage: OptionaleAblage
+) -> None:
+    """Akte ohne Buchungen endgültig löschen, mit Ereignissen und Dokumenten (E-45).
+
+    Eine Akte mit Buchungen wird nicht gelöscht (409); sie wird mit dem Ereignis
+    ``akte_geschlossen`` geschlossen.
+    """
+    with _fachfehler():
+        loesche_akte(session, ablage, haushalt_id=haushalt_id, akte_id=akte_id)
 
 
 @router.post("/akten/{akte_id}/bestandteile", status_code=status.HTTP_201_CREATED)
@@ -321,7 +359,9 @@ def _berechne(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> Er
     )
 
 
-def _detail(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> AkteDetail:
+def _detail(
+    inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten, loeschung: LoeschungAusgabe
+) -> AkteDetail:
     hinweise: list[str] = []
     ergebnis: Ergebnis | None = None
     try:
@@ -485,4 +525,5 @@ def _detail(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> Akte
         verjaehrung_pflichthinweis=PFLICHTHINWEIS,
         status=akte_status,
         hinweise=hinweise,
+        loeschung=loeschung,
     )

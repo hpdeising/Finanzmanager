@@ -160,6 +160,9 @@
             "title": "Id",
             "type": "string"
           },
+          "loeschung": {
+            "$ref": "#/components/schemas/LoeschungAusgabe"
+          },
           "parameter": {
             "$ref": "#/components/schemas/Parameter"
           },
@@ -216,7 +219,8 @@
           "verjaehrung",
           "verjaehrung_pflichthinweis",
           "status",
-          "hinweise"
+          "hinweise",
+          "loeschung"
         ],
         "title": "AkteDetail",
         "type": "object"
@@ -1885,6 +1889,36 @@
           "norm"
         ],
         "title": "LoeschdatumZeile",
+        "type": "object"
+      },
+      "LoeschungAusgabe": {
+        "description": "Ob die Akte endgültig löschbar ist und was mit ihr verschwände (E-45).\n\nNur eine Akte ohne Buchungen ist löschbar; eine mit Buchungen wird geschlossen.",
+        "properties": {
+          "dokumente": {
+            "title": "Dokumente",
+            "type": "integer"
+          },
+          "ereignisse": {
+            "title": "Ereignisse",
+            "type": "integer"
+          },
+          "glaeubiger": {
+            "description": "Der Gläubiger verschwindet mit, weil keine andere Akte ihn nutzt.",
+            "title": "Glaeubiger",
+            "type": "boolean"
+          },
+          "moeglich": {
+            "title": "Moeglich",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "moeglich",
+          "ereignisse",
+          "dokumente",
+          "glaeubiger"
+        ],
+        "title": "LoeschungAusgabe",
         "type": "object"
       },
       "Merkmal": {
@@ -3696,6 +3730,41 @@
       }
     },
     "/api/verbindlichkeiten/akten/{akte_id}": {
+      "delete": {
+        "description": "Akte ohne Buchungen endgültig löschen, mit Ereignissen und Dokumenten (E-45).\n\nEine Akte mit Buchungen wird nicht gelöscht (409); sie wird mit dem Ereignis\n``akte_geschlossen`` geschlossen.",
+        "operationId": "entferne_akte_api_verbindlichkeiten_akten__akte_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entferne Akte",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
       "get": {
         "description": "Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag.",
         "operationId": "lies_akte_api_verbindlichkeiten_akten__akte_id__get",

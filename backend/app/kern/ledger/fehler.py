@@ -63,3 +63,7 @@ class KontoBelegtError(LedgerError):
     sich das nicht. Die Transaktion ist danach abgebrochen; der Aufrufer rollt zurück und
     versucht es erneut.
     """
+
+
+class KontoGebuchtError(LedgerError):
+    """Auf das Konto verweisen Postings oder eine Sperre; es wird nie gelöscht (Kap. 4.4, E-45)."""

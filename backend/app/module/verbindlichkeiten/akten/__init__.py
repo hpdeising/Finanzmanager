@@ -20,6 +20,8 @@ from app.module.verbindlichkeiten.akten.dokumente import (
     loesche_aktendokument,
 )
 from app.module.verbindlichkeiten.akten.fehler import (
+    AblageFehltError,
+    AkteHatBuchungenError,
     AkteUnbekanntError,
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
@@ -31,8 +33,11 @@ from app.module.verbindlichkeiten.akten.laden import (
     akten,
     lade_akte,
 )
+from app.module.verbindlichkeiten.akten.loeschen import Loeschung, loesche_akte, loeschung
 
 __all__ = [
+    "AblageFehltError",
+    "AkteHatBuchungenError",
     "AkteUnbekanntError",
     "AktenKopf",
     "Aktendokument",
@@ -40,6 +45,7 @@ __all__ = [
     "EreignisUnbekanntError",
     "ErfasstesEreignis",
     "GlaeubigerUnbekanntError",
+    "Loeschung",
     "akten",
     "dokumente_der_akte",
     "entferne_beleg",
@@ -52,7 +58,9 @@ __all__ = [
     "lege_bestandteil_an",
     "lege_glaeubiger_an",
     "lies_aktendokument",
+    "loesche_akte",
     "loesche_aktendokument",
     "loesche_ereignis",
+    "loeschung",
     "storniere_zahlung",
 ]

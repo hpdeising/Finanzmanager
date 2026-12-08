@@ -7,6 +7,7 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { AkteLoeschen } from "./AkteLoeschen";
 import { Dokumente } from "./Dokumente";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
 import { AUFGABE, BESTANDTEILART, EREIGNISTYP, FRISTART, MERKMAL, STATUS } from "./texte";
@@ -327,6 +328,8 @@ export function Akte({ id }: { id: string }) {
       </section>
 
       <Dokumente akteId={id} ereignisse={akte.ereignisse} />
+
+      <AkteLoeschen akteId={id} glaeubigerName={akte.glaeubiger_name} loeschung={akte.loeschung} />
 
       {b && b.abschnitte.length > 0 && (
         <details className="kern-details">

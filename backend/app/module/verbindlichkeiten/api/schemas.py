@@ -252,6 +252,20 @@ class Bestaetigt(BaseModel):
     ereignisse: list[uuid.UUID]
 
 
+class LoeschungAusgabe(BaseModel):
+    """Ob die Akte endgültig löschbar ist und was mit ihr verschwände (E-45).
+
+    Nur eine Akte ohne Buchungen ist löschbar; eine mit Buchungen wird geschlossen.
+    """
+
+    moeglich: bool
+    ereignisse: int
+    dokumente: int
+    glaeubiger: bool = Field(
+        description="Der Gläubiger verschwindet mit, weil keine andere Akte ihn nutzt."
+    )
+
+
 class AkteDetail(BaseModel):
     """Eine Akte mit allem, was zum Stichtag aus ihren Eingaben folgt.
 
@@ -274,3 +288,4 @@ class AkteDetail(BaseModel):
     verjaehrung_pflichthinweis: str
     status: StatusAusgabe | None
     hinweise: list[str]
+    loeschung: LoeschungAusgabe

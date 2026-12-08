@@ -15,6 +15,7 @@ from app.kern.ledger.fehler import (
     EingabeUngueltigError,
     HaushaltUnbekanntError,
     KontoBelegtError,
+    KontoGebuchtError,
     KontoGesperrtError,
     KontoUnbekanntError,
     KontoUngueltigError,
@@ -22,6 +23,7 @@ from app.kern.ledger.fehler import (
     SperreUngueltigError,
     StornoNichtMoeglichError,
 )
+from app.kern.ledger.loeschen import hat_postings, loesche_konten
 from app.kern.ledger.modelle import (
     EXTERNE_MITTEL,
     KONTOARTEN,
@@ -48,6 +50,7 @@ __all__ = [
     "HaushaltUnbekanntError",
     "Konto",
     "KontoBelegtError",
+    "KontoGebuchtError",
     "KontoGesperrtError",
     "KontoSperre",
     "KontoUnbekanntError",
@@ -60,7 +63,9 @@ __all__ = [
     "StornoNichtMoeglichError",
     "buche",
     "halte_konten",
+    "hat_postings",
     "lege_konto_an",
+    "loesche_konten",
     "pruefe_buchungsentwurf",
     "pruefe_konto",
     "saldo",
