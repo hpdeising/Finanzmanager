@@ -13,6 +13,44 @@ export const api = createClient<paths>({
   fetch: (anfrage: Request) => globalThis.fetch(anfrage),
 });
 
+// Anmeldung (Fachkonzept 11.1): Das Sitzungscookie setzt und sendet der Browser selbst
+// (HttpOnly). Jede Anfrage, die etwas ändert, trägt das CSRF-Token der Sitzung im Header.
+export const CSRF_HEADER = "X-CSRF-Token";
+const SICHERE_METHODEN = new Set(["GET", "HEAD", "OPTIONS"]);
+// Antworten mit 401, die nicht „Sitzung abgelaufen“ bedeuten, sondern einen Fehlschlag der
+// Anmeldung selbst.
+const ANMELDEPFADE = new Set(["/api/anmeldung"]);
+
+let csrfToken: string | null = null;
+let sitzungAbgelaufen: (() => void) | null = null;
+
+/** CSRF-Token der aktuellen Sitzung; ``null`` nach der Abmeldung. */
+export function setzeCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
+/** Wird aufgerufen, wenn der Server eine Anfrage mit 401 ablehnt (Sitzung abgelaufen). */
+export function beiAbgelaufenerSitzung(rueckruf: (() => void) | null): void {
+  sitzungAbgelaufen = rueckruf;
+}
+
+api.use({
+  onRequest({ request }) {
+    if (csrfToken && !SICHERE_METHODEN.has(request.method)) {
+      request.headers.set(CSRF_HEADER, csrfToken);
+    }
+    return request;
+  },
+  onResponse({ request, response }) {
+    const pfad = new URL(request.url).pathname;
+    if (response.status === 401 && !ANMELDEPFADE.has(pfad)) {
+      csrfToken = null;
+      sitzungAbgelaufen?.();
+    }
+    return response;
+  },
+});
+
 /** Lesbare Meldung aus einer Fehlerantwort von FastAPI. */
 export function fehlertext(fehler: unknown): string {
   if (typeof fehler === "object" && fehler !== null && "detail" in fehler) {

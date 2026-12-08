@@ -93,6 +93,7 @@ E-01 bis E-27 vom 11.10.2026; die Präzisierungen in E-25 und E-26 sowie E-28 vo
 | E-38 | Status wird berechnet | Status, Merkmale und Nachwirkungs-Aufgaben werden aus Ereignissen und der Restschuld berechnet, nie gespeichert; die Spalte `akte.status` wird nie geschrieben. `geschlossen` setzt der Nutzer mit dem Ereignis `akte_geschlossen` (Kap. 6) |
 | E-39 | Wertstellung importierter Zahlungen | Entscheidung vom 26.11.2026. Beim Import (Kap. 8) wird der Buchungstag des Kontoauszugs die Wertstellung der Buchung; je Import umstellbar auf die Valuta. Ist die Valuta gewählt und fehlt sie bei einer Belastung, bricht der Import ab; der Buchungstag ersetzt sie nicht. Begründung: (1) Der Buchungstag ist immer vorhanden; die Valuta fehlt oft in CSV-Dateien und ist in CAMT.053 optional. (2) Er ist der früheste belastbare Tag (E-36). (3) Abweichungen zur Aufstellung des Gläubigers zeigt der Abgleich. Schließt P-16 (Kap. 8) |
 | E-40 | Datenbankversion | Entscheidung vom 08.12.2026. PostgreSQL ab Version 18 statt 16, im Testbetrieb, in der CI und im Test-Cluster. Ein neues Major der Datenbank liest das vorhandene Datenverzeichnis nicht; der nächste Wechsel kommt deshalb nur bewusst, mit Migrationspfad (`pg_upgrade` oder Dump und Restore, M8/M9). Automatische Updates neuer Hauptversionen der Docker-Images von PostgreSQL, Python und Node sind abgeschaltet. Anmeldung weiter über scram-sha-256 |
+| E-41 | Ein Benutzer je Haushalt in M8 | Entscheidung vom 08.12.2026. In M8 legt die Einrichtung den Haushalt mit Betriebsart `einzel` und genau einen Benutzer an. Das Schema trägt mehrere Benutzer je Haushalt; mehrere Benutzer, die Betriebsarten `haushalt_gemeinsam` und `haushalt_getrennt`, Eigentümer und Freigaben einer Akte sowie das Audit-Log kommen mit einem eigenen Schritt vor M10. `buchung.erfasst_von` kommt schon mit M8 (Kap. 4.4, 11.1) |
 
 ---
 
@@ -208,14 +209,15 @@ CREATE TABLE buchung (
   buchungsdatum date NOT NULL,                      -- Zuordnung zum Zeitraum (E-26); setzt das Modul
   erfasst_am   timestamptz NOT NULL DEFAULT now(),  -- setzt ein Trigger, siehe unten
   erfasst_txid xid8 NOT NULL,                       -- setzt ein Trigger, siehe unten
-  -- erfasst_von uuid REFERENCES benutzer: Spalte und Fremdschlüssel folgen mit der Tabelle benutzer
+  erfasst_von  uuid,                                -- setzt ein Trigger aus der Sitzung, siehe unten
   storno_von   uuid UNIQUE REFERENCES buchung,      -- höchstens ein Storno je Buchung
   stornierbar  boolean NOT NULL DEFAULT true,       -- E-28; beim Einfügen gesetzt, unveränderlich
   -- beleg_id uuid REFERENCES dokument: Spalte und Fremdschlüssel folgen mit der Tabelle dokument
   text         text,
   CHECK ((art = 'kern.storno') = (storno_von IS NOT NULL)),
   CHECK (storno_von <> id),
-  CHECK (buchungsdatum >= wertstellung)             -- E-27
+  CHECK (buchungsdatum >= wertstellung),            -- E-27
+  FOREIGN KEY (erfasst_von, haushalt_id) REFERENCES benutzer (id, haushalt_id)
 );
 
 CREATE TABLE posting (
@@ -248,6 +250,11 @@ CREATE TABLE konto_sperre (                         -- E-27; nur anhängend
 --   auch in Savepoints, zusammen mit erfasst_am auch über eine Wiederherstellung hinweg: In
 --   einem neuen Cluster kann sich die Nummer einer eingespielten Buchung wiederholen, ihr
 --   erfasst_am liegt aber in der Vergangenheit (T-03).
+--   erfasst_von setzt ein Trigger aus der Einstellung finanzmanager.benutzer der Transaktion;
+--   die Anwendung setzt sie für jede angemeldete Anfrage (Kap. 11.1). Ein Wert vom Client wird
+--   überschrieben. Ohne Einstellung bleibt die Spalte leer: bei Buchungen vor Migration 0006
+--   und bei Buchungen ohne Anmeldung, etwa der Beispielakte des Testbetriebs. Der
+--   Fremdschlüssel stellt sicher, dass der Benutzer zum Haushalt der Buchung gehört.
 --   Storno: Die Ursprungsbuchung existiert, ist selbst kein Storno, gehört zum selben
 --   Haushalt, hat dieselbe Wertstellung (E-18) und ist stornierbar (E-28). Das Buchungsdatum
 --   des Stornos liegt nicht vor dem der Ursprungsbuchung (E-28).
@@ -278,7 +285,8 @@ CREATE TABLE konto_sperre (                         -- E-27; nur anhängend
 -- Die Trigger feuern immer, auch bei session_replication_role = replica.
 -- Rechte (E-19; für konto_sperre diese Skizze): Die Laufzeitrolle darf auf buchung, posting
 --   und konto_sperre nur lesen und einfügen; in M1 gilt das auch für haushalt und konto.
--- Buchungsdatum, Kontosperre und stornierbar (E-26 bis E-29) kommen mit Migration 0002.
+-- Buchungsdatum, Kontosperre und stornierbar (E-26 bis E-29) kommen mit Migration 0002,
+--   erfasst_von mit Migration 0006 (M8).
 -- Beträge: NUMERIC(19,4) rundet eine fünfte und jede weitere Nachkommastelle still, und kein
 --   Trigger sieht den ursprünglichen Wert. Deshalb lehnt die Anwendung solche Beträge vor dem
 --   Speichern ab (kern/geld). Beträge ab 10^15 weist schon die Datenbank zurück (Überlauf); die
@@ -295,7 +303,8 @@ Kern-Tabellen verweisen nur auf Kern-Tabellen; Tabellen eines Moduls dürfen auf
 | Tabelle | Wesentliche Felder |
 |---|---|
 | `haushalt` | Betriebsart (`einzel`, `haushalt_gemeinsam`, `haushalt_getrennt`), Bundesland (für Feiertage) |
-| `benutzer` | Haushalt, Anmeldename, Passwort-Hash, umschlossener Dokumentschlüssel |
+| `benutzer` | Haushalt, Anmeldename (je Haushalt ohne Unterschied der Groß- und Kleinschreibung eindeutig), Passwort-Hash (Argon2id), Fehlversuche in Folge, gesperrt bis, umschlossener Dokumentschlüssel. Die Laufzeitrolle legt Benutzer an und ändert nur Passwort-Hash, Fehlversuche und Sperre; sie löscht keine |
+| `sitzung` | SHA-256 des Sitzungstokens (nie das Token selbst), Benutzer, CSRF-Token, angelegt am, zuletzt aktiv. Die Laufzeitrolle legt Sitzungen an, löscht sie und ändert nur „zuletzt aktiv“ (Kap. 11.1) |
 | `konto`, `buchung`, `posting` | siehe Kap. 4.4 |
 | `konto_sperre` | Konto, gesperrt bis, erfasst am; nur anhängend (Kap. 4.4). Umsetzung der Kontosperre (E-27) |
 | `dokument` | Art, Dateiname, SHA-256, Größe, Schlüsselversion |
@@ -327,6 +336,8 @@ In Meilenstein M1 entstehen davon nur `haushalt`, `konto`, `buchung` und `postin
 In Meilenstein M5 kommen `glaeubiger`, `akte`, `akte_konto`, `akte_teilungstag`, `bestandteil`, `zinsregel` und `ereignis` dazu sowie das Bundesland in `haushalt`. Eine Zahlung ist keine eigene Tabelle: Sie ist eine Buchung `verbindlichkeiten.zahlung` (Kap. 4.3) und ein Ereignis `zahlung`, das auf sie verweist; ein solches Ereignis ändert und löscht die Datenbank nicht, eine falsch erfasste Zahlung wird storniert. `akte` hat noch keine Felder für Eigentümer und Freigaben (sie folgen mit `benutzer`) und keine Titelart; der Status hat keine Spalte, er wird berechnet (E-38).
 
 In Meilenstein M6 kommen `csv_profil`, `import_lauf`, `import_zeile` und `import_zeile_buchung` dazu (Migration 0005).
+
+In Meilenstein M8 kommen `benutzer` und `sitzung` dazu sowie die Spalte `buchung.erfasst_von` (Migration 0006). Der umschlossene Dokumentschlüssel folgt mit dem Schlüsselmodell (Kap. 11.1); Eigentümer und Freigaben einer Akte folgen mit dem Schritt zu mehreren Benutzern (E-41).
 
 Ereignistypen in Release 1: `zustellung_mahnbescheid`, `zustellung_vollstreckungsbescheid`, `zustellung_urteil`, `rechtskraft`, `errichtung_titel`, `eintragungsanordnung`, `zahlung`, `vollstreckungsantrag`, `vollstreckungshandlung`, `anerkenntnis`, `glaeubigerwechsel`, `anrechnung_abgelehnt`, `ausgleich`, `quittung_erhalten`, `titel_erhalten`, `loeschung_schuldnerverzeichnis`, `erledigt_gemeldet_auskunftei`, `verjaehrung_eingewandt`, `einspruch`, `mahnverfahren_ohne_titel_beendet`, `letzte_verfahrenshandlung`, `verzug_eingetreten`. Die letzten vier dienen der Verjährung (Kap. 5.5): `einspruch` gegen den Vollstreckungsbescheid verhindert die berechnete Rechtskraft; `mahnverfahren_ohne_titel_beendet` und `letzte_verfahrenshandlung` beenden die Hemmung durch das Mahnverfahren; `verzug_eingetreten` beginnt die Hemmung bei Verbraucherdarlehen. Für das Statusmodell (Kap. 6) kommen dazu: `zustellung_kostenfestsetzungsbeschluss`, `akte_geschlossen`, `ratenplan_vereinbart`, `ratenplan_beendet`, `vollstreckungsmassnahme_begonnen`, `vollstreckungsmassnahme_aufgehoben`, `forderung_bestritten`, `bestreiten_beendet`. Für den Kostenfestsetzungsbeschluss (Kap. 5.4, 5.5) kommen `sofortige_beschwerde` und `erinnerung` dazu (Entscheidung vom 21.11.2026).
 
@@ -677,7 +688,14 @@ Architektur: Widgets sind registrierte Komponenten mit eigener API-Abfrage. Spä
 ### 11.1 Sicherheit
 
 - **Netz:** Standardmäßig ist die Anwendung nur an `127.0.0.1` gebunden. Optional gibt es einen Heimnetz-Modus mit HTTPS über einen Reverse Proxy und eine lokale Zertifizierungsstelle (Prüfpunkt T-01). Ports werden nie ins Internet freigegeben.
-- **Anmeldung:** Passwörter mit Argon2id, serverseitige Sitzungen, CSRF-Schutz, Sperre nach Fehlversuchen.
+- **Anmeldung:** Passwörter mit Argon2id, serverseitige Sitzungen, CSRF-Schutz, Sperre nach Fehlversuchen. Umsetzung in M8 (Entscheidung vom 08.12.2026, Werte als Produkteinstellungen, keine Rechtsregeln):
+  - Passwort: 12 bis 1024 Zeichen, keine Regeln zur Zusammensetzung (NIST SP 800-63B). Hash mit Argon2id nach der zweiten Empfehlung aus RFC 9106 (64 MiB, drei Durchläufe, vier Lanes) über `argon2-cffi`. Ein Hash mit älteren Parametern wird bei der nächsten Anmeldung erneuert.
+  - Anmeldename: 1 bis 100 Zeichen ohne Steuerzeichen, ohne Leerzeichen am Rand; bei der Anmeldung zählt die Groß- und Kleinschreibung nicht.
+  - Sperre: Nach 5 Fehlversuchen in Folge ist der Benutzer 15 Minuten gesperrt. Während der Sperre schlägt auch das richtige Passwort fehl und zählt nicht. Ein Fehlschlag antwortet immer gleich, ob der Name unbekannt, das Passwort falsch oder der Benutzer gesperrt ist; gehasht wird in jedem Fall.
+  - Sitzung: Ein zufälliges Token mit 256 Bit im Cookie `fm_sitzung` (HttpOnly, SameSite=Strict, Pfad `/api`, `Secure` hinter HTTPS über `FINANZMANAGER_COOKIE_SECURE`). Die Datenbank speichert nur seinen SHA-256. Die Sitzung endet nach 30 Minuten ohne Anfrage, spätestens 12 Stunden nach der Anmeldung, und mit der Abmeldung.
+  - CSRF: Jede Sitzung hat ein eigenes Token; jede Anfrage, die etwas ändert, trägt es im Header `X-CSRF-Token`. Lesende Anfragen brauchen es nicht. Eine Prüfung des Origin-Headers entfällt, weil der Reverse Proxy des Testbetriebs den Host ohne Port weitergibt.
+  - Ohne Sitzung erreichbar sind nur Version, Lizenzen, der Stand der Sitzung, die Anmeldung und die Einrichtung, solange es keinen Haushalt gibt. Die Einrichtung legt den ersten Benutzer an und meldet ihn an (E-41).
+  - Wer eine Buchung erfasst hat, hält `buchung.erfasst_von` fest (Kap. 4.4).
 - **Rechte:** Jede Akte hat einen Eigentümer und optionale Freigaben (lesen, bearbeiten). Im Modus `haushalt_gemeinsam` sind alle Akten für alle Benutzer freigegeben.
 - **Dokumente:** AES-256-GCM mit einem Haushaltsschlüssel (DEK).
   - Der DEK ist je Benutzer mit einem aus dessen Passwort abgeleiteten Schlüssel (Argon2id) umschlossen und zusätzlich mit dem Recovery-Key.
@@ -697,7 +715,7 @@ Architektur: Widgets sind registrierte Komponenten mit eigener API-Abfrage. Spä
 
 ### 11.2 Installer
 
-**Testbetrieb (vor M9, Entscheidung vom 07.12.2026):** `docker-compose.yml` startet PostgreSQL 18, Backend, Gotenberg (Kap. 9) und Oberfläche mit einem Befehl (`ausprobieren.sh`, unter Windows `ausprobieren.ps1`); die Skripte erzeugen beim ersten Start eine `.env` mit zufälligen Passwörtern. Ein einmaliger Dienst legt bei jedem Start Rollen und Datenbank an (wiederholbar) und migriert; nur er kennt das Passwort des Superusers, das Backend arbeitet mit der Laufzeitrolle (E-19). Erreichbar ist nur die Oberfläche, an `127.0.0.1`; sie leitet `/api` an das Backend im internen Netz weiter. Die Images werden lokal aus dem Quellcode gebaut und nicht veröffentlicht; Gotenberg kommt als fertiges Image mit festem Digest und erreicht nur das Backend. `THIRD-PARTY-LICENSES` und die Installer folgen mit M9. Ohne Anmeldung und ohne Sicherung, nur für ausgedachte Daten.
+**Testbetrieb (vor M9, Entscheidung vom 07.12.2026):** `docker-compose.yml` startet PostgreSQL 18, Backend, Gotenberg (Kap. 9) und Oberfläche mit einem Befehl (`ausprobieren.sh`, unter Windows `ausprobieren.ps1`); die Skripte erzeugen beim ersten Start eine `.env` mit zufälligen Passwörtern. Ein einmaliger Dienst legt bei jedem Start Rollen und Datenbank an (wiederholbar) und migriert; nur er kennt das Passwort des Superusers, das Backend arbeitet mit der Laufzeitrolle (E-19). Erreichbar ist nur die Oberfläche, an `127.0.0.1`; sie leitet `/api` an das Backend im internen Netz weiter. Die Images werden lokal aus dem Quellcode gebaut und nicht veröffentlicht; Gotenberg kommt als fertiges Image mit festem Digest und erreicht nur das Backend. `THIRD-PARTY-LICENSES` und die Installer folgen mit M9. Mit Anmeldung (Kap. 11.1): Beim ersten Aufruf legt die Oberfläche zusammen mit dem Haushalt den ersten Benutzer an. Ohne Sicherung, nur für ausgedachte Daten.
 
 | System | Form | Voraussetzung |
 |---|---|---|

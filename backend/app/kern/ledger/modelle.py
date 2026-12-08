@@ -18,6 +18,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Text,
     func,
     inspect,
@@ -27,6 +28,7 @@ from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.kern.db import Basis, BetragTyp, Xid8
 from app.kern.ledger.fehler import BuchungUngueltigError, SperreUngueltigError
+from app.kern.sicherheit.modelle import Benutzer
 
 # Eine der fünf Grundarten des Kerns (Fachkonzept 4.2).
 Kontoart = Literal["aktiv", "passiv", "aufwand", "ertrag", "eigenkapital"]
@@ -71,6 +73,8 @@ class Buchung(Basis):
         CheckConstraint(
             "buchungsdatum >= wertstellung", name="buchungsdatum_nicht_vor_wertstellung"
         ),
+        # Der erfassende Benutzer gehört zum Haushalt der Buchung (Migration 0006).
+        ForeignKeyConstraint(["erfasst_von", "haushalt_id"], [Benutzer.id, Benutzer.haushalt_id]),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -88,15 +92,18 @@ class Buchung(Basis):
     # dieser Transaktion nimmt sie Postings an (Fachkonzept 4.4). Nicht verzögert geladen:
     # Session.merge() sähe sonst keinen alten Wert und schickte ein UPDATE.
     erfasst_txid: Mapped[str] = mapped_column(Xid8())
+    # Setzt die Datenbank aus der Einstellung ``finanzmanager.benutzer`` der Transaktion, die
+    # die Anmeldung setzt (Fachkonzept 4.4, 11.1); ohne Anmeldung leer.
+    erfasst_von: Mapped[uuid.UUID | None] = mapped_column()
     storno_von: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"), unique=True)
     text: Mapped[str | None] = mapped_column(Text)
     # Beim Einfügen gesetzt, danach unveränderlich; bei false lehnt die Datenbank ein Storno
     # ab (E-28). Der Kern kennt keinen Grund, nur das Merkmal.
     stornierbar: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("true"))
 
-    @validates("erfasst_am", "erfasst_txid")
+    @validates("erfasst_am", "erfasst_txid", "erfasst_von")
     def _setzt_nur_die_datenbank(self, feld: str, wert: object) -> object:
-        """Bei einer neuen Buchung setzt beides die Datenbank (Fachkonzept 4.4).
+        """Bei einer neuen Buchung setzt alle drei die Datenbank (Fachkonzept 4.4).
 
         Ein Wert vom Client würde vom Trigger ersetzt, das ORM zeigte aber weiter ihn. Hat
         die Buchung schon eine Identität, etwa bei ``Session.merge()``, stammen die Werte aus

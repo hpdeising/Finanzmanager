@@ -14,6 +14,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
 from app.api import erzeuge_app
+from tests.anmeldung import GUENSTIG, richte_ein
 
 V = "/api/verbindlichkeiten"
 WIDGETS = ["restschuld", "fristen", "raten", "zinszuwachs", "status", "nachwirkung"]
@@ -27,9 +28,8 @@ def client(app_engine: Engine) -> Iterator[TestClient]:
             bind=verbindung, join_transaction_mode="create_savepoint", expire_on_commit=False
         )
         try:
-            with TestClient(erzeuge_app(fabrik)) as testclient:
-                antwort = testclient.post("/api/haushalt", json={"bundesland": "SH"})
-                assert antwort.status_code == 201, antwort.text
+            with TestClient(erzeuge_app(fabrik, passwort_hasher=GUENSTIG)) as testclient:
+                richte_ein(testclient)
                 yield testclient
         finally:
             transaktion.rollback()
@@ -107,13 +107,14 @@ def test_fristen_mit_ampel(client: TestClient) -> None:
     assert fristen[0]["akte"]["aktenzeichen"] == "AZ-7"
 
 
-def test_ohne_haushalt(app_engine: Engine) -> None:
+def test_ohne_anmeldung(app_engine: Engine) -> None:
+    """Ohne Haushalt gibt es keinen Benutzer und damit keine Anmeldung (Fachkonzept 11.1)."""
     with app_engine.connect() as verbindung:
         transaktion = verbindung.begin()
         fabrik = sessionmaker(bind=verbindung, join_transaction_mode="create_savepoint")
         try:
-            with TestClient(erzeuge_app(fabrik)) as testclient:
-                assert testclient.get("/api/dashboard").status_code == 200
-                assert testclient.get(f"{V}/dashboard/restschuld").status_code == 409
+            with TestClient(erzeuge_app(fabrik, passwort_hasher=GUENSTIG)) as testclient:
+                assert testclient.get("/api/dashboard").status_code == 401
+                assert testclient.get(f"{V}/dashboard/restschuld").status_code == 401
         finally:
             transaktion.rollback()

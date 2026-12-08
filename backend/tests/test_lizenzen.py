@@ -17,6 +17,7 @@ CLAUDE_MD = Path(__file__).resolve().parents[2] / "CLAUDE.md"
 # SPDX-Kennung (PEP 639) → Lizenzfamilie, wie sie in CLAUDE.md genannt ist.
 SPDX_FAMILIE: dict[str, str] = {
     "MIT": "MIT",
+    "MIT-0": "MIT-0",
     "BSD-2-Clause": "BSD",
     "BSD-3-Clause": "BSD",
     "0BSD": "0BSD",
@@ -210,6 +211,13 @@ def test_zlib_ist_erlaubt(erlaubt: frozenset[str]) -> None:
     assert erlaubt_nach_spdx("Zlib", erlaubt)
     assert erlaubt_nach_klassifikatoren(["zlib/libpng License"], erlaubt)
     assert not erlaubt_nach_spdx("Zlib", BEISPIEL_ERLAUBT)
+
+
+def test_mit_0_ist_erlaubt(erlaubt: frozenset[str]) -> None:
+    """MIT-0 steht auf der Liste in CLAUDE.md (für cffi, das argon2-cffi und cryptography
+    brauchen; M8). MIT-0 ist MIT ohne die Pflicht, den Lizenztext mitzugeben."""
+    assert erlaubt_nach_spdx("MIT-0", erlaubt)
+    assert not erlaubt_nach_spdx("MIT-0", BEISPIEL_ERLAUBT)
 
 
 def test_abbildungen_zeigen_nur_auf_familien_aus_claude_md(erlaubt: frozenset[str]) -> None:

@@ -1,0 +1,247 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Einrichtung mit erstem Benutzer, Anmeldung, Sitzung und CSRF über die Schnittstelle.
+
+Fachkonzept 11.1 und Entscheidung vom 08.12.2026. Jeder Test läuft in einer äußeren
+Transaktion, die am Ende zurückgerollt wird. Alle Namen sind erfunden.
+"""
+
+from collections.abc import Iterator
+from datetime import timedelta
+from typing import cast
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.api import erzeuge_app
+from app.kern.ledger import Buchung
+from app.kern.sicherheit import HOECHSTDAUER, INAKTIV, SPERRE_NACH, Benutzer, jetzt
+from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
+from app.kern.web.anmeldung import FEHLSCHLAG
+from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
+
+V = "/api/verbindlichkeiten"
+
+
+@pytest.fixture
+def client(app_engine: Engine) -> Iterator[TestClient]:
+    with app_engine.connect() as verbindung:
+        transaktion = verbindung.begin()
+        fabrik = sessionmaker(
+            bind=verbindung, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        try:
+            with TestClient(erzeuge_app(fabrik, passwort_hasher=GUENSTIG)) as testclient:
+                yield testclient
+        finally:
+            transaktion.rollback()
+
+
+@pytest.fixture
+def eingerichtet(client: TestClient) -> TestClient:
+    richte_ein(client)
+    return client
+
+
+def sitzungen(client: TestClient) -> sessionmaker[Session]:
+    return cast("sessionmaker[Session]", cast(FastAPI, client.app).state.sitzungen)
+
+
+def anmeldung(client: TestClient, passwort: str = PASSWORT) -> int:
+    antwort = client.post("/api/anmeldung", json={"anmeldename": ANMELDENAME, "passwort": passwort})
+    return antwort.status_code
+
+
+def abgemeldet(client: TestClient) -> TestClient:
+    """Cookie und CSRF-Header verwerfen, ohne die Sitzung serverseitig zu beenden."""
+    client.cookies.clear()
+    client.headers.pop(CSRF_HEADER, None)
+    return client
+
+
+# --- Einrichtung --------------------------------------------------------------------------------
+
+
+def test_sitzung_vor_der_einrichtung(client: TestClient) -> None:
+    assert client.get("/api/sitzung").json() == {
+        "eingerichtet": False,
+        "angemeldet": False,
+        "anmeldename": None,
+        "csrf_token": None,
+    }
+
+
+def test_einrichtung_meldet_den_ersten_benutzer_an(client: TestClient) -> None:
+    antwort = client.post(
+        "/api/haushalt",
+        json={"bundesland": "SH", "anmeldename": " Erika ", "passwort": PASSWORT},
+    )
+    assert antwort.status_code == 201, antwort.text
+    daten = antwort.json()
+    assert (daten["eingerichtet"], daten["angemeldet"], daten["anmeldename"]) == (
+        True,
+        True,
+        "Erika",
+    )
+    cookie = antwort.headers["set-cookie"]
+    for teil in ("HttpOnly", "SameSite=strict", "Path=/api", f"Max-Age={12 * 3600}"):
+        assert teil.lower() in cookie.lower(), teil
+    assert "secure" not in cookie.lower()
+    sitzung = client.get("/api/sitzung").json()
+    assert sitzung == {**daten, "csrf_token": daten["csrf_token"]}
+    assert client.get("/api/haushalt").json() == {"betriebsart": "einzel", "bundesland": "SH"}
+
+
+def test_cookie_secure_hinter_https(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FINANZMANAGER_COOKIE_SECURE", "1")
+    antwort = client.post(
+        "/api/haushalt",
+        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT},
+    )
+    assert "secure" in antwort.headers["set-cookie"].lower()
+
+
+@pytest.mark.parametrize(
+    "eingabe",
+    [
+        {"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": "zu kurz"},
+        {"bundesland": "SH", "anmeldename": "   ", "passwort": PASSWORT},
+        {"bundesland": "SH", "anmeldename": ANMELDENAME},
+        {"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT, "betriebsart": "x"},
+    ],
+)
+def test_einrichtung_prueft_die_eingabe(client: TestClient, eingabe: dict[str, str]) -> None:
+    antwort = client.post("/api/haushalt", json=eingabe)
+    assert antwort.status_code == 422
+    assert PASSWORT not in antwort.text
+    assert client.get("/api/sitzung").json()["eingerichtet"] is False
+
+
+# --- Anmeldung ----------------------------------------------------------------------------------
+
+
+def test_anmelden_und_abmelden(eingerichtet: TestClient) -> None:
+    client = abgemeldet(eingerichtet)
+    assert client.get(f"{V}/akten").status_code == 401
+    melde_an(client, anmeldename="ERIKA")
+    assert client.get(f"{V}/akten").status_code == 200
+    assert client.post("/api/abmeldung").status_code == 204
+    assert client.get(f"{V}/akten").status_code == 401
+    assert client.get("/api/sitzung").json()["angemeldet"] is False
+
+
+def test_abmeldung_beendet_die_sitzung_auch_fuer_ein_kopiertes_cookie(
+    eingerichtet: TestClient,
+) -> None:
+    token = eingerichtet.cookies[SITZUNG_COOKIE]
+    csrf = eingerichtet.headers[CSRF_HEADER]
+    assert eingerichtet.post("/api/abmeldung").status_code == 204
+    eingerichtet.cookies.set(SITZUNG_COOKIE, token, path="/api")
+    eingerichtet.headers[CSRF_HEADER] = csrf
+    assert eingerichtet.get(f"{V}/akten").status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("anmeldename", "passwort"),
+    [(ANMELDENAME, "falsches Passwort"), ("max", PASSWORT), ("", "")],
+)
+def test_fehlschlag_sieht_immer_gleich_aus(
+    eingerichtet: TestClient, anmeldename: str, passwort: str
+) -> None:
+    client = abgemeldet(eingerichtet)
+    antwort = client.post("/api/anmeldung", json={"anmeldename": anmeldename, "passwort": passwort})
+    assert antwort.status_code == 401
+    assert antwort.json() == {"detail": FEHLSCHLAG}
+    assert "set-cookie" not in antwort.headers
+
+
+def test_sperre_nach_fuenf_fehlversuchen(eingerichtet: TestClient) -> None:
+    """Der Zähler bleibt erhalten, obwohl die Anfrage mit 401 endet (eigener Commit)."""
+    client = abgemeldet(eingerichtet)
+    for _ in range(SPERRE_NACH):
+        assert anmeldung(client, "falsches Passwort") == 401
+    assert anmeldung(client) == 401
+    with sitzungen(client)() as session:
+        benutzer = session.scalars(select(Benutzer)).one()
+        assert benutzer.gesperrt_bis is not None
+
+
+# --- Sitzung und CSRF ---------------------------------------------------------------------------
+
+
+def test_ohne_csrf_token_keine_aenderung(eingerichtet: TestClient) -> None:
+    csrf = eingerichtet.headers.pop(CSRF_HEADER)
+    neu = {"name": "Muster Inkasso"}
+    assert eingerichtet.post(f"{V}/glaeubiger", json=neu).status_code == 403
+    eingerichtet.headers[CSRF_HEADER] = "0" * 64
+    assert eingerichtet.post(f"{V}/glaeubiger", json=neu).status_code == 403
+    assert eingerichtet.post("/api/abmeldung").status_code == 403
+    eingerichtet.headers[CSRF_HEADER] = csrf
+    assert eingerichtet.post(f"{V}/glaeubiger", json=neu).status_code == 201
+
+
+def test_lesen_ohne_csrf_token(eingerichtet: TestClient) -> None:
+    eingerichtet.headers.pop(CSRF_HEADER)
+    assert eingerichtet.get(f"{V}/akten").status_code == 200
+    assert eingerichtet.get("/api/haushalt").status_code == 200
+
+
+def test_csrf_token_gilt_nur_fuer_seine_sitzung(eingerichtet: TestClient) -> None:
+    altes = eingerichtet.headers[CSRF_HEADER]
+    melde_an(eingerichtet)
+    assert eingerichtet.headers[CSRF_HEADER] != altes
+    eingerichtet.headers[CSRF_HEADER] = altes
+    assert eingerichtet.post(f"{V}/glaeubiger", json={"name": "X"}).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "spaeter",
+    [INAKTIV, HOECHSTDAUER],
+    ids=["inaktiv", "hoechstdauer"],
+)
+def test_sitzung_laeuft_ab(
+    eingerichtet: TestClient, monkeypatch: pytest.MonkeyPatch, spaeter: timedelta
+) -> None:
+    zeitpunkt = jetzt() + spaeter
+    monkeypatch.setattr("app.kern.web.abhaengigkeiten.jetzt", lambda: zeitpunkt)
+    monkeypatch.setattr("app.kern.web.anmeldung.jetzt", lambda: zeitpunkt)
+    assert eingerichtet.get(f"{V}/akten").status_code == 401
+    assert eingerichtet.get("/api/sitzung").json()["angemeldet"] is False
+
+
+def test_oeffentliche_routen(client: TestClient) -> None:
+    for pfad in ("/api/info", "/api/lizenzen", "/api/sitzung"):
+        assert client.get(pfad).status_code == 200, pfad
+
+
+# --- erfasst_von --------------------------------------------------------------------------------
+
+
+def test_buchung_nennt_den_erfassenden_benutzer(eingerichtet: TestClient) -> None:
+    """``buchung.erfasst_von`` (Fachkonzept 4.4) kommt aus der Sitzung, nicht vom Client."""
+    glaeubiger = eingerichtet.post(f"{V}/glaeubiger", json={"name": "Muster Inkasso"}).json()["id"]
+    akte_id = eingerichtet.post(
+        f"{V}/akten", json={"glaeubiger_id": glaeubiger, "aktenzeichen_glaeubiger": "AZ-7"}
+    ).json()["id"]
+    bestandteil = eingerichtet.post(
+        f"{V}/akten/{akte_id}/bestandteile",
+        json={
+            "kennung": "hauptforderung",
+            "art": "hauptforderung",
+            "betrag": "1000.00",
+            "entstanden_am": "2024-01-15",
+            "faellig_am": "2024-01-31",
+            "zinsregeln": [],
+        },
+    )
+    assert bestandteil.status_code == 201, bestandteil.text
+    zahlung = eingerichtet.post(
+        f"{V}/akten/{akte_id}/zahlungen", json={"datum": "2025-02-03", "betrag": "150.00"}
+    )
+    assert zahlung.status_code == 201, zahlung.text
+    with sitzungen(eingerichtet)() as session:
+        benutzer_id = session.scalars(select(Benutzer.id)).one()
+        erfasser = set(session.scalars(select(Buchung.erfasst_von)).all())
+    assert erfasser == {benutzer_id}
