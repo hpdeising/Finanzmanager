@@ -87,6 +87,25 @@
         "title": "AbschnittAusgabe",
         "type": "object"
       },
+      "AbsenderAusgabe": {
+        "properties": {
+          "absender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostanschriftDaten"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "absender"
+        ],
+        "title": "AbsenderAusgabe",
+        "type": "object"
+      },
       "AkteDetail": {
         "description": "Eine Akte mit allem, was zum Stichtag aus ihren Eingaben folgt.\n\nEin Teil, der sich nicht berechnen lässt (etwa ohne Bundesland oder Stammdaten), fehlt;\nder Grund steht in ``hinweise``.",
         "properties": {
@@ -3801,6 +3820,77 @@
         "summary": "Lies Sitzung",
         "tags": [
           "anmeldung"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/absender": {
+      "delete": {
+        "description": "Gemerkten Absender löschen; ohne gemerkten Absender ändert sich nichts (E-47).",
+        "operationId": "vergiss_gemerkten_absender_api_verbindlichkeiten_absender_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Vergiss Gemerkten Absender",
+        "tags": [
+          "verbindlichkeiten",
+          "schreiben"
+        ]
+      },
+      "get": {
+        "description": "Der gemerkte Absender des angemeldeten Benutzers, sonst ``null`` (E-47).",
+        "operationId": "lies_gemerkten_absender_api_verbindlichkeiten_absender_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsenderAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Gemerkten Absender",
+        "tags": [
+          "verbindlichkeiten",
+          "schreiben"
+        ]
+      },
+      "put": {
+        "description": "Absender für die nächsten Schreiben merken, verschlüsselt mit dem DEK (E-47).",
+        "operationId": "merke_gemerkten_absender_api_verbindlichkeiten_absender_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostanschriftDaten"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Merke Gemerkten Absender",
+        "tags": [
+          "verbindlichkeiten",
+          "schreiben"
         ]
       }
     },

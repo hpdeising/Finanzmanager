@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schreiben V-01 bis V-06 zu einer Akte entwerfen und herunterladen (Fachkonzept Kap. 9).
 // Das Dokument wird nicht gespeichert und legt kein Ereignis an; nach dem Versand kann der
-// Nutzer ihn selbst erfassen. Der Absender bleibt nur in diesem Browser, wenn der Nutzer das
-// will (Entscheidung vom 06.12.2026).
+// Nutzer ihn selbst erfassen. Den Absender merkt sich das Programm nur auf Wunsch, am Benutzer
+// und mit seinem DEK verschlüsselt; im Browser bleibt nichts (E-47).
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -19,7 +19,8 @@ type Heruntergeladen = { datei: string; abgelegt: boolean };
 type Anschrift = { name: string; zeilen: string; plz: string; ort: string };
 
 const LEER: Anschrift = { name: "", zeilen: "", plz: "", ort: "" };
-export const ABSENDER_SCHLUESSEL = "finanzmanager.schreiben.absender";
+/** Bis Migration 0015 lag ein gemerkter Absender im Speicher des Browsers (E-47). */
+export const ALTER_ABSENDER_SCHLUESSEL = "finanzmanager.schreiben.absender";
 const FREI = "frei";
 
 function ausDaten(daten: Schemas["PostanschriftDaten"]): Anschrift {
@@ -43,35 +44,20 @@ function alsDaten(anschrift: Anschrift): Schemas["PostanschriftDaten"] {
   };
 }
 
-/** Gemerkter Absender; fehlt er, ist er kaputt oder sperrt der Browser den Speicher: leer. */
-function gemerkterAbsender(): Anschrift | null {
+/**
+ * Einen Absender, den eine ältere Version im Browser gemerkt hat, löschen (E-47). Sperrt der
+ * Browser den Speicher, liegt dort auch nichts.
+ */
+export function vergissAbsenderImBrowser(): void {
   try {
-    const roh = window.localStorage.getItem(ABSENDER_SCHLUESSEL);
-    if (roh === null) {
-      return null;
-    }
-    const wert: unknown = JSON.parse(roh);
-    if (typeof wert !== "object" || wert === null) {
-      return null;
-    }
-    const w = wert as Record<string, unknown>;
-    const text = (x: unknown) => (typeof x === "string" ? x : "");
-    return { name: text(w.name), zeilen: text(w.zeilen), plz: text(w.plz), ort: text(w.ort) };
+    window.localStorage.removeItem(ALTER_ABSENDER_SCHLUESSEL);
   } catch {
-    return null;
+    // Ohne Speicher im Browser gibt es nichts zu löschen.
   }
 }
 
-function merkeAbsender(absender: Anschrift | null): void {
-  try {
-    if (absender === null) {
-      window.localStorage.removeItem(ABSENDER_SCHLUESSEL);
-    } else {
-      window.localStorage.setItem(ABSENDER_SCHLUESSEL, JSON.stringify(absender));
-    }
-  } catch {
-    // Ohne Speicher im Browser geht es auch; der Absender wird dann neu eingegeben.
-  }
+function istLeer(a: Anschrift): boolean {
+  return !a.name && !a.zeilen && !a.plz && !a.ort;
 }
 
 /** Datei aus dem Speicher des Browsers anbieten; sie verlässt den Rechner nicht. */
@@ -163,8 +149,10 @@ export function Schreiben({ akteId }: { akteId: string }) {
   const [katalog, setKatalog] = useState<Art[] | null>(null);
   const [nummer, setNummer] = useState("");
   const [vorbelegung, setVorbelegung] = useState<Vorbelegung | null>(null);
-  const [absender, setAbsender] = useState<Anschrift>(() => gemerkterAbsender() ?? LEER);
-  const [merken, setMerken] = useState(() => gemerkterAbsender() !== null);
+  const [absender, setAbsender] = useState<Anschrift>(LEER);
+  // Opt-in: Das Kästchen ist nur an, wenn schon ein Absender gemerkt ist (Kap. 9).
+  const [merken, setMerken] = useState(false);
+  const [gemerkt, setGemerkt] = useState(false);
   const [wahl, setWahl] = useState(FREI);
   const [empfaenger, setEmpfaenger] = useState<Anschrift>(LEER);
   const [felder, setFelder] = useState<Record<string, string | boolean>>({});
@@ -184,6 +172,18 @@ export function Schreiben({ akteId }: { akteId: string }) {
         setFehler(fehlertext(error));
       } else {
         setKatalog(data);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    void api.GET("/api/verbindlichkeiten/absender").then(({ data }) => {
+      const daten = data?.absender;
+      if (daten) {
+        // Wer schon tippt, behält seine Eingabe.
+        setAbsender((bisher) => (istLeer(bisher) ? ausDaten(daten) : bisher));
+        setMerken(true);
+        setGemerkt(true);
       }
     });
   }, []);
@@ -298,10 +298,31 @@ export function Schreiben({ akteId }: { akteId: string }) {
       return;
     }
     setFehler(null);
-    merkeAbsender(merken ? absender : null);
     const name = `${art.nummer}.${format}`;
     bieteAn(data, name);
     setHeruntergeladen({ datei: name, abgelegt: ablage });
+    await merkeOderVergiss();
+  }
+
+  /** Nach dem Erzeugen: Absender merken oder einen gemerkten vergessen, wie gewünscht (E-47). */
+  async function merkeOderVergiss() {
+    if (merken) {
+      const { error } = await api.PUT("/api/verbindlichkeiten/absender", {
+        body: alsDaten(absender),
+      });
+      if (error) {
+        setFehler(`Der Absender ließ sich nicht merken. ${fehlertext(error)}`);
+      } else {
+        setGemerkt(true);
+      }
+    } else if (gemerkt) {
+      const { error } = await api.DELETE("/api/verbindlichkeiten/absender");
+      if (error) {
+        setFehler(`Der gemerkte Absender ließ sich nicht löschen. ${fehlertext(error)}`);
+      } else {
+        setGemerkt(false);
+      }
+    }
   }
 
   function absenden(ereignis: FormEvent) {
@@ -406,7 +427,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
               onChange={(e) => setMerken(e.target.checked)}
             />
             <label className="kern-label" htmlFor="s-merken">
-              Absender in diesem Browser merken (nicht auf dem Server)
+              Absender für die nächsten Schreiben merken (verschlüsselt gespeichert)
             </label>
           </div>
 

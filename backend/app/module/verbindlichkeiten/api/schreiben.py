@@ -4,8 +4,9 @@
 Das Dokument entsteht bei jeder Anfrage neu. Gespeichert wird es nur auf Wunsch
 (``ablegen``): als PDF bei den Dokumenten der Akte, gekennzeichnet als Entwurf, verschlüsselt
 wie jedes Dokument (Entscheidung vom 08.12.2026). Es erzeugt nie ein Ereignis (Entscheidung
-vom 06.12.2026). Der Absender kommt mit jeder Anfrage und wird nicht gespeichert.
-Protokolliert wird nichts vom Inhalt (CLAUDE.md, Sicherheit).
+vom 06.12.2026). Der Absender kommt mit jeder Anfrage; auf Wunsch merkt ihn sich das Programm
+am Benutzer, verschlüsselt mit dessen DEK (E-47). Protokolliert wird nichts vom Inhalt
+(CLAUDE.md, Sicherheit).
 """
 
 import uuid
@@ -43,7 +44,10 @@ from app.module.verbindlichkeiten.schreiben import (
     Schreibenart,
     aus_freitext,
     kontext,
+    lies_absender,
+    merke_absender,
     schreibenart,
+    vergiss_absender,
     vorbelegung,
 )
 from app.module.verbindlichkeiten.status import status_berechnen
@@ -92,6 +96,10 @@ class PostanschriftDaten(BaseModel):
         )
 
 
+class AbsenderAusgabe(BaseModel):
+    absender: PostanschriftDaten | None
+
+
 class EmpfaengervorschlagAusgabe(BaseModel):
     kennung: str
     anschrift: PostanschriftDaten
@@ -138,6 +146,35 @@ def _ausgabe(art: Schreibenart) -> SchreibenAusgabe:
 def liste_schreiben() -> list[SchreibenAusgabe]:
     """Die Schreiben aus Kap. 9 mit ihren Feldern."""
     return [_ausgabe(art) for art in SCHREIBEN]
+
+
+@router.get("/absender")
+def lies_gemerkten_absender(
+    session: Sitzung, anmeldung: AngemeldetAbh, antwort: Response
+) -> AbsenderAusgabe:
+    """Der gemerkte Absender des angemeldeten Benutzers, sonst ``null`` (E-47)."""
+    antwort.headers["Cache-Control"] = "no-store"
+    absender = lies_absender(session, benutzer_id=anmeldung.benutzer_id, dek=anmeldung.dek)
+    return AbsenderAusgabe(absender=None if absender is None else PostanschriftDaten.von(absender))
+
+
+@router.put("/absender", status_code=status.HTTP_204_NO_CONTENT)
+def merke_gemerkten_absender(
+    eingabe: PostanschriftDaten, session: Sitzung, anmeldung: AngemeldetAbh
+) -> None:
+    """Absender für die nächsten Schreiben merken, verschlüsselt mit dem DEK (E-47)."""
+    merke_absender(
+        session,
+        benutzer_id=anmeldung.benutzer_id,
+        dek=anmeldung.dek,
+        absender=eingabe.als_anschrift(),
+    )
+
+
+@router.delete("/absender", status_code=status.HTTP_204_NO_CONTENT)
+def vergiss_gemerkten_absender(session: Sitzung, anmeldung: AngemeldetAbh) -> None:
+    """Gemerkten Absender löschen; ohne gemerkten Absender ändert sich nichts (E-47)."""
+    vergiss_absender(session, benutzer_id=anmeldung.benutzer_id)
 
 
 @router.get("/akten/{akte_id}/schreiben/{nummer}")

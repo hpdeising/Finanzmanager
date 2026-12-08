@@ -30,6 +30,8 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Identity,
+    Integer,
+    LargeBinary,
     Numeric,
     Text,
     UniqueConstraint,
@@ -272,3 +274,24 @@ class EreignisBeleg(Basis):
     ereignis_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     akte_id: Mapped[uuid.UUID] = mapped_column()
     dokument_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, index=True)
+
+
+class Absender(Basis):
+    """Gemerkter Absender der Schreiben eines Benutzers (Kap. 9, E-47, Migration 0015).
+
+    ``inhalt`` ist die Postanschrift, verschlüsselt mit dem DEK des Benutzers (Kap. 11.1).
+    Die Spalte ``benutzer_id`` ändert sich nie.
+    """
+
+    __tablename__ = "absender"
+    __table_args__ = (
+        CheckConstraint("octet_length(inhalt) BETWEEN 29 AND 16384", name="inhalt_laenge"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), primary_key=True)
+    inhalt: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    geaendert_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

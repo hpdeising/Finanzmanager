@@ -28,7 +28,7 @@ import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
-import { Schreiben } from "./module/verbindlichkeiten/Schreiben";
+import { Schreiben, vergissAbsenderImBrowser } from "./module/verbindlichkeiten/Schreiben";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
 // Registriert die Dashboard-Widgets des Moduls beim Kern.
 import "./module/verbindlichkeiten/widgets";
@@ -57,6 +57,10 @@ export function App() {
     setzeCsrfToken(neu.csrf_token ?? null);
     setSitzung(neu);
   }, []);
+
+  // Den Absender merkt sich jetzt der Server; was ältere Versionen im Browser abgelegt haben,
+  // verschwindet beim ersten Laden (E-47).
+  useEffect(() => vergissAbsenderImBrowser(), []);
 
   useEffect(() => {
     beiAbgelaufenerSitzung(() => setSitzung({ eingerichtet: true, angemeldet: false }));
