@@ -167,7 +167,8 @@ jobs:
         run: ./ausprobieren.sh
 
       # Wie im README: Die Einrichtung legt den ersten Benutzer an und meldet ihn an
-      # (Fachkonzept 11.1). Das Sitzungscookie hält curl in einer Datei außerhalb des Repos.
+      # (Fachkonzept 11.1). Das Sitzungscookie hält curl in einer Datei außerhalb des Repos,
+      # ebenso den Wiederherstellungsschlüssel; seine Sicherung bestätigt die erneute Eingabe.
       - name: Oberfläche und Schnittstelle über 127.0.0.1
         run: |
           curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
@@ -176,7 +177,17 @@ jobs:
           curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
             -H 'content-type: application/json' \
             -d '{"bundesland":"SH","anmeldename":"erika","passwort":"Testbetrieb-Passwort-1"}' \
-            http://127.0.0.1:8080/api/haushalt | grep -q '"angemeldet":true'
+            --output "$RUNNER_TEMP/einrichtung.json" http://127.0.0.1:8080/api/haushalt
+          test "$(jq -r .angemeldet "$RUNNER_TEMP/einrichtung.json")" = true
+          jq -r .wiederherstellungsschluessel "$RUNNER_TEMP/einrichtung.json" > "$RUNNER_TEMP/schluessel"
+          grep -Eq '^[A-Z2-7]{4}(-[A-Z2-7]{4}){7}$' "$RUNNER_TEMP/schluessel"
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/einrichtung.json")" \
+            -d "$(jq -n --rawfile s "$RUNNER_TEMP/schluessel" '{wiederherstellungsschluessel: $s}')" \
+            http://127.0.0.1:8080/api/zugang/wiederherstellungsschluessel/bestaetigung
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            http://127.0.0.1:8080/api/sitzung | grep -q '"wiederherstellung_bestaetigt":true'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/dashboard)" = 401
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             http://127.0.0.1:8080/api/dashboard | grep -q verbindlichkeiten.restschuld
@@ -229,14 +240,22 @@ jobs:
                   raise AssertionError(pfad)
           EOF
 
-      # Nach dem Neustart neu anmelden: prüft die Anmeldung gegen den gespeicherten Hash.
+      # Nach dem Neustart neu anmelden: prüft die Anmeldung gegen den gespeicherten Hash und
+      # den Wiederherstellungsschlüssel gegen seinen gespeicherten Umschlag (Passwort vergessen).
       - name: Neustart behält die Daten
         run: |
           docker compose down
           docker compose up --detach --wait
+          curl --fail --silent --show-error -X POST -H 'content-type: application/json' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-1"}' \
+            http://127.0.0.1:8080/api/anmeldung | grep -q '"angemeldet":true'
+          curl --fail --silent --show-error -X POST -H 'content-type: application/json' \
+            -d "$(jq -n --rawfile s "$RUNNER_TEMP/schluessel" \
+              '{anmeldename: "erika", wiederherstellungsschluessel: $s, neues_passwort: "Testbetrieb-Passwort-2"}')" \
+            http://127.0.0.1:8080/api/passwort-vergessen | grep -q '"angemeldet":true'
           curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
             -H 'content-type: application/json' \
-            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-1"}' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-2"}' \
             http://127.0.0.1:8080/api/anmeldung | grep -q '"angemeldet":true'
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             http://127.0.0.1:8080/api/haushalt | grep -q SH
