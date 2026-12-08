@@ -14,10 +14,10 @@ from app.module.verbindlichkeiten.akten.dokumente import (
     Aktendokument,
     dokumente_der_akte,
     entferne_beleg,
+    fuege_beleg_hinzu,
     lege_aktendokument_an,
     lies_aktendokument,
     loesche_aktendokument,
-    setze_beleg,
 )
 from app.module.verbindlichkeiten.akten.fehler import (
     AkteUnbekanntError,
@@ -45,6 +45,7 @@ __all__ = [
     "entferne_beleg",
     "erfasse_ereignis",
     "erfasse_zahlung",
+    "fuege_beleg_hinzu",
     "lade_akte",
     "lege_akte_an",
     "lege_aktendokument_an",
@@ -53,6 +54,5 @@ __all__ = [
     "lies_aktendokument",
     "loesche_aktendokument",
     "loesche_ereignis",
-    "setze_beleg",
     "storniere_zahlung",
 ]

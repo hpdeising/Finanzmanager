@@ -148,24 +148,41 @@ def test_art_kommt_aus_dem_inhalt(client: TestClient, akte: str) -> None:
     assert datei.headers["content-type"] == "image/jpeg"
 
 
+def belege(client: TestClient, akte: str) -> dict[str, list[str]]:
+    return {d["id"]: sorted(d["belegt"]) for d in liste(client, akte)}
+
+
 def test_beleg_beim_hochladen_und_nachtraeglich(client: TestClient, akte: str) -> None:
     titel = ereignis(client, akte)
     eingang = zahlung(client, akte)
     erstes = hochladen(client, akte, ereignis_id=titel).json()
     assert erstes["belegt"] == [titel]
     zweites = hochladen(client, akte, PNG, "Kontoauszug.png").json()
-    # Auch eine Zahlung, deren Ereignis unveränderlich ist, bekommt einen Beleg.
-    pfad = f"{V}/akten/{akte}/ereignisse/{eingang}/beleg"
-    assert client.put(pfad, json={"dokument_id": zweites["id"]}).status_code == 204
-    belegt = {d["id"]: d["belegt"] for d in liste(client, akte)}
-    assert belegt == {erstes["id"]: [titel], zweites["id"]: [eingang]}
-    # Ein neuer Beleg ersetzt den bisherigen.
-    assert client.put(pfad, json={"dokument_id": erstes["id"]}).status_code == 204
-    belegt = {d["id"]: sorted(d["belegt"]) for d in liste(client, akte)}
-    assert belegt == {erstes["id"]: sorted([titel, eingang]), zweites["id"]: []}
-    assert client.delete(pfad).status_code == 204
-    belegt = {d["id"]: d["belegt"] for d in liste(client, akte)}
-    assert belegt == {erstes["id"]: [titel], zweites["id"]: []}
+    # Auch eine Zahlung, deren Ereignis unveränderlich ist, bekommt Belege.
+    pfad = f"{V}/akten/{akte}/ereignisse/{eingang}/belege"
+    assert client.post(pfad, json={"dokument_id": zweites["id"]}).status_code == 204
+    assert belege(client, akte) == {erstes["id"]: [titel], zweites["id"]: [eingang]}
+    # Ein weiterer Beleg kommt dazu und ersetzt keinen (E-43).
+    assert client.post(pfad, json={"dokument_id": erstes["id"]}).status_code == 204
+    assert belege(client, akte) == {
+        erstes["id"]: sorted([titel, eingang]),
+        zweites["id"]: [eingang],
+    }
+    # Noch einmal derselbe Beleg ändert nichts.
+    assert client.post(pfad, json={"dokument_id": erstes["id"]}).status_code == 204
+    assert client.delete(f"{pfad}/{erstes['id']}").status_code == 204
+    assert belege(client, akte) == {erstes["id"]: [titel], zweites["id"]: [eingang]}
+    # Ein Beleg, den es nicht gibt, zu entfernen, ändert nichts.
+    assert client.delete(f"{pfad}/{erstes['id']}").status_code == 204
+    assert belege(client, akte) == {erstes["id"]: [titel], zweites["id"]: [eingang]}
+
+
+def test_mehrseitiger_brief_als_mehrere_belege(client: TestClient, akte: str) -> None:
+    """Ein Brief mit zwei Seiten als zwei Fotos: beide belegen dasselbe Ereignis."""
+    brief = ereignis(client, akte)
+    seite_1 = hochladen(client, akte, JPEG, "Seite 1.jpg", ereignis_id=brief).json()
+    seite_2 = hochladen(client, akte, JPEG, "Seite 2.jpg", ereignis_id=brief).json()
+    assert belege(client, akte) == {seite_1["id"]: [brief], seite_2["id"]: [brief]}
 
 
 def test_loeschen_ist_endgueltig(client: TestClient, akte: str, ablage: Ablage) -> None:
@@ -189,10 +206,12 @@ def test_nur_dokumente_und_ereignisse_der_akte(client: TestClient, akte: str) ->
     dokument = hochladen(client, akte).json()["id"]
     assert client.get(f"{V}/akten/{andere}/dokumente/{dokument}/inhalt").status_code == 404
     assert client.delete(f"{V}/akten/{andere}/dokumente/{dokument}").status_code == 404
-    pfad = f"{V}/akten/{akte}/ereignisse/{fremdes_ereignis}/beleg"
-    assert client.put(pfad, json={"dokument_id": dokument}).status_code == 404
-    pfad = f"{V}/akten/{andere}/ereignisse/{fremdes_ereignis}/beleg"
-    assert client.put(pfad, json={"dokument_id": dokument}).status_code == 404
+    pfad = f"{V}/akten/{akte}/ereignisse/{fremdes_ereignis}/belege"
+    assert client.post(pfad, json={"dokument_id": dokument}).status_code == 404
+    assert client.delete(f"{pfad}/{dokument}").status_code == 404
+    pfad = f"{V}/akten/{andere}/ereignisse/{fremdes_ereignis}/belege"
+    assert client.post(pfad, json={"dokument_id": dokument}).status_code == 404
+    assert client.delete(f"{pfad}/{dokument}").status_code == 404
     assert hochladen(client, akte, ereignis_id=fremdes_ereignis).status_code == 404
     assert liste(client, andere) == []
     assert client.get(f"{V}/akten/{uuid.uuid4()}/dokumente").status_code == 404
