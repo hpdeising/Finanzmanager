@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Auskunfteien als Empfänger des Antrags auf Datenkopie nach Art. 15 DSGVO (V-05, Fachkonzept
+# Kap. 7 und 9). Die Löschfristen der Auskunfteien bleiben zurückgestellt (Kap. 5.4); die Datei
+# nennt nur Empfänger. kennung: Kleinbuchstaben, für die Auswahl in der Oberfläche.
+quelle: >-
+  Seiten der Auskunfteien zur Selbstauskunft und Datenkopie (je Eintrag), abgeglichen mit den
+  Hinweisen der Verbraucherzentralen; geprüft wie unter geprueft_von.
+geprueft_von: "Claude (Review-KI), Abgleich mit Merkblättern, Formularen und Seiten der Gerichte und Justizverwaltungen sowie Datenschutzhinweisen der Auskunfteien am 07.12.2026"
+stand: 2026-12-07
+hinweis: >-
+  Creditreform Boniversum und Regis24 fehlen bewusst; für sie dient der freie Empfänger.
+auskunfteien:
+  - kennung: schufa
+    name: "SCHUFA Holding AG"
+    anschrift: ["Privatkunden ServiceCenter", "Postfach 10 34 41"]
+    plz: "50474"
+    ort: "Köln"
+    quelle: "https://www.meineschufa.de/service/datenkopie"
+  - kennung: infoscore
+    name: "infoscore Consumer Data GmbH (Experian)"
+    anschrift: ["Abteilung Datenschutz", "Rheinstraße 99"]
+    plz: "76532"
+    ort: "Baden-Baden"
+    quelle: "https://www.experian.de/selbstauskunft"
+  - kennung: crif
+    name: "CRIF GmbH"
+    anschrift: ["Team Selbstauskunft", "Friesenweg 22"]
+    plz: "22763"
+    ort: "Hamburg"
+    quelle: "https://www.crif.de/fuer-privatpersonen/selbstauskunft-fuer-privatpersonen/"

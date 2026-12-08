@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Zentrale Vollstreckungsgerichte der Länder (§ 882h ZPO), Empfänger des Antrags auf vorzeitige
+# Löschung aus dem Schuldnerverzeichnis (V-04, Fachkonzept Kap. 7 und 9). Jedes Land genau
+# einmal, Länder nach ISO 3166-2:DE. anschrift: Zeilen vor Postleitzahl und Ort (Hausanschrift
+# der Stelle, soweit ermittelt). quelle je Eintrag: Seite des Gerichts oder des Justizportals.
+quelle: >-
+  Seiten der Gerichte und Justizportale der Länder (je Eintrag); abgeglichen mit der Liste
+  „Die Zentralen Vollstreckungsgerichte der Länder“ auf justiz.de (Stand 01.01.2013);
+  geprüft wie unter geprueft_von.
+geprueft_von: "Claude (Review-KI), Abgleich mit Merkblättern, Formularen und Seiten der Gerichte und Justizverwaltungen sowie Datenschutzhinweisen der Auskunfteien am 07.12.2026"
+stand: 2026-12-07
+gerichte:
+  - land: BB
+    name: "Amtsgericht Nauen – Zentrales Vollstreckungsgericht des Landes Brandenburg"
+    anschrift: ["Paul-Jerchel-Straße 9"]
+    plz: "14641"
+    ort: "Nauen"
+    quelle: "https://ordentliche-gerichtsbarkeit.brandenburg.de/ogb/de/e-justiz/zentrales-vollstreckungsgericht-und-schuldnerverzeichnis/"
+  - land: BE
+    name: "Amtsgericht Mitte – Zentrales Vollstreckungsgericht"
+    anschrift: ["Littenstraße 12-17"]
+    plz: "10179"
+    ort: "Berlin"
+    quelle: "https://www.berlin.de/gerichte/amtsgericht-mitte/das-gericht/zustaendigkeiten/zentrales-vollstreckungsgericht/"
+  - land: BW
+    name: "Amtsgericht Karlsruhe – Zentrales Vollstreckungsgericht"
+    anschrift: ["Schlossplatz 23"]
+    plz: "76131"
+    ort: "Karlsruhe"
+    quelle: "https://web1.karlsruhe.de/service/Buergerdienste/organisation.php?id=6012363"
+  - land: BY
+    name: "Zentrales Vollstreckungsgericht beim Amtsgericht Hof"
+    anschrift: ["Berliner Platz 1"]
+    plz: "95030"
+    ort: "Hof"
+    quelle: "https://www.justiz.bayern.de/gerichte-und-behoerden/zentrales-vollstreckungsgericht/kontakt.php"
+  - land: HB
+    name: "Amtsgericht Bremerhaven – Zentrales Vollstreckungsgericht"
+    anschrift: ["Nordstraße 10"]
+    plz: "27580"
+    ort: "Bremerhaven"
+    quelle: "https://www.amtsgericht-bremerhaven.bremen.de/aktuelles/zentrales-vollstreckungsgericht-fuer-die-freie-hansestadt-bremen-11738"
+  - land: HE
+    name: "Amtsgericht Hünfeld – Zentrales Vollstreckungsgericht"
+    anschrift: ["Hauptstraße 24"]
+    plz: "36088"
+    ort: "Hünfeld"
+    quelle: "https://ordentliche-gerichtsbarkeit.hessen.de/themen-der-ordentlichen-gerichtsbarkeit/zwangsvollstreckung/zentrales-vollstreckungsgericht"
+  - land: HH
+    name: "Amtsgericht Hamburg – Zentrales Vollstreckungsgericht"
+    anschrift: ["Sievekingplatz 1"]
+    plz: "20355"
+    ort: "Hamburg"
+    quelle: "https://justiz.de/onlinedienste/vollstreckungsportal/Die_Zentralen_Vollstreckungsgerichte_der_Laender.pdf"
+  - land: MV
+    name: "Amtsgericht Neubrandenburg – Zentrales Vollstreckungsgericht"
+    anschrift: ["Friedrich-Engels-Ring 16-18"]
+    plz: "17033"
+    ort: "Neubrandenburg"
+    quelle: "https://www.mv-justiz.de/gerichte-und-staatsanwaltschaften/ordentliche-gerichte/amtsgericht-neubrandenburg/Service/Ansprechpartner/"
+  - land: NI
+    name: "Amtsgericht Goslar – Zentrales Vollstreckungsgericht Niedersachsen"
+    anschrift: ["Hoher Weg 9"]
+    plz: "38640"
+    ort: "Goslar"
+    quelle: "https://justiz.de/onlinedienste/vollstreckungsportal/Die_Zentralen_Vollstreckungsgerichte_der_Laender.pdf"
+  - land: NW
+    name: "Amtsgericht Hagen – Zentrales Vollstreckungsgericht"
+    anschrift: ["Hagener Straße 145"]
+    plz: "58099"
+    ort: "Hagen"
+    quelle: "https://www.ag-hagen.nrw.de/behoerde/Bekanntmachung/ZenVG/index.php"
+  - land: RP
+    name: "Amtsgericht Kaiserslautern – Zentrales Vollstreckungsgericht"
+    anschrift: ["Bahnhofstraße 24"]
+    plz: "67655"
+    ort: "Kaiserslautern"
+    quelle: "https://agkl.justiz.rlp.de/service-informationen/zentrales-vollstreckungsgericht"
+  - land: SH
+    name: "Amtsgericht Schleswig – Zentrales Vollstreckungsgericht"
+    anschrift: ["Lollfuß 78"]
+    plz: "24837"
+    ort: "Schleswig"
+    quelle: "https://www.schleswig-holstein.de/DE/justiz/gerichte-und-justizbehoerden/AmtsgerichteSH/AGSchleswig/Aufgaben/Zentrales_Vollstreckungsgericht/ZentralesVollstreckungsgericht_node.html"
+  - land: SL
+    name: "Amtsgericht Saarbrücken – Zentrales Vollstreckungsgericht"
+    anschrift: ["Franz-Josef-Röder-Straße 13"]
+    plz: "66119"
+    ort: "Saarbrücken"
+    quelle: "https://justiz.de/onlinedienste/vollstreckungsportal/Die_Zentralen_Vollstreckungsgerichte_der_Laender.pdf"
+  - land: SN
+    name: "Amtsgericht Zwickau – Zentrales Vollstreckungsgericht"
+    anschrift: ["Pölbitzer Straße 9"]
+    plz: "08058"
+    ort: "Zwickau"
+    quelle: "https://www.justiz.sachsen.de/agz/zentrales-vollstreckungsgericht-4499.html"
+  - land: ST
+    name: "Amtsgericht Dessau-Roßlau – Zentrales Vollstreckungsgericht"
+    anschrift: ["Willy-Lohmann-Straße 29"]
+    plz: "06844"
+    ort: "Dessau-Roßlau"
+    quelle: "https://ag-de.sachsen-anhalt.de/zentrales-vollstreckungsgericht-dessau-rosslau"
+  - land: TH
+    name: "Amtsgericht Meiningen – Zentrales Vollstreckungsgericht Thüringen"
+    anschrift: ["Lindenallee 15"]
+    plz: "98617"
+    ort: "Meiningen"
+    quelle: "https://gerichte.thueringen.de/infothek/elektronische-verfahren/schuldnerverzeichnis"
