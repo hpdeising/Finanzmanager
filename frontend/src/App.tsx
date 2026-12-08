@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Seitenwahl über den Hash der Adresse: #/ ist die Übersicht (Dashboard), #/akten die
 // Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben, #/importe der
-// Import, #/importe/<id> ein Importlauf, #/lizenzen die Lizenzen (auch vor der Einrichtung und
-// ohne Anmeldung erreichbar). Hier, nicht im Kern, setzt sich ein Importlauf (Kern) mit der
-// Zuordnung des Moduls zusammen; der Kern kennt kein Modul.
+// Import, #/importe/<id> ein Importlauf, #/zugang Passwort und Wiederherstellungsschlüssel,
+// #/lizenzen die Lizenzen (auch vor der Einrichtung und ohne Anmeldung erreichbar),
+// #/passwort-vergessen das Zurücksetzen mit dem Wiederherstellungsschlüssel (ohne Anmeldung).
+// Hier, nicht im Kern, setzt sich ein Importlauf (Kern) mit der Zuordnung des Moduls zusammen;
+// der Kern kennt kein Modul.
 // Vor allem anderen fragt die App den Stand der Sitzung ab: Einrichtung, Anmeldung oder die
 // gewählte Seite. Lehnt der Server später eine Anfrage mit 401 ab (Sitzung abgelaufen),
-// erscheint wieder die Anmeldung (Fachkonzept 11.1).
+// erscheint wieder die Anmeldung (Fachkonzept 11.1). Ist die Sicherung des
+// Wiederherstellungsschlüssels nicht bestätigt, zeigt die App nur sie (E-42); den Schlüssel
+// hält sie nur in diesem Zustand, nie im Speicher des Browsers.
 import { useCallback, useEffect, useState } from "react";
 
 import { api, beiAbgelaufenerSitzung, setzeCsrfToken, type Schemas } from "./kern/api/client";
@@ -16,7 +20,10 @@ import { Einrichtung } from "./kern/Einrichtung";
 import { Importe } from "./kern/import/Importe";
 import { Lauf } from "./kern/import/Lauf";
 import { Lizenzen } from "./kern/Lizenzen";
+import { PasswortVergessen } from "./kern/PasswortVergessen";
 import { Rahmen } from "./kern/Rahmen";
+import { Wiederherstellung } from "./kern/Wiederherstellung";
+import { Zugang } from "./kern/Zugang";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
 import { Schreiben } from "./module/verbindlichkeiten/Schreiben";
@@ -56,6 +63,33 @@ export function App() {
     return () => beiAbgelaufenerSitzung(null);
   }, [uebernimm]);
 
+  const zurueckgesetzt = useCallback(
+    (neu: Schemas["SitzungAusgabe"]) => {
+      uebernimm(neu);
+      window.location.hash = "#/";
+    },
+    [uebernimm],
+  );
+
+  // Ein neuer Schlüssel ersetzt den alten sofort und ist erst nach der Eingabe bestätigt.
+  const neuerSchluessel = useCallback((schluessel: string) => {
+    setSitzung(
+      (alt) =>
+        alt && {
+          ...alt,
+          wiederherstellung_bestaetigt: false,
+          wiederherstellungsschluessel: schluessel,
+        },
+    );
+  }, []);
+
+  const bestaetigt = useCallback(() => {
+    setSitzung(
+      (alt) =>
+        alt && { ...alt, wiederherstellung_bestaetigt: true, wiederherstellungsschluessel: null },
+    );
+  }, []);
+
   const abmelden = useCallback(() => {
     void api.POST("/api/abmeldung").finally(() => {
       uebernimm({ eingerichtet: true, angemeldet: false });
@@ -76,7 +110,22 @@ export function App() {
   } else if (!sitzung.eingerichtet) {
     seite = <Einrichtung fertig={uebernimm} />;
   } else if (!sitzung.angemeldet) {
-    seite = <Anmeldung angemeldet={uebernimm} />;
+    seite =
+      hash === "#/passwort-vergessen" ? (
+        <PasswortVergessen angemeldet={zurueckgesetzt} />
+      ) : (
+        <Anmeldung angemeldet={uebernimm} />
+      );
+  } else if (sitzung.wiederherstellung_bestaetigt === false) {
+    seite = (
+      <Wiederherstellung
+        schluessel={sitzung.wiederherstellungsschluessel ?? null}
+        bestaetigt={bestaetigt}
+        neu={neuerSchluessel}
+      />
+    );
+  } else if (hash === "#/zugang") {
+    seite = <Zugang geaendert={uebernimm} neuerSchluessel={neuerSchluessel} />;
   } else if (hash === "#/akten") {
     seite = <Aktenliste />;
   } else if (akte?.[1]) {
