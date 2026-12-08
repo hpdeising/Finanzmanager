@@ -70,6 +70,8 @@ def test_sitzung_vor_der_einrichtung(client: TestClient) -> None:
         "angemeldet": False,
         "anmeldename": None,
         "csrf_token": None,
+        "wiederherstellung_bestaetigt": None,
+        "wiederherstellungsschluessel": None,
     }
 
 
@@ -89,8 +91,10 @@ def test_einrichtung_meldet_den_ersten_benutzer_an(client: TestClient) -> None:
     for teil in ("HttpOnly", "SameSite=strict", "Path=/api", f"Max-Age={12 * 3600}"):
         assert teil.lower() in cookie.lower(), teil
     assert "secure" not in cookie.lower()
+    assert daten["wiederherstellung_bestaetigt"] is False
+    assert len(daten["wiederherstellungsschluessel"]) == 39
     sitzung = client.get("/api/sitzung").json()
-    assert sitzung == {**daten, "csrf_token": daten["csrf_token"]}
+    assert sitzung == {**daten, "wiederherstellungsschluessel": None}
     assert client.get("/api/haushalt").json() == {"betriebsart": "einzel", "bundesland": "SH"}
 
 
