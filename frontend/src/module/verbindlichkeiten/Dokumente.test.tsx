@@ -133,7 +133,9 @@ describe("Dokumente", () => {
       await screen.findByRole("button", { name: "Löschen: Kontoauszug Februar.pdf" }),
     );
     expect(screen.getByText(new RegExp(LOESCHHINWEIS))).toBeTruthy();
-    expect(LOESCHHINWEIS).toContain("In älteren Sicherungen bleibt es enthalten.");
+    expect(LOESCHHINWEIS).toContain(
+      "In älteren Sicherungen bleibt es bis zu deren Ablauf enthalten.",
+    );
     expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));

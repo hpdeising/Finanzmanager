@@ -25,7 +25,7 @@ const DATEIART: Record<Schemas["Dateiart"], string> = {
 };
 
 export const LOESCHHINWEIS =
-  "Das Dokument wird endgültig gelöscht. In älteren Sicherungen bleibt es enthalten.";
+  "Das Dokument wird endgültig gelöscht. In älteren Sicherungen bleibt es bis zu deren Ablauf enthalten.";
 
 const ZAHL = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
