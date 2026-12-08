@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Lesefassung von V-05.docx für das Review; maßgeblich ist die Word-Datei.
+# Neu schreiben: uv run python -m tests.module.verbindlichkeiten.schreiben.lesefassung
+
+Hinweis für Sie – nicht mitsenden
+Vor Versand prüfen
+Prüfen Sie den Entwurf vor dem Versand:
+– Stimmen Empfänger, Anschriften, Aktenzeichen, Daten und Beträge?
+– Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
+– Unterschreiben Sie das Schreiben.
+Senden Sie nur das Schreiben auf den folgenden Seiten ab, nicht diese Seite.
+----
+
+{{ absender }}
+
+{{ empfaenger }}
+
+{{ ort }}, {{ datum }}
+Auskunft und Datenkopie nach Art. 15 DSGVO
+
+Sehr geehrte Damen und Herren,
+ich bitte Sie um Auskunft, ob Sie personenbezogene Daten zu meiner Person verarbeiten, und, wenn ja, um Auskunft über diese Daten und eine Kopie davon (Art. 15 DSGVO).
+Zu meiner Identifizierung:
+Name: {{ absender_name }}
+Anschrift: {{ absender_anschrift_einzeilig }}
+{% if geburtsdatum %}Geburtsdatum: {{ geburtsdatum }}{% endif %}
+{% if fruehere_anschrift %}Frühere Anschrift: {{ fruehere_anschrift }}{% endif %}
+Bitte senden Sie mir die Auskunft an die oben genannte Anschrift.
+Mit freundlichen Grüßen
+
+
+{{ absender_name }}

@@ -19,6 +19,7 @@ RUN uv sync --locked --no-dev --no-install-project
 
 COPY backend/ ./
 COPY stammdaten/ /app/stammdaten/
+COPY vorlagen/ /app/vorlagen/
 RUN uv sync --locked --no-dev && rm -rf tests
 
 USER finanzmanager

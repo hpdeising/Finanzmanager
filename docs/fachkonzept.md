@@ -635,6 +635,16 @@ Jeder Entwurf trägt den Vermerk „Vor Versand prüfen“. V-06 wird nur nach a
 - **PDF:** Gotenberg, nur die Umwandlung mit LibreOffice. Chromium, PDF-Werkzeuge, Webhooks und Downloads sind abgeschaltet. Der Dienst hängt an einem internen Netz ohne Weg nach außen; die Anfrage geht nie über einen Proxy. Die Adresse steht in `FINANZMANAGER_GOTENBERG_URL`.
 - **Meldungen** nennen Namen von Platzhaltern und HTTP-Status, nie Inhalte (Kap. 11.1, Protokolle).
 
+**Umsetzung im Modul (M7, Entscheidung vom 06.12.2026):** Das Modul meldet V-01 bis V-06 beim Vorlagenregister des Kerns an und legt fest, welche Felder ein Schreiben hat.
+
+- **Vor Versand prüfen:** Jedes Schreiben beginnt mit einem Deckblatt „Hinweis für Sie – nicht mitsenden“ mit dem Vermerk „Vor Versand prüfen“ und einer Prüfliste. Das Schreiben selbst beginnt auf der nächsten Seite.
+- **Absender** wird je Schreiben eingegeben und nicht auf dem Server gespeichert. Die Oberfläche darf die letzte Eingabe im Browser behalten. Neu entschieden wird, sobald es Benutzer gibt.
+- **Empfänger:** Gläubiger aus der Akte; das zentrale Vollstreckungsgericht aus `vollstreckungsgerichte.yaml`, vorausgewählt nach dem Bundesland des Haushalts; Auskunfteien aus `auskunfteien.yaml`. Jeder Vorschlag ist änderbar, ein freier Empfänger ist immer möglich.
+- **V-06:** Der Hinweis auf Schuldnerberatung und anwaltliche Hilfe steht im Wortlaut auf dem Deckblatt und in der Bestätigung vor dem Erzeugen. Ohne Bestätigung entsteht kein Schreiben. P-09 bleibt bis M10 offen.
+- **V-04:** Ein Antrag je Eintragung, mit Nachweis der vollständigen Befriedigung (Quittung oder zurückgegebener Titel). Eine Ratenzahlungsvereinbarung oder die bloße Zustimmung des Gläubigers genügt nicht. Versand mit der Post; in Bayern ist Post oder Fax vorgeschrieben. DR-Aktenzeichen und Gerichtsvollzieher werden je Schreiben eingegeben.
+- **Ausgabe:** PDF oder Word-Dokument zum Herunterladen. Bis M8 wird nichts gespeichert. Das Erzeugen legt kein Ereignis an; der Nutzer erfasst den Versand selbst, die Oberfläche darf es danach anbieten.
+- **Lesefassung:** Neben jeder Vorlage liegt ihr Text als `.txt`, damit Änderungen im Pull Request lesbar sind. Ein Test hält beide gleich.
+
 ---
 
 ## 10 Dashboard (Release 1)

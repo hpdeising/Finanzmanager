@@ -3,6 +3,7 @@
 
 from app.kern.web.abhaengigkeiten import (
     HaushaltId,
+    PdfDienst,
     Sitzung,
     Stammdaten,
     StammdatenAbh,
@@ -16,6 +17,7 @@ __all__ = [
     "Betragstext",
     "Dezimaltext",
     "HaushaltId",
+    "PdfDienst",
     "Sitzung",
     "Stammdaten",
     "StammdatenAbh",

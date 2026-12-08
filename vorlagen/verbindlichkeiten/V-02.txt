@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Lesefassung von V-02.docx für das Review; maßgeblich ist die Word-Datei.
+# Neu schreiben: uv run python -m tests.module.verbindlichkeiten.schreiben.lesefassung
+
+Hinweis für Sie – nicht mitsenden
+Vor Versand prüfen
+Prüfen Sie den Entwurf vor dem Versand:
+– Stimmen Empfänger, Anschriften, Aktenzeichen, Daten und Beträge?
+– Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
+– Unterschreiben Sie das Schreiben.
+Senden Sie nur das Schreiben auf den folgenden Seiten ab, nicht diese Seite.
+----
+
+{{ absender }}
+
+{{ empfaenger }}
+
+{{ ort }}, {{ datum }}
+Angebot einer Ratenzahlung
+{% if zeichen %}Ihr Zeichen: {{ zeichen }}{% endif %}
+
+Sehr geehrte Damen und Herren,
+ich biete Ihnen an, die oben genannte Forderung in monatlichen Raten von {{ rate }} zu begleichen. Die erste Rate zahle ich am {{ beginn }}, die weiteren jeweils einen Monat später.
+Jede Zahlung, die ich auf diese Vereinbarung leiste, bestimme ich nach § 366 Abs. 1 BGB für die Forderung {% if zeichen %}zu Ihrem Zeichen {{ zeichen }}. Ich gebe dieses Zeichen bei jeder Zahlung im Verwendungszweck an.{% else %}aus diesem Schreiben.{% endif %}
+Bitte bestätigen Sie mir schriftlich, ob Sie das Angebot annehmen.
+Mit freundlichen Grüßen
+
+
+{{ absender_name }}

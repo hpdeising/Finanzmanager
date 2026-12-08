@@ -18,8 +18,14 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.kern.dokumente import Gotenberg
 from app.kern.haushalt import Haushalt
-from app.kern.stammdaten import Basiszinsreihe, Feiertagskalender
+from app.kern.stammdaten import (
+    Auskunfteien,
+    Basiszinsreihe,
+    Feiertagskalender,
+    Vollstreckungsgerichte,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +34,8 @@ class Stammdaten:
 
     basiszinsreihe: Basiszinsreihe
     feiertage: Feiertagskalender
+    vollstreckungsgerichte: Vollstreckungsgerichte
+    auskunfteien: Auskunfteien
 
 
 def sitzung(request: Request) -> Iterator[Session]:
@@ -70,3 +78,11 @@ def stammdaten(request: Request) -> Stammdaten:
 
 
 StammdatenAbh = Annotated[Stammdaten, Depends(stammdaten)]
+
+
+def pdf_dienst(request: Request) -> Gotenberg | None:
+    """Gotenberg für PDF (Fachkonzept Kap. 9); ``None``, wenn keiner eingerichtet ist."""
+    return request.app.state.pdf
+
+
+PdfDienst = Annotated[Gotenberg | None, Depends(pdf_dienst)]

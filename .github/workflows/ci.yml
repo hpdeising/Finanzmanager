@@ -179,17 +179,30 @@ jobs:
       - name: PDF über Gotenberg
         run: |
           docker compose exec -T backend python - <<'EOF'
-          import io
+          from datetime import date
 
-          from docx import Document
+          from app.kern.dokumente import fuelle_vorlage, gotenberg_aus_umgebung
+          from app.module.verbindlichkeiten.schreiben import (
+              SCHREIBEN,
+              Aktenangaben,
+              Postanschrift,
+              kontext,
+              schreibenart,
+          )
 
-          from app.kern.dokumente import gotenberg_aus_umgebung
-
-          dokument = Document()
-          dokument.add_paragraph("Probe")
-          puffer = io.BytesIO()
-          dokument.save(puffer)
-          assert gotenberg_aus_umgebung().docx_zu_pdf(puffer.getvalue()).startswith(b"%PDF-")
+          for art in SCHREIBEN:
+              assert art.vorlage.pfad().is_file(), art.nummer
+          art = schreibenart("V-01")
+          werte = kontext(
+              art,
+              akte=Aktenangaben("Muster Inkasso GmbH", "AZ-7"),
+              absender=Postanschrift("Erika Beispiel", ("Testweg 1",), "12345", "Beispielstadt"),
+              empfaenger=Postanschrift("Muster Inkasso GmbH", ("Postfach 1",), "54321", "Musterort"),
+              felder={},
+              heute=date(2026, 12, 8),
+          )
+          docx = fuelle_vorlage(art.vorlage.pfad(), werte)
+          assert gotenberg_aus_umgebung().docx_zu_pdf(docx).startswith(b"%PDF-")
           EOF
           if docker compose exec -T gotenberg curl --silent --max-time 5 https://example.org; then
             echo "Gotenberg erreicht das Internet." >&2
