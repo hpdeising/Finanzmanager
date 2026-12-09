@@ -26,6 +26,8 @@ if (-not (Test-Path .env)) {
     Write-Host "Neue .env mit zufaelligen Passwoertern angelegt."
 }
 
+# Ziel der Sicherungen (Dienst sicherung); vorher anlegen, damit Docker es nicht anlegt.
+New-Item -ItemType Directory -Force -Path sicherungen | Out-Null
 docker compose up --build --detach --wait
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $port = (Select-String -Path .env -Pattern '^FINANZMANAGER_PORT=(.+)$').Matches.Groups[1].Value

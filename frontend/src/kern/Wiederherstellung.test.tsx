@@ -12,6 +12,7 @@ afterEach(() => {
 
 const SCHLUESSEL = "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567";
 const FALSCH = "Der eingegebene Wiederherstellungsschlüssel stimmt nicht.";
+const AUFTRAG = "0b5f3c2e-6a1d-4c8e-9f7a-2d4e6b8a0c1f";
 
 function fehler(status: number, detail: string) {
   return new Response(JSON.stringify({ detail }), {
@@ -30,15 +31,13 @@ function bestaetigen(eingabe: string) {
 describe("Wiederherstellungsschlüssel", () => {
   it("zeigt den Schlüssel und bestätigt die Sicherung durch erneute Eingabe", async () => {
     const attrappe = bildeApiNach({
-      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": new Response(null, {
-        status: 204,
-      }),
+      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": { sicherungsauftrag: AUFTRAG },
     });
     const bestaetigt = vi.fn();
     render(<Wiederherstellung schluessel={SCHLUESSEL} bestaetigt={bestaetigt} neu={() => {}} />);
     expect(screen.getByText(SCHLUESSEL)).toBeTruthy();
     bestaetigen(SCHLUESSEL.toLowerCase());
-    await waitFor(() => expect(bestaetigt).toHaveBeenCalledOnce());
+    await waitFor(() => expect(bestaetigt).toHaveBeenCalledExactlyOnceWith(AUFTRAG));
     expect(JSON.parse(await anfragen(attrappe)[0]!.text())).toEqual({
       wiederherstellungsschluessel: SCHLUESSEL.toLowerCase(),
     });

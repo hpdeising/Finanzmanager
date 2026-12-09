@@ -106,7 +106,7 @@ def test_einrichtung_gibt_den_schluessel_genau_einmal(client: TestClient) -> Non
 def test_bestaetigung(client: TestClient, schluessel: str) -> None:
     assert bestaetige(client, FALSCH) == 422
     assert bestaetigt(client) is False
-    assert bestaetige(client, schluessel.lower()) == 204
+    assert bestaetige(client, schluessel.lower()) == 200
     assert bestaetigt(client) is True
 
 
@@ -120,7 +120,7 @@ def test_neuer_schluessel_nur_mit_passwort(client: TestClient, schluessel: str) 
     assert neu != schluessel
     assert bestaetigt(client) is False
     assert bestaetige(client, schluessel) == 422
-    assert bestaetige(client, neu) == 204
+    assert bestaetige(client, neu) == 200
 
 
 def test_aenderungen_brauchen_das_csrf_token(client: TestClient, schluessel: str) -> None:

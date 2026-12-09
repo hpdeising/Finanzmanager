@@ -14,7 +14,9 @@ Datenbank und Dokumente passen zueinander:
    der Dokumente und Dump stammen also aus demselben Stand.
 
 Nicht gesichert werden die Zeilen von ``sitzung``: Nach einer Wiederherstellung meldet sich
-jeder neu an, und kein umschlossener Sitzungs-DEK verlässt den Rechner.
+jeder neu an, und kein umschlossener Sitzungs-DEK verlässt den Rechner. Ebenso fehlen die
+Zeilen von ``sicherungsauftrag``: Sie gehören zum Betrieb dieses Rechners, und ein Auftrag,
+der beim Sichern noch lief, wäre nach dem Wiederherstellen für immer unterwegs.
 
 Geschrieben wird erst unter einem Zwischennamen, dann umbenannt; danach greift die
 Aufbewahrung (``aufbewahrung.py``).
@@ -171,6 +173,7 @@ def erstelle_sicherung(
                     "--format=custom",
                     f"--snapshot={snapshot}",
                     "--exclude-table-data=public.sitzung",
+                    "--exclude-table-data=public.sicherungsauftrag",
                     "--no-password",
                 ],
                 owner_url,

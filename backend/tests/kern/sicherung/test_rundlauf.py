@@ -3,168 +3,46 @@
 
 Jeder Test bekommt eine eigene Datenbank, weil die Wiederherstellung Datenbanken umbenennt.
 ``pg_dump`` und ``pg_restore`` (ab Version 18) kommen aus ``FINANZMANAGER_TEST_PG_BIN``;
-fehlt die Variable, schlagen die Tests fehl, statt übersprungen zu werden (CLAUDE.md).
+fehlt die Variable, schlagen die Tests fehl, statt übersprungen zu werden (CLAUDE.md). Die
+Fixtures stehen in ``conftest.py``.
 Alle Daten sind erfunden.
 """
 
 import io
-import os
 import stat
 import sys
 import uuid
-from collections.abc import Iterator
-from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import URL, Engine, text
+from sqlalchemy import URL, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.kern.db import erzeuge_engine
 from app.kern.dokumente import Ablage, lege_dokument_an
 from app.kern.haushalt import lege_haushalt_an
-from app.kern.ledger import PostingEingabe, buche, lege_konto_an, storniere
 from app.kern.sicherheit import (
     Benutzer,
     aendere_passwort,
-    lege_benutzer_an,
-    lege_schluessel_an,
-    starte_sitzung,
 )
 from app.kern.sicherung import (
-    PG_BIN_VARIABLE,
     GeheimnisFalschError,
     PruefungFehlgeschlagenError,
     SicherungNichtMoeglichError,
     SicherungUngueltigError,
     erstelle_sicherung,
-    stelle_sicherungsschluessel_sicher,
-    stelle_wieder_her,
 )
 from app.kern.sicherung.__main__ import main
 from app.kern.sicherung.format import Kopf, dateiname, oeffne, schreibe
-from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT
-from tests.datenbank import HEAD, Sitzungsdatenbank, neue_testdatenbank
-from tests.kern.dokumente.beispiele import JPEG, PDF, PNG
+from tests.anmeldung import GUENSTIG, PASSWORT
+from tests.datenbank import HEAD, neue_testdatenbank
+from tests.kern.dokumente.beispiele import PNG
+from tests.kern.sicherung.instanz import NEUES_PASSWORT, T0, Instanz, buche_einmal, stelle_her
 
-TEST_PG_BIN_VARIABLE = "FINANZMANAGER_TEST_PG_BIN"
-T0 = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
-NEUES_PASSWORT = "Bratkartoffeln-mit-Ei"
-
-
-@pytest.fixture(autouse=True)
-def pg_bin(monkeypatch: pytest.MonkeyPatch) -> str:
-    verzeichnis = os.environ.get(TEST_PG_BIN_VARIABLE)
-    if not verzeichnis:
-        pytest.fail(
-            f"{TEST_PG_BIN_VARIABLE} fehlt: Verzeichnis mit pg_dump und pg_restore ab Version 18"
-            " (CONTRIBUTING.md, Abschnitt „Test-Datenbank“). Nicht übersprungen (CLAUDE.md).",
-            pytrace=False,
-        )
-    monkeypatch.setenv(PG_BIN_VARIABLE, verzeichnis)
-    return verzeichnis
-
-
-@dataclass
-class Instanz:
-    datenbank: Sitzungsdatenbank
-    admin_url: URL
-    ablage: Path
-    ziel: Path
-    app: Engine
-    haushalt_id: uuid.UUID
-    benutzer_id: uuid.UUID
-    dek: bytes
-    wiederherstellungsschluessel: str
-
-    def sitzung(self) -> Session:
-        return Session(self.app)
-
-    def zeilen(self, sql: str) -> list[Any]:
-        with self.app.connect() as verbindung:
-            return list(verbindung.execute(text(sql)).all())
-
-    def dateien(self) -> dict[str, bytes]:
-        return {p.name: p.read_bytes() for p in self.ablage.iterdir() if p.is_file()}
-
-    def neu_verbinden(self) -> None:
-        """Nach dem Umschalten sind die alten Verbindungen beendet."""
-        self.app.dispose()
-
-
-def buche_einmal(session: Session, haushalt_id: uuid.UUID, betrag: str) -> uuid.UUID:
-    a = lege_konto_an(
-        session, haushalt_id=haushalt_id, kontoart="passiv", rolle="test.a", bezeichnung="A"
-    )
-    b = lege_konto_an(
-        session, haushalt_id=haushalt_id, kontoart="aktiv", rolle="test.b", bezeichnung="B"
-    )
-    return buche(
-        session,
-        haushalt_id=haushalt_id,
-        art="test.buchung",
-        wertstellung=date(2026, 3, 2),
-        postings=[
-            PostingEingabe(konto_id=a.id, betrag=Decimal(betrag)),
-            PostingEingabe(konto_id=b.id, betrag=-Decimal(betrag)),
-        ],
-    ).id
-
-
-@pytest.fixture
-def instanz(admin_url: URL, tmp_path: Path) -> Iterator[Instanz]:
-    with neue_testdatenbank(admin_url) as datenbank:
-        ablage = tmp_path / "dokumente"
-        ablage.mkdir(mode=0o700)
-        ziel = tmp_path / "sicherungen"
-        ziel.mkdir()
-        app = erzeuge_engine(datenbank.app_url)
-        try:
-            with Session(app) as session:
-                haushalt = lege_haushalt_an(session, betriebsart="einzel", bundesland="SH")
-                benutzer = lege_benutzer_an(
-                    session,
-                    haushalt_id=haushalt.id,
-                    anmeldename=ANMELDENAME,
-                    passwort=PASSWORT,
-                    hasher=GUENSTIG,
-                )
-                zugang = lege_schluessel_an(
-                    session, benutzer=benutzer, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=T0
-                )
-                assert zugang.wiederherstellungsschluessel is not None
-                stelle_sicherungsschluessel_sicher(session, haushalt_id=haushalt.id, dek=zugang.dek)
-                starte_sitzung(session, benutzer_id=benutzer.id, dek=zugang.dek, zeitpunkt=T0)
-                original = buche_einmal(session, haushalt.id, "123.45")
-                storniere(session, buchung_id=original)
-                for name, daten in (("Titel.pdf", PDF), ("Brief.jpg", JPEG)):
-                    lege_dokument_an(
-                        session,
-                        Ablage(ablage),
-                        haushalt_id=haushalt.id,
-                        dek=zugang.dek,
-                        dateiname=name,
-                        daten=daten,
-                    )
-                session.commit()
-                ids = (haushalt.id, benutzer.id)
-            yield Instanz(
-                datenbank=datenbank,
-                admin_url=admin_url,
-                ablage=ablage,
-                ziel=ziel,
-                app=app,
-                haushalt_id=ids[0],
-                benutzer_id=ids[1],
-                dek=zugang.dek,
-                wiederherstellungsschluessel=zugang.wiederherstellungsschluessel,
-            )
-        finally:
-            app.dispose()
+pytestmark = pytest.mark.usefixtures("pg_bin")
 
 
 def sichere(instanz: Instanz, zeitpunkt: datetime = T0) -> Path:
@@ -174,18 +52,6 @@ def sichere(instanz: Instanz, zeitpunkt: datetime = T0) -> Path:
         ziel=instanz.ziel,
         zeitpunkt=zeitpunkt,
     ).pfad
-
-
-def stelle_her(instanz: Instanz, datei: Path, geheimnis: str = PASSWORT) -> None:
-    instanz.neu_verbinden()
-    stelle_wieder_her(
-        datei,
-        geheimnis,
-        admin_url=instanz.admin_url,
-        owner_url=instanz.datenbank.owner_url,
-        ablage=instanz.ablage,
-    )
-    instanz.neu_verbinden()
 
 
 def aendere_bestand(instanz: Instanz) -> None:

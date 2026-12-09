@@ -22,6 +22,10 @@ if [ ! -f .env ]; then
     echo "Neue .env mit zufälligen Passwörtern angelegt."
 fi
 
+# Ziel der Sicherungen (Dienst „sicherung“); vorher anlegen, damit es diesem Benutzer gehört
+# und nicht Docker.
+mkdir -p sicherungen
+chmod 700 sicherungen
 docker compose up --build --detach --wait
 port="$(sed -n 's/^FINANZMANAGER_PORT=//p' .env)"
 echo

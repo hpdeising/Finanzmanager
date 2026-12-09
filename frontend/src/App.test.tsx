@@ -20,6 +20,9 @@ const ANGEMELDET = {
   csrf_token: "c".repeat(64),
 };
 const SCHLUESSEL = "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567";
+const AUFTRAG = "0b5f3c2e-6a1d-4c8e-9f7a-2d4e6b8a0c1f";
+const STAND = `/api/sicherungsauftraege/${AUFTRAG}`;
+const DATEI = "finanzmanager-20261208T213000Z.sicherung";
 const ALTE_SICHERUNGEN =
   "Ältere Sicherungen öffnen nur das damalige Passwort oder der damalige Wiederherstellungsschlüssel.";
 
@@ -77,9 +80,8 @@ describe("App", () => {
         wiederherstellung_bestaetigt: false,
         wiederherstellungsschluessel: SCHLUESSEL,
       },
-      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": new Response(null, {
-        status: 204,
-      }),
+      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": { sicherungsauftrag: AUFTRAG },
+      [STAND]: { id: AUFTRAG, status: "laeuft", datei: null, fehler: null },
       "/api/dashboard": [],
     });
     window.location.hash = "#/akten";
@@ -113,7 +115,17 @@ describe("App", () => {
   it("setzt das Passwort mit dem Wiederherstellungsschlüssel zurück", async () => {
     bildeApiNach({
       "/api/sitzung": { eingerichtet: true, angemeldet: false },
-      "POST /api/passwort-vergessen": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "POST /api/passwort-vergessen": {
+        ...ANGEMELDET,
+        wiederherstellung_bestaetigt: true,
+        sicherungsauftrag: AUFTRAG,
+      },
+      [STAND]: {
+        id: AUFTRAG,
+        status: "fehlgeschlagen",
+        datei: null,
+        fehler: "Das Ziel ist kein Verzeichnis.",
+      },
       "/api/dashboard": [],
     });
     render(<App />);
@@ -129,17 +141,20 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Passwort neu setzen" }));
     expect(await screen.findByText("Angemeldet als erika")).toBeTruthy();
     expect(window.location.hash).toBe("#/");
-    expect(sicherungsHinweis()?.textContent).toContain("./sichern.sh");
+    await waitFor(() => expect(sicherungsHinweis()?.textContent).toContain("./sichern.sh"));
+    expect(sicherungsHinweis()?.textContent).toContain("Das Ziel ist kein Verzeichnis.");
   });
 
-  it("verlangt nach einem neuen Passwort eine neue Sicherung, bis der Hinweis geschlossen ist", async () => {
+  it("legt nach einem neuen Passwort eine neue Sicherung an und zeigt sie, bis der Hinweis geschlossen ist", async () => {
     bildeApiNach({
       "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
       "POST /api/zugang/passwort": {
         ...ANGEMELDET,
         csrf_token: "e".repeat(64),
         wiederherstellung_bestaetigt: true,
+        sicherungsauftrag: AUFTRAG,
       },
+      [STAND]: { id: AUFTRAG, status: "fertig", datei: DATEI, fehler: null },
       "/api/dashboard": [],
     });
     window.location.hash = "#/zugang";
@@ -153,7 +168,8 @@ describe("App", () => {
       fireEvent.change(screen.getByLabelText(feld), { target: { value: "Bratkartoffeln-mit-Ei" } });
     }
     fireEvent.click(screen.getByRole("button", { name: "Passwort ändern" }));
-    await waitFor(() => expect(sicherungsHinweis()).not.toBeNull());
+    await waitFor(() => expect(sicherungsHinweis()?.textContent).toContain(DATEI));
+    expect(sicherungsHinweis()?.textContent).not.toContain("./sichern.sh");
     window.location.hash = "#/";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     expect(await screen.findByRole("heading", { name: "Übersicht" })).toBeTruthy();
@@ -162,13 +178,12 @@ describe("App", () => {
     expect(sicherungsHinweis()).toBeNull();
   });
 
-  it("verlangt nach einem neuen Wiederherstellungsschlüssel eine neue Sicherung", async () => {
+  it("legt nach einem neuen Wiederherstellungsschlüssel eine neue Sicherung an", async () => {
     bildeApiNach({
       "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
       "POST /api/zugang/wiederherstellungsschluessel": { wiederherstellungsschluessel: SCHLUESSEL },
-      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": new Response(null, {
-        status: 204,
-      }),
+      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": { sicherungsauftrag: AUFTRAG },
+      [STAND]: { id: AUFTRAG, status: "laeuft", datei: null, fehler: null },
     });
     window.location.hash = "#/zugang";
     render(<App />);
@@ -186,7 +201,11 @@ describe("App", () => {
       target: { value: SCHLUESSEL },
     });
     fireEvent.click(screen.getByRole("button", { name: "Sicherung bestätigen" }));
-    await waitFor(() => expect(sicherungsHinweis()).not.toBeNull());
+    await waitFor(() =>
+      expect(sicherungsHinweis()?.textContent).toContain(
+        "Der Finanzmanager legt jetzt eine neue Sicherung an.",
+      ),
+    );
   });
 
   it("zeigt die Anmeldung, sobald der Server eine Anfrage mit 401 ablehnt", async () => {

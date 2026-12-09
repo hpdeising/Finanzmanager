@@ -6,8 +6,9 @@
 #
 # legt beim ersten Start eine .env mit zufälligen Passwörtern an und startet alles. Erreichbar
 # ist nur die Oberfläche, und nur an 127.0.0.1 (Fachkonzept 11.1); Datenbank und Backend
-# bleiben im internen Netz. Sichern und Wiederherstellen: ./sichern.sh und
-# ./wiederherstellen.sh (README, „Ausprobieren“).
+# bleiben im internen Netz. Nach jeder Änderung an Passwort oder Wiederherstellungsschlüssel
+# legt der Dienst „sicherung“ eine neue Sicherung in ./sicherungen an. Sichern auf Abruf und
+# Wiederherstellen: ./sichern.sh und ./wiederherstellen.sh (README, „Ausprobieren“).
 # Images werden aus dem Quellcode gebaut und nicht veröffentlicht.
 
 name: finanzmanager
@@ -57,7 +58,7 @@ services:
       FINANZMANAGER_GOTENBERG_URL: http://gotenberg:3000
       FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
     # Verschlüsselte Dokumente (Fachkonzept 11.1); eine Sicherung erfasst das Volume zusammen
-    # mit der Datenbank (Dienst „werkzeug“, E-44).
+    # mit der Datenbank (Dienste „sicherung“ und „werkzeug“, E-44).
     volumes:
       - dokumente:/var/lib/finanzmanager/dokumente
     networks:
@@ -77,6 +78,29 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+    restart: unless-stopped
+
+  # Neue Sicherung, sobald sich Passwort oder Wiederherstellungsschlüssel ändern (Fachkonzept
+  # 11.1, E-44, Variante C): Das Backend legt einen Auftrag in der Datenbank an, dieser Dienst
+  # erstellt sofort die Sicherung in ./sicherungen. Er arbeitet mit der Eigentümerrolle; das
+  # Backend bekommt dafür keine Rechte und keinen Zugriff auf ./sicherungen (E-19). Als root
+  # wie „werkzeug“, weil er das Volume der Dokumente liest und die Sicherung dem Benutzer des
+  # Rechners übergibt. Das Superuser-Passwort kennt er nicht. Tägliche Sicherung und Wahl des
+  # Ziels folgen mit M9.
+  sicherung:
+    image: finanzmanager-backend:lokal
+    user: root
+    command: ["python", "-m", "app.kern.sicherung", "dienst"]
+    environment:
+      FINANZMANAGER_MIGRATION_DATABASE_URL: postgresql+psycopg://finanzmanager_owner:${FINANZMANAGER_OWNER_PASSWORT}@db:5432/finanzmanager
+      FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
+      FINANZMANAGER_SICHERUNGEN: /sicherungen
+    volumes:
+      - dokumente:/var/lib/finanzmanager/dokumente
+      - ./sicherungen:/sicherungen
+    depends_on:
+      einrichtung:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   # Sichern und Wiederherstellen (Fachkonzept 11.1, E-44); läuft nur auf Abruf über

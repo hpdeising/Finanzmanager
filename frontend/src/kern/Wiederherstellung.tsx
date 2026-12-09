@@ -63,7 +63,7 @@ export function Wiederherstellung({
   neu,
 }: {
   schluessel: string | null;
-  bestaetigt: () => void;
+  bestaetigt: (sicherungsauftrag: string | null) => void;
   neu: (schluessel: string) => void;
 }) {
   const [eingabe, setEingabe] = useState("");
@@ -73,16 +73,16 @@ export function Wiederherstellung({
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
     setSendet(true);
-    const { error, response } = await api.POST(
+    const { data, error } = await api.POST(
       "/api/zugang/wiederherstellungsschluessel/bestaetigung",
       { body: { wiederherstellungsschluessel: eingabe } },
     );
     setSendet(false);
-    if (!response.ok) {
+    if (!data) {
       setFehler(fehlertext(error));
       return;
     }
-    bestaetigt();
+    bestaetigt(data.sicherungsauftrag ?? null);
   }
 
   if (schluessel === null) {

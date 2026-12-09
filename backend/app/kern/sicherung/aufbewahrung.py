@@ -7,7 +7,9 @@ Gezählt werden also Tage und Wochen mit Sicherung, nicht Kalendertage: Wer selt
 verliert seine letzte ältere Sicherung nicht, nur weil sie länger zurückliegt. Tag und Woche
 gelten in der Zeitzone der Installation.
 
-Gelöscht werden nur Dateien, deren Name genau dem einer Sicherung entspricht.
+Gelöscht werden nur Dateien, deren Name genau dem einer Sicherung entspricht. Räumen zwei
+Läufe gleichzeitig auf (Dienst ``sicherung`` und ``sichern.sh``), stört es nicht, wenn der
+andere eine Datei schon gelöscht hat.
 """
 
 from collections.abc import Collection
@@ -50,6 +52,6 @@ def raeume_auf(verzeichnis: Path) -> list[Path]:
     geloescht: list[Path] = []
     for zeitpunkt, pfad in sorted(sicherungen.items()):
         if zeitpunkt not in behalten:
-            pfad.unlink()
+            pfad.unlink(missing_ok=True)
             geloescht.append(pfad)
     return geloescht

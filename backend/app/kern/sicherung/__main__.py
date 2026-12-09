@@ -6,6 +6,10 @@ auf; die tägliche Sicherung und die Wahl des Ziels folgen mit M9::
 
     python -m app.kern.sicherung sichern [--ziel VERZEICHNIS]
     python -m app.kern.sicherung wiederherstellen DATEI
+    python -m app.kern.sicherung dienst
+
+``dienst`` läuft dauerhaft als Dienst ``sicherung`` und erstellt eine Sicherung, sobald die
+Anwendung einen Auftrag anlegt (``dienst.py``).
 
 Gelesen werden ``FINANZMANAGER_MIGRATION_DATABASE_URL`` (Eigentümerrolle),
 ``FINANZMANAGER_ADMIN_DATABASE_URL`` (Superuser, nur zum Wiederherstellen),
@@ -18,11 +22,14 @@ Meldungen nennen keine Inhalte, nur Dateinamen, Zahlen und IDs.
 import argparse
 import getpass
 import os
+import signal
 import sys
 from pathlib import Path
+from types import FrameType
 
 from app.kern.db.bootstrap import ADMIN_URL_VARIABLE, MIGRATION_URL_VARIABLE
 from app.kern.dokumente.ablage import ABLAGE_VARIABLE
+from app.kern.sicherung import dienst as sicherungsdienst
 from app.kern.sicherung.erstellen import (
     SICHERUNGEN_VARIABLE,
     SicherungNichtMoeglichError,
@@ -81,6 +88,24 @@ def sichern(ziel: Path | None) -> int:
     return 0
 
 
+def _beende(_signal: int, _rahmen: FrameType | None) -> None:
+    raise SystemExit(0)
+
+
+def dienst() -> int:
+    """Dauerhaft laufen; ``docker compose stop`` beendet mit SIGTERM."""
+    verzeichnis = Path(_umgebung(SICHERUNGEN_VARIABLE))
+    if not verzeichnis.is_dir():
+        msg = f"Das Ziel {verzeichnis} ist kein Verzeichnis."
+        raise SystemExit(msg)
+    signal.signal(signal.SIGTERM, _beende)
+    _melde(f"Sicherungsdienst bereit; Ziel {verzeichnis}.")
+    sicherungsdienst.laufe(
+        owner_url=_umgebung(MIGRATION_URL_VARIABLE), ablage=_ablage(), ziel=verzeichnis
+    )
+    return 0
+
+
 def wiederherstellen(datei: Path) -> int:
     if not datei.is_file():
         msg = f"Die Sicherung {datei} gibt es nicht."
@@ -111,10 +136,13 @@ def main(argumente: list[str] | None = None) -> int:
     befehl_sichern.add_argument("--ziel", type=Path, default=None)
     befehl_wieder = befehle.add_parser("wiederherstellen", help="Sicherung einspielen")
     befehl_wieder.add_argument("datei", type=Path)
+    befehle.add_parser("dienst", help="Aufträge der Anwendung dauerhaft abarbeiten")
     args = parser.parse_args(argumente)
     try:
         if args.befehl == "sichern":
             return sichern(args.ziel)
+        if args.befehl == "dienst":
+            return dienst()
         return wiederherstellen(args.datei)
     except (
         SicherungNichtMoeglichError,

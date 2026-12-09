@@ -608,6 +608,25 @@
         "title": "Bestaetigt",
         "type": "object"
       },
+      "BestaetigungAusgabe": {
+        "description": "Auftrag an den Sicherungsdienst, falls die Bestätigung einen ausgelöst hat (E-44).",
+        "properties": {
+          "sicherungsauftrag": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sicherungsauftrag"
+          }
+        },
+        "title": "BestaetigungAusgabe",
+        "type": "object"
+      },
       "BestaetigungEingabe": {
         "additionalProperties": false,
         "description": "Bestätigte Zuordnung einer Importzeile (Kap. 8, Schritt 5); je Akte ein Teilbetrag.",
@@ -2350,6 +2369,56 @@
         "title": "SchreibenEingabe",
         "type": "object"
       },
+      "SicherungsauftragAusgabe": {
+        "description": "``datei`` ist nur der Dateiname der Sicherung; ``fehler`` nennt keine Inhalte.",
+        "properties": {
+          "datei": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datei"
+          },
+          "fehler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fehler"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "offen",
+              "laeuft",
+              "fertig",
+              "fehlgeschlagen"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "datei",
+          "fehler"
+        ],
+        "title": "SicherungsauftragAusgabe",
+        "type": "object"
+      },
       "SitzungAusgabe": {
         "description": "Stand für die Oberfläche; ``csrf_token`` gehört in den Header jeder Änderung.\n\n``wiederherstellungsschluessel`` steht nur in der Antwort, die ihn erzeugt hat; danach\nkennt ihn der Server nicht mehr. ``wiederherstellung_bestaetigt`` sagt, ob der Benutzer\ndie Sicherung schon durch erneute Eingabe bestätigt hat.",
         "properties": {
@@ -2382,6 +2451,18 @@
           "eingerichtet": {
             "title": "Eingerichtet",
             "type": "boolean"
+          },
+          "sicherungsauftrag": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sicherungsauftrag"
           },
           "wiederherstellung_bestaetigt": {
             "anyOf": [
@@ -3619,7 +3700,7 @@
     },
     "/api/passwort-vergessen": {
       "post": {
-        "description": "Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42).",
+        "description": "Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42).\n\nÄltere Sicherungen öffnet das neue Passwort nicht; deshalb entsteht in derselben\nTransaktion ein Auftrag für eine neue Sicherung (E-44).",
         "operationId": "setze_vergessenes_passwort_api_passwort_vergessen_post",
         "requestBody": {
           "content": {
@@ -3656,6 +3737,49 @@
         "summary": "Setze Vergessenes Passwort",
         "tags": [
           "anmeldung"
+        ]
+      }
+    },
+    "/api/sicherungsauftraege/{auftrag_id}": {
+      "get": {
+        "operationId": "lies_sicherungsauftrag_api_sicherungsauftraege__auftrag_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "auftrag_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Auftrag Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SicherungsauftragAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Sicherungsauftrag",
+        "tags": [
+          "sicherung"
         ]
       }
     },
@@ -5208,7 +5332,7 @@
     },
     "/api/zugang/passwort": {
       "post": {
-        "description": "Neues Passwort; der DEK wird nur neu umschlossen. Alle Sitzungen enden, diese Anfrage\nbekommt eine neue (Fachkonzept 11.1).",
+        "description": "Neues Passwort; der DEK wird nur neu umschlossen. Alle Sitzungen enden, diese Anfrage\nbekommt eine neue (Fachkonzept 11.1). Ältere Sicherungen öffnet nur das alte Passwort;\ndeshalb entsteht in derselben Transaktion ein Auftrag für eine neue Sicherung (E-44).",
         "operationId": "aendere_eigenes_passwort_api_zugang_passwort_post",
         "requestBody": {
           "content": {
@@ -5292,7 +5416,7 @@
     },
     "/api/zugang/wiederherstellungsschluessel/bestaetigung": {
       "post": {
-        "description": "Der Benutzer bestätigt die Sicherung, indem er den Schlüssel erneut eingibt.",
+        "description": "Der Benutzer bestätigt die Sicherung, indem er den Schlüssel erneut eingibt.\n\nIst der Schlüssel neu bestätigt, entsteht in derselben Transaktion ein Auftrag für eine\nneue Sicherung (E-44); auch beim ersten Schlüssel nach der Einrichtung. Wer einen schon\nbestätigten Schlüssel noch einmal eingibt, löst nichts aus.",
         "operationId": "bestaetige_sicherung_api_zugang_wiederherstellungsschluessel_bestaetigung_post",
         "requestBody": {
           "content": {
@@ -5305,7 +5429,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BestaetigungAusgabe"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {

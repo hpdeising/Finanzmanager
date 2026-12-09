@@ -10,6 +10,7 @@ Fehlt er noch (Benutzer aus der Zeit vor dem Schlüsselmodell), legt die Anmeldu
 gibt den neuen Wiederherstellungsschlüssel genau einmal zurück (E-42).
 """
 
+import uuid
 from typing import Final
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
@@ -31,7 +32,7 @@ from app.kern.sicherheit import (
     wiederherstellung_bestaetigt,
     zugang_nach_anmeldung,
 )
-from app.kern.sicherung import stelle_sicherungsschluessel_sicher
+from app.kern.sicherung import lege_auftrag_an, stelle_sicherungsschluessel_sicher
 from app.kern.web.abhaengigkeiten import (
     SITZUNG_COOKIE,
     AngemeldetAbh,
@@ -86,10 +87,17 @@ class SitzungAusgabe(BaseModel):
     csrf_token: str | None = None
     wiederherstellung_bestaetigt: bool | None = None
     wiederherstellungsschluessel: str | None = None
+    sicherungsauftrag: uuid.UUID | None = None
+    """Auftrag an den Sicherungsdienst, den diese Anfrage angelegt hat (E-44)."""
 
 
 def melde_an_mit_zugang(
-    session: Session, antwort: Response, benutzer: Benutzer, zugang: Zugang
+    session: Session,
+    antwort: Response,
+    benutzer: Benutzer,
+    zugang: Zugang,
+    *,
+    sicherungsauftrag: uuid.UUID | None = None,
 ) -> SitzungAusgabe:
     """Neue Sitzung mit dem DEK, Cookie setzen und den Stand für die Oberfläche liefern.
 
@@ -106,6 +114,7 @@ def melde_an_mit_zugang(
         csrf_token=neu.csrf_token,
         wiederherstellung_bestaetigt=wiederherstellung_bestaetigt(session, benutzer.id),
         wiederherstellungsschluessel=zugang.wiederherstellungsschluessel,
+        sicherungsauftrag=sicherungsauftrag,
     )
 
 
@@ -154,7 +163,11 @@ def setze_vergessenes_passwort(
     session: Sitzung,
     hasher: PasswortHasherAbh,
 ) -> SitzungAusgabe:
-    """Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42)."""
+    """Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42).
+
+    Ältere Sicherungen öffnet das neue Passwort nicht; deshalb entsteht in derselben
+    Transaktion ein Auftrag für eine neue Sicherung (E-44).
+    """
     try:
         ergebnis = setze_passwort_zurueck(
             session,
@@ -170,7 +183,10 @@ def setze_vergessenes_passwort(
         session.commit()  # Fehlversuche und Sperre bleiben erhalten
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, FEHLSCHLAG_WIEDERHERSTELLUNG)
     benutzer, zugang = ergebnis
-    return melde_an_mit_zugang(session, antwort, benutzer, zugang)
+    auftrag = lege_auftrag_an(
+        session, haushalt_id=benutzer.haushalt_id, anlass="passwort_zurueckgesetzt"
+    )
+    return melde_an_mit_zugang(session, antwort, benutzer, zugang, sicherungsauftrag=auftrag)
 
 
 @router.post("/abmeldung", status_code=status.HTTP_204_NO_CONTENT)

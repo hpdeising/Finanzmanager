@@ -2,6 +2,7 @@
 """Sicherung und Wiederherstellung von Datenbank und Dokumenten (Fachkonzept 11.1, E-44)."""
 
 from app.kern.sicherung.aufbewahrung import raeume_auf, zu_behalten
+from app.kern.sicherung.auftrag import Auftragsstand, lege_auftrag_an, lies_auftrag
 from app.kern.sicherung.erstellen import (
     SICHERUNGEN_VARIABLE,
     Ergebnis,
@@ -9,7 +10,7 @@ from app.kern.sicherung.erstellen import (
     erstelle_sicherung,
 )
 from app.kern.sicherung.format import SicherungUngueltigError
-from app.kern.sicherung.modelle import Sicherungsschluessel
+from app.kern.sicherung.modelle import Anlass, Sicherungsauftrag, Sicherungsschluessel
 from app.kern.sicherung.schluessel import stelle_sicherungsschluessel_sicher
 from app.kern.sicherung.werkzeuge import PG_BIN_VARIABLE, WerkzeugError
 from app.kern.sicherung.wiederherstellen import (
@@ -22,15 +23,20 @@ from app.kern.sicherung.wiederherstellen import (
 __all__ = [
     "PG_BIN_VARIABLE",
     "SICHERUNGEN_VARIABLE",
+    "Anlass",
+    "Auftragsstand",
     "Bericht",
     "Ergebnis",
     "GeheimnisFalschError",
     "PruefungFehlgeschlagenError",
     "SicherungNichtMoeglichError",
     "SicherungUngueltigError",
+    "Sicherungsauftrag",
     "Sicherungsschluessel",
     "WerkzeugError",
     "erstelle_sicherung",
+    "lege_auftrag_an",
+    "lies_auftrag",
     "raeume_auf",
     "stelle_sicherungsschluessel_sicher",
     "stelle_wieder_her",
