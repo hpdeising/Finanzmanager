@@ -404,10 +404,12 @@ def test_ordner_ausserhalb_von_mnt_und_media_ohne_einhaengeprobe(
 
 
 def test_ziel_ohne_schreibrecht(inst: Installation) -> None:
-    # In /proc legt niemand Dateien an, auch root nicht.
-    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", "/proc")
+    # In /proc legt niemand Dateien an, auch root nicht; unter macOS (CI) gibt es /proc nicht,
+    # dort ist /System schreibgeschützt.
+    ziel = "/proc" if Path("/proc/self").exists() else "/System"
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", ziel)
     assert lauf.code == 1
-    assert "In /proc darf dein Benutzer nicht schreiben" in lauf.fehler
+    assert f"In {ziel} darf dein Benutzer nicht schreiben" in lauf.fehler
     assert inst.gestartet() == []
     assert inst.env_werte()["FINANZMANAGER_SICHERUNGSZIEL"] == ["./sicherungen"]
 
