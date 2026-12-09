@@ -198,6 +198,23 @@ jobs:
           chmod +x "$RUNNER_TEMP/warte-auf-meldung"
           "$RUNNER_TEMP/warte-auf-meldung" "täglich um 04:15 Uhr"
 
+      # install.sh (Fachkonzept 11.2) auf dem laufenden Testbetrieb: behält die Passwörter,
+      # übernimmt Ziel und Uhrzeit aus der Umgebung in die .env und prüft die
+      # Systemverschlüsselung. Der Runner ist nicht verschlüsselt; erwartet wird die Warnung.
+      - name: Installer für Linux
+        run: |
+          grep PASSWORT= .env > "$RUNNER_TEMP/passwoerter"
+          installer/linux/install.sh --ohne-rueckfragen > "$RUNNER_TEMP/install.log"
+          cat "$RUNNER_TEMP/install.log"
+          grep PASSWORT= .env | cmp - "$RUNNER_TEMP/passwoerter"
+          grep -Fx "FINANZMANAGER_SICHERUNGSZIEL=$FINANZMANAGER_SICHERUNGSZIEL" .env
+          grep -Fx "FINANZMANAGER_SICHERUNG_UHRZEIT=04:15" .env
+          test "$(stat -c '%a' .env)" = 600
+          grep -F "Sicherungen täglich um 04:15 Uhr nach $FINANZMANAGER_SICHERUNGSZIEL" "$RUNNER_TEMP/install.log"
+          grep -E "WARNUNG: Nicht verschlüsselt|HINWEIS: Ob diese Ordner" "$RUNNER_TEMP/install.log"
+          grep -F "Der Finanzmanager läuft: http://127.0.0.1:8080" "$RUNNER_TEMP/install.log"
+          test ! -e sicherungen
+
       # Wie im README: Die Einrichtung legt den ersten Benutzer an und meldet ihn an
       # (Fachkonzept 11.1). Das Sitzungscookie hält curl in einer Datei außerhalb des Repos,
       # ebenso den Wiederherstellungsschlüssel; seine Sicherung bestätigt die erneute Eingabe.
