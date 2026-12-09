@@ -10,7 +10,9 @@
 # Passwort oder Wiederherstellungsschlüssel in das Ziel aus FINANZMANAGER_SICHERUNGSZIEL
 # (Vorgabe ./sicherungen). Sichern auf Abruf und Wiederherstellen: ./sichern.sh und
 # ./wiederherstellen.sh (README, „Ausprobieren“).
-# Images werden aus dem Quellcode gebaut und nicht veröffentlicht.
+# Images: ohne weitere Angabe aus dem Quellcode gebaut (finanzmanager-*:lokal). Eine
+# veröffentlichte Fassung trägt in bilder.env die Images unter ghcr.io mit festem Digest;
+# installer/linux/install.sh übernimmt sie in die .env, und Compose lädt sie, statt zu bauen.
 
 name: finanzmanager
 
@@ -38,7 +40,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: finanzmanager-backend:lokal
+    image: ${FINANZMANAGER_BACKEND_BILD:-finanzmanager-backend:lokal}
     command: ["sh", "-c", "python -m app.kern.db.bootstrap && alembic upgrade head"]
     environment:
       FINANZMANAGER_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORT}@db:5432/postgres
@@ -53,11 +55,13 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: finanzmanager-backend:lokal
+    image: ${FINANZMANAGER_BACKEND_BILD:-finanzmanager-backend:lokal}
     environment:
       FINANZMANAGER_DATABASE_URL: postgresql+psycopg://finanzmanager_app:${FINANZMANAGER_APP_PASSWORT}@db:5432/finanzmanager
       FINANZMANAGER_GOTENBERG_URL: http://gotenberg:3000
       FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
+      # Quellcode der laufenden Fassung (AGPL § 13); leer heißt das Repository auf GitHub.
+      FINANZMANAGER_QUELLCODE_URL: ${FINANZMANAGER_QUELLCODE_URL:-}
     # Verschlüsselte Dokumente (Fachkonzept 11.1); eine Sicherung erfasst das Volume zusammen
     # mit der Datenbank (Dienste „sicherung“ und „werkzeug“, E-44).
     volumes:
@@ -91,7 +95,7 @@ services:
   # Dokumente liest und die Sicherung dem Benutzer des Rechners übergibt. Das
   # Superuser-Passwort kennt er nicht.
   sicherung:
-    image: finanzmanager-backend:lokal
+    image: ${FINANZMANAGER_BACKEND_BILD:-finanzmanager-backend:lokal}
     user: root
     command: ["python", "-m", "app.kern.sicherung", "dienst"]
     environment:
@@ -113,7 +117,7 @@ services:
   # Einrichtung kennt es das Superuser-Passwort (für die Prüfdatenbank beim Wiederherstellen).
   # Die Sicherungen landen im selben Ziel wie beim Dienst „sicherung“.
   werkzeug:
-    image: finanzmanager-backend:lokal
+    image: ${FINANZMANAGER_BACKEND_BILD:-finanzmanager-backend:lokal}
     profiles: ["werkzeug"]
     user: root
     command: ["python", "-m", "app.kern.sicherung", "--help"]
@@ -155,7 +159,7 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
-    image: finanzmanager-frontend:lokal
+    image: ${FINANZMANAGER_FRONTEND_BILD:-finanzmanager-frontend:lokal}
     ports:
       - "127.0.0.1:${FINANZMANAGER_PORT:-8080}:80"
     depends_on:

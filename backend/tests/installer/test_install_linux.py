@@ -26,6 +26,7 @@ WERKZEUGE = (
     "cat",
     "chmod",
     "dirname",
+    "grep",
     "mkdir",
     "mv",
     "od",
@@ -40,6 +41,8 @@ DOCKER = """#!/bin/sh
 ziel="${FINANZMANAGER_SICHERUNGSZIEL-}"
 uhrzeit="${FINANZMANAGER_SICHERUNG_UHRZEIT-}"
 echo "docker $* | ZIEL=$ziel UHRZEIT=$uhrzeit" >> "$PROTOKOLL"
+backend="${FINANZMANAGER_BACKEND_BILD-}"
+frontend="${FINANZMANAGER_FRONTEND_BILD-}"
 case "$1" in
     compose)
         case "$2" in
@@ -47,7 +50,14 @@ case "$1" in
                 [ "${ATTRAPPE_COMPOSE:-ja}" = ja ] || exit 1
                 echo "Docker Compose version v2.30.0"
                 ;;
-            up) [ "${ATTRAPPE_UP:-ok}" = ok ] || exit 1 ;;
+            pull)
+                echo "bilder $backend $frontend" >> "$PROTOKOLL"
+                [ "${ATTRAPPE_PULL:-ok}" = ok ] || exit 1
+                ;;
+            up)
+                echo "bilder $backend $frontend" >> "$PROTOKOLL"
+                [ "${ATTRAPPE_UP:-ok}" = ok ] || exit 1
+                ;;
         esac
         ;;
     info)
@@ -89,6 +99,15 @@ echo "${ATTRAPPE_SYSTEMCTL:-enabled}"
 
 ALLES_VERSCHLUESSELT = "Datenbank und .env liegen auf verschlüsselten Laufwerken."
 NICHT_FESTSTELLBAR = "HINWEIS: Ob diese Ordner verschlüsselt liegen, ließ sich nicht feststellen"
+BACKEND_BILD = "ghcr.io/beispiel/finanzmanager-backend@sha256:" + "a" * 64
+FRONTEND_BILD = "ghcr.io/beispiel/finanzmanager-frontend@sha256:" + "b" * 64
+QUELLCODE_URL = "https://github.com/beispiel/Finanzmanager/tree/v0.1.0"
+BILDER_ENV = f"""# Images der Fassung v0.1.0 mit festem Digest; erzeugt beim Veröffentlichen.
+FINANZMANAGER_VERSION=v0.1.0
+FINANZMANAGER_BACKEND_BILD={BACKEND_BILD}
+FINANZMANAGER_FRONTEND_BILD={FRONTEND_BILD}
+FINANZMANAGER_QUELLCODE_URL={QUELLCODE_URL}
+"""
 PASSWOERTER = ("POSTGRES_PASSWORT", "FINANZMANAGER_OWNER_PASSWORT", "FINANZMANAGER_APP_PASSWORT")
 
 
@@ -447,3 +466,78 @@ def test_docker_ohne_autostart(inst: Installation, zustand: str, hinweis: bool) 
     lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_SYSTEMCTL=zustand)
     assert lauf.code == 0, lauf.fehler
     assert ("sudo systemctl enable docker" in lauf.aus) is hinweis
+
+
+def test_veroeffentlichte_fassung_laedt_die_images(inst: Installation) -> None:
+    (inst.ordner / "bilder.env").write_text(BILDER_ENV, encoding="utf-8")
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 0, lauf.fehler
+    assert "Fassung v0.1.0 mit Images von ghcr.io." in lauf.aus
+    werte = inst.env_werte()
+    assert werte["FINANZMANAGER_VERSION"] == ["v0.1.0"]
+    assert werte["FINANZMANAGER_BACKEND_BILD"] == [BACKEND_BILD]
+    assert werte["FINANZMANAGER_FRONTEND_BILD"] == [FRONTEND_BILD]
+    assert werte["FINANZMANAGER_QUELLCODE_URL"] == [QUELLCODE_URL]
+    compose = [a.split(" | ")[0] for a in inst.aufrufe() if a.startswith("docker compose ")]
+    assert compose[-2:] == [
+        "docker compose pull --quiet",
+        "docker compose up --no-build --detach --wait",
+    ]
+    assert inst.aufrufe().count(f"bilder {BACKEND_BILD} {FRONTEND_BILD}") == 2
+
+
+def test_images_lassen_sich_nicht_laden(inst: Installation) -> None:
+    (inst.ordner / "bilder.env").write_text(BILDER_ENV, encoding="utf-8")
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_PULL="fehler")
+    assert lauf.code == 1
+    assert "Die Images ließen sich nicht laden" in lauf.fehler
+    assert inst.gestartet() == []
+
+
+def test_aus_quellcode_trotz_bilder_env(inst: Installation) -> None:
+    (inst.ordner / "bilder.env").write_text(BILDER_ENV, encoding="utf-8")
+    lauf = starte(inst, "--ohne-rueckfragen", "--aus-quellcode")
+    assert lauf.code == 0, lauf.fehler
+    assert "ghcr.io" not in inst.env_datei.read_text(encoding="utf-8")
+    assert [a.split(" | ")[0] for a in inst.gestartet()] == [
+        "docker compose up --build --detach --wait"
+    ]
+    assert "bilder  " in inst.aufrufe()
+
+
+def test_wechsel_von_der_fassung_zum_quellcode(inst: Installation) -> None:
+    (inst.ordner / "bilder.env").write_text(BILDER_ENV, encoding="utf-8")
+    assert starte(inst, "--ohne-rueckfragen").code == 0
+    lauf = starte(inst, "--ohne-rueckfragen", "--aus-quellcode")
+    assert lauf.code == 0, lauf.fehler
+    werte = inst.env_werte()
+    assert werte["FINANZMANAGER_VERSION"] == [""]
+    assert werte["FINANZMANAGER_BACKEND_BILD"] == [""]
+    assert werte["FINANZMANAGER_FRONTEND_BILD"] == [""]
+    assert [a for a in inst.aufrufe() if a.startswith("bilder")][-1] == "bilder  "
+
+
+@pytest.mark.parametrize(
+    ("alt", "neu"),
+    [
+        (BACKEND_BILD, "docker.io/beispiel/finanzmanager-backend@sha256:" + "a" * 64),
+        (BACKEND_BILD, "ghcr.io/beispiel/finanzmanager-backend:v0.1.0"),
+        (FRONTEND_BILD, "ghcr.io/beispiel/finanzmanager-frontend@sha256:" + "b" * 63),
+        ("FINANZMANAGER_VERSION=v0.1.0", "FINANZMANAGER_VERSION=0.1.0"),
+        (QUELLCODE_URL, "https://github.com/$(id)"),
+        (QUELLCODE_URL, "http://github.com/beispiel/Finanzmanager"),
+        ("FINANZMANAGER_VERSION=v0.1.0\n", "FINANZMANAGER_VERSION=v0.1.0\nPOSTGRES_PASSWORT=x\n"),
+        ("FINANZMANAGER_VERSION=v0.1.0\n", ""),
+    ],
+)
+def test_ungueltige_bilder_env_bricht_vor_jeder_aenderung_ab(
+    inst: Installation, alt: str, neu: str
+) -> None:
+    inhalt = BILDER_ENV.replace(alt, neu)
+    assert inhalt != BILDER_ENV
+    (inst.ordner / "bilder.env").write_text(inhalt, encoding="utf-8")
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 1
+    assert "bilder.env" in lauf.fehler
+    assert not inst.env_datei.exists()
+    assert inst.gestartet() == []

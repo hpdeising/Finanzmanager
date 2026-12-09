@@ -68,14 +68,16 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 
 ## Installieren unter Linux
 
+**Veröffentlichte Fassung:** Auf GitHub unter „Releases“ das Archiv `finanzmanager-<Fassung>.tar.gz` und die Datei `finanzmanager-<Fassung>.tar.gz.sha256` laden, mit `sha256sum -c finanzmanager-<Fassung>.tar.gz.sha256` prüfen und mit `tar xzf finanzmanager-<Fassung>.tar.gz` entpacken. Im entpackten Ordner startest du dann `installer/linux/install.sh`.
+
 `installer/linux/install.sh` richtet den Finanzmanager zum Dauerbetrieb auf diesem Rechner ein, wieder nur an `127.0.0.1`. Docker installiert es nicht selbst: Fehlen Docker Engine oder das Compose-Plugin oder darf dein Benutzer Docker nicht verwenden, nennt es die offizielle Anleitung (<https://docs.docker.com/engine/install/>) und hört auf. Sonst
 
 1. legt es beim ersten Mal die `.env` mit zufälligen Passwörtern an; eine vorhandene, etwa aus dem Ausprobieren, bleibt samt Daten,
 2. fragt es nach dem Ziel der Sicherungen und der Uhrzeit der täglichen Sicherung. Liegt das Ziel unter `/mnt` oder `/media` und ist dort gerade kein Laufwerk eingehängt, hört es auf, damit die Sicherungen nicht unbemerkt auf der Systemplatte landen,
-3. baut und startet es die Container; bis zur ersten veröffentlichten Fassung aus dem Quellcode wie beim Ausprobieren,
+3. startet es die Container. Liegt eine `bilder.env` bei, wie im Archiv einer veröffentlichten Fassung, lädt Docker die Images von `ghcr.io` über ihren festen Digest; sonst, etwa in einem Git-Klon, baut es sie aus dem Quellcode wie beim Ausprobieren. Mit `--aus-quellcode` baut es auch dann selbst, wenn eine `bilder.env` beiliegt,
 4. prüft es, ob Datenbank und `.env` auf einem mit LUKS verschlüsselten Laufwerk liegen, und warnt, wenn nicht.
 
-Den Haushalt, deinen Zugang und den Wiederherstellungsschlüssel legst du danach im Browser an wie beim Ausprobieren (Schritt 4). Ziel und Uhrzeit änderst du, indem du das Skript noch einmal startest. Ohne Rückfragen, etwa für eigene Skripte: `installer/linux/install.sh --ohne-rueckfragen --ziel /media/platte/finanzmanager --uhrzeit 02:00`.
+Den Haushalt, deinen Zugang und den Wiederherstellungsschlüssel legst du danach im Browser an wie beim Ausprobieren (Schritt 4). Ziel und Uhrzeit änderst du, indem du das Skript noch einmal startest. Ohne Rückfragen, etwa für eigene Skripte: `installer/linux/install.sh --ohne-rueckfragen --ziel /media/platte/finanzmanager --uhrzeit 02:00`. Eine veröffentlichte Fassung startest du nach dem Stoppen wieder mit `docker compose up --detach` oder mit `install.sh`, nicht mit `ausprobieren.sh`: Das baut aus dem Quellcode und scheitert an den Images mit Digest.
 
 ## Wichtiger Hinweis
 
