@@ -18,6 +18,10 @@ Ablauf; bis Schritt 5 bleibt der laufende Bestand unberührt:
 
 Die Anwendung muss dabei stehen (``wiederherstellen.sh`` hält das Backend an). Alle Sitzungen
 enden, weil die Sicherung keine enthält.
+
+Die Wiederherstellungsprobe (``nur_pruefen``, ``wiederherstellen.sh --nur-pruefen``) endet nach
+Schritt 4 und räumt Prüfdatenbank und ausgepackte Dateien wieder weg, auch wenn alles bestanden
+ist. Sie berührt weder den laufenden Bestand noch die Sitzungen; die Anwendung läuft weiter.
 """
 
 import os
@@ -72,6 +76,8 @@ class Bericht:
     """Stand der Migrationen in der Sicherung; danach ist die Datenbank auf dem neuesten."""
     dokumente: int
     entschluesselt: int
+    umgeschaltet: bool
+    """``False`` nach einer Wiederherstellungsprobe: Der laufende Bestand ist unverändert."""
 
 
 def oeffne_dek(kopf: Kopf, geheimnis: str) -> bytes | None:
@@ -183,6 +189,13 @@ def _tausche_dateien(ablage: Path, ausgepackt: Path) -> None:
     ausgepackt.rmdir()
 
 
+def _raeume_probe_weg(admin_ziel: URL, pruef: str, ausgepackt: Path | None) -> None:
+    with psycopg_verbindung(admin_ziel) as admin:
+        _loesche_datenbank(admin, pruef)
+    if ausgepackt is not None:
+        shutil.rmtree(ausgepackt, ignore_errors=True)
+
+
 def stelle_wieder_her(
     datei: Path,
     geheimnis: str,
@@ -190,14 +203,16 @@ def stelle_wieder_her(
     admin_url: str | URL,
     owner_url: str | URL,
     ablage: Path | None,
+    nur_pruefen: bool = False,
 ) -> Bericht:
-    """Sicherung einspielen, prüfen und erst dann umschalten.
+    """Sicherung einspielen, prüfen und erst dann umschalten; mit ``nur_pruefen`` nie.
 
     Raises:
         SicherungUngueltigError: wenn die Datei keine lesbare Sicherung ist, von einer neueren
             Version stammt oder Dokumente enthält, aber keine Ablage eingerichtet ist.
         GeheimnisFalschError: wenn das Geheimnis keinen Umschlag des Kopfs öffnet.
         PruefungFehlgeschlagenError: mit den Befunden; dann ist nichts umgeschaltet.
+            Auch die Probe meldet so ihre Befunde.
         WerkzeugError: wenn ``pg_restore`` fehlt, zu alt ist oder scheitert.
     """
     owner = lies_adresse(owner_url)
@@ -265,11 +280,17 @@ def stelle_wieder_her(
         if befunde:
             raise PruefungFehlgeschlagenError(befunde)
     except BaseException:
-        with psycopg_verbindung(admin_ziel) as admin:
-            _loesche_datenbank(admin, pruef)
-        if ausgepackt is not None:
-            shutil.rmtree(ausgepackt, ignore_errors=True)
+        _raeume_probe_weg(admin_ziel, pruef, ausgepackt)
         raise
+    bericht = Bericht(
+        revision=kopf.revision,
+        dokumente=kopf.dokumente,
+        entschluesselt=min(kopf.dokumente, STICHPROBE),
+        umgeschaltet=not nur_pruefen,
+    )
+    if nur_pruefen:
+        _raeume_probe_weg(admin_ziel, pruef, ausgepackt)
+        return bericht
 
     with psycopg_verbindung(admin_ziel) as admin:
         _loesche_datenbank(admin, alt)
@@ -287,8 +308,4 @@ def stelle_wieder_her(
                 _benenne_um(admin, alt, live)
                 raise
         _loesche_datenbank(admin, alt)
-    return Bericht(
-        revision=kopf.revision,
-        dokumente=kopf.dokumente,
-        entschluesselt=min(kopf.dokumente, STICHPROBE),
-    )
+    return bericht
