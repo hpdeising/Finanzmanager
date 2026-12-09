@@ -112,6 +112,16 @@ export FINANZMANAGER_TEST_GOTENBERG_URL=http://127.0.0.1:3001
 
 Port 3001, damit der Test-Gotenberg nicht mit einem anderen Dienst auf 3000 verwechselt wird. Die Tests schicken nur ausgedachte Daten.
 
+## Schnittstelle (FastAPI)
+
+Eine Abhängigkeit mit `yield`, die festschreibt (etwa `session.commit()` nach dem `yield`), bekommt `scope="function"`:
+
+```python
+Sitzung = Annotated[Session, Depends(sitzung, scope="function")]
+```
+
+Ohne diese Angabe beendet FastAPI (ab 0.118) eine solche Abhängigkeit erst, nachdem die Antwort gesendet ist. Dann sieht ein Client nach einer Antwort 201 die Änderung womöglich noch nicht, und ein gescheiterter Commit kommt als Erfolg an (Entscheidung vom 09.12.2026, Fund aus #94).
+
 ## Testfälle (Golden Files)
 
 Die Testfälle unter `tests/golden/` gibt es in zwei Sorten: reale Fälle aus echten, anonymisierten Forderungsaufstellungen und konstruierte Fälle mit ausgedachten Daten (Fachkonzept Kap. 12). Erwartungswerte realer Fälle ändern ausschließlich Menschen, und zwar der Maintainer. Die Erwartungswerte konstruierter Fälle berechnet eine KI außerhalb der Sitzung, die den Programmcode schreibt, auf zwei voneinander unabhängigen Wegen, die centgenau übereinstimmen, nie mit dem Programm und ohne Freigabe durch den Maintainer; geändert werden sie nur durch eine neue Berechnung auf beiden Wegen, mit Begründung im Pull Request. Rechnet eine Aufstellung nachweislich falsch, gilt der vom Maintainer nachgerechnete Wert, und der Fall vermerkt die Abweichung; auch eine fehlerhafte Aufstellung taugt deshalb als Testfall. Wenn du einen realen Fall beisteuern möchtest, nutze die Issue-Vorlage „Rechenfehler“ und entferne vorher alle personenbezogenen Daten.
