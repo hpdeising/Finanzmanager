@@ -35,7 +35,9 @@ pytestmark = pytest.mark.usefixtures("pg_bin")
 SITZUNGEN = "SELECT token_hash FROM sitzung ORDER BY token_hash"
 
 
-def pruefe(instanz: Instanz, datei: Path, geheimnis: str = PASSWORT) -> Bericht:
+def pruefe(
+    instanz: Instanz, datei: Path, geheimnis: str = PASSWORT, *, nur_schluessel: bool = False
+) -> Bericht:
     """Ohne ``neu_verbinden``: Die Anwendung läuft während der Probe weiter."""
     return stelle_wieder_her(
         datei,
@@ -44,6 +46,7 @@ def pruefe(instanz: Instanz, datei: Path, geheimnis: str = PASSWORT) -> Bericht:
         owner_url=instanz.datenbank.owner_url,
         ablage=instanz.ablage,
         nur_pruefen=True,
+        nur_schluessel=nur_schluessel,
     )
 
 
@@ -137,3 +140,45 @@ def test_befehlszeile_prueft_nur(
     monkeypatch.setattr(sys, "stdin", io.StringIO("falsch\n"))
     with pytest.raises(SystemExit, match="damalige"):
         main(["wiederherstellen", "--nur-pruefen", str(datei)])
+
+
+def test_probe_nur_mit_dem_wiederherstellungsschluessel(instanz: Instanz) -> None:
+    """Der Installer beweist, dass der aufgeschriebene Schlüssel die Sicherung öffnet (11.1).
+
+    Das Passwort öffnet sie auch, beweist aber nichts über den Schlüssel; deshalb zählt es hier
+    nicht.
+    """
+    datei = sichere(instanz)
+    vorher = stand(instanz)
+
+    with pytest.raises(GeheimnisFalschError, match="Wiederherstellungsschlüssel"):
+        pruefe(instanz, datei, PASSWORT, nur_schluessel=True)
+    assert ordner_in_der_ablage(instanz) == []
+
+    schluessel = instanz.wiederherstellungsschluessel.lower().replace("-", " ")
+    bericht = pruefe(instanz, datei, schluessel, nur_schluessel=True)
+    assert bericht.umgeschaltet is False
+    assert stand(instanz) == vorher
+
+
+def test_befehlszeile_prueft_nur_mit_dem_schluessel(
+    instanz: Instanz, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv(
+        "FINANZMANAGER_MIGRATION_DATABASE_URL",
+        instanz.datenbank.owner_url.render_as_string(hide_password=False),
+    )
+    monkeypatch.setenv(
+        "FINANZMANAGER_ADMIN_DATABASE_URL", instanz.admin_url.render_as_string(hide_password=False)
+    )
+    monkeypatch.setenv("FINANZMANAGER_DOKUMENTE", str(instanz.ablage))
+    datei = sichere(instanz)
+    befehl = ["wiederherstellen", "--nur-pruefen", "--nur-schluessel", str(datei)]
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(PASSWORT + "\n"))
+    with pytest.raises(SystemExit, match="nicht der Wiederherstellungsschlüssel"):
+        main(befehl)
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(instanz.wiederherstellungsschluessel + "\n"))
+    assert main(befehl) == 0
+    assert "Probe bestanden" in capsys.readouterr().out
