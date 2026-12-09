@@ -1,0 +1,449 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tests für ``installer/linux/install.sh`` (Fachkonzept Kap. 11.2).
+
+Das Skript läuft in einer Kopie des Installationsordners mit einem PATH, der nur die nötigen
+Werkzeuge kennt. Docker, findmnt, lsblk und systemctl sind Attrappen: Sie schreiben ihre Aufrufe
+in ein Protokoll und antworten, wie die Umgebungsvariablen ``ATTRAPPE_*`` es vorgeben.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import stat
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+SKRIPT = REPO / "installer" / "linux" / "install.sh"
+# Aus den Systemordnern, nicht aus dem PATH der Testumgebung, der eigene Hüllen enthalten kann.
+SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
+WERKZEUGE = (
+    "awk",
+    "cat",
+    "chmod",
+    "dirname",
+    "mkdir",
+    "mv",
+    "od",
+    "rm",
+    "sed",
+    "tail",
+    "tr",
+    "uname",
+)
+
+DOCKER = """#!/bin/sh
+ziel="${FINANZMANAGER_SICHERUNGSZIEL-}"
+uhrzeit="${FINANZMANAGER_SICHERUNG_UHRZEIT-}"
+echo "docker $* | ZIEL=$ziel UHRZEIT=$uhrzeit" >> "$PROTOKOLL"
+case "$1" in
+    compose)
+        case "$2" in
+            version)
+                [ "${ATTRAPPE_COMPOSE:-ja}" = ja ] || exit 1
+                echo "Docker Compose version v2.30.0"
+                ;;
+            up) [ "${ATTRAPPE_UP:-ok}" = ok ] || exit 1 ;;
+        esac
+        ;;
+    info)
+        case "${ATTRAPPE_INFO:-ok}" in
+            ok)
+                echo "WARNING: No swap limit support" >&2
+                [ "${2-}" = --format ] && echo /var/lib/docker
+                ;;
+            verweigert)
+                echo "permission denied while trying to connect to the Docker daemon socket" >&2
+                exit 1
+                ;;
+            *)
+                echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2
+                exit 1
+                ;;
+        esac
+        ;;
+esac
+"""
+
+FINDMNT = """#!/bin/sh
+echo "findmnt $*" >> "$PROTOKOLL"
+case "$3" in
+    TARGET) echo "${ATTRAPPE_EINHAENGEPUNKT:-/}" ;;
+    SOURCE) echo "${ATTRAPPE_QUELLE:-/dev/sda1}" ;;
+esac
+"""
+
+LSBLK = """#!/bin/sh
+echo "lsblk $*" >> "$PROTOKOLL"
+printf '%b\\n' "${ATTRAPPE_TYPEN:-part\\ndisk}"
+"""
+
+SYSTEMCTL = """#!/bin/sh
+echo "systemctl $*" >> "$PROTOKOLL"
+echo "${ATTRAPPE_SYSTEMCTL:-enabled}"
+"""
+
+ALLES_VERSCHLUESSELT = "Datenbank und .env liegen auf verschlüsselten Laufwerken."
+NICHT_FESTSTELLBAR = "HINWEIS: Ob diese Ordner verschlüsselt liegen, ließ sich nicht feststellen"
+PASSWOERTER = ("POSTGRES_PASSWORT", "FINANZMANAGER_OWNER_PASSWORT", "FINANZMANAGER_APP_PASSWORT")
+
+
+@dataclass
+class Installation:
+    """Kopie des Installationsordners mit eigenem PATH und Protokoll der Attrappen."""
+
+    ordner: Path
+    bin: Path
+    home: Path
+    protokoll: Path
+
+    @property
+    def env_datei(self) -> Path:
+        return self.ordner / ".env"
+
+    def env_werte(self) -> dict[str, list[str]]:
+        werte: dict[str, list[str]] = {}
+        for zeile in self.env_datei.read_text(encoding="utf-8").splitlines():
+            if zeile and not zeile.startswith("#"):
+                name, _, wert = zeile.partition("=")
+                werte.setdefault(name, []).append(wert)
+        return werte
+
+    def kommentare(self) -> list[str]:
+        zeilen = self.env_datei.read_text(encoding="utf-8").splitlines()
+        return [z for z in zeilen if z.startswith("#")]
+
+    def aufrufe(self) -> list[str]:
+        if not self.protokoll.exists():
+            return []
+        return self.protokoll.read_text(encoding="utf-8").splitlines()
+
+    def gestartet(self) -> list[str]:
+        return [a for a in self.aufrufe() if a.startswith("docker compose up ")]
+
+
+@dataclass
+class Lauf:
+    code: int
+    aus: str
+    fehler: str
+
+
+def _ausfuehrbar(pfad: Path, inhalt: str) -> None:
+    pfad.write_text(inhalt, encoding="utf-8")
+    pfad.chmod(pfad.stat().st_mode | stat.S_IXUSR)
+
+
+@pytest.fixture
+def inst(tmp_path: Path) -> Installation:
+    ordner = tmp_path / "finanzmanager"
+    (ordner / "installer" / "linux").mkdir(parents=True)
+    shutil.copy2(SKRIPT, ordner / "installer" / "linux" / "install.sh")
+    (ordner / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for name in WERKZEUGE:
+        quelle = shutil.which(name, path=SYSTEMPFAD)
+        assert quelle is not None, name
+        (bin_ / name).symlink_to(quelle)
+    _ausfuehrbar(bin_ / "docker", DOCKER)
+    _ausfuehrbar(bin_ / "findmnt", FINDMNT)
+    _ausfuehrbar(bin_ / "lsblk", LSBLK)
+    home = tmp_path / "home"
+    home.mkdir()
+    return Installation(ordner=ordner, bin=bin_, home=home, protokoll=tmp_path / "protokoll")
+
+
+def starte(inst: Installation, *args: str, eingabe: str = "", **umgebung: str) -> Lauf:
+    env = {"PATH": str(inst.bin), "HOME": str(inst.home), "PROTOKOLL": str(inst.protokoll)}
+    env.update(umgebung)
+    ergebnis = subprocess.run(  # noqa: S603 - Skript aus diesem Repository, feste Argumente
+        [str(inst.ordner / "installer" / "linux" / "install.sh"), *args],
+        input=eingabe,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=inst.home,
+        check=False,
+        timeout=30,
+    )
+    return Lauf(code=ergebnis.returncode, aus=ergebnis.stdout, fehler=ergebnis.stderr)
+
+
+def test_hilfe_nennt_die_angaben(inst: Installation) -> None:
+    lauf = starte(inst, "--help")
+    assert lauf.code == 0
+    for angabe in ("--ziel", "--uhrzeit", "--ohne-rueckfragen"):
+        assert angabe in lauf.aus
+    assert inst.aufrufe() == []
+
+
+def test_unbekannte_angabe_bricht_ab(inst: Installation) -> None:
+    lauf = starte(inst, "--betriebsart", "einzel")
+    assert lauf.code == 1
+    assert "Unbekannte Angabe: --betriebsart" in lauf.fehler
+    assert not inst.env_datei.exists()
+
+
+def test_ohne_docker_nennt_die_offizielle_anleitung(inst: Installation) -> None:
+    (inst.bin / "docker").unlink()
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 1
+    assert "Docker Engine fehlt" in lauf.fehler
+    assert "https://docs.docker.com/engine/install/" in lauf.fehler
+    assert not inst.env_datei.exists()
+
+
+def test_ohne_compose_nennt_die_offizielle_anleitung(inst: Installation) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_COMPOSE="nein")
+    assert lauf.code == 1
+    assert "https://docs.docker.com/compose/install/linux/" in lauf.fehler
+    assert not inst.env_datei.exists()
+    assert inst.gestartet() == []
+
+
+def test_ohne_rechte_an_docker_nennt_die_anleitung(inst: Installation) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_INFO="verweigert")
+    assert lauf.code == 1
+    assert "dein Benutzer darf es nicht verwenden" in lauf.fehler
+    assert "https://docs.docker.com/engine/install/linux-postinstall/" in lauf.fehler
+    assert not inst.env_datei.exists()
+
+
+def test_docker_antwortet_nicht(inst: Installation) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_INFO="aus")
+    assert lauf.code == 1
+    assert "sudo systemctl start docker" in lauf.fehler
+    assert not inst.env_datei.exists()
+
+
+def test_erste_installation(inst: Installation, tmp_path: Path) -> None:
+    ziel = tmp_path / "platte" / "sicherungen"
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", str(ziel), "--uhrzeit", "02:15")
+    assert lauf.code == 0, lauf.fehler
+
+    assert stat.S_IMODE(inst.env_datei.stat().st_mode) == 0o600
+    werte = inst.env_werte()
+    passwoerter = [werte[name] for name in PASSWOERTER]
+    assert all(len(p) == 1 and re.fullmatch(r"[0-9a-f]{48}", p[0]) for p in passwoerter)
+    assert len({p[0] for p in passwoerter}) == 3
+    assert werte["FINANZMANAGER_SICHERUNGSZIEL"] == [str(ziel)]
+    assert werte["FINANZMANAGER_SICHERUNG_UHRZEIT"] == ["02:15"]
+
+    assert stat.S_IMODE(ziel.stat().st_mode) == 0o700
+    assert list(ziel.iterdir()) == []
+    assert inst.gestartet() == [
+        f"docker compose up --build --detach --wait | ZIEL={ziel} UHRZEIT=02:15"
+    ]
+    assert "Der Finanzmanager läuft: http://127.0.0.1:8080" in lauf.aus
+    assert "Wiederherstellungsschlüssel" in lauf.aus
+
+
+def test_vorgaben_beim_ersten_mal(inst: Installation) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 0, lauf.fehler
+    werte = inst.env_werte()
+    assert werte["FINANZMANAGER_SICHERUNGSZIEL"] == ["./sicherungen"]
+    assert werte["FINANZMANAGER_SICHERUNG_UHRZEIT"] == ["03:30"]
+    assert stat.S_IMODE((inst.ordner / "sicherungen").stat().st_mode) == 0o700
+    assert inst.gestartet() == [
+        "docker compose up --build --detach --wait | ZIEL=./sicherungen UHRZEIT=03:30"
+    ]
+
+
+def test_wiederholung_behaelt_die_passwoerter(inst: Installation, tmp_path: Path) -> None:
+    assert starte(inst, "--ohne-rueckfragen").code == 0
+    vorher = inst.env_werte()
+    kommentare = inst.kommentare()
+
+    neu = tmp_path / "nas"
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", str(neu))
+    assert lauf.code == 0, lauf.fehler
+    assert "Die vorhandene .env bleibt" in lauf.aus
+    nachher = inst.env_werte()
+    for name in PASSWOERTER:
+        assert nachher[name] == vorher[name]
+    assert nachher["FINANZMANAGER_SICHERUNGSZIEL"] == [str(neu)]
+    assert nachher["FINANZMANAGER_SICHERUNG_UHRZEIT"] == ["03:30"]
+    assert inst.kommentare() == kommentare
+    assert stat.S_IMODE(inst.env_datei.stat().st_mode) == 0o600
+
+
+def test_doppelte_zeilen_in_der_env_werden_eine(inst: Installation) -> None:
+    inst.env_datei.write_text(
+        "POSTGRES_PASSWORT=a\nFINANZMANAGER_SICHERUNGSZIEL=./alt\nFINANZMANAGER_PORT=9090\n"
+        "FINANZMANAGER_SICHERUNGSZIEL=./aelter\n",
+        encoding="utf-8",
+    )
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", "./neu")
+    assert lauf.code == 0, lauf.fehler
+    assert inst.env_datei.read_text(encoding="utf-8") == (
+        "POSTGRES_PASSWORT=a\nFINANZMANAGER_SICHERUNGSZIEL=./neu\nFINANZMANAGER_PORT=9090\n"
+        "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30\n"
+    )
+    assert "http://127.0.0.1:9090" in lauf.aus
+
+
+def test_rueckfragen_mit_eingabe(inst: Installation) -> None:
+    lauf = starte(inst, eingabe="extern/sicherungen\n04:00\n")
+    assert lauf.code == 0, lauf.fehler
+    assert "Ordner für die Sicherungen [./sicherungen]" in lauf.fehler
+    assert "Uhrzeit der täglichen Sicherung [03:30]" in lauf.fehler
+    werte = inst.env_werte()
+    assert werte["FINANZMANAGER_SICHERUNGSZIEL"] == ["./extern/sicherungen"]
+    assert werte["FINANZMANAGER_SICHERUNG_UHRZEIT"] == ["04:00"]
+    assert (inst.ordner / "extern" / "sicherungen").is_dir()
+
+
+def test_leere_eingabe_behaelt_die_bisherigen_werte(inst: Installation) -> None:
+    assert starte(inst, "--ohne-rueckfragen", "--ziel", "./eins", "--uhrzeit", "22:05").code == 0
+    lauf = starte(inst, eingabe="\n\n")
+    assert lauf.code == 0, lauf.fehler
+    assert "[./eins]" in lauf.fehler
+    assert "[22:05]" in lauf.fehler
+    werte = inst.env_werte()
+    assert werte["FINANZMANAGER_SICHERUNGSZIEL"] == ["./eins"]
+    assert werte["FINANZMANAGER_SICHERUNG_UHRZEIT"] == ["22:05"]
+
+
+def test_angabe_geht_der_umgebung_vor(inst: Installation, tmp_path: Path) -> None:
+    lauf = starte(
+        inst,
+        "--ohne-rueckfragen",
+        "--ziel",
+        "./gewaehlt",
+        FINANZMANAGER_SICHERUNGSZIEL=str(tmp_path / "aus-der-umgebung"),
+        FINANZMANAGER_SICHERUNG_UHRZEIT="01:00",
+    )
+    assert lauf.code == 0, lauf.fehler
+    assert inst.gestartet() == [
+        "docker compose up --build --detach --wait | ZIEL=./gewaehlt UHRZEIT=01:00"
+    ]
+    assert not (tmp_path / "aus-der-umgebung").exists()
+
+
+def test_tilde_wird_zum_heimatordner(inst: Installation) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel=~/sicherungen")
+    assert lauf.code == 0, lauf.fehler
+    assert inst.env_werte()["FINANZMANAGER_SICHERUNGSZIEL"] == [str(inst.home / "sicherungen")]
+    assert (inst.home / "sicherungen").is_dir()
+
+
+@pytest.mark.parametrize("uhrzeit", ["3:30", "24:00", "12:60", "mittags", "03:30:00"])
+def test_falsche_uhrzeit(inst: Installation, uhrzeit: str) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", "--uhrzeit", uhrzeit)
+    assert lauf.code == 1
+    assert "Uhrzeit im Format HH:MM" in lauf.fehler
+    assert inst.gestartet() == []
+
+
+@pytest.mark.parametrize(
+    "ziel", ["./a:b", "./$HOME", "./a#b", './a"b', "./a'b", "./a\\b", " ./a", "./a ", "./a\nb"]
+)
+def test_ordner_mit_zeichen_die_compose_zerlegt(inst: Installation, ziel: str) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", ziel)
+    assert lauf.code == 1
+    assert "darf kein" in lauf.fehler
+    assert inst.gestartet() == []
+    assert inst.env_werte()["FINANZMANAGER_SICHERUNGSZIEL"] == ["./sicherungen"]
+
+
+@pytest.mark.parametrize(
+    ("ziel", "einhaengepunkt"),
+    [
+        ("/mnt/nas/finanzmanager", "/"),
+        ("/mnt/nas/finanzmanager", "/mnt"),
+        ("/media/platte/sicherungen", "/"),
+        ("/run/media/benutzer/platte/sicherungen", "/run"),
+        ("/run/media/benutzer/platte/sicherungen", "/run/media/benutzer"),
+    ],
+)
+def test_nicht_eingehaengtes_laufwerk(inst: Installation, ziel: str, einhaengepunkt: str) -> None:
+    lauf = starte(
+        inst, "--ohne-rueckfragen", "--ziel", ziel, ATTRAPPE_EINHAENGEPUNKT=einhaengepunkt
+    )
+    assert lauf.code == 1
+    assert f"Unter {ziel} ist kein Laufwerk eingehängt" in lauf.fehler
+    assert inst.gestartet() == []
+    assert not Path(ziel).exists()
+
+
+def test_ordner_ausserhalb_von_mnt_und_media_ohne_einhaengeprobe(
+    inst: Installation, tmp_path: Path
+) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", str(tmp_path / "ziel"))
+    assert lauf.code == 0, lauf.fehler
+    assert not [a for a in inst.aufrufe() if "TARGET" in a]
+
+
+def test_ziel_ohne_schreibrecht(inst: Installation) -> None:
+    # In /proc legt niemand Dateien an, auch root nicht.
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", "/proc")
+    assert lauf.code == 1
+    assert "In /proc darf dein Benutzer nicht schreiben" in lauf.fehler
+    assert inst.gestartet() == []
+    assert inst.env_werte()["FINANZMANAGER_SICHERUNGSZIEL"] == ["./sicherungen"]
+
+
+def test_ziel_ist_eine_datei(inst: Installation, tmp_path: Path) -> None:
+    datei = tmp_path / "datei"
+    datei.write_text("", encoding="utf-8")
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", str(datei / "sicherungen"))
+    assert lauf.code == 1
+    assert "lässt sich nicht anlegen" in lauf.fehler
+    assert inst.gestartet() == []
+
+
+def test_gescheiterter_start(inst: Installation) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_UP="fehler")
+    assert lauf.code == 1
+    assert "docker compose logs" in lauf.fehler
+    assert "läuft:" not in lauf.aus
+
+
+@pytest.mark.parametrize(
+    ("quelle", "typen", "erwartet"),
+    [
+        ("/dev/mapper/system", "crypt\\npart\\ndisk", ALLES_VERSCHLUESSELT),
+        ("/dev/mapper/vg-root", "lvm\\ncrypt\\npart\\ndisk", ALLES_VERSCHLUESSELT),
+        ("/dev/sda1", "part\\ndisk", "WARNUNG: Nicht verschlüsselt: /var/lib/docker "),
+        ("overlay", "", f"{NICHT_FESTSTELLBAR}: /var/lib/docker "),
+    ],
+)
+def test_systemverschluesselung(inst: Installation, quelle: str, typen: str, erwartet: str) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_QUELLE=quelle, ATTRAPPE_TYPEN=typen)
+    assert lauf.code == 0, lauf.fehler
+    assert erwartet in lauf.aus
+    assert "findmnt -n -o SOURCE -T /var/lib/docker" in inst.aufrufe()
+    assert f"findmnt -n -o SOURCE -T {inst.ordner}" in inst.aufrufe()
+
+
+def test_btrfs_subvolume_wird_abgeschnitten(inst: Installation) -> None:
+    lauf = starte(
+        inst,
+        "--ohne-rueckfragen",
+        ATTRAPPE_QUELLE="/dev/mapper/system[/@home]",
+        ATTRAPPE_TYPEN="crypt\\npart",
+    )
+    assert lauf.code == 0, lauf.fehler
+    assert "lsblk -n -s -o TYPE /dev/mapper/system" in inst.aufrufe()
+    assert "verschlüsselten Laufwerken" in lauf.aus
+
+
+def test_ohne_findmnt_nur_ein_hinweis(inst: Installation) -> None:
+    (inst.bin / "findmnt").unlink()
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 0, lauf.fehler
+    assert "ließ sich nicht feststellen" in lauf.aus
+
+
+@pytest.mark.parametrize(("zustand", "hinweis"), [("disabled", True), ("enabled", False)])
+def test_docker_ohne_autostart(inst: Installation, zustand: str, hinweis: bool) -> None:
+    _ausfuehrbar(inst.bin / "systemctl", SYSTEMCTL)
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_SYSTEMCTL=zustand)
+    assert lauf.code == 0, lauf.fehler
+    assert ("sudo systemctl enable docker" in lauf.aus) is hinweis
