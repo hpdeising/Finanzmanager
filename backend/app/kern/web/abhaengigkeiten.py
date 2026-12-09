@@ -56,7 +56,12 @@ class Stammdaten:
 
 
 def sitzung(request: Request) -> Iterator[Session]:
-    """Sitzung der Laufzeitrolle für eine Anfrage."""
+    """Sitzung der Laufzeitrolle für eine Anfrage.
+
+    Festgeschrieben wird, bevor die Antwort hinausgeht (``scope="function"``). Sonst liefe der
+    Commit erst nach dem Senden: Ein Client sähe nach einer Antwort 201 die Änderung womöglich
+    noch nicht, und ein gescheiterter Commit käme als Erfolg an.
+    """
     fabrik: sessionmaker[Session] = request.app.state.sitzungen
     with fabrik() as session:
         try:
@@ -67,7 +72,7 @@ def sitzung(request: Request) -> Iterator[Session]:
             raise
 
 
-Sitzung = Annotated[Session, Depends(sitzung)]
+Sitzung = Annotated[Session, Depends(sitzung, scope="function")]
 
 
 def installierter_haushalt(session: Session) -> Haushalt | None:
