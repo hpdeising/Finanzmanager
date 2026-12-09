@@ -64,6 +64,17 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 
 **Wichtig:** Die tägliche Sicherung läuft nur, solange der Finanzmanager läuft. Der Testbetrieb ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Die Datenbank selbst ist nicht verschlüsselt; wer echte Daten eingibt, schützt den Rechner mit Systemverschlüsselung (BitLocker, FileVault, LUKS) und wählt als Ziel der Sicherungen eine externe Platte oder ein NAS.
 
+## Installieren unter Linux
+
+`installer/linux/install.sh` richtet den Finanzmanager zum Dauerbetrieb auf diesem Rechner ein, wieder nur an `127.0.0.1`. Docker installiert es nicht selbst: Fehlen Docker Engine oder das Compose-Plugin oder darf dein Benutzer Docker nicht verwenden, nennt es die offizielle Anleitung (<https://docs.docker.com/engine/install/>) und hört auf. Sonst
+
+1. legt es beim ersten Mal die `.env` mit zufälligen Passwörtern an; eine vorhandene, etwa aus dem Ausprobieren, bleibt samt Daten,
+2. fragt es nach dem Ziel der Sicherungen und der Uhrzeit der täglichen Sicherung. Liegt das Ziel unter `/mnt` oder `/media` und ist dort gerade kein Laufwerk eingehängt, hört es auf, damit die Sicherungen nicht unbemerkt auf der Systemplatte landen,
+3. baut und startet es die Container; bis zur ersten veröffentlichten Fassung aus dem Quellcode wie beim Ausprobieren,
+4. prüft es, ob Datenbank und `.env` auf einem mit LUKS verschlüsselten Laufwerk liegen, und warnt, wenn nicht.
+
+Den Haushalt, deinen Zugang und den Wiederherstellungsschlüssel legst du danach im Browser an wie beim Ausprobieren (Schritt 4). Ziel und Uhrzeit änderst du, indem du das Skript noch einmal startest. Ohne Rückfragen, etwa für eigene Skripte: `installer/linux/install.sh --ohne-rueckfragen --ziel /media/platte/finanzmanager --uhrzeit 02:00`.
+
 ## Wichtiger Hinweis
 
 Der Finanzmanager rechnet, erinnert und erstellt Entwürfe. Er leistet **keine Rechtsberatung**. Berechnungen sind Näherungen auf Grundlage der erfassten Daten; maßgeblich sind Titel und Forderungsaufstellung des Gläubigers. Bei Schulden beraten anerkannte Schuldnerberatungsstellen der Wohlfahrtsverbände und Kommunen, in der Regel kostenlos.
