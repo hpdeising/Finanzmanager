@@ -5,8 +5,11 @@ Im Testbetrieb rufen ``sichern.sh`` und ``wiederherstellen.sh`` sie im Dienst ``
 auf::
 
     python -m app.kern.sicherung sichern [--ziel VERZEICHNIS]
-    python -m app.kern.sicherung wiederherstellen DATEI
+    python -m app.kern.sicherung wiederherstellen [--nur-pruefen] DATEI
     python -m app.kern.sicherung dienst
+
+``--nur-pruefen`` spielt die Sicherung nur zur Probe ein und prüft sie; der laufende Bestand
+bleibt, und die Anwendung muss dafür nicht stehen.
 
 ``dienst`` läuft dauerhaft als Dienst ``sicherung``, erstellt eine Sicherung, sobald die
 Anwendung einen Auftrag anlegt, und sichert täglich (``dienst.py``, ``zeitplan.py``).
@@ -124,7 +127,7 @@ def dienst() -> int:
     return 0
 
 
-def wiederherstellen(datei: Path) -> int:
+def wiederherstellen(datei: Path, *, nur_pruefen: bool = False) -> int:
     if not datei.is_file():
         msg = f"Die Sicherung {datei} gibt es nicht."
         raise SystemExit(msg)
@@ -135,15 +138,20 @@ def wiederherstellen(datei: Path) -> int:
             admin_url=_umgebung(ADMIN_URL_VARIABLE),
             owner_url=_umgebung(MIGRATION_URL_VARIABLE),
             ablage=_ablage(),
+            nur_pruefen=nur_pruefen,
         )
     except PruefungFehlgeschlagenError as fehler:
         for befund in fehler.befunde:
             _melde(befund, fehler=True)
         raise SystemExit(str(fehler)) from None
-    _melde(
-        f"Wiederhergestellt: Stand {bericht.revision}, {_dokumente(bericht.dokumente)},"
-        f" {bericht.entschluesselt} davon zur Probe entschlüsselt. Bitte neu anmelden."
+    befund = (
+        f"Stand {bericht.revision}, {_dokumente(bericht.dokumente)},"
+        f" {bericht.entschluesselt} davon zur Probe entschlüsselt"
     )
+    if bericht.umgeschaltet:
+        _melde(f"Wiederhergestellt: {befund}. Bitte neu anmelden.")
+    else:
+        _melde(f"Probe bestanden: {befund}; nichts ersetzt, der Finanzmanager läuft weiter.")
     return 0
 
 
@@ -153,6 +161,11 @@ def main(argumente: list[str] | None = None) -> int:
     befehl_sichern = befehle.add_parser("sichern", help="Datenbank und Dokumente sichern")
     befehl_sichern.add_argument("--ziel", type=Path, default=None)
     befehl_wieder = befehle.add_parser("wiederherstellen", help="Sicherung einspielen")
+    befehl_wieder.add_argument(
+        "--nur-pruefen",
+        action="store_true",
+        help="nur zur Probe einspielen und prüfen, den laufenden Bestand nicht ersetzen",
+    )
     befehl_wieder.add_argument("datei", type=Path)
     befehle.add_parser("dienst", help="Aufträge der Anwendung dauerhaft abarbeiten")
     args = parser.parse_args(argumente)
@@ -161,7 +174,7 @@ def main(argumente: list[str] | None = None) -> int:
             return sichern(args.ziel)
         if args.befehl == "dienst":
             return dienst()
-        return wiederherstellen(args.datei)
+        return wiederherstellen(args.datei, nur_pruefen=args.nur_pruefen)
     except (
         SicherungNichtMoeglichError,
         SicherungUngueltigError,
