@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Backend für den Testbetrieb (docker-compose.yml). Gebaut wird lokal aus dem Quellcode; die
-# Veröffentlichung der Images folgt mit M9 (Fachkonzept Kap. 11.2). Das Image enthält
-# /app/THIRD-PARTY-LICENSES (Fachkonzept 11.3, E-48).
+# Backend (docker-compose.yml). Gebaut wird lokal aus dem Quellcode oder beim Veröffentlichen
+# einer Fassung (.github/workflows/veroeffentlichen.yml, Fachkonzept Kap. 11.2). Das Image
+# enthält /app/THIRD-PARTY-LICENSES (Fachkonzept 11.3, E-48).
 # Kontext ist das Wurzelverzeichnis des Repositorys, weil die Anwendung stammdaten/ liest.
 
 # pg_dump und pg_restore für Sicherung und Wiederherstellung (Fachkonzept 11.1, E-44): aus
