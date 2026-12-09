@@ -79,6 +79,18 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 
 Den Haushalt, deinen Zugang und den Wiederherstellungsschlüssel legst du danach im Browser an wie beim Ausprobieren (Schritt 4). Ziel und Uhrzeit änderst du, indem du das Skript noch einmal startest. Ohne Rückfragen, etwa für eigene Skripte: `installer/linux/install.sh --ohne-rueckfragen --ziel /media/platte/finanzmanager --uhrzeit 02:00`. Eine veröffentlichte Fassung startest du nach dem Stoppen wieder mit `docker compose up --detach` oder mit `install.sh`, nicht mit `ausprobieren.sh`: Das baut aus dem Quellcode und scheitert an den Images mit Digest.
 
+### Aktualisieren
+
+Archiv und Prüfsumme der neuen Fassung laden wie oben, aber nicht entpacken. Im Ordner der laufenden Installation startest du:
+
+```sh
+installer/linux/update.sh ~/Downloads/finanzmanager-<Fassung>.tar.gz
+```
+
+Das Skript prüft die Prüfsumme, hält Backend, Oberfläche und Sicherungsdienst an und legt eine Sicherung an. Erst dann spielt es die neuen Dateien ein, lädt die neuen Images über ihren Digest und startet sie; die Datenbank wird dabei migriert. Zum Schluss prüft es, ob das Backend die neue Fassung meldet und die Oberfläche antwortet. Deine `.env` mit Passwörtern, Ziel und Uhrzeit bleibt.
+
+Scheitert ein Schritt nach der Sicherung, kehrt das Skript zur Vorversion zurück: alte Dateien, alte Images und, wenn die neue Fassung die Datenbank schon migriert haben kann, die Sicherung von eben. Migrationen laufen nur vorwärts, deshalb führt der Weg zurück über die Sicherung; dafür fragt `wiederherstellen.sh` nach deinem Passwort oder dem Wiederherstellungsschlüssel. Nur eine aus dem Quellcode gebaute Installation aktualisierst du mit `git pull` und `installer/linux/install.sh --aus-quellcode`.
+
 ## Wichtiger Hinweis
 
 Der Finanzmanager rechnet, erinnert und erstellt Entwürfe. Er leistet **keine Rechtsberatung**. Berechnungen sind Näherungen auf Grundlage der erfassten Daten; maßgeblich sind Titel und Forderungsaufstellung des Gläubigers. Bei Schulden beraten anerkannte Schuldnerberatungsstellen der Wohlfahrtsverbände und Kommunen, in der Regel kostenlos.
