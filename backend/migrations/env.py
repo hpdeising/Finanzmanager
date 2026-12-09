@@ -21,6 +21,7 @@ from app.kern.ledger import Buchung, Konto, Posting
 from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag, Sitzung
 from app.kern.sicherung.modelle import Sicherungsauftrag, Sicherungsschluessel
 from app.module.verbindlichkeiten.db import (
+    Absender,
     Akte,
     AkteDokument,
     AkteKonto,
@@ -58,6 +59,7 @@ MODELLE = (
     EreignisZeile,
     AkteDokument,
     EreignisBeleg,
+    Absender,
 )
 
 

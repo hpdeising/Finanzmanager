@@ -42,6 +42,14 @@ describe("App", () => {
     expect(screen.queryByRole("link", { name: "Akten" })).toBeNull();
   });
 
+  it("löscht beim ersten Laden den im Browser gemerkten Absender (E-47)", async () => {
+    window.localStorage.setItem("finanzmanager.schreiben.absender", '{"name":"Erika"}');
+    bildeApiNach({ "/api/sitzung": { eingerichtet: true, angemeldet: false } });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Anmelden" })).toBeTruthy();
+    expect(window.localStorage.getItem("finanzmanager.schreiben.absender")).toBeNull();
+  });
+
   it("verlangt die Anmeldung, wenn keine Sitzung besteht", async () => {
     bildeApiNach({ "/api/sitzung": { eingerichtet: true, angemeldet: false } });
     render(<App />);
