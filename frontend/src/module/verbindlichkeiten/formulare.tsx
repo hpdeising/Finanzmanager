@@ -193,9 +193,10 @@ export function BestandteilFormular({ akteId, fertig }: { akteId: string; fertig
   );
 }
 
-type Erfassbar = Exclude<Schemas["Ereignistyp"], "zahlung">;
+// Eine Zahlung entsteht mit ihrer Buchung, „akte_irrtuemlich“ über die eigene Aktion (E-46).
+type Erfassbar = Exclude<Schemas["Ereignistyp"], "zahlung" | "akte_irrtuemlich">;
 const ERFASSBAR = Object.fromEntries(
-  Object.entries(EREIGNISTYP).filter(([typ]) => typ !== "zahlung"),
+  Object.entries(EREIGNISTYP).filter(([typ]) => typ !== "zahlung" && typ !== "akte_irrtuemlich"),
 ) as Record<Erfassbar, string>;
 
 export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: Fertig }) {

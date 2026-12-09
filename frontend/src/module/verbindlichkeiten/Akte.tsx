@@ -7,6 +7,7 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { AkteIrrtuemlich } from "./AkteIrrtuemlich";
 import { AkteLoeschen } from "./AkteLoeschen";
 import { Dokumente } from "./Dokumente";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
@@ -83,6 +84,8 @@ export function Akte({ id }: { id: string }) {
   }
   const b = akte.berechnung;
   const s = akte.status;
+  // Als irrtümlich angelegt geschlossen: nimmt nichts mehr an (E-46).
+  const gesperrt = akte.irrtuemlich.geschlossen;
 
   return (
     <article className="kern-stack">
@@ -100,6 +103,13 @@ export function Akte({ id }: { id: string }) {
         (Forderungsaufstellung, Ratenangebot, Quittung, Löschung, Datenkopie, Verjährung)
       </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {gesperrt && (
+        <Meldung art="info">
+          Diese Akte ist als irrtümlich angelegt geschlossen. Alle ihre Buchungen sind storniert und
+          bleiben sichtbar; sie nimmt keine Ereignisse, Zahlungen und Bestandteile mehr an.
+          Dokumente lassen sich weiter ansehen und löschen.
+        </Meldung>
+      )}
 
       <div className="kern-form-input">
         <label className="kern-label" htmlFor="stichtag">
@@ -252,7 +262,7 @@ export function Akte({ id }: { id: string }) {
             ))}
           </ul>
         )}
-        <BestandteilFormular akteId={id} fertig={lade} />
+        {!gesperrt && <BestandteilFormular akteId={id} fertig={lade} />}
       </section>
 
       <section aria-labelledby="ereignisse" className="kern-stack">
@@ -269,9 +279,11 @@ export function Akte({ id }: { id: string }) {
                   <th scope="col" className="kern-table__header--numeric">
                     Betrag
                   </th>
-                  <th scope="col" className="kern-table__header--action">
-                    Korrektur
-                  </th>
+                  {!gesperrt && (
+                    <th scope="col" className="kern-table__header--action">
+                      Korrektur
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="kern-table__body">
@@ -295,41 +307,61 @@ export function Akte({ id }: { id: string }) {
                           ? `Rate ${formatiereBetrag(e.rate)}`
                           : "–"}
                     </td>
-                    <td className="kern-table__cell kern-table__cell--action">
-                      {e.typ === "zahlung" && !e.storniert && (
-                        <button
-                          type="button"
-                          className="kern-btn kern-btn--tertiary kern-btn--small"
-                          onClick={() => void storniere(e.id)}
-                        >
-                          <span className="kern-label">Stornieren</span>
-                        </button>
-                      )}
-                      {e.typ !== "zahlung" && (
-                        <button
-                          type="button"
-                          className="kern-btn kern-btn--tertiary kern-btn--small"
-                          onClick={() => void loesche(e.id)}
-                        >
-                          <span className="kern-label">Löschen</span>
-                        </button>
-                      )}
-                    </td>
+                    {!gesperrt && (
+                      <td className="kern-table__cell kern-table__cell--action">
+                        {e.typ === "zahlung" && !e.storniert && (
+                          <button
+                            type="button"
+                            className="kern-btn kern-btn--tertiary kern-btn--small"
+                            onClick={() => void storniere(e.id)}
+                          >
+                            <span className="kern-label">Stornieren</span>
+                          </button>
+                        )}
+                        {e.typ !== "zahlung" && (
+                          <button
+                            type="button"
+                            className="kern-btn kern-btn--tertiary kern-btn--small"
+                            onClick={() => void loesche(e.id)}
+                          >
+                            <span className="kern-label">Löschen</span>
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-        <h3 className="kern-heading-small">Zahlung erfassen</h3>
-        <ZahlungFormular akteId={id} fertig={lade} />
-        <h3 className="kern-heading-small">Ereignis erfassen</h3>
-        <EreignisFormular akteId={id} fertig={lade} />
+        {!gesperrt && (
+          <>
+            <h3 className="kern-heading-small">Zahlung erfassen</h3>
+            <ZahlungFormular akteId={id} fertig={lade} />
+            <h3 className="kern-heading-small">Ereignis erfassen</h3>
+            <EreignisFormular akteId={id} fertig={lade} />
+          </>
+        )}
       </section>
 
       <Dokumente akteId={id} ereignisse={akte.ereignisse} />
 
-      <AkteLoeschen akteId={id} glaeubigerName={akte.glaeubiger_name} loeschung={akte.loeschung} />
+      {!gesperrt && (
+        <AkteLoeschen
+          akteId={id}
+          glaeubigerName={akte.glaeubiger_name}
+          loeschung={akte.loeschung}
+        />
+      )}
+      {!gesperrt && !akte.loeschung.moeglich && (
+        <AkteIrrtuemlich
+          akteId={id}
+          glaeubigerName={akte.glaeubiger_name}
+          irrtuemlich={akte.irrtuemlich}
+          fertig={lade}
+        />
+      )}
 
       {b && b.abschnitte.length > 0 && (
         <details className="kern-details">

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Liste der Akten des Haushalts mit Status und Restschuld zum heutigen Tag.
+// Liste der Akten des Haushalts mit Status und Restschuld zum heutigen Tag. Als irrtümlich
+// angelegt geschlossene Akten zeigt sie nur mit dem Filter (E-46); normal geschlossene immer.
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -11,16 +12,21 @@ import { STATUS } from "./texte";
 export function Aktenliste() {
   const [akten, setAkten] = useState<Schemas["AktenZeile"][] | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
+  const [auchIrrtuemliche, setAuchIrrtuemliche] = useState(false);
 
   const lade = useCallback(() => {
-    void api.GET("/api/verbindlichkeiten/akten").then(({ data, error }) => {
-      if (error) {
-        setFehler(fehlertext(error));
-      } else {
-        setAkten(data);
-      }
-    });
-  }, []);
+    void api
+      .GET("/api/verbindlichkeiten/akten", {
+        params: { query: auchIrrtuemliche ? { auch_irrtuemliche: true } : {} },
+      })
+      .then(({ data, error }) => {
+        if (error) {
+          setFehler(fehlertext(error));
+        } else {
+          setAkten(data);
+        }
+      });
+  }, [auchIrrtuemliche]);
   useEffect(lade, [lade]);
 
   return (
@@ -28,6 +34,20 @@ export function Aktenliste() {
       <h1 className="kern-heading-large">Akten</h1>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {akten === null && !fehler && <p className="kern-body">Lädt …</p>}
+      {akten !== null && (
+        <div className="kern-form-check">
+          <input
+            id="auch-irrtuemliche"
+            type="checkbox"
+            className="kern-form-check__checkbox"
+            checked={auchIrrtuemliche}
+            onChange={(e) => setAuchIrrtuemliche(e.target.checked)}
+          />
+          <label className="kern-label" htmlFor="auch-irrtuemliche">
+            auch irrtümlich angelegte
+          </label>
+        </div>
+      )}
       {akten !== null && akten.length === 0 && (
         <p className="kern-body">Noch keine Akte. Lege unten die erste an.</p>
       )}
@@ -56,6 +76,14 @@ export function Aktenliste() {
                   <td className="kern-table__cell">{akte.aktenzeichen_glaeubiger ?? "–"}</td>
                   <td className="kern-table__cell">
                     {akte.status ? STATUS[akte.status] : "nicht berechenbar"}
+                    {akte.irrtuemlich && (
+                      <>
+                        {" "}
+                        <span className="kern-badge kern-badge--info">
+                          <span className="kern-label">irrtümlich angelegt</span>
+                        </span>
+                      </>
+                    )}
                   </td>
                   <td className="kern-table__cell kern-table__cell--numeric">
                     {akte.restschuld ? formatiereBetrag(akte.restschuld) : "–"}

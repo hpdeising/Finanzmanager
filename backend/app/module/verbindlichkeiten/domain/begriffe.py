@@ -142,6 +142,8 @@ class Ereignistyp(StrEnum):
     SOFORTIGE_BESCHWERDE = "sofortige_beschwerde"
     # Ergänzt am 21.11.2026: Erinnerung gegen den Kostenfestsetzungsbeschluss (Kap. 5.4, 5.5)
     ERINNERUNG = "erinnerung"
+    # Ergänzt am 08.12.2026: Akte als irrtümlich angelegt schließen (Kap. 6, E-46)
+    AKTE_IRRTUEMLICH = "akte_irrtuemlich"
 
     @property
     def ist_zustellung(self) -> bool:

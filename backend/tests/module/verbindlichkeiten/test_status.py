@@ -439,3 +439,35 @@ def test_hinweis_bei_laufender_massnahme_nach_ausgleich() -> None:
 def test_kein_hinweis_bei_vollstreckung_vor_dem_ausgleich() -> None:
     ergebnis = ausgeglichen([Ereignis(E.VOLLSTRECKUNGSHANDLUNG, T(2025, 9, 1))])
     assert ergebnis.hinweise == ()
+
+
+# --- Als irrtümlich angelegt geschlossen (E-46, Entscheidung vom 08.12.2026) ---------------------
+
+
+def test_irrtuemlich_ist_geschlossen_ohne_aufgaben_und_warnungen() -> None:
+    ergebnis = ausgeglichen(
+        [
+            Ereignis(E.ZUSTELLUNG_VOLLSTRECKUNGSBESCHEID, T(2025, 6, 20)),
+            Ereignis(E.RATENPLAN_VEREINBART, T(2025, 7, 1), rate=D("10.00")),
+            Ereignis(E.EINTRAGUNGSANORDNUNG, T(2025, 8, 1)),
+            Ereignis(E.AKTE_IRRTUEMLICH, T(2026, 4, 2)),
+        ]
+    )
+    assert ergebnis == Statusergebnis(
+        Status.GESCHLOSSEN,
+        frozenset(),
+        hinweise=("Als irrtümlich angelegt geschlossen; alle Buchungen sind storniert.",),
+    )
+
+
+def test_irrtuemlich_schliesst_auch_ohne_ausgleich() -> None:
+    ergebnis = status([Ereignis(E.AKTE_IRRTUEMLICH, T(2026, 4, 2))])
+    assert ergebnis.status is Status.GESCHLOSSEN
+    assert ergebnis.aufgaben == ()
+    assert ergebnis.warnungen == ()
+    assert ergebnis.ausgeglichen_am is None
+
+
+def test_irrtuemlich_gilt_ab_seinem_datum() -> None:
+    ergebnis = status([Ereignis(E.AKTE_IRRTUEMLICH, T(2026, 4, 2))], stichtag=T(2026, 4, 1))
+    assert ergebnis.status is Status.OFFEN

@@ -13,6 +13,7 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 
 from app.kern.import_ import (
     LaufAbgeschlossenError,
@@ -33,14 +34,17 @@ from app.kern.web import (
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
     AblageFehltError,
+    AkteGesperrtError,
     AkteHatBuchungenError,
     Akteninhalt,
     AkteUnbekanntError,
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
+    IrrtuemlichNichtMoeglichError,
     akten,
     erfasse_ereignis,
     erfasse_zahlung,
+    irrtuemlich,
     lade_akte,
     lege_akte_an,
     lege_bestandteil_an,
@@ -48,8 +52,11 @@ from app.module.verbindlichkeiten.akten import (
     loesche_akte,
     loesche_ereignis,
     loeschung,
+    schliesse_irrtuemlich,
     storniere_zahlung,
+    von_der_datenbank_gesperrt,
 )
+from app.module.verbindlichkeiten.akten.irrtuemlich import GESPERRT
 from app.module.verbindlichkeiten.api.schemas import (
     AbschnittAusgabe,
     AkteDetail,
@@ -67,6 +74,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     FristAusgabe,
     GlaeubigerAusgabe,
     GlaeubigerEingabe,
+    IrrtuemlichAusgabe,
     LoeschungAusgabe,
     Parameter,
     StatusAusgabe,
@@ -87,7 +95,12 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregel,
 )
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
-from app.module.verbindlichkeiten.status import status_berechnen
+from app.module.verbindlichkeiten.status import (
+    Statusergebnis,
+    irrtuemlich_am,
+    status_berechnen,
+    status_irrtuemlich,
+)
 from app.module.verbindlichkeiten.verjaehrung import PFLICHTHINWEIS, verjaehrung_berechnen
 from app.module.verbindlichkeiten.zuordnung import Zuordnung, bestaetige, vorschlaege
 
@@ -114,7 +127,9 @@ def _fachfehler() -> Generator[None]:
     ) as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
     except (
+        AkteGesperrtError,
         AkteHatBuchungenError,
+        IrrtuemlichNichtMoeglichError,
         StornoNichtMoeglichError,
         KontoBelegtError,
         LaufAbgeschlossenError,
@@ -125,6 +140,11 @@ def _fachfehler() -> Generator[None]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
     except AblageFehltError as fehler:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
+    except DBAPIError as fehler:
+        # Eine gleichzeitige Transaktion hat die Akte inzwischen geschlossen (Migration 0013).
+        if von_der_datenbank_gesperrt(fehler):
+            raise HTTPException(status.HTTP_409_CONFLICT, GESPERRT) from fehler
+        raise
 
 
 # --- Gläubiger ----------------------------------------------------------------------------------
@@ -153,17 +173,30 @@ def neuer_glaeubiger(
 
 @router.get("/akten")
 def liste_akten(
-    session: Sitzung, haushalt_id: HaushaltId, stammdaten: StammdatenAbh, stichtag: Stichtag = None
+    session: Sitzung,
+    haushalt_id: HaushaltId,
+    stammdaten: StammdatenAbh,
+    stichtag: Stichtag = None,
+    auch_irrtuemliche: Annotated[
+        bool, Query(description="Auch als irrtümlich angelegt geschlossene Akten (E-46)")
+    ] = False,
 ) -> list[AktenZeile]:
-    """Akten des Haushalts mit Status und Restschuld zum Stichtag."""
+    """Akten des Haushalts mit Status und Restschuld zum Stichtag.
+
+    Als irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``; sie
+    haben keine Restschuld (E-46).
+    """
     tag = stichtag or heute()
     zeilen: list[AktenZeile] = []
-    for kopf in akten(session, haushalt_id=haushalt_id):
+    for kopf in akten(session, haushalt_id=haushalt_id, auch_irrtuemliche=auch_irrtuemliche):
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=kopf.id)
         try:
-            ergebnis = _berechne(inhalt, tag, stammdaten)
-            akte_status = status_berechnen(inhalt.ereignisse, tag, ergebnis).status
-            restschuld = ergebnis.gesamt
+            if irrtuemlich_am(inhalt.ereignisse, tag) is not None:
+                akte_status, restschuld = status_irrtuemlich().status, None
+            else:
+                ergebnis = _berechne(inhalt, tag, stammdaten)
+                akte_status = status_berechnen(inhalt.ereignisse, tag, ergebnis).status
+                restschuld = ergebnis.gesamt
         except StammdatenError:
             akte_status, restschuld = None, None
         zeilen.append(
@@ -174,6 +207,7 @@ def liste_akten(
                 angelegt_am=kopf.angelegt_am,
                 status=akte_status,
                 restschuld=restschuld,
+                irrtuemlich=kopf.irrtuemlich,
             )
         )
     return zeilen
@@ -215,6 +249,7 @@ def lies_akte(
     with _fachfehler():
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
         was = loeschung(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        irrtum = irrtuemlich(session, haushalt_id=haushalt_id, akte_id=akte_id)
     return _detail(
         inhalt,
         stichtag or heute(),
@@ -224,6 +259,12 @@ def lies_akte(
             ereignisse=was.ereignisse,
             dokumente=was.dokumente,
             glaeubiger=was.glaeubiger,
+        ),
+        IrrtuemlichAusgabe(
+            geschlossen=irrtum.geschlossen,
+            moeglich=irrtum.moeglich,
+            stornos=irrtum.stornos,
+            grund=irrtum.grund,
         ),
     )
 
@@ -235,10 +276,24 @@ def entferne_akte(
     """Akte ohne Buchungen endgültig löschen, mit Ereignissen und Dokumenten (E-45).
 
     Eine Akte mit Buchungen wird nicht gelöscht (409); sie wird mit dem Ereignis
-    ``akte_geschlossen`` geschlossen.
+    ``akte_geschlossen`` geschlossen oder als irrtümlich angelegt (E-46).
     """
     with _fachfehler():
         loesche_akte(session, ablage, haushalt_id=haushalt_id, akte_id=akte_id)
+
+
+@router.post("/akten/{akte_id}/irrtuemlich", status_code=status.HTTP_204_NO_CONTENT)
+def schliesse_als_irrtuemlich(
+    akte_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
+) -> None:
+    """Akte als irrtümlich angelegt schließen (Kap. 6, E-46).
+
+    In einer Transaktion werden alle noch nicht stornierten Buchungen der Akte storniert, dann
+    wird das Ereignis ``akte_irrtuemlich`` erfasst. Nicht möglich (409) mit einer
+    Festschreibung (E-28), ohne Buchungen (dann löschen, E-45) und ein zweites Mal.
+    """
+    with _fachfehler():
+        schliesse_irrtuemlich(session, haushalt_id=haushalt_id, akte_id=akte_id, heute=heute())
 
 
 @router.post("/akten/{akte_id}/bestandteile", status_code=status.HTTP_201_CREATED)
@@ -360,19 +415,35 @@ def _berechne(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> Er
 
 
 def _detail(
-    inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten, loeschung: LoeschungAusgabe
+    inhalt: Akteninhalt,
+    stichtag: date,
+    stammdaten: Stammdaten,
+    loeschung: LoeschungAusgabe,
+    irrtum: IrrtuemlichAusgabe,
 ) -> AkteDetail:
+    """Inhalt mit Berechnung, Fristen, Verjährung und Status zum ``stichtag``.
+
+    Ab dem Tag, an dem die Akte als irrtümlich angelegt geschlossen wurde, wird nichts mehr
+    berechnet: keine Restschuld, keine Fristen, keine Verjährung, Status ``geschlossen``
+    (E-46). Alle ihre Buchungen sind storniert.
+    """
     hinweise: list[str] = []
     ergebnis: Ergebnis | None = None
-    try:
-        ergebnis = _berechne(inhalt, stichtag, stammdaten)
-    except StammdatenError as fehler:
-        hinweise.append(f"Keine Berechnung: {fehler}")
-
     fristen: list[FristAusgabe] | None = None
     verjaehrung: list[VerjaehrungAusgabe] | None = None
+    irrtuemlich_geschlossen = irrtuemlich_am(inhalt.ereignisse, stichtag) is not None
+    if irrtuemlich_geschlossen:
+        fristen, verjaehrung = [], []
+    else:
+        try:
+            ergebnis = _berechne(inhalt, stichtag, stammdaten)
+        except StammdatenError as fehler:
+            hinweise.append(f"Keine Berechnung: {fehler}")
+
     land = inhalt.haushalt_land
-    if land is None:
+    if irrtuemlich_geschlossen:
+        pass
+    elif land is None:
         hinweise.append(OHNE_BUNDESLAND)
     else:
         try:
@@ -427,8 +498,12 @@ def _detail(
 
     akte_status: StatusAusgabe | None = None
     berechnung: Berechnung | None = None
-    if ergebnis is not None:
+    s: Statusergebnis | None = None
+    if irrtuemlich_geschlossen:
+        s = status_irrtuemlich()
+    elif ergebnis is not None:
         s = status_berechnen(inhalt.ereignisse, stichtag, ergebnis)
+    if s is not None:
         akte_status = StatusAusgabe(
             status=s.status,
             merkmale=sorted(s.merkmale),
@@ -446,6 +521,7 @@ def _detail(
             hinweise=list(s.hinweise),
             warnungen=list(s.warnungen),
         )
+    if ergebnis is not None:
         berechnung = Berechnung(
             hauptforderung=ergebnis.hauptforderung,
             zinsen=ergebnis.zinsen,
@@ -526,4 +602,5 @@ def _detail(
         status=akte_status,
         hinweise=hinweise,
         loeschung=loeschung,
+        irrtuemlich=irrtum,
     )

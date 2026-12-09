@@ -20,3 +20,12 @@ class AkteHatBuchungenError(Exception):
 
 class AblageFehltError(RuntimeError):
     """Die Akte hat Dokumente, aber es ist keine Ablage eingerichtet."""
+
+
+class AkteGesperrtError(Exception):
+    """Die Akte ist als irrtümlich angelegt geschlossen und nimmt nichts mehr an (E-46)."""
+
+
+class IrrtuemlichNichtMoeglichError(Exception):
+    """Die Akte lässt sich nicht als irrtümlich angelegt schließen (E-46); die Meldung nennt den
+    Grund."""
