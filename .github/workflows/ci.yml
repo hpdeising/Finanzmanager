@@ -370,7 +370,8 @@ jobs:
       # Sichern und Wiederherstellen wie im README (Fachkonzept 11.1, E-44): Die Sicherung
       # gehört dem Benutzer, enthält nichts im Klartext und stellt nach einer Änderung den
       # gesicherten Stand wieder her, auch mit dem Wiederherstellungsschlüssel. Ein falsches
-      # Geheimnis ändert nichts. Danach sind alle abgemeldet.
+      # Geheimnis ändert nichts, die Probe (--nur-pruefen) auch nicht. Danach sind alle
+      # abgemeldet.
       - name: Sichern und Wiederherstellen
         run: |
           ./sichern.sh
@@ -406,6 +407,14 @@ jobs:
             echo "Ein falsches Passwort hat die Sicherung geöffnet." >&2
             exit 1
           fi
+          test "$(lies "$basis" | jq length)" = 2
+          # Wiederherstellungsprobe: prüft, ersetzt nichts, hält nichts an, meldet niemanden ab.
+          if printf 'Falsches-Passwort-1\n' | ./wiederherstellen.sh --nur-pruefen "$datei"; then
+            echo "Ein falsches Passwort hat die Probe bestanden." >&2
+            exit 1
+          fi
+          ./wiederherstellen.sh --nur-pruefen "$datei" < "$RUNNER_TEMP/schluessel" | tee "$RUNNER_TEMP/probe.txt"
+          grep -q "Probe bestanden" "$RUNNER_TEMP/probe.txt"
           test "$(lies "$basis" | jq length)" = 2
           ./wiederherstellen.sh "$datei" < "$RUNNER_TEMP/schluessel"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
