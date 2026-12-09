@@ -5,10 +5,13 @@
 # Oberflaeche und Sicherungsdienst an und schaltet erst nach dem Prueflauf um.
 # Aufruf: powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\finanzmanager-....sicherung
 # Mit -NurPruefen nur die Probe: einspielen und pruefen, aber nichts anhalten und nichts
-# ersetzen; der Finanzmanager laeuft weiter, niemand wird abgemeldet.
+# ersetzen; der Finanzmanager laeuft weiter, niemand wird abgemeldet. Ohne Datei prueft die
+# Probe die juengste Sicherung im Ziel. Mit -NurSchluessel oeffnet nur der
+# Wiederherstellungsschluessel die Sicherung, nicht das Passwort.
 param(
-    [Parameter(Mandatory = $true, Position = 0)][string]$Datei,
-    [switch]$NurPruefen
+    [Parameter(Position = 0)][string]$Datei,
+    [switch]$NurPruefen,
+    [switch]$NurSchluessel
 )
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
@@ -22,18 +25,34 @@ if (-not $ziel -and (Test-Path .env)) {
 }
 if (-not $ziel) { $ziel = "./sicherungen" }
 
+if (-not $Datei) {
+    if (-not $NurPruefen) {
+        Write-Error "Aufruf: .\wiederherstellen.ps1 [-NurPruefen] [-NurSchluessel] $ziel\finanzmanager-....sicherung (ohne Datei nur mit -NurPruefen: juengste Sicherung)"
+    }
+    # Die juengste Sicherung; der Zeitstempel im Namen sortiert wie die Zeit.
+    $juengste = Get-ChildItem -Path $ziel -Filter 'finanzmanager-*.sicherung' -File -ErrorAction SilentlyContinue |
+        Sort-Object Name | Select-Object -Last 1
+    if (-not $juengste) {
+        Write-Error "Im Ziel der Sicherungen ($ziel) liegt noch keine Sicherung."
+    }
+    $Datei = $juengste.Name
+    Write-Output "Juengste Sicherung: $Datei"
+}
+$zusatz = @()
+if ($NurSchluessel) { $zusatz += "--nur-schluessel" }
+
 $name = Split-Path -Leaf $Datei
 if (-not (Test-Path -PathType Leaf (Join-Path $ziel $name))) {
     Write-Error "Die Sicherung muss im Ziel der Sicherungen liegen ($ziel): $name"
 }
 
 if ($NurPruefen) {
-    docker compose run --rm werkzeug python -m app.kern.sicherung wiederherstellen --nur-pruefen "/sicherungen/$name"
+    docker compose run --rm werkzeug python -m app.kern.sicherung wiederherstellen --nur-pruefen @zusatz "/sicherungen/$name"
     exit $LASTEXITCODE
 }
 
 docker compose stop frontend backend sicherung
-docker compose run --rm werkzeug python -m app.kern.sicherung wiederherstellen "/sicherungen/$name"
+docker compose run --rm werkzeug python -m app.kern.sicherung wiederherstellen @zusatz "/sicherungen/$name"
 $status = $LASTEXITCODE
 docker compose up --detach --wait
 exit $status

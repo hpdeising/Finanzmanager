@@ -159,6 +159,11 @@ def _ausfuehrbar(pfad: Path, inhalt: str) -> None:
 
 @pytest.fixture
 def inst(tmp_path: Path) -> Installation:
+    return baue_installation(tmp_path)
+
+
+def baue_installation(tmp_path: Path) -> Installation:
+    """Installationsordner mit install.sh und Attrappen; auch für test_probe.py."""
     ordner = tmp_path / "finanzmanager"
     (ordner / "installer" / "linux").mkdir(parents=True)
     shutil.copy2(SKRIPT, ordner / "installer" / "linux" / "install.sh")

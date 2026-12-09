@@ -11,7 +11,8 @@
 #   schlusshinweise             Hinweise nach dem Start, etwa zum Autostart von Docker
 #
 # Ablauf: Voraussetzungen prüfen, Geheimnisse erzeugen, Ziel und Uhrzeit der Sicherung
-# festlegen, Container starten, Systemverschlüsselung prüfen (Kap. 11.1). Liegt eine bilder.env
+# festlegen, Container starten, Systemverschlüsselung prüfen (Kap. 11.1), Wiederherstellungsprobe
+# mit dem Wiederherstellungsschlüssel über die erste Sicherung (Kap. 11.1). Liegt eine bilder.env
 # bei (Archiv einer veröffentlichten Fassung, .github/workflows/veroeffentlichen.yml), lädt
 # Compose die Images von ghcr.io über ihren Digest; sonst baut es sie aus dem Quellcode. Den
 # ersten Benutzer und den Wiederherstellungsschlüssel legt die Oberfläche an. Wiederholbar: Eine
@@ -291,9 +292,68 @@ installieren() {
     fi
 
     port="$(aus_env FINANZMANAGER_PORT)"
+    adresse="http://127.0.0.1:${port:-8080}"
     echo
-    echo "Der Finanzmanager läuft: http://127.0.0.1:${port:-8080}"
+    echo "Der Finanzmanager läuft: $adresse"
     echo "Dort legst du den Haushalt und deinen Zugang an. Den Wiederherstellungsschlüssel zeigt"
     echo "die Oberfläche einmal; schreib ihn auf und bewahre ihn getrennt vom Rechner auf."
     schlusshinweise
+    echo
+    wiederherstellungsprobe
+}
+
+# Jüngste Sicherung im Ziel, nur der Name; leer, wenn es keine gibt. Der Zeitstempel im Namen
+# sortiert wie die Zeit; eine Sicherung im Entstehen heißt .finanzmanager-….neu und zählt nicht.
+juengste_sicherung() {
+    for datei in "$ziel"/finanzmanager-*.sicherung; do
+        [ -f "$datei" ] && printf '%s\n' "${datei##*/}"
+    done | tail -n 1
+}
+
+# Beweis, dass der aufgeschriebene Wiederherstellungsschlüssel die Sicherung öffnet (Kap. 11.1):
+# Probe über die jüngste Sicherung, die nur den Schlüssel annimmt, nicht das Passwort. Der
+# Schlüssel geht über die Tastatur ohne Echo an den Dienst werkzeug (wiederherstellen.sh), nie
+# als Argument und nie in eine Datei. Ohne Rückfragen oder ohne Terminal entfällt die Probe.
+wiederherstellungsprobe() {
+    probe="./wiederherstellen.sh --nur-pruefen --nur-schluessel"
+    echo "6. Wiederherstellungsprobe"
+    if [ "$rueckfragen" = nein ] || [ ! -t 0 ]; then
+        echo "   Entfällt hier. Sobald die erste Sicherung im Ziel liegt, prüft dieser Befehl, ob"
+        echo "   dein aufgeschriebener Wiederherstellungsschlüssel sie öffnet:"
+        echo "     $probe"
+        return 0
+    fi
+    trap 'printf "\n%s\n%s\n" "Probe abgebrochen. Später, im Ordner $(pwd):" "  $probe" >&2; exit 130' INT
+    name="$(juengste_sicherung)"
+    if [ -n "$name" ]; then
+        antwort="$(frage "   Probe mit deinem Wiederherstellungsschlüssel über die jüngste Sicherung? (j/n)" j)"
+        case "$antwort" in
+            [jJ]*) ;;
+            *)
+                trap - INT
+                echo "   Später mit: $probe"
+                return 0
+                ;;
+        esac
+    else
+        echo "   Leg jetzt im Browser ($adresse) den Haushalt und deinen Zugang an und bestätige"
+        echo "   den Wiederherstellungsschlüssel. Danach sichert der Finanzmanager zum ersten Mal"
+        echo "   nach $ziel; darauf wartet das Skript."
+        echo "   Abbrechen mit Strg+C; die Probe dann später mit: $probe"
+        while [ -z "$name" ]; do
+            sleep 5
+            name="$(juengste_sicherung)"
+        done
+        echo "   Erste Sicherung: $name"
+    fi
+    echo "   Gib deinen aufgeschriebenen Wiederherstellungsschlüssel ein; er erscheint nicht am Bildschirm."
+    if ! ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$ziel/$name"; then
+        trap - INT
+        fehler "Die Probe ist gescheitert: Der eingegebene Wiederherstellungsschlüssel öffnet die Sicherung nicht." \
+            "Bitte den aufgeschriebenen Schlüssel prüfen und die Probe wiederholen:" \
+            "  $probe" \
+            "Stimmt er nicht, im Browser unter „Zugang“ einen neuen Wiederherstellungsschlüssel anlegen."
+    fi
+    trap - INT
+    echo "   Probe bestanden: Dein Wiederherstellungsschlüssel öffnet die Sicherung."
 }
