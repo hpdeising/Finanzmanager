@@ -5,11 +5,13 @@ Im Testbetrieb rufen ``sichern.sh`` und ``wiederherstellen.sh`` sie im Dienst ``
 auf::
 
     python -m app.kern.sicherung sichern [--ziel VERZEICHNIS]
-    python -m app.kern.sicherung wiederherstellen [--nur-pruefen] DATEI
+    python -m app.kern.sicherung wiederherstellen [--nur-pruefen] [--nur-schluessel] DATEI
     python -m app.kern.sicherung dienst
 
 ``--nur-pruefen`` spielt die Sicherung nur zur Probe ein und prüft sie; der laufende Bestand
-bleibt, und die Anwendung muss dafür nicht stehen.
+bleibt, und die Anwendung muss dafür nicht stehen. ``--nur-schluessel`` nimmt nur den
+Wiederherstellungsschlüssel an, nicht das Passwort; so prüft der Installer den aufgeschriebenen
+Schlüssel.
 
 ``dienst`` läuft dauerhaft als Dienst ``sicherung``, erstellt eine Sicherung, sobald die
 Anwendung einen Auftrag anlegt, und sichert täglich (``dienst.py``, ``zeitplan.py``).
@@ -72,8 +74,10 @@ def _ablage() -> Path | None:
     return Path(wert) if wert else None
 
 
-def _geheimnis() -> str:
+def _geheimnis(*, nur_schluessel: bool = False) -> str:
     if sys.stdin.isatty():
+        if nur_schluessel:
+            return getpass.getpass("Wiederherstellungsschlüssel: ")
         return getpass.getpass(
             "Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung: "
         )
@@ -127,18 +131,21 @@ def dienst() -> int:
     return 0
 
 
-def wiederherstellen(datei: Path, *, nur_pruefen: bool = False) -> int:
+def wiederherstellen(
+    datei: Path, *, nur_pruefen: bool = False, nur_schluessel: bool = False
+) -> int:
     if not datei.is_file():
         msg = f"Die Sicherung {datei} gibt es nicht."
         raise SystemExit(msg)
     try:
         bericht = stelle_wieder_her(
             datei,
-            _geheimnis(),
+            _geheimnis(nur_schluessel=nur_schluessel),
             admin_url=_umgebung(ADMIN_URL_VARIABLE),
             owner_url=_umgebung(MIGRATION_URL_VARIABLE),
             ablage=_ablage(),
             nur_pruefen=nur_pruefen,
+            nur_schluessel=nur_schluessel,
         )
     except PruefungFehlgeschlagenError as fehler:
         for befund in fehler.befunde:
@@ -166,6 +173,11 @@ def main(argumente: list[str] | None = None) -> int:
         action="store_true",
         help="nur zur Probe einspielen und prüfen, den laufenden Bestand nicht ersetzen",
     )
+    befehl_wieder.add_argument(
+        "--nur-schluessel",
+        action="store_true",
+        help="nur den Wiederherstellungsschlüssel annehmen, nicht das Passwort",
+    )
     befehl_wieder.add_argument("datei", type=Path)
     befehle.add_parser("dienst", help="Aufträge der Anwendung dauerhaft abarbeiten")
     args = parser.parse_args(argumente)
@@ -174,7 +186,9 @@ def main(argumente: list[str] | None = None) -> int:
             return sichern(args.ziel)
         if args.befehl == "dienst":
             return dienst()
-        return wiederherstellen(args.datei, nur_pruefen=args.nur_pruefen)
+        return wiederherstellen(
+            args.datei, nur_pruefen=args.nur_pruefen, nur_schluessel=args.nur_schluessel
+        )
     except (
         SicherungNichtMoeglichError,
         SicherungUngueltigError,

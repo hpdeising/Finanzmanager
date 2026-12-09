@@ -5,13 +5,17 @@
 #
 #   ./wiederherstellen.sh sicherungen/finanzmanager-20261208T183000Z.sicherung
 #   ./wiederherstellen.sh --nur-pruefen sicherungen/finanzmanager-20261208T183000Z.sicherung
+#   ./wiederherstellen.sh --nur-pruefen
 #
 # Fragt nach dem Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung. Hält
 # Backend, Oberfläche und Sicherungsdienst an, spielt die Sicherung in eine Prüfdatenbank ein und schaltet erst
 # um, wenn der Prüflauf nichts findet. Danach startet alles wieder; alle sind abgemeldet.
 #
 # Mit --nur-pruefen nur die Probe: einspielen und prüfen wie oben, aber nichts anhalten und
-# nichts ersetzen. Der Finanzmanager läuft weiter, niemand wird abgemeldet.
+# nichts ersetzen. Der Finanzmanager läuft weiter, niemand wird abgemeldet. Ohne Datei prüft
+# die Probe die jüngste Sicherung im Ziel. Mit --nur-schluessel öffnet nur der
+# Wiederherstellungsschlüssel die Sicherung, nicht das Passwort; so beweist die Probe, dass der
+# aufgeschriebene Schlüssel taugt (Installer, Fachkonzept 11.1).
 set -eu
 cd "$(dirname "$0")"
 
@@ -21,15 +25,33 @@ ziel="${FINANZMANAGER_SICHERUNGSZIEL:-$(sed -n 's/^FINANZMANAGER_SICHERUNGSZIEL=
 ziel="${ziel:-./sicherungen}"
 
 nur_pruefen=""
-if [ "${1:-}" = "--nur-pruefen" ]; then
-    nur_pruefen="--nur-pruefen"
+nur_schluessel=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --nur-pruefen) nur_pruefen="--nur-pruefen" ;;
+        --nur-schluessel) nur_schluessel="--nur-schluessel" ;;
+        *) break ;;
+    esac
     shift
-fi
-if [ "$#" -ne 1 ]; then
-    echo "Aufruf: ./wiederherstellen.sh [--nur-pruefen] $ziel/finanzmanager-….sicherung" >&2
+done
+if [ "$#" -eq 0 ] && [ -n "$nur_pruefen" ]; then
+    # Die jüngste Sicherung; der Zeitstempel im Namen sortiert wie die Zeit.
+    name=""
+    for datei in "$ziel"/finanzmanager-*.sicherung; do
+        [ -f "$datei" ] && name="$(basename "$datei")"
+    done
+    if [ -z "$name" ]; then
+        echo "Im Ziel der Sicherungen ($ziel) liegt noch keine Sicherung." >&2
+        exit 2
+    fi
+    echo "Jüngste Sicherung: $name"
+elif [ "$#" -ne 1 ]; then
+    echo "Aufruf: ./wiederherstellen.sh [--nur-pruefen] [--nur-schluessel] $ziel/finanzmanager-….sicherung" >&2
+    echo "        ./wiederherstellen.sh --nur-pruefen [--nur-schluessel]   (jüngste Sicherung)" >&2
     exit 2
+else
+    name="$(basename "$1")"
 fi
-name="$(basename "$1")"
 if [ ! -f "$ziel/$name" ]; then
     echo "Die Sicherung muss im Ziel der Sicherungen liegen ($ziel): $name" >&2
     exit 2
@@ -40,12 +62,12 @@ if [ -t 0 ]; then terminal=""; else terminal="-T"; fi
 
 if [ -n "$nur_pruefen" ]; then
     exec docker compose run --rm $terminal werkzeug \
-        python -m app.kern.sicherung wiederherstellen --nur-pruefen "/sicherungen/$name"
+        python -m app.kern.sicherung wiederherstellen --nur-pruefen $nur_schluessel "/sicherungen/$name"
 fi
 
 docker compose stop frontend backend sicherung
 status=0
 docker compose run --rm $terminal werkzeug \
-    python -m app.kern.sicherung wiederherstellen "/sicherungen/$name" || status=$?
+    python -m app.kern.sicherung wiederherstellen $nur_schluessel "/sicherungen/$name" || status=$?
 docker compose up --detach --wait
 exit "$status"

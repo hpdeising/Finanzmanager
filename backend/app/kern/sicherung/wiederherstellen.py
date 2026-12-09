@@ -80,14 +80,17 @@ class Bericht:
     """``False`` nach einer Wiederherstellungsprobe: Der laufende Bestand ist unverändert."""
 
 
-def oeffne_dek(kopf: Kopf, geheimnis: str) -> bytes | None:
+def oeffne_dek(kopf: Kopf, geheimnis: str, *, nur_schluessel: bool = False) -> bytes | None:
     """DEK aus einem Umschlag des Kopfs; ``None``, wenn das Geheimnis keinen öffnet.
 
     Als Wiederherstellungsschlüssel zählt die Eingabe in jeder Schreibweise, die auch die
-    Anmeldung annimmt (E-42).
+    Anmeldung annimmt (E-42). Mit ``nur_schluessel`` zählen nur die Umschläge des
+    Wiederherstellungsschlüssels, nicht die des Passworts.
     """
     kanonisch = normalisiere_wiederherstellungsschluessel(geheimnis)
     for umschlag in kopf.umschlaege:
+        if nur_schluessel and umschlag.art == "passwort":
+            continue
         eingabe = geheimnis if umschlag.art == "passwort" else kanonisch
         if eingabe is None:
             continue
@@ -204,8 +207,13 @@ def stelle_wieder_her(
     owner_url: str | URL,
     ablage: Path | None,
     nur_pruefen: bool = False,
+    nur_schluessel: bool = False,
 ) -> Bericht:
     """Sicherung einspielen, prüfen und erst dann umschalten; mit ``nur_pruefen`` nie.
+
+    Mit ``nur_schluessel`` öffnet nur der Wiederherstellungsschlüssel die Sicherung, nicht das
+    Passwort. So beweist die Probe im Installer, dass der aufgeschriebene Schlüssel taugt
+    (Fachkonzept 11.1).
 
     Raises:
         SicherungUngueltigError: wenn die Datei keine lesbare Sicherung ist, von einer neueren
@@ -228,7 +236,13 @@ def stelle_wieder_her(
         if kopf.revision not in bekannte_revisionen():
             msg = "Die Sicherung stammt von einer neueren Version des Finanzmanagers."
             raise SicherungUngueltigError(msg)
-        dek = oeffne_dek(kopf, geheimnis)
+        dek = oeffne_dek(kopf, geheimnis, nur_schluessel=nur_schluessel)
+        if dek is None and nur_schluessel:
+            msg = (
+                "Das ist nicht der Wiederherstellungsschlüssel aus der Zeit der Sicherung."
+                " Bitte den aufgeschriebenen Schlüssel prüfen."
+            )
+            raise GeheimnisFalschError(msg)
         if dek is None:
             msg = (
                 "Weder Passwort noch Wiederherstellungsschlüssel aus der Zeit der Sicherung."
