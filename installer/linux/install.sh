@@ -5,7 +5,9 @@
 # Prüft Docker Engine und Compose, installiert sie aber nicht: Fehlt etwas, nennt das Skript die
 # offizielle Anleitung und hört auf (Entscheidung vom 09.12.2026). Danach erzeugt es die
 # Geheimnisse, legt Ziel und Uhrzeit der Sicherung fest, startet die Container und prüft die
-# Systemverschlüsselung (Kap. 11.1). Den ersten Benutzer und den Wiederherstellungsschlüssel
+# Systemverschlüsselung (Kap. 11.1). Liegt eine bilder.env bei (Archiv einer veröffentlichten
+# Fassung, .github/workflows/veroeffentlichen.yml), lädt Compose die Images von ghcr.io über
+# ihren Digest; sonst baut es sie aus dem Quellcode. Den ersten Benutzer und den Wiederherstellungsschlüssel
 # legt die Oberfläche an. Wiederholbar: Eine vorhandene .env bleibt, nur Ziel und Uhrzeit
 # ändern sich, wenn sie neu gewählt werden.
 set -eu
@@ -22,17 +24,20 @@ fehler() {
 hilfe() {
     cat <<'EOF'
 Aufruf: installer/linux/install.sh [--ziel ORDNER] [--uhrzeit HH:MM] [--ohne-rueckfragen]
+                                   [--aus-quellcode]
 
   --ziel ORDNER       Ordner für die Sicherungen, etwa auf einer externen Platte oder einem NAS.
                       Vorgabe: der bisherige Ordner, beim ersten Mal ./sicherungen.
   --uhrzeit HH:MM     Uhrzeit der täglichen Sicherung. Vorgabe: die bisherige, sonst 03:30.
   --ohne-rueckfragen  Nicht fragen, sondern die Angaben und Vorgaben übernehmen.
+  --aus-quellcode     Die Images aus dem Quellcode bauen, auch wenn eine bilder.env beiliegt.
 EOF
 }
 
 ziel=""
 uhrzeit=""
 rueckfragen=ja
+quellcode=nein
 while [ $# -gt 0 ]; do
     case "$1" in
         --ziel)
@@ -59,6 +64,10 @@ while [ $# -gt 0 ]; do
             ;;
         --ohne-rueckfragen)
             rueckfragen=nein
+            shift
+            ;;
+        --aus-quellcode)
+            quellcode=ja
             shift
             ;;
         -h | --help)
@@ -133,6 +142,49 @@ if ! docker_daten="$(docker info --format '{{.DockerRootDir}}' 2> /dev/null)"; t
     esac
 fi
 echo "   Docker Engine und Compose sind da."
+
+# Images einer veröffentlichten Fassung: nur die vier bekannten Zeilen, Images nur von ghcr.io
+# mit Digest. Alles andere bricht ab, bevor etwas geändert ist.
+bilder=nein
+if [ "$quellcode" = nein ] && [ -f bilder.env ]; then
+    fassung=""
+    backend_bild=""
+    frontend_bild=""
+    quellcode_url=""
+    ist_bild() {
+        printf '%s\n' "$1" | grep -Eqx 'ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}'
+    }
+    while IFS= read -r zeile || [ -n "$zeile" ]; do
+        wert="${zeile#*=}"
+        case "$zeile" in
+            "" | "#"*) ;;
+            FINANZMANAGER_VERSION=*)
+                printf '%s\n' "$wert" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?' \
+                    || fehler "bilder.env: ungültige Fassung: $wert"
+                fassung="$wert"
+                ;;
+            FINANZMANAGER_BACKEND_BILD=*)
+                ist_bild "$wert" || fehler "bilder.env: ungültiges Image: $wert"
+                backend_bild="$wert"
+                ;;
+            FINANZMANAGER_FRONTEND_BILD=*)
+                ist_bild "$wert" || fehler "bilder.env: ungültiges Image: $wert"
+                frontend_bild="$wert"
+                ;;
+            FINANZMANAGER_QUELLCODE_URL=*)
+                printf '%s\n' "$wert" | grep -Eqx 'https://[A-Za-z0-9./_+-]+' \
+                    || fehler "bilder.env: ungültiger Link auf den Quellcode: $wert"
+                quellcode_url="$wert"
+                ;;
+            *) fehler "bilder.env: unbekannte Zeile: $zeile" ;;
+        esac
+    done < bilder.env
+    if [ -z "$fassung" ] || [ -z "$backend_bild" ] || [ -z "$frontend_bild" ] || [ -z "$quellcode_url" ]; then
+        fehler "bilder.env ist unvollständig. Bitte das Archiv der Fassung neu laden oder mit --aus-quellcode bauen."
+    fi
+    bilder=ja
+    echo "   Fassung $fassung mit Images von ghcr.io."
+fi
 
 echo "2. Geheimnisse erzeugen"
 if [ -f .env ]; then
@@ -230,7 +282,28 @@ export FINANZMANAGER_SICHERUNG_UHRZEIT="$uhrzeit"
 echo "   Sicherungen täglich um $uhrzeit Uhr nach $ziel"
 
 echo "4. Container starten"
-if ! docker compose up --build --detach --wait; then
+if [ "$bilder" = ja ]; then
+    setze_env FINANZMANAGER_VERSION "$fassung"
+    setze_env FINANZMANAGER_BACKEND_BILD "$backend_bild"
+    setze_env FINANZMANAGER_FRONTEND_BILD "$frontend_bild"
+    setze_env FINANZMANAGER_QUELLCODE_URL "$quellcode_url"
+    export FINANZMANAGER_BACKEND_BILD="$backend_bild"
+    export FINANZMANAGER_FRONTEND_BILD="$frontend_bild"
+    export FINANZMANAGER_QUELLCODE_URL="$quellcode_url"
+    if ! docker compose pull --quiet; then
+        fehler "Die Images ließen sich nicht laden. Ist der Rechner online? Sonst: --aus-quellcode"
+    fi
+    start="--no-build"
+else
+    # Images einer früheren Fassung in der .env gelten nicht mehr; Compose baut lokal.
+    for name in FINANZMANAGER_VERSION FINANZMANAGER_BACKEND_BILD FINANZMANAGER_FRONTEND_BILD; do
+        [ -z "$(aus_env "$name")" ] || setze_env "$name" ""
+    done
+    export FINANZMANAGER_BACKEND_BILD=""
+    export FINANZMANAGER_FRONTEND_BILD=""
+    start="--build"
+fi
+if ! docker compose up "$start" --detach --wait; then
     fehler "Der Start ist gescheitert. Protokolle: docker compose logs"
 fi
 

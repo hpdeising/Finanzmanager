@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Veröffentlicht eine Fassung (Fachkonzept Kap. 11.2, Entscheidung vom 09.12.2026). Ein Tag
+# vX.Y.Z (oder vX.Y.ZrcN, aN, bN) auf einem Stand von main baut Backend und Oberfläche, prüft
+# die Images im Testbetrieb und legt sie unter ghcr.io ab. Das Release trägt
+#   - finanzmanager-<tag>.tar.gz: der Quellcode des Tags samt bilder.env,
+#   - finanzmanager-<tag>.tar.gz.sha256,
+#   - bilder.env: die Images mit festem Digest und der Link auf den Quellcode des Tags.
+# installer/linux/install.sh übernimmt bilder.env in die .env; Compose lädt dann die Images
+# über ihren Digest, statt zu bauen. SBOM und Signatur folgen mit M10.
+#
+# Vor dem ersten Tag: Die Fassung in backend/pyproject.toml muss zum Tag passen. Nach der
+# ersten Veröffentlichung sind die beiden Pakete unter ghcr.io privat; einmal in den
+# Paket-Einstellungen auf öffentlich stellen, sonst kann niemand sie laden. Vor dem ersten
+# Tag lohnt ein Probelauf von Hand.
+
+name: Veröffentlichen
+
+on:
+  push:
+    tags: ["v*"]
+  # Probelauf von Hand (Actions → Veröffentlichen → Run workflow): baut und prüft die Images
+  # mit der Fassung aus backend/pyproject.toml, legt aber nichts ab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: veroeffentlichen-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  veroeffentlichen:
+    name: Images und Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Nur Tags auf einem Stand von main, den die CI geprüft hat, und nur mit passender
+      # Fassung im Paket (sie steht in /api/info und auf der Seite „Lizenzen“).
+      - name: Fassung prüfen
+        run: |
+          paket="$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/pyproject.toml)"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            tag="v$paket"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+          if ! printf '%s\n' "$tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?'; then
+            echo "Tag $tag ist keine Fassung vX.Y.Z (oder vX.Y.ZrcN, aN, bN)." >&2
+            exit 1
+          fi
+          if [ "v$paket" != "$tag" ]; then
+            echo "backend/pyproject.toml nennt $paket, der Tag $tag." >&2
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Der Tag zeigt nicht auf einen Stand von main." >&2
+            exit 1
+          fi
+          besitzer="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo "TAG=$tag"
+            echo "BACKEND=ghcr.io/$besitzer/finanzmanager-backend"
+            echo "FRONTEND=ghcr.io/$besitzer/finanzmanager-frontend"
+          } >> "$GITHUB_ENV"
+
+      - name: Images bauen
+        run: |
+          etiketten=(
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            --label "org.opencontainers.image.revision=$GITHUB_SHA"
+            --label "org.opencontainers.image.version=$TAG"
+            --label "org.opencontainers.image.licenses=AGPL-3.0-or-later"
+          )
+          docker build --file backend/Dockerfile "${etiketten[@]}" --tag "$BACKEND:$TAG" .
+          docker build --file frontend/Dockerfile "${etiketten[@]}" --tag "$FRONTEND:$TAG" .
+
+      # Ohne Lizenzhinweise Dritter wird nichts veröffentlicht (Fachkonzept 11.3).
+      - name: Lizenzhinweise in den Images
+        run: |
+          docker run --rm --entrypoint test "$BACKEND:$TAG" -s /app/THIRD-PARTY-LICENSES
+          docker run --rm --entrypoint test "$FRONTEND:$TAG" -s /usr/share/nginx/html/THIRD-PARTY-LICENSES
+
+      # Dieselben Images im Testbetrieb: Start mit Migrationen, Oberfläche und Schnittstelle.
+      - name: Im Testbetrieb prüfen
+        run: |
+          zufall() { openssl rand -hex 24; }
+          mkdir -m 700 "$RUNNER_TEMP/sicherungen"
+          (
+            umask 077
+            {
+              echo "POSTGRES_PASSWORT=$(zufall)"
+              echo "FINANZMANAGER_OWNER_PASSWORT=$(zufall)"
+              echo "FINANZMANAGER_APP_PASSWORT=$(zufall)"
+              echo "FINANZMANAGER_SICHERUNGSZIEL=$RUNNER_TEMP/sicherungen"
+              echo "FINANZMANAGER_BACKEND_BILD=$BACKEND:$TAG"
+              echo "FINANZMANAGER_FRONTEND_BILD=$FRONTEND:$TAG"
+            } > .env
+          )
+          docker compose up --no-build --detach --wait
+          curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/info > "$RUNNER_TEMP/info.json"
+          jq -e --arg fassung "${TAG#v}" '.version == $fassung' "$RUNNER_TEMP/info.json"
+
+      - name: Protokolle bei Fehler
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Testbetrieb aufräumen
+        if: always()
+        run: |
+          docker compose down --volumes || true
+          rm -f .env
+
+      - name: Images ablegen
+        if: github.event_name == 'push'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$BACKEND:$TAG"
+          docker push "$FRONTEND:$TAG"
+          backend_bild="$(docker inspect --format '{{index .RepoDigests 0}}' "$BACKEND:$TAG")"
+          frontend_bild="$(docker inspect --format '{{index .RepoDigests 0}}' "$FRONTEND:$TAG")"
+          for bild in "$backend_bild" "$frontend_bild"; do
+            printf '%s\n' "$bild" | grep -Eqx 'ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}'
+          done
+          {
+            echo "# Images der Fassung $TAG mit festem Digest; erzeugt beim Veröffentlichen."
+            echo "# installer/linux/install.sh übernimmt die Werte in die .env."
+            echo "FINANZMANAGER_VERSION=$TAG"
+            echo "FINANZMANAGER_BACKEND_BILD=$backend_bild"
+            echo "FINANZMANAGER_FRONTEND_BILD=$frontend_bild"
+            echo "FINANZMANAGER_QUELLCODE_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$TAG"
+          } > bilder.env
+          cat bilder.env
+          docker logout ghcr.io
+
+      - name: Release anlegen
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          archiv="finanzmanager-$TAG.tar.gz"
+          git archive --format=tar.gz --prefix="finanzmanager-$TAG/" --add-file=bilder.env \
+            --output="$archiv" "$GITHUB_SHA"
+          sha256sum "$archiv" > "$archiv.sha256"
+          vorab=()
+          case "$TAG" in *a* | *b* | *rc*) vorab=(--prerelease) ;; esac
+          gh release create "$TAG" "$archiv" "$archiv.sha256" bilder.env \
+            --verify-tag --title "Finanzmanager $TAG" "${vorab[@]}" \
+            --notes "Installation unter Linux: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh starten (README, „Installieren unter Linux“)."
