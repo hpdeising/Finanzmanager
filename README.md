@@ -54,6 +54,8 @@ Selbst sicherst du jederzeit mit `./sichern.sh` (unter Windows `powershell -Exec
 
 **Wiederherstellen:** `./wiederherstellen.sh sicherungen/<Datei>` (unter Windows `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\<Datei>`; bei einem anderen Ziel dessen Ordner statt `sicherungen`) fragt nach Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung. Das Skript hält den Finanzmanager an, prüft die Sicherung und ersetzt erst dann alle Daten durch ihren Stand; schlägt eine Prüfung fehl, bleibt alles, wie es war. Danach meldest du dich neu an.
 
+**Sicherung probeweise prüfen:** `./wiederherstellen.sh --nur-pruefen sicherungen/<Datei>` (unter Windows `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\<Datei> -NurPruefen`) macht dieselben Prüfungen, ersetzt aber nichts: Der Finanzmanager läuft weiter, und niemand wird abgemeldet. So siehst du, ob sich eine Sicherung im Ernstfall öffnen und einspielen lässt, etwa nach einem neuen Passwort.
+
 Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänzen und neu starten.
 
 **Umstieg von PostgreSQL 16 auf 18:** Der Testbetrieb nutzt jetzt PostgreSQL 18. Wer schon mit einer früheren Fassung (PostgreSQL 16) getestet hat, löscht die alten Testdaten vorher mit `docker compose down --volumes`, noch mit der alten Fassung. Ist die neue Fassung schon da, entfernt `docker volume rm finanzmanager_daten` die alten Testdaten. Die Testdaten gehen dabei verloren; eine Übernahme gibt es nicht.

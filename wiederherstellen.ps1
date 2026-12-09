@@ -4,7 +4,12 @@
 # dem Passwort oder Wiederherstellungsschluessel aus der Zeit der Sicherung, haelt Backend,
 # Oberflaeche und Sicherungsdienst an und schaltet erst nach dem Prueflauf um.
 # Aufruf: powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\finanzmanager-....sicherung
-param([Parameter(Mandatory = $true)][string]$Datei)
+# Mit -NurPruefen nur die Probe: einspielen und pruefen, aber nichts anhalten und nichts
+# ersetzen; der Finanzmanager laeuft weiter, niemand wird abgemeldet.
+param(
+    [Parameter(Mandatory = $true, Position = 0)][string]$Datei,
+    [switch]$NurPruefen
+)
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
@@ -20,6 +25,11 @@ if (-not $ziel) { $ziel = "./sicherungen" }
 $name = Split-Path -Leaf $Datei
 if (-not (Test-Path -PathType Leaf (Join-Path $ziel $name))) {
     Write-Error "Die Sicherung muss im Ziel der Sicherungen liegen ($ziel): $name"
+}
+
+if ($NurPruefen) {
+    docker compose run --rm werkzeug python -m app.kern.sicherung wiederherstellen --nur-pruefen "/sicherungen/$name"
+    exit $LASTEXITCODE
 }
 
 docker compose stop frontend backend sicherung
