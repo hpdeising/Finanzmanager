@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Der Dienst ``sicherung``: Aufträge sofort abarbeiten (Fachkonzept 11.1, E-44, Variante C).
+"""Der Dienst ``sicherung``: Aufträge sofort, dazu täglich sichern (Fachkonzept 11.1, E-44).
 
 Er läuft dauerhaft im selben Image wie das Backend, mit der Eigentümerrolle und dem
 Sicherungsziel, und schreibt dorthin wie ``sichern.sh``. Die Laufzeitrolle bekommt dafür keine
@@ -9,10 +9,13 @@ Ablauf:
 
 1. Verbinden, ``LISTEN sicherungsauftrag``. Aufträge, die noch ``laeuft`` zeigen, hat ein
    früherer Lauf nicht beendet; sie werden ``fehlgeschlagen``.
-2. Alle offenen Aufträge auf einmal übernehmen und dafür genau eine Sicherung erstellen. Sie
-   entsteht nach der Übernahme, enthält also jede Änderung, die einen dieser Aufträge
-   ausgelöst hat.
-3. Auf die nächste Meldung warten, höchstens ``wartezeit``, dann weiter mit 2.
+2. Alle offenen Aufträge auf einmal übernehmen und dafür genau eine Sicherung erstellen
+   (Variante C). Sie entsteht nach der Übernahme, enthält also jede Änderung, die einen dieser
+   Aufträge ausgelöst hat.
+3. Ist die tägliche Sicherung fällig (``zeitplan.py``), sie erstellen. Scheitert sie, folgt der
+   nächste Versuch frühestens nach ``NEUER_TAGESVERSUCH``.
+4. Auf die nächste Meldung warten, höchstens ``wartezeit``, dann weiter mit 2. Die tägliche
+   Sicherung beginnt also spätestens ``wartezeit`` nach ihrem Termin.
 
 Bricht die Verbindung ab (etwa beim Wiederherstellen), verbindet sich der Dienst nach kurzer
 Pause neu. Meldungen nennen nur Dateinamen und IDs.
@@ -23,6 +26,7 @@ import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from datetime import time as uhrzeit_t
 from pathlib import Path
 from typing import Final, cast
 
@@ -37,11 +41,14 @@ from app.kern.sicherung.erstellen import SicherungNichtMoeglichError, erstelle_s
 from app.kern.sicherung.format import dateiname
 from app.kern.sicherung.modelle import Sicherungsauftrag
 from app.kern.sicherung.werkzeuge import WerkzeugError
+from app.kern.sicherung.zeitplan import STANDARD_UHRZEIT, ist_faellig, juengste_sicherung
 
 KANAL: Final = "sicherungsauftrag"
 WARTEZEIT: Final = timedelta(seconds=60)
 """Zeit bis zum nächsten Blick in die Tabelle, falls eine Meldung verloren ging."""
 NEUER_VERSUCH: Final = timedelta(seconds=5)
+NEUER_TAGESVERSUCH: Final = timedelta(hours=1)
+"""Pause nach einer gescheiterten täglichen Sicherung, etwa wenn das NAS nicht erreichbar ist."""
 ABGEBROCHEN: Final = "Der Sicherungsdienst wurde während der Sicherung beendet."
 UNERWARTET: Final = "Die Sicherung ist an einem unerwarteten Fehler gescheitert."
 
@@ -134,15 +141,54 @@ def bearbeite_auftraege(
     return ids
 
 
+def sichere_taeglich(
+    *,
+    owner_url: str | URL,
+    ablage: Path | None,
+    ziel: Path,
+    uhrzeit: uhrzeit_t,
+    nicht_vor: datetime | None,
+) -> datetime | None:
+    """Die tägliche Sicherung erstellen, wenn sie fällig ist und ``nicht_vor`` vorbei ist.
+
+    Gibt zurück, wann nach einem Fehlschlag frühestens der nächste Versuch kommt; sonst
+    ``None``. Die Meldung nennt den Grund, bei unerwarteten Fehlern nur dessen Art.
+    """
+    zeitpunkt = jetzt()
+    if nicht_vor is not None and zeitpunkt < nicht_vor:
+        return nicht_vor
+    try:
+        # Auch das Nachsehen im Ziel kann scheitern, etwa wenn das NAS nicht erreichbar ist.
+        if not ist_faellig(juengste=juengste_sicherung(ziel), jetzt=zeitpunkt, uhrzeit=uhrzeit):
+            return None
+        ergebnis = erstelle_sicherung(
+            owner_url=owner_url, ablage=ablage, ziel=ziel, zeitpunkt=_freier_zeitpunkt(ziel)
+        )
+    except (SicherungNichtMoeglichError, WerkzeugError) as fehler:
+        _melde(f"Tägliche Sicherung gescheitert: {fehler}")
+    except Exception as fehler:  # Der Dienst läuft weiter.
+        _melde(f"Tägliche Sicherung gescheitert ({type(fehler).__name__}).")
+    else:
+        _melde(f"Täglich gesichert: {ergebnis.pfad.name}.")
+        for pfad in ergebnis.geloescht:
+            _melde(f"Nach der Aufbewahrung gelöscht: {pfad.name}")
+        return None
+    naechster = zeitpunkt + NEUER_TAGESVERSUCH
+    _melde(f"Nächster Versuch frühestens {naechster:%Y-%m-%d %H:%M} UTC.")
+    return naechster
+
+
 def laufe(
     *,
     owner_url: str | URL,
     ablage: Path | None,
     ziel: Path,
+    uhrzeit: uhrzeit_t = STANDARD_UHRZEIT,
     wartezeit: timedelta = WARTEZEIT,
     weiter: Callable[[], bool] = lambda: True,
 ) -> None:
-    """Aufträge abarbeiten, bis ``weiter`` ``False`` liefert (im Betrieb: nie)."""
+    """Aufträge und tägliche Sicherung abarbeiten, bis ``weiter`` ``False`` liefert."""
+    nicht_vor: datetime | None = None
     while weiter():
         owner = erzeuge_engine(owner_url)
         try:
@@ -156,6 +202,13 @@ def laufe(
                     _melde(f"Abgebrochene Aufträge als gescheitert gemeldet: {haengend}")
                 while weiter():
                     bearbeite_auftraege(owner, owner_url=owner_url, ablage=ablage, ziel=ziel)
+                    nicht_vor = sichere_taeglich(
+                        owner_url=owner_url,
+                        ablage=ablage,
+                        ziel=ziel,
+                        uhrzeit=uhrzeit,
+                        nicht_vor=nicht_vor,
+                    )
                     for _ in lauscher.notifies(timeout=wartezeit.total_seconds(), stop_after=1):
                         pass
         except (OperationalError, psycopg.OperationalError):

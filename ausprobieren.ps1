@@ -22,18 +22,31 @@ if (-not (Test-Path .env)) {
         "POSTGRES_PASSWORT=$(Zufall)"
         "FINANZMANAGER_OWNER_PASSWORT=$(Zufall)"
         "FINANZMANAGER_APP_PASSWORT=$(Zufall)"
+        "# Ordner fuer die Sicherungen, etwa auf einer externen Platte oder einem NAS (ohne"
+        "# Anfuehrungszeichen), und Uhrzeit der taeglichen Sicherung (README, Sichern)."
+        "FINANZMANAGER_SICHERUNGSZIEL=./sicherungen"
+        "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30"
     ) | Set-Content -Path .env -Encoding ascii
     Write-Host "Neue .env mit zufaelligen Passwoertern angelegt."
 }
 
-# Ziel der Sicherungen (Dienst sicherung); vorher anlegen, damit Docker es nicht anlegt.
-New-Item -ItemType Directory -Force -Path sicherungen | Out-Null
+# Ziel der Sicherungen wie in docker-compose.yml: aus der Umgebung, sonst aus .env, sonst
+# .\sicherungen.
+$ziel = $env:FINANZMANAGER_SICHERUNGSZIEL
+if (-not $ziel -and (Test-Path .env)) {
+    $treffer = Select-String -Path .env -Pattern '^FINANZMANAGER_SICHERUNGSZIEL=(.+)$' | Select-Object -Last 1
+    if ($treffer) { $ziel = $treffer.Matches.Groups[1].Value }
+}
+if (-not $ziel) { $ziel = "./sicherungen" }
+# Fehlt das Ziel, anlegen, damit Docker es nicht anlegt.
+New-Item -ItemType Directory -Force -Path $ziel | Out-Null
 docker compose up --build --detach --wait
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $port = (Select-String -Path .env -Pattern '^FINANZMANAGER_PORT=(.+)$').Matches.Groups[1].Value
 if (-not $port) { $port = "8080" }
 Write-Host ""
 Write-Host "Der Finanzmanager laeuft: http://127.0.0.1:$port"
+Write-Host "Sicherungen: taeglich und nach jeder Aenderung an Passwort oder Wiederherstellungsschluessel nach $ziel"
 Write-Host "Beispielakte GK-0001 (nach Wahl des Bundeslands): docker compose exec backend python -m app.module.verbindlichkeiten.beispiel"
 Write-Host "Stoppen: docker compose down   Daten loeschen: docker compose down --volumes"
 Write-Host "Naechster Start: powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1"

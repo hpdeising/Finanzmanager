@@ -6,9 +6,10 @@
 #
 # legt beim ersten Start eine .env mit zufälligen Passwörtern an und startet alles. Erreichbar
 # ist nur die Oberfläche, und nur an 127.0.0.1 (Fachkonzept 11.1); Datenbank und Backend
-# bleiben im internen Netz. Nach jeder Änderung an Passwort oder Wiederherstellungsschlüssel
-# legt der Dienst „sicherung“ eine neue Sicherung in ./sicherungen an. Sichern auf Abruf und
-# Wiederherstellen: ./sichern.sh und ./wiederherstellen.sh (README, „Ausprobieren“).
+# bleiben im internen Netz. Der Dienst „sicherung“ sichert täglich und nach jeder Änderung an
+# Passwort oder Wiederherstellungsschlüssel in das Ziel aus FINANZMANAGER_SICHERUNGSZIEL
+# (Vorgabe ./sicherungen). Sichern auf Abruf und Wiederherstellen: ./sichern.sh und
+# ./wiederherstellen.sh (README, „Ausprobieren“).
 # Images werden aus dem Quellcode gebaut und nicht veröffentlicht.
 
 name: finanzmanager
@@ -80,13 +81,15 @@ services:
       retries: 30
     restart: unless-stopped
 
-  # Neue Sicherung, sobald sich Passwort oder Wiederherstellungsschlüssel ändern (Fachkonzept
-  # 11.1, E-44, Variante C): Das Backend legt einen Auftrag in der Datenbank an, dieser Dienst
-  # erstellt sofort die Sicherung in ./sicherungen. Er arbeitet mit der Eigentümerrolle; das
-  # Backend bekommt dafür keine Rechte und keinen Zugriff auf ./sicherungen (E-19). Als root
-  # wie „werkzeug“, weil er das Volume der Dokumente liest und die Sicherung dem Benutzer des
-  # Rechners übergibt. Das Superuser-Passwort kennt er nicht. Tägliche Sicherung und Wahl des
-  # Ziels folgen mit M9.
+  # Sicherungsdienst (Fachkonzept 11.1, E-44): täglich zur Uhrzeit aus
+  # FINANZMANAGER_SICHERUNG_UHRZEIT (Vorgabe 03:30, Zeitzone der Installation), nachgeholt beim
+  # nächsten Start, und sofort, sobald sich Passwort oder Wiederherstellungsschlüssel ändern
+  # (Variante C): Das Backend legt dafür einen Auftrag in der Datenbank an. Ziel ist der Ordner
+  # aus FINANZMANAGER_SICHERUNGSZIEL (Vorgabe ./sicherungen), etwa eine externe Platte oder ein
+  # NAS. Der Dienst arbeitet mit der Eigentümerrolle; das Backend bekommt dafür keine Rechte und
+  # keinen Zugriff auf das Ziel (E-19). Als root wie „werkzeug“, weil er das Volume der
+  # Dokumente liest und die Sicherung dem Benutzer des Rechners übergibt. Das
+  # Superuser-Passwort kennt er nicht.
   sicherung:
     image: finanzmanager-backend:lokal
     user: root
@@ -95,9 +98,10 @@ services:
       FINANZMANAGER_MIGRATION_DATABASE_URL: postgresql+psycopg://finanzmanager_owner:${FINANZMANAGER_OWNER_PASSWORT}@db:5432/finanzmanager
       FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
       FINANZMANAGER_SICHERUNGEN: /sicherungen
+      FINANZMANAGER_SICHERUNG_UHRZEIT: ${FINANZMANAGER_SICHERUNG_UHRZEIT:-03:30}
     volumes:
       - dokumente:/var/lib/finanzmanager/dokumente
-      - ./sicherungen:/sicherungen
+      - ${FINANZMANAGER_SICHERUNGSZIEL:-./sicherungen}:/sicherungen
     depends_on:
       einrichtung:
         condition: service_completed_successfully
@@ -107,7 +111,7 @@ services:
   # sichern.sh und wiederherstellen.sh, nie mit „up“. Als root, weil es das Volume der
   # Dokumente liest und schreibt und die Sicherung dem Benutzer des Rechners übergibt; wie die
   # Einrichtung kennt es das Superuser-Passwort (für die Prüfdatenbank beim Wiederherstellen).
-  # Die Sicherungen landen in ./sicherungen; die Wahl des Ziels folgt mit M9.
+  # Die Sicherungen landen im selben Ziel wie beim Dienst „sicherung“.
   werkzeug:
     image: finanzmanager-backend:lokal
     profiles: ["werkzeug"]
@@ -120,7 +124,7 @@ services:
       FINANZMANAGER_SICHERUNGEN: /sicherungen
     volumes:
       - dokumente:/var/lib/finanzmanager/dokumente
-      - ./sicherungen:/sicherungen
+      - ${FINANZMANAGER_SICHERUNGSZIEL:-./sicherungen}:/sicherungen
     depends_on:
       db:
         condition: service_healthy

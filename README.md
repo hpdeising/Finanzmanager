@@ -2,7 +2,7 @@
 
 Selbst gehostete, modulare Finanzverwaltung für Privatpersonen.
 
-> **Status: in Entwicklung.** Ein Testbetrieb auf dem eigenen Rechner ist möglich (Abschnitt „Ausprobieren“). Für echte Daten ist die Software noch nicht freigegeben: Gesichert wird bisher nur auf Abruf und nach jeder Änderung an Passwort oder Wiederherstellungsschlüssel; Installer, tägliche Sicherung und die Prüfung der Systemverschlüsselung folgen erst.
+> **Status: in Entwicklung.** Ein Testbetrieb auf dem eigenen Rechner ist möglich (Abschnitt „Ausprobieren“). Für echte Daten ist die Software noch nicht freigegeben: Installer und die Prüfung der Systemverschlüsselung folgen erst.
 
 ## Worum es geht
 
@@ -39,13 +39,20 @@ Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
 4. **Öffnen:** im Browser <http://127.0.0.1:8080>. Beim ersten Aufruf fragt der Finanzmanager nach dem Bundesland und legt deinen Zugang an: einen Anmeldenamen und ein Passwort mit mindestens 12 Zeichen. Danach zeigt er deinen **Wiederherstellungsschlüssel**: Schreib ihn auf und gib ihn zur Bestätigung noch einmal ein. Mit ihm setzt du über „Passwort vergessen?“ ein neues Passwort; ohne Passwort und ohne Schlüssel bleibt nur, alle Daten zu löschen (Schritt 7). Passwort und Schlüssel änderst du unter „Zugang“. Nach 30 Minuten ohne Aktivität oder spätestens nach 12 Stunden meldet der Finanzmanager dich ab.
 5. **Beispielakte (optional):** Nach Schritt 4 legt `docker compose exec backend python -m app.module.verbindlichkeiten.beispiel` eine Akte mit erfundenen Daten an (Aktenzeichen GK-0001, ein Vollstreckungsbescheid mit Zinsen, Kosten und zwei Zahlungen). Ein zweiter Aufruf legt keine zweite an.
 6. **Stoppen:** `docker compose down`. Die Daten bleiben erhalten; der nächste Start (Schritt 3) macht dort weiter.
-7. **Alle Daten löschen:** `docker compose down --volumes`. Das löscht den ganzen Haushalt mit Datenbank und Dokumenten; die Sicherungen im Ordner `sicherungen` bleiben. Sollen auch sie weg, lösche danach diesen Ordner. Aus der Oberfläche heraus lässt sich ein Haushalt nicht löschen.
+7. **Alle Daten löschen:** `docker compose down --volumes`. Das löscht den ganzen Haushalt mit Datenbank und Dokumenten; die Sicherungen im Ziel der Sicherungen (Vorgabe: Ordner `sicherungen`) bleiben. Sollen auch sie weg, lösche sie danach dort. Aus der Oberfläche heraus lässt sich ein Haushalt nicht löschen.
 
 **Dokumente:** In einer Akte lädst du unter „Dokumente“ PDF-, JPEG- und PNG-Dateien bis 20 MiB hoch, auf Wunsch als Beleg zu einem Ereignis. Der Finanzmanager speichert sie verschlüsselt im Docker-Volume `dokumente`; öffnen kann sie nur, wer angemeldet ist. Schritt 7 löscht auch sie. Ein Dokument löschst du endgültig in der Akte; in älteren Sicherungen bleibt es bis zu deren Ablauf. Eine Akte ohne Buchungen, etwa eine irrtümlich angelegte, löschst du unter „Akte löschen“ samt Ereignissen und Dokumenten; eine Akte mit Buchungen lässt sich nur schließen. Wurde sie irrtümlich angelegt, schließt du sie dort „als irrtümlich angelegt“: Der Finanzmanager storniert dann alle ihre Buchungen, die Akte nimmt nichts mehr an und erscheint nur noch mit dem Filter „auch irrtümlich angelegte“ in der Aktenliste.
 
-**Sichern:** `./sichern.sh` (unter Windows `powershell -ExecutionPolicy Bypass -File .\sichern.ps1`) schreibt Datenbank und Dokumente verschlüsselt in eine Datei im Ordner `sicherungen`. Öffnen lässt sie sich nur mit dem Passwort oder dem Wiederherstellungsschlüssel, die beim Sichern galten. Änderst du eines davon, legt der Finanzmanager sofort selbst eine neue Sicherung im Ordner `sicherungen` an und zeigt ihren Namen; scheitert das, sagt er es dir, und du sicherst mit `./sichern.sh`. Behalten werden je eine Sicherung der 7 jüngsten Tage und der 4 jüngsten Wochen, an denen du gesichert hast; ältere löscht die nächste Sicherung. Kopiere die Dateien zusätzlich auf eine externe Platte oder ein NAS: Fällt der Rechner aus, ist auch der Ordner `sicherungen` weg. Schritt 7 löscht ihn nicht.
+**Sichern:** Der Finanzmanager sichert Datenbank und Dokumente verschlüsselt in eine Datei im Ziel der Sicherungen, ohne dein Zutun:
 
-**Wiederherstellen:** `./wiederherstellen.sh sicherungen/<Datei>` (unter Windows `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\<Datei>`) fragt nach Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung. Das Skript hält den Finanzmanager an, prüft die Sicherung und ersetzt erst dann alle Daten durch ihren Stand; schlägt eine Prüfung fehl, bleibt alles, wie es war. Danach meldest du dich neu an.
+- **täglich** um 3:30 Uhr. War der Rechner um diese Zeit aus, holt er die Sicherung beim nächsten Start nach. Scheitert sie, etwa weil das NAS nicht erreichbar ist, versucht er es nach einer Stunde wieder.
+- **sofort**, wenn du Passwort oder Wiederherstellungsschlüssel änderst, und zeigt dann den Namen der neuen Sicherung. Scheitert das, sagt er es dir, und du sicherst selbst.
+
+Selbst sicherst du jederzeit mit `./sichern.sh` (unter Windows `powershell -ExecutionPolicy Bypass -File .\sichern.ps1`). Öffnen lässt sich eine Sicherung nur mit dem Passwort oder dem Wiederherstellungsschlüssel, die beim Sichern galten. Behalten werden je eine Sicherung der 7 jüngsten Tage und der 4 jüngsten Wochen, an denen gesichert wurde; ältere löscht die nächste Sicherung.
+
+**Ziel der Sicherungen:** Vorgabe ist der Ordner `sicherungen` im Ordner des Finanzmanagers. Fällt der Rechner aus, ist er mit weg; wähle deshalb besser eine externe Platte oder ein NAS. Dazu in der `.env` die Zeile `FINANZMANAGER_SICHERUNGSZIEL=` auf den Ordner setzen, ohne Anführungszeichen, etwa `FINANZMANAGER_SICHERUNGSZIEL=/media/platte/finanzmanager` oder unter Windows `FINANZMANAGER_SICHERUNGSZIEL=E:\Finanzmanager`, und neu starten (Schritt 3). Das Ziel muss beim Start eingebunden sein; fehlt der Ordner, legt das Skript ihn an. Die Uhrzeit der täglichen Sicherung stellst du mit `FINANZMANAGER_SICHERUNG_UHRZEIT=` ein (`HH:MM`). Fehlen die beiden Zeilen in einer älteren `.env`, ergänze sie. Schritt 7 löscht das Ziel nicht.
+
+**Wiederherstellen:** `./wiederherstellen.sh sicherungen/<Datei>` (unter Windows `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\<Datei>`; bei einem anderen Ziel dessen Ordner statt `sicherungen`) fragt nach Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung. Das Skript hält den Finanzmanager an, prüft die Sicherung und ersetzt erst dann alle Daten durch ihren Stand; schlägt eine Prüfung fehl, bleibt alles, wie es war. Danach meldest du dich neu an.
 
 Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänzen und neu starten.
 
@@ -55,7 +62,7 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 
 **Umstieg auf die Fassung mit Wiederherstellungsschlüssel:** Wer schon mit Anmeldung getestet hat, meldet sich nach dem Neustart einmal neu an und bekommt dabei seinen Wiederherstellungsschlüssel. Die Daten bleiben erhalten.
 
-**Wichtig:** Der Testbetrieb sichert **nicht täglich**, nur auf Abruf und nach Änderungen an Passwort oder Wiederherstellungsschlüssel. Er ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Die Datenbank selbst ist nicht verschlüsselt; wer echte Daten eingibt, schützt den Rechner mit Systemverschlüsselung (BitLocker, FileVault, LUKS), sichert nach jeder Sitzung und bewahrt die Sicherungen auch außerhalb des Rechners auf.
+**Wichtig:** Die tägliche Sicherung läuft nur, solange der Finanzmanager läuft. Der Testbetrieb ist nur auf diesem Rechner erreichbar (`127.0.0.1`), nicht im Netz. Die Datenbank selbst ist nicht verschlüsselt; wer echte Daten eingibt, schützt den Rechner mit Systemverschlüsselung (BitLocker, FileVault, LUKS) und wählt als Ziel der Sicherungen eine externe Platte oder ein NAS.
 
 ## Wichtiger Hinweis
 

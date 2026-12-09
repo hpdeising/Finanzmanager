@@ -10,12 +10,13 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from datetime import time as uhrzeit
 from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import URL, Engine, text
 
 from app.kern.db import erzeuge_engine
 from app.kern.sicherheit import Benutzer, aendere_passwort
@@ -24,7 +25,9 @@ from app.kern.sicherung.__main__ import main
 from app.kern.sicherung.auftrag import lege_auftrag_an, lies_auftrag
 from app.kern.sicherung.format import dateiname
 from app.kern.sicherung.modelle import Anlass
+from app.kern.sicherung.zeitplan import STANDARD_UHRZEIT
 from tests.anmeldung import GUENSTIG, PASSWORT
+from tests.datenbank import neue_testdatenbank
 from tests.kern.sicherung.instanz import NEUES_PASSWORT, T0, Instanz, stelle_her
 
 pytestmark = pytest.mark.usefixtures("pg_bin")
@@ -169,6 +172,9 @@ def test_zweite_sicherung_derselben_sekunde_wartet(
 
 
 def test_dienst_reagiert_auf_neue_auftraege(instanz: Instanz) -> None:
+    # Eine Sicherung von heute, damit keine tägliche fällig ist; die neue ersetzt sie, weil die
+    # Aufbewahrung je Tag nur die jüngste behält.
+    (instanz.ziel / dateiname(dienst.jetzt())).write_bytes(b"heute schon gesichert")
     halt = threading.Event()
     lauf = threading.Thread(
         target=dienst.laufe,
@@ -210,4 +216,154 @@ def test_befehlszeile_startet_den_dienst(instanz: Instanz, monkeypatch: pytest.M
 
     assert main(["dienst"]) == 0
 
-    assert aufrufe == [{"owner_url": owner_url, "ablage": instanz.ablage, "ziel": instanz.ziel}]
+    assert aufrufe == [
+        {
+            "owner_url": owner_url,
+            "ablage": instanz.ablage,
+            "ziel": instanz.ziel,
+            "uhrzeit": STANDARD_UHRZEIT,
+        }
+    ]
+
+
+def sichere_taeglich(instanz: Instanz, nicht_vor: datetime | None = None) -> datetime | None:
+    return dienst.sichere_taeglich(
+        owner_url=instanz.datenbank.owner_url,
+        ablage=instanz.ablage,
+        ziel=instanz.ziel,
+        uhrzeit=STANDARD_UHRZEIT,
+        nicht_vor=nicht_vor,
+    )
+
+
+def test_taegliche_sicherung_ohne_sicherung_im_ziel(instanz: Instanz) -> None:
+    """Noch keine Sicherung im Ziel: Der Dienst holt die tägliche sofort nach."""
+    assert sichere_taeglich(instanz) is None
+
+    [datei] = sicherungen(instanz)
+    stelle_her(instanz, datei, PASSWORT)
+
+
+def test_keine_taegliche_sicherung_nach_einer_sicherung_seit_dem_termin(instanz: Instanz) -> None:
+    vorhanden = instanz.ziel / dateiname(dienst.jetzt())
+    vorhanden.write_bytes(b"seit dem letzten Termin gesichert")
+
+    assert sichere_taeglich(instanz) is None
+
+    assert sicherungen(instanz) == [vorhanden]
+
+
+def test_gescheiterte_taegliche_sicherung_wartet_eine_stunde(
+    instanz: Instanz, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    jetzt = datetime(2026, 12, 9, 12, tzinfo=UTC)
+    monkeypatch.setattr(dienst, "jetzt", lambda: jetzt)
+    versuche: list[object] = []
+
+    def kaputt(**kwargs: object) -> None:
+        versuche.append(kwargs)
+        raise ValueError("Inhalt, der nicht in die Meldung gehört")
+
+    monkeypatch.setattr(dienst, "erstelle_sicherung", kaputt)
+
+    nicht_vor = sichere_taeglich(instanz)
+    assert nicht_vor == jetzt + dienst.NEUER_TAGESVERSUCH
+    assert len(versuche) == 1
+    assert "Inhalt" not in capsys.readouterr().out
+    # Bis dahin kein neuer Versuch, danach wieder.
+    assert sichere_taeglich(instanz, nicht_vor) == nicht_vor
+    assert len(versuche) == 1
+    assert nicht_vor is not None
+    jetzt = nicht_vor
+    assert sichere_taeglich(instanz, nicht_vor) == jetzt + dienst.NEUER_TAGESVERSUCH
+    assert len(versuche) == 2
+    assert sicherungen(instanz) == []
+
+
+def test_unerreichbares_ziel_haelt_den_dienst_nicht_an(
+    instanz: Instanz, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ist das Ziel weg (NAS nicht eingebunden), folgt nur ein neuer Versuch."""
+    instanz.ziel.rmdir()
+
+    assert sichere_taeglich(instanz) is not None
+
+    assert "Tägliche Sicherung gescheitert (FileNotFoundError)." in capsys.readouterr().out
+
+
+def test_ohne_haushalt_keine_taegliche_sicherung(
+    pg_bin: str, admin_url: URL, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Vor der Einrichtung gibt es nichts zu sichern; der Dienst meldet es und wartet."""
+    with neue_testdatenbank(admin_url) as datenbank:
+        nicht_vor = dienst.sichere_taeglich(
+            owner_url=datenbank.owner_url,
+            ablage=None,
+            ziel=tmp_path,
+            uhrzeit=STANDARD_UHRZEIT,
+            nicht_vor=None,
+        )
+    assert nicht_vor is not None
+    assert list(tmp_path.iterdir()) == []
+    assert "kein Haushalt eingerichtet" in capsys.readouterr().out
+
+
+def test_dienst_holt_die_taegliche_sicherung_beim_start_nach(instanz: Instanz) -> None:
+    halt = threading.Event()
+    lauf = threading.Thread(
+        target=dienst.laufe,
+        kwargs={
+            "owner_url": instanz.datenbank.owner_url,
+            "ablage": instanz.ablage,
+            "ziel": instanz.ziel,
+            "wartezeit": timedelta(milliseconds=200),
+            "weiter": lambda: not halt.is_set(),
+        },
+    )
+    lauf.start()
+    try:
+        frist = time.monotonic() + 60
+        while not sicherungen(instanz):
+            assert time.monotonic() < frist, "Der Dienst hat nicht täglich gesichert."
+            time.sleep(0.1)
+    finally:
+        halt.set()
+        lauf.join(timeout=30)
+    assert not lauf.is_alive()
+    assert len(sicherungen(instanz)) == 1
+
+
+@pytest.mark.parametrize(("wert", "erwartet"), [("22:15", uhrzeit(22, 15)), ("", STANDARD_UHRZEIT)])
+def test_befehlszeile_liest_die_uhrzeit(
+    instanz: Instanz, monkeypatch: pytest.MonkeyPatch, wert: str, erwartet: uhrzeit
+) -> None:
+    owner_url = instanz.datenbank.owner_url.render_as_string(hide_password=False)
+    monkeypatch.setenv("FINANZMANAGER_MIGRATION_DATABASE_URL", owner_url)
+    monkeypatch.setenv("FINANZMANAGER_SICHERUNGEN", str(instanz.ziel))
+    monkeypatch.setenv("FINANZMANAGER_SICHERUNG_UHRZEIT", wert)
+    aufrufe: list[object] = []
+
+    def laufe(**kwargs: object) -> None:
+        aufrufe.append(kwargs["uhrzeit"])
+
+    monkeypatch.setattr(dienst, "laufe", laufe)
+
+    assert main(["dienst"]) == 0
+    assert aufrufe == [erwartet]
+
+
+def test_befehlszeile_lehnt_eine_falsche_uhrzeit_ab(
+    instanz: Instanz, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner_url = instanz.datenbank.owner_url.render_as_string(hide_password=False)
+    monkeypatch.setenv("FINANZMANAGER_MIGRATION_DATABASE_URL", owner_url)
+    monkeypatch.setenv("FINANZMANAGER_SICHERUNGEN", str(instanz.ziel))
+    monkeypatch.setenv("FINANZMANAGER_SICHERUNG_UHRZEIT", "3 Uhr")
+
+    def laufe(**_: object) -> None:
+        pytest.fail("Der Dienst darf mit falscher Uhrzeit nicht starten.")
+
+    monkeypatch.setattr(dienst, "laufe", laufe)
+
+    with pytest.raises(SystemExit, match="FINANZMANAGER_SICHERUNG_UHRZEIT"):
+        main(["dienst"])
