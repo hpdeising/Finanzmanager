@@ -13,15 +13,24 @@ dependencies = [
     "defusedxml>=0.7.1",
     "docxtpl>=0.20.2",
     "fastapi>=0.165.0",
-    "psycopg[binary]>=3.3.6",
+    "psycopg>=3.3.6",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.3",
     "sqlalchemy>=2.1.4",
     "uvicorn>=0.54.0",
 ]
 
+# Die libpq bringt psycopg nicht selbst mit (E-48, schließt T-02):
+# - c: C-Erweiterung, gebaut gegen die libpq des Systems; so im Docker-Image, mit libpq5 aus
+#   Debians Hauptarchiv.
+# - Entwicklung und Tests nutzen das Binary-Wheel (Gruppe dev); es bündelt eigene native
+#   Bibliotheken und gehört deshalb nicht ins Image.
+[project.optional-dependencies]
+c = ["psycopg[c]>=3.3.6"]
+
 [dependency-groups]
 dev = [
+    "psycopg[binary]>=3.3.6",
     "httpx2>=2.16.2",
     "hypothesis>=6.169.0",
     "import-linter>=2.15",

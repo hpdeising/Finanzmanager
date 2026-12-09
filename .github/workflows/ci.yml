@@ -294,6 +294,46 @@ jobs:
                   raise AssertionError(pfad)
           EOF
 
+      # Backend-Image (Fachkonzept 11.3, E-48): psycopg nutzt die C-Erweiterung mit der libpq aus
+      # Debian, das Binary-Wheel ist nicht installiert. THIRD-PARTY-LICENSES enthält alle
+      # Python-Pakete mit Text, auch den ergänzten von docxtpl, und pg_dump mit seiner libpq.
+      - name: Lizenzhinweise und libpq im Backend-Image
+        run: |
+          docker compose exec -T backend cat /app/THIRD-PARTY-LICENSES > "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          grep -q '^psycopg-c 3\.' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          grep -q '^docxtpl .* (LGPL-2.1-only)$' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          grep -q '^PostgreSQL 18: pg_dump und pg_restore' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          grep -q 'PostgreSQL Global Development Group' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          if grep -q '^psycopg-binary ' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"; then
+            echo "psycopg-binary steht in THIRD-PARTY-LICENSES." >&2
+            exit 1
+          fi
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/lizenzen \
+            | jq -e 'any(.[]; .name == "psycopg-c") and all(.[]; .name != "psycopg-binary")'
+          docker compose exec -T backend python - <<'EOF'
+          import importlib.metadata
+          import pathlib
+          import subprocess
+
+          import psycopg
+          import psycopg_c
+
+          assert psycopg.pq.__impl__ == "c", psycopg.pq.__impl__
+          try:
+              importlib.metadata.distribution("psycopg-binary")
+          except importlib.metadata.PackageNotFoundError:
+              pass
+          else:
+              raise SystemExit("psycopg-binary ist im Image installiert.")
+          ziele = set()
+          for modul in pathlib.Path(psycopg_c.__file__).parent.rglob("*.so"):
+              ausgabe = subprocess.run(["ldd", str(modul)], capture_output=True, text=True, check=True)
+              ziele |= {z.split("=>")[1].split()[0] for z in ausgabe.stdout.splitlines() if "libpq.so" in z}
+          assert ziele and all(z.startswith("/") and "/postgresql/" not in z for z in ziele), ziele
+          print("psycopg-c mit", ", ".join(sorted(ziele)), "- libpq", psycopg.pq.version())
+          EOF
+
       # Nach dem Neustart neu anmelden: prüft die Anmeldung gegen den gespeicherten Hash und
       # den Wiederherstellungsschlüssel gegen seinen gespeicherten Umschlag (Passwort vergessen).
       # Das Zurücksetzen beauftragt eine neue Sicherung; sie ist fertig, bevor es weitergeht.
