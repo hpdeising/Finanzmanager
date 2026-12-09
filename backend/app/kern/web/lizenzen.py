@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Lizenzhinweise der Python-Pakete, die der Server zur Laufzeit nutzt (Fachkonzept 11.3).
 
-Ausgangspunkt sind die Abhängigkeiten des Pakets ``finanzmanager`` samt angeforderter Extras,
-rekursiv; Entwicklungswerkzeuge gehören nicht dazu. Ob die Lizenzen erlaubt sind, prüft
-``tests/test_lizenzen.py``; hier werden sie nur angezeigt. Native Bibliotheken in Wheels
-(etwa libpq in ``psycopg-binary``) nennt erst ``THIRD-PARTY-LICENSES`` (M9).
+Ausgangspunkt sind die Abhängigkeiten des Pakets ``finanzmanager`` samt der installierten
+Extras (im Image ``c``, E-48), rekursiv; Entwicklungswerkzeuge gehören nicht dazu. Ob die
+Lizenzen erlaubt sind, prüft ``tests/test_lizenzen.py``; hier werden sie nur angezeigt.
+
+Den Lizenztext liefert das Paket in seinen Metadaten. Fehlt er dort, kommt er aus
+``backend/lizenzen/<paket>/`` (Herkunft in der ``HERKUNFT.md`` daneben). Dieselben Hinweise
+schreibt ``lizenzdatei.py`` beim Bau des Images in ``THIRD-PARTY-LICENSES``.
 """
 
 import re
 from dataclasses import dataclass
 from importlib.metadata import Distribution, PackageNotFoundError, distribution
+from pathlib import Path
 from typing import Final
 
 WURZEL: Final = "finanzmanager"
+ERGAENZUNGEN: Final = Path(__file__).resolve().parents[3] / "lizenzen"
+"""Lizenztexte, die ein Paket nicht mitliefert, je Paket ein Ordner (normierter Name)."""
+HERKUNFT: Final = "HERKUNFT.md"
 _ANFORDERUNG = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?")
 _EXTRA = re.compile(r"""extra\s*==\s*["']([^"']+)["']""")
 _LIZENZDATEI = re.compile(r"(licen[cs]e|copying|notice)", re.IGNORECASE)
@@ -53,7 +60,20 @@ def _text(dist: Distribution) -> str:
                 texte.append(datei.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError):
                 continue
+    if not texte:
+        texte = _ergaenzung(str(dist.metadata["Name"]))
     return "\n\n".join(texte)
+
+
+def _ergaenzung(name: str) -> list[str]:
+    ordner = ERGAENZUNGEN / _normiert(name)
+    if not ordner.is_dir():
+        return []
+    return [
+        pfad.read_text(encoding="utf-8")
+        for pfad in sorted(ordner.iterdir())
+        if pfad.is_file() and pfad.name != HERKUNFT
+    ]
 
 
 def _abhaengigkeiten(dist: Distribution, extras: set[str]) -> list[tuple[str, set[str]]]:
@@ -82,7 +102,10 @@ def lizenzhinweise() -> list[Lizenzhinweis]:
     except PackageNotFoundError:
         return []
     besucht: dict[str, Lizenzhinweis] = {}
-    offen = _abhaengigkeiten(wurzel, set())
+    # Welche Extras angefordert wurden, steht nirgends; ein Extra zählt, wenn seine Pakete
+    # installiert sind. Fehlende überspringt die Schleife unten.
+    extras = {str(e) for e in wurzel.metadata.get_all("Provides-Extra") or []}
+    offen = _abhaengigkeiten(wurzel, extras)
     while offen:
         name, extras = offen.pop()
         try:
