@@ -19,6 +19,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 SKRIPT = REPO / "installer" / "linux" / "install.sh"
+GEMEINSAM = REPO / "installer" / "gemeinsam" / "installieren.sh"
 # Aus den Systemordnern, nicht aus dem PATH der Testumgebung, der eigene Hüllen enthalten kann.
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 WERKZEUGE = (
@@ -34,7 +35,6 @@ WERKZEUGE = (
     "sed",
     "tail",
     "tr",
-    "uname",
 )
 
 DOCKER = """#!/bin/sh
@@ -162,6 +162,8 @@ def inst(tmp_path: Path) -> Installation:
     ordner = tmp_path / "finanzmanager"
     (ordner / "installer" / "linux").mkdir(parents=True)
     shutil.copy2(SKRIPT, ordner / "installer" / "linux" / "install.sh")
+    (ordner / "installer" / "gemeinsam").mkdir()
+    shutil.copy2(GEMEINSAM, ordner / "installer" / "gemeinsam" / "installieren.sh")
     (ordner / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
@@ -169,6 +171,8 @@ def inst(tmp_path: Path) -> Installation:
         quelle = shutil.which(name, path=SYSTEMPFAD)
         assert quelle is not None, name
         (bin_ / name).symlink_to(quelle)
+    # Auch auf einem Rechner mit macOS (CI) soll das Skript sich unter Linux wähnen.
+    _ausfuehrbar(bin_ / "uname", "#!/bin/sh\necho Linux\n")
     _ausfuehrbar(bin_ / "docker", DOCKER)
     _ausfuehrbar(bin_ / "findmnt", FINDMNT)
     _ausfuehrbar(bin_ / "lsblk", LSBLK)
