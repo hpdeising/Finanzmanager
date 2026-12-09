@@ -87,9 +87,21 @@ Archiv und Prüfsumme der neuen Fassung laden wie oben, aber nicht entpacken. Im
 installer/linux/update.sh ~/Downloads/finanzmanager-<Fassung>.tar.gz
 ```
 
+Unter macOS heißt das Skript `installer/macos/update.sh`; es arbeitet genauso.
+
 Das Skript prüft die Prüfsumme, hält Backend, Oberfläche und Sicherungsdienst an und legt eine Sicherung an. Erst dann spielt es die neuen Dateien ein, lädt die neuen Images über ihren Digest und startet sie; die Datenbank wird dabei migriert. Zum Schluss prüft es, ob das Backend die neue Fassung meldet und die Oberfläche antwortet. Deine `.env` mit Passwörtern, Ziel und Uhrzeit bleibt.
 
 Scheitert ein Schritt nach der Sicherung, kehrt das Skript zur Vorversion zurück: alte Dateien, alte Images und, wenn die neue Fassung die Datenbank schon migriert haben kann, die Sicherung von eben. Migrationen laufen nur vorwärts, deshalb führt der Weg zurück über die Sicherung; dafür fragt `wiederherstellen.sh` nach deinem Passwort oder dem Wiederherstellungsschlüssel. Nur eine aus dem Quellcode gebaute Installation aktualisierst du mit `git pull` und `installer/linux/install.sh --aus-quellcode`.
+
+## Installieren unter macOS
+
+Archiv und Prüfsumme laden wie unter Linux, mit `shasum -a 256 -c finanzmanager-<Fassung>.tar.gz.sha256` prüfen und im Terminal mit `tar xzf finanzmanager-<Fassung>.tar.gz` entpacken. Im entpackten Ordner startest du `installer/macos/install.sh`.
+
+Der Finanzmanager läuft in Docker Desktop (<https://docs.docker.com/desktop/setup/install/mac-install/>) oder OrbStack (<https://orbstack.dev/download>); beide sind für den privaten Gebrauch kostenlos. Fehlt beides, bietet das Skript an, die Downloadseite zu öffnen, und hört auf; installiert wird nichts. Läuft Docker nicht, bittet es, Docker Desktop oder OrbStack zu starten. Sonst geht es weiter wie unter Linux: `.env`, Ziel und Uhrzeit der Sicherungen, Start der Container, mit denselben Angaben (`--ziel`, `--uhrzeit`, `--ohne-rueckfragen`, `--aus-quellcode`). Unterschiede:
+
+- Liegt das Ziel unter `/Volumes` und ist die Platte oder das NAS gerade nicht verbunden, hört das Skript auf.
+- Es prüft, ob FileVault die Platte mit der Installation und mit den Daten von Docker (in deiner Library) verschlüsselt, und warnt, wenn nicht.
+- Die tägliche Sicherung läuft nur, solange Docker Desktop oder OrbStack läuft; eine verpasste holt der Finanzmanager nach. Damit das nach einem Neustart von selbst geschieht, in Docker Desktop oder OrbStack „Beim Anmelden starten“ einschalten.
 
 ## Wichtiger Hinweis
 

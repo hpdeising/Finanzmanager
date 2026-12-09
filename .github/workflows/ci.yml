@@ -161,6 +161,36 @@ jobs:
       - name: Build
         run: npm run build
 
+  # Die Installer laufen unter macOS mit dessen Werkzeugen (BSD awk, sed, tar, cp). Docker gibt
+  # es auf den Runnern für macOS nicht; die Tests nehmen Attrappen. Ohne conftest.py, die die
+  # Datenbank-Abhängigkeiten des Backends braucht, genügt pytest.
+  installer-macos:
+    name: Installer (macOS)
+    runs-on: macos-15
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python einrichten
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+
+      # Dieselben Fassungen wie in uv.lock.
+      - name: pytest installieren
+        run: >-
+          python -m pip install --disable-pip-version-check
+          "pytest==9.2.0" "pluggy==1.6.0" "iniconfig==2.3.1" "packaging==26.3" "pygments==2.21.0"
+
+      - name: Tests der Installer
+        run: python -m pytest --noconftest -p no:cacheprovider tests/installer
+
   compose:
     name: Testbetrieb (Compose)
     runs-on: ubuntu-24.04

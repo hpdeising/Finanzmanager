@@ -160,4 +160,4 @@ jobs:
           case "$TAG" in *a* | *b* | *rc*) vorab=(--prerelease) ;; esac
           gh release create "$TAG" "$archiv" "$archiv.sha256" bilder.env \
             --verify-tag --title "Finanzmanager $TAG" "${vorab[@]}" \
-            --notes "Installation unter Linux: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh starten (README, „Installieren unter Linux“)."
+            --notes "Installation: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh oder installer/macos/install.sh starten (README, „Installieren unter Linux“ und „Installieren unter macOS“). Aktualisieren: installer/linux/update.sh oder installer/macos/update.sh mit dem Archiv aufrufen."
