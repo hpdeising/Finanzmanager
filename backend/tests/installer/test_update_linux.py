@@ -22,6 +22,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 SKRIPT = REPO / "installer" / "linux" / "update.sh"
+GEMEINSAM = REPO / "installer" / "gemeinsam" / "aktualisieren.sh"
 # Aus den Systemordnern, nicht aus dem PATH der Testumgebung, der eigene Hüllen enthalten kann.
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 WERKZEUGE = (
@@ -37,7 +38,6 @@ WERKZEUGE = (
     "mkdir",
     "rm",
     "sed",
-    "sha256sum",
     "sort",
     "tail",
     "tar",
@@ -90,8 +90,9 @@ echo "wiederherstellen.sh $* | $(head -n 1 docker-compose.yml)" >> "$PROTOKOLL"
 """
 
 NEUES_INSTALL = """#!/bin/sh
+plattform="$(basename "$(dirname "$0")")"
 cd "$(dirname "$0")/../.."
-echo "neues install.sh $* | $(head -n 1 docker-compose.yml)" >> "$PROTOKOLL"
+echo "neues $plattform/install.sh $* | $(head -n 1 docker-compose.yml)" >> "$PROTOKOLL"
 echo "FINANZMANAGER_BACKEND_BILD=$NEU_BILD" >> .env
 [ "${ATTRAPPE_INSTALL:-ok}" = ok ]
 """
@@ -153,7 +154,9 @@ def baue_archiv(
         if bilder_env is not None:
             _datei(tar, "bilder.env", bilder_env)
         _datei(tar, "installer/linux/install.sh", NEUES_INSTALL, ausfuehrbar=True)
+        _datei(tar, "installer/macos/install.sh", NEUES_INSTALL, ausfuehrbar=True)
         _datei(tar, "installer/linux/update.sh", NEUES_UPDATE, ausfuehrbar=True)
+        _datei(tar, "installer/gemeinsam/aktualisieren.sh", NEUES_UPDATE)
         _datei(tar, "nur-neu.txt", "neu\n")
     summe = pruefsumme or hashlib.sha256(archiv.read_bytes()).hexdigest()
     (ziel / f"{archiv.name}.sha256").write_text(f"{summe}  {archiv.name}\n", encoding="utf-8")
@@ -164,6 +167,8 @@ def baue_archiv(
 def inst(tmp_path: Path) -> Installation:
     ordner = tmp_path / "finanzmanager"
     _ausfuehrbar(ordner / "installer" / "linux" / "update.sh", SKRIPT.read_text(encoding="utf-8"))
+    (ordner / "installer" / "gemeinsam").mkdir()
+    shutil.copy2(GEMEINSAM, ordner / "installer" / "gemeinsam" / "aktualisieren.sh")
     _ausfuehrbar(ordner / "installer" / "linux" / "install.sh", "#!/bin/sh\n# alt\n")
     _ausfuehrbar(ordner / "sichern.sh", SICHERN)
     _ausfuehrbar(ordner / "wiederherstellen.sh", WIEDERHERSTELLEN)
@@ -179,6 +184,11 @@ def inst(tmp_path: Path) -> Installation:
         quelle = shutil.which(name, path=SYSTEMPFAD)
         assert quelle is not None, name
         (bin_ / name).symlink_to(quelle)
+    # Prüfsumme: sha256sum unter Linux, shasum unter macOS.
+    pruefer = [n for n in ("sha256sum", "shasum") if shutil.which(n, path=SYSTEMPFAD)]
+    assert pruefer
+    for name in pruefer:
+        (bin_ / name).symlink_to(str(shutil.which(name, path=SYSTEMPFAD)))
     _ausfuehrbar(bin_ / "docker", DOCKER)
     downloads = tmp_path / "downloads"
     downloads.mkdir()
@@ -192,6 +202,7 @@ def starte(
     *args: str,
     cwd: Path | None = None,
     umgebung: dict[str, str] | None = None,
+    plattform: str = "linux",
     **attrappen: str,
 ) -> Lauf:
     env = {"PATH": str(inst.bin), "PROTOKOLL": str(inst.protokoll), "NEU_BILD": NEU_BILD}
@@ -200,7 +211,7 @@ def starte(
     if not args:
         args = (str(inst.archiv),)
     ergebnis = subprocess.run(  # noqa: S603 - Skript aus diesem Repository, feste Argumente
-        [str(inst.ordner / "installer" / "linux" / "update.sh"), *args],
+        [str(inst.ordner / "installer" / plattform / "update.sh"), *args],
         capture_output=True,
         text=True,
         env=env,
@@ -246,7 +257,7 @@ def test_erfolgreiches_update(inst: Installation) -> None:
         aufrufe,
         "docker compose stop frontend backend sicherung",
         "sichern.sh",
-        "neues install.sh --ohne-rueckfragen | # neu",
+        "neues linux/install.sh --ohne-rueckfragen | # neu",
         "docker compose exec -T backend ",
         "docker compose exec -T frontend ",
     )
@@ -258,6 +269,21 @@ def test_ersetzt_sich_selbst_ohne_die_neue_datei_weiterzulesen(inst: Installatio
     assert lauf.code == 0, lauf.fehler
     assert "kaputt" not in lauf.aus
     assert inst.lies("installer/linux/update.sh") == NEUES_UPDATE
+    assert inst.lies("installer/gemeinsam/aktualisieren.sh") == NEUES_UPDATE
+
+
+def test_pruefsumme_mit_shasum(inst: Installation) -> None:
+    """Unter macOS fehlt sha256sum mitunter; dann rechnet shasum."""
+    if not shutil.which("shasum", path=SYSTEMPFAD):
+        # Ohne shasum auf diesem Rechner prüft der Test den anderen Weg.
+        assert (inst.bin / "sha256sum").exists()
+        return
+    (inst.bin / "sha256sum").unlink(missing_ok=True)
+    baue_archiv(inst.archiv.parent, pruefsumme="0" * 64)
+    assert "Die Prüfsumme stimmt nicht" in starte(inst).fehler
+    baue_archiv(inst.archiv.parent)
+    lauf = starte(inst)
+    assert lauf.code == 0, lauf.fehler
 
 
 def test_relativer_pfad_zum_archiv(inst: Installation) -> None:
@@ -325,7 +351,7 @@ def test_ohne_neue_sicherung_aendert_sich_nichts(
     assert "der Finanzmanager läuft weiter" in lauf.fehler or "nichts wurde geändert" in lauf.fehler
     aufrufe = inst.aufrufe()
     assert _vor(aufrufe, "docker compose stop", "sichern.sh", "docker compose up --detach --wait")
-    assert not [a for a in aufrufe if a.startswith("neues install.sh")]
+    assert not [a for a in aufrufe if a.startswith("neues ")]
     assert inst.lies("docker-compose.yml") == "# alt\n"
     assert not inst.arbeit.exists()
 
@@ -341,6 +367,9 @@ def test_start_scheitert_vor_der_migration(inst: Installation) -> None:
     assert inst.lies(".env") == ENV
     assert inst.lies("bilder.env") == ALTE_BILDER_ENV
     assert inst.lies("installer/linux/update.sh") == SKRIPT.read_text(encoding="utf-8")
+    assert inst.lies("installer/gemeinsam/aktualisieren.sh") == GEMEINSAM.read_text(
+        encoding="utf-8"
+    )
     assert not (inst.ordner / "nur-neu.txt").exists()
     assert not inst.arbeit.exists()
     assert sorted(p.name for p in (inst.ordner / "sicherungen").iterdir()) == [
@@ -348,7 +377,9 @@ def test_start_scheitert_vor_der_migration(inst: Installation) -> None:
         NEUE_SICHERUNG,
     ]
     aufrufe = inst.aufrufe()
-    assert _vor(aufrufe, "neues install.sh", "docker compose down", "docker compose up --detach")
+    assert _vor(
+        aufrufe, "neues linux/install.sh", "docker compose down", "docker compose up --detach"
+    )
     assert not [a for a in aufrufe if a.startswith("wiederherstellen")]
 
 
@@ -396,3 +427,17 @@ def test_bilder_env_der_neuen_fassung_verschwindet_beim_zurueckkehren(inst: Inst
     lauf = starte(inst, ATTRAPPE_INSTALL="fehler", ATTRAPPE_EINRICHTUNG_BILD=ALT_BILD)
     assert lauf.code == 1
     assert not (inst.ordner / "bilder.env").exists()
+
+
+def test_macos_startet_das_install_sh_fuer_macos(inst: Installation) -> None:
+    """installer/macos/update.sh teilt den Ablauf mit Linux und startet das install.sh für macOS."""
+    _ausfuehrbar(
+        inst.ordner / "installer" / "macos" / "update.sh",
+        (REPO / "installer" / "macos" / "update.sh").read_text(encoding="utf-8"),
+    )
+    assert "Aufruf: installer/macos/update.sh" in starte(inst, "--help", plattform="macos").aus
+    lauf = starte(inst, plattform="macos")
+    assert lauf.code == 0, lauf.fehler
+    aufrufe = inst.aufrufe()
+    assert "neues macos/install.sh --ohne-rueckfragen | # neu" in aufrufe
+    assert not [a for a in aufrufe if a.startswith("neues linux/")]
