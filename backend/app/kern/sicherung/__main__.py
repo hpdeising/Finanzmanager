@@ -2,19 +2,20 @@
 """Befehle für Sicherung und Wiederherstellung (Fachkonzept 11.1, E-44).
 
 Im Testbetrieb rufen ``sichern.sh`` und ``wiederherstellen.sh`` sie im Dienst ``werkzeug``
-auf; die tägliche Sicherung und die Wahl des Ziels folgen mit M9::
+auf::
 
     python -m app.kern.sicherung sichern [--ziel VERZEICHNIS]
     python -m app.kern.sicherung wiederherstellen DATEI
     python -m app.kern.sicherung dienst
 
-``dienst`` läuft dauerhaft als Dienst ``sicherung`` und erstellt eine Sicherung, sobald die
-Anwendung einen Auftrag anlegt (``dienst.py``).
+``dienst`` läuft dauerhaft als Dienst ``sicherung``, erstellt eine Sicherung, sobald die
+Anwendung einen Auftrag anlegt, und sichert täglich (``dienst.py``, ``zeitplan.py``).
 
 Gelesen werden ``FINANZMANAGER_MIGRATION_DATABASE_URL`` (Eigentümerrolle),
 ``FINANZMANAGER_ADMIN_DATABASE_URL`` (Superuser, nur zum Wiederherstellen),
-``FINANZMANAGER_DOKUMENTE``, ``FINANZMANAGER_SICHERUNGEN`` (Ziel, wenn ``--ziel`` fehlt) und
-``FINANZMANAGER_PG_BIN``. Passwort oder Wiederherstellungsschlüssel kommen von der Tastatur
+``FINANZMANAGER_DOKUMENTE``, ``FINANZMANAGER_SICHERUNGEN`` (Ziel, wenn ``--ziel`` fehlt),
+``FINANZMANAGER_SICHERUNG_UHRZEIT`` (Termin der täglichen Sicherung, ``HH:MM``, Vorgabe 03:30)
+und ``FINANZMANAGER_PG_BIN``. Passwort oder Wiederherstellungsschlüssel kommen von der Tastatur
 (ohne Echo) oder, ohne Terminal, als erste Zeile der Standardeingabe; nie als Argument.
 Meldungen nennen keine Inhalte, nur Dateinamen, Zahlen und IDs.
 """
@@ -24,6 +25,7 @@ import getpass
 import os
 import signal
 import sys
+from datetime import time
 from pathlib import Path
 from types import FrameType
 
@@ -42,6 +44,7 @@ from app.kern.sicherung.wiederherstellen import (
     PruefungFehlgeschlagenError,
     stelle_wieder_her,
 )
+from app.kern.sicherung.zeitplan import STANDARD_UHRZEIT, UHRZEIT_VARIABLE, lies_uhrzeit
 
 
 def _melde(text: str, *, fehler: bool = False) -> None:
@@ -88,6 +91,17 @@ def sichern(ziel: Path | None) -> int:
     return 0
 
 
+def _uhrzeit() -> time:
+    wert = os.environ.get(UHRZEIT_VARIABLE)
+    if not wert:
+        return STANDARD_UHRZEIT
+    try:
+        return lies_uhrzeit(wert)
+    except ValueError as fehler:
+        msg = f"{UHRZEIT_VARIABLE}: {fehler}"
+        raise SystemExit(msg) from None
+
+
 def _beende(_signal: int, _rahmen: FrameType | None) -> None:
     raise SystemExit(0)
 
@@ -98,10 +112,14 @@ def dienst() -> int:
     if not verzeichnis.is_dir():
         msg = f"Das Ziel {verzeichnis} ist kein Verzeichnis."
         raise SystemExit(msg)
+    uhrzeit = _uhrzeit()
     signal.signal(signal.SIGTERM, _beende)
-    _melde(f"Sicherungsdienst bereit; Ziel {verzeichnis}.")
+    _melde(f"Sicherungsdienst bereit; Ziel {verzeichnis}, täglich um {uhrzeit:%H:%M} Uhr.")
     sicherungsdienst.laufe(
-        owner_url=_umgebung(MIGRATION_URL_VARIABLE), ablage=_ablage(), ziel=verzeichnis
+        owner_url=_umgebung(MIGRATION_URL_VARIABLE),
+        ablage=_ablage(),
+        ziel=verzeichnis,
+        uhrzeit=uhrzeit,
     )
     return 0
 

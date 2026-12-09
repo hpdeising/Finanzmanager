@@ -173,8 +173,30 @@ jobs:
 
       # Derselbe Weg wie im README („Ausprobieren“): ausprobieren.sh legt die .env mit
       # zufälligen Passwörtern an, baut die Images und wartet, bis alle Dienste bereit sind.
+      # Die Sicherungen gehen in ein gewähltes Ziel außerhalb des Repos (E-44); das Skript legt
+      # es an, ./sicherungen entsteht nicht. Die Uhrzeit der täglichen Sicherung ist gewählt.
       - name: Starten wie im README
-        run: ./ausprobieren.sh
+        run: |
+          echo "FINANZMANAGER_SICHERUNGSZIEL=$RUNNER_TEMP/sicherungsziel" >> "$GITHUB_ENV"
+          echo "FINANZMANAGER_SICHERUNG_UHRZEIT=04:15" >> "$GITHUB_ENV"
+          export FINANZMANAGER_SICHERUNGSZIEL="$RUNNER_TEMP/sicherungsziel"
+          export FINANZMANAGER_SICHERUNG_UHRZEIT=04:15
+          ./ausprobieren.sh
+          test "$(stat -c '%a %u' "$FINANZMANAGER_SICHERUNGSZIEL")" = "700 $(id -u)"
+          test ! -e sicherungen
+          cat > "$RUNNER_TEMP/warte-auf-meldung" <<'EOF'
+          #!/bin/sh
+          for _ in $(seq 1 60); do
+            if docker compose logs --no-color sicherung | grep -F -- "$1" > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Der Sicherungsdienst meldet nicht: $1" >&2
+          exit 1
+          EOF
+          chmod +x "$RUNNER_TEMP/warte-auf-meldung"
+          "$RUNNER_TEMP/warte-auf-meldung" "täglich um 04:15 Uhr"
 
       # Wie im README: Die Einrichtung legt den ersten Benutzer an und meldet ihn an
       # (Fachkonzept 11.1). Das Sitzungscookie hält curl in einer Datei außerhalb des Repos,
@@ -219,7 +241,7 @@ jobs:
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             http://127.0.0.1:8080/api/sitzung | grep -q '"wiederherstellung_bestaetigt":true'
           datei="$("$RUNNER_TEMP/warte-auf-sicherung" "$(jq -r .sicherungsauftrag "$RUNNER_TEMP/bestaetigung.json")")"
-          test "$(stat -c '%a %u' "sicherungen/$datei")" = "600 $(id -u)"
+          test "$(stat -c '%a %u' "$FINANZMANAGER_SICHERUNGSZIEL/$datei")" = "600 $(id -u)"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/dashboard)" = 401
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             http://127.0.0.1:8080/api/dashboard | grep -q verbindlichkeiten.restschuld
@@ -354,7 +376,7 @@ jobs:
           ./sichern.sh
           # Die jüngste Sicherung; ältere desselben Tags (vom Sicherungsdienst) hat die
           # Aufbewahrung schon gelöscht.
-          datei="$(ls -t sicherungen/finanzmanager-*.sicherung | head -n 1)"
+          datei="$(ls -t "$FINANZMANAGER_SICHERUNGSZIEL"/finanzmanager-*.sicherung | head -n 1)"
           test "$(stat -c '%a %u' "$datei")" = "600 $(id -u)"
           if grep -a -q -e GK-0001 -e Testbetrieb -e erika "$datei"; then
             echo "Die Sicherung enthält Klartext." >&2
@@ -411,7 +433,7 @@ jobs:
             -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/anmeldung.json")" \
             -d '{"passwort":"Testbetrieb-Passwort-2","neues_passwort":"Testbetrieb-Passwort-3"}' \
             --output "$RUNNER_TEMP/neues-passwort.json" http://127.0.0.1:8080/api/zugang/passwort
-          datei="sicherungen/$("$RUNNER_TEMP/warte-auf-sicherung" "$(jq -r .sicherungsauftrag "$RUNNER_TEMP/neues-passwort.json")")"
+          datei="$FINANZMANAGER_SICHERUNGSZIEL/$("$RUNNER_TEMP/warte-auf-sicherung" "$(jq -r .sicherungsauftrag "$RUNNER_TEMP/neues-passwort.json")")"
           test "$(stat -c '%a %u' "$datei")" = "600 $(id -u)"
           lies() {
             curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" "http://127.0.0.1:8080$1"
@@ -434,6 +456,24 @@ jobs:
             -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-3"}' \
             --output /dev/null http://127.0.0.1:8080/api/anmeldung
           test "$(lies "$basis" | jq length)" = 1
+
+      # Tägliche Sicherung (Fachkonzept 11.1, E-44): Fehlt seit dem letzten Termin eine
+      # Sicherung im Ziel, holt der Dienst sie beim Start nach. Dafür die vorhandenen beiseite
+      # legen und den Dienst neu starten.
+      - name: Tägliche Sicherung beim Start nachgeholt
+        run: |
+          mkdir "$RUNNER_TEMP/beiseite"
+          mv "$FINANZMANAGER_SICHERUNGSZIEL"/finanzmanager-*.sicherung "$RUNNER_TEMP/beiseite/"
+          docker compose restart sicherung
+          for _ in $(seq 1 90); do
+            if ls "$FINANZMANAGER_SICHERUNGSZIEL"/finanzmanager-*.sicherung >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          datei="$(ls "$FINANZMANAGER_SICHERUNGSZIEL"/finanzmanager-*.sicherung)"
+          test "$(stat -c '%a %u' "$datei")" = "600 $(id -u)"
+          "$RUNNER_TEMP/warte-auf-meldung" "Täglich gesichert: $(basename "$datei")."
 
       - name: Nur die Oberfläche ist veröffentlicht, nur an 127.0.0.1
         run: |

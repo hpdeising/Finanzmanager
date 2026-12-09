@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Testbetrieb: eine Sicherung aus ./sicherungen wiederherstellen (Fachkonzept 11.1, E-44).
+# Testbetrieb: eine Sicherung aus dem Ziel der Sicherungen wiederherstellen (Fachkonzept 11.1,
+# E-44). Ziel wie in docker-compose.yml, Vorgabe ./sicherungen:
 #
 #   ./wiederherstellen.sh sicherungen/finanzmanager-20261208T183000Z.sicherung
 #
@@ -10,13 +11,18 @@
 set -eu
 cd "$(dirname "$0")"
 
+# Ziel der Sicherungen wie in docker-compose.yml: aus der Umgebung, sonst aus .env, sonst
+# ./sicherungen.
+ziel="${FINANZMANAGER_SICHERUNGSZIEL:-$(sed -n 's/^FINANZMANAGER_SICHERUNGSZIEL=//p' .env 2>/dev/null | tail -n 1)}"
+ziel="${ziel:-./sicherungen}"
+
 if [ "$#" -ne 1 ]; then
-    echo "Aufruf: ./wiederherstellen.sh sicherungen/finanzmanager-….sicherung" >&2
+    echo "Aufruf: ./wiederherstellen.sh $ziel/finanzmanager-….sicherung" >&2
     exit 2
 fi
 name="$(basename "$1")"
-if [ ! -f "sicherungen/$name" ]; then
-    echo "Die Sicherung muss in ./sicherungen liegen: $name" >&2
+if [ ! -f "$ziel/$name" ]; then
+    echo "Die Sicherung muss im Ziel der Sicherungen liegen ($ziel): $name" >&2
     exit 2
 fi
 
