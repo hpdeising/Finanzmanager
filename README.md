@@ -113,7 +113,7 @@ Auf Wunsch öffnest du den Finanzmanager auch von Laptop, Tablet oder Telefon im
 
 - Der Rechner mit dem Finanzmanager hat im Router eine **feste IP-Adresse** (in der FRITZ!Box etwa unter „Heimnetz“ → „Netzwerk“ → Gerät bearbeiten → „Diesem Netzwerkgerät immer die gleiche IPv4-Adresse zuweisen“).
 - Er hat einen **Namen**, unter dem die Geräte im Heimnetz ihn finden, etwa `finanzen.fritz.box`: Die FRITZ!Box löst den Gerätenamen mit der Endung `.fritz.box` auf, andere Router mit ihrer eigenen Endung. Prüfe auf einem anderen Gerät mit `ping finanzen.fritz.box`, ob der Name die feste Adresse ergibt. Klappt das nicht, gib bei der Installation zusätzlich die IP-Adresse an und öffne den Finanzmanager über sie.
-- Port 443 ist auf dem Rechner frei, sonst wählst du einen anderen.
+- Port 443 ist auf dem Rechner frei, sonst wählst du einen anderen. Ist er belegt, etwa von einem anderen Webserver, oder darf Docker ihn nicht öffnen (Ports unter 1024 bei Docker ohne Root-Rechte), sagt das Skript das und nennt den Ausweg `--https-port 8443`; die Adresse lautet dann zum Beispiel `https://finanzen.fritz.box:8443`.
 
 **Einrichten:** `installer/linux/install.sh` (unter macOS `installer/macos/install.sh`) noch einmal starten und bei „Erreichbar“ `2` wählen, dann Name, auf Wunsch die IP-Adresse, Port und Zertifikat angeben. Ohne Rückfragen:
 

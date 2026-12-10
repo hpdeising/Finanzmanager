@@ -277,6 +277,33 @@ hole_stammzertifikat() {
         | awk '{ print toupper($1) }' | sed 's/../&:/g; s/:$//')"
 }
 
+# Konnte der Dienst „https“ seinen Port nicht öffnen, nennt das Skript Port und Ausweg statt nur
+# „Der Start ist gescheitert“. Den Grund hält Docker am angelegten, nicht gestarteten Container
+# fest (State.Error): belegt (Linux: „address already in use“, ein anderer Container: „port is
+# already allocated“) oder nicht erlaubt (Docker ohne Root: „cannot expose privileged port“,
+# sonst „bind: permission denied“). Die .env nennt dann schon den Heimnetz-Betrieb; ein erneuter
+# Aufruf mit anderem Port oder mit --netz lokal geht ohne Handarbeit. Andere Gründe: zurück, und
+# es bleibt bei der allgemeinen Meldung.
+https_startfehler() {
+    container="$(docker compose ps --all --quiet https 2> /dev/null || true)"
+    [ -n "$container" ] || return 0
+    startfehler="$(docker inspect --format '{{.State.Error}}' "$container" 2> /dev/null || true)"
+    case "$startfehler" in
+        *"address already in use"* | *"port is already allocated"*)
+            meldung="Port $https_port für HTTPS ist auf diesem Rechner schon belegt, etwa von einem anderen Webserver."
+            ;;
+        *"privileged port"* | *"bind: permission denied"*)
+            meldung="Port $https_port für HTTPS darf Docker hier nicht öffnen: Ports unter 1024 brauchen Rechte, die etwa Docker ohne Root nicht hat."
+            ;;
+        *) return 0 ;;
+    esac
+    fehler "Der Start ist gescheitert. $meldung" \
+        "Ausweg: ein freier Port ab 1024, etwa" \
+        "  $PLATTFORM_SKRIPT --https-port 8443" \
+        "Die Adresse lautet dann https://$rechnername:8443. Oder zurück auf nur diesen Rechner:" \
+        "  $PLATTFORM_SKRIPT --netz lokal"
+}
+
 # Adresse, Stammzertifikat und Abschnitt der README für die Geräte (E-49).
 heimnetz_hinweise() {
     echo "Im Heimnetz erreichbar, nur über HTTPS: $adresse"
@@ -593,6 +620,7 @@ installieren() {
         start="--build"
     fi
     if ! docker compose up "$start" --detach --wait; then
+        [ "$netz" = lokal ] || https_startfehler
         fehler "Der Start ist gescheitert. Protokolle: docker compose logs"
     fi
     if [ "$netz" = heimnetz ]; then

@@ -64,6 +64,11 @@ case "$*" in
  PORT=${FINANZMANAGER_HTTPS_PORT-} ZERT=${FINANZMANAGER_ZERTIFIKAT-}\
  ORDNER=${FINANZMANAGER_ZERTIFIKATSORDNER-}" >> "$PROTOKOLL"
         case ",${COMPOSE_PROFILES-}," in *,heimnetz,*) echo c0ffee > "$zustand" ;; esac
+        # Der Dienst „https“ ist angelegt, startet aber nicht; Docker hält den Grund fest.
+        if [ -n "${ATTRAPPE_HTTPS_FEHLER-}" ] && [ -f "$zustand" ]; then
+            echo "Error response from daemon: $ATTRAPPE_HTTPS_FEHLER" >&2
+            exit 1
+        fi
         ;;
     *) echo "docker $*" >> "$PROTOKOLL" ;;
 esac
@@ -72,6 +77,7 @@ case "$*" in
     "info --format "*) echo /var/lib/docker ;;
     "compose ps --all --quiet https") cat "$zustand" 2> /dev/null || true ;;
     "compose rm --stop --force https") rm -f "$zustand" ;;
+    "inspect --format {{.State.Error}} c0ffee") echo "${ATTRAPPE_HTTPS_FEHLER-}" ;;
     "compose exec -T https cat "*)
         [ -f "$zustand" ] || exit 1
         cat "$ATTRAPPE_STAMM"
@@ -276,6 +282,87 @@ def test_https_antwortet_nicht(inst: Installation) -> None:
     assert "docker compose logs https" in lauf.fehler
     # Bis zu einer Minute: 30 Versuche mit 2 Sekunden Pause.
     assert inst.aufrufe().count("sleep 2") == 29
+
+
+BELEGT = (
+    "failed to set up container networking: driver failed programming external connectivity on"
+    " endpoint finanzmanager-https-1 (0a1b): failed to bind host port 0.0.0.0:443/tcp:"
+    " address already in use"
+)
+# Docker Desktop unter macOS, wenn ein anderer Container den Port hält.
+VERGEBEN = "Bind for 0.0.0.0:443 failed: port is already allocated"
+# Docker ohne Root (RootlessKit) und Ports unter 1024.
+NICHT_ERLAUBT = (
+    "driver failed programming external connectivity on endpoint finanzmanager-https-1 (0a1b):"
+    " error while calling RootlessKit PortManager.AddPort(): cannot expose privileged port 443,"
+    " you can add 'net.ipv4.ip_unprivileged_port_start=443' to /etc/sysctl.conf"
+)
+
+
+@pytest.mark.parametrize(
+    ("startfehler", "meldung"),
+    [
+        (BELEGT, "Port 443 für HTTPS ist auf diesem Rechner schon belegt"),
+        (VERGEBEN, "Port 443 für HTTPS ist auf diesem Rechner schon belegt"),
+        (NICHT_ERLAUBT, "Port 443 für HTTPS darf Docker hier nicht öffnen"),
+    ],
+)
+def test_https_port_nicht_zu_oeffnen(inst: Installation, startfehler: str, meldung: str) -> None:
+    """Statt nur „Der Start ist gescheitert“: Port und Ausweg; danach geht es ohne Handarbeit."""
+    lauf = heimnetz(
+        inst,
+        "--ohne-rueckfragen",
+        "--netz",
+        "heimnetz",
+        "--rechnername",
+        NAME,
+        ATTRAPPE_HTTPS_FEHLER=startfehler,
+    )
+    assert lauf.code == 1
+    assert meldung in lauf.fehler
+    assert "installer/linux/install.sh --https-port 8443" in lauf.fehler
+    assert f"https://{NAME}:8443" in lauf.fehler
+    assert "installer/linux/install.sh --netz lokal" in lauf.fehler
+    # Kein Stammzertifikat, keine HTTPS-Prüfung: Der Dienst lief nie.
+    assert not (inst.ordner / STAMMZERTIFIKAT).exists()
+    assert not any("backend python" in a for a in inst.aufrufe())
+    # Die .env nennt schon den Heimnetz-Betrieb mit dem gescheiterten Port.
+    assert letzter(inst, "COMPOSE_PROFILES") == "heimnetz"
+    assert letzter(inst, "FINANZMANAGER_HTTPS_PORT") == "443"
+
+    # Erneuter Aufruf mit anderem Port: Name und übrige Angaben kommen aus der .env.
+    lauf = heimnetz(inst, "--ohne-rueckfragen", "--https-port", "8443")
+    assert lauf.code == 0, lauf.fehler
+    assert letzter(inst, "FINANZMANAGER_HTTPS_PORT") == "8443"
+    assert f"Der Finanzmanager läuft: https://{NAME}:8443\n" in lauf.aus
+
+
+def test_nach_gescheitertem_port_zurueck_auf_lokal(inst: Installation) -> None:
+    args = ("--ohne-rueckfragen", "--netz", "heimnetz", "--rechnername", NAME)
+    assert heimnetz(inst, *args, ATTRAPPE_HTTPS_FEHLER=BELEGT).code == 1
+    lauf = heimnetz(inst, "--ohne-rueckfragen", "--netz", "lokal")
+    assert lauf.code == 0, lauf.fehler
+    # Der angelegte, nie gestartete Dienst wird entfernt.
+    assert "docker compose rm --stop --force https" in inst.aufrufe()
+    assert not https_laeuft(inst)
+    assert letzter(inst, "COMPOSE_PROFILES") == ""
+    assert letzter(inst, "FINANZMANAGER_COOKIE_SECURE") == ""
+    assert "Der Finanzmanager läuft: http://127.0.0.1:8080" in lauf.aus
+
+
+def test_anderer_startfehler_bleibt_allgemein(inst: Installation) -> None:
+    lauf = heimnetz(
+        inst,
+        "--ohne-rueckfragen",
+        "--netz",
+        "heimnetz",
+        "--rechnername",
+        NAME,
+        ATTRAPPE_HTTPS_FEHLER="error mounting /etc/caddy/Caddyfile: not a directory",
+    )
+    assert lauf.code == 1
+    assert "Der Start ist gescheitert. Protokolle: docker compose logs" in lauf.fehler
+    assert "--https-port" not in lauf.fehler
 
 
 # --- Installer: zurück zu „nur dieser Rechner“ -------------------------------------------------
