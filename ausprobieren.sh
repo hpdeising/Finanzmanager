@@ -10,6 +10,19 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 1
 fi
 
+# Der Testbetrieb baut aus dem Quellcode. Stehen Images einer veröffentlichten Fassung in der
+# Umgebung oder der .env, ist das eine Installation; sie startet und aktualisiert install.sh.
+for name in FINANZMANAGER_BACKEND_BILD FINANZMANAGER_FRONTEND_BILD; do
+    eval "wert=\${$name-}"
+    [ -n "$wert" ] || wert="$(sed -n "s/^$name=//p" .env 2>/dev/null | tail -n 1)"
+    if [ -n "$wert" ]; then
+        echo "$name ist gesetzt: Das ist eine Installation mit Images einer veröffentlichten" >&2
+        echo "Fassung, kein Testbetrieb. ausprobieren.sh baut aus dem Quellcode und hört deshalb auf." >&2
+        echo "Starten: installer/linux/install.sh (macOS: installer/macos/install.sh)" >&2
+        exit 1
+    fi
+done
+
 if [ ! -f .env ]; then
     zufall() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
     umask 077
@@ -35,6 +48,20 @@ if [ ! -d "$ziel" ]; then
     mkdir -p "$ziel"
     chmod 700 "$ziel"
 fi
+# Markierung des Sicherungsziels (Fachkonzept 11.1): Gesichert wird nur in ein Ziel, in dem sie
+# liegt. So landet keine Sicherung unbemerkt in einem leeren Ordner auf der Systemplatte, wenn
+# Platte oder NAS nicht eingehängt sind. Ohne personenbezogene Daten; eine vorhandene bleibt.
+MARKIERUNG="finanzmanager-sicherungsziel.txt"
+markiere_ziel() {
+    [ -f "$1/$MARKIERUNG" ] && return 0
+    {
+        echo "Ziel der Sicherungen des Finanzmanagers (README, „Sichern“)."
+        echo "Der Finanzmanager sichert nur in einen Ordner, in dem diese Datei liegt. Fehlt sie,"
+        echo "gilt das Ziel als nicht eingehängt oder falsch gewählt, und es wird nicht gesichert."
+        echo "Bitte nicht löschen."
+    } > "$1/$MARKIERUNG"
+}
+markiere_ziel "$ziel"
 docker compose up --build --detach --wait
 port="$(sed -n 's/^FINANZMANAGER_PORT=//p' .env)"
 echo

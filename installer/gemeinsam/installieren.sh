@@ -23,6 +23,20 @@ fehler() {
     exit 1
 }
 
+# Markierung des Sicherungsziels (Fachkonzept 11.1): Gesichert wird nur in ein Ziel, in dem sie
+# liegt. So landet keine Sicherung unbemerkt in einem leeren Ordner auf der Systemplatte, wenn
+# Platte oder NAS nicht eingehängt sind. Ohne personenbezogene Daten; eine vorhandene bleibt.
+MARKIERUNG="finanzmanager-sicherungsziel.txt"
+markiere_ziel() {
+    [ -f "$1/$MARKIERUNG" ] && return 0
+    {
+        echo "Ziel der Sicherungen des Finanzmanagers (README, „Sichern“)."
+        echo "Der Finanzmanager sichert nur in einen Ordner, in dem diese Datei liegt. Fehlt sie,"
+        echo "gilt das Ziel als nicht eingehängt oder falsch gewählt, und es wird nicht gesichert."
+        echo "Bitte nicht löschen."
+    } > "$1/$MARKIERUNG"
+}
+
 hilfe() {
     cat <<EOF
 Aufruf: $PLATTFORM_SKRIPT [--ziel ORDNER] [--uhrzeit HH:MM] [--ohne-rueckfragen]
@@ -231,6 +245,7 @@ installieren() {
         fehler "In $ziel darf dein Benutzer nicht schreiben."
     fi
     rm -f "$probe"
+    markiere_ziel "$ziel"
 
     setze_env FINANZMANAGER_SICHERUNGSZIEL "$ziel"
     setze_env FINANZMANAGER_SICHERUNG_UHRZEIT "$uhrzeit"

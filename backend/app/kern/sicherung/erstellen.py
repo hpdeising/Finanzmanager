@@ -20,6 +20,11 @@ der beim Sichern noch lief, wäre nach dem Wiederherstellen für immer unterwegs
 
 Geschrieben wird erst unter einem Zwischennamen, dann umbenannt; danach greift die
 Aufbewahrung (``aufbewahrung.py``).
+
+Gesichert wird nur in ein Ziel, in dem die Markierung ``MARKIERUNG`` liegt. ``install.sh`` und
+``ausprobieren`` legen sie an, wenn sie das Ziel anlegen oder geprüft haben; der Dienst und
+``sichern`` legen sie nie an. Fehlt sie, ist die Platte oder das NAS nicht eingehängt und das
+Ziel ein leerer Ordner auf der Systemplatte, oder das Ziel ist falsch gewählt (Kap. 11.1).
 """
 
 import contextlib
@@ -44,6 +49,13 @@ from app.kern.sicherung.schluessel import verschluessele
 from app.kern.sicherung.werkzeuge import fuehre_aus, pg_werkzeuge
 
 SICHERUNGEN_VARIABLE: Final = "FINANZMANAGER_SICHERUNGEN"
+MARKIERUNG: Final = "finanzmanager-sicherungsziel.txt"
+"""Markierung des Ziels; derselbe Name in install.sh, ausprobieren, sichern und update.sh."""
+ZIEL_OHNE_MARKIERUNG: Final = (
+    "Ziel nicht eingehängt oder falsch gewählt: Im Ziel der Sicherungen fehlt die Markierung"
+    f" {MARKIERUNG}; es wurde nichts gesichert. Ist die Platte oder das NAS verbunden? Sonst"
+    " das Ziel mit install.sh neu festlegen (Testbetrieb: ausprobieren)."
+)
 
 
 class SicherungNichtMoeglichError(RuntimeError):
@@ -142,10 +154,13 @@ def erstelle_sicherung(
     """Sicherung nach ``ziel`` schreiben und danach die Aufbewahrung anwenden.
 
     Raises:
-        SicherungNichtMoeglichError: ohne Haushalt, Sicherungsschlüssel oder Dokumentdatei,
-            oder wenn es die Datei schon gibt.
+        SicherungNichtMoeglichError: ohne Markierung im Ziel, ohne Haushalt,
+            Sicherungsschlüssel oder Dokumentdatei, oder wenn es die Datei schon gibt.
         WerkzeugError: wenn ``pg_dump`` fehlt, zu alt ist oder scheitert.
     """
+    # os.path.isfile statt Path.is_file: Auch ein nicht erreichbares NAS zählt als „fehlt“.
+    if not os.path.isfile(ziel / MARKIERUNG):
+        raise SicherungNichtMoeglichError(ZIEL_OHNE_MARKIERUNG)
     zeitpunkt = zeitpunkt or jetzt()
     endgueltig = ziel / dateiname(zeitpunkt)
     zwischen = ziel / f".{endgueltig.name}.neu"
