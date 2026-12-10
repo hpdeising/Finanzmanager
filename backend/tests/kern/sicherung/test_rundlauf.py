@@ -35,7 +35,7 @@ from app.kern.sicherung import (
     SicherungUngueltigError,
     erstelle_sicherung,
 )
-from app.kern.sicherung.__main__ import main
+from app.kern.sicherung.__main__ import GEHEIMNIS_FALSCH, main
 from app.kern.sicherung.format import Kopf, dateiname, oeffne, schreibe
 from tests.anmeldung import GUENSTIG, PASSWORT
 from tests.datenbank import HEAD, neue_testdatenbank
@@ -266,7 +266,9 @@ def test_sichern_wendet_die_aufbewahrung_an(instanz: Instanz) -> None:
     assert len(list(instanz.ziel.iterdir())) == 8
 
 
-def test_befehlszeile(instanz: Instanz, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_befehlszeile(
+    instanz: Instanz, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     monkeypatch.setenv(
         "FINANZMANAGER_MIGRATION_DATABASE_URL",
         instanz.datenbank.owner_url.render_as_string(hide_password=False),
@@ -286,5 +288,5 @@ def test_befehlszeile(instanz: Instanz, monkeypatch: pytest.MonkeyPatch) -> None
     instanz.neu_verbinden()
     assert stand(instanz) == vorher
     monkeypatch.setattr(sys, "stdin", io.StringIO("falsch\n"))
-    with pytest.raises(SystemExit, match="damalige"):
-        main(["wiederherstellen", str(datei)])
+    assert main(["wiederherstellen", str(datei)]) == GEHEIMNIS_FALSCH
+    assert "damalige" in capsys.readouterr().err

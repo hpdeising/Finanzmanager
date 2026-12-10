@@ -8,6 +8,8 @@
 # ersetzen; der Finanzmanager laeuft weiter, niemand wird abgemeldet. Ohne Datei prueft die
 # Probe die juengste Sicherung im Ziel. Mit -NurSchluessel oeffnet nur der
 # Wiederherstellungsschluessel die Sicherung, nicht das Passwort.
+# Exit-Code 3: Passwort oder Schluessel oeffnet die Sicherung nicht. Jeder andere Fehlschlag
+# liegt nicht am Geheimnis (Aufruf, Prueflauf, Docker).
 param(
     [Parameter(Position = 0)][string]$Datei,
     [switch]$NurPruefen,

@@ -23,6 +23,10 @@ Gelesen werden ``FINANZMANAGER_MIGRATION_DATABASE_URL`` (Eigentümerrolle),
 und ``FINANZMANAGER_PG_BIN``. Passwort oder Wiederherstellungsschlüssel kommen von der Tastatur
 (ohne Echo) oder, ohne Terminal, als erste Zeile der Standardeingabe; nie als Argument.
 Meldungen nennen keine Inhalte, nur Dateinamen, Zahlen und IDs.
+
+Exit-Codes: 0 Erfolg; 3 (``GEHEIMNIS_FALSCH``) Passwort oder Schlüssel öffnet die Sicherung
+nicht; jeder andere Fehlschlag (ungültige Sicherung, Befunde des Prüflaufs, Werkzeuge) endet mit
+1. So unterscheidet der Installer einen falschen Schlüssel von einem Defekt der Sicherung.
 """
 
 import argparse
@@ -50,6 +54,9 @@ from app.kern.sicherung.wiederherstellen import (
     stelle_wieder_her,
 )
 from app.kern.sicherung.zeitplan import STANDARD_UHRZEIT, UHRZEIT_VARIABLE, lies_uhrzeit
+
+GEHEIMNIS_FALSCH = 3
+"""Exit-Code, wenn Passwort oder Wiederherstellungsschlüssel die Sicherung nicht öffnet."""
 
 
 def _melde(text: str, *, fehler: bool = False) -> None:
@@ -189,12 +196,10 @@ def main(argumente: list[str] | None = None) -> int:
         return wiederherstellen(
             args.datei, nur_pruefen=args.nur_pruefen, nur_schluessel=args.nur_schluessel
         )
-    except (
-        SicherungNichtMoeglichError,
-        SicherungUngueltigError,
-        GeheimnisFalschError,
-        WerkzeugError,
-    ) as fehler:
+    except GeheimnisFalschError as fehler:
+        _melde(str(fehler), fehler=True)
+        return GEHEIMNIS_FALSCH
+    except (SicherungNichtMoeglichError, SicherungUngueltigError, WerkzeugError) as fehler:
         raise SystemExit(str(fehler)) from None
 
 

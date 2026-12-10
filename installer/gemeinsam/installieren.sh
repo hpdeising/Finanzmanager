@@ -347,13 +347,20 @@ wiederherstellungsprobe() {
         echo "   Erste Sicherung: $name"
     fi
     echo "   Gib deinen aufgeschriebenen Wiederherstellungsschlüssel ein; er erscheint nicht am Bildschirm."
-    if ! ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$ziel/$name"; then
-        trap - INT
+    # Exit-Code 3: Der Schlüssel öffnet die Sicherung nicht (python -m app.kern.sicherung). Jeder
+    # andere Fehlschlag (Befunde des Prüflaufs, ungültige Sicherung, Docker) liegt nicht am
+    # Schlüssel; dann kein Rat zu einem neuen.
+    status=0
+    ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$ziel/$name" || status=$?
+    trap - INT
+    if [ "$status" -eq 3 ]; then
         fehler "Die Probe ist gescheitert: Der eingegebene Wiederherstellungsschlüssel öffnet die Sicherung nicht." \
             "Bitte den aufgeschriebenen Schlüssel prüfen und die Probe wiederholen:" \
             "  $probe" \
             "Stimmt er nicht, im Browser unter „Zugang“ einen neuen Wiederherstellungsschlüssel anlegen."
+    elif [ "$status" -ne 0 ]; then
+        fehler "Die Probe ist gescheitert, siehe Meldung oben. Das liegt nicht an deinem Wiederherstellungsschlüssel." \
+            "Wiederholen mit:" "  $probe"
     fi
-    trap - INT
     echo "   Probe bestanden: Dein Wiederherstellungsschlüssel öffnet die Sicherung."
 }
