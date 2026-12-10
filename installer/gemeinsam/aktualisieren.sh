@@ -7,7 +7,8 @@
 #   INSTALL_SKRIPT    das install.sh derselben Plattform, relativ zum Installationsordner
 #
 #   1. Archiv prüfen und auspacken; ohne gültige Prüfsumme und bilder.env ändert sich nichts.
-#   2. Backend, Oberfläche und Sicherungsdienst anhalten und sichern (sichern.sh).
+#   2. Backend, Oberfläche und Sicherungsdienst anhalten und sichern (sichern.sh). Fehlt im Ziel
+#      die Markierung (Kap. 11.1), bricht es vorher ab, ohne etwas zu ändern.
 #   3. Die bisherigen Dateien zur Seite legen, die neuen einspielen.
 #   4. Neue Images über ihren Digest laden und starten; der Dienst „einrichtung“ migriert
 #      dabei (das install.sh der neuen Fassung).
@@ -96,6 +97,14 @@ aktualisieren() {
             [ -f "$datei" ] && basename "$datei"
         done | sort | tail -n 1
     }
+    # Ohne Markierung sichert sichern.sh nicht (Fachkonzept 11.1); dann aufhören, bevor etwas
+    # angehalten ist.
+    if [ ! -f "$ziel/finanzmanager-sicherungsziel.txt" ]; then
+        rm -rf "$arbeit"
+        fehler "Ziel nicht eingehängt oder falsch gewählt: In $ziel fehlt die Markierung" \
+            "finanzmanager-sicherungsziel.txt. Ohne Sicherung kein Update; nichts wurde geändert." \
+            "Ist die Platte oder das NAS verbunden? Sonst das Ziel mit $INSTALL_SKRIPT neu festlegen."
+    fi
     bisher="$(juengste)"
     # Nach der Sicherung soll niemand mehr etwas ändern, was das Zurückspielen verlöre.
     docker compose stop frontend backend sicherung || true

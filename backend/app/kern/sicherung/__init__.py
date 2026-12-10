@@ -4,6 +4,7 @@
 from app.kern.sicherung.aufbewahrung import raeume_auf, zu_behalten
 from app.kern.sicherung.auftrag import Auftragsstand, lege_auftrag_an, lies_auftrag
 from app.kern.sicherung.erstellen import (
+    MARKIERUNG,
     SICHERUNGEN_VARIABLE,
     Ergebnis,
     SicherungNichtMoeglichError,
@@ -21,6 +22,7 @@ from app.kern.sicherung.wiederherstellen import (
 )
 
 __all__ = [
+    "MARKIERUNG",
     "PG_BIN_VARIABLE",
     "SICHERUNGEN_VARIABLE",
     "Anlass",

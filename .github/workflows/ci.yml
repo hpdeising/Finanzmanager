@@ -213,6 +213,8 @@ jobs:
           export FINANZMANAGER_SICHERUNG_UHRZEIT=04:15
           ./ausprobieren.sh
           test "$(stat -c '%a %u' "$FINANZMANAGER_SICHERUNGSZIEL")" = "700 $(id -u)"
+          # Markierung des Sicherungsziels (Fachkonzept 11.1), angelegt von ausprobieren.sh.
+          test "$(ls -A "$FINANZMANAGER_SICHERUNGSZIEL")" = finanzmanager-sicherungsziel.txt
           test ! -e sicherungen
           cat > "$RUNNER_TEMP/warte-auf-meldung" <<'EOF'
           #!/bin/sh
@@ -660,6 +662,47 @@ jobs:
           datei="$(ls "$FINANZMANAGER_SICHERUNGSZIEL"/finanzmanager-*.sicherung)"
           test "$(stat -c '%a %u' "$datei")" = "600 $(id -u)"
           "$RUNNER_TEMP/warte-auf-meldung" "Täglich gesichert: $(basename "$datei")."
+
+      # Markierung des Sicherungsziels (Fachkonzept 11.1): Ohne sie sichert niemand, weder
+      # sichern.sh/.ps1 noch das Werkzeug noch der Dienst, und keiner legt sie selbst an. Der
+      # Dienst läuft weiter. ausprobieren.sh/.ps1 hören bei Images einer veröffentlichten
+      # Fassung auf; der nächste Start mit ausprobieren.sh legt die Markierung wieder an.
+      - name: Ziel ohne Markierung
+        run: |
+          ziel="$FINANZMANAGER_SICHERUNGSZIEL"
+          markierung="$ziel/finanzmanager-sicherungsziel.txt"
+          grep -q "Ziel der Sicherungen des Finanzmanagers" "$markierung"
+          mkdir "$RUNNER_TEMP/ohne-markierung"
+          mv "$markierung" "$ziel"/finanzmanager-*.sicherung "$RUNNER_TEMP/ohne-markierung/"
+          meldung="Ziel nicht eingehängt oder falsch gewählt"
+          if ./sichern.sh 2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
+          grep -q "$meldung" "$RUNNER_TEMP/fehler.txt"
+          if pwsh -NoProfile -File ./sichern.ps1 2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
+          grep -q "Ziel nicht eingehaengt oder falsch gewaehlt" "$RUNNER_TEMP/fehler.txt"
+          # Am Skript vorbei: Das Werkzeug lehnt selbst ab.
+          if docker compose run --rm -T werkzeug python -m app.kern.sicherung sichern \
+            2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
+          grep -q "$meldung" "$RUNNER_TEMP/fehler.txt"
+          # Der Dienst: Die tägliche Sicherung ist fällig, scheitert und pausiert.
+          docker compose restart sicherung
+          "$RUNNER_TEMP/warte-auf-meldung" "Tägliche Sicherung gescheitert: $meldung"
+          "$RUNNER_TEMP/warte-auf-meldung" "Nächster Versuch frühestens"
+          test "$(docker compose ps --format '{{.State}}' sicherung)" = running
+          test -z "$(ls -A "$ziel")"
+          # ausprobieren bricht bei Images einer veröffentlichten Fassung ab, bevor es etwas tut.
+          bild="ghcr.io/beispiel/finanzmanager-backend@sha256:$(printf 'a%.0s' $(seq 64))"
+          if FINANZMANAGER_BACKEND_BILD="$bild" ./ausprobieren.sh 2> "$RUNNER_TEMP/fehler.txt"; then
+            exit 1
+          fi
+          grep -q "installer/linux/install.sh" "$RUNNER_TEMP/fehler.txt"
+          if FINANZMANAGER_FRONTEND_BILD="$bild" pwsh -NoProfile -File ./ausprobieren.ps1 \
+            2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
+          grep -q "FINANZMANAGER_FRONTEND_BILD ist gesetzt" "$RUNNER_TEMP/fehler.txt"
+          test -z "$(ls -A "$ziel")"
+          # Der nächste Start legt die Markierung wieder an.
+          ./ausprobieren.sh
+          test "$(ls -A "$ziel")" = finanzmanager-sicherungsziel.txt
+          mv "$RUNNER_TEMP/ohne-markierung"/finanzmanager-*.sicherung "$ziel/"
 
       - name: Nur die Oberfläche ist veröffentlicht, nur an 127.0.0.1
         run: |

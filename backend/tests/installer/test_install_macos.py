@@ -157,6 +157,8 @@ def test_installation(inst: Installation) -> None:
     assert env.startswith("# Erzeugt von installer/macos/install.sh.")
     assert "FINANZMANAGER_SICHERUNGSZIEL=./sicherungen" in env
     assert "docker compose up --build --detach --wait" in inst.aufrufe()
+    # Markierung des Sicherungsziels (Fachkonzept 11.1), wie unter Linux.
+    assert (inst.ordner / "sicherungen" / "finanzmanager-sicherungsziel.txt").is_file()
 
 
 def test_hilfe_nennt_das_skript(inst: Installation) -> None:

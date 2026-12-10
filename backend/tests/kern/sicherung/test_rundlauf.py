@@ -29,6 +29,7 @@ from app.kern.sicherheit import (
     aendere_passwort,
 )
 from app.kern.sicherung import (
+    MARKIERUNG,
     GeheimnisFalschError,
     PruefungFehlgeschlagenError,
     SicherungNichtMoeglichError,
@@ -234,16 +235,17 @@ def test_ohne_sicherungsschluessel_keine_sicherung(admin_url: URL, tmp_path: Pat
                 session.commit()
         finally:
             app.dispose()
+        (tmp_path / MARKIERUNG).write_text("", encoding="utf-8")
         with pytest.raises(SicherungNichtMoeglichError, match="Anmeldung"):
             erstelle_sicherung(owner_url=datenbank.owner_url, ablage=None, ziel=tmp_path)
-        assert list(tmp_path.iterdir()) == []
+        assert list(tmp_path.iterdir()) == [tmp_path / MARKIERUNG]
 
 
 def test_fehlende_datei_bricht_die_sicherung_ab(instanz: Instanz) -> None:
     next(p for p in instanz.ablage.iterdir()).unlink()
     with pytest.raises(SicherungNichtMoeglichError, match="fehlt die Datei"):
         sichere(instanz)
-    assert list(instanz.ziel.iterdir()) == []
+    assert list(instanz.ziel.iterdir()) == [instanz.ziel / MARKIERUNG]
 
 
 def test_sichern_wendet_die_aufbewahrung_an(instanz: Instanz) -> None:
@@ -263,7 +265,7 @@ def test_sichern_wendet_die_aufbewahrung_an(instanz: Instanz) -> None:
     assert [p.name for p in ergebnis.geloescht] == [
         dateiname(T0 - timedelta(days=n)) for n in (8, 7)
     ]
-    assert len(list(instanz.ziel.iterdir())) == 8
+    assert len(list(instanz.ziel.glob("finanzmanager-*.sicherung"))) == 8
 
 
 def test_befehlszeile(
@@ -280,7 +282,7 @@ def test_befehlszeile(
     monkeypatch.setenv("FINANZMANAGER_SICHERUNGEN", str(instanz.ziel))
     vorher = stand(instanz)
     assert main(["sichern"]) == 0
-    datei = next(instanz.ziel.iterdir())
+    datei = next(instanz.ziel.glob("finanzmanager-*.sicherung"))
     aendere_bestand(instanz)
     instanz.neu_verbinden()
     monkeypatch.setattr(sys, "stdin", io.StringIO(PASSWORT + "\n"))

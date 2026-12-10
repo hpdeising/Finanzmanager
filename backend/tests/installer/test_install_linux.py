@@ -109,6 +109,8 @@ FINANZMANAGER_FRONTEND_BILD={FRONTEND_BILD}
 FINANZMANAGER_QUELLCODE_URL={QUELLCODE_URL}
 """
 PASSWOERTER = ("POSTGRES_PASSWORT", "FINANZMANAGER_OWNER_PASSWORT", "FINANZMANAGER_APP_PASSWORT")
+# Markierung des Sicherungsziels (Fachkonzept 11.1); derselbe Name wie in app.kern.sicherung.
+MARKIERUNG = "finanzmanager-sicherungsziel.txt"
 
 
 @dataclass
@@ -263,7 +265,11 @@ def test_erste_installation(inst: Installation, tmp_path: Path) -> None:
     assert werte["FINANZMANAGER_SICHERUNG_UHRZEIT"] == ["02:15"]
 
     assert stat.S_IMODE(ziel.stat().st_mode) == 0o700
-    assert list(ziel.iterdir()) == []
+    # Im neuen Ziel liegt nur die Markierung, ohne personenbezogene Daten.
+    assert [p.name for p in ziel.iterdir()] == [MARKIERUNG]
+    markierung = (ziel / MARKIERUNG).read_text(encoding="utf-8")
+    assert "Ziel der Sicherungen des Finanzmanagers" in markierung
+    assert str(tmp_path) not in markierung
     assert inst.gestartet() == [
         f"docker compose up --build --detach --wait | ZIEL={ziel} UHRZEIT=02:15"
     ]
@@ -281,6 +287,28 @@ def test_vorgaben_beim_ersten_mal(inst: Installation) -> None:
     assert inst.gestartet() == [
         "docker compose up --build --detach --wait | ZIEL=./sicherungen UHRZEIT=03:30"
     ]
+
+
+def test_vorhandenes_ziel_bekommt_die_markierung(inst: Installation, tmp_path: Path) -> None:
+    """Bestehende Installation: Der nächste Lauf legt die Markierung an, Sicherungen bleiben."""
+    ziel = tmp_path / "nas"
+    ziel.mkdir()
+    (ziel / "finanzmanager-20261208T033000Z.sicherung").write_bytes(b"alt")
+    lauf = starte(inst, "--ohne-rueckfragen", "--ziel", str(ziel))
+    assert lauf.code == 0, lauf.fehler
+    assert sorted(p.name for p in ziel.iterdir()) == [
+        "finanzmanager-20261208T033000Z.sicherung",
+        MARKIERUNG,
+    ]
+    assert (ziel / "finanzmanager-20261208T033000Z.sicherung").read_bytes() == b"alt"
+
+
+def test_vorhandene_markierung_bleibt(inst: Installation, tmp_path: Path) -> None:
+    ziel = tmp_path / "nas"
+    ziel.mkdir()
+    (ziel / MARKIERUNG).write_text("eigener Hinweis\n", encoding="utf-8")
+    assert starte(inst, "--ohne-rueckfragen", "--ziel", str(ziel)).code == 0
+    assert (ziel / MARKIERUNG).read_text(encoding="utf-8") == "eigener Hinweis\n"
 
 
 def test_wiederholung_behaelt_die_passwoerter(inst: Installation, tmp_path: Path) -> None:
@@ -396,6 +424,7 @@ def test_nicht_eingehaengtes_laufwerk(inst: Installation, ziel: str, einhaengepu
     )
     assert lauf.code == 1
     assert f"Unter {ziel} ist kein Laufwerk eingehängt" in lauf.fehler
+    # Kein Ordner und keine Markierung auf der Systemplatte.
     assert inst.gestartet() == []
     assert not Path(ziel).exists()
 

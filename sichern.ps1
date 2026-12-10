@@ -14,8 +14,14 @@ if (-not $ziel -and (Test-Path .env)) {
     if ($treffer) { $ziel = $treffer.Matches.Groups[1].Value }
 }
 if (-not $ziel) { $ziel = "./sicherungen" }
-# Fehlt das Ziel, anlegen, damit Docker es nicht anlegt.
-New-Item -ItemType Directory -Force -Path $ziel | Out-Null
+# Gesichert wird nur in ein Ziel mit Markierung (Fachkonzept 11.1); sie legt ausprobieren.ps1
+# an, nie dieses Skript. Fehlt sie, ist die Platte oder das NAS nicht eingehaengt oder das Ziel
+# falsch gewaehlt. Ohne Ziel legte Docker es sonst an.
+if (-not (Test-Path -PathType Leaf (Join-Path $ziel "finanzmanager-sicherungsziel.txt"))) {
+    Write-Error ("Ziel nicht eingehaengt oder falsch gewaehlt: In $ziel fehlt die Markierung " +
+        "finanzmanager-sicherungsziel.txt; es wurde nichts gesichert. Ist die Platte oder das NAS " +
+        "verbunden? Sonst ausprobieren.ps1 erneut starten.")
+}
 docker compose run --rm -T werkzeug python -m app.kern.sicherung sichern
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "Die Sicherung oeffnet nur das jetzige Passwort oder der jetzige Wiederherstellungsschluessel."

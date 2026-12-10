@@ -10,6 +10,21 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Write-Error "Docker fehlt. Bitte Docker Desktop installieren (README, Abschnitt Ausprobieren)."
 }
 
+# Der Testbetrieb baut aus dem Quellcode. Stehen Images einer veroeffentlichten Fassung in der
+# Umgebung oder der .env, ist das eine Installation; sie startet und aktualisiert install.sh.
+foreach ($name in @("FINANZMANAGER_BACKEND_BILD", "FINANZMANAGER_FRONTEND_BILD")) {
+    $wert = [Environment]::GetEnvironmentVariable($name)
+    if (-not $wert -and (Test-Path .env)) {
+        $treffer = Select-String -Path .env -Pattern "^$name=(.*)$" | Select-Object -Last 1
+        if ($treffer) { $wert = $treffer.Matches.Groups[1].Value }
+    }
+    if ($wert) {
+        Write-Error ("$name ist gesetzt: Das ist eine Installation mit Images einer veroeffentlichten " +
+            "Fassung, kein Testbetrieb. ausprobieren.ps1 baut aus dem Quellcode und hoert deshalb auf. " +
+            "Starten: das install.sh der Installation (Linux, macOS).")
+    }
+}
+
 function Zufall {
     $bytes = New-Object byte[] 24
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
@@ -40,6 +55,17 @@ if (-not $ziel -and (Test-Path .env)) {
 if (-not $ziel) { $ziel = "./sicherungen" }
 # Fehlt das Ziel, anlegen, damit Docker es nicht anlegt.
 New-Item -ItemType Directory -Force -Path $ziel | Out-Null
+# Markierung des Sicherungsziels (Fachkonzept 11.1): Gesichert wird nur in ein Ziel, in dem sie
+# liegt. Ohne personenbezogene Daten; eine vorhandene bleibt.
+$markierung = Join-Path $ziel "finanzmanager-sicherungsziel.txt"
+if (-not (Test-Path -PathType Leaf $markierung)) {
+    @(
+        "Ziel der Sicherungen des Finanzmanagers (README, Sichern)."
+        "Der Finanzmanager sichert nur in einen Ordner, in dem diese Datei liegt. Fehlt sie,"
+        "gilt das Ziel als nicht eingehaengt oder falsch gewaehlt, und es wird nicht gesichert."
+        "Bitte nicht loeschen."
+    ) | Set-Content -Path $markierung -Encoding ascii
+}
 docker compose up --build --detach --wait
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $port = (Select-String -Path .env -Pattern '^FINANZMANAGER_PORT=(.+)$').Matches.Groups[1].Value
