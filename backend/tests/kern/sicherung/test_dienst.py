@@ -6,6 +6,7 @@ Aufbau wie in ``test_rundlauf.py``: eigene Datenbank je Test (Fixtures in ``conf
 """
 
 import itertools
+import shutil
 import threading
 import time
 import uuid
@@ -23,6 +24,7 @@ from app.kern.sicherheit import Benutzer, aendere_passwort
 from app.kern.sicherung import GeheimnisFalschError, dienst
 from app.kern.sicherung.__main__ import main
 from app.kern.sicherung.auftrag import lege_auftrag_an, lies_auftrag
+from app.kern.sicherung.erstellen import MARKIERUNG
 from app.kern.sicherung.format import dateiname
 from app.kern.sicherung.modelle import Anlass
 from app.kern.sicherung.zeitplan import STANDARD_UHRZEIT
@@ -284,7 +286,7 @@ def test_unerreichbares_ziel_haelt_den_dienst_nicht_an(
     instanz: Instanz, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Ist das Ziel weg (NAS nicht eingebunden), folgt nur ein neuer Versuch."""
-    instanz.ziel.rmdir()
+    shutil.rmtree(instanz.ziel)
 
     assert sichere_taeglich(instanz) is not None
 
@@ -295,6 +297,7 @@ def test_ohne_haushalt_keine_taegliche_sicherung(
     pg_bin: str, admin_url: URL, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Vor der Einrichtung gibt es nichts zu sichern; der Dienst meldet es und wartet."""
+    (tmp_path / MARKIERUNG).write_text("", encoding="utf-8")
     with neue_testdatenbank(admin_url) as datenbank:
         nicht_vor = dienst.sichere_taeglich(
             owner_url=datenbank.owner_url,
@@ -304,7 +307,7 @@ def test_ohne_haushalt_keine_taegliche_sicherung(
             nicht_vor=None,
         )
     assert nicht_vor is not None
-    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.iterdir()) == [tmp_path / MARKIERUNG]
     assert "kein Haushalt eingerichtet" in capsys.readouterr().out
 
 

@@ -19,6 +19,7 @@ from app.kern.haushalt import lege_haushalt_an
 from app.kern.ledger import storniere
 from app.kern.sicherheit import lege_benutzer_an, lege_schluessel_an, starte_sitzung
 from app.kern.sicherung import PG_BIN_VARIABLE, stelle_sicherungsschluessel_sicher
+from app.kern.sicherung.erstellen import MARKIERUNG
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT
 from tests.datenbank import neue_testdatenbank
 from tests.kern.dokumente.beispiele import JPEG, PDF
@@ -45,6 +46,8 @@ def instanz(pg_bin: str, admin_url: URL, tmp_path: Path) -> Iterator[Instanz]:
         ablage.mkdir(mode=0o700)
         ziel = tmp_path / "sicherungen"
         ziel.mkdir()
+        # Wie nach install.sh oder ausprobieren: Das Ziel trägt die Markierung.
+        (ziel / MARKIERUNG).write_text("Ziel der Sicherungen\n", encoding="utf-8")
         app = erzeuge_engine(datenbank.app_url)
         try:
             with Session(app) as session:

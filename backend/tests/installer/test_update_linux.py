@@ -46,6 +46,8 @@ WERKZEUGE = (
 ALT_BILD = "ghcr.io/beispiel/finanzmanager-backend@sha256:" + "a" * 64
 NEU_BILD = "ghcr.io/beispiel/finanzmanager-backend@sha256:" + "c" * 64
 NEUE_SICHERUNG = "finanzmanager-20261209T150000Z.sicherung"
+# Markierung des Sicherungsziels (Fachkonzept 11.1); derselbe Name wie in app.kern.sicherung.
+MARKIERUNG = "finanzmanager-sicherungsziel.txt"
 ALTE_SICHERUNG = "finanzmanager-20261208T033000Z.sicherung"
 
 ENV = f"""# Erzeugt von installer/linux/install.sh. Nicht weitergeben.
@@ -178,6 +180,7 @@ def inst(tmp_path: Path) -> Installation:
     (ordner / "bilder.env").write_text(ALTE_BILDER_ENV, encoding="utf-8")
     (ordner / "sicherungen").mkdir(mode=0o700)
     (ordner / "sicherungen" / ALTE_SICHERUNG).write_text("", encoding="utf-8")
+    (ordner / "sicherungen" / MARKIERUNG).write_text("Ziel der Sicherungen\n", encoding="utf-8")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     for name in WERKZEUGE:
@@ -356,6 +359,28 @@ def test_ohne_neue_sicherung_aendert_sich_nichts(
     assert not inst.arbeit.exists()
 
 
+@pytest.mark.parametrize("ziel_fehlt", [False, True], ids=["ohne-markierung", "ohne-ziel"])
+def test_ziel_ohne_markierung_bricht_in_schritt_2_ab(inst: Installation, ziel_fehlt: bool) -> None:
+    """Platte oder NAS nicht eingehängt: Schritt 2 bricht ab, bevor er etwas anhält."""
+    if ziel_fehlt:
+        shutil.rmtree(inst.ordner / "sicherungen")
+    else:
+        (inst.ordner / "sicherungen" / MARKIERUNG).unlink()
+    lauf = starte(inst)
+    assert lauf.code == 1
+    assert "2. Sichern" in lauf.aus
+    assert "Ziel nicht eingehängt oder falsch gewählt" in lauf.fehler
+    assert MARKIERUNG in lauf.fehler
+    assert "nichts wurde geändert" in lauf.fehler
+    assert inst.aufrufe() == []
+    assert inst.lies("docker-compose.yml") == "# alt\n"
+    assert inst.lies(".env") == ENV
+    assert not inst.arbeit.exists()
+    # Das Update legt weder das Ziel noch die Markierung an.
+    assert ziel_fehlt != (inst.ordner / "sicherungen").exists()
+    assert not (inst.ordner / "sicherungen" / MARKIERUNG).exists()
+
+
 def test_start_scheitert_vor_der_migration(inst: Installation) -> None:
     lauf = starte(inst, ATTRAPPE_INSTALL="fehler", ATTRAPPE_EINRICHTUNG_BILD=ALT_BILD)
     assert lauf.code == 1
@@ -375,6 +400,7 @@ def test_start_scheitert_vor_der_migration(inst: Installation) -> None:
     assert sorted(p.name for p in (inst.ordner / "sicherungen").iterdir()) == [
         ALTE_SICHERUNG,
         NEUE_SICHERUNG,
+        MARKIERUNG,
     ]
     aufrufe = inst.aufrufe()
     assert _vor(
