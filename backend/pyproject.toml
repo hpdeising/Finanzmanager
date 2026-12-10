@@ -2,7 +2,7 @@
 
 [project]
 name = "finanzmanager"
-version = "0.0.0"
+version = "0.1.0a1"
 description = "Selbst gehostete, modulare Finanzverwaltung für Privatpersonen"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
