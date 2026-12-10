@@ -76,7 +76,7 @@ Neue Frameworks oder Bibliotheken nur mit Begründung im Pull Request.
 ### Sicherheit und Datenschutz
 
 - Keine Secrets im Repository. Konfiguration über Umgebungsvariablen; Vorlage ist `.env.example`.
-- Standardbindung an `127.0.0.1`. Compose-Dateien veröffentlichen keine Ports nach außen.
+- Standardbindung an `127.0.0.1`. Compose veröffentlicht ohne Heimnetz-Betrieb keinen Port außerhalb von `127.0.0.1`; im Heimnetz-Betrieb nur den HTTPS-Dienst (Fachkonzept E-49). Nichts wird ins Internet freigegeben.
 - Passwörter mit Argon2id. Dokumente mit AES-256-GCM nach dem Schlüsselmodell im Fachkonzept (Kapitel 11).
 - Keine eigene Kryptografie, nur etablierte Bibliotheken (`cryptography`, `argon2-cffi`).
 - Logs enthalten keine personenbezogenen Daten: keine Namen, IBANs, Aktenzeichen, keine Beträge mit Personenbezug.
