@@ -31,13 +31,21 @@ SICHERUNG = "finanzmanager-20261209T150000Z.sicherung"
 PROBE = "./wiederherstellen.sh --nur-pruefen --nur-schluessel"
 
 # Liest den Schlüssel wie der Dienst werkzeug von der Standardeingabe; protokolliert nur, ob sie
-# ein Terminal ist, nie den Schlüssel.
+# ein Terminal ist, nie den Schlüssel. Ein falscher Schlüssel endet wie im Dienst mit Exit-Code 3.
+# ATTRAPPE_DEFEKT=CODE lässt die Probe aus anderem Grund scheitern, etwa an Befunden des Prüflaufs.
 WIEDERHERSTELLEN = """#!/bin/sh
 cd "$(dirname "$0")"
 if [ -t 0 ]; then eingabe=terminal; else eingabe=umgeleitet; fi
 echo "wiederherstellen.sh $* | $eingabe" >> "$PROTOKOLL"
 IFS= read -r schluessel || schluessel=""
-[ "$schluessel" = "$ATTRAPPE_SCHLUESSEL" ]
+if [ -n "${ATTRAPPE_DEFEKT:-}" ]; then
+    echo "Prüflauf: 1 Befund in der Sicherung." >&2
+    exit "$ATTRAPPE_DEFEKT"
+fi
+if [ "$schluessel" != "$ATTRAPPE_SCHLUESSEL" ]; then
+    echo "Das ist nicht der Wiederherstellungsschlüssel aus der Zeit der Sicherung." >&2
+    exit 3
+fi
 """
 
 # Jeder Aufruf ist ein Wartezyklus. Nach ATTRAPPE_SICHERUNG_NACH Zyklen liegt die erste
@@ -140,7 +148,26 @@ def test_falscher_schluessel(inst: Installation) -> None:
     assert lauf.code == 1
     assert "Die Probe ist gescheitert" in lauf.fehler
     assert "Bitte den aufgeschriebenen Schlüssel prüfen" in lauf.fehler
+    assert "neuen Wiederherstellungsschlüssel anlegen" in lauf.fehler
     assert PROBE in lauf.fehler
+    assert "Probe bestanden" not in lauf.aus
+
+
+@pytest.mark.parametrize("code", ["1", "2", "125"])
+def test_anderer_fehlschlag_liegt_nicht_am_schluessel(inst: Installation, code: str) -> None:
+    """Befunde des Prüflaufs, eine ungültige Sicherung oder Docker: kein Rat zum Schlüssel."""
+    lauf = im_terminal(
+        inst, eingabe=f"\n\n{SCHLUESSEL}\n", ATTRAPPE_SICHERUNG_NACH="1", ATTRAPPE_DEFEKT=code
+    )
+    assert lauf.code != 0
+    assert "Prüflauf: 1 Befund in der Sicherung." in lauf.fehler
+    assert (
+        "Die Probe ist gescheitert, siehe Meldung oben. Das liegt nicht an deinem"
+        " Wiederherstellungsschlüssel." in lauf.fehler
+    )
+    assert "Bitte den aufgeschriebenen Schlüssel prüfen" not in lauf.fehler
+    assert "neuen Wiederherstellungsschlüssel" not in lauf.fehler
+    assert "öffnet die Sicherung nicht" not in lauf.fehler
     assert "Probe bestanden" not in lauf.aus
 
 

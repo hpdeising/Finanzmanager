@@ -18,7 +18,7 @@ from app.kern.sicherung import (
     PruefungFehlgeschlagenError,
     stelle_wieder_her,
 )
-from app.kern.sicherung.__main__ import main
+from app.kern.sicherung.__main__ import GEHEIMNIS_FALSCH, main
 from tests.anmeldung import PASSWORT
 from tests.datenbank import HEAD
 from tests.kern.sicherung.instanz import Instanz
@@ -138,8 +138,8 @@ def test_befehlszeile_prueft_nur(
     assert stand(instanz) == nachher
 
     monkeypatch.setattr(sys, "stdin", io.StringIO("falsch\n"))
-    with pytest.raises(SystemExit, match="damalige"):
-        main(["wiederherstellen", "--nur-pruefen", str(datei)])
+    assert main(["wiederherstellen", "--nur-pruefen", str(datei)]) == GEHEIMNIS_FALSCH
+    assert "damalige" in capsys.readouterr().err
 
 
 def test_probe_nur_mit_dem_wiederherstellungsschluessel(instanz: Instanz) -> None:
@@ -175,10 +175,42 @@ def test_befehlszeile_prueft_nur_mit_dem_schluessel(
     datei = sichere(instanz)
     befehl = ["wiederherstellen", "--nur-pruefen", "--nur-schluessel", str(datei)]
 
+    # Falscher Schlüssel: eigener Exit-Code, damit der Installer ihn von anderen Fehlschlägen
+    # unterscheidet.
     monkeypatch.setattr(sys, "stdin", io.StringIO(PASSWORT + "\n"))
-    with pytest.raises(SystemExit, match="nicht der Wiederherstellungsschlüssel"):
-        main(befehl)
+    assert main(befehl) == GEHEIMNIS_FALSCH == 3
+    assert "nicht der Wiederherstellungsschlüssel" in capsys.readouterr().err
 
     monkeypatch.setattr(sys, "stdin", io.StringIO(instanz.wiederherstellungsschluessel + "\n"))
     assert main(befehl) == 0
     assert "Probe bestanden" in capsys.readouterr().out
+
+
+def test_befehlszeile_defekte_sicherung_ist_kein_falscher_schluessel(
+    instanz: Instanz,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ein Defekt der Sicherung endet mit Fehler, aber nicht mit dem Code des falschen Schlüssels.
+
+    Sonst schöbe der Installer einen Defekt dem Nutzer und seinem Schlüssel zu.
+    """
+    monkeypatch.setenv(
+        "FINANZMANAGER_MIGRATION_DATABASE_URL",
+        instanz.datenbank.owner_url.render_as_string(hide_password=False),
+    )
+    monkeypatch.setenv(
+        "FINANZMANAGER_ADMIN_DATABASE_URL", instanz.admin_url.render_as_string(hide_password=False)
+    )
+    monkeypatch.setenv("FINANZMANAGER_DOKUMENTE", str(instanz.ablage))
+    gekippt = verfaelsche(sichere(instanz), tmp_path / "gekippt.sicherung", kippe=True)
+    kaputt = tmp_path / "kaputt.sicherung"
+    kaputt.write_bytes(b"keine Sicherung")
+    for datei in (gekippt, kaputt):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(instanz.wiederherstellungsschluessel + "\n"))
+        with pytest.raises(SystemExit) as ende:
+            main(["wiederherstellen", "--nur-pruefen", "--nur-schluessel", str(datei)])
+        assert ende.value.code not in (0, None, GEHEIMNIS_FALSCH)
+        assert "Wiederherstellungsschlüssel" not in str(ende.value.code)
+        assert "Wiederherstellungsschlüssel" not in capsys.readouterr().err
