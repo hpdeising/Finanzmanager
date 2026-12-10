@@ -20,6 +20,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 SKRIPT = REPO / "installer" / "macos" / "install.sh"
 GEMEINSAM = REPO / "installer" / "gemeinsam" / "installieren.sh"
+SICHERUNGSZIEL = REPO / "installer" / "gemeinsam" / "sicherungsziel.sh"
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 WERKZEUGE = (
     "awk",
@@ -110,6 +111,7 @@ def inst(tmp_path: Path) -> Installation:
     (ordner / "installer" / "gemeinsam").mkdir()
     shutil.copy2(SKRIPT, ordner / "installer" / "macos" / "install.sh")
     shutil.copy2(GEMEINSAM, ordner / "installer" / "gemeinsam" / "installieren.sh")
+    shutil.copy2(SICHERUNGSZIEL, ordner / "installer" / "gemeinsam" / "sicherungsziel.sh")
     (ordner / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
@@ -230,6 +232,7 @@ def test_laufwerk_unter_volumes_nicht_eingehaengt(inst: Installation) -> None:
     lauf = starte(inst, "--ohne-rueckfragen", "--ziel", "/Volumes/NAS/finanzmanager")
     assert lauf.code == 1
     assert "Unter /Volumes/NAS ist kein Laufwerk eingehängt" in lauf.fehler
+    assert "verbinde das NAS im Finder und starte installer/macos/install.sh erneut." in lauf.fehler
     assert not [a for a in inst.aufrufe() if a.startswith("docker compose up")]
 
 
