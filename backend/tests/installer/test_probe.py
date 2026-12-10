@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Wiederherstellungsprobe im Installer (Fachkonzept Kap. 11.1, Schritt 6 der Installation).
+"""Wiederherstellungsprobe im Installer (Fachkonzept Kap. 11.1, Schritt 7 der Installation).
 
 Der gemeinsame Teil (``installer/gemeinsam/installieren.sh``) wartet nach dem Start auf die
 erste Sicherung und prüft dann mit ``wiederherstellen.sh --nur-pruefen --nur-schluessel``, ob der
@@ -119,9 +119,9 @@ def lege_sicherung_an(inst: Installation) -> None:
 
 
 def test_wartet_auf_die_erste_sicherung_und_prueft_sie(inst: Installation) -> None:
-    lauf = im_terminal(inst, eingabe=f"\n\n{SCHLUESSEL}\n", ATTRAPPE_SICHERUNG_NACH="3")
+    lauf = im_terminal(inst, eingabe=f"\n\n\n{SCHLUESSEL}\n", ATTRAPPE_SICHERUNG_NACH="3")
     assert lauf.code == 0, lauf.fehler
-    assert "6. Wiederherstellungsprobe" in lauf.aus
+    assert "7. Wiederherstellungsprobe" in lauf.aus
     assert "Leg jetzt im Browser (http://127.0.0.1:8080) den Haushalt" in lauf.aus
     assert f"Abbrechen mit Strg+C; die Probe dann später mit: {PROBE}" in lauf.aus
     assert f"Erste Sicherung: {SICHERUNG}" in lauf.aus
@@ -134,7 +134,7 @@ def test_wartet_auf_die_erste_sicherung_und_prueft_sie(inst: Installation) -> No
 
 
 def test_schluessel_landet_in_keiner_datei(inst: Installation) -> None:
-    lauf = im_terminal(inst, eingabe=f"\n\n{SCHLUESSEL}\n", ATTRAPPE_SICHERUNG_NACH="1")
+    lauf = im_terminal(inst, eingabe=f"\n\n\n{SCHLUESSEL}\n", ATTRAPPE_SICHERUNG_NACH="1")
     assert lauf.code == 0, lauf.fehler
     assert SCHLUESSEL not in lauf.aus
     assert SCHLUESSEL not in lauf.fehler
@@ -144,7 +144,7 @@ def test_schluessel_landet_in_keiner_datei(inst: Installation) -> None:
 
 
 def test_falscher_schluessel(inst: Installation) -> None:
-    lauf = im_terminal(inst, eingabe="\n\nFALSCH-0000\n", ATTRAPPE_SICHERUNG_NACH="1")
+    lauf = im_terminal(inst, eingabe="\n\n\nFALSCH-0000\n", ATTRAPPE_SICHERUNG_NACH="1")
     assert lauf.code == 1
     assert "Die Probe ist gescheitert" in lauf.fehler
     assert "Bitte den aufgeschriebenen Schlüssel prüfen" in lauf.fehler
@@ -157,7 +157,7 @@ def test_falscher_schluessel(inst: Installation) -> None:
 def test_anderer_fehlschlag_liegt_nicht_am_schluessel(inst: Installation, code: str) -> None:
     """Befunde des Prüflaufs, eine ungültige Sicherung oder Docker: kein Rat zum Schlüssel."""
     lauf = im_terminal(
-        inst, eingabe=f"\n\n{SCHLUESSEL}\n", ATTRAPPE_SICHERUNG_NACH="1", ATTRAPPE_DEFEKT=code
+        inst, eingabe=f"\n\n\n{SCHLUESSEL}\n", ATTRAPPE_SICHERUNG_NACH="1", ATTRAPPE_DEFEKT=code
     )
     assert lauf.code != 0
     assert "Prüflauf: 1 Befund in der Sicherung." in lauf.fehler
@@ -172,7 +172,7 @@ def test_anderer_fehlschlag_liegt_nicht_am_schluessel(inst: Installation, code: 
 
 
 def test_abbrechen_beim_warten(inst: Installation) -> None:
-    lauf = im_terminal(inst, eingabe="\n\n", ATTRAPPE_ABBRUCH_NACH="2")
+    lauf = im_terminal(inst, eingabe="\n\n\n", ATTRAPPE_ABBRUCH_NACH="2")
     assert lauf.code == 130
     assert "Probe abgebrochen" in lauf.fehler
     assert PROBE in lauf.fehler
@@ -186,7 +186,7 @@ def test_abbrechen_beim_warten(inst: Installation) -> None:
 @pytest.mark.parametrize("antwort", ["\n", "j\n", "J\n"])
 def test_erneuter_aufruf_bietet_die_probe_an(inst: Installation, antwort: str) -> None:
     lege_sicherung_an(inst)
-    lauf = im_terminal(inst, eingabe=f"\n\n{antwort}{SCHLUESSEL}\n")
+    lauf = im_terminal(inst, eingabe=f"\n\n\n{antwort}{SCHLUESSEL}\n")
     assert lauf.code == 0, lauf.fehler
     assert "Probe mit deinem Wiederherstellungsschlüssel über die jüngste Sicherung? (j/n) [j]" in (
         lauf.fehler
@@ -201,7 +201,7 @@ def test_erneuter_aufruf_bietet_die_probe_an(inst: Installation, antwort: str) -
 
 def test_erneuter_aufruf_ohne_probe(inst: Installation) -> None:
     lege_sicherung_an(inst)
-    lauf = im_terminal(inst, eingabe="\n\nn\n")
+    lauf = im_terminal(inst, eingabe="\n\n\nn\n")
     assert lauf.code == 0, lauf.fehler
     assert f"Später mit: {PROBE}" in lauf.aus
     assert proben(inst) == []
@@ -219,7 +219,7 @@ def test_ohne_rueckfragen_oder_terminal_entfaellt_die_probe(
         env = {"PATH": str(inst.bin), "HOME": str(inst.home), "PROTOKOLL": str(inst.protokoll)}
         ergebnis = subprocess.run(  # noqa: S603 - Skript aus diesem Repository, feste Argumente
             [str(inst.ordner / "installer" / "linux" / "install.sh"), *args],
-            input="\n\n",
+            input="\n\n\n",
             capture_output=True,
             text=True,
             env=env,
@@ -229,7 +229,7 @@ def test_ohne_rueckfragen_oder_terminal_entfaellt_die_probe(
         )
         lauf = Lauf(code=ergebnis.returncode, aus=ergebnis.stdout, fehler=ergebnis.stderr)
     assert lauf.code == 0, lauf.fehler
-    assert "6. Wiederherstellungsprobe" in lauf.aus
+    assert "7. Wiederherstellungsprobe" in lauf.aus
     assert "Entfällt hier." in lauf.aus
     assert PROBE in lauf.aus
     assert proben(inst) == []

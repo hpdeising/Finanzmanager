@@ -182,11 +182,13 @@ jobs:
         with:
           python-version-file: backend/.python-version
 
-      # Dieselben Fassungen wie in uv.lock.
+      # Dieselben Fassungen wie in uv.lock. cryptography und PyYAML für test_heimnetz.py: Es
+      # erzeugt Testzertifikate, die install.sh mit dem openssl von macOS (LibreSSL) prüft.
       - name: pytest installieren
         run: >-
           python -m pip install --disable-pip-version-check
           "pytest==9.2.0" "pluggy==1.6.0" "iniconfig==2.3.1" "packaging==26.3" "pygments==2.21.0"
+          "cryptography==51.0.1" "cffi==2.1.1" "pycparser==3.12" "pyyaml==6.0.4"
 
       - name: Tests der Installer
         run: python -m pytest --noconftest -p no:cacheprovider tests/installer
@@ -560,6 +562,7 @@ jobs:
           antworten = [
               ("Ordner für die Sicherungen", b"\n"),
               ("Uhrzeit der täglichen Sicherung", b"\n"),
+              ("Erreichbar 1 = nur auf diesem Rechner", b"\n"),
               ("über die jüngste Sicherung? (j/n)", b"j\n"),
               ("Wiederherstellungsschlüssel: ", schluessel + b"\n"),
           ]
@@ -597,7 +600,7 @@ jobs:
           grep -q "Der eingegebene Wiederherstellungsschlüssel öffnet die Sicherung nicht" \
             "$RUNNER_TEMP/installer-probe.log"
           probe "$(cat "$RUNNER_TEMP/schluessel")" || { cat "$RUNNER_TEMP/installer-probe.log"; exit 1; }
-          grep -q "6. Wiederherstellungsprobe" "$RUNNER_TEMP/installer-probe.log"
+          grep -q "7. Wiederherstellungsprobe" "$RUNNER_TEMP/installer-probe.log"
           grep -q "Probe bestanden: Dein Wiederherstellungsschlüssel öffnet die Sicherung." \
             "$RUNNER_TEMP/installer-probe.log"
           if grep -qF "$(cat "$RUNNER_TEMP/schluessel")" "$RUNNER_TEMP/installer-probe.log"; then
@@ -711,6 +714,103 @@ jobs:
           for dienst in db backend gotenberg sicherung; do
             test -z "$(docker compose ps --format '{{range .Publishers}}{{if .PublishedPort}}x{{end}}{{end}}' "$dienst")"
           done
+
+      # Heimnetz über HTTPS (Fachkonzept 11.1, E-49): install.sh startet den Dienst „https“
+      # mit eigener Zertifizierungsstelle und legt ihr Stammzertifikat ab. Anmeldung, Upload
+      # und Sicherung über HTTPS mit Prüfung der Kette und des Namens; das Sitzungscookie trägt
+      # Secure. Die Oberfläche bleibt an 127.0.0.1. Zurück auf „nur dieser Rechner“ ist der
+      # Dienst weg, Daten und Anmeldung bleiben. Port 8443 statt 443: Auf einem Runner von
+      # GitHub war 443 schon belegt, auf dem nächsten frei; der Schritt soll nicht davon
+      # abhängen. ss zeigt zur Diagnose, wer 443 gerade hält. Zuerst ein Fehlstart an einem
+      # selbst belegten Port: install.sh nennt Port und Ausweg, der erneute Aufruf mit anderem
+      # Port gelingt ohne Handarbeit.
+      - name: Heimnetz über HTTPS und zurück
+        run: |
+          sudo ss -ltnp 'sport = :443' || true
+          python3 -c 'import socket, time; s = socket.socket(); s.bind(("0.0.0.0", 8444)); s.listen(); time.sleep(600)' &
+          belegt=$!
+          sleep 1
+          if installer/linux/install.sh --ohne-rueckfragen --netz heimnetz \
+            --rechnername finanzen.test --https-port 8444 2> "$RUNNER_TEMP/belegt.txt"; then
+            exit 1
+          fi
+          kill "$belegt"
+          cat "$RUNNER_TEMP/belegt.txt"
+          grep -F "Port 8444 für HTTPS ist auf diesem Rechner schon belegt" "$RUNNER_TEMP/belegt.txt"
+          grep -F "installer/linux/install.sh --https-port 8443" "$RUNNER_TEMP/belegt.txt"
+          grep -Fx FINANZMANAGER_HTTPS_PORT=8444 .env
+          port=8443
+          adresse="https://finanzen.test:$port"
+          ziel="finanzen.test:$port:127.0.0.1"
+          installer/linux/install.sh --ohne-rueckfragen --https-port "$port" \
+            > "$RUNNER_TEMP/heimnetz.log"
+          cat "$RUNNER_TEMP/heimnetz.log"
+          grep -Fx COMPOSE_PROFILES=heimnetz .env
+          grep -Fx FINANZMANAGER_COOKIE_SECURE=1 .env
+          grep -F "Der Finanzmanager läuft: $adresse" "$RUNNER_TEMP/heimnetz.log"
+          grep -F "$PWD/finanzmanager-stammzertifikat.crt" "$RUNNER_TEMP/heimnetz.log"
+          test "$(docker compose exec -T backend printenv FINANZMANAGER_COOKIE_SECURE)" = 1
+          stamm=finanzmanager-stammzertifikat.crt
+          test "$(stat -c %a "$stamm")" = 644
+          if grep -q "PRIVATE KEY" "$stamm"; then exit 1; fi
+          openssl x509 -in "$stamm" -noout -subject | grep -q "Finanzmanager"
+          test "$(docker compose port frontend 80)" = "127.0.0.1:8080"
+          docker compose port https 443 | grep -q ":$port$"
+          h() {
+            curl --fail --silent --show-error --cacert "$stamm" \
+              --resolve "$ziel" "$@"
+          }
+          h --dump-header "$RUNNER_TEMP/kopf" "$adresse/" | grep -q '<div id="app">'
+          cat "$RUNNER_TEMP/kopf"
+          grep -qix 'strict-transport-security: max-age=31536000.' "$RUNNER_TEMP/kopf"
+          test "$(grep -ci '^x-frame-options:' "$RUNNER_TEMP/kopf")" = 1
+          if grep -qi '^server:' "$RUNNER_TEMP/kopf"; then exit 1; fi
+          h --tlsv1.2 --tls-max 1.2 --output /dev/null "$adresse/"
+          # Unverschlüsselt am HTTPS-Port: nur die Fehlermeldung, kein Inhalt.
+          test "$(curl --silent --output "$RUNNER_TEMP/klartext" --write-out '%{http_code}' \
+            --resolve "$ziel" "http://finanzen.test:$port/")" = 400
+          if grep -q '<div id="app">' "$RUNNER_TEMP/klartext"; then exit 1; fi
+          # Ohne das Stammzertifikat scheitert die Prüfung der Kette.
+          if curl --silent --resolve "$ziel" --output /dev/null "$adresse/"; then exit 1; fi
+          h --cookie-jar "$RUNNER_TEMP/https-sitzung" --dump-header "$RUNNER_TEMP/kopf" -X POST \
+            -H 'content-type: application/json' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-3"}' \
+            --output "$RUNNER_TEMP/https-anmeldung.json" "$adresse/api/anmeldung"
+          grep -i '^set-cookie:' "$RUNNER_TEMP/kopf" | grep -qi '; *secure'
+          csrf="$(jq -r .csrf_token "$RUNNER_TEMP/https-anmeldung.json")"
+          akte="$(h --cookie "$RUNNER_TEMP/https-sitzung" \
+            "$adresse/api/verbindlichkeiten/akten" | jq -r '.[0].id')"
+          basis="$adresse/api/verbindlichkeiten/akten/$akte/dokumente"
+          h --cookie "$RUNNER_TEMP/https-sitzung" -X POST -H "X-CSRF-Token: $csrf" \
+            -H 'content-type: application/octet-stream' --data-binary @"$RUNNER_TEMP/beleg.pdf" \
+            --output "$RUNNER_TEMP/https-dokument.json" "$basis?dateiname=heimnetz.pdf"
+          dokument="$(jq -r .id "$RUNNER_TEMP/https-dokument.json")"
+          h --cookie "$RUNNER_TEMP/https-sitzung" --output "$RUNNER_TEMP/https-zurueck.pdf" \
+            "$basis/$dokument/inhalt"
+          cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/https-zurueck.pdf"
+          # Die Upload-Grenze gilt auch über HTTPS: 20 MiB, nicht weniger.
+          head -c 20971520 /dev/zero > "$RUNNER_TEMP/grenze.pdf"
+          test "$(curl --silent --cacert "$stamm" --resolve "$ziel" \
+            --output /dev/null --write-out '%{http_code}' --cookie "$RUNNER_TEMP/https-sitzung" \
+            -X POST -H "X-CSRF-Token: $csrf" -H 'content-type: application/octet-stream' \
+            --data-binary @"$RUNNER_TEMP/grenze.pdf" "$basis?dateiname=grenze.pdf")" != 413
+          ./sichern.sh
+          installer/linux/install.sh --ohne-rueckfragen --netz lokal > "$RUNNER_TEMP/lokal.log"
+          cat "$RUNNER_TEMP/lokal.log"
+          test -z "$(docker compose ps --all --quiet https)"
+          grep -Fx COMPOSE_PROFILES= .env
+          grep -Fx FINANZMANAGER_COOKIE_SECURE= .env
+          test -z "$(docker compose exec -T backend printenv FINANZMANAGER_COOKIE_SECURE || true)"
+          grep -F "Der Finanzmanager läuft: http://127.0.0.1:8080" "$RUNNER_TEMP/lokal.log"
+          if h --max-time 5 --output /dev/null "$adresse/"; then exit 1; fi
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-3"}' \
+            --output /dev/null http://127.0.0.1:8080/api/anmeldung
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            --output "$RUNNER_TEMP/lokal-zurueck.pdf" \
+            "http://127.0.0.1:8080/api/verbindlichkeiten/akten/$akte/dokumente/$dokument/inhalt"
+          cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/lokal-zurueck.pdf"
 
       - name: Protokolle bei Fehler
         if: failure()

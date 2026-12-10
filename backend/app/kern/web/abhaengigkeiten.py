@@ -188,7 +188,7 @@ def setze_sitzungscookie(antwort: Response, neu: NeueSitzung) -> None:
     """Cookie der neuen Sitzung: nur für ``/api``, nicht für Skripte lesbar, nie seitenfremd.
 
     ``Secure`` setzt die Anwendung, wenn ``FINANZMANAGER_COOKIE_SECURE`` auf ``1`` steht, also
-    hinter HTTPS (Heimnetz-Modus, T-01); an ``127.0.0.1`` läuft der Testbetrieb ohne HTTPS.
+    hinter HTTPS (Heimnetz-Betrieb, E-49); an ``127.0.0.1`` läuft der Testbetrieb ohne HTTPS.
     """
     antwort.set_cookie(
         SITZUNG_COOKIE,

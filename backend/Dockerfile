@@ -77,5 +77,6 @@ RUN mkdir -p /var/lib/finanzmanager/dokumente \
 USER finanzmanager
 EXPOSE 8000
 # Im Container an alle Schnittstellen, aber nur im internen Netz von Compose erreichbar; nach
-# außen veröffentlicht Compose nur die Oberfläche an 127.0.0.1 (Fachkonzept 11.1).
+# außen veröffentlicht Compose die Oberfläche an 127.0.0.1, im Heimnetz-Betrieb zusätzlich den
+# Dienst https (Fachkonzept 11.1, E-49), nie das Backend.
 CMD ["uvicorn", "app.api:erzeuge_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

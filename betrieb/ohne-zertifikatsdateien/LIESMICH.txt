@@ -1,0 +1,4 @@
+Leerer Ordner für den Dienst „https“ (docker-compose.yml): Er wird als /zertifikate eingebunden,
+solange in der .env kein FINANZMANAGER_ZERTIFIKATSORDNER steht, etwa mit der eigenen
+Zertifizierungsstelle. Eigene Zertifikatsdateien gehören nicht hierher, sondern in einen eigenen
+Ordner, den installer/linux/install.sh --zertifikat ORDNER einträgt (README, „Betrieb im Heimnetz“).

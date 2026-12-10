@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# HTTPS im Heimnetz (Dienst „https“ in docker-compose.yml, Fachkonzept 11.1, E-49). Caddy nimmt
+# HTTPS an und leitet an den Dienst „frontend“ im internen Netz von Compose weiter; nginx dort
+# liefert die Oberfläche aus und gibt /api an das Backend. Die Werte kommen aus der Umgebung des
+# Dienstes, die docker-compose.yml aus der .env füllt:
+#   FINANZMANAGER_RECHNERNAME   Name des Rechners im Heimnetz, etwa finanzen.fritz.box
+#   FINANZMANAGER_RECHNER_IP    leer oder seine IPv4-Adresse, zusätzlich ins Zertifikat
+#   FINANZMANAGER_STANDARD_SNI  für Zugriffe ohne Namen (per IP): die IP, sonst der Name
+#   FINANZMANAGER_ZERTIFIKAT    eigene-ca oder dateien
+# Geprüft gegen die Dokumentation von Caddy 2.11 (caddyserver.com/docs, Quelltext im Repository
+# caddyserver/website, Stand 10.12.2026).
+{
+	# Keine Verwaltungsschnittstelle: Die Konfiguration ändert sich nur mit einem Neustart.
+	admin off
+	# Port 80 bleibt zu; Inhalt geht nie unverschlüsselt hinaus.
+	auto_https disable_redirects
+	# Nie ein öffentliches Zertifikat über ACME, auch nicht versuchsweise; nur die eigene
+	# Zertifizierungsstelle oder die Dateien aus dem angegebenen Ordner.
+	local_certs
+	# Im Container gibt es keinen Zertifikatsspeicher, in den sich das Stammzertifikat eintragen
+	# ließe; die Geräte richten es selbst ein (README, „Betrieb im Heimnetz“).
+	skip_install_trust
+	default_sni {$FINANZMANAGER_STANDARD_SNI}
+	# Eigene Zertifizierungsstelle in /data/caddy/pki/authorities/local (Volume
+	# „zertifizierungsstelle“): Stammzertifikat 10 Jahre, Zwischenzertifikat 7 Tage,
+	# Zertifikat des Rechners 12 Stunden; die beiden letzten erneuert Caddy selbst.
+	pki {
+		ca local {
+			name "Finanzmanager"
+		}
+	}
+	servers {
+		# Ohne HTTP/3: Compose veröffentlicht nur TCP, und der Browser soll nichts Unerreichbares
+		# angeboten bekommen (Alt-Svc).
+		protocols h1 h2
+	}
+}
+
+# Nur TLS 1.2 und 1.3 mit den Cipher-Suites aus Caddys Vorgabe (nur AEAD mit ECDHE).
+(tls-eigene-ca) {
+	tls internal {
+		protocols tls1.2 tls1.3
+	}
+}
+
+(tls-dateien) {
+	tls /zertifikate/zertifikat.pem /zertifikate/schluessel.pem {
+		protocols tls1.2 tls1.3
+	}
+}
+
+{$FINANZMANAGER_RECHNERNAME} {$FINANZMANAGER_RECHNER_IP} {
+	# Eine unbekannte Art des Zertifikats bricht den Start ab (Snippet nicht gefunden).
+	import tls-{$FINANZMANAGER_ZERTIFIKAT}
+
+	# Dieselbe Grenze wie client_max_body_size in betrieb/nginx.conf (Dokumente bis 20 MiB,
+	# Fachkonzept 11.1); geprüft in backend/tests/installer/test_heimnetz.py.
+	request_body {
+		max_size 21MiB
+	}
+
+	# HSTS ohne includeSubDomains: Andere Geräte unter demselben Namen im Heimnetz bleiben
+	# unberührt. Die übrigen Sicherheits-Header setzt nginx (betrieb/nginx.conf); Caddy reicht
+	# sie unverändert durch.
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+
+	# Keine eigenen Zeitgrenzen: Caddy wartet ohne Grenze auf die Antwort; maßgeblich bleibt
+	# proxy_read_timeout in betrieb/nginx.conf. Gefälschte X-Forwarded-* von außen verwirft
+	# Caddy und setzt eigene; das Backend wertet sie nicht aus.
+	reverse_proxy frontend:80
+}
