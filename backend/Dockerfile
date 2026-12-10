@@ -6,7 +6,7 @@
 
 # pg_dump und pg_restore für Sicherung und Wiederherstellung (Fachkonzept 11.1, E-44): aus
 # demselben PostgreSQL wie die Datenbank, gebaut für Debian bookworm wie das Python-Image.
-FROM postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35 AS postgres
+FROM postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241 AS postgres
 
 # Bau: psycopg mit C-Erweiterung gegen die libpq aus Debians Hauptarchiv (E-48, schließt
 # T-02), dazu die übrigen Abhängigkeiten und das Projekt. Compiler, Header und uv bleiben in
