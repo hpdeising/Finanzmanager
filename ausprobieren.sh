@@ -4,6 +4,9 @@
 # Passwörtern an, baut die Images aus dem Quellcode und startet alles im Hintergrund.
 set -eu
 cd "$(dirname "$0")"
+# Markierung des Sicherungsziels und Prüfung auf ein nicht eingehängtes Laufwerk, gemeinsam mit
+# dem Installer.
+. installer/gemeinsam/sicherungsziel.sh
 
 if ! command -v docker >/dev/null 2>&1; then
     echo "Docker fehlt. Bitte Docker installieren (README, Abschnitt „Ausprobieren“)." >&2
@@ -36,6 +39,31 @@ case ",$profile," in
         ;;
 esac
 
+# Ziel der Sicherungen wie in docker-compose.yml: aus der Umgebung, sonst aus .env, sonst
+# ./sicherungen. Ohne Markierung (Fachkonzept 11.1) prüft das Skript, bevor es etwas ändert:
+# Ein Ziel auf einem nicht eingehängten Laufwerk lehnt es ab, wie install.sh. Fehlt das Ziel,
+# legt es nur die Vorgabe ./sicherungen an; ein selbst gewähltes Ziel, das fehlt, deutet auf eine
+# Platte oder ein NAS, die gerade nicht eingehängt sind.
+ziel="${FINANZMANAGER_SICHERUNGSZIEL:-$(sed -n 's/^FINANZMANAGER_SICHERUNGSZIEL=//p' .env 2>/dev/null | tail -n 1)}"
+ziel="${ziel:-./sicherungen}"
+case "$ziel" in
+    ./sicherungen | ./sicherungen/ | sicherungen | sicherungen/) vorgabe=ja ;;
+    *) vorgabe=nein ;;
+esac
+if [ ! -f "$ziel/$MARKIERUNG" ]; then
+    if ! ziel_eingehaengt "$ziel"; then
+        echo "Unter $laufwerk ist kein Laufwerk eingehängt; die Sicherungen landeten auf der Systemplatte." >&2
+        echo "$einhaengen und starte ausprobieren.sh erneut." >&2
+        exit 1
+    fi
+    if [ ! -d "$ziel" ] && [ "$vorgabe" = nein ]; then
+        echo "Ziel fehlt: Ist die Platte oder das NAS eingehängt?" >&2
+        echo "  FINANZMANAGER_SICHERUNGSZIEL=$ziel" >&2
+        echo "Ein neues Ziel bitte selbst anlegen; ausprobieren.sh legt nur ./sicherungen an." >&2
+        exit 1
+    fi
+fi
+
 if [ ! -f .env ]; then
     zufall() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
     umask 077
@@ -52,31 +80,15 @@ if [ ! -f .env ]; then
     echo "Neue .env mit zufälligen Passwörtern angelegt."
 fi
 
-# Ziel der Sicherungen wie in docker-compose.yml: aus der Umgebung, sonst aus .env, sonst
-# ./sicherungen.
-ziel="${FINANZMANAGER_SICHERUNGSZIEL:-$(sed -n 's/^FINANZMANAGER_SICHERUNGSZIEL=//p' .env 2>/dev/null | tail -n 1)}"
-ziel="${ziel:-./sicherungen}"
-# Fehlt das Ziel, anlegen, damit es diesem Benutzer gehört und nicht Docker.
+# Fehlt die Vorgabe ./sicherungen, anlegen, damit sie diesem Benutzer gehört und nicht Docker.
 if [ ! -d "$ziel" ]; then
     mkdir -p "$ziel"
     chmod 700 "$ziel"
 fi
-# Markierung des Sicherungsziels (Fachkonzept 11.1): Gesichert wird nur in ein Ziel, in dem sie
-# liegt. So landet keine Sicherung unbemerkt in einem leeren Ordner auf der Systemplatte, wenn
-# Platte oder NAS nicht eingehängt sind. Ohne personenbezogene Daten; eine vorhandene bleibt.
-MARKIERUNG="finanzmanager-sicherungsziel.txt"
-markiere_ziel() {
-    [ -f "$1/$MARKIERUNG" ] && return 0
-    {
-        echo "Ziel der Sicherungen des Finanzmanagers (README, „Sichern“)."
-        echo "Der Finanzmanager sichert nur in einen Ordner, in dem diese Datei liegt. Fehlt sie,"
-        echo "gilt das Ziel als nicht eingehängt oder falsch gewählt, und es wird nicht gesichert."
-        echo "Bitte nicht löschen."
-    } > "$1/$MARKIERUNG"
-}
 markiere_ziel "$ziel"
 docker compose up --build --detach --wait
-port="$(sed -n 's/^FINANZMANAGER_PORT=//p' .env)"
+# Port wie in docker-compose.yml: aus der Umgebung, sonst aus .env, sonst 8080.
+port="${FINANZMANAGER_PORT:-$(sed -n 's/^FINANZMANAGER_PORT=//p' .env | tail -n 1)}"
 echo
 echo "Der Finanzmanager läuft: http://127.0.0.1:${port:-8080}"
 echo "Sicherungen: täglich und nach jeder Änderung an Passwort oder Wiederherstellungsschlüssel nach $ziel"

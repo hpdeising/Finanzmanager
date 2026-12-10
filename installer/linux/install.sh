@@ -5,7 +5,8 @@
 # Prüft Docker Engine und Compose, installiert sie aber nicht: Fehlt etwas, nennt das Skript die
 # offizielle Anleitung und hört auf (Entscheidung vom 09.12.2026). Den Rest erledigt der
 # gemeinsame Teil in installer/gemeinsam/installieren.sh; hier steht, was nur Linux betrifft:
-# Docker-Dienst, Einhängepunkte unter /mnt und /media, LUKS.
+# Docker-Dienst und LUKS. Einhängepunkte unter /mnt und /media prüft
+# installer/gemeinsam/sicherungsziel.sh.
 set -eu
 
 ANLEITUNG_ENGINE="https://docs.docker.com/engine/install/"
@@ -42,30 +43,6 @@ voraussetzungen_pruefen() {
         esac
     fi
     echo "   Docker Engine und Compose sind da."
-}
-
-# Ein NAS oder eine externe Platte unter /mnt oder /media, die gerade nicht eingehängt ist.
-ziel_eingehaengt() {
-    case "$1" in
-        /mnt/*) basis="/mnt/" ;;
-        /media/*) basis="/media/" ;;
-        /run/media/*) basis="/run/media/*/" ;;
-        *) return 0 ;;
-    esac
-    command -v findmnt > /dev/null 2>&1 || return 0
-    vorhanden="$1"
-    while [ ! -e "$vorhanden" ]; do
-        vorhanden="$(dirname "$vorhanden")"
-    done
-    einhaengepunkt="$(findmnt -n -o TARGET -T "$vorhanden" 2> /dev/null || true)"
-    # $basis ist ungequotet ein Muster (/run/media/BENUTZER/).
-    case "$einhaengepunkt" in
-        $basis?*) ;;
-        *)
-            fehler "Unter $1 ist kein Laufwerk eingehängt; die Sicherungen landeten auf der Systemplatte." \
-                "Häng das NAS oder die Platte ein und starte install.sh erneut."
-            ;;
-    esac
 }
 
 # 0: auf einem mit dm-crypt (LUKS) verschlüsselten Laufwerk, 1: nicht, 2: nicht feststellbar.

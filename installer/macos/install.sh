@@ -5,7 +5,8 @@
 # Prüft Docker Desktop oder OrbStack und Docker Compose. Fehlt Docker, bietet das Skript die
 # Downloadseite an und hört auf; installiert wird nichts. Den Rest erledigt der gemeinsame Teil
 # in installer/gemeinsam/installieren.sh; hier steht, was nur macOS betrifft: wo die
-# Docker-Befehle liegen, Laufwerke unter /Volumes, FileVault.
+# Docker-Befehle liegen und FileVault. Laufwerke unter /Volumes prüft
+# installer/gemeinsam/sicherungsziel.sh.
 set -eu
 
 DOWNLOAD_DOCKER_DESKTOP="https://docs.docker.com/desktop/setup/install/mac-install/"
@@ -54,22 +55,6 @@ voraussetzungen_pruefen() {
     # Beide halten Images, Container und Datenbank in einer virtuellen Platte in der Library.
     docker_daten="$HOME/Library"
     echo "   Docker (${system:-unbekannt}) und Compose sind da."
-}
-
-# Eine externe Platte oder ein NAS unter /Volumes, das gerade nicht eingehängt ist.
-ziel_eingehaengt() {
-    case "$1" in
-        /Volumes/?*) ;;
-        *) return 0 ;;
-    esac
-    rest="${1#/Volumes/}"
-    laufwerk="/Volumes/${rest%%/*}"
-    # „/Volumes/Macintosh HD“ ist ein Verweis auf die Systemplatte, kein eigenes Laufwerk.
-    [ ! -L "$laufwerk" ] || return 0
-    if ! mount | grep -Fq " on $laufwerk ("; then
-        fehler "Unter $laufwerk ist kein Laufwerk eingehängt; die Sicherungen landeten auf der Systemplatte." \
-            "Schließ die Platte an oder verbinde das NAS im Finder und starte install.sh erneut."
-    fi
 }
 
 # 0: auf einem Laufwerk mit FileVault oder anderer Verschlüsselung, 1: nicht, 2: nicht

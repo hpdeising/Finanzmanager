@@ -6,7 +6,6 @@
 #   PLATTFORM_SKRIPT            sein Pfad im Installationsordner, für Meldungen
 #   EMPFEHLUNG                  Satz zur empfohlenen Systemverschlüsselung
 #   voraussetzungen_pruefen     prüft System und Docker; setzt docker_daten (Ordner der Docker-Daten)
-#   ziel_eingehaengt ZIEL       bricht ab, wenn ZIEL auf einem nicht eingehängten Laufwerk läge
 #   verschluesselt PFAD         0: verschlüsselt, 1: nicht, 2: nicht feststellbar
 #   schlusshinweise             Hinweise nach dem Start, etwa zum Autostart von Docker
 #
@@ -31,19 +30,9 @@ fehler() {
     exit 1
 }
 
-# Markierung des Sicherungsziels (Fachkonzept 11.1): Gesichert wird nur in ein Ziel, in dem sie
-# liegt. So landet keine Sicherung unbemerkt in einem leeren Ordner auf der Systemplatte, wenn
-# Platte oder NAS nicht eingehängt sind. Ohne personenbezogene Daten; eine vorhandene bleibt.
-MARKIERUNG="finanzmanager-sicherungsziel.txt"
-markiere_ziel() {
-    [ -f "$1/$MARKIERUNG" ] && return 0
-    {
-        echo "Ziel der Sicherungen des Finanzmanagers (README, „Sichern“)."
-        echo "Der Finanzmanager sichert nur in einen Ordner, in dem diese Datei liegt. Fehlt sie,"
-        echo "gilt das Ziel als nicht eingehängt oder falsch gewählt, und es wird nicht gesichert."
-        echo "Bitte nicht löschen."
-    } > "$1/$MARKIERUNG"
-}
+# Markierung des Ziels und Prüfung auf ein nicht eingehängtes Laufwerk, gemeinsam mit
+# ausprobieren.sh.
+. installer/gemeinsam/sicherungsziel.sh
 
 hilfe() {
     cat <<EOF
@@ -474,7 +463,10 @@ installieren() {
 
     # Ein NAS oder eine externe Platte, die gerade nicht eingehängt ist: Dann läge der Ordner auf
     # der Systemplatte, und die Sicherungen landeten unbemerkt dort.
-    ziel_eingehaengt "$ziel"
+    if ! ziel_eingehaengt "$ziel"; then
+        fehler "Unter $laufwerk ist kein Laufwerk eingehängt; die Sicherungen landeten auf der Systemplatte." \
+            "$einhaengen und starte $PLATTFORM_SKRIPT erneut."
+    fi
 
     # Fehlt das Ziel, anlegen, damit es diesem Benutzer gehört und nicht Docker.
     if [ ! -d "$ziel" ]; then
