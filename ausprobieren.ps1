@@ -25,6 +25,19 @@ foreach ($name in @("FINANZMANAGER_BACKEND_BILD", "FINANZMANAGER_FRONTEND_BILD")
     }
 }
 
+# Der Testbetrieb laeuft nur an 127.0.0.1. Den Heimnetz-Betrieb ueber HTTPS (E-49) richtet
+# install.sh ein; ausprobieren.ps1 liesse sonst den Dienst https mitlaufen.
+$profile_ = $env:COMPOSE_PROFILES
+if (-not $profile_ -and (Test-Path .env)) {
+    $treffer = Select-String -Path .env -Pattern '^COMPOSE_PROFILES=(.*)$' | Select-Object -Last 1
+    if ($treffer) { $profile_ = $treffer.Matches.Groups[1].Value }
+}
+if ($profile_ -and ($profile_ -split ',' -contains 'heimnetz')) {
+    Write-Error ("Diese Installation laeuft im Heimnetz ueber HTTPS (COMPOSE_PROFILES=heimnetz). Der " +
+        "Testbetrieb mit ausprobieren.ps1 laeuft nur an 127.0.0.1 und hoert deshalb auf. " +
+        "Starten: das install.sh der Installation (Linux, macOS).")
+}
+
 function Zufall {
     $bytes = New-Object byte[] 24
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)

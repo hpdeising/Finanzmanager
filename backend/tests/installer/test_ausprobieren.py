@@ -158,6 +158,37 @@ def test_ausprobieren_mit_geleerten_image_variablen(ordner: Ordner) -> None:
     assert "docker compose up --build --detach --wait" in ordner.aufrufe()
 
 
+def test_ausprobieren_im_heimnetz_betrieb_bricht_ab(ordner: Ordner) -> None:
+    """Der Testbetrieb läuft nur an 127.0.0.1; den Heimnetz-Betrieb führt install.sh (E-49)."""
+    env = "FINANZMANAGER_SICHERUNGSZIEL=./sicherungen\nCOMPOSE_PROFILES=heimnetz\n"
+    (ordner.pfad / ".env").write_text(env, encoding="utf-8")
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert lauf.code == 1
+    assert "COMPOSE_PROFILES=heimnetz" in lauf.fehler
+    assert "installer/linux/install.sh" in lauf.fehler
+    assert ordner.aufrufe() == []
+    assert (ordner.pfad / ".env").read_text(encoding="utf-8") == env
+
+
+def test_ausprobieren_mit_heimnetz_in_der_umgebung_bricht_ab(ordner: Ordner) -> None:
+    lauf = starte(ordner, "ausprobieren.sh", COMPOSE_PROFILES="andere,heimnetz")
+    assert lauf.code == 1
+    assert "COMPOSE_PROFILES=heimnetz" in lauf.fehler
+    assert ordner.aufrufe() == []
+    assert not (ordner.pfad / ".env").exists()
+
+
+def test_ausprobieren_mit_geleertem_profil(ordner: Ordner) -> None:
+    """Zurück auf Betriebsart 1 leert install.sh das Profil; dann läuft der Testbetrieb."""
+    (ordner.pfad / ".env").write_text(
+        "FINANZMANAGER_SICHERUNGSZIEL=./sicherungen\nCOMPOSE_PROFILES=heimnetz\nCOMPOSE_PROFILES=\n",
+        encoding="utf-8",
+    )
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert lauf.code == 0, lauf.fehler
+    assert "docker compose up --build --detach --wait" in ordner.aufrufe()
+
+
 # --- sichern.sh --------------------------------------------------------------------------------
 
 

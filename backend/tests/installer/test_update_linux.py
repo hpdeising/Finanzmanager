@@ -99,6 +99,13 @@ echo "FINANZMANAGER_BACKEND_BILD=$NEU_BILD" >> .env
 [ "${ATTRAPPE_INSTALL:-ok}" = ok ]
 """
 
+# HTTPS-Prüfung der neuen Fassung im Heimnetz-Betrieb (E-49); läuft im Installationsordner.
+HTTPS_PRUEFEN = """#!/bin/sh
+cd "$(dirname "$0")/../.."
+echo "https-pruefen.sh | $(head -n 1 docker-compose.yml)" >> "$PROTOKOLL"
+[ "${ATTRAPPE_HTTPS:-ok}" = ok ]
+"""
+
 # Das Skript der neuen Fassung ersetzt das laufende; es darf dabei nicht weiterlaufen. Größer
 # als der Lesepuffer der Shell, damit sie über das Ende des alten Skripts hinaus läse.
 NEUES_UPDATE = "#!/bin/sh\n" + "# neue Fassung\n" * 4000 + "echo kaputt; exit 99\n"
@@ -159,6 +166,7 @@ def baue_archiv(
         _datei(tar, "installer/macos/install.sh", NEUES_INSTALL, ausfuehrbar=True)
         _datei(tar, "installer/linux/update.sh", NEUES_UPDATE, ausfuehrbar=True)
         _datei(tar, "installer/gemeinsam/aktualisieren.sh", NEUES_UPDATE)
+        _datei(tar, "installer/gemeinsam/https-pruefen.sh", HTTPS_PRUEFEN, ausfuehrbar=True)
         _datei(tar, "nur-neu.txt", "neu\n")
     summe = pruefsumme or hashlib.sha256(archiv.read_bytes()).hexdigest()
     (ziel / f"{archiv.name}.sha256").write_text(f"{summe}  {archiv.name}\n", encoding="utf-8")
@@ -453,6 +461,42 @@ def test_bilder_env_der_neuen_fassung_verschwindet_beim_zurueckkehren(inst: Inst
     lauf = starte(inst, ATTRAPPE_INSTALL="fehler", ATTRAPPE_EINRICHTUNG_BILD=ALT_BILD)
     assert lauf.code == 1
     assert not (inst.ordner / "bilder.env").exists()
+
+
+def test_ohne_heimnetz_keine_https_pruefung(inst: Installation) -> None:
+    assert starte(inst).code == 0
+    assert not [a for a in inst.aufrufe() if a.startswith("https-pruefen")]
+
+
+@pytest.mark.parametrize("quelle", ["env", "umgebung"])
+def test_heimnetz_bleibt_und_wird_ueber_https_geprueft(inst: Installation, quelle: str) -> None:
+    """Die .env bleibt beim Update und mit ihr die Erreichbarkeit (E-49)."""
+    umgebung: dict[str, str] = {}
+    if quelle == "env":
+        (inst.ordner / ".env").write_text(ENV + "COMPOSE_PROFILES=heimnetz\n", encoding="utf-8")
+    else:
+        umgebung["COMPOSE_PROFILES"] = "heimnetz"
+    lauf = starte(inst, umgebung=umgebung)
+    assert lauf.code == 0, lauf.fehler
+    aufrufe = inst.aufrufe()
+    # Geprüft wird mit dem Skript der neuen Fassung, nach ihrem Start.
+    assert "https-pruefen.sh | # neu" in aufrufe
+    assert _vor(aufrufe, "neues linux/install.sh", "https-pruefen.sh")
+    if quelle == "env":
+        assert "COMPOSE_PROFILES=heimnetz" in inst.lies(".env")
+
+
+def test_heimnetz_ohne_https_fuehrt_zur_vorversion(inst: Installation) -> None:
+    env = ENV + "COMPOSE_PROFILES=heimnetz\nFINANZMANAGER_COOKIE_SECURE=1\n"
+    (inst.ordner / ".env").write_text(env, encoding="utf-8")
+    lauf = starte(inst, ATTRAPPE_HTTPS="fehler")
+    assert lauf.code == 1
+    assert "Die Oberfläche antwortet nicht über HTTPS" in lauf.fehler
+    assert "die Vorversion v0.1.0 läuft wieder" in lauf.fehler
+    aufrufe = inst.aufrufe()
+    assert _vor(aufrufe, "https-pruefen.sh", "docker compose down", "wiederherstellen.sh")
+    # Die Vorversion läuft wieder im Heimnetz-Betrieb.
+    assert inst.lies(".env") == env
 
 
 def test_macos_startet_das_install_sh_fuer_macos(inst: Installation) -> None:

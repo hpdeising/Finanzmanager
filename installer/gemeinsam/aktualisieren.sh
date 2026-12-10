@@ -12,7 +12,8 @@
 #   3. Die bisherigen Dateien zur Seite legen, die neuen einspielen.
 #   4. Neue Images über ihren Digest laden und starten; der Dienst „einrichtung“ migriert
 #      dabei (das install.sh der neuen Fassung).
-#   5. Funktionsprüfung: Fassung aus /api/info, Oberfläche erreichbar.
+#   5. Funktionsprüfung: Fassung aus /api/info, Oberfläche erreichbar; im Heimnetz-Betrieb
+#      (E-49) zusätzlich über HTTPS (installer/gemeinsam/https-pruefen.sh der neuen Fassung).
 # Scheitert 3 bis 5, kehrt das Skript zur Vorversion zurück: alte Dateien, alte Images und,
 # wenn der Dienst „einrichtung“ schon mit dem neuen Image lief, die Sicherung aus Schritt 2.
 # Migrationen laufen nur vorwärts (Entscheidung vom 09.12.2026); das Zurückspielen fragt nach
@@ -87,6 +88,12 @@ aktualisieren() {
     fi
     alt_fassung="$(sed -n 's/^FINANZMANAGER_VERSION=//p' .env | tail -n 1)"
     echo "   ${alt_fassung:-aus dem Quellcode gebaut} → $neu_fassung"
+    # Erreichbarkeit (E-49) wie in docker-compose.yml: aus der Umgebung, sonst aus der .env. Die
+    # .env bleibt beim Update; install.sh der neuen Fassung übernimmt die Wahl daraus.
+    heimnetz=nein
+    case ",${COMPOSE_PROFILES:-$(sed -n 's/^COMPOSE_PROFILES=//p' .env | tail -n 1)}," in
+        *,heimnetz,*) heimnetz=ja ;;
+    esac
 
     echo "2. Sichern"
     # Ziel wie in docker-compose.yml: aus der Umgebung, sonst aus der .env, sonst ./sicherungen.
@@ -159,6 +166,8 @@ aktualisieren() {
             grund="Das Backend meldet die Fassung „${laufend:-keine}“ statt ${neu_fassung#v}"
         elif ! docker compose exec -T frontend wget -q -O /dev/null http://127.0.0.1/ > /dev/null 2>&1; then
             grund="Die Oberfläche antwortet nicht"
+        elif [ "$heimnetz" = ja ] && ! installer/gemeinsam/https-pruefen.sh; then
+            grund="Die Oberfläche antwortet nicht über HTTPS"
         fi
     fi
 

@@ -23,6 +23,19 @@ for name in FINANZMANAGER_BACKEND_BILD FINANZMANAGER_FRONTEND_BILD; do
     fi
 done
 
+# Der Testbetrieb läuft nur an 127.0.0.1. Den Heimnetz-Betrieb über HTTPS (E-49) richtet
+# install.sh ein und startet ihn auch; ausprobieren.sh ließe sonst den Dienst „https“ mitlaufen.
+profile="${COMPOSE_PROFILES-}"
+[ -n "$profile" ] || profile="$(sed -n 's/^COMPOSE_PROFILES=//p' .env 2>/dev/null | tail -n 1)"
+case ",$profile," in
+    *,heimnetz,*)
+        echo "Diese Installation läuft im Heimnetz über HTTPS (COMPOSE_PROFILES=heimnetz). Der" >&2
+        echo "Testbetrieb mit ausprobieren.sh läuft nur an 127.0.0.1 und hört deshalb auf." >&2
+        echo "Starten: installer/linux/install.sh (macOS: installer/macos/install.sh)" >&2
+        exit 1
+        ;;
+esac
+
 if [ ! -f .env ]; then
     zufall() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
     umask 077

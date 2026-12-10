@@ -5,10 +5,13 @@
 #   powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1   (Windows)
 #
 # legt beim ersten Start eine .env mit zufälligen Passwörtern an und startet alles. Erreichbar
-# ist nur die Oberfläche, und nur an 127.0.0.1 (Fachkonzept 11.1); Datenbank und Backend
-# bleiben im internen Netz. Der Dienst „sicherung“ sichert täglich und nach jeder Änderung an
-# Passwort oder Wiederherstellungsschlüssel in das Ziel aus FINANZMANAGER_SICHERUNGSZIEL
-# (Vorgabe ./sicherungen). Sichern auf Abruf und Wiederherstellen: ./sichern.sh und
+# ist nur die Oberfläche, und nur an 127.0.0.1 (Fachkonzept 11.1); Datenbank, Backend und
+# Gotenberg bleiben im internen Netz. Im Heimnetz-Betrieb (E-49, installer/linux/install.sh
+# --netz heimnetz) steht in der .env COMPOSE_PROFILES=heimnetz: Dann startet zusätzlich der
+# Dienst „https“ und nimmt HTTPS aus dem Heimnetz an; die Oberfläche bleibt an 127.0.0.1.
+# Der Dienst „sicherung“ sichert täglich und nach jeder Änderung an Passwort oder
+# Wiederherstellungsschlüssel in das Ziel aus FINANZMANAGER_SICHERUNGSZIEL (Vorgabe
+# ./sicherungen). Sichern auf Abruf und Wiederherstellen: ./sichern.sh und
 # ./wiederherstellen.sh (README, „Ausprobieren“).
 # Images: ohne weitere Angabe aus dem Quellcode gebaut (finanzmanager-*:lokal). Eine
 # veröffentlichte Fassung trägt in bilder.env die Images unter ghcr.io mit festem Digest;
@@ -62,6 +65,9 @@ services:
       FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
       # Quellcode der laufenden Fassung (AGPL § 13); leer heißt das Repository auf GitHub.
       FINANZMANAGER_QUELLCODE_URL: ${FINANZMANAGER_QUELLCODE_URL:-}
+      # 1 im Heimnetz-Betrieb (E-49): Das Sitzungscookie geht nur über HTTPS (Fachkonzept 11.1).
+      # Leer an 127.0.0.1 ohne HTTPS.
+      FINANZMANAGER_COOKIE_SECURE: ${FINANZMANAGER_COOKIE_SECURE:-}
     # Verschlüsselte Dokumente (Fachkonzept 11.1); eine Sicherung erfasst das Volume zusammen
     # mit der Datenbank (Dienste „sicherung“ und „werkzeug“, E-44).
     volumes:
@@ -160,11 +166,39 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
     image: ${FINANZMANAGER_FRONTEND_BILD:-finanzmanager-frontend:lokal}
+    # Nur an 127.0.0.1, auch im Heimnetz-Betrieb: für den Browser auf diesem Rechner und die
+    # Prüfungen von install.sh und update.sh. Ins Heimnetz geht nur der Dienst „https“.
     ports:
       - "127.0.0.1:${FINANZMANAGER_PORT:-8080}:80"
     depends_on:
       backend:
         condition: service_healthy
+    restart: unless-stopped
+
+  # HTTPS im Heimnetz (Fachkonzept 11.1, E-49): startet nur mit dem Profil „heimnetz“, das
+  # install.sh in der .env einträgt (COMPOSE_PROFILES). Caddy nimmt HTTPS am Port aus
+  # FINANZMANAGER_HTTPS_PORT (Vorgabe 443) an allen Schnittstellen des Rechners an und leitet an
+  # „frontend“ weiter; Port 80 bleibt zu. Das Zertifikat stellt die eigene Zertifizierungsstelle
+  # im Volume „zertifizierungsstelle“ aus, deren privater Schlüssel das Volume nie verlässt, oder
+  # es kommt als zertifikat.pem und schluessel.pem aus dem Ordner FINANZMANAGER_ZERTIFIKATSORDNER
+  # (nur lesend eingebunden). Konfiguration: betrieb/Caddyfile.
+  https:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    profiles: ["heimnetz"]
+    environment:
+      FINANZMANAGER_RECHNERNAME: ${FINANZMANAGER_RECHNERNAME:-}
+      FINANZMANAGER_RECHNER_IP: ${FINANZMANAGER_RECHNER_IP:-}
+      FINANZMANAGER_STANDARD_SNI: ${FINANZMANAGER_RECHNER_IP:-${FINANZMANAGER_RECHNERNAME:-}}
+      FINANZMANAGER_ZERTIFIKAT: ${FINANZMANAGER_ZERTIFIKAT:-eigene-ca}
+    ports:
+      - "${FINANZMANAGER_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./betrieb/Caddyfile:/etc/caddy/Caddyfile:ro
+      - zertifizierungsstelle:/data
+      - ${FINANZMANAGER_ZERTIFIKATSORDNER:-./betrieb/ohne-zertifikatsdateien}:/zertifikate:ro
+    depends_on:
+      frontend:
+        condition: service_started
     restart: unless-stopped
 
 networks:
@@ -174,3 +208,6 @@ networks:
 volumes:
   daten18:
   dokumente:
+  # Zertifizierungsstelle des Heimnetz-Betriebs (Dienst „https“). Geht sie verloren, braucht
+  # jedes Gerät ein neues Stammzertifikat (README, „Betrieb im Heimnetz“).
+  zertifizierungsstelle:

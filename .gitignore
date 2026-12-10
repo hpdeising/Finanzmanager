@@ -21,6 +21,8 @@ frontend/dist/
 !.env.example
 *.pem
 *.key
+# Stammzertifikat der eigenen Zertifizierungsstelle im Heimnetz-Betrieb (E-49), von install.sh
+/finanzmanager-stammzertifikat.crt
 
 # Echte Daten gehören nie ins Repository
 /daten/
