@@ -719,10 +719,11 @@ jobs:
       # mit eigener Zertifizierungsstelle und legt ihr Stammzertifikat ab. Anmeldung, Upload
       # und Sicherung über HTTPS mit Prüfung der Kette und des Namens; das Sitzungscookie trägt
       # Secure. Die Oberfläche bleibt an 127.0.0.1. Zurück auf „nur dieser Rechner“ ist der
-      # Dienst weg, Daten und Anmeldung bleiben. Auf den Runnern von GitHub hält schon ein
-      # anderer Prozess Port 443 (die Ausgabe von ss nennt ihn); deshalb Port 8443. Zuerst ein
-      # Fehlstart an einem selbst belegten Port: install.sh nennt Port und Ausweg, der erneute
-      # Aufruf mit anderem Port gelingt ohne Handarbeit.
+      # Dienst weg, Daten und Anmeldung bleiben. Port 8443 statt 443: Auf einem Runner von
+      # GitHub war 443 schon belegt, auf dem nächsten frei; der Schritt soll nicht davon
+      # abhängen. ss zeigt zur Diagnose, wer 443 gerade hält. Zuerst ein Fehlstart an einem
+      # selbst belegten Port: install.sh nennt Port und Ausweg, der erneute Aufruf mit anderem
+      # Port gelingt ohne Handarbeit.
       - name: Heimnetz über HTTPS und zurück
         run: |
           sudo ss -ltnp 'sport = :443' || true
