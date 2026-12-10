@@ -490,28 +490,49 @@ jobs:
             -H 'content-type: application/octet-stream' --data-binary @"$RUNNER_TEMP/beleg.pdf" \
             --output /dev/null "http://127.0.0.1:8080$basis?dateiname=nachtrag.pdf"
           test "$(lies "$basis" | jq length)" = 2
-          if printf 'Falsches-Passwort-1\n' | ./wiederherstellen.sh "$datei"; then
-            echo "Ein falsches Passwort hat die Sicherung geöffnet." >&2
-            exit 1
-          fi
+          # Exit-Code 3 heißt: Passwort oder Schlüssel öffnet die Sicherung nicht. Jeder andere
+          # Fehlschlag liegt nicht am Geheimnis; daran unterscheidet der Installer.
+          status=0
+          printf 'Falsches-Passwort-1\n' | ./wiederherstellen.sh "$datei" || status=$?
+          test "$status" = 3
           test "$(lies "$basis" | jq length)" = 2
           # Wiederherstellungsprobe: prüft, ersetzt nichts, hält nichts an, meldet niemanden ab.
-          if printf 'Falsches-Passwort-1\n' | ./wiederherstellen.sh --nur-pruefen "$datei"; then
-            echo "Ein falsches Passwort hat die Probe bestanden." >&2
-            exit 1
-          fi
+          status=0
+          printf 'Falsches-Passwort-1\n' | ./wiederherstellen.sh --nur-pruefen "$datei" || status=$?
+          test "$status" = 3
           ./wiederherstellen.sh --nur-pruefen "$datei" < "$RUNNER_TEMP/schluessel" | tee "$RUNNER_TEMP/probe.txt"
           grep -q "Probe bestanden" "$RUNNER_TEMP/probe.txt"
           # Probe des Installers: ohne Datei die jüngste Sicherung, nur mit dem
           # Wiederherstellungsschlüssel; das Passwort zählt dort nicht.
-          if printf 'Testbetrieb-Passwort-2\n' | ./wiederherstellen.sh --nur-pruefen --nur-schluessel; then
-            echo "Das Passwort hat die Probe mit dem Wiederherstellungsschlüssel bestanden." >&2
-            exit 1
-          fi
+          status=0
+          printf 'Testbetrieb-Passwort-2\n' | ./wiederherstellen.sh --nur-pruefen --nur-schluessel \
+            || status=$?
+          test "$status" = 3
           ./wiederherstellen.sh --nur-pruefen --nur-schluessel < "$RUNNER_TEMP/schluessel" \
             | tee "$RUNNER_TEMP/probe-schluessel.txt"
           grep -q "Jüngste Sicherung: $(basename "$datei")" "$RUNNER_TEMP/probe-schluessel.txt"
           grep -q "Probe bestanden" "$RUNNER_TEMP/probe-schluessel.txt"
+          # Dasselbe mit wiederherstellen.ps1 (PowerShell 7 liegt dem Runner bei).
+          status=0
+          printf 'Testbetrieb-Passwort-2\n' \
+            | pwsh -NoProfile -File ./wiederherstellen.ps1 -NurPruefen -NurSchluessel || status=$?
+          test "$status" = 3
+          pwsh -NoProfile -File ./wiederherstellen.ps1 -NurPruefen -NurSchluessel \
+            < "$RUNNER_TEMP/schluessel" | tee "$RUNNER_TEMP/probe-ps1.txt"
+          grep -q "Juengste Sicherung: $(basename "$datei")" "$RUNNER_TEMP/probe-ps1.txt"
+          grep -q "Probe bestanden" "$RUNNER_TEMP/probe-ps1.txt"
+          # Eine kaputte Sicherung scheitert, aber nicht mit dem Code des falschen Schlüssels.
+          kaputt="$FINANZMANAGER_SICHERUNGSZIEL/finanzmanager-20000101T000000Z.sicherung"
+          (umask 077 && printf 'keine Sicherung' > "$kaputt")
+          status=0
+          ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$kaputt" \
+            < "$RUNNER_TEMP/schluessel" || status=$?
+          case "$status" in 0 | 3) exit 1 ;; esac
+          status=0
+          pwsh -NoProfile -File ./wiederherstellen.ps1 "$kaputt" -NurPruefen -NurSchluessel \
+            < "$RUNNER_TEMP/schluessel" || status=$?
+          case "$status" in 0 | 3) exit 1 ;; esac
+          rm "$kaputt"
           test "$(lies "$basis" | jq length)" = 2
           ./wiederherstellen.sh "$datei" < "$RUNNER_TEMP/schluessel"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
@@ -571,7 +592,8 @@ jobs:
             echo "Ein falscher Schlüssel hat die Probe des Installers bestanden." >&2
             exit 1
           fi
-          grep -q "Die Probe ist gescheitert" "$RUNNER_TEMP/installer-probe.log"
+          grep -q "Der eingegebene Wiederherstellungsschlüssel öffnet die Sicherung nicht" \
+            "$RUNNER_TEMP/installer-probe.log"
           probe "$(cat "$RUNNER_TEMP/schluessel")" || { cat "$RUNNER_TEMP/installer-probe.log"; exit 1; }
           grep -q "6. Wiederherstellungsprobe" "$RUNNER_TEMP/installer-probe.log"
           grep -q "Probe bestanden: Dein Wiederherstellungsschlüssel öffnet die Sicherung." \

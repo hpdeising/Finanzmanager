@@ -16,6 +16,9 @@
 # die Probe die jüngste Sicherung im Ziel. Mit --nur-schluessel öffnet nur der
 # Wiederherstellungsschlüssel die Sicherung, nicht das Passwort; so beweist die Probe, dass der
 # aufgeschriebene Schlüssel taugt (Installer, Fachkonzept 11.1).
+#
+# Exit-Code 3: Passwort oder Schlüssel öffnet die Sicherung nicht. 2: falscher Aufruf oder keine
+# Sicherung im Ziel. Jeder andere Fehlschlag liegt nicht am Geheimnis (Prüflauf, Docker).
 set -eu
 cd "$(dirname "$0")"
 
