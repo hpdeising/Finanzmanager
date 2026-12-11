@@ -203,16 +203,60 @@ jobs:
         with:
           persist-credentials: false
 
+      # ausprobieren.ps1 unter PowerShell (pwsh des Runners), Docker als Attrappe. Ein selbst
+      # gewähltes Ziel, das fehlt, auch auf einem fehlenden Laufwerk, lehnt es ab, bevor es etwas
+      # ändert (Fachkonzept 11.1). Die Vorgabe ./sicherungen legt es an, ein vorhandenes eigenes
+      # Ziel markiert es. Ohne FINANZMANAGER_PORT in der .env nennt es Port 8080, statt an der
+      # fehlenden Zeile zu scheitern.
+      - name: ausprobieren.ps1 mit Docker-Attrappe
+        run: |
+          probe="$RUNNER_TEMP/ps1"
+          mkdir -p "$probe/bin" "$probe/fm"
+          cp ausprobieren.ps1 "$probe/fm/"
+          printf '#!/bin/sh\necho "docker $*" >> "%s/protokoll"\n' "$probe" > "$probe/bin/docker"
+          chmod +x "$probe/bin/docker"
+          cd "$probe/fm"
+          export PATH="$probe/bin:$PATH"
+          markierung=finanzmanager-sicherungsziel.txt
+          for ziel in "$probe/nas/sicherungen" 'Q:\sicherungen'; do
+            if FINANZMANAGER_SICHERUNGSZIEL="$ziel" pwsh -NoProfile -File ./ausprobieren.ps1 \
+              2> "$probe/fehler.txt"; then exit 1; fi
+            cat "$probe/fehler.txt"
+            grep -qF "Ziel fehlt: Ist die Platte oder das NAS eingehaengt?" "$probe/fehler.txt"
+            test ! -e .env
+            test ! -e "$probe/nas"
+            test ! -e "$probe/protokoll"
+          done
+          pwsh -NoProfile -File ./ausprobieren.ps1 > "$probe/aus.txt"
+          cat "$probe/aus.txt"
+          if grep -q FINANZMANAGER_PORT .env; then exit 1; fi
+          grep -qF "http://127.0.0.1:8080" "$probe/aus.txt"
+          test -f "sicherungen/$markierung"
+          grep -qx "docker compose up --build --detach --wait" "$probe/protokoll"
+          echo FINANZMANAGER_PORT=8090 >> .env
+          pwsh -NoProfile -File ./ausprobieren.ps1 > "$probe/aus.txt"
+          grep -qF "http://127.0.0.1:8090" "$probe/aus.txt"
+          mkdir "$probe/platte"
+          FINANZMANAGER_SICHERUNGSZIEL="$probe/platte" pwsh -NoProfile -File ./ausprobieren.ps1 \
+            > /dev/null
+          test -f "$probe/platte/$markierung"
+
       # Derselbe Weg wie im README („Ausprobieren“): ausprobieren.sh legt die .env mit
       # zufälligen Passwörtern an, baut die Images und wartet, bis alle Dienste bereit sind.
-      # Die Sicherungen gehen in ein gewähltes Ziel außerhalb des Repos (E-44); das Skript legt
-      # es an, ./sicherungen entsteht nicht. Die Uhrzeit der täglichen Sicherung ist gewählt.
+      # Die Sicherungen gehen in ein gewähltes Ziel außerhalb des Repos (E-44). Ein eigenes Ziel
+      # legt das Skript nicht an (Fachkonzept 11.1); ohne den Ordner hört es auf, bevor es etwas
+      # ändert. ./sicherungen entsteht nicht. Die Uhrzeit der täglichen Sicherung ist gewählt.
       - name: Starten wie im README
         run: |
           echo "FINANZMANAGER_SICHERUNGSZIEL=$RUNNER_TEMP/sicherungsziel" >> "$GITHUB_ENV"
           echo "FINANZMANAGER_SICHERUNG_UHRZEIT=04:15" >> "$GITHUB_ENV"
           export FINANZMANAGER_SICHERUNGSZIEL="$RUNNER_TEMP/sicherungsziel"
           export FINANZMANAGER_SICHERUNG_UHRZEIT=04:15
+          if ./ausprobieren.sh 2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
+          grep -qF "Ziel fehlt: Ist die Platte oder das NAS eingehängt?" "$RUNNER_TEMP/fehler.txt"
+          test ! -e .env
+          test ! -e "$FINANZMANAGER_SICHERUNGSZIEL"
+          mkdir -m 700 "$FINANZMANAGER_SICHERUNGSZIEL"
           ./ausprobieren.sh
           test "$(stat -c '%a %u' "$FINANZMANAGER_SICHERUNGSZIEL")" = "700 $(id -u)"
           # Markierung des Sicherungsziels (Fachkonzept 11.1), angelegt von ausprobieren.sh.

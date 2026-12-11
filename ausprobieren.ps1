@@ -38,6 +38,29 @@ if ($profile_ -and ($profile_ -split ',' -contains 'heimnetz')) {
         "Starten: das install.sh der Installation (Linux, macOS).")
 }
 
+# Ziel der Sicherungen wie in docker-compose.yml: aus der Umgebung, sonst aus .env, sonst
+# .\sicherungen. Ohne Markierung (Fachkonzept 11.1) prueft das Skript, bevor es etwas aendert:
+# Anlegen darf es nur die Vorgabe .\sicherungen. Fehlt ein selbst gewaehltes Ziel oder sein
+# Laufwerk, ist wohl die Platte oder das NAS gerade nicht verbunden; dann hoert es auf.
+$ziel = $env:FINANZMANAGER_SICHERUNGSZIEL
+if (-not $ziel -and (Test-Path .env)) {
+    $treffer = Select-String -Path .env -Pattern '^FINANZMANAGER_SICHERUNGSZIEL=(.+)$' | Select-Object -Last 1
+    if ($treffer) { $ziel = $treffer.Matches.Groups[1].Value }
+}
+if (-not $ziel) { $ziel = "./sicherungen" }
+$vorgabe = $ziel -in @("./sicherungen", "./sicherungen/", ".\sicherungen", ".\sicherungen\", "sicherungen")
+# Path.Combine statt Join-Path: Join-Path bricht bei einem fehlenden Laufwerk mit eigener Meldung ab.
+$markierung = [System.IO.Path]::Combine($ziel, "finanzmanager-sicherungsziel.txt")
+if (-not $vorgabe -and -not (Test-Path -PathType Leaf $markierung)) {
+    # Unter Windows genuegt die Pruefung, ob das Laufwerk da ist (D:\, \\NAS\Freigabe).
+    $laufwerk = [System.IO.Path]::GetPathRoot($ziel)
+    if (($laufwerk -and -not (Test-Path $laufwerk)) -or -not (Test-Path -PathType Container $ziel)) {
+        Write-Error ("Ziel fehlt: Ist die Platte oder das NAS eingehaengt? " +
+            "FINANZMANAGER_SICHERUNGSZIEL=$ziel. Ein neues Ziel bitte selbst anlegen; " +
+            "ausprobieren.ps1 legt nur .\sicherungen an.")
+    }
+}
+
 function Zufall {
     $bytes = New-Object byte[] 24
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
@@ -58,19 +81,12 @@ if (-not (Test-Path .env)) {
     Write-Host "Neue .env mit zufaelligen Passwoertern angelegt."
 }
 
-# Ziel der Sicherungen wie in docker-compose.yml: aus der Umgebung, sonst aus .env, sonst
-# .\sicherungen.
-$ziel = $env:FINANZMANAGER_SICHERUNGSZIEL
-if (-not $ziel -and (Test-Path .env)) {
-    $treffer = Select-String -Path .env -Pattern '^FINANZMANAGER_SICHERUNGSZIEL=(.+)$' | Select-Object -Last 1
-    if ($treffer) { $ziel = $treffer.Matches.Groups[1].Value }
+# Fehlt die Vorgabe .\sicherungen, anlegen, damit Docker sie nicht anlegt.
+if (-not (Test-Path -PathType Container $ziel)) {
+    New-Item -ItemType Directory -Force -Path $ziel | Out-Null
 }
-if (-not $ziel) { $ziel = "./sicherungen" }
-# Fehlt das Ziel, anlegen, damit Docker es nicht anlegt.
-New-Item -ItemType Directory -Force -Path $ziel | Out-Null
 # Markierung des Sicherungsziels (Fachkonzept 11.1): Gesichert wird nur in ein Ziel, in dem sie
 # liegt. Ohne personenbezogene Daten; eine vorhandene bleibt.
-$markierung = Join-Path $ziel "finanzmanager-sicherungsziel.txt"
 if (-not (Test-Path -PathType Leaf $markierung)) {
     @(
         "Ziel der Sicherungen des Finanzmanagers (README, Sichern)."
@@ -81,7 +97,13 @@ if (-not (Test-Path -PathType Leaf $markierung)) {
 }
 docker compose up --build --detach --wait
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$port = (Select-String -Path .env -Pattern '^FINANZMANAGER_PORT=(.+)$').Matches.Groups[1].Value
+# Port wie in docker-compose.yml: aus der Umgebung, sonst aus .env, sonst 8080. Ohne Zeile in der
+# .env liefert Select-String nichts; darauf darf nicht zugegriffen werden.
+$port = $env:FINANZMANAGER_PORT
+if (-not $port) {
+    $treffer = Select-String -Path .env -Pattern '^FINANZMANAGER_PORT=(.+)$' | Select-Object -Last 1
+    if ($treffer) { $port = $treffer.Matches.Groups[1].Value }
+}
 if (-not $port) { $port = "8080" }
 Write-Host ""
 Write-Host "Der Finanzmanager laeuft: http://127.0.0.1:$port"

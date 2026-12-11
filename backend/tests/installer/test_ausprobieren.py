@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests für ``ausprobieren.sh`` und ``sichern.sh`` (README „Ausprobieren“, Fachkonzept 11.1).
 
-Markierung des Sicherungsziels: ``ausprobieren.sh`` legt sie an, wenn es das Ziel anlegt oder
-vorfindet; ``sichern.sh`` sichert nur in ein Ziel mit Markierung und legt weder Ziel noch
-Markierung an. ``ausprobieren.sh`` baut aus dem Quellcode und bricht deshalb ab, wenn Images
-einer veröffentlichten Fassung eingetragen sind. Docker ist eine Attrappe, die ihre Aufrufe
-protokolliert. Die PowerShell-Fassungen prüft die CI im Testbetrieb.
+Markierung des Sicherungsziels: ``ausprobieren.sh`` legt nur die Vorgabe ``./sicherungen`` an.
+Ein selbst gewähltes Ziel, das fehlt, lehnt es vor jeder Änderung ab; ein vorhandenes markiert es
+erst nach derselben Prüfung auf ein nicht eingehängtes Laufwerk wie ``install.sh``
+(``installer/gemeinsam/sicherungsziel.sh``). ``sichern.sh`` sichert nur in ein Ziel mit
+Markierung und legt weder Ziel noch Markierung an. ``ausprobieren.sh`` baut aus dem Quellcode
+und bricht deshalb ab, wenn Images einer veröffentlichten Fassung eingetragen sind. Docker,
+``findmnt``, ``mount`` und ``uname`` sind Attrappen; Docker und ``findmnt`` protokollieren ihre
+Aufrufe. Die PowerShell-Fassungen prüft die CI mit ``pwsh``.
 """
 
 from __future__ import annotations
@@ -20,13 +23,26 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
-WERKZEUGE = ("cat", "chmod", "dirname", "mkdir", "od", "sed", "tail", "tr")
+WERKZEUGE = ("cat", "chmod", "dirname", "grep", "mkdir", "od", "sed", "tail", "tr")
 MARKIERUNG = "finanzmanager-sicherungsziel.txt"
 BILD = "ghcr.io/beispiel/finanzmanager-backend@sha256:" + "a" * 64
 OHNE_MARKIERUNG = "Ziel nicht eingehängt oder falsch gewählt"
+ZIEL_FEHLT = "Ziel fehlt: Ist die Platte oder das NAS eingehängt?"
+GESTARTET = "docker compose up --build --detach --wait"
 
 DOCKER = """#!/bin/sh
 echo "docker $*" >> "$PROTOKOLL"
+"""
+# Auch auf einem Rechner mit macOS (CI) wähnt sich das Skript unter Linux, wenn nicht anders gesagt.
+UNAME = '#!/bin/sh\necho "${ATTRAPPE_UNAME:-Linux}"\n'
+FINDMNT = """#!/bin/sh
+echo "findmnt $*" >> "$PROTOKOLL"
+echo "${ATTRAPPE_EINHAENGEPUNKT:-/}"
+"""
+MOUNT = """#!/bin/sh
+echo "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)"
+nas="//nutzer@nas._smb._tcp.local/fm"
+[ -z "${ATTRAPPE_EINGEHAENGT:-}" ] || echo "$nas on $ATTRAPPE_EINGEHAENGT (smbfs, nodev, nosuid)"
 """
 
 
@@ -60,6 +76,9 @@ def ordner(tmp_path: Path) -> Ordner:
     pfad.mkdir()
     for skript in ("ausprobieren.sh", "sichern.sh"):
         shutil.copy2(REPO / skript, pfad / skript)
+    gemeinsam = Path("installer") / "gemeinsam" / "sicherungsziel.sh"
+    (pfad / gemeinsam).parent.mkdir(parents=True)
+    shutil.copy2(REPO / gemeinsam, pfad / gemeinsam)
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     for name in WERKZEUGE:
@@ -67,6 +86,9 @@ def ordner(tmp_path: Path) -> Ordner:
         assert quelle is not None, name
         (bin_ / name).symlink_to(quelle)
     _ausfuehrbar(bin_ / "docker", DOCKER)
+    _ausfuehrbar(bin_ / "uname", UNAME)
+    _ausfuehrbar(bin_ / "findmnt", FINDMNT)
+    _ausfuehrbar(bin_ / "mount", MOUNT)
     return Ordner(pfad=pfad, bin=bin_, protokoll=tmp_path / "protokoll")
 
 
@@ -98,6 +120,112 @@ def test_ausprobieren_legt_ziel_und_markierung_an(ordner: Ordner) -> None:
     assert "Ziel der Sicherungen des Finanzmanagers" in markierung
     assert str(ordner.pfad) not in markierung
     assert "docker compose up --build --detach --wait" in ordner.aufrufe()
+
+
+def test_ausprobieren_nennt_den_port(ordner: Ordner) -> None:
+    """Ohne FINANZMANAGER_PORT in der .env gilt 8080, sonst die letzte Angabe."""
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert "Der Finanzmanager läuft: http://127.0.0.1:8080" in lauf.aus
+    with (ordner.pfad / ".env").open("a", encoding="utf-8") as env:
+        env.write("FINANZMANAGER_PORT=8090\nFINANZMANAGER_PORT=8091\n")
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert lauf.code == 0, lauf.fehler
+    assert "Der Finanzmanager läuft: http://127.0.0.1:8091" in lauf.aus
+    lauf = starte(ordner, "ausprobieren.sh", FINANZMANAGER_PORT="8092")
+    assert "Der Finanzmanager läuft: http://127.0.0.1:8092" in lauf.aus
+
+
+@pytest.mark.parametrize("vorgabe", ["./sicherungen", "sicherungen/"])
+def test_ausprobieren_legt_die_vorgabe_aus_der_env_an(ordner: Ordner, vorgabe: str) -> None:
+    (ordner.pfad / ".env").write_text(f"FINANZMANAGER_SICHERUNGSZIEL={vorgabe}\n", encoding="utf-8")
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert lauf.code == 0, lauf.fehler
+    assert (ordner.pfad / "sicherungen" / MARKIERUNG).is_file()
+
+
+def test_ausprobieren_ohne_eigenes_ziel_bricht_vor_jeder_aenderung_ab(
+    ordner: Ordner, tmp_path: Path
+) -> None:
+    """Ein selbst gewähltes Ziel, das fehlt: Platte oder NAS sind wohl nicht eingehängt."""
+    ziel = tmp_path / "platte" / "sicherungen"
+    lauf = starte(ordner, "ausprobieren.sh", FINANZMANAGER_SICHERUNGSZIEL=str(ziel))
+    assert lauf.code == 1
+    assert ZIEL_FEHLT in lauf.fehler
+    assert f"FINANZMANAGER_SICHERUNGSZIEL={ziel}" in lauf.fehler
+    assert ordner.aufrufe() == []
+    assert not (ordner.pfad / ".env").exists()
+    assert not (tmp_path / "platte").exists()
+
+
+def test_ausprobieren_ohne_eigenes_ziel_aus_der_env(ordner: Ordner, tmp_path: Path) -> None:
+    ziel = tmp_path / "nas" / "finanzmanager"
+    env = f"FINANZMANAGER_SICHERUNGSZIEL={ziel}\n"
+    (ordner.pfad / ".env").write_text(env, encoding="utf-8")
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert lauf.code == 1
+    assert ZIEL_FEHLT in lauf.fehler
+    assert ordner.aufrufe() == []
+    assert (ordner.pfad / ".env").read_text(encoding="utf-8") == env
+    assert not (tmp_path / "nas").exists()
+
+
+@pytest.mark.parametrize(
+    ("ziel", "einhaengepunkt"),
+    [
+        ("/mnt/nas/finanzmanager", "/"),
+        ("/media/platte/sicherungen", "/"),
+        ("/run/media/benutzer/platte/sicherungen", "/run/media/benutzer"),
+    ],
+)
+def test_ausprobieren_nicht_eingehaengter_einhaengepunkt(
+    ordner: Ordner, ziel: str, einhaengepunkt: str
+) -> None:
+    """Dieselbe Prüfung wie install.sh: Unter dem Einhängepunkt ist kein Laufwerk."""
+    lauf = starte(
+        ordner,
+        "ausprobieren.sh",
+        FINANZMANAGER_SICHERUNGSZIEL=ziel,
+        ATTRAPPE_EINHAENGEPUNKT=einhaengepunkt,
+    )
+    assert lauf.code == 1
+    assert f"Unter {ziel} ist kein Laufwerk eingehängt" in lauf.fehler
+    assert "Häng das NAS oder die Platte ein und starte ausprobieren.sh erneut." in lauf.fehler
+    assert any(aufruf.startswith("findmnt -n -o TARGET -T") for aufruf in ordner.aufrufe())
+    assert not any(aufruf.startswith("docker") for aufruf in ordner.aufrufe())
+    assert not (ordner.pfad / ".env").exists()
+    assert not (ordner.pfad / "sicherungen").exists()
+    assert not Path(ziel).exists()
+
+
+def test_ausprobieren_eingehaengt_aber_ziel_fehlt(ordner: Ordner) -> None:
+    """Das Laufwerk ist da, der Ordner darauf nicht: Auch dann legt ausprobieren nichts an."""
+    lauf = starte(
+        ordner,
+        "ausprobieren.sh",
+        FINANZMANAGER_SICHERUNGSZIEL="/mnt/nas/finanzmanager",
+        ATTRAPPE_EINHAENGEPUNKT="/mnt/nas",
+    )
+    assert lauf.code == 1
+    assert ZIEL_FEHLT in lauf.fehler
+    assert "kein Laufwerk eingehängt" not in lauf.fehler
+    assert not (ordner.pfad / ".env").exists()
+    assert not Path("/mnt/nas/finanzmanager").exists()
+
+
+def test_ausprobieren_nicht_eingehaengtes_laufwerk_unter_macos(ordner: Ordner) -> None:
+    lauf = starte(
+        ordner,
+        "ausprobieren.sh",
+        FINANZMANAGER_SICHERUNGSZIEL="/Volumes/NAS 2/finanzmanager",
+        ATTRAPPE_UNAME="Darwin",
+        ATTRAPPE_EINGEHAENGT="/Volumes/NAS",
+    )
+    assert lauf.code == 1
+    assert "Unter /Volumes/NAS 2 ist kein Laufwerk eingehängt" in lauf.fehler
+    assert "verbinde das NAS im Finder und starte ausprobieren.sh erneut." in lauf.fehler
+    assert ordner.aufrufe() == []
+    assert not (ordner.pfad / ".env").exists()
+    assert not Path("/Volumes/NAS 2").exists()
 
 
 def test_ausprobieren_markiert_ein_vorhandenes_ziel(ordner: Ordner, tmp_path: Path) -> None:

@@ -20,6 +20,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 SKRIPT = REPO / "installer" / "linux" / "install.sh"
 GEMEINSAM = REPO / "installer" / "gemeinsam" / "installieren.sh"
+SICHERUNGSZIEL = REPO / "installer" / "gemeinsam" / "sicherungsziel.sh"
 # Aus den Systemordnern, nicht aus dem PATH der Testumgebung, der eigene Hüllen enthalten kann.
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 WERKZEUGE = (
@@ -171,6 +172,7 @@ def baue_installation(tmp_path: Path) -> Installation:
     shutil.copy2(SKRIPT, ordner / "installer" / "linux" / "install.sh")
     (ordner / "installer" / "gemeinsam").mkdir()
     shutil.copy2(GEMEINSAM, ordner / "installer" / "gemeinsam" / "installieren.sh")
+    shutil.copy2(SICHERUNGSZIEL, ordner / "installer" / "gemeinsam" / "sicherungsziel.sh")
     (ordner / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
@@ -424,6 +426,9 @@ def test_nicht_eingehaengtes_laufwerk(inst: Installation, ziel: str, einhaengepu
     )
     assert lauf.code == 1
     assert f"Unter {ziel} ist kein Laufwerk eingehängt" in lauf.fehler
+    assert "Häng das NAS oder die Platte ein und starte installer/linux/install.sh erneut." in (
+        lauf.fehler
+    )
     # Kein Ordner und keine Markierung auf der Systemplatte.
     assert inst.gestartet() == []
     assert not Path(ziel).exists()

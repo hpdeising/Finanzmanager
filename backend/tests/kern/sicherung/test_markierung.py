@@ -145,9 +145,9 @@ def test_befehlszeile_sichern_ohne_markierung(
 @pytest.mark.parametrize(
     "skript",
     [
-        "installer/gemeinsam/installieren.sh",
+        # Für installieren.sh und ausprobieren.sh.
+        "installer/gemeinsam/sicherungsziel.sh",
         "installer/gemeinsam/aktualisieren.sh",
-        "ausprobieren.sh",
         "ausprobieren.ps1",
         "sichern.sh",
         "sichern.ps1",
