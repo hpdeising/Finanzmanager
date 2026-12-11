@@ -12,6 +12,7 @@
 // Wiederherstellungsschlüssels nicht bestätigt, zeigt die App nur sie (E-42); den Schlüssel
 // hält sie nur in diesem Zustand, nie im Speicher des Browsers. Nach einem neuen Passwort oder
 // einem neuen, bestätigten Wiederherstellungsschlüssel verlangt sie eine neue Sicherung (E-44).
+// Angemeldet warnt sie über jeder Seite, wenn die Sicherung ausbleibt (Kap. 11.1).
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, beiAbgelaufenerSitzung, setzeCsrfToken, type Schemas } from "./kern/api/client";
@@ -24,6 +25,8 @@ import { Lizenzen } from "./kern/Lizenzen";
 import { PasswortVergessen } from "./kern/PasswortVergessen";
 import { Rahmen } from "./kern/Rahmen";
 import { SicherungFaellig } from "./kern/SicherungFaellig";
+// Registriert außerdem das Widget „Sicherung“ des Kerns.
+import { SicherungsWarnung } from "./kern/Sicherungsstand";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { Akte } from "./module/verbindlichkeiten/Akte";
@@ -183,8 +186,11 @@ export function App() {
         schliessen={() => setSicherung(null)}
       />
     ) : null;
+  const warnung =
+    angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? <SicherungsWarnung /> : null;
   return (
     <Rahmen angemeldet={angemeldet}>
+      {warnung}
       {hinweis}
       {seite}
     </Rahmen>

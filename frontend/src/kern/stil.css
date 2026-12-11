@@ -32,6 +32,10 @@ body {
   padding-bottom: 2rem;
 }
 
+.fm-sicherungswarnung {
+  margin-bottom: 1.5rem;
+}
+
 .fm-fuss {
   border-top: 1px solid currentColor;
   padding-top: 1rem;

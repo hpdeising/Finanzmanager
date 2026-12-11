@@ -22,7 +22,8 @@ Gelesen werden ``FINANZMANAGER_MIGRATION_DATABASE_URL`` (Eigentümerrolle),
 ``FINANZMANAGER_SICHERUNG_UHRZEIT`` (Termin der täglichen Sicherung, ``HH:MM``, Vorgabe 03:30)
 und ``FINANZMANAGER_PG_BIN``. Passwort oder Wiederherstellungsschlüssel kommen von der Tastatur
 (ohne Echo) oder, ohne Terminal, als erste Zeile der Standardeingabe; nie als Argument.
-Meldungen nennen keine Inhalte, nur Dateinamen, Zahlen und IDs.
+Meldungen nennen keine Inhalte, nur Dateinamen, Zahlen und IDs. ``sichern`` vermerkt jeden
+Versuch in ``sicherungsstand`` wie der Dienst (``stand.py``).
 
 Exit-Codes: 0 Erfolg; 3 (``GEHEIMNIS_FALSCH``) Passwort oder Schlüssel öffnet die Sicherung
 nicht; jeder andere Fehlschlag (ungültige Sicherung, Befunde des Prüflaufs, Werkzeuge) endet mit
@@ -40,6 +41,7 @@ from types import FrameType
 
 from app.kern.db.bootstrap import ADMIN_URL_VARIABLE, MIGRATION_URL_VARIABLE
 from app.kern.dokumente.ablage import ABLAGE_VARIABLE
+from app.kern.sicherheit.anmeldung import jetzt
 from app.kern.sicherung import dienst as sicherungsdienst
 from app.kern.sicherung.erstellen import (
     SICHERUNGEN_VARIABLE,
@@ -47,6 +49,7 @@ from app.kern.sicherung.erstellen import (
     erstelle_sicherung,
 )
 from app.kern.sicherung.format import SicherungUngueltigError
+from app.kern.sicherung.stand import vermerke, vermerke_still
 from app.kern.sicherung.werkzeuge import WerkzeugError
 from app.kern.sicherung.wiederherstellen import (
     GeheimnisFalschError,
@@ -96,9 +99,16 @@ def sichern(ziel: Path | None) -> int:
     if not verzeichnis.is_dir():
         msg = f"Das Ziel {verzeichnis} ist kein Verzeichnis."
         raise SystemExit(msg)
-    ergebnis = erstelle_sicherung(
-        owner_url=_umgebung(MIGRATION_URL_VARIABLE), ablage=_ablage(), ziel=verzeichnis
-    )
+    owner_url = _umgebung(MIGRATION_URL_VARIABLE)
+    zeitpunkt = jetzt()
+    try:
+        ergebnis = erstelle_sicherung(
+            owner_url=owner_url, ablage=_ablage(), ziel=verzeichnis, zeitpunkt=zeitpunkt
+        )
+    except Exception as fehler:
+        vermerke_still(owner_url, fehler)
+        raise
+    vermerke(owner_url, "erfolg", zeitpunkt=zeitpunkt)
     _melde(f"Gesichert: {ergebnis.pfad.name} ({_dokumente(ergebnis.dokumente)}).")
     for pfad in ergebnis.geloescht:
         _melde(f"Nach der Aufbewahrung (7 tägliche, 4 wöchentliche) gelöscht: {pfad.name}")
