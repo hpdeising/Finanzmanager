@@ -217,6 +217,36 @@ describe("App", () => {
     );
   });
 
+  it("warnt angemeldet auf jeder Seite, wenn die Sicherung ausbleibt", async () => {
+    bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "/api/sicherungsstand": {
+        letzte_sicherung: "2026-12-09T20:30:00Z",
+        letzter_versuch: "2026-12-09T20:30:00Z",
+        ergebnis: "erfolg",
+        warnung: "veraltet",
+      },
+      "/api/dashboard": [],
+    });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Übersicht" })).toBeTruthy();
+    const warnung = await screen.findByRole("region", { name: "Warnung zur Sicherung" });
+    expect(warnung.textContent).toContain("älter als 36 Stunden");
+    window.location.hash = "#/importe";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "Import von Zahlungen" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Warnung zur Sicherung" })).toBeTruthy();
+  });
+
+  it("warnt nicht ohne Anmeldung", async () => {
+    const attrappe = bildeApiNach({ "/api/sitzung": { eingerichtet: true, angemeldet: false } });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Anmelden" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Warnung zur Sicherung" })).toBeNull();
+    const pfade = anfragen(attrappe).map((a) => new URL(a.url).pathname);
+    expect(pfade).not.toContain("/api/sicherungsstand");
+  });
+
   it("zeigt die Anmeldung, sobald der Server eine Anfrage mit 401 ablehnt", async () => {
     bildeApiNach({
       "/api/sitzung": ANGEMELDET,

@@ -61,9 +61,17 @@ def lies(client: TestClient, pfad: str, **parameter: str) -> Any:
 
 
 def test_widgets_sind_beim_kern_angemeldet(client: TestClient) -> None:
+    """Zuerst das Widget „Sicherung“ des Kerns (Kap. 11.1), dann die des Moduls."""
     widgets = lies(client, "/api/dashboard")
-    assert [w["kennung"] for w in widgets] == [f"verbindlichkeiten.{n}" for n in WIDGETS]
-    assert [w["pfad"] for w in widgets] == [f"{V}/dashboard/{n}" for n in WIDGETS]
+    assert [w["kennung"] for w in widgets] == [
+        "kern.sicherung",
+        *(f"verbindlichkeiten.{n}" for n in WIDGETS),
+    ]
+    assert [w["pfad"] for w in widgets] == [
+        "/api/sicherungsstand",
+        *(f"{V}/dashboard/{n}" for n in WIDGETS),
+    ]
+    assert widgets[0]["titel"] == "Sicherung"
     for widget in widgets:
         lies(client, widget["pfad"])
 
