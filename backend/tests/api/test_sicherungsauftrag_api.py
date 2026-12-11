@@ -46,7 +46,12 @@ def schluessel(client: TestClient) -> str:
     """Wiederherstellungsschlüssel der Einrichtung."""
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT, "einmalcode": EINMALCODE},
+        json={
+            "bundesland": "SH",
+            "anmeldename": ANMELDENAME,
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert antwort.status_code == 201, antwort.text
     daten = antwort.json()

@@ -15,7 +15,8 @@
 # Wiederherstellungsschlüssel über die erste Sicherung (Kap. 11.1). Liegt eine bilder.env bei
 # (Archiv einer veröffentlichten Fassung, .github/workflows/veroeffentlichen.yml), lädt Compose
 # die Images von ghcr.io über ihren Digest; sonst baut es sie aus dem Quellcode. Den ersten
-# Benutzer und den Wiederherstellungsschlüssel legt die Oberfläche an. Wiederholbar: Eine
+# Benutzer und den Wiederherstellungsschlüssel legt die Oberfläche an, mit dem Einmalcode, den
+# das Skript in die .env schreibt und nur im Terminal anzeigt (Kap. 11.2). Wiederholbar: Eine
 # vorhandene .env bleibt, nur Ziel, Uhrzeit und Erreichbarkeit ändern sich, wenn sie neu gewählt
 # werden; ein Wechsel der Erreichbarkeit fasst Datenbank, Dokumente und Sicherungen nicht an.
 #
@@ -33,6 +34,8 @@ fehler() {
 # Markierung des Ziels und Prüfung auf ein nicht eingehängtes Laufwerk, gemeinsam mit
 # ausprobieren.sh.
 . installer/gemeinsam/sicherungsziel.sh
+# Einmalcode für die Einrichtung des Haushalts (Fachkonzept 11.2), gemeinsam mit ausprobieren.sh.
+. installer/gemeinsam/einmalcode.sh
 
 hilfe() {
     cat <<EOF
@@ -425,8 +428,16 @@ installieren() {
     fi
 
     echo "2. Geheimnisse erzeugen"
+    # Einmalcode wie Ziel und Uhrzeit: aus der Umgebung in die .env; ein vorhandener bleibt.
+    einmalcode="$(einmalcode_der_installation)"
+    if [ -z "$einmalcode" ]; then
+        einmalcode="$(neuer_einmalcode)" || fehler "Der Einmalcode für die Einrichtung ließ sich nicht erzeugen."
+    fi
     if [ -f .env ]; then
         echo "   Die vorhandene .env bleibt; ihre Passwörter passen zur Datenbank."
+        # Auch eine .env aus der Zeit vor dem Einmalcode bekommt ihn.
+        [ "$(aus_env FINANZMANAGER_EINMALCODE)" = "$einmalcode" ] \
+            || setze_env FINANZMANAGER_EINMALCODE "$einmalcode"
     else
         zufall() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
         (
@@ -440,9 +451,11 @@ installieren() {
                 echo "# Sicherung (README, „Sichern“). Ändern: install.sh erneut starten."
                 echo "FINANZMANAGER_SICHERUNGSZIEL=./sicherungen"
                 echo "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30"
+                echo "# Einmalcode für die Einrichtung des Haushalts; gilt, bis er eingerichtet ist."
+                echo "FINANZMANAGER_EINMALCODE=$einmalcode"
             } > .env
         )
-        echo "   Neue .env mit zufälligen Passwörtern angelegt."
+        echo "   Neue .env mit zufälligen Passwörtern und dem Einmalcode angelegt."
     fi
 
     echo "3. Sicherung festlegen"
@@ -660,6 +673,7 @@ installieren() {
 
     echo
     echo "Der Finanzmanager läuft: $adresse"
+    zeige_einmalcode "$einmalcode"
     echo "Dort legst du den Haushalt und deinen Zugang an. Den Wiederherstellungsschlüssel zeigt"
     echo "die Oberfläche einmal; schreib ihn auf und bewahre ihn getrennt vom Rechner auf."
     [ "$netz" = lokal ] || heimnetz_hinweise
@@ -706,9 +720,9 @@ wiederherstellungsprobe() {
                 ;;
         esac
     else
-        echo "   Leg jetzt im Browser ($adresse) den Haushalt und deinen Zugang an und bestätige"
-        echo "   den Wiederherstellungsschlüssel. Danach sichert der Finanzmanager zum ersten Mal"
-        echo "   nach $ziel; darauf wartet das Skript."
+        echo "   Leg jetzt im Browser ($adresse) den Haushalt und deinen Zugang an, mit dem"
+        echo "   Einmalcode $einmalcode, und bestätige den Wiederherstellungsschlüssel. Danach"
+        echo "   sichert der Finanzmanager zum ersten Mal nach $ziel; darauf wartet das Skript."
         if [ "$netz" = heimnetz ]; then
             echo "   Der Browser darf auf einem anderen Gerät im Heimnetz laufen; das Skript wartet hier"
             echo "   trotzdem auf die Sicherung."

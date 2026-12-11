@@ -8,12 +8,11 @@ Transaktion, die am Ende zurückgerollt wird. Alle Namen sind erfunden.
 import logging
 from collections.abc import Iterator
 from datetime import timedelta
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from httpx import Response
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -92,7 +91,12 @@ def test_sitzung_vor_der_einrichtung(client: TestClient) -> None:
 def test_einrichtung_meldet_den_ersten_benutzer_an(client: TestClient) -> None:
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "SH", "anmeldename": " Erika ", "passwort": PASSWORT, "einmalcode": EINMALCODE},
+        json={
+            "bundesland": "SH",
+            "anmeldename": " Erika ",
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert antwort.status_code == 201, antwort.text
     daten = antwort.json()
@@ -116,7 +120,12 @@ def test_cookie_secure_hinter_https(client: TestClient, monkeypatch: pytest.Monk
     monkeypatch.setenv("FINANZMANAGER_COOKIE_SECURE", "1")
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT, "einmalcode": EINMALCODE},
+        json={
+            "bundesland": "SH",
+            "anmeldename": ANMELDENAME,
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert "secure" in antwort.headers["set-cookie"].lower()
 
@@ -144,7 +153,7 @@ def test_einrichtung_prueft_die_eingabe(client: TestClient, eingabe: dict[str, o
 # --- Einmalcode der Einrichtung (Fachkonzept 11.1, 11.2) ----------------------------------------
 
 
-def _einrichtung(client: TestClient, einmalcode: object) -> Response:
+def _einrichtung(client: TestClient, einmalcode: object) -> Any:  # Antwort des TestClient
     return client.post(
         "/api/haushalt",
         json={
@@ -210,7 +219,9 @@ def test_ohne_einmalcode_am_server_keine_einrichtung(
     assert client.get("/api/sitzung").json()["eingerichtet"] is False
 
 
-def test_einmalcode_nicht_im_protokoll(client: TestClient, caplog: pytest.LogCaptureFixture) -> None:
+def test_einmalcode_nicht_im_protokoll(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
     caplog.set_level(logging.DEBUG)
     _einrichtung(client, "KXRT-4M9P-ZW7R")
     _einrichtung(client, EINMALCODE)

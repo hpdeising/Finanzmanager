@@ -95,6 +95,7 @@ describe("App", () => {
     window.location.hash = "#/akten";
     render(<App />);
     await screen.findByRole("heading", { name: "Willkommen" });
+    fireEvent.change(screen.getByLabelText("Einmalcode"), { target: { value: "KXRT-4M9P-ZW7Q" } });
     fireEvent.change(screen.getByLabelText("Bundesland"), { target: { value: "SH" } });
     fireEvent.change(screen.getByLabelText("Anmeldename"), { target: { value: "erika" } });
     for (const feld of ["Passwort", "Passwort wiederholen"]) {

@@ -1,12 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Testbetrieb starten (README, „Ausprobieren“): legt beim ersten Mal eine .env mit zufälligen
-# Passwörtern an, baut die Images aus dem Quellcode und startet alles im Hintergrund.
+# Passwörtern und dem Einmalcode für die Einrichtung an, baut die Images aus dem Quellcode und
+# startet alles im Hintergrund.
 set -eu
 cd "$(dirname "$0")"
 # Markierung des Sicherungsziels und Prüfung auf ein nicht eingehängtes Laufwerk, gemeinsam mit
 # dem Installer.
 . installer/gemeinsam/sicherungsziel.sh
+# Einmalcode für die Einrichtung des Haushalts (Fachkonzept 11.2), gemeinsam mit dem Installer.
+. installer/gemeinsam/einmalcode.sh
 
 if ! command -v docker >/dev/null 2>&1; then
     echo "Docker fehlt. Bitte Docker installieren (README, Abschnitt „Ausprobieren“)." >&2
@@ -79,6 +82,18 @@ if [ ! -f .env ]; then
     } > .env
     echo "Neue .env mit zufälligen Passwörtern angelegt."
 fi
+# Auch eine .env aus der Zeit vor dem Einmalcode bekommt ihn; ein vorhandener bleibt.
+einmalcode="$(einmalcode_der_installation)"
+if [ -z "$einmalcode" ]; then
+    if ! einmalcode="$(neuer_einmalcode)"; then
+        echo "Der Einmalcode für die Einrichtung ließ sich nicht erzeugen." >&2
+        exit 1
+    fi
+    {
+        echo "# Einmalcode für die Einrichtung des Haushalts; gilt, bis er eingerichtet ist."
+        echo "FINANZMANAGER_EINMALCODE=$einmalcode"
+    } >> .env
+fi
 
 # Fehlt die Vorgabe ./sicherungen, anlegen, damit sie diesem Benutzer gehört und nicht Docker.
 if [ ! -d "$ziel" ]; then
@@ -91,6 +106,7 @@ docker compose up --build --detach --wait
 port="${FINANZMANAGER_PORT:-$(sed -n 's/^FINANZMANAGER_PORT=//p' .env | tail -n 1)}"
 echo
 echo "Der Finanzmanager läuft: http://127.0.0.1:${port:-8080}"
+zeige_einmalcode "$einmalcode"
 echo "Sicherungen: täglich und nach jeder Änderung an Passwort oder Wiederherstellungsschlüssel nach $ziel"
 echo "Beispielakte GK-0001 (nach Wahl des Bundeslands): docker compose exec backend python -m app.module.verbindlichkeiten.beispiel"
 echo "Stoppen: docker compose down   Daten löschen: docker compose down --volumes"

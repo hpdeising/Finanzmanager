@@ -2,6 +2,8 @@
 // Einrichtung des Haushalts beim ersten Start: Das Bundesland bestimmt die Feiertage für
 // Fristen und Verjährung (Fachkonzept Kap. 5.4). Dazu kommt der erste Benutzer; danach ist er
 // angemeldet (Fachkonzept 11.1, Entscheidung vom 08.12.2026: ein Benutzer je Haushalt in M8).
+// Der Einmalcode aus dem Terminal belegt, dass hier die Person einrichtet, die installiert hat
+// (Fachkonzept 11.1, 11.2); sonst könnte das jedes Gerät, das die Oberfläche erreicht.
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
@@ -29,6 +31,7 @@ export const BUNDESLAENDER: ReadonlyArray<readonly [string, string]> = [
 export const PASSWORT_MINDESTLAENGE = 12;
 
 export function Einrichtung({ fertig }: { fertig: (sitzung: Schemas["SitzungAusgabe"]) => void }) {
+  const [einmalcode, setEinmalcode] = useState("");
   const [bundesland, setBundesland] = useState("");
   const [anmeldename, setAnmeldename] = useState("");
   const [passwort, setPasswort] = useState("");
@@ -42,7 +45,7 @@ export function Einrichtung({ fertig }: { fertig: (sitzung: Schemas["SitzungAusg
       return;
     }
     const { data, error } = await api.POST("/api/haushalt", {
-      body: { bundesland, anmeldename, passwort },
+      body: { bundesland, anmeldename, passwort, einmalcode },
     });
     if (error || !data) {
       setFehler(fehlertext(error));
@@ -60,6 +63,27 @@ export function Einrichtung({ fertig }: { fertig: (sitzung: Schemas["SitzungAusg
       </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <form onSubmit={(e) => void absenden(e)} className="kern-stack">
+        <div className="kern-form-input">
+          <label className="kern-label" htmlFor="einmalcode">
+            Einmalcode
+          </label>
+          <div className="kern-hint" id="einmalcode-hinweis">
+            Den Einmalcode zeigt install.sh am Ende im Terminal an (im Testbetrieb
+            ausprobieren.sh). Er gilt nur für diese Einrichtung.
+          </div>
+          <input
+            id="einmalcode"
+            className="kern-form-input__input"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            aria-describedby="einmalcode-hinweis"
+            required
+            maxLength={64}
+            value={einmalcode}
+            onChange={(e) => setEinmalcode(e.target.value)}
+          />
+        </div>
         <div className="kern-form-input">
           <label className="kern-label" htmlFor="bundesland">
             Bundesland

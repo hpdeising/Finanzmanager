@@ -337,9 +337,8 @@ def test_wiederholung_behaelt_die_passwoerter(inst: Installation, tmp_path: Path
     nachher = inst.env_werte()
     for name in (*PASSWOERTER, "FINANZMANAGER_EINMALCODE"):
         assert nachher[name] == vorher[name]
-    assert f"Einmalcode für die Einrichtung des Haushalts: {vorher['FINANZMANAGER_EINMALCODE'][0]}" in (
-        lauf.aus
-    )
+    code = vorher["FINANZMANAGER_EINMALCODE"][0]
+    assert f"Einmalcode für die Einrichtung des Haushalts: {code}" in lauf.aus
     assert nachher["FINANZMANAGER_SICHERUNGSZIEL"] == [str(neu)]
     assert nachher["FINANZMANAGER_SICHERUNG_UHRZEIT"] == ["03:30"]
     assert inst.kommentare() == kommentare
@@ -391,7 +390,7 @@ def test_einmalcode_aus_der_umgebung_kommt_in_die_env(inst: Installation) -> Non
 
 
 def test_einmalcode_ist_je_installation_zufaellig(tmp_path: Path) -> None:
-    codes = set()
+    codes: set[str] = set()
     for nummer in range(2):
         inst = baue_installation(tmp_path / str(nummer))
         assert starte(inst, "--ohne-rueckfragen").code == 0

@@ -43,7 +43,12 @@ def client(app_engine: Engine) -> Iterator[TestClient]:
 def richte_ein(client: TestClient) -> dict[str, Any]:
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT, "einmalcode": EINMALCODE},
+        json={
+            "bundesland": "SH",
+            "anmeldename": ANMELDENAME,
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert antwort.status_code == 201, antwort.text
     daten = antwort.json()

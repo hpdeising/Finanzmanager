@@ -106,7 +106,12 @@ def test_haushalt_nur_einmal(eingerichtet: TestClient) -> None:
     assert eingerichtet.get("/api/haushalt").json() == {"betriebsart": "einzel", "bundesland": "SH"}
     zweite = eingerichtet.post(
         "/api/haushalt",
-        json={"bundesland": "HH", "anmeldename": "max", "passwort": PASSWORT, "einmalcode": EINMALCODE},
+        json={
+            "bundesland": "HH",
+            "anmeldename": "max",
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert zweite.status_code == 409
 
@@ -114,7 +119,12 @@ def test_haushalt_nur_einmal(eingerichtet: TestClient) -> None:
 def test_unbekanntes_bundesland(client: TestClient) -> None:
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "XY", "anmeldename": ANMELDENAME, "passwort": PASSWORT, "einmalcode": EINMALCODE},
+        json={
+            "bundesland": "XY",
+            "anmeldename": ANMELDENAME,
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert antwort.status_code == 422
 

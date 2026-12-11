@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Testbetrieb unter Windows starten (README, Abschnitt Ausprobieren): legt beim ersten Mal eine .env mit
-# zufälligen Passwörtern an, baut die Images aus dem Quellcode und startet alles im Hintergrund.
+# zufälligen Passwörtern und dem Einmalcode für die Einrichtung an, baut die Images aus dem
+# Quellcode und startet alles im Hintergrund.
 # Aufruf: powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1
 # (die Ausführungsrichtlinie blockiert sonst das heruntergeladene Skript).
 $ErrorActionPreference = "Stop"
@@ -67,6 +68,17 @@ function Zufall {
     ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
 }
 
+# Einmalcode fuer die Einrichtung des Haushalts (Fachkonzept 11.2): zwoelf Zeichen aus 32 ohne
+# 0, 1, I und O (60 Bit), in drei Gruppen zu vier. 256 ist ein Vielfaches von 32, also ist kein
+# Zeichen haeufiger als ein anderes.
+function NeuerEinmalcode {
+    $zeichen = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    $bytes = New-Object byte[] 12
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $roh = -join ($bytes | ForEach-Object { $zeichen[$_ % 32] })
+    "{0}-{1}-{2}" -f $roh.Substring(0, 4), $roh.Substring(4, 4), $roh.Substring(8, 4)
+}
+
 if (-not (Test-Path .env)) {
     @(
         "# Erzeugt von ausprobieren.ps1; nur fuer den Testbetrieb auf diesem Rechner."
@@ -79,6 +91,20 @@ if (-not (Test-Path .env)) {
         "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30"
     ) | Set-Content -Path .env -Encoding ascii
     Write-Host "Neue .env mit zufaelligen Passwoertern angelegt."
+}
+# Einmalcode wie in docker-compose.yml: aus der Umgebung, sonst die letzte Zeile der .env. Auch
+# eine .env aus der Zeit vor dem Einmalcode bekommt ihn; ein vorhandener bleibt.
+$einmalcode = $env:FINANZMANAGER_EINMALCODE
+if (-not $einmalcode) {
+    $treffer = Select-String -Path .env -Pattern '^FINANZMANAGER_EINMALCODE=(.*)$' | Select-Object -Last 1
+    if ($treffer) { $einmalcode = $treffer.Matches.Groups[1].Value }
+}
+if (-not $einmalcode) {
+    $einmalcode = NeuerEinmalcode
+    @(
+        "# Einmalcode fuer die Einrichtung des Haushalts; gilt, bis er eingerichtet ist."
+        "FINANZMANAGER_EINMALCODE=$einmalcode"
+    ) | Add-Content -Path .env -Encoding ascii
 }
 
 # Fehlt die Vorgabe .\sicherungen, anlegen, damit Docker sie nicht anlegt.
@@ -107,6 +133,8 @@ if (-not $port) {
 if (-not $port) { $port = "8080" }
 Write-Host ""
 Write-Host "Der Finanzmanager laeuft: http://127.0.0.1:$port"
+Write-Host "Einmalcode fuer die Einrichtung des Haushalts: $einmalcode"
+Write-Host "Die Oberflaeche fragt danach, bis der Haushalt eingerichtet ist. Gib ihn nicht weiter."
 Write-Host "Sicherungen: taeglich und nach jeder Aenderung an Passwort oder Wiederherstellungsschluessel nach $ziel"
 Write-Host "Beispielakte GK-0001 (nach Wahl des Bundeslands): docker compose exec backend python -m app.module.verbindlichkeiten.beispiel"
 Write-Host "Stoppen: docker compose down   Daten loeschen: docker compose down --volumes"
