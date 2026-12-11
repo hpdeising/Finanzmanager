@@ -1,0 +1,395 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Workflow „Veröffentlichen“ (README „Veröffentlichen“, Entscheidung vom 11.12.2026).
+
+Statisch: Auslöser, Rechte je Job und Reihenfolge der Schritte in
+``.github/workflows/veroeffentlichen.yml``. Mit Attrappen für ``git`` und ``gh``: die Abbrüche
+der Vorprüfung in ``.github/skripte/vorpruefung.sh``. Der Probelauf auf GitHub baut und prüft
+die Images wirklich; hier wird nichts gebaut.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import stat
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[3]
+WORKFLOW = REPO / ".github" / "workflows" / "veroeffentlichen.yml"
+AKTION = REPO / ".github" / "actions" / "images-pruefen" / "action.yml"
+VORPRUEFUNG = REPO / ".github" / "skripte" / "vorpruefung.sh"
+VERSIONEN = REPO / "docs" / "versionen"
+SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
+WERKZEUGE = ("cat", "grep", "sed", "tr")
+SHA = "0123456789abcdef0123456789abcdef01234567"
+FASSUNG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?")
+
+GIT = """#!/bin/sh
+echo "git $*" >> "$PROTOKOLL"
+case "$1" in
+    fetch) exit 0 ;;
+    merge-base) [ "${ATTRAPPE_VORFAHR:-ja}" = ja ] ;;
+    *) exit 2 ;;
+esac
+"""
+GH = """#!/bin/sh
+echo "gh $*" >> "$PROTOKOLL"
+case "$*" in
+    *git/ref/tags/*)
+        case "${ATTRAPPE_TAG:-fehlt}" in
+            da) echo '{"ref":"refs/tags/v0.0.1"}' ;;
+            fehlt) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+            *) echo "gh: Server Error (HTTP 500)" >&2; exit 1 ;;
+        esac
+        ;;
+    *actions/workflows/ci.yml/runs*) echo "${ATTRAPPE_CI:-completed success}" ;;
+    *) exit 2 ;;
+esac
+"""
+
+
+# --- statisch ----------------------------------------------------------------------------------
+
+
+def _lade(pfad: Path) -> dict[Any, Any]:
+    return cast(dict[Any, Any], yaml.safe_load(pfad.read_text(encoding="utf-8")))
+
+
+@pytest.fixture(scope="module")
+def workflow() -> dict[Any, Any]:
+    return _lade(WORKFLOW)
+
+
+def _jobs(workflow: dict[Any, Any]) -> dict[str, dict[str, Any]]:
+    return cast(dict[str, dict[str, Any]], workflow["jobs"])
+
+
+def _schritte(job: dict[str, Any]) -> list[str]:
+    return [cast(str, schritt["name"]) for schritt in job["steps"]]
+
+
+def test_ausloeser(workflow: dict[Any, Any]) -> None:
+    # PyYAML liest den Schlüssel „on“ als True.
+    ausloeser = cast(dict[str, Any], workflow[True])
+    assert set(ausloeser) == {"push", "workflow_dispatch"}
+    assert ausloeser["push"] == {"tags": ["v*"]}
+    eingabe = ausloeser["workflow_dispatch"]["inputs"]["veroeffentlichen"]
+    assert eingabe["type"] == "boolean"
+    assert eingabe["default"] is False
+
+
+def test_rechte(workflow: dict[Any, Any]) -> None:
+    """contents: write nur im Job, der Tag, Images und Release ablegt."""
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = _jobs(workflow)
+    assert set(jobs) == {"vorpruefung", "probelauf", "veroeffentlichen"}
+    assert jobs["vorpruefung"]["permissions"] == {"contents": "read", "actions": "read"}
+    assert jobs["probelauf"]["permissions"] == {"contents": "read"}
+    assert jobs["veroeffentlichen"]["permissions"] == {"contents": "write", "packages": "write"}
+    schreibend = [name for name, job in jobs.items() if "write" in job["permissions"].values()]
+    assert schreibend == ["veroeffentlichen"]
+
+
+def test_nur_nach_der_vorpruefung(workflow: dict[Any, Any]) -> None:
+    jobs = _jobs(workflow)
+    assert jobs["probelauf"]["needs"] == "vorpruefung"
+    assert jobs["probelauf"]["if"] == "needs.vorpruefung.outputs.ablegen == 'nein'"
+    assert jobs["veroeffentlichen"]["needs"] == "vorpruefung"
+    assert jobs["veroeffentlichen"]["if"] == "needs.vorpruefung.outputs.ablegen == 'ja'"
+    schritt = jobs["vorpruefung"]["steps"][-1]
+    assert schritt["run"] == ".github/skripte/vorpruefung.sh"
+    assert "inputs.veroeffentlichen" in schritt["env"]["EINGABE_VEROEFFENTLICHEN"]
+
+
+def test_tag_erst_nach_der_pruefung(workflow: dict[Any, Any]) -> None:
+    """Bauen und Prüfen, dann Tag, dann Images und Release, alles im selben Job."""
+    job = _jobs(workflow)["veroeffentlichen"]
+    assert _schritte(job) == [
+        "Code auschecken",
+        "Images bauen und prüfen",
+        "Tag setzen",
+        "Images ablegen",
+        "Release anlegen",
+    ]
+    tag = job["steps"][2]
+    assert tag["if"] == "needs.vorpruefung.outputs.tag_setzen == 'ja'"
+    assert 'sha="$GITHUB_SHA"' in tag["run"]
+    assert tag["env"]["GH_TOKEN"] == "${{ secrets.GITHUB_TOKEN }}"  # noqa: S105 - kein Geheimnis
+    # Kein Schritt hängt mehr am Ereignis: Abgelegt wird, wenn die Vorprüfung es sagt.
+    assert all("if" not in schritt for schritt in job["steps"][3:])
+
+
+def test_probelauf_und_veroeffentlichen_pruefen_dasselbe(workflow: dict[Any, Any]) -> None:
+    jobs = _jobs(workflow)
+    for name in ("probelauf", "veroeffentlichen"):
+        schritt = jobs[name]["steps"][1]
+        assert schritt["uses"] == "./.github/actions/images-pruefen"
+    aktion = _lade(AKTION)
+    assert [s["name"] for s in aktion["runs"]["steps"]] == [
+        "Images bauen",
+        "Lizenzhinweise in den Images",
+        "Im Testbetrieb prüfen",
+        "Protokolle bei Fehler",
+        "Testbetrieb aufräumen",
+    ]
+
+
+def test_release_text_aus_der_datei(workflow: dict[Any, Any]) -> None:
+    release = _jobs(workflow)["veroeffentlichen"]["steps"][-1]["run"]
+    assert 'notizen="docs/versionen/$TAG.md"' in release
+    assert '--notes-file "$notizen"' in release
+    assert "--verify-tag" in release
+
+
+def test_actions_auf_commits_festgeschrieben(workflow: dict[Any, Any]) -> None:
+    for job in _jobs(workflow).values():
+        for schritt in job["steps"]:
+            uses = schritt.get("uses")
+            if uses is None or uses.startswith("./"):
+                continue
+            assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), uses
+
+
+def test_versionstexte_tragen_den_namen_einer_fassung() -> None:
+    dateien = sorted(VERSIONEN.glob("*"))
+    assert dateien
+    for datei in dateien:
+        assert datei.suffix == ".md", datei.name
+        assert FASSUNG.fullmatch(datei.stem), datei.name
+
+
+def test_text_der_ersten_vorabversion() -> None:
+    text = (VERSIONEN / "v0.1.0a1.md").read_text(encoding="utf-8")
+    assert "## Bekannte Einschränkungen" in text
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in text
+    assert "Ein Installer für Windows folgt." in text
+
+
+# --- Vorprüfung --------------------------------------------------------------------------------
+
+
+@dataclass
+class Lauf:
+    code: int
+    fehler: str
+    ausgaben: dict[str, str]
+    aufrufe: list[str]
+
+
+@dataclass
+class Ordner:
+    pfad: Path
+    bin: Path
+    protokoll: Path
+    ausgabe: Path
+
+
+def _ausfuehrbar(pfad: Path, inhalt: str) -> None:
+    pfad.write_text(inhalt, encoding="utf-8")
+    pfad.chmod(pfad.stat().st_mode | stat.S_IXUSR)
+
+
+@pytest.fixture
+def ordner(tmp_path: Path) -> Ordner:
+    pfad = tmp_path / "repo"
+    (pfad / "backend").mkdir(parents=True)
+    (pfad / "backend" / "pyproject.toml").write_text(
+        '[project]\nname = "finanzmanager"\nversion = "0.2.0rc1"\n', encoding="utf-8"
+    )
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for name in WERKZEUGE:
+        quelle = shutil.which(name, path=SYSTEMPFAD)
+        assert quelle is not None, name
+        (bin_ / name).symlink_to(quelle)
+    _ausfuehrbar(bin_ / "git", GIT)
+    _ausfuehrbar(bin_ / "gh", GH)
+    return Ordner(
+        pfad=pfad, bin=bin_, protokoll=tmp_path / "protokoll", ausgabe=tmp_path / "ausgabe"
+    )
+
+
+def pruefe(ordner: Ordner, ereignis: str, **umgebung: str) -> Lauf:
+    env = {
+        "PATH": str(ordner.bin),
+        "PROTOKOLL": str(ordner.protokoll),
+        "GITHUB_OUTPUT": str(ordner.ausgabe),
+        "GITHUB_EVENT_NAME": ereignis,
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_REF_NAME": "main",
+        "GITHUB_SHA": SHA,
+        "GITHUB_REPOSITORY": "Beispiel/Finanzmanager",
+        "GITHUB_REPOSITORY_OWNER": "Beispiel",
+    }
+    env.update(umgebung)
+    ergebnis = subprocess.run(  # noqa: S603 - Skript aus diesem Repository, feste Argumente
+        ["/bin/sh", str(VORPRUEFUNG)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=ordner.pfad,
+        check=False,
+        timeout=30,
+    )
+    ausgaben: dict[str, str] = {}
+    if ordner.ausgabe.exists():
+        for zeile in ordner.ausgabe.read_text(encoding="utf-8").splitlines():
+            name, _, wert = zeile.partition("=")
+            ausgaben[name] = wert
+    aufrufe = (
+        ordner.protokoll.read_text(encoding="utf-8").splitlines()
+        if ordner.protokoll.exists()
+        else []
+    )
+    return Lauf(
+        code=ergebnis.returncode, fehler=ergebnis.stderr, ausgaben=ausgaben, aufrufe=aufrufe
+    )
+
+
+def _gh(lauf: Lauf) -> list[str]:
+    return [aufruf for aufruf in lauf.aufrufe if aufruf.startswith("gh ")]
+
+
+def test_probelauf_legt_nichts_ab(ordner: Ordner) -> None:
+    lauf = pruefe(ordner, "workflow_dispatch", EINGABE_VEROEFFENTLICHEN="false")
+    assert lauf.code == 0, lauf.fehler
+    assert lauf.ausgaben == {
+        "tag": "v0.2.0rc1",
+        "ablegen": "nein",
+        "tag_setzen": "nein",
+        "backend": "ghcr.io/beispiel/finanzmanager-backend",
+        "frontend": "ghcr.io/beispiel/finanzmanager-frontend",
+    }
+    # Weder Tag noch CI werden abgefragt.
+    assert _gh(lauf) == []
+
+
+def test_probelauf_auch_auf_einem_anderen_zweig(ordner: Ordner) -> None:
+    lauf = pruefe(
+        ordner,
+        "workflow_dispatch",
+        EINGABE_VEROEFFENTLICHEN="false",
+        GITHUB_REF="refs/heads/thema",
+    )
+    assert lauf.code == 0, lauf.fehler
+    assert lauf.ausgaben["ablegen"] == "nein"
+
+
+def test_veroeffentlichen(ordner: Ordner) -> None:
+    lauf = pruefe(ordner, "workflow_dispatch", EINGABE_VEROEFFENTLICHEN="true")
+    assert lauf.code == 0, lauf.fehler
+    assert lauf.ausgaben["tag"] == "v0.2.0rc1"
+    assert lauf.ausgaben["ablegen"] == "ja"
+    assert lauf.ausgaben["tag_setzen"] == "ja"
+    assert "gh api repos/Beispiel/Finanzmanager/git/ref/tags/v0.2.0rc1" in lauf.aufrufe
+    ci = [aufruf for aufruf in _gh(lauf) if "ci.yml/runs" in aufruf]
+    assert len(ci) == 1
+    assert f"head_sha={SHA}" in ci[0]
+    assert "branch=main" in ci[0]
+    assert "event=push" in ci[0]
+
+
+def test_veroeffentlichen_nur_auf_main(ordner: Ordner) -> None:
+    lauf = pruefe(
+        ordner,
+        "workflow_dispatch",
+        EINGABE_VEROEFFENTLICHEN="true",
+        GITHUB_REF="refs/heads/thema",
+    )
+    assert lauf.code == 1
+    assert "Veröffentlicht wird nur von main, nicht von refs/heads/thema." in lauf.fehler
+    assert lauf.ausgaben == {}
+    assert _gh(lauf) == []
+
+
+def test_veroeffentlichen_mit_vorhandenem_tag(ordner: Ordner) -> None:
+    lauf = pruefe(ordner, "workflow_dispatch", EINGABE_VEROEFFENTLICHEN="true", ATTRAPPE_TAG="da")
+    assert lauf.code == 1
+    assert "Den Tag v0.2.0rc1 gibt es schon." in lauf.fehler
+    assert lauf.ausgaben == {}
+
+
+def test_veroeffentlichen_wenn_der_tag_nicht_pruefbar_ist(ordner: Ordner) -> None:
+    lauf = pruefe(
+        ordner, "workflow_dispatch", EINGABE_VEROEFFENTLICHEN="true", ATTRAPPE_TAG="fehler"
+    )
+    assert lauf.code == 1
+    assert "ließ sich nicht prüfen" in lauf.fehler
+    assert "HTTP 500" in lauf.fehler
+    assert lauf.ausgaben == {}
+
+
+@pytest.mark.parametrize(
+    ("ci", "meldung"),
+    [
+        ("in_progress null", "ist nicht grün (in_progress null)"),
+        ("completed failure", "ist nicht grün (completed failure)"),
+        ("completed cancelled", "ist nicht grün (completed cancelled)"),
+        ("null null", "ist die CI nicht gelaufen"),
+    ],
+)
+def test_veroeffentlichen_ohne_gruene_ci(ordner: Ordner, ci: str, meldung: str) -> None:
+    lauf = pruefe(ordner, "workflow_dispatch", EINGABE_VEROEFFENTLICHEN="true", ATTRAPPE_CI=ci)
+    assert lauf.code == 1
+    assert meldung in lauf.fehler
+    assert SHA in lauf.fehler
+    assert lauf.ausgaben == {}
+
+
+def test_veroeffentlichen_nur_von_einem_stand_von_main(ordner: Ordner) -> None:
+    lauf = pruefe(
+        ordner, "workflow_dispatch", EINGABE_VEROEFFENTLICHEN="true", ATTRAPPE_VORFAHR="nein"
+    )
+    assert lauf.code == 1
+    assert f"{SHA} ist kein Stand von main." in lauf.fehler
+    assert _gh(lauf) == []
+
+
+def test_unbekannte_eingabe(ordner: Ordner) -> None:
+    lauf = pruefe(ordner, "workflow_dispatch", EINGABE_VEROEFFENTLICHEN="ja")
+    assert lauf.code == 1
+    assert "true oder false" in lauf.fehler
+
+
+def test_tag_von_hand(ordner: Ordner) -> None:
+    """Der bisherige Weg bleibt: Der Tag existiert schon, die CI muss grün sein."""
+    lauf = pruefe(ordner, "push", GITHUB_REF="refs/tags/v0.2.0rc1", GITHUB_REF_NAME="v0.2.0rc1")
+    assert lauf.code == 0, lauf.fehler
+    assert lauf.ausgaben["tag"] == "v0.2.0rc1"
+    assert lauf.ausgaben["ablegen"] == "ja"
+    assert lauf.ausgaben["tag_setzen"] == "nein"
+    assert not any("git/ref/tags" in aufruf for aufruf in lauf.aufrufe)
+    assert any("ci.yml/runs" in aufruf for aufruf in lauf.aufrufe)
+
+
+def test_tag_von_hand_ohne_gruene_ci(ordner: Ordner) -> None:
+    lauf = pruefe(
+        ordner,
+        "push",
+        GITHUB_REF="refs/tags/v0.2.0rc1",
+        GITHUB_REF_NAME="v0.2.0rc1",
+        ATTRAPPE_CI="completed failure",
+    )
+    assert lauf.code == 1
+    assert "ist nicht grün" in lauf.fehler
+
+
+@pytest.mark.parametrize(
+    ("tag", "meldung"),
+    [
+        ("v0.2.0", "backend/pyproject.toml nennt 0.2.0rc1, der Tag v0.2.0."),
+        ("v0.2", "Tag v0.2 ist keine Fassung"),
+        ("version-1", "Tag version-1 ist keine Fassung"),
+    ],
+)
+def test_tag_von_hand_passt_nicht(ordner: Ordner, tag: str, meldung: str) -> None:
+    lauf = pruefe(ordner, "push", GITHUB_REF=f"refs/tags/{tag}", GITHUB_REF_NAME=tag)
+    assert lauf.code == 1
+    assert meldung in lauf.fehler
+    assert lauf.ausgaben == {}
