@@ -759,7 +759,15 @@ jobs:
           meldung="Ziel nicht eingehängt oder falsch gewählt"
           if ./sichern.sh 2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
           grep -q "$meldung" "$RUNNER_TEMP/fehler.txt"
-          # Die Oberfläche warnt sofort, mit dem Grund (Kap. 11.1).
+          if pwsh -NoProfile -File ./sichern.ps1 2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
+          grep -q "Ziel nicht eingehaengt oder falsch gewaehlt" "$RUNNER_TEMP/fehler.txt"
+          # Am Skript vorbei: Das Werkzeug lehnt selbst ab.
+          if docker compose run --rm -T werkzeug python -m app.kern.sicherung sichern \
+            2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
+          grep -q "$meldung" "$RUNNER_TEMP/fehler.txt"
+          # Das Werkzeug hat den Versuch vermerkt; die Oberfläche warnt sofort, mit dem Grund
+          # (Kap. 11.1). sichern.sh selbst bricht schon vor dem Werkzeug ab und erreicht die
+          # Datenbank nicht.
           curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
             -H 'content-type: application/json' \
             -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-3"}' \
@@ -767,12 +775,6 @@ jobs:
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             http://127.0.0.1:8080/api/sicherungsstand \
             | jq -e '.ergebnis == "ziel_ohne_markierung" and .warnung == "ziel_ohne_markierung"'
-          if pwsh -NoProfile -File ./sichern.ps1 2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
-          grep -q "Ziel nicht eingehaengt oder falsch gewaehlt" "$RUNNER_TEMP/fehler.txt"
-          # Am Skript vorbei: Das Werkzeug lehnt selbst ab.
-          if docker compose run --rm -T werkzeug python -m app.kern.sicherung sichern \
-            2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
-          grep -q "$meldung" "$RUNNER_TEMP/fehler.txt"
           # Der Dienst: Die tägliche Sicherung ist fällig, scheitert und pausiert.
           docker compose restart sicherung
           "$RUNNER_TEMP/warte-auf-meldung" "Tägliche Sicherung gescheitert: $meldung"
