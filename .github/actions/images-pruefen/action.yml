@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Baut Backend und Oberfläche und prüft die Images, bevor etwas abgelegt wird: Lizenzhinweise
+# Dritter (Fachkonzept 11.3) und ein Start im Testbetrieb mit Migrationen, Oberfläche und
+# Schnittstelle, die die erwartete Fassung meldet. Gemeinsam für Probelauf und Veröffentlichen
+# in .github/workflows/veroeffentlichen.yml, damit beide genau dasselbe prüfen.
+
+name: Images bauen und prüfen
+description: Baut die Images einer Fassung und prüft sie im Testbetrieb.
+
+inputs:
+  tag:
+    description: Fassung als Tag, etwa v0.1.0a1
+    required: true
+  backend:
+    description: Name des Backend-Images ohne Tag
+    required: true
+  frontend:
+    description: Name des Oberflächen-Images ohne Tag
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Images bauen
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        BACKEND: ${{ inputs.backend }}
+        FRONTEND: ${{ inputs.frontend }}
+      run: |
+        etiketten=(
+          --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          --label "org.opencontainers.image.revision=$GITHUB_SHA"
+          --label "org.opencontainers.image.version=$TAG"
+          --label "org.opencontainers.image.licenses=AGPL-3.0-or-later"
+        )
+        docker build --file backend/Dockerfile "${etiketten[@]}" --tag "$BACKEND:$TAG" .
+        docker build --file frontend/Dockerfile "${etiketten[@]}" --tag "$FRONTEND:$TAG" .
+
+    # Ohne Lizenzhinweise Dritter wird nichts veröffentlicht (Fachkonzept 11.3).
+    - name: Lizenzhinweise in den Images
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        BACKEND: ${{ inputs.backend }}
+        FRONTEND: ${{ inputs.frontend }}
+      run: |
+        docker run --rm --entrypoint test "$BACKEND:$TAG" -s /app/THIRD-PARTY-LICENSES
+        docker run --rm --entrypoint test "$FRONTEND:$TAG" -s /usr/share/nginx/html/THIRD-PARTY-LICENSES
+
+    # Dieselben Images im Testbetrieb: Start mit Migrationen, Oberfläche und Schnittstelle.
+    - name: Im Testbetrieb prüfen
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        BACKEND: ${{ inputs.backend }}
+        FRONTEND: ${{ inputs.frontend }}
+      run: |
+        zufall() { openssl rand -hex 24; }
+        mkdir -m 700 "$RUNNER_TEMP/sicherungen"
+        (
+          umask 077
+          {
+            echo "POSTGRES_PASSWORT=$(zufall)"
+            echo "FINANZMANAGER_OWNER_PASSWORT=$(zufall)"
+            echo "FINANZMANAGER_APP_PASSWORT=$(zufall)"
+            echo "FINANZMANAGER_SICHERUNGSZIEL=$RUNNER_TEMP/sicherungen"
+            echo "FINANZMANAGER_BACKEND_BILD=$BACKEND:$TAG"
+            echo "FINANZMANAGER_FRONTEND_BILD=$FRONTEND:$TAG"
+          } > .env
+        )
+        docker compose up --no-build --detach --wait
+        curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
+        curl --fail --silent --show-error http://127.0.0.1:8080/api/info > "$RUNNER_TEMP/info.json"
+        jq -e --arg fassung "${TAG#v}" '.version == $fassung' "$RUNNER_TEMP/info.json"
+
+    - name: Protokolle bei Fehler
+      if: failure()
+      shell: bash
+      run: docker compose logs --no-color
+
+    - name: Testbetrieb aufräumen
+      if: always()
+      shell: bash
+      run: |
+        docker compose down --volumes || true
+        rm -f .env
