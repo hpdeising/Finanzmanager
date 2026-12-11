@@ -10,7 +10,8 @@
 #     Tag ist v<Fassung aus backend/pyproject.toml>, darf noch nicht existieren und wird erst
 #     nach der Prüfung der Images gesetzt (Entscheidung vom 11.12.2026).
 #   - Tag von Hand (push eines Tags v*): wie bisher.
-# Wer ablegt, braucht auf genau diesem Commit einen vollständig grünen Lauf der CI.
+# Wer ablegt, braucht einen Stand von main und auf genau diesem Commit einen vollständig
+# grünen Lauf der CI.
 #
 # Eingaben aus der Umgebung: GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REF_NAME, GITHUB_SHA,
 # GITHUB_REPOSITORY, GITHUB_REPOSITORY_OWNER, GITHUB_OUTPUT, EINGABE_VEROEFFENTLICHEN (true
@@ -56,9 +57,12 @@ if ! printf '%s\n' "$tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?'
 fi
 [ "v$paket" = "$tag" ] || abbruch "backend/pyproject.toml nennt $paket, der Tag $tag."
 
-git fetch --quiet --no-tags origin main
-git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
-    abbruch "$GITHUB_SHA ist kein Stand von main."
+# Abgelegt wird nur ein Stand von main. Ein Probelauf prüft auch einen Themenzweig.
+if [ "$ablegen" = ja ]; then
+    git fetch --quiet --no-tags origin main
+    git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+        abbruch "$GITHUB_SHA ist kein Stand von main."
+fi
 
 # Ein Tag wird nie versetzt: Gibt es ihn schon, ist die Fassung veröffentlicht oder belegt.
 if [ "$tag_setzen" = ja ]; then
