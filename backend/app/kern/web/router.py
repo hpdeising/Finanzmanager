@@ -18,8 +18,11 @@ from pydantic import BaseModel, ConfigDict
 from app.kern.dashboard import REGISTER
 from app.kern.haushalt import Betriebsart, Haushalt, lege_haushalt_an
 from app.kern.sicherheit import (
+    EINMALCODE_VARIABLE,
     BenutzerUngueltigError,
+    EinmalcodeFehltError,
     PasswortUngueltigError,
+    einmalcode_stimmt,
     jetzt,
     lege_benutzer_an,
     lege_schluessel_an,
@@ -62,7 +65,8 @@ class WidgetAusgabe(BaseModel):
 
 
 class HaushaltEingabe(BaseModel):
-    """Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 5).
+    """Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 5), dazu der
+    Einmalcode, den das Skript der Installation im Terminal anzeigt (Kap. 11.1).
 
     In M8 gibt es einen Benutzer je Haushalt; die Betriebsart ist fest ``einzel``
     (Entscheidung vom 08.12.2026).
@@ -73,6 +77,7 @@ class HaushaltEingabe(BaseModel):
     bundesland: str
     anmeldename: str
     passwort: str
+    einmalcode: str
 
 
 class HaushaltAusgabe(BaseModel):
@@ -125,9 +130,23 @@ def richte_haushalt_ein(
 ) -> SitzungAusgabe:
     """Haushalt mit erstem Benutzer einrichten und diesen anmelden; es gibt genau einen
     Haushalt je Installation (Fachkonzept 3, 11.2). Dabei entstehen der DEK und der
-    Wiederherstellungsschlüssel, den die Antwort genau einmal enthält (Kap. 11.2, Schritt 6)."""
+    Wiederherstellungsschlüssel, den die Antwort genau einmal enthält (Kap. 11.2, Schritt 6).
+
+    Die Einrichtung verlangt den Einmalcode aus ``FINANZMANAGER_EINMALCODE`` (Kap. 11.1). Er
+    verfällt mit ihr: Danach antwortet die Route immer mit 409, auch mit dem richtigen Code."""
     if installierter_haushalt(session) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Der Haushalt ist schon eingerichtet.")
+    try:
+        stimmt = einmalcode_stimmt(eingabe.einmalcode, os.environ.get(EINMALCODE_VARIABLE))
+    except EinmalcodeFehltError:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Die Einrichtung ist gesperrt: Für diese Installation ist kein Einmalcode "
+            "festgelegt. Bitte install.sh (im Testbetrieb ausprobieren.sh) erneut starten; "
+            "es legt den Code an und zeigt ihn an.",
+        ) from None
+    if not stimmt:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Der Einmalcode stimmt nicht.")
     if eingabe.bundesland not in LAENDER:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unbekanntes Bundesland.")
     haushalt = lege_haushalt_an(session, betriebsart="einzel", bundesland=eingabe.bundesland)

@@ -1718,7 +1718,7 @@
       },
       "HaushaltEingabe": {
         "additionalProperties": false,
-        "description": "Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 5).\n\nIn M8 gibt es einen Benutzer je Haushalt; die Betriebsart ist fest ``einzel``\n(Entscheidung vom 08.12.2026).",
+        "description": "Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 5), dazu der\nEinmalcode, den das Skript der Installation im Terminal anzeigt (Kap. 11.1).\n\nIn M8 gibt es einen Benutzer je Haushalt; die Betriebsart ist fest ``einzel``\n(Entscheidung vom 08.12.2026).",
         "properties": {
           "anmeldename": {
             "title": "Anmeldename",
@@ -1726,6 +1726,10 @@
           },
           "bundesland": {
             "title": "Bundesland",
+            "type": "string"
+          },
+          "einmalcode": {
+            "title": "Einmalcode",
             "type": "string"
           },
           "passwort": {
@@ -1736,7 +1740,8 @@
         "required": [
           "bundesland",
           "anmeldename",
-          "passwort"
+          "passwort",
+          "einmalcode"
         ],
         "title": "HaushaltEingabe",
         "type": "object"
@@ -3335,7 +3340,7 @@
         ]
       },
       "post": {
-        "description": "Haushalt mit erstem Benutzer einrichten und diesen anmelden; es gibt genau einen\nHaushalt je Installation (Fachkonzept 3, 11.2). Dabei entstehen der DEK und der\nWiederherstellungsschlüssel, den die Antwort genau einmal enthält (Kap. 11.2, Schritt 6).",
+        "description": "Haushalt mit erstem Benutzer einrichten und diesen anmelden; es gibt genau einen\nHaushalt je Installation (Fachkonzept 3, 11.2). Dabei entstehen der DEK und der\nWiederherstellungsschlüssel, den die Antwort genau einmal enthält (Kap. 11.2, Schritt 6).\n\nDie Einrichtung verlangt den Einmalcode aus ``FINANZMANAGER_EINMALCODE`` (Kap. 11.1). Er\nverfällt mit ihr: Danach antwortet die Route immer mit 409, auch mit dem richtigen Code.",
         "operationId": "richte_haushalt_ein_api_haushalt_post",
         "requestBody": {
           "content": {

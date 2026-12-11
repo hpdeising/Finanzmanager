@@ -5,9 +5,10 @@ Fachkonzept 11.1 und Entscheidung vom 08.12.2026. Jeder Test läuft in einer äu
 Transaktion, die am Ende zurückgerollt wird. Alle Namen sind erfunden.
 """
 
+import logging
 from collections.abc import Iterator
 from datetime import timedelta
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
@@ -19,6 +20,7 @@ from app.api import erzeuge_app
 from app.kern.haushalt import lege_haushalt_an
 from app.kern.ledger import Buchung
 from app.kern.sicherheit import (
+    EINMALCODE_VARIABLE,
     HOECHSTDAUER,
     INAKTIV,
     SPERRE_NACH,
@@ -30,7 +32,7 @@ from app.kern.sicherheit import (
 from app.kern.sicherung import Sicherungsschluessel
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.kern.web.anmeldung import FEHLSCHLAG
-from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
+from tests.anmeldung import ANMELDENAME, EINMALCODE, GUENSTIG, PASSWORT, melde_an, richte_ein
 
 V = "/api/verbindlichkeiten"
 
@@ -89,7 +91,12 @@ def test_sitzung_vor_der_einrichtung(client: TestClient) -> None:
 def test_einrichtung_meldet_den_ersten_benutzer_an(client: TestClient) -> None:
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "SH", "anmeldename": " Erika ", "passwort": PASSWORT},
+        json={
+            "bundesland": "SH",
+            "anmeldename": " Erika ",
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert antwort.status_code == 201, antwort.text
     daten = antwort.json()
@@ -113,7 +120,12 @@ def test_cookie_secure_hinter_https(client: TestClient, monkeypatch: pytest.Monk
     monkeypatch.setenv("FINANZMANAGER_COOKIE_SECURE", "1")
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT},
+        json={
+            "bundesland": "SH",
+            "anmeldename": ANMELDENAME,
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert "secure" in antwort.headers["set-cookie"].lower()
 
@@ -125,13 +137,102 @@ def test_cookie_secure_hinter_https(client: TestClient, monkeypatch: pytest.Monk
         {"bundesland": "SH", "anmeldename": "   ", "passwort": PASSWORT},
         {"bundesland": "SH", "anmeldename": ANMELDENAME},
         {"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT, "betriebsart": "x"},
+        {"anmeldename": ANMELDENAME, "passwort": PASSWORT},
+        {"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": 42},
     ],
 )
-def test_einrichtung_prueft_die_eingabe(client: TestClient, eingabe: dict[str, str]) -> None:
-    antwort = client.post("/api/haushalt", json=eingabe)
+def test_einrichtung_prueft_die_eingabe(client: TestClient, eingabe: dict[str, object]) -> None:
+    """Keine Antwort wiederholt Passwort oder Einmalcode, auch keine Prüfung des Formats."""
+    antwort = client.post("/api/haushalt", json={**eingabe, "einmalcode": EINMALCODE})
+    assert antwort.status_code == 422
+    assert PASSWORT not in antwort.text
+    assert EINMALCODE not in antwort.text
+    assert client.get("/api/sitzung").json()["eingerichtet"] is False
+
+
+# --- Einmalcode der Einrichtung (Fachkonzept 11.1, 11.2) ----------------------------------------
+
+
+def _einrichtung(client: TestClient, einmalcode: object) -> Any:  # Antwort des TestClient
+    return client.post(
+        "/api/haushalt",
+        json={
+            "bundesland": "SH",
+            "anmeldename": ANMELDENAME,
+            "passwort": PASSWORT,
+            "einmalcode": einmalcode,
+        },
+    )
+
+
+def test_einrichtung_verlangt_den_einmalcode(client: TestClient) -> None:
+    antwort = client.post(
+        "/api/haushalt",
+        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT},
+    )
     assert antwort.status_code == 422
     assert PASSWORT not in antwort.text
     assert client.get("/api/sitzung").json()["eingerichtet"] is False
+
+
+@pytest.mark.parametrize("einmalcode", ["", "KXRT-4M9P-ZW7R", "kxrt-4m9p", 123456789012])
+def test_falscher_einmalcode(client: TestClient, einmalcode: object) -> None:
+    antwort = _einrichtung(client, einmalcode)
+    assert antwort.status_code in (403, 422), antwort.text
+    if antwort.status_code == 403:
+        assert antwort.json() == {"detail": "Der Einmalcode stimmt nicht."}
+    assert EINMALCODE not in antwort.text
+    assert EINMALCODE.replace("-", "") not in antwort.text
+    assert "set-cookie" not in antwort.headers
+    assert client.get("/api/sitzung").json()["eingerichtet"] is False
+
+
+def test_einmalcode_wie_im_terminal_abgeschrieben(client: TestClient) -> None:
+    """Kleinbuchstaben, Leerzeichen statt Bindestrichen: derselbe Code."""
+    antwort = _einrichtung(client, " kxrt 4m9p zw7q ")
+    assert antwort.status_code == 201, antwort.text
+    assert EINMALCODE not in antwort.text
+
+
+def test_einmalcode_gilt_bis_zur_einrichtung(client: TestClient) -> None:
+    """Ein Fehlversuch verbraucht den Code nicht; die erfolgreiche Einrichtung schon."""
+    assert _einrichtung(client, "KXRT-4M9P-ZW7R").status_code == 403
+    assert _einrichtung(client, EINMALCODE).status_code == 201
+    zweite = _einrichtung(client, EINMALCODE)
+    assert zweite.status_code == 409
+    assert EINMALCODE not in zweite.text
+
+
+@pytest.mark.parametrize("wert", [None, "", "1234"])
+def test_ohne_einmalcode_am_server_keine_einrichtung(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, wert: str | None
+) -> None:
+    """Fehlt der Code in der Umgebung des Servers (oder ist er zu kurz), bleibt die
+    Einrichtung gesperrt, statt jedem offenzustehen."""
+    if wert is None:
+        monkeypatch.delenv(EINMALCODE_VARIABLE)
+    else:
+        monkeypatch.setenv(EINMALCODE_VARIABLE, wert)
+    antwort = _einrichtung(client, wert or EINMALCODE)
+    assert antwort.status_code == 503
+    assert "install.sh" in antwort.json()["detail"]
+    assert client.get("/api/sitzung").json()["eingerichtet"] is False
+
+
+def test_einmalcode_nicht_im_protokoll(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    _einrichtung(client, "KXRT-4M9P-ZW7R")
+    _einrichtung(client, EINMALCODE)
+    assert caplog.records
+    assert EINMALCODE not in caplog.text
+    assert "KXRT-4M9P-ZW7R" not in caplog.text
+
+
+def test_sitzung_verraet_den_einmalcode_nicht(client: TestClient) -> None:
+    assert EINMALCODE not in client.get("/api/sitzung").text
+    assert EINMALCODE not in client.get("/api/info").text
 
 
 # --- Anmeldung ----------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ Aufrufe. Die PowerShell-Fassungen prüft die CI mit ``pwsh``.
 
 from __future__ import annotations
 
+import re
 import shutil
 import stat
 import subprocess
@@ -23,12 +24,14 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
-WERKZEUGE = ("cat", "chmod", "dirname", "grep", "mkdir", "od", "sed", "tail", "tr")
+WERKZEUGE = ("cat", "chmod", "dirname", "grep", "head", "mkdir", "od", "sed", "tail", "tr")
 MARKIERUNG = "finanzmanager-sicherungsziel.txt"
 BILD = "ghcr.io/beispiel/finanzmanager-backend@sha256:" + "a" * 64
 OHNE_MARKIERUNG = "Ziel nicht eingehängt oder falsch gewählt"
 ZIEL_FEHLT = "Ziel fehlt: Ist die Platte oder das NAS eingehängt?"
 GESTARTET = "docker compose up --build --detach --wait"
+# Einmalcode der Einrichtung (Fachkonzept 11.2): drei Gruppen zu vier Zeichen ohne 0, 1, I, O.
+EINMALCODE = re.compile(r"[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}")
 
 DOCKER = """#!/bin/sh
 echo "docker $*" >> "$PROTOKOLL"
@@ -76,9 +79,10 @@ def ordner(tmp_path: Path) -> Ordner:
     pfad.mkdir()
     for skript in ("ausprobieren.sh", "sichern.sh"):
         shutil.copy2(REPO / skript, pfad / skript)
-    gemeinsam = Path("installer") / "gemeinsam" / "sicherungsziel.sh"
-    (pfad / gemeinsam).parent.mkdir(parents=True)
-    shutil.copy2(REPO / gemeinsam, pfad / gemeinsam)
+    gemeinsam = Path("installer") / "gemeinsam"
+    (pfad / gemeinsam).mkdir(parents=True)
+    for teil in ("sicherungsziel.sh", "einmalcode.sh"):
+        shutil.copy2(REPO / gemeinsam / teil, pfad / gemeinsam / teil)
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     for name in WERKZEUGE:
@@ -133,6 +137,58 @@ def test_ausprobieren_nennt_den_port(ordner: Ordner) -> None:
     assert "Der Finanzmanager läuft: http://127.0.0.1:8091" in lauf.aus
     lauf = starte(ordner, "ausprobieren.sh", FINANZMANAGER_PORT="8092")
     assert "Der Finanzmanager läuft: http://127.0.0.1:8092" in lauf.aus
+
+
+def _einmalcodes(ordner: Ordner) -> list[str]:
+    env = (ordner.pfad / ".env").read_text(encoding="utf-8")
+    return re.findall(r"^FINANZMANAGER_EINMALCODE=(.*)$", env, flags=re.MULTILINE)
+
+
+def test_ausprobieren_erzeugt_und_zeigt_den_einmalcode(ordner: Ordner) -> None:
+    """Der Code steht in der .env und erscheint nur im Terminal; ein zweiter Start behält ihn."""
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert lauf.code == 0, lauf.fehler
+    codes = _einmalcodes(ordner)
+    assert len(codes) == 1
+    assert EINMALCODE.fullmatch(codes[0]), codes[0]
+    assert f"Einmalcode für die Einrichtung des Haushalts: {codes[0]}\n" in lauf.aus
+    assert codes[0] not in lauf.fehler
+    assert stat.S_IMODE((ordner.pfad / ".env").stat().st_mode) == 0o600
+
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert lauf.code == 0, lauf.fehler
+    assert _einmalcodes(ordner) == codes
+    assert f"Einmalcode für die Einrichtung des Haushalts: {codes[0]}\n" in lauf.aus
+
+
+def test_ausprobieren_einmalcode_ist_zufaellig(ordner: Ordner, tmp_path: Path) -> None:
+    assert starte(ordner, "ausprobieren.sh").code == 0
+    erster = _einmalcodes(ordner)
+    (ordner.pfad / ".env").unlink()
+    assert starte(ordner, "ausprobieren.sh").code == 0
+    assert _einmalcodes(ordner) != erster
+
+
+def test_ausprobieren_ergaenzt_den_einmalcode_in_einer_aelteren_env(ordner: Ordner) -> None:
+    """Eine .env aus der Zeit vor dem Einmalcode bekommt ihn, sonst bleibt sie, wie sie ist."""
+    env = f"POSTGRES_PASSWORT={'1' * 48}\nFINANZMANAGER_SICHERUNGSZIEL=./sicherungen\n"
+    (ordner.pfad / ".env").write_text(env, encoding="utf-8")
+    lauf = starte(ordner, "ausprobieren.sh")
+    assert lauf.code == 0, lauf.fehler
+    inhalt = (ordner.pfad / ".env").read_text(encoding="utf-8")
+    assert inhalt.startswith(env)
+    codes = _einmalcodes(ordner)
+    assert len(codes) == 1
+    assert EINMALCODE.fullmatch(codes[0])
+    assert codes[0] in lauf.aus
+
+
+def test_ausprobieren_einmalcode_aus_der_umgebung(ordner: Ordner) -> None:
+    """Wie bei Compose geht die Umgebung der .env vor."""
+    lauf = starte(ordner, "ausprobieren.sh", FINANZMANAGER_EINMALCODE="TEST-CODE-2345")
+    assert lauf.code == 0, lauf.fehler
+    assert "Einmalcode für die Einrichtung des Haushalts: TEST-CODE-2345\n" in lauf.aus
+    assert _einmalcodes(ordner) == []
 
 
 @pytest.mark.parametrize("vorgabe", ["./sicherungen", "sicherungen/"])

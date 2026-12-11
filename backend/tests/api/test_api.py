@@ -20,7 +20,7 @@ from app.api import erzeuge_app
 from app.kern.haushalt import lege_haushalt_an
 from app.kern.sicherheit import lege_benutzer_an
 from app.kern.web.router import QUELLCODE_STANDARD, QUELLCODE_VARIABLE
-from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
+from tests.anmeldung import ANMELDENAME, EINMALCODE, GUENSTIG, PASSWORT, melde_an, richte_ein
 
 V = "/api/verbindlichkeiten"
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
@@ -106,7 +106,12 @@ def test_haushalt_nur_einmal(eingerichtet: TestClient) -> None:
     assert eingerichtet.get("/api/haushalt").json() == {"betriebsart": "einzel", "bundesland": "SH"}
     zweite = eingerichtet.post(
         "/api/haushalt",
-        json={"bundesland": "HH", "anmeldename": "max", "passwort": PASSWORT},
+        json={
+            "bundesland": "HH",
+            "anmeldename": "max",
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert zweite.status_code == 409
 
@@ -114,7 +119,12 @@ def test_haushalt_nur_einmal(eingerichtet: TestClient) -> None:
 def test_unbekanntes_bundesland(client: TestClient) -> None:
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "XY", "anmeldename": ANMELDENAME, "passwort": PASSWORT},
+        json={
+            "bundesland": "XY",
+            "anmeldename": ANMELDENAME,
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+        },
     )
     assert antwort.status_code == 422
 

@@ -68,6 +68,9 @@ services:
       # 1 im Heimnetz-Betrieb (E-49): Das Sitzungscookie geht nur über HTTPS (Fachkonzept 11.1).
       # Leer an 127.0.0.1 ohne HTTPS.
       FINANZMANAGER_COOKIE_SECURE: ${FINANZMANAGER_COOKIE_SECURE:-}
+      # Einmalcode für die Einrichtung des Haushalts (Fachkonzept 11.2); install.sh und
+      # ausprobieren.sh legen ihn in der .env an. Ohne ihn nimmt das Backend keine Einrichtung an.
+      FINANZMANAGER_EINMALCODE: ${FINANZMANAGER_EINMALCODE:-}
     # Verschlüsselte Dokumente (Fachkonzept 11.1); eine Sicherung erfasst das Volume zusammen
     # mit der Datenbank (Dienste „sicherung“ und „werkzeug“, E-44).
     volumes:

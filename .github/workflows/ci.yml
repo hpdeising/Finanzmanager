@@ -207,7 +207,8 @@ jobs:
       # gewähltes Ziel, das fehlt, auch auf einem fehlenden Laufwerk, lehnt es ab, bevor es etwas
       # ändert (Fachkonzept 11.1). Die Vorgabe ./sicherungen legt es an, ein vorhandenes eigenes
       # Ziel markiert es. Ohne FINANZMANAGER_PORT in der .env nennt es Port 8080, statt an der
-      # fehlenden Zeile zu scheitern.
+      # fehlenden Zeile zu scheitern. Den Einmalcode der Einrichtung (Fachkonzept 11.2) legt es
+      # beim ersten Start an, zeigt ihn an und behält ihn beim nächsten.
       - name: ausprobieren.ps1 mit Docker-Attrappe
         run: |
           probe="$RUNNER_TEMP/ps1"
@@ -233,9 +234,14 @@ jobs:
           grep -qF "http://127.0.0.1:8080" "$probe/aus.txt"
           test -f "sicherungen/$markierung"
           grep -qx "docker compose up --build --detach --wait" "$probe/protokoll"
+          code="$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env)"
+          printf '%s\n' "$code" | grep -Eqx '[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){2}'
+          grep -qxF "Einmalcode fuer die Einrichtung des Haushalts: $code" "$probe/aus.txt"
           echo FINANZMANAGER_PORT=8090 >> .env
           pwsh -NoProfile -File ./ausprobieren.ps1 > "$probe/aus.txt"
           grep -qF "http://127.0.0.1:8090" "$probe/aus.txt"
+          test "$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env)" = "$code"
+          grep -qxF "Einmalcode fuer die Einrichtung des Haushalts: $code" "$probe/aus.txt"
           mkdir "$probe/platte"
           FINANZMANAGER_SICHERUNGSZIEL="$probe/platte" pwsh -NoProfile -File ./ausprobieren.ps1 \
             > /dev/null
@@ -257,7 +263,11 @@ jobs:
           test ! -e .env
           test ! -e "$FINANZMANAGER_SICHERUNGSZIEL"
           mkdir -m 700 "$FINANZMANAGER_SICHERUNGSZIEL"
-          ./ausprobieren.sh
+          ./ausprobieren.sh > "$RUNNER_TEMP/ausprobieren.txt"
+          cat "$RUNNER_TEMP/ausprobieren.txt"
+          # Einmalcode der Einrichtung (Fachkonzept 11.2): in der .env und im Terminal.
+          code="$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env | tail -n 1)"
+          grep -qxF "Einmalcode für die Einrichtung des Haushalts: $code" "$RUNNER_TEMP/ausprobieren.txt"
           test "$(stat -c '%a %u' "$FINANZMANAGER_SICHERUNGSZIEL")" = "700 $(id -u)"
           # Markierung des Sicherungsziels (Fachkonzept 11.1), angelegt von ausprobieren.sh.
           test "$(ls -A "$FINANZMANAGER_SICHERUNGSZIEL")" = finanzmanager-sicherungsziel.txt
@@ -320,10 +330,24 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
           curl --fail --silent --show-error http://127.0.0.1:8080/api/info | grep -q AGPL-3.0-or-later
           curl --fail --silent --show-error http://127.0.0.1:8080/api/sitzung | grep -q '"eingerichtet":false'
+          # Einmalcode aus der .env, wie ihn ausprobieren.sh angezeigt hat (Fachkonzept 11.2).
+          # Ein falscher wird abgelehnt und verbraucht ihn nicht.
+          code="$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env | tail -n 1)"
+          test -n "$code"
+          test "$(curl --silent --output "$RUNNER_TEMP/falsch.json" --write-out '%{http_code}' \
+            -X POST -H 'content-type: application/json' \
+            -d '{"bundesland":"SH","anmeldename":"erika","passwort":"Testbetrieb-Passwort-1","einmalcode":"AAAA-BBBB-CCCC"}' \
+            http://127.0.0.1:8080/api/haushalt)" = 403
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/sitzung | grep -q '"eingerichtet":false'
           curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
             -H 'content-type: application/json' \
-            -d '{"bundesland":"SH","anmeldename":"erika","passwort":"Testbetrieb-Passwort-1"}' \
+            -d "$(jq -n --arg c "$code" \
+              '{bundesland: "SH", anmeldename: "erika", passwort: "Testbetrieb-Passwort-1", einmalcode: $c}')" \
             --output "$RUNNER_TEMP/einrichtung.json" http://127.0.0.1:8080/api/haushalt
+          if grep -qF "$code" "$RUNNER_TEMP/einrichtung.json"; then exit 1; fi
+          # Nicht im Protokoll eines Dienstes, auch nicht nach dem Fehlversuch.
+          if docker compose logs --no-color | grep -qF "$code"; then exit 1; fi
+          if docker compose logs --no-color | grep -qF AAAA-BBBB-CCCC; then exit 1; fi
           test "$(jq -r .angemeldet "$RUNNER_TEMP/einrichtung.json")" = true
           jq -r .wiederherstellungsschluessel "$RUNNER_TEMP/einrichtung.json" > "$RUNNER_TEMP/schluessel"
           grep -Eq '^[A-Z2-7]{4}(-[A-Z2-7]{4}){7}$' "$RUNNER_TEMP/schluessel"

@@ -11,7 +11,10 @@ Die Datenbank kommt aus ``FINANZMANAGER_DATABASE_URL`` (Laufzeitrolle, ``.env.ex
 import os
 
 from argon2 import PasswordHasher
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.db import erzeuge_engine, sitzungsfabrik
@@ -46,6 +49,21 @@ from app.module.verbindlichkeiten.api import router as verbindlichkeiten_router
 from app.module.verbindlichkeiten.api import schreiben_router as verbindlichkeiten_schreiben
 
 
+def pruefung_ohne_eingabe(_anfrage: Request, fehler: Exception) -> JSONResponse:
+    """422 wie bei FastAPI, aber ohne die abgelehnte Eingabe: Sonst stünden Passwort oder
+    Einmalcode in der Antwort, etwa wenn ein anderes Feld fehlt (Fachkonzept 11.1)."""
+    if not isinstance(fehler, RequestValidationError):
+        raise fehler
+    befunde = [
+        {schluessel: wert for schluessel, wert in befund.items() if schluessel != "input"}
+        for befund in fehler.errors()
+    ]
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": jsonable_encoder(befunde)},
+    )
+
+
 def erzeuge_app(
     sitzungen: sessionmaker[Session] | None = None,
     pdf: Gotenberg | None = None,
@@ -65,6 +83,7 @@ def erzeuge_app(
     Tests, die nicht für jede Anmeldung 64 MiB und drei Durchläufe aufwenden wollen.
     """
     app = FastAPI(title="Finanzmanager", version=laufende_version())
+    app.add_exception_handler(RequestValidationError, pruefung_ohne_eingabe)
     app.state.sitzungen = sitzungen or sitzungsfabrik(erzeuge_engine())
     app.state.stammdaten = Stammdaten(
         basiszinsreihe=lade_basiszinsreihe(),
