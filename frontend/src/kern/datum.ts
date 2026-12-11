@@ -17,3 +17,17 @@ export function heute(): string {
   const tag = String(jetzt.getDate()).padStart(2, "0");
   return `${jetzt.getFullYear()}-${monat}-${tag}`;
 }
+
+const ZEITPUNKT = new Intl.DateTimeFormat("de-DE", {
+  timeZone: "Europe/Berlin",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Zeitstempel (UTC, ISO 8601) → "09.12.2026, 21:30 Uhr" in deutscher Zeit. */
+export function formatiereZeitpunkt(text: string): string {
+  return `${ZEITPUNKT.format(new Date(text))} Uhr`;
+}

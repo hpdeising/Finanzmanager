@@ -19,7 +19,11 @@ from app.kern.haushalt import Haushalt
 from app.kern.import_.modelle import CsvProfilZeile, ImportLauf, ImportZeile, ImportZeileBuchung
 from app.kern.ledger import Buchung, Konto, Posting
 from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag, Sitzung
-from app.kern.sicherung.modelle import Sicherungsauftrag, Sicherungsschluessel
+from app.kern.sicherung.modelle import (
+    Sicherungsauftrag,
+    Sicherungsschluessel,
+    SicherungsstandZeile,
+)
 from app.module.verbindlichkeiten.db import (
     Absender,
     Akte,
@@ -50,6 +54,7 @@ MODELLE = (
     Dokument,
     Sicherungsauftrag,
     Sicherungsschluessel,
+    SicherungsstandZeile,
     Glaeubiger,
     Akte,
     AkteKonto,

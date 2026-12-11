@@ -17,6 +17,9 @@ Ablauf:
 4. Auf die nächste Meldung warten, höchstens ``wartezeit``, dann weiter mit 2. Die tägliche
    Sicherung beginnt also spätestens ``wartezeit`` nach ihrem Termin.
 
+Nach jedem Versuch vermerkt der Dienst Zeitpunkt und Ergebnis in ``sicherungsstand``
+(``stand.py``); daraus warnt die Oberfläche, wenn die Sicherung ausbleibt.
+
 Bricht die Verbindung ab (etwa beim Wiederherstellen), verbindet sich der Dienst nach kurzer
 Pause neu. Meldungen nennen nur Dateinamen und IDs.
 """
@@ -40,6 +43,7 @@ from app.kern.sicherheit.anmeldung import jetzt
 from app.kern.sicherung.erstellen import SicherungNichtMoeglichError, erstelle_sicherung
 from app.kern.sicherung.format import dateiname
 from app.kern.sicherung.modelle import Sicherungsauftrag
+from app.kern.sicherung.stand import vermerke, vermerke_still
 from app.kern.sicherung.werkzeuge import WerkzeugError
 from app.kern.sicherung.zeitplan import STANDARD_UHRZEIT, ist_faellig, juengste_sicherung
 
@@ -121,20 +125,24 @@ def bearbeite_auftraege(
     if not ids:
         return ids
     try:
+        zeitpunkt = _freier_zeitpunkt(ziel)
         ergebnis = erstelle_sicherung(
-            owner_url=owner_url, ablage=ablage, ziel=ziel, zeitpunkt=_freier_zeitpunkt(ziel)
+            owner_url=owner_url, ablage=ablage, ziel=ziel, zeitpunkt=zeitpunkt
         )
     except (SicherungNichtMoeglichError, WerkzeugError) as fehler:
         _beende(owner, ids, datei=None, fehler=str(fehler))
+        vermerke_still(owner_url, fehler)
         _melde(f"Sicherung gescheitert ({_auftraege(len(ids))}): {fehler}")
     except Exception as fehler:  # Der Dienst läuft weiter, der Auftrag scheitert.
         _beende(owner, ids, datei=None, fehler=UNERWARTET)
+        vermerke_still(owner_url, fehler)
         _melde(f"Sicherung gescheitert ({type(fehler).__name__}).")
     except BaseException:
         _beende(owner, ids, datei=None, fehler=ABGEBROCHEN)
         raise
     else:
         _beende(owner, ids, datei=ergebnis.pfad.name, fehler=None)
+        vermerke(owner_url, "erfolg", zeitpunkt=zeitpunkt)
         _melde(f"Gesichert: {ergebnis.pfad.name} ({_auftraege(len(ids))}).")
         for pfad in ergebnis.geloescht:
             _melde(f"Nach der Aufbewahrung gelöscht: {pfad.name}")
@@ -161,14 +169,18 @@ def sichere_taeglich(
         # Auch das Nachsehen im Ziel kann scheitern, etwa wenn das NAS nicht erreichbar ist.
         if not ist_faellig(juengste=juengste_sicherung(ziel), jetzt=zeitpunkt, uhrzeit=uhrzeit):
             return None
+        gesichert_am = _freier_zeitpunkt(ziel)
         ergebnis = erstelle_sicherung(
-            owner_url=owner_url, ablage=ablage, ziel=ziel, zeitpunkt=_freier_zeitpunkt(ziel)
+            owner_url=owner_url, ablage=ablage, ziel=ziel, zeitpunkt=gesichert_am
         )
     except (SicherungNichtMoeglichError, WerkzeugError) as fehler:
+        vermerke_still(owner_url, fehler)
         _melde(f"Tägliche Sicherung gescheitert: {fehler}")
     except Exception as fehler:  # Der Dienst läuft weiter.
+        vermerke_still(owner_url, fehler)
         _melde(f"Tägliche Sicherung gescheitert ({type(fehler).__name__}).")
     else:
+        vermerke(owner_url, "erfolg", zeitpunkt=gesichert_am)
         _melde(f"Täglich gesichert: {ergebnis.pfad.name}.")
         for pfad in ergebnis.geloescht:
             _melde(f"Nach der Aufbewahrung gelöscht: {pfad.name}")

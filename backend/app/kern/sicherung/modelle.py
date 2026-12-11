@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Tabellen ``sicherungsschluessel`` und ``sicherungsauftrag`` (Fachkonzept 4.5, 11.1, E-44).
+"""Tabellen ``sicherungsschluessel``, ``sicherungsauftrag`` und ``sicherungsstand``.
 
-Kern-Tabellen; sie verweisen nur auf den Haushalt (E-17). Den Sicherungsschlüssel (Migration
-0010) legt die Laufzeitrolle an und liest ihn; geändert oder gelöscht wird er nie. Aufträge an
-den Sicherungsdienst (Migration 0014) legt sie an und liest sie; ändern darf sie nur der Dienst.
+Kern-Tabellen (Fachkonzept 4.5, 11.1, E-44); sie verweisen nur auf den Haushalt (E-17). Den
+Sicherungsschlüssel (Migration 0010) legt die Laufzeitrolle an und liest ihn; geändert oder
+gelöscht wird er nie. Aufträge an den Sicherungsdienst (Migration 0014) legt sie an und liest
+sie; ändern darf sie nur der Dienst. Den Stand der Sicherung (Migration 0016) liest sie nur;
+schreiben darf ihn allein die Eigentümerrolle (E-19).
 """
 
 import uuid
@@ -83,3 +85,30 @@ class Sicherungsauftrag(Basis):
     """Nur der Dateiname der Sicherung, kein Pfad."""
     fehler: Mapped[str | None] = mapped_column(Text)
     """Meldung für die Oberfläche; nennt keine Inhalte."""
+
+
+Ergebnis = Literal["erfolg", "ziel_ohne_markierung", "fehlgeschlagen"]
+
+
+class SicherungsstandZeile(Basis):
+    """Letzter Versuch und letzte gelungene Sicherung je Haushalt (Fachkonzept 11.1).
+
+    Migration 0016. Keine Inhalte, Pfade oder Fehlertexte.
+    """
+
+    __tablename__ = "sicherungsstand"
+    __table_args__ = (
+        CheckConstraint(
+            "ergebnis IN ('erfolg', 'ziel_ohne_markierung', 'fehlgeschlagen')", name="ergebnis"
+        ),
+        CheckConstraint(
+            "(ergebnis = 'erfolg' AND erfolg_am IS NOT NULL AND erfolg_am = versuch_am)"
+            " OR (ergebnis <> 'erfolg' AND (erfolg_am IS NULL OR erfolg_am <= versuch_am))",
+            name="erfolg",
+        ),
+    )
+
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), primary_key=True)
+    versuch_am: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ergebnis: Mapped[str] = mapped_column(Text)
+    erfolg_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

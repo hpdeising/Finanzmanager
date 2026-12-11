@@ -2443,6 +2443,76 @@
         "title": "SicherungsauftragAusgabe",
         "type": "object"
       },
+      "SicherungsstandAusgabe": {
+        "description": "Zeitpunkte in UTC; ``warnung`` ist ``None``, solange die Sicherung aktuell ist.",
+        "properties": {
+          "ergebnis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "erfolg",
+                  "ziel_ohne_markierung",
+                  "fehlgeschlagen"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ergebnis"
+          },
+          "letzte_sicherung": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Letzte Sicherung"
+          },
+          "letzter_versuch": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Letzter Versuch"
+          },
+          "warnung": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fehlgeschlagen",
+                  "ziel_ohne_markierung",
+                  "veraltet",
+                  "keine"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnung"
+          }
+        },
+        "required": [
+          "letzte_sicherung",
+          "letzter_versuch",
+          "ergebnis",
+          "warnung"
+        ],
+        "title": "SicherungsstandAusgabe",
+        "type": "object"
+      },
       "SitzungAusgabe": {
         "description": "Stand für die Oberfläche; ``csrf_token`` gehört in den Header jeder Änderung.\n\n``wiederherstellungsschluessel`` steht nur in der Antwort, die ihn erzeugt hat; danach\nkennt ihn der Server nicht mehr. ``wiederherstellung_bestaetigt`` sagt, ob der Benutzer\ndie Sicherung schon durch erneute Eingabe bestätigt hat.",
         "properties": {
@@ -3802,6 +3872,27 @@
           }
         },
         "summary": "Lies Sicherungsauftrag",
+        "tags": [
+          "sicherung"
+        ]
+      }
+    },
+    "/api/sicherungsstand": {
+      "get": {
+        "operationId": "lies_stand_api_sicherungsstand_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SicherungsstandAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Stand",
         "tags": [
           "sicherung"
         ]

@@ -16,7 +16,9 @@ Datenbank und Dokumente passen zueinander:
 Nicht gesichert werden die Zeilen von ``sitzung``: Nach einer Wiederherstellung meldet sich
 jeder neu an, und kein umschlossener Sitzungs-DEK verlässt den Rechner. Ebenso fehlen die
 Zeilen von ``sicherungsauftrag``: Sie gehören zum Betrieb dieses Rechners, und ein Auftrag,
-der beim Sichern noch lief, wäre nach dem Wiederherstellen für immer unterwegs.
+der beim Sichern noch lief, wäre nach dem Wiederherstellen für immer unterwegs. Auch
+``sicherungsstand`` fehlt: Den Stand übernimmt die Wiederherstellung aus dem laufenden Bestand
+(``stand.py``).
 
 Geschrieben wird erst unter einem Zwischennamen, dann umbenannt; danach greift die
 Aufbewahrung (``aufbewahrung.py``).
@@ -60,6 +62,10 @@ ZIEL_OHNE_MARKIERUNG: Final = (
 
 class SicherungNichtMoeglichError(RuntimeError):
     """Es fehlt etwas, das eine Sicherung braucht; die Meldung sagt, was."""
+
+
+class ZielOhneMarkierungError(SicherungNichtMoeglichError):
+    """Im Ziel fehlt die Markierung: nicht eingehängt oder falsch gewählt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,13 +160,14 @@ def erstelle_sicherung(
     """Sicherung nach ``ziel`` schreiben und danach die Aufbewahrung anwenden.
 
     Raises:
-        SicherungNichtMoeglichError: ohne Markierung im Ziel, ohne Haushalt,
-            Sicherungsschlüssel oder Dokumentdatei, oder wenn es die Datei schon gibt.
+        ZielOhneMarkierungError: ohne Markierung im Ziel.
+        SicherungNichtMoeglichError: ohne Haushalt, Sicherungsschlüssel oder Dokumentdatei,
+            oder wenn es die Datei schon gibt.
         WerkzeugError: wenn ``pg_dump`` fehlt, zu alt ist oder scheitert.
     """
     # os.path.isfile statt Path.is_file: Auch ein nicht erreichbares NAS zählt als „fehlt“.
     if not os.path.isfile(ziel / MARKIERUNG):
-        raise SicherungNichtMoeglichError(ZIEL_OHNE_MARKIERUNG)
+        raise ZielOhneMarkierungError(ZIEL_OHNE_MARKIERUNG)
     zeitpunkt = zeitpunkt or jetzt()
     endgueltig = ziel / dateiname(zeitpunkt)
     zwischen = ziel / f".{endgueltig.name}.neu"
@@ -189,6 +196,7 @@ def erstelle_sicherung(
                     f"--snapshot={snapshot}",
                     "--exclude-table-data=public.sitzung",
                     "--exclude-table-data=public.sicherungsauftrag",
+                    "--exclude-table-data=public.sicherungsstand",
                     "--no-password",
                 ],
                 owner_url,

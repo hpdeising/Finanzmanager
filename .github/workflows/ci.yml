@@ -363,7 +363,13 @@ jobs:
           test "$(stat -c '%a %u' "$FINANZMANAGER_SICHERUNGSZIEL/$datei")" = "600 $(id -u)"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/dashboard)" = 401
           curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
-            http://127.0.0.1:8080/api/dashboard | grep -q verbindlichkeiten.restschuld
+            http://127.0.0.1:8080/api/dashboard > "$RUNNER_TEMP/dashboard.json"
+          grep -q kern.sicherung "$RUNNER_TEMP/dashboard.json"
+          grep -q verbindlichkeiten.restschuld "$RUNNER_TEMP/dashboard.json"
+          # Der Dienst hat den Erfolg vermerkt; keine Warnung über den Seiten (Kap. 11.1).
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            http://127.0.0.1:8080/api/sicherungsstand \
+            | jq -e '.ergebnis == "erfolg" and .warnung == null and .letzte_sicherung != null'
 
       # Backend erreicht Gotenberg im internen Netz; Gotenberg selbst kommt nicht nach außen,
       # und nur die Umwandlung mit LibreOffice ist offen (docker-compose.yml).
@@ -552,6 +558,9 @@ jobs:
             curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" "http://127.0.0.1:8080$1"
           }
           anmelden
+          # Stand der Sicherung (Kap. 11.1): sichern.sh hat den Erfolg vermerkt, keine Warnung.
+          lies /api/sicherungsstand | jq -S . > "$RUNNER_TEMP/stand-vorher.json"
+          jq -e '.ergebnis == "erfolg" and .warnung == null' "$RUNNER_TEMP/stand-vorher.json"
           akte="$(lies /api/verbindlichkeiten/akten | jq -r '.[0].id')"
           basis="/api/verbindlichkeiten/akten/$akte/dokumente"
           lies "$basis" | jq -S . > "$RUNNER_TEMP/dokumente-vorher.json"
@@ -612,6 +621,8 @@ jobs:
           anmelden
           lies "$basis" | jq -S . | diff "$RUNNER_TEMP/dokumente-vorher.json" -
           lies /api/verbindlichkeiten/akten | jq -S . | diff "$RUNNER_TEMP/akten-vorher.json" -
+          # Die Wiederherstellung übernimmt den laufenden Stand der Sicherung.
+          lies /api/sicherungsstand | jq -S . | diff "$RUNNER_TEMP/stand-vorher.json" -
           dokument="$(jq -r '.[0].id' "$RUNNER_TEMP/dokumente-vorher.json")"
           lies "$basis/$dokument/inhalt" > "$RUNNER_TEMP/wiederhergestellt.pdf"
           cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/wiederhergestellt.pdf"
@@ -754,6 +765,16 @@ jobs:
           if docker compose run --rm -T werkzeug python -m app.kern.sicherung sichern \
             2> "$RUNNER_TEMP/fehler.txt"; then exit 1; fi
           grep -q "$meldung" "$RUNNER_TEMP/fehler.txt"
+          # Das Werkzeug hat den Versuch vermerkt; die Oberfläche warnt sofort, mit dem Grund
+          # (Kap. 11.1). sichern.sh selbst bricht schon vor dem Werkzeug ab und erreicht die
+          # Datenbank nicht.
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-3"}' \
+            --output /dev/null http://127.0.0.1:8080/api/anmeldung
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            http://127.0.0.1:8080/api/sicherungsstand \
+            | jq -e '.ergebnis == "ziel_ohne_markierung" and .warnung == "ziel_ohne_markierung"'
           # Der Dienst: Die tägliche Sicherung ist fällig, scheitert und pausiert.
           docker compose restart sicherung
           "$RUNNER_TEMP/warte-auf-meldung" "Tägliche Sicherung gescheitert: $meldung"

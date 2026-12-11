@@ -12,7 +12,8 @@ Ablauf; bis Schritt 5 bleibt der laufende Bestand unberührt:
    ``erfasst_am`` und ``erfasst_txid`` bleiben, wie sie waren (E-44, früher T-03). Danach
    auf den neuesten Stand migrieren.
 4. Prüflauf (``pruefung.py``). Scheitert eine Prüfung, wird die Prüfdatenbank gelöscht, und
-   es wird nicht umgeschaltet.
+   es wird nicht umgeschaltet. Sonst übernimmt die Prüfdatenbank den Stand der Sicherung aus
+   dem laufenden Bestand (``stand.py``); die Sicherung selbst enthält ihn nicht.
 5. Umschalten: Datenbanken umbenennen, Dateien tauschen; scheitert der Tausch, werden die
    Namen zurückgesetzt. Erst danach verschwinden der alte Bestand und die alten Dateien.
 
@@ -53,6 +54,7 @@ from app.kern.sicherung.format import Kopf, SicherungUngueltigError, info
 from app.kern.sicherung.format import oeffne as oeffne_archiv
 from app.kern.sicherung.pruefung import STICHPROBE, pruefe_wiederherstellung
 from app.kern.sicherung.schluessel import entschluessele, oeffne_privat
+from app.kern.sicherung.stand import uebernimm_stand
 from app.kern.sicherung.werkzeuge import fuehre_aus, pg_werkzeuge
 
 ALEMBIC_INI: Final = Path(__file__).resolve().parents[3] / "alembic.ini"
@@ -199,6 +201,18 @@ def _raeume_probe_weg(admin_ziel: URL, pruef: str, ausgepackt: Path | None) -> N
         shutil.rmtree(ausgepackt, ignore_errors=True)
 
 
+def _uebernimm_stand(live_url: URL, pruef_url: URL) -> None:
+    """Stand der Sicherung aus dem laufenden Bestand übernehmen (``stand.py``)."""
+    live = erzeuge_engine(live_url)
+    pruef = erzeuge_engine(pruef_url)
+    try:
+        with live.connect() as von, pruef.begin() as nach:
+            uebernimm_stand(von, nach)
+    finally:
+        live.dispose()
+        pruef.dispose()
+
+
 def stelle_wieder_her(
     datei: Path,
     geheimnis: str,
@@ -293,6 +307,8 @@ def stelle_wieder_her(
             engine.dispose()
         if befunde:
             raise PruefungFehlgeschlagenError(befunde)
+        if not nur_pruefen:
+            _uebernimm_stand(owner, pruef_url)
     except BaseException:
         _raeume_probe_weg(admin_ziel, pruef, ausgepackt)
         raise
