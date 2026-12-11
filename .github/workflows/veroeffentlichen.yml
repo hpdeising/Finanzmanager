@@ -1,27 +1,40 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Veröffentlicht eine Fassung (Fachkonzept Kap. 11.2, Entscheidung vom 09.12.2026). Ein Tag
-# vX.Y.Z (oder vX.Y.ZrcN, aN, bN) auf einem Stand von main baut Backend und Oberfläche, prüft
-# die Images im Testbetrieb und legt sie unter ghcr.io ab. Das Release trägt
+# Veröffentlicht eine Fassung (Fachkonzept Kap. 11.2, Entscheidungen vom 09.12.2026 und
+# 11.12.2026). Gebaut werden Backend und Oberfläche; die Images werden im Testbetrieb geprüft
+# und danach unter ghcr.io abgelegt. Das Release trägt
 #   - finanzmanager-<tag>.tar.gz: der Quellcode des Tags samt bilder.env,
 #   - finanzmanager-<tag>.tar.gz.sha256,
 #   - bilder.env: die Images mit festem Digest und der Link auf den Quellcode des Tags.
 # installer/linux/install.sh übernimmt bilder.env in die .env; Compose lädt dann die Images
 # über ihren Digest, statt zu bauen. SBOM und Signatur folgen mit M10.
 #
-# Vor dem ersten Tag: Die Fassung in backend/pyproject.toml muss zum Tag passen. Nach der
-# ersten Veröffentlichung sind die beiden Pakete unter ghcr.io privat; einmal in den
-# Paket-Einstellungen auf öffentlich stellen, sonst kann niemand sie laden. Vor dem ersten
-# Tag lohnt ein Probelauf von Hand.
+# Auslöser (README, „Veröffentlichen“):
+#   - Actions → Veröffentlichen → Run workflow, veroeffentlichen=false: Probelauf, legt nichts ab.
+#   - Dasselbe mit veroeffentlichen=true, nur auf main: Der Tag ist v<Fassung aus
+#     backend/pyproject.toml> und darf noch nicht existieren; die CI auf genau diesem Commit muss
+#     grün sein. Erst nach der Prüfung der Images setzt der Lauf den Tag mit GITHUB_TOKEN auf
+#     den geprüften Commit, legt die Images ab und legt das Release an. Ein Tag von GITHUB_TOKEN
+#     löst keinen zweiten Lauf aus.
+#   - Ein Tag v* von Hand: wie bisher, mit denselben Prüfungen außer der auf einen neuen Tag.
+# Die Vorprüfung steht in .github/skripte/vorpruefung.sh, Bauen und Prüfen in
+# .github/actions/images-pruefen. Den Text des Releases nimmt der Lauf aus
+# docs/versionen/<tag>.md, wenn es die Datei gibt.
+#
+# Nach der ersten Veröffentlichung sind die beiden Pakete unter ghcr.io privat; einmal in den
+# Paket-Einstellungen auf öffentlich stellen, sonst kann niemand sie laden.
 
 name: Veröffentlichen
 
 on:
   push:
     tags: ["v*"]
-  # Probelauf von Hand (Actions → Veröffentlichen → Run workflow): baut und prüft die Images
-  # mit der Fassung aus backend/pyproject.toml, legt aber nichts ab.
   workflow_dispatch:
+    inputs:
+      veroeffentlichen:
+        description: "Veröffentlichen: Tag setzen, Images ablegen, Release anlegen (nur main). Sonst Probelauf."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,13 +44,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  veroeffentlichen:
-    name: Images und Release
+  vorpruefung:
+    name: Vorprüfung
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 5
     permissions:
-      contents: write
-      packages: write
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.pruefen.outputs.tag }}
+      ablegen: ${{ steps.pruefen.outputs.ablegen }}
+      tag_setzen: ${{ steps.pruefen.outputs.tag_setzen }}
+      backend: ${{ steps.pruefen.outputs.backend }}
+      frontend: ${{ steps.pruefen.outputs.frontend }}
     steps:
       - name: Code auschecken
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,86 +64,83 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Nur Tags auf einem Stand von main, den die CI geprüft hat, und nur mit passender
-      # Fassung im Paket (sie steht in /api/info und auf der Seite „Lizenzen“).
-      - name: Fassung prüfen
+      # Fassung, Tag, Stand von main und grüne CI; bricht ab, bevor gebaut wird.
+      - name: Fassung und Voraussetzungen prüfen
+        id: pruefen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EINGABE_VEROEFFENTLICHEN: ${{ github.event_name == 'workflow_dispatch' && inputs.veroeffentlichen || false }}
+        run: .github/skripte/vorpruefung.sh
+
+  # Probelauf: dieselbe Prüfung der Images, ohne Rechte zum Schreiben.
+  probelauf:
+    name: Probelauf
+    needs: vorpruefung
+    if: needs.vorpruefung.outputs.ablegen == 'nein'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Images bauen und prüfen
+        uses: ./.github/actions/images-pruefen
+        with:
+          tag: ${{ needs.vorpruefung.outputs.tag }}
+          backend: ${{ needs.vorpruefung.outputs.backend }}
+          frontend: ${{ needs.vorpruefung.outputs.frontend }}
+
+  # Nur dieser Job darf schreiben: Tag (contents), Images (packages) und Release (contents).
+  veroeffentlichen:
+    name: Images und Release
+    needs: vorpruefung
+    if: needs.vorpruefung.outputs.ablegen == 'ja'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.vorpruefung.outputs.tag }}
+      BACKEND: ${{ needs.vorpruefung.outputs.backend }}
+      FRONTEND: ${{ needs.vorpruefung.outputs.frontend }}
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Images bauen und prüfen
+        uses: ./.github/actions/images-pruefen
+        with:
+          tag: ${{ needs.vorpruefung.outputs.tag }}
+          backend: ${{ needs.vorpruefung.outputs.backend }}
+          frontend: ${{ needs.vorpruefung.outputs.frontend }}
+
+      # Erst nach bestandener Prüfung: der Tag auf genau den geprüften Commit. Gibt es ihn schon
+      # auf diesem Commit (Wiederholung eines gescheiterten Laufs), geht es weiter; zeigt er
+      # woandershin, bricht der Lauf ab. Ein Tag von GITHUB_TOKEN startet keinen neuen Lauf.
+      - name: Tag setzen
+        if: needs.vorpruefung.outputs.tag_setzen == 'ja'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          paket="$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/pyproject.toml)"
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            tag="v$paket"
+          if vorhanden="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2> /dev/null)"; then
+            if [ "$vorhanden" != "$GITHUB_SHA" ]; then
+              echo "Den Tag $TAG gibt es inzwischen, auf $vorhanden statt $GITHUB_SHA." >&2
+              exit 1
+            fi
+            echo "Tag $TAG zeigt schon auf $GITHUB_SHA."
           else
-            tag="$GITHUB_REF_NAME"
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+            echo "Tag $TAG auf $GITHUB_SHA gesetzt."
           fi
-          if ! printf '%s\n' "$tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?'; then
-            echo "Tag $tag ist keine Fassung vX.Y.Z (oder vX.Y.ZrcN, aN, bN)." >&2
-            exit 1
-          fi
-          if [ "v$paket" != "$tag" ]; then
-            echo "backend/pyproject.toml nennt $paket, der Tag $tag." >&2
-            exit 1
-          fi
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "Der Tag zeigt nicht auf einen Stand von main." >&2
-            exit 1
-          fi
-          besitzer="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
-          {
-            echo "TAG=$tag"
-            echo "BACKEND=ghcr.io/$besitzer/finanzmanager-backend"
-            echo "FRONTEND=ghcr.io/$besitzer/finanzmanager-frontend"
-          } >> "$GITHUB_ENV"
-
-      - name: Images bauen
-        run: |
-          etiketten=(
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-            --label "org.opencontainers.image.revision=$GITHUB_SHA"
-            --label "org.opencontainers.image.version=$TAG"
-            --label "org.opencontainers.image.licenses=AGPL-3.0-or-later"
-          )
-          docker build --file backend/Dockerfile "${etiketten[@]}" --tag "$BACKEND:$TAG" .
-          docker build --file frontend/Dockerfile "${etiketten[@]}" --tag "$FRONTEND:$TAG" .
-
-      # Ohne Lizenzhinweise Dritter wird nichts veröffentlicht (Fachkonzept 11.3).
-      - name: Lizenzhinweise in den Images
-        run: |
-          docker run --rm --entrypoint test "$BACKEND:$TAG" -s /app/THIRD-PARTY-LICENSES
-          docker run --rm --entrypoint test "$FRONTEND:$TAG" -s /usr/share/nginx/html/THIRD-PARTY-LICENSES
-
-      # Dieselben Images im Testbetrieb: Start mit Migrationen, Oberfläche und Schnittstelle.
-      - name: Im Testbetrieb prüfen
-        run: |
-          zufall() { openssl rand -hex 24; }
-          mkdir -m 700 "$RUNNER_TEMP/sicherungen"
-          (
-            umask 077
-            {
-              echo "POSTGRES_PASSWORT=$(zufall)"
-              echo "FINANZMANAGER_OWNER_PASSWORT=$(zufall)"
-              echo "FINANZMANAGER_APP_PASSWORT=$(zufall)"
-              echo "FINANZMANAGER_SICHERUNGSZIEL=$RUNNER_TEMP/sicherungen"
-              echo "FINANZMANAGER_BACKEND_BILD=$BACKEND:$TAG"
-              echo "FINANZMANAGER_FRONTEND_BILD=$FRONTEND:$TAG"
-            } > .env
-          )
-          docker compose up --no-build --detach --wait
-          curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
-          curl --fail --silent --show-error http://127.0.0.1:8080/api/info > "$RUNNER_TEMP/info.json"
-          jq -e --arg fassung "${TAG#v}" '.version == $fassung' "$RUNNER_TEMP/info.json"
-
-      - name: Protokolle bei Fehler
-        if: failure()
-        run: docker compose logs --no-color
-
-      - name: Testbetrieb aufräumen
-        if: always()
-        run: |
-          docker compose down --volumes || true
-          rm -f .env
 
       - name: Images ablegen
-        if: github.event_name == 'push'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -147,8 +163,8 @@ jobs:
           cat bilder.env
           docker logout ghcr.io
 
+      # Text des Releases aus docs/versionen/<tag>.md, sonst der allgemeine Hinweis.
       - name: Release anlegen
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -158,6 +174,11 @@ jobs:
           sha256sum "$archiv" > "$archiv.sha256"
           vorab=()
           case "$TAG" in *a* | *b* | *rc*) vorab=(--prerelease) ;; esac
+          notizen="docs/versionen/$TAG.md"
+          if [ -f "$notizen" ]; then
+            text=(--notes-file "$notizen")
+          else
+            text=(--notes "Installation: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh oder installer/macos/install.sh starten (README, „Installieren unter Linux“ und „Installieren unter macOS“). Aktualisieren: installer/linux/update.sh oder installer/macos/update.sh mit dem Archiv aufrufen.")
+          fi
           gh release create "$TAG" "$archiv" "$archiv.sha256" bilder.env \
-            --verify-tag --title "Finanzmanager $TAG" "${vorab[@]}" \
-            --notes "Installation: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh oder installer/macos/install.sh starten (README, „Installieren unter Linux“ und „Installieren unter macOS“). Aktualisieren: installer/linux/update.sh oder installer/macos/update.sh mit dem Archiv aufrufen."
+            --verify-tag --title "Finanzmanager $TAG" "${vorab[@]}" "${text[@]}"

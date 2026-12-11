@@ -155,6 +155,15 @@ Der Finanzmanager rechnet, erinnert und erstellt Entwürfe. Er leistet **keine R
 
 Siehe [CONTRIBUTING.md](CONTRIBUTING.md). Jeder Commit braucht einen DCO-Sign-off. Für alle Beteiligten gilt der [Verhaltenskodex](CODE_OF_CONDUCT.md).
 
+## Veröffentlichen
+
+Eine Fassung veröffentlichen die Maintainer über GitHub: unter Actions den Workflow „Veröffentlichen“ wählen, „Run workflow“ auf `main`.
+
+- **Probelauf** (Häkchen „veroeffentlichen“ aus, die Vorgabe): Der Lauf baut Backend und Oberfläche mit der Fassung aus `backend/pyproject.toml`. Er prüft die Lizenzhinweise Dritter in den Images und startet sie im Testbetrieb: Migrationen, Oberfläche und `/api/info` mit dieser Fassung. Abgelegt wird nichts.
+- **Veröffentlichen** (Häkchen an, nur auf `main`): Vorher prüft der Lauf, dass es den Tag `v<Fassung>` noch nicht gibt und die CI auf genau diesem Commit grün ist. Dann macht er dieselben Prüfungen wie der Probelauf. Danach setzt er den Tag auf den geprüften Commit, legt die Images unter ghcr.io ab und legt das Release mit Archiv, Prüfsumme und `bilder.env` an. Fassungen mit `a`, `b` oder `rc` erscheinen als Vorabversion.
+
+Vorher die Fassung in `backend/pyproject.toml` erhöhen, mit `uv lock` und neu erzeugter `frontend/openapi.json`. Den Text des Releases legst du als `docs/versionen/v<Fassung>.md` an; fehlt die Datei, steht dort nur ein allgemeiner Hinweis zur Installation. Ein Tag `v<Fassung>`, von Hand auf einen Stand von `main` gesetzt, löst denselben Lauf ebenfalls aus.
+
 ## Sicherheit
 
 Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
