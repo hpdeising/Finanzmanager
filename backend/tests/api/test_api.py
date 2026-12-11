@@ -5,7 +5,9 @@ Jeder Test läuft in einer äußeren Transaktion, die am Ende zurückgerollt wir
 der Anwendung werden zu Savepoints. Alle Namen sind erfunden.
 """
 
+import tomllib
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -21,6 +23,7 @@ from app.kern.web.router import QUELLCODE_STANDARD, QUELLCODE_VARIABLE
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
 
 V = "/api/verbindlichkeiten"
+PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
 
 
 @pytest.fixture
@@ -84,6 +87,13 @@ def test_info_mit_link_auf_den_quellcode(
     assert info["quellcode"] == QUELLCODE_STANDARD
     monkeypatch.setenv(QUELLCODE_VARIABLE, "https://example.org/finanzmanager")
     assert client.get("/api/info").json()["quellcode"] == "https://example.org/finanzmanager"
+
+
+def test_info_meldet_die_fassung_aus_pyproject(client: TestClient) -> None:
+    """Die Oberfläche zeigt die Fassung, die ``backend/pyproject.toml`` festlegt."""
+    with PYPROJECT.open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert client.get("/api/info").json()["version"] == fassung
 
 
 def test_ohne_anmeldung_keine_akten(client: TestClient) -> None:
