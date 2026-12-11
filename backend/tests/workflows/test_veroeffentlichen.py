@@ -271,11 +271,13 @@ def test_probelauf_legt_nichts_ab(ordner: Ordner) -> None:
 
 
 def test_probelauf_auch_auf_einem_anderen_zweig(ordner: Ordner) -> None:
+    # Ein Stand auf einem Themenzweig liegt noch nicht auf main; geprüft wird er trotzdem.
     lauf = pruefe(
         ordner,
         "workflow_dispatch",
         EINGABE_VEROEFFENTLICHEN="false",
         GITHUB_REF="refs/heads/thema",
+        ATTRAPPE_VORFAHR="nein",
     )
     assert lauf.code == 0, lauf.fehler
     assert lauf.ausgaben["ablegen"] == "nein"
