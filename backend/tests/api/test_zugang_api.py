@@ -19,7 +19,7 @@ from app.kern.haushalt import lege_haushalt_an
 from app.kern.sicherheit import SPERRE_NACH, Benutzer, lege_benutzer_an
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.kern.web.anmeldung import FEHLSCHLAG_WIEDERHERSTELLUNG
-from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an
+from tests.anmeldung import ANMELDENAME, EINMALCODE, GUENSTIG, PASSWORT, melde_an
 
 Z = "/api/zugang"
 NEU = "Bratkartoffeln-mit-Ei"
@@ -43,7 +43,7 @@ def client(app_engine: Engine) -> Iterator[TestClient]:
 def richte_ein(client: TestClient) -> dict[str, Any]:
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT},
+        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT, "einmalcode": EINMALCODE},
     )
     assert antwort.status_code == 201, antwort.text
     daten = antwort.json()

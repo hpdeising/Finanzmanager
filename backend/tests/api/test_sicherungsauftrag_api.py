@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api import erzeuge_app
 from app.kern.sicherung.modelle import Sicherungsauftrag
 from app.kern.web.abhaengigkeiten import CSRF_HEADER
-from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT
+from tests.anmeldung import ANMELDENAME, EINMALCODE, GUENSTIG, PASSWORT
 
 Z = "/api/zugang"
 NEU = "Bratkartoffeln-mit-Ei"
@@ -46,7 +46,7 @@ def schluessel(client: TestClient) -> str:
     """Wiederherstellungsschlüssel der Einrichtung."""
     antwort = client.post(
         "/api/haushalt",
-        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT},
+        json={"bundesland": "SH", "anmeldename": ANMELDENAME, "passwort": PASSWORT, "einmalcode": EINMALCODE},
     )
     assert antwort.status_code == 201, antwort.text
     daten = antwort.json()

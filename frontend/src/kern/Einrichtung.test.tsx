@@ -18,6 +18,7 @@ const SITZUNG = {
 };
 
 function ausfuellen(wiederholung = "Kartoffelsalat-42") {
+  fireEvent.change(screen.getByLabelText("Einmalcode"), { target: { value: "KXRT-4M9P-ZW7Q" } });
   fireEvent.change(screen.getByLabelText("Bundesland"), { target: { value: "SH" } });
   fireEvent.change(screen.getByLabelText("Anmeldename"), { target: { value: "erika" } });
   fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "Kartoffelsalat-42" } });
@@ -38,7 +39,32 @@ describe("Einrichtung", () => {
       bundesland: "SH",
       anmeldename: "erika",
       passwort: "Kartoffelsalat-42",
+      einmalcode: "KXRT-4M9P-ZW7Q",
     });
+  });
+
+  it("nennt die Stelle, an der der Einmalcode steht", () => {
+    bildeApiNach({});
+    render(<Einrichtung fertig={() => {}} />);
+    const feld = screen.getByLabelText("Einmalcode");
+    expect(feld.hasAttribute("required")).toBe(true);
+    expect(feld.getAttribute("autocomplete")).toBe("off");
+    expect(feld.getAttribute("spellcheck")).toBe("false");
+    expect(screen.getByText(/zeigt install\.sh .* im Terminal an/)).toBeTruthy();
+  });
+
+  it("zeigt die Meldung bei falschem Einmalcode", async () => {
+    bildeApiNach({
+      "POST /api/haushalt": new Response(JSON.stringify({ detail: "Der Einmalcode stimmt nicht." }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      }),
+    });
+    const fertig = vi.fn();
+    render(<Einrichtung fertig={fertig} />);
+    ausfuellen();
+    expect((await screen.findByRole("alert")).textContent).toContain("Der Einmalcode stimmt nicht.");
+    expect(fertig).not.toHaveBeenCalled();
   });
 
   it("sendet nichts, wenn die Passwörter nicht übereinstimmen", async () => {

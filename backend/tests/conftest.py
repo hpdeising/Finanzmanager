@@ -17,6 +17,7 @@ from app.kern.db import erzeuge_engine
 from app.kern.db.bootstrap import ADMIN_URL_VARIABLE, MIGRATION_URL_VARIABLE
 from app.kern.db.engine import URL_VARIABLE
 from app.kern.dokumente import ABLAGE_VARIABLE, GOTENBERG_URL_VARIABLE, Gotenberg
+from tests.anmeldung import setze_einmalcode
 from tests.datenbank import (
     MINDESTVERSION,
     TEST_ADMIN_URL_VARIABLE,
@@ -35,6 +36,7 @@ for _variable in (
     ABLAGE_VARIABLE,
 ):
     os.environ.pop(_variable, None)
+setze_einmalcode()
 
 
 @pytest.fixture(scope="session")

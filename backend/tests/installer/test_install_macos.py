@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parents[3]
 SKRIPT = REPO / "installer" / "macos" / "install.sh"
 GEMEINSAM = REPO / "installer" / "gemeinsam" / "installieren.sh"
 SICHERUNGSZIEL = REPO / "installer" / "gemeinsam" / "sicherungsziel.sh"
+EINMALCODE_SKRIPT = REPO / "installer" / "gemeinsam" / "einmalcode.sh"
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 WERKZEUGE = (
     "awk",
@@ -28,6 +29,7 @@ WERKZEUGE = (
     "chmod",
     "dirname",
     "grep",
+    "head",
     "mv",
     "od",
     "rm",
@@ -112,6 +114,7 @@ def inst(tmp_path: Path) -> Installation:
     shutil.copy2(SKRIPT, ordner / "installer" / "macos" / "install.sh")
     shutil.copy2(GEMEINSAM, ordner / "installer" / "gemeinsam" / "installieren.sh")
     shutil.copy2(SICHERUNGSZIEL, ordner / "installer" / "gemeinsam" / "sicherungsziel.sh")
+    shutil.copy2(EINMALCODE_SKRIPT, ordner / "installer" / "gemeinsam" / "einmalcode.sh")
     (ordner / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
@@ -154,6 +157,7 @@ def test_installation(inst: Installation) -> None:
     assert lauf.code == 0, lauf.fehler
     assert "Docker (Docker Desktop) und Compose sind da." in lauf.aus
     assert "Der Finanzmanager läuft: http://127.0.0.1:8080" in lauf.aus
+    assert "Einmalcode für die Einrichtung des Haushalts: " in lauf.aus
     assert "„Beim Anmelden starten“" in lauf.aus
     env = (inst.ordner / ".env").read_text(encoding="utf-8")
     assert env.startswith("# Erzeugt von installer/macos/install.sh.")

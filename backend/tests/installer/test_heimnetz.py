@@ -406,7 +406,7 @@ def test_alte_env_ohne_heimnetz_bleibt_unveraendert(inst: Installation) -> None:
     """Betriebsart 1 ist die Vorgabe; eine ältere .env bekommt keine neuen Zeilen."""
     env = (
         f"POSTGRES_PASSWORT={'1' * 48}\nFINANZMANAGER_SICHERUNGSZIEL=./sicherungen\n"
-        "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30\n"
+        "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30\nFINANZMANAGER_EINMALCODE=MNPQ-RSTU-VWXY\n"
     )
     inst.env_datei.write_text(env, encoding="utf-8")
     lauf = heimnetz(inst, "--ohne-rueckfragen")
@@ -683,6 +683,20 @@ def test_backend_bekommt_cookie_secure() -> None:
     """Der Installer setzt FINANZMANAGER_COOKIE_SECURE=1; Compose reicht es an das Backend."""
     umgebung = _compose()["services"]["backend"]["environment"]
     assert umgebung["FINANZMANAGER_COOKIE_SECURE"] == "${FINANZMANAGER_COOKIE_SECURE:-}"
+
+
+def test_nur_das_backend_bekommt_den_einmalcode() -> None:
+    """install.sh und ausprobieren.sh legen FINANZMANAGER_EINMALCODE in der .env an; nur der
+    Dienst, der die Einrichtung annimmt, kennt ihn (Fachkonzept 11.2)."""
+    dienste = _compose()["services"]
+    umgebung = dienste["backend"]["environment"]
+    assert umgebung["FINANZMANAGER_EINMALCODE"] == "${FINANZMANAGER_EINMALCODE:-}"
+    andere = [
+        name
+        for name, dienst in dienste.items()
+        if name != "backend" and "EINMALCODE" in str(dienst.get("environment", ""))
+    ]
+    assert andere == []
 
 
 def test_https_dienst_nur_im_profil_heimnetz() -> None:

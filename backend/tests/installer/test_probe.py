@@ -123,6 +123,8 @@ def test_wartet_auf_die_erste_sicherung_und_prueft_sie(inst: Installation) -> No
     assert lauf.code == 0, lauf.fehler
     assert "7. Wiederherstellungsprobe" in lauf.aus
     assert "Leg jetzt im Browser (http://127.0.0.1:8080) den Haushalt" in lauf.aus
+    code = inst.env_werte()["FINANZMANAGER_EINMALCODE"][0]
+    assert f"Einmalcode {code}" in lauf.aus
     assert f"Abbrechen mit Strg+C; die Probe dann später mit: {PROBE}" in lauf.aus
     assert f"Erste Sicherung: {SICHERUNG}" in lauf.aus
     assert "Probe bestanden" in lauf.aus

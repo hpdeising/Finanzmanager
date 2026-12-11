@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parents[3]
 SKRIPT = REPO / "installer" / "linux" / "install.sh"
 GEMEINSAM = REPO / "installer" / "gemeinsam" / "installieren.sh"
 SICHERUNGSZIEL = REPO / "installer" / "gemeinsam" / "sicherungsziel.sh"
+EINMALCODE_SKRIPT = REPO / "installer" / "gemeinsam" / "einmalcode.sh"
 # Aus den Systemordnern, nicht aus dem PATH der Testumgebung, der eigene Hüllen enthalten kann.
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 WERKZEUGE = (
@@ -29,6 +30,7 @@ WERKZEUGE = (
     "chmod",
     "dirname",
     "grep",
+    "head",
     "mkdir",
     "mv",
     "od",
@@ -112,6 +114,9 @@ FINANZMANAGER_QUELLCODE_URL={QUELLCODE_URL}
 PASSWOERTER = ("POSTGRES_PASSWORT", "FINANZMANAGER_OWNER_PASSWORT", "FINANZMANAGER_APP_PASSWORT")
 # Markierung des Sicherungsziels (Fachkonzept 11.1); derselbe Name wie in app.kern.sicherung.
 MARKIERUNG = "finanzmanager-sicherungsziel.txt"
+# Einmalcode der Einrichtung (Fachkonzept 11.2): drei Gruppen zu vier Zeichen ohne 0, 1, I, O.
+EINMALCODE = re.compile(r"[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}")
+CODE = "MNPQ-RSTU-VWXY"
 
 
 @dataclass
@@ -173,6 +178,7 @@ def baue_installation(tmp_path: Path) -> Installation:
     (ordner / "installer" / "gemeinsam").mkdir()
     shutil.copy2(GEMEINSAM, ordner / "installer" / "gemeinsam" / "installieren.sh")
     shutil.copy2(SICHERUNGSZIEL, ordner / "installer" / "gemeinsam" / "sicherungsziel.sh")
+    shutil.copy2(EINMALCODE_SKRIPT, ordner / "installer" / "gemeinsam" / "einmalcode.sh")
     (ordner / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
@@ -277,6 +283,12 @@ def test_erste_installation(inst: Installation, tmp_path: Path) -> None:
     ]
     assert "Der Finanzmanager läuft: http://127.0.0.1:8080" in lauf.aus
     assert "Wiederherstellungsschlüssel" in lauf.aus
+    # Einmalcode der Einrichtung (Fachkonzept 11.2): in der .env und nur im Terminal.
+    codes = werte["FINANZMANAGER_EINMALCODE"]
+    assert len(codes) == 1
+    assert EINMALCODE.fullmatch(codes[0]), codes[0]
+    assert f"Einmalcode für die Einrichtung des Haushalts: {codes[0]}\n" in lauf.aus
+    assert codes[0] not in lauf.fehler
 
 
 def test_vorgaben_beim_ersten_mal(inst: Installation) -> None:
@@ -323,8 +335,11 @@ def test_wiederholung_behaelt_die_passwoerter(inst: Installation, tmp_path: Path
     assert lauf.code == 0, lauf.fehler
     assert "Die vorhandene .env bleibt" in lauf.aus
     nachher = inst.env_werte()
-    for name in PASSWOERTER:
+    for name in (*PASSWOERTER, "FINANZMANAGER_EINMALCODE"):
         assert nachher[name] == vorher[name]
+    assert f"Einmalcode für die Einrichtung des Haushalts: {vorher['FINANZMANAGER_EINMALCODE'][0]}" in (
+        lauf.aus
+    )
     assert nachher["FINANZMANAGER_SICHERUNGSZIEL"] == [str(neu)]
     assert nachher["FINANZMANAGER_SICHERUNG_UHRZEIT"] == ["03:30"]
     assert inst.kommentare() == kommentare
@@ -334,16 +349,54 @@ def test_wiederholung_behaelt_die_passwoerter(inst: Installation, tmp_path: Path
 def test_doppelte_zeilen_in_der_env_werden_eine(inst: Installation) -> None:
     inst.env_datei.write_text(
         "POSTGRES_PASSWORT=a\nFINANZMANAGER_SICHERUNGSZIEL=./alt\nFINANZMANAGER_PORT=9090\n"
-        "FINANZMANAGER_SICHERUNGSZIEL=./aelter\n",
+        f"FINANZMANAGER_EINMALCODE={CODE}\nFINANZMANAGER_SICHERUNGSZIEL=./aelter\n",
         encoding="utf-8",
     )
     lauf = starte(inst, "--ohne-rueckfragen", "--ziel", "./neu")
     assert lauf.code == 0, lauf.fehler
     assert inst.env_datei.read_text(encoding="utf-8") == (
         "POSTGRES_PASSWORT=a\nFINANZMANAGER_SICHERUNGSZIEL=./neu\nFINANZMANAGER_PORT=9090\n"
-        "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30\n"
+        f"FINANZMANAGER_EINMALCODE={CODE}\nFINANZMANAGER_SICHERUNG_UHRZEIT=03:30\n"
     )
     assert "http://127.0.0.1:9090" in lauf.aus
+
+
+def test_aeltere_env_bekommt_den_einmalcode(inst: Installation) -> None:
+    """Eine Installation aus der Zeit vor dem Einmalcode, noch ohne Haushalt: Ohne den Code
+    nähme der Server keine Einrichtung an (Fachkonzept 11.2)."""
+    inst.env_datei.write_text(
+        "POSTGRES_PASSWORT=a\nFINANZMANAGER_SICHERUNGSZIEL=./sicherungen\n"
+        "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30\n",
+        encoding="utf-8",
+    )
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 0, lauf.fehler
+    codes = inst.env_werte()["FINANZMANAGER_EINMALCODE"]
+    assert len(codes) == 1
+    assert EINMALCODE.fullmatch(codes[0])
+    assert inst.env_datei.read_text(encoding="utf-8").startswith(
+        "POSTGRES_PASSWORT=a\nFINANZMANAGER_SICHERUNGSZIEL=./sicherungen\n"
+        "FINANZMANAGER_SICHERUNG_UHRZEIT=03:30\n"
+    )
+    assert f"Einmalcode für die Einrichtung des Haushalts: {codes[0]}\n" in lauf.aus
+    assert stat.S_IMODE(inst.env_datei.stat().st_mode) == 0o600
+
+
+def test_einmalcode_aus_der_umgebung_kommt_in_die_env(inst: Installation) -> None:
+    """Wie Ziel und Uhrzeit übernimmt install.sh den Code aus der Umgebung in die .env."""
+    lauf = starte(inst, "--ohne-rueckfragen", FINANZMANAGER_EINMALCODE=CODE)
+    assert lauf.code == 0, lauf.fehler
+    assert inst.env_werte()["FINANZMANAGER_EINMALCODE"] == [CODE]
+    assert f"Einmalcode für die Einrichtung des Haushalts: {CODE}\n" in lauf.aus
+
+
+def test_einmalcode_ist_je_installation_zufaellig(tmp_path: Path) -> None:
+    codes = set()
+    for nummer in range(2):
+        inst = baue_installation(tmp_path / str(nummer))
+        assert starte(inst, "--ohne-rueckfragen").code == 0
+        codes.add(inst.env_werte()["FINANZMANAGER_EINMALCODE"][0])
+    assert len(codes) == 2
 
 
 def test_rueckfragen_mit_eingabe(inst: Installation) -> None:
