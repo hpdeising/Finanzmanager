@@ -7,7 +7,7 @@ from pathlib import Path
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.kern.sicherung import raeume_auf, zu_behalten
+from app.kern.sicherung import VOR_UPDATE, raeume_auf, vor_update, zu_behalten
 from app.kern.sicherung.format import dateiname
 from app.kern.zeit import tag_von
 
@@ -84,3 +84,55 @@ def test_raeume_auf_loescht_nur_sicherungen(tmp_path: Path) -> None:
     assert [p.name for p in geloescht] == [dateiname(zeitpunkte[n]) for n in (9, 7)]
     assert fremd.exists()
     assert zwischen.exists()
+
+
+# Sicherung von vor dem Update (Fachkonzept 11.1, Aufbewahrung; Kap. 11.2, Ablauf eines Updates)
+
+
+def test_sicherung_von_vor_dem_update_bleibt(tmp_path: Path) -> None:
+    vorher = MONTAG.replace(hour=9)
+    danach = MONTAG.replace(hour=10)
+    for zeitpunkt in (vorher, danach):
+        (tmp_path / dateiname(zeitpunkt)).write_bytes(b"x")
+    (tmp_path / VOR_UPDATE).write_text(dateiname(vorher) + "\n", encoding="utf-8")
+    assert raeume_auf(tmp_path) == []
+    assert (tmp_path / dateiname(vorher)).exists()
+    assert (tmp_path / VOR_UPDATE).exists()
+
+
+def test_nur_die_juengste_gekennzeichnete_bleibt(tmp_path: Path) -> None:
+    """Ein neueres Update kennzeichnet seine Sicherung; die ältere fällt in die Aufbewahrung."""
+    erstes = MONTAG.replace(hour=8)
+    zweites = MONTAG.replace(hour=9)
+    danach = MONTAG.replace(hour=10)
+    for zeitpunkt in (erstes, zweites, danach):
+        (tmp_path / dateiname(zeitpunkt)).write_bytes(b"x")
+    (tmp_path / VOR_UPDATE).write_text(dateiname(zweites) + "\n", encoding="utf-8")
+    assert [p.name for p in raeume_auf(tmp_path)] == [dateiname(erstes)]
+
+
+def test_kennzeichnung_ohne_datei_stoert_nicht(tmp_path: Path) -> None:
+    jetzt = MONTAG
+    (tmp_path / dateiname(jetzt)).write_bytes(b"x")
+    (tmp_path / VOR_UPDATE).write_text(
+        dateiname(MONTAG - timedelta(days=3)) + "\n", encoding="utf-8"
+    )
+    assert raeume_auf(tmp_path) == []
+    assert (tmp_path / dateiname(jetzt)).exists()
+
+
+def test_ungueltige_kennzeichnung_schuetzt_nichts(tmp_path: Path) -> None:
+    """Nur ein genauer Name einer Sicherung zählt, kein Pfad und kein Muster."""
+    frueh = MONTAG.replace(hour=6)
+    spaet = MONTAG.replace(hour=18)
+    for zeitpunkt in (frueh, spaet):
+        (tmp_path / dateiname(zeitpunkt)).write_bytes(b"x")
+    for inhalt in (f"./{dateiname(frueh)}", f"{dateiname(frueh)}x", "finanzmanager-*", ""):
+        (tmp_path / VOR_UPDATE).write_text(inhalt + "\n", encoding="utf-8")
+        assert vor_update(tmp_path) is None
+    assert [p.name for p in raeume_auf(tmp_path)] == [dateiname(frueh)]
+
+
+def test_kennzeichnung_als_verzeichnis_oder_verweis_zaehlt_nicht(tmp_path: Path) -> None:
+    (tmp_path / VOR_UPDATE).mkdir()
+    assert vor_update(tmp_path) is None
