@@ -183,6 +183,7 @@ def test_text_der_zweiten_vorabversion() -> None:
         "Im Heimnetz-Betrieb standen die Adressen der Geräte im Protokoll der Oberfläche; "
         "behoben. Die alten Protokolle verschwinden mit dem Update."
     ) in text
+    assert "Die Namen hochgeladener Dokumente standen in den Protokollen; behoben." in text
     assert "## Bekannte Einschränkungen" in text
     assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in text
     assert "IPv6" in text
