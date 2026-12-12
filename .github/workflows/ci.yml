@@ -920,10 +920,17 @@ jobs:
             -H 'X-Real-IP: 198.51.100.1' \
             -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-3"}' \
             http://127.0.0.1:8080/api/anmeldung)" = 200
-          # Fehler nach hinten: erst Backend weg (nginx antwortet 502), dann die Oberfläche
-          # (Caddy antwortet 502 und protokolliert den Fehler), danach wieder alles.
+          # Fehler nach hinten: erst Backend weg, dann die Oberfläche, danach wieder alles.
+          # Backend weg: nginx verbindet sich weiter zur beim Start aufgelösten Adresse. Ob das
+          # mit „No route to host“ (502) oder erst nach proxy_connect_timeout (504, 60 s)
+          # scheitert, hängt vom ARP-Cache der Oberfläche ab; beides ist der Fehler nach hinten,
+          # und beide Male steht er im Fehlerprotokoll von nginx.
           docker compose stop backend
-          test "$(anmeldung_https Falsches-Passwort-1 198.51.100.21)" = 502
+          status="$(anmeldung_https Falsches-Passwort-1 198.51.100.21)"
+          case "$status" in 502|504) ;; *) echo "Status $status statt 502 oder 504"; exit 1 ;; esac
+          docker compose logs --no-color frontend | grep -qF 'while connecting to upstream'
+          # Oberfläche weg: Caddy löst „frontend“ bei jeder Verbindung neu auf; der Name ist mit
+          # dem Container verschwunden, die Antwort ist immer 502, und Caddy protokolliert sie.
           docker compose stop frontend
           test "$(anmeldung_https Falsches-Passwort-1 198.51.100.22)" = 502
           docker compose logs --no-color https | grep -F '"logger":"http.log.error"' \
