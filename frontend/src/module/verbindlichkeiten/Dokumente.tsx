@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
+import { DATEINAME_KOPF, kodiereDateiname } from "../../kern/dateiname";
 import { Meldung } from "../../kern/Meldung";
 import { EREIGNISTYP } from "./texte";
 
@@ -112,7 +113,9 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
     const { error } = await api.POST("/api/verbindlichkeiten/akten/{akte_id}/dokumente", {
       params: {
         path: { akte_id: akteId },
-        query: { dateiname: datei.name, ...(belegZu ? { ereignis_id: belegZu } : {}) },
+        query: belegZu ? { ereignis_id: belegZu } : {},
+        // Der Dateiname steht im Header, nie in der URL (Protokolle ohne personenbezogene Daten).
+        header: { [DATEINAME_KOPF]: kodiereDateiname(datei.name) },
       },
       // openapi-typescript beschreibt binäre Inhalte als string; gesendet wird die Datei selbst.
       body: datei as unknown as string,

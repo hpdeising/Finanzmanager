@@ -3304,7 +3304,7 @@
   },
   "info": {
     "title": "Finanzmanager",
-    "version": "0.1.0a2"
+    "version": "0.1.0a1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4297,7 +4297,7 @@
         ]
       },
       "post": {
-        "description": "Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse.",
+        "description": "Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse.\n\nDen Dateinamen trägt der Header ``X-Dateiname`` (RFC 8187), nie die URL: Sie steht in den\nZugriffsprotokollen, und ein Dateiname kann Namen oder Aktenzeichen nennen.",
         "operationId": "lade_dokument_hoch_api_verbindlichkeiten_akten__akte_id__dokumente_post",
         "parameters": [
           {
@@ -4307,17 +4307,6 @@
             "schema": {
               "format": "uuid",
               "title": "Akte Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "dateiname",
-            "required": true,
-            "schema": {
-              "maxLength": 1024,
-              "minLength": 1,
-              "title": "Dateiname",
               "type": "string"
             }
           },
@@ -4338,6 +4327,17 @@
               ],
               "description": "Optional: Beleg dieses Ereignisses",
               "title": "Ereignis Id"
+            }
+          },
+          {
+            "description": "Dateiname nach RFC 8187, etwa UTF-8''%C3%9Cberweisung.pdf",
+            "in": "header",
+            "name": "X-Dateiname",
+            "required": true,
+            "schema": {
+              "description": "Dateiname nach RFC 8187, etwa UTF-8''%C3%9Cberweisung.pdf",
+              "title": "X-Dateiname",
+              "type": "string"
             }
           }
         ],
