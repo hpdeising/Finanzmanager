@@ -75,7 +75,8 @@ else:
     v = http.client.HTTPConnection(ziel[5:], 80, timeout=20)
 v.request("GET", pfad, headers=kopf)
 a = v.getresponse()
-assert a.status == 200, a.status
+erwartet = int(sys.argv[6]) if len(sys.argv) > 6 else 200
+assert a.status == erwartet, a.status
 sys.stdout.write(a.read().decode())
 '
 
@@ -91,12 +92,14 @@ starte_caddy() {
 }
 
 anfrage() {
-  # $1 Ziel (https:finanzen.test oder http:frontend), $2 Pfad
-  local i
+  # $1 Ziel (https:finanzen.test oder http:frontend), $2 Pfad, $3 erwarteter Status (200).
+  # Absender ist der Client mit fester Adresse, mit ABSENDER=dynamisch einer ohne.
+  local i adresse=(--ip "$CLIENT_IP")
+  [ "${ABSENDER:-}" != dynamisch ] || adresse=()
   for i in $(seq 1 30); do
-    if docker run --rm --network "$NAME-https" --ip "$CLIENT_IP" \
+    if docker run --rm --network "$NAME-https" "${adresse[@]}" \
       --add-host "finanzen.test:$CADDY_IP" "$PYTHON_BILD" python3 -c "$CLIENT" \
-      "$1" "$2" "$FALSCH_XFF" "$FALSCH_REAL" "$FALSCH_FORWARDED" 2> /dev/null; then
+      "$1" "$2" "$FALSCH_XFF" "$FALSCH_REAL" "$FALSCH_FORWARDED" "${3:-200}" 2> /dev/null; then
       return 0
     fi
     sleep 1
@@ -147,11 +150,46 @@ if docker logs "$NAME-frontend" 2>&1 | grep -F "$CLIENT_IP"; then
   exit 1
 fi
 
-# 3. Direkt an nginx, an Caddy vorbei: Keine Angabe des Clients kommt beim Backend an.
-antwort="$(anfrage http:frontend /api/echo)"
+# 3. Direkt an nginx, an Caddy vorbei: Keine Angabe des Clients kommt beim Backend an. Im Betrieb
+#    erreicht kein Gerät nginx so; der Absender hat deshalb eine andere Adresse als der Client,
+#    dessen Adresse Schritt 4 in den Protokollen sucht.
+antwort="$(ABSENDER=dynamisch anfrage http:frontend /api/echo)"
 echo "Direkt über nginx beim Backend: $antwort"
 test -z "$(kopfwert "$antwort" x-real-ip)"
 test -z "$(kopfwert "$antwort" x-forwarded-for)"
 test -z "$(kopfwert "$antwort" forwarded)"
+
+# 4. Fehler nach hinten (Protokolle ohne Adressen, CLAUDE.md): Backend weg, dann Oberfläche weg,
+#    dazu unverschlüsseltes HTTP und kaputtes TLS am HTTPS-Port. Danach nennt kein Protokoll
+#    die Adresse des Clients oder eine der gefälschten Angaben.
+docker stop "$NAME-backend" > /dev/null
+anfrage https:finanzen.test /api/echo 502 > /dev/null
+docker stop "$NAME-frontend" > /dev/null
+anfrage https:finanzen.test /api/echo 502 > /dev/null
+docker run --rm --network "$NAME-https" --ip "$CLIENT_IP" "$PYTHON_BILD" python3 -c '
+import socket, sys
+for daten in (b"GET / HTTP/1.1\r\nHost: finanzen.test\r\nX-Forwarded-For: 203.0.113.7\r\n\r\n",
+              b"\x16\x03\x01\x00\x05kaputt"):
+    with socket.create_connection((sys.argv[1], 443), timeout=10) as s:
+        s.sendall(daten)
+        try:
+            s.recv(4096)
+        except OSError:
+            pass
+' "$CADDY_IP"
+sleep 1
+protokolle="$(docker logs "$NAME-caddy" 2>&1; docker logs "$NAME-frontend" 2>&1)"
+# Der Fehler nach hinten steht im Protokoll von Caddy, sonst belegt der Schritt nichts.
+if ! printf '%s\n' "$protokolle" | grep -F '"logger":"http.log.error"' | grep -qF '"status":502'; then
+  echo "Caddy hat den Fehler nach hinten nicht protokolliert." >&2
+  exit 1
+fi
+for adresse in "$CLIENT_IP" "$FALSCH_XFF" "$FALSCH_REAL" "${FALSCH_FORWARDED#for=}"; do
+  if printf '%s\n' "$protokolle" | grep -F "$adresse"; then
+    echo "Ein Protokoll nennt die Adresse $adresse." >&2
+    exit 1
+  fi
+done
+echo "Protokolle von Caddy und nginx ohne Adressen, auch nach Fehlern nach hinten."
 
 echo "Adresskette geprüft: Caddy überschreibt X-Forwarded-For, nginx übernimmt nur von $CADDY_IP."

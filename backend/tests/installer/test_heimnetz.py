@@ -855,3 +855,15 @@ def test_ci_belegt_die_adresskette() -> None:
     assert "frontend/Dockerfile" in skript
     assert "betrieb/Caddyfile:/etc/caddy/Caddyfile:ro" in skript
     assert "betrieb/nginx.conf:/etc/nginx/conf.d/default.conf:ro" in skript
+
+
+def test_caddy_protokolliert_keine_adressen() -> None:
+    """Fehlerprotokoll ohne Adresse, Port und Header des Clients (CLAUDE.md, Protokolle)."""
+    caddy = _caddyfile()
+    protokoll = re.search(r"\n\tlog default \{\n(.*?)\n\t\}\n", caddy, re.S)
+    assert protokoll is not None
+    for feld in ("remote_ip", "remote_port", "client_ip", "headers"):
+        assert f"request>{feld} delete" in protokoll.group(1)
+    assert "level INFO" in protokoll.group(1)
+    # Nur das eine Protokoll: keine Zugriffsprotokolle an der Site.
+    assert caddy.count("log") == caddy.count("log default") + caddy.count("logger")
