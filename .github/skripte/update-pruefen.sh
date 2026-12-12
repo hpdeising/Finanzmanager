@@ -216,10 +216,13 @@ schritt_testfassung() {
     local fassung
     fassung="v$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/pyproject.toml)"
     printf '%s\n' "$fassung" > "$ARBEIT/neu-fassung"
+    # Registry unter dem Namen ghcr.io, nur für diesen Runner (Kopf dieser Datei). Der Eintrag in
+    # /etc/hosts kommt vor den Builds: dockerd (Go) liest die Datei höchstens alle 5 Sekunden
+    # neu, und ein Push kurz nach dem Eintrag ging noch an das echte ghcr.io.
+    echo "127.0.0.1 ghcr.io" | sudo tee -a /etc/hosts > /dev/null
     docker build --file backend/Dockerfile --tag "$TESTBILDER/finanzmanager-backend:$fassung" .
     docker build --file frontend/Dockerfile --tag "$TESTBILDER/finanzmanager-frontend:$fassung" .
 
-    # Registry unter dem Namen ghcr.io, nur für diesen Runner (Kopf dieser Datei).
     mkdir -p "$ARBEIT/registry"
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
         -subj /CN=ghcr.io -addext subjectAltName=DNS:ghcr.io \
@@ -233,7 +236,6 @@ schritt_testfassung() {
         --env REGISTRY_HTTP_TLS_CERTIFICATE=/certs/ghcr.crt \
         --env REGISTRY_HTTP_TLS_KEY=/certs/ghcr.key \
         "$REGISTRY_BILD" > /dev/null
-    echo "127.0.0.1 ghcr.io" | sudo tee -a /etc/hosts > /dev/null
     for _ in $(seq 1 30); do
         curl --fail --silent --cacert "$ARBEIT/registry/ghcr.crt" https://ghcr.io/v2/ > /dev/null && break
         sleep 1
@@ -244,6 +246,9 @@ schritt_testfassung() {
     for teil in backend frontend; do
         bild="$TESTBILDER/finanzmanager-$teil"
         docker push --quiet "$bild:$fassung" > /dev/null
+        # Angekommen ist es in der Attrappe, nicht anderswo.
+        curl --fail --silent --show-error --cacert "$ARBEIT/registry/ghcr.crt" \
+            "https://ghcr.io/v2/${bild#ghcr.io/}/tags/list" | jq -e --arg f "$fassung" '.tags | index($f)'
         digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$bild:$fassung" \
             | grep -x "$bild@sha256:[0-9a-f]\{64\}")"
         printf '%s\n' "$digest" > "$ARBEIT/neu-$teil"
