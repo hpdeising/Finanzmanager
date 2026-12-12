@@ -797,6 +797,16 @@ def test_caddy_hat_feste_adresse_ausserhalb_des_dynamischen_bereichs() -> None:
     assert caddy not in (netz.network_address, netz.broadcast_address, netz.network_address + 1)
 
 
+def test_readme_nennt_das_feste_netz() -> None:
+    """Die Fehlersuche im README nennt den Bereich aus docker-compose.yml und seine Adressen."""
+    netz, _, _ = _https_netz()
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    fehlersuche = readme.split("## Fehlersuche", 1)[1].split("\n## ", 1)[0]
+    assert f"`{netz}`" in fehlersuche
+    assert f"`{netz.network_address}` bis `{netz.broadcast_address}`" in fehlersuche
+    assert "Pool overlaps with other one on this address space" in fehlersuche
+
+
 def test_nur_oberflaeche_und_caddy_im_netz_https() -> None:
     dienste = _compose()["services"]
     assert list(dienste["https"]["networks"]) == ["https"]
