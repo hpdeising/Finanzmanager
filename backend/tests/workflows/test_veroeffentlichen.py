@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -168,6 +169,24 @@ def test_text_der_ersten_vorabversion() -> None:
     text = (VERSIONEN / "v0.1.0a1.md").read_text(encoding="utf-8")
     assert "## Bekannte Einschränkungen" in text
     assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in text
+    assert "Ein Installer für Windows folgt." in text
+
+
+def test_text_der_zweiten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text; er nennt, was seit v0.1.0a1 neu ist."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a2"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    assert "## Änderungen seit v0.1.0a1" in text
+    assert (
+        "Im Heimnetz-Betrieb standen die Adressen der Geräte im Protokoll der Oberfläche; "
+        "behoben. Die alten Protokolle verschwinden mit dem Update."
+    ) in text
+    assert "## Bekannte Einschränkungen" in text
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in text
+    assert "IPv6" in text
+    assert "Docker Desktop" in text
     assert "Ein Installer für Windows folgt." in text
 
 
