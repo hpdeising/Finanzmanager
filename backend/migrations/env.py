@@ -18,7 +18,13 @@ from app.kern.dokumente.modelle import Dokument
 from app.kern.haushalt import Haushalt
 from app.kern.import_.modelle import CsvProfilZeile, ImportLauf, ImportZeile, ImportZeileBuchung
 from app.kern.ledger import Buchung, Konto, Posting
-from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag, Sitzung
+from app.kern.sicherheit.modelle import (
+    Benutzer,
+    Fehlversuch,
+    GeraeteSperre,
+    SchluesselUmschlag,
+    Sitzung,
+)
 from app.kern.sicherung.modelle import (
     Sicherungsauftrag,
     Sicherungsschluessel,
@@ -46,6 +52,8 @@ MODELLE = (
     Posting,
     Benutzer,
     Sitzung,
+    GeraeteSperre,
+    Fehlversuch,
     SchluesselUmschlag,
     CsvProfilZeile,
     ImportLauf,

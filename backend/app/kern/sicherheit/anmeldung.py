@@ -4,8 +4,11 @@
 - Anmeldung: Anmeldename (ohne Unterschied der Groß- und Kleinschreibung) und Passwort.
   Fehlschläge sehen immer gleich aus, ob der Name unbekannt, das Passwort falsch oder der
   Benutzer gesperrt ist; gehasht wird in jedem Fall, damit die Antwortzeit nichts verrät.
-- Sperre: Nach ``SPERRE_NACH`` Fehlversuchen in Folge ist der Benutzer ``SPERRDAUER`` lang
-  gesperrt; während der Sperre schlägt auch das richtige Passwort fehl und zählt nicht.
+- Sperre je Gerät (``app.kern.sicherheit.geraet``): Nach ``SPERRE_NACH`` Fehlversuchen in
+  Folge von einem Gerät ist der Benutzer für dieses Gerät ``SPERRDAUER`` lang gesperrt. Kommen
+  für einen Benutzer in ``HEIMNETZ_FENSTER`` mehr als ``HEIMNETZ_GRENZE`` Fehlversuche zusammen,
+  sind alle Geräte im Heimnetz ``SPERRDAUER`` lang gesperrt; der Rechner der Installation bleibt
+  ausgenommen. Während einer Sperre schlägt auch das richtige Passwort fehl und zählt nicht.
 - Sitzung: Ein zufälliges Token mit 256 Bit; gespeichert ist nur sein SHA-256. Die Sitzung
   endet nach ``INAKTIV`` ohne Anfrage oder spätestens ``HOECHSTDAUER`` nach der Anmeldung.
 
@@ -27,12 +30,15 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.kern.sicherheit.modelle import Benutzer, Sitzung
+from app.kern.sicherheit.geraet import Geraet
+from app.kern.sicherheit.modelle import Benutzer, Fehlversuch, GeraeteSperre, Sitzung
 from app.kern.sicherheit.passwort import pruefe_passwortregeln
 from app.kern.sicherheit.schluessel import oeffne_aus_sitzung, umschliesse_fuer_sitzung
 
 SPERRE_NACH: Final = 5
 SPERRDAUER: Final = timedelta(minutes=15)
+HEIMNETZ_GRENZE: Final = 50
+HEIMNETZ_FENSTER: Final = timedelta(minutes=15)
 INAKTIV: Final = timedelta(minutes=30)
 HOECHSTDAUER: Final = timedelta(hours=12)
 NAME_LAENGE: Final = 100
@@ -123,36 +129,91 @@ def finde_zum_versuch(session: Session, anmeldename: str) -> Benutzer | None:
     return _finde(session, name, sperren=True)
 
 
+def _gesperrt(
+    benutzer: Benutzer, sperre: GeraeteSperre | None, geraet: Geraet, zeitpunkt: datetime
+) -> bool:
+    if sperre is not None and sperre.gesperrt_bis is not None and sperre.gesperrt_bis > zeitpunkt:
+        return True
+    bis = benutzer.heimnetz_gesperrt_bis
+    return geraet.heimnetz and bis is not None and bis > zeitpunkt
+
+
+def _zaehle_fehlversuch(
+    session: Session,
+    benutzer: Benutzer,
+    sperre: GeraeteSperre | None,
+    geraet: Geraet,
+    zeitpunkt: datetime,
+) -> None:
+    """Fehlversuch für das Gerät und für die Sperre des Heimnetzes zählen."""
+    if sperre is None:
+        sperre = GeraeteSperre(benutzer_id=benutzer.id, geraet=geraet.kennung, fehlversuche=0)
+        session.add(sperre)
+    sperre.fehlversuche += 1
+    if sperre.fehlversuche >= SPERRE_NACH:
+        sperre.fehlversuche = 0
+        sperre.gesperrt_bis = zeitpunkt + SPERRDAUER
+    beginn = zeitpunkt - HEIMNETZ_FENSTER
+    session.execute(
+        delete(Fehlversuch).where(
+            Fehlversuch.benutzer_id == benutzer.id, Fehlversuch.zeitpunkt <= beginn
+        )
+    )
+    session.add(Fehlversuch(benutzer_id=benutzer.id, zeitpunkt=zeitpunkt))
+    session.flush()
+    anzahl = session.scalar(
+        select(func.count())
+        .select_from(Fehlversuch)
+        .where(Fehlversuch.benutzer_id == benutzer.id, Fehlversuch.zeitpunkt > beginn)
+    )
+    if (anzahl or 0) > HEIMNETZ_GRENZE:
+        benutzer.heimnetz_gesperrt_bis = zeitpunkt + SPERRDAUER
+
+
 def versuche(
+    session: Session,
     benutzer: Benutzer | None,
     *,
+    geraet: Geraet,
     zeitpunkt: datetime,
     pruefe: Callable[[Benutzer], bool],
     leerlauf: Callable[[], object],
 ) -> bool:
     """Ein Versuch mit Passwort oder Wiederherstellungsschlüssel, mit Sperre (ohne Commit).
 
-    ``pruefe`` läuft immer, auch während der Sperre, ``leerlauf`` bei unbekanntem Benutzer:
-    So verrät die Antwortzeit nicht, ob der Name existiert oder gesperrt ist. Ein Fehlversuch
-    zählt nur bei einem bekannten, nicht gesperrten Benutzer; nach ``SPERRE_NACH`` Fehlversuchen
-    in Folge ist er ``SPERRDAUER`` gesperrt. Ein Erfolg setzt den Zähler zurück. Der Aufrufer
-    committet auch bei ``False``, damit Zähler und Sperre erhalten bleiben.
+    ``benutzer`` ist für den Versuch gesperrt (FOR UPDATE); so laufen Versuche desselben
+    Benutzers nacheinander. ``pruefe`` läuft immer, auch während einer Sperre, ``leerlauf`` bei
+    unbekanntem Benutzer: So verrät die Antwortzeit nicht, ob der Name existiert oder gesperrt
+    ist. Ein Fehlversuch zählt nur bei einem bekannten Benutzer, der für dieses Gerät nicht
+    gesperrt ist: für das Gerät (nach ``SPERRE_NACH`` in Folge ``SPERRDAUER`` gesperrt) und für
+    die Sperre des Heimnetzes (mehr als ``HEIMNETZ_GRENZE`` in ``HEIMNETZ_FENSTER``). Ein Erfolg
+    setzt den Zähler des Geräts zurück. Der Aufrufer committet auch bei ``False``, damit Zähler
+    und Sperre erhalten bleiben.
     """
     if benutzer is None:
         leerlauf()
         return False
-    gesperrt = benutzer.gesperrt_bis is not None and benutzer.gesperrt_bis > zeitpunkt
+    # Abgelaufene Sperren ohne neue Fehlversuche braucht niemand mehr.
+    session.execute(
+        delete(GeraeteSperre).where(
+            GeraeteSperre.benutzer_id == benutzer.id,
+            GeraeteSperre.fehlversuche == 0,
+            GeraeteSperre.gesperrt_bis <= zeitpunkt,
+        )
+    )
+    sperre = session.get(
+        GeraeteSperre, (benutzer.id, geraet.kennung), with_for_update=True, populate_existing=True
+    )
+    gesperrt = _gesperrt(benutzer, sperre, geraet, zeitpunkt)
     richtig = pruefe(benutzer)
     if gesperrt:
         return False
     if not richtig:
-        benutzer.fehlversuche += 1
-        if benutzer.fehlversuche >= SPERRE_NACH:
-            benutzer.fehlversuche = 0
-            benutzer.gesperrt_bis = zeitpunkt + SPERRDAUER
+        _zaehle_fehlversuch(session, benutzer, sperre, geraet, zeitpunkt)
         return False
-    benutzer.fehlversuche = 0
-    benutzer.gesperrt_bis = None
+    if sperre is not None:
+        session.delete(sperre)
+        session.flush()
     return True
 
 
@@ -163,14 +224,17 @@ def melde_an(
     passwort: str,
     hasher: PasswordHasher,
     zeitpunkt: datetime,
+    geraet: Geraet,
 ) -> Benutzer | None:
     """Benutzer zu Anmeldename und Passwort; ``None`` bei jedem Fehlschlag (ohne Commit).
 
-    Sperre und Zähler wie in ``versuche``. Der Aufrufer committet auch bei ``None``.
+    Sperre und Zähler je Gerät wie in ``versuche``. Der Aufrufer committet auch bei ``None``.
     """
     benutzer = finde_zum_versuch(session, anmeldename)
     if not versuche(
+        session,
         benutzer,
+        geraet=geraet,
         zeitpunkt=zeitpunkt,
         pruefe=lambda b: _passt(hasher, b.passwort_hash, passwort),
         leerlauf=lambda: hasher.hash(passwort),
@@ -189,15 +253,18 @@ def pruefe_passwort(
     passwort: str,
     hasher: PasswordHasher,
     zeitpunkt: datetime,
+    geraet: Geraet,
 ) -> Benutzer | None:
     """Passwort eines angemeldeten Benutzers erneut prüfen, mit Sperre (ohne Commit).
 
     Für Änderungen am Zugang (Passwort, Wiederherstellungsschlüssel). Fehlversuche zählen wie
-    bei der Anmeldung, damit eine offene Sitzung kein Raten des Passworts erlaubt.
+    bei der Anmeldung, je Gerät, damit eine offene Sitzung kein Raten des Passworts erlaubt.
     """
     benutzer = session.get(Benutzer, benutzer_id, with_for_update=True)
     if not versuche(
+        session,
         benutzer,
+        geraet=geraet,
         zeitpunkt=zeitpunkt,
         pruefe=lambda b: _passt(hasher, b.passwort_hash, passwort),
         leerlauf=lambda: hasher.hash(passwort),

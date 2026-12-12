@@ -3794,7 +3794,7 @@
     },
     "/api/passwort-vergessen": {
       "post": {
-        "description": "Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42).\n\nÄltere Sicherungen öffnet das neue Passwort nicht; deshalb entsteht in derselben\nTransaktion ein Auftrag für eine neue Sicherung (E-44).",
+        "description": "Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42).\n\nDie Sperre je Gerät gilt wie bei der Anmeldung (Fachkonzept 11.1).\n\nÄltere Sicherungen öffnet das neue Passwort nicht; deshalb entsteht in derselben\nTransaktion ein Auftrag für eine neue Sicherung (E-44).",
         "operationId": "setze_vergessenes_passwort_api_passwort_vergessen_post",
         "requestBody": {
           "content": {

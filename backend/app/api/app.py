@@ -25,7 +25,7 @@ from app.kern.dokumente import (
     ablage_aus_umgebung,
     gotenberg_aus_umgebung,
 )
-from app.kern.sicherheit import STANDARD_HASHER
+from app.kern.sicherheit import STANDARD_HASHER, Geraetekennung
 from app.kern.stammdaten import (
     lade_auskunfteien,
     lade_basiszinsreihe,
@@ -69,6 +69,7 @@ def erzeuge_app(
     pdf: Gotenberg | None = None,
     passwort_hasher: PasswordHasher | None = None,
     dokumente: Ablage | None = None,
+    geraetekennung: Geraetekennung | None = None,
 ) -> FastAPI:
     """Anwendung mit Sitzungsfabrik; ohne Angabe aus ``FINANZMANAGER_DATABASE_URL``.
 
@@ -96,6 +97,8 @@ def erzeuge_app(
     app.state.pdf = pdf
     app.state.passwort_hasher = passwort_hasher or STANDARD_HASHER
     app.state.dokumente = dokumente or ablage_aus_umgebung()
+    # Schlüssel für den HMAC der Adressen (Sperre je Gerät, Fachkonzept 11.1); nur im Speicher.
+    app.state.geraetekennung = geraetekennung or Geraetekennung()
     app.include_router(kern_router)
     app.include_router(anmeldung_router)
     anmeldung = [Depends(angemeldet)]

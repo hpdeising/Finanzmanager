@@ -22,7 +22,7 @@ from app.kern.sicherheit import (
     wiederherstellung_bestaetigt,
 )
 from app.kern.sicherung import lege_auftrag_an
-from app.kern.web.abhaengigkeiten import AngemeldetAbh, PasswortHasherAbh, Sitzung
+from app.kern.web.abhaengigkeiten import AngemeldetAbh, GeraetAbh, PasswortHasherAbh, Sitzung
 from app.kern.web.anmeldung import SitzungAusgabe, melde_an_mit_zugang
 
 FALSCHES_PASSWORT: Final = (
@@ -76,6 +76,7 @@ def aendere_eigenes_passwort(
     antwort: Response,
     session: Sitzung,
     hasher: PasswortHasherAbh,
+    geraet: GeraetAbh,
 ) -> SitzungAusgabe:
     """Neues Passwort; der DEK wird nur neu umschlossen. Alle Sitzungen enden, diese Anfrage
     bekommt eine neue (Fachkonzept 11.1). Ältere Sicherungen öffnet nur das alte Passwort;
@@ -87,6 +88,7 @@ def aendere_eigenes_passwort(
         passwort=eingabe.passwort,
         hasher=hasher,
         zeitpunkt=zeitpunkt,
+        geraet=geraet,
     )
     if benutzer is None:
         raise _falsches_passwort(session)
@@ -115,6 +117,7 @@ def erzeuge_wiederherstellungsschluessel(
     anmeldung: AngemeldetAbh,
     session: Sitzung,
     hasher: PasswortHasherAbh,
+    geraet: GeraetAbh,
 ) -> WiederherstellungsschluesselAusgabe:
     """Neuer Wiederherstellungsschlüssel; der alte gilt sofort nicht mehr (E-42)."""
     zeitpunkt = jetzt()
@@ -124,6 +127,7 @@ def erzeuge_wiederherstellungsschluessel(
         passwort=eingabe.passwort,
         hasher=hasher,
         zeitpunkt=zeitpunkt,
+        geraet=geraet,
     )
     if benutzer is None:
         raise _falsches_passwort(session)

@@ -66,7 +66,9 @@
 	header -Server
 
 	# Keine eigenen Zeitgrenzen: Caddy wartet ohne Grenze auf die Antwort; maßgeblich bleibt
-	# proxy_read_timeout in betrieb/nginx.conf. Gefälschte X-Forwarded-* von außen verwirft
-	# Caddy und setzt eigene; das Backend wertet sie nicht aus.
+	# proxy_read_timeout in betrieb/nginx.conf. Ohne trusted_proxies setzt Caddy X-Forwarded-For
+	# auf die Adresse des Clients und überschreibt, was der Client mitschickt (belegt in der CI,
+	# Schritt „Caddy überschreibt X-Forwarded-For“). nginx übernimmt sie nur von der festen
+	# Adresse dieses Dienstes, für die Sperre je Gerät (Fachkonzept 11.1, betrieb/nginx.conf).
 	reverse_proxy frontend:80
 }
