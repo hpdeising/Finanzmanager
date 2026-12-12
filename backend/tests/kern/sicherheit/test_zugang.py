@@ -13,9 +13,13 @@ from sqlalchemy.orm import Session
 
 from app.kern.haushalt import lege_haushalt_an
 from app.kern.sicherheit import (
+    LOKALES_GERAET,
     SPERRDAUER,
     SPERRE_NACH,
     Benutzer,
+    Geraet,
+    Geraetekennung,
+    GeraeteSperre,
     PasswortUngueltigError,
     SchluesselUmschlag,
     Sitzung,
@@ -36,6 +40,17 @@ T0 = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
 NEU = "Bratkartoffeln-mit-Ei"
 # Andere, ebenfalls billige Parameter: als hätte die Anwendung die Parameter erhöht.
 ANDERER_HASHER = PasswordHasher(time_cost=2, memory_cost=16, parallelism=1)
+# Adressen aus dem Bereich für Dokumentation (RFC 5737).
+KENNUNG = Geraetekennung(bytes(32))
+TABLET = KENNUNG.geraet("192.0.2.10")
+HANDY = KENNUNG.geraet("192.0.2.11")
+
+
+def sperre(session: Session, benutzer: Benutzer, geraet: Geraet) -> tuple[int, datetime | None]:
+    """Fehlversuche in Folge und Sperre des Benutzers auf dem Gerät; ohne Zeile (0, None)."""
+    session.flush()
+    zeile = session.get(GeraeteSperre, (benutzer.id, geraet.kennung), populate_existing=True)
+    return (0, None) if zeile is None else (zeile.fehlversuche, zeile.gesperrt_bis)
 
 
 def neuer_benutzer(session: Session) -> Benutzer:
@@ -59,7 +74,12 @@ def mit_schluessel(session: Session) -> tuple[Benutzer, bytes, str]:
 
 
 def zuruecksetzen(
-    session: Session, schluessel: str, *, zeitpunkt: datetime = T0, neues_passwort: str = NEU
+    session: Session,
+    schluessel: str,
+    *,
+    zeitpunkt: datetime = T0,
+    neues_passwort: str = NEU,
+    geraet: Geraet = TABLET,
 ) -> tuple[Benutzer, bytes] | None:
     ergebnis = setze_passwort_zurueck(
         session,
@@ -68,6 +88,7 @@ def zuruecksetzen(
         neues_passwort=neues_passwort,
         hasher=GUENSTIG,
         zeitpunkt=zeitpunkt,
+        geraet=geraet,
     )
     return None if ergebnis is None else (ergebnis[0], ergebnis[1].dek)
 
@@ -213,18 +234,25 @@ def test_passwort_vergessen(session: Session) -> None:
 def test_falscher_wiederherstellungsschluessel_zaehlt(session: Session, schluessel: str) -> None:
     benutzer, _, _ = mit_schluessel(session)
     assert zuruecksetzen(session, schluessel) is None
-    assert benutzer.fehlversuche == 1
+    assert sperre(session, benutzer, TABLET) == (1, None)
     assert GUENSTIG.verify(benutzer.passwort_hash, PASSWORT)
 
 
 def test_sperre_gilt_auch_fuer_die_wiederherstellung(session: Session) -> None:
-    """Entscheidung vom 08.12.2026: Die Sperre nach Fehlversuchen gilt auch für diesen Weg."""
+    """E-42: Die Sperre je Gerät gilt auch für diesen Weg (Fachkonzept 11.1)."""
     benutzer, dek, schluessel = mit_schluessel(session)
     for _ in range(SPERRE_NACH):
         assert zuruecksetzen(session, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA") is None
-    assert benutzer.gesperrt_bis == T0 + SPERRDAUER
+    assert sperre(session, benutzer, TABLET) == (0, T0 + SPERRDAUER)
     assert zuruecksetzen(session, schluessel) is None
     assert zuruecksetzen(session, schluessel, zeitpunkt=T0 + SPERRDAUER) == (benutzer, dek)
+
+
+def test_sperre_der_wiederherstellung_nur_fuer_dieses_geraet(session: Session) -> None:
+    benutzer, dek, schluessel = mit_schluessel(session)
+    for _ in range(SPERRE_NACH):
+        zuruecksetzen(session, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA")
+    assert zuruecksetzen(session, schluessel, geraet=HANDY) == (benutzer, dek)
 
 
 def test_unbekannter_name(session: Session) -> None:
@@ -236,6 +264,7 @@ def test_unbekannter_name(session: Session) -> None:
         neues_passwort=NEU,
         hasher=GUENSTIG,
         zeitpunkt=T0,
+        geraet=TABLET,
     )
     assert ergebnis is None
 
@@ -244,37 +273,33 @@ def test_neues_passwort_wird_vor_dem_versuch_geprueft(session: Session) -> None:
     benutzer, _, schluessel = mit_schluessel(session)
     with pytest.raises(PasswortUngueltigError):
         zuruecksetzen(session, schluessel, neues_passwort="kurz")
-    assert benutzer.fehlversuche == 0
+    assert sperre(session, benutzer, TABLET) == (0, None)
+
+
+def pruefen(
+    session: Session,
+    benutzer: Benutzer,
+    passwort: str,
+    zeitpunkt: datetime = T0,
+    geraet: Geraet = LOKALES_GERAET,
+) -> Benutzer | None:
+    return pruefe_passwort(
+        session,
+        benutzer_id=benutzer.id,
+        passwort=passwort,
+        hasher=GUENSTIG,
+        zeitpunkt=zeitpunkt,
+        geraet=geraet,
+    )
 
 
 def test_passwort_erneut_pruefen_mit_sperre(session: Session) -> None:
     benutzer, _, _ = mit_schluessel(session)
     for versuch in range(1, SPERRE_NACH):
-        assert (
-            pruefe_passwort(
-                session, benutzer_id=benutzer.id, passwort="falsch", hasher=GUENSTIG, zeitpunkt=T0
-            )
-            is None
-        )
-        assert benutzer.fehlversuche == versuch
-    pruefe_passwort(
-        session, benutzer_id=benutzer.id, passwort="falsch", hasher=GUENSTIG, zeitpunkt=T0
-    )
-    assert benutzer.gesperrt_bis == T0 + SPERRDAUER
-    spaeter = T0 + timedelta(minutes=1)
-    assert (
-        pruefe_passwort(
-            session, benutzer_id=benutzer.id, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=spaeter
-        )
-        is None
-    )
-    assert (
-        pruefe_passwort(
-            session,
-            benutzer_id=benutzer.id,
-            passwort=PASSWORT,
-            hasher=GUENSTIG,
-            zeitpunkt=T0 + SPERRDAUER,
-        )
-        is benutzer
-    )
+        assert pruefen(session, benutzer, "falsch") is None
+        assert sperre(session, benutzer, LOKALES_GERAET) == (versuch, None)
+    pruefen(session, benutzer, "falsch")
+    assert sperre(session, benutzer, LOKALES_GERAET) == (0, T0 + SPERRDAUER)
+    assert pruefen(session, benutzer, PASSWORT, T0 + timedelta(minutes=1)) is None
+    assert pruefen(session, benutzer, PASSWORT, T0 + timedelta(minutes=1), TABLET) is benutzer
+    assert pruefen(session, benutzer, PASSWORT, T0 + SPERRDAUER) is benutzer

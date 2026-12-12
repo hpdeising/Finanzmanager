@@ -193,6 +193,23 @@ jobs:
       - name: Tests der Installer
         run: python -m pytest --noconftest -p no:cacheprovider tests/installer
 
+  # Adresskette der Sperre je Gerät (Fachkonzept 11.1) mit den Images und Konfigurationsdateien
+  # von Compose: Caddy überschreibt X-Forwarded-For des Clients, nginx übernimmt die Adresse nur
+  # von der festen Adresse des Dienstes „https“ und gibt sie in X-Real-IP weiter; an Caddy
+  # vorbei kommt keine Angabe des Clients beim Backend an (.github/skripte/kette-pruefen.sh).
+  kette:
+    name: Adresskette (Caddy, nginx)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Caddy überschreibt X-Forwarded-For, nginx übernimmt nur von Caddy
+        run: .github/skripte/kette-pruefen.sh
+
   compose:
     name: Testbetrieb (Compose)
     runs-on: ubuntu-24.04
@@ -883,6 +900,32 @@ jobs:
             --output /dev/null --write-out '%{http_code}' --cookie "$RUNNER_TEMP/https-sitzung" \
             -X POST -H "X-CSRF-Token: $csrf" -H 'content-type: application/octet-stream' \
             --data-binary @"$RUNNER_TEMP/grenze.pdf" "$basis?dateiname=grenze.pdf")" != 413
+          # Sperre je Gerät (Fachkonzept 11.1): 5 Fehlversuche über HTTPS sperren dieses Gerät,
+          # auch für das richtige Passwort und mit einer anderen gefälschten Adresse in
+          # X-Forwarded-For oder X-Real-IP. Der Browser auf diesem Rechner über 127.0.0.1 ist ein
+          # anderes Gerät und meldet sich an, auch mit gefälschten Angaben.
+          anmeldung_https() {
+            curl --silent --cacert "$stamm" --resolve "$ziel" --output /dev/null \
+              --write-out '%{http_code}' -X POST -H 'content-type: application/json' \
+              -H "X-Forwarded-For: $2" -H "X-Real-IP: $2" \
+              -d "{\"anmeldename\":\"erika\",\"passwort\":\"$1\"}" "$adresse/api/anmeldung"
+          }
+          for i in 1 2 3 4 5; do
+            test "$(anmeldung_https Falsches-Passwort-1 "198.51.100.$i")" = 401
+          done
+          test "$(anmeldung_https Testbetrieb-Passwort-3 198.51.100.1)" = 401
+          test "$(anmeldung_https Testbetrieb-Passwort-3 198.51.100.77)" = 401
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST \
+            -H 'content-type: application/json' -H 'X-Forwarded-For: 198.51.100.1' \
+            -H 'X-Real-IP: 198.51.100.1' \
+            -d '{"anmeldename":"erika","passwort":"Testbetrieb-Passwort-3"}' \
+            http://127.0.0.1:8080/api/anmeldung)" = 200
+          # Protokolle nennen keine Adresse eines Geräts, weder die gefälschten noch die, unter
+          # der Caddy diesen Rechner sieht. Die feste Adresse von Caddy selbst darf vorkommen.
+          if docker compose logs --no-color backend frontend https \
+            | grep -E '198\.51\.100\.|10\.207\.52\.24[013-7]'; then
+            exit 1
+          fi
           ./sichern.sh
           installer/linux/install.sh --ohne-rueckfragen --netz lokal > "$RUNNER_TEMP/lokal.log"
           cat "$RUNNER_TEMP/lokal.log"

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import erzeuge_app
 from app.kern.haushalt import lege_haushalt_an
-from app.kern.sicherheit import SPERRE_NACH, Benutzer, lege_benutzer_an
+from app.kern.sicherheit import ADRESS_HEADER, SPERRE_NACH, GeraeteSperre, lege_benutzer_an
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.kern.web.anmeldung import FEHLSCHLAG_WIEDERHERSTELLUNG
 from tests.anmeldung import ANMELDENAME, EINMALCODE, GUENSTIG, PASSWORT, melde_an
@@ -74,7 +74,12 @@ def bestaetigt(client: TestClient) -> bool | None:
     return client.get("/api/sitzung").json()["wiederherstellung_bestaetigt"]
 
 
-def vergessen(client: TestClient, schluessel: str, neues_passwort: str = NEU) -> Any:
+def vergessen(
+    client: TestClient,
+    schluessel: str,
+    neues_passwort: str = NEU,
+    kopf: dict[str, str] | None = None,
+) -> Any:
     client.cookies.clear()
     client.headers.pop(CSRF_HEADER, None)
     return client.post(
@@ -84,6 +89,7 @@ def vergessen(client: TestClient, schluessel: str, neues_passwort: str = NEU) ->
             "wiederherstellungsschluessel": schluessel,
             "neues_passwort": neues_passwort,
         },
+        headers=kopf,
     )
 
 
@@ -219,7 +225,17 @@ def test_sperre_gilt_auch_fuer_passwort_vergessen(client: TestClient, schluessel
     assert anmeldung(client, PASSWORT) == 401
     fabrik = cast("sessionmaker[Session]", cast(FastAPI, client.app).state.sitzungen)
     with fabrik() as session:
-        assert session.scalars(select(Benutzer.gesperrt_bis)).one() is not None
+        assert session.scalars(select(GeraeteSperre.gesperrt_bis)).one() is not None
+
+
+def test_sperre_von_passwort_vergessen_je_geraet(client: TestClient, schluessel: str) -> None:
+    """E-42 mit der Sperre je Gerät: Ein anderes Gerät setzt das Passwort trotzdem zurück."""
+    tablet = {ADRESS_HEADER: "192.0.2.10"}
+    for _ in range(SPERRE_NACH):
+        assert vergessen(client, FALSCH, kopf=tablet).status_code == 401
+    antwort = vergessen(client, schluessel, kopf=tablet)
+    assert (antwort.status_code, antwort.json()) == (401, {"detail": FEHLSCHLAG_WIEDERHERSTELLUNG})
+    assert vergessen(client, schluessel, kopf={ADRESS_HEADER: "192.0.2.11"}).status_code == 200
 
 
 def test_kurzes_neues_passwort(client: TestClient, schluessel: str) -> None:

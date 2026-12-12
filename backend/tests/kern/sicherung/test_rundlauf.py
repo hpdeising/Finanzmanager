@@ -26,6 +26,8 @@ from app.kern.dokumente import Ablage, lege_dokument_an
 from app.kern.haushalt import lege_haushalt_an
 from app.kern.sicherheit import (
     Benutzer,
+    Fehlversuch,
+    GeraeteSperre,
     aendere_passwort,
 )
 from app.kern.sicherung import (
@@ -123,6 +125,18 @@ def test_rundlauf(instanz: Instanz) -> None:
         owner.dispose()
     assert datenbanken(instanz) == [instanz.datenbank.name]
     assert sorted(p.name for p in instanz.ablage.iterdir() if p.is_dir()) == []
+
+
+def test_sperren_nach_fehlversuchen_werden_nicht_gesichert(instanz: Instanz) -> None:
+    """Zähler und Sperren je Gerät gehören zum Betrieb dieses Rechners (Fachkonzept 11.1)."""
+    with instanz.sitzung() as session:
+        session.add(GeraeteSperre(benutzer_id=instanz.benutzer_id, geraet="lokal", fehlversuche=3))
+        session.add(Fehlversuch(benutzer_id=instanz.benutzer_id, zeitpunkt=T0))
+        session.commit()
+    datei = sichere(instanz)
+    stelle_her(instanz, datei)
+    assert instanz.zeilen("SELECT count(*) FROM geraetesperre") == [(0,)]
+    assert instanz.zeilen("SELECT count(*) FROM fehlversuch") == [(0,)]
 
 
 def test_nach_der_wiederherstellung_gelten_rechte_und_trigger(instanz: Instanz) -> None:

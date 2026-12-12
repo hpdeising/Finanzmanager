@@ -754,3 +754,92 @@ def test_caddyfile_hsts_tls_und_kein_http() -> None:
     ):
         assert kopf not in caddy
     assert "reverse_proxy frontend:80" in caddy
+
+
+# Adresskette der Sperre je Gerät (Fachkonzept 11.1). Dass Caddy X-Forwarded-For überschreibt und
+# nginx nur von Caddy übernimmt, belegt die CI mit den echten Images (Job „Adresskette“,
+# .github/skripte/kette-pruefen.sh); hier nur, dass die Dateien zueinander passen.
+
+
+def _nginx() -> str:
+    text = (REPO / "betrieb" / "nginx.conf").read_text(encoding="utf-8")
+    return "\n".join(zeile.split("#", 1)[0] for zeile in text.splitlines())
+
+
+def _https_netz() -> tuple[ipaddress.IPv4Network, ipaddress.IPv4Network, ipaddress.IPv4Address]:
+    compose = _compose()
+    (ipam,) = compose["networks"]["https"]["ipam"]["config"]
+    netz = ipaddress.IPv4Network(ipam["subnet"])
+    bereich = ipaddress.IPv4Network(ipam["ip_range"])
+    caddy = ipaddress.IPv4Address(compose["services"]["https"]["networks"]["https"]["ipv4_address"])
+    return netz, bereich, caddy
+
+
+def test_caddy_hat_feste_adresse_ausserhalb_des_dynamischen_bereichs() -> None:
+    netz, bereich, caddy = _https_netz()
+    assert netz.is_private
+    assert bereich.subnet_of(netz)
+    assert caddy in netz
+    # Sonst bekäme die zuerst startende Oberfläche die Adresse von Caddy.
+    assert caddy not in bereich
+    assert caddy not in (netz.network_address, netz.broadcast_address, netz.network_address + 1)
+
+
+def test_nur_oberflaeche_und_caddy_im_netz_https() -> None:
+    dienste = _compose()["services"]
+    assert list(dienste["https"]["networks"]) == ["https"]
+    assert dienste["frontend"]["networks"] == ["default", "https"]
+    im_netz = [
+        name for name, dienst in dienste.items() if "https" in (dienst.get("networks") or [])
+    ]
+    assert sorted(im_netz) == ["frontend", "https"]
+
+
+def test_nginx_uebernimmt_die_adresse_nur_von_caddy() -> None:
+    _, _, caddy = _https_netz()
+    nginx = _nginx()
+    karte = re.search(r"map \$remote_addr \$finanzmanager_geraet \{([^}]*)\}", nginx)
+    assert karte is not None
+    eintraege = [e.split() for e in karte.group(1).split(";") if e.strip()]
+    assert eintraege == [[str(caddy), "$http_x_forwarded_for"], ["default", '""']]
+    assert "proxy_set_header X-Real-IP $finanzmanager_geraet;" in nginx
+    assert 'proxy_set_header X-Forwarded-For "";' in nginx
+    assert 'proxy_set_header Forwarded "";' in nginx
+    # Ohne realip bleibt $remote_addr die Adresse von Caddy, auch in den Protokollen.
+    assert "real_ip" not in nginx
+    assert "set_real_ip_from" not in nginx
+
+
+def test_nginx_protokolliert_keine_adresse_eines_geraets() -> None:
+    nginx = _nginx()
+    formate = re.findall(r"log_format\s+(\w+)\s+'([^']*)'", nginx)
+    assert formate == [("finanzmanager", formate[0][1])]
+    assert "http_x" not in formate[0][1]
+    assert "realip" not in formate[0][1]
+    assert re.findall(r"access_log\s+([^;]*);", nginx) == [
+        "/var/log/nginx/access.log finanzmanager"
+    ]
+
+
+def test_caddy_vertraut_keinem_proxy() -> None:
+    """Ohne trusted_proxies übernimmt Caddy keine Angabe des Clients zu seiner Adresse."""
+    caddy = _caddyfile()
+    assert "trusted_proxies" not in caddy
+    assert "client_ip_headers" not in caddy
+    assert "header_up" not in caddy
+
+
+def test_ci_belegt_die_adresskette() -> None:
+    ci = cast(
+        dict[str, Any],
+        yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")),
+    )
+    schritte = ci["jobs"]["kette"]["steps"]
+    assert [s.get("run") for s in schritte][-1] == ".github/skripte/kette-pruefen.sh"
+    assert all("if" not in s and "continue-on-error" not in s for s in schritte)
+    skript = (REPO / ".github" / "skripte" / "kette-pruefen.sh").read_text(encoding="utf-8")
+    # Dieselben Images und Dateien wie in Compose, keine eigenen.
+    assert "docker-compose.yml" in skript
+    assert "frontend/Dockerfile" in skript
+    assert "betrieb/Caddyfile:/etc/caddy/Caddyfile:ro" in skript
+    assert "betrieb/nginx.conf:/etc/nginx/conf.d/default.conf:ro" in skript

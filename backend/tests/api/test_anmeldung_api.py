@@ -6,6 +6,7 @@ Transaktion, die am Ende zurückgerollt wird. Alle Namen sind erfunden.
 """
 
 import logging
+import re
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any, cast
@@ -20,11 +21,13 @@ from app.api import erzeuge_app
 from app.kern.haushalt import lege_haushalt_an
 from app.kern.ledger import Buchung
 from app.kern.sicherheit import (
+    ADRESS_HEADER,
     EINMALCODE_VARIABLE,
     HOECHSTDAUER,
     INAKTIV,
     SPERRE_NACH,
     Benutzer,
+    GeraeteSperre,
     jetzt,
     lege_benutzer_an,
     lege_schluessel_an,
@@ -274,14 +277,80 @@ def test_fehlschlag_sieht_immer_gleich_aus(
 
 
 def test_sperre_nach_fuenf_fehlversuchen(eingerichtet: TestClient) -> None:
-    """Der Zähler bleibt erhalten, obwohl die Anfrage mit 401 endet (eigener Commit)."""
+    """Der Zähler bleibt erhalten, obwohl die Anfrage mit 401 endet (eigener Commit). Ohne
+    ``X-Real-IP`` ist es der Rechner der Installation."""
     client = abgemeldet(eingerichtet)
     for _ in range(SPERRE_NACH):
         assert anmeldung(client, "falsches Passwort") == 401
-    assert anmeldung(client) == 401
+    antwort = client.post("/api/anmeldung", json={"anmeldename": ANMELDENAME, "passwort": PASSWORT})
+    assert (antwort.status_code, antwort.json()) == (401, {"detail": FEHLSCHLAG})
     with sitzungen(client)() as session:
-        benutzer = session.scalars(select(Benutzer)).one()
-        assert benutzer.gesperrt_bis is not None
+        sperre = session.scalars(select(GeraeteSperre)).one()
+        assert (sperre.geraet, sperre.gesperrt_bis is not None) == ("lokal", True)
+
+
+def anmeldung_von(
+    client: TestClient, adresse: str | None, passwort: str = PASSWORT, **kopf: str
+) -> int:
+    if adresse is not None:
+        kopf[ADRESS_HEADER] = adresse
+    antwort = client.post(
+        "/api/anmeldung", json={"anmeldename": ANMELDENAME, "passwort": passwort}, headers=kopf
+    )
+    return antwort.status_code
+
+
+def test_sperre_je_geraet(eingerichtet: TestClient) -> None:
+    """Fünf Fehlversuche von einem Gerät im Heimnetz sperren nur dieses Gerät (Kap. 11.1)."""
+    client = abgemeldet(eingerichtet)
+    for _ in range(SPERRE_NACH):
+        assert anmeldung_von(client, "192.0.2.10", "falsches Passwort") == 401
+    assert anmeldung_von(client, "192.0.2.10") == 401
+    assert anmeldung_von(client, "192.0.2.11") == 200
+    assert anmeldung_von(client, None) == 200
+
+
+def test_ipv6_je_64(eingerichtet: TestClient) -> None:
+    client = abgemeldet(eingerichtet)
+    for nummer in range(1, SPERRE_NACH + 1):
+        assert anmeldung_von(client, f"2001:db8:1:2::{nummer}", "falsches Passwort") == 401
+    assert anmeldung_von(client, "2001:db8:1:2:ffff:ffff:ffff:ffff") == 401
+    assert anmeldung_von(client, "2001:db8:1:3::1") == 200
+
+
+def test_nur_x_real_ip_zaehlt(eingerichtet: TestClient) -> None:
+    """``X-Forwarded-For`` und ähnliche Angaben des Clients ändern das Gerät nicht."""
+    client = abgemeldet(eingerichtet)
+    for nummer in range(SPERRE_NACH):
+        assert (
+            anmeldung_von(
+                client,
+                None,
+                "falsches Passwort",
+                **{
+                    "X-Forwarded-For": f"203.0.113.{nummer}",
+                    "Forwarded": f"for=203.0.113.{nummer}",
+                },
+            )
+            == 401
+        )
+    assert anmeldung_von(client, None, **{"X-Forwarded-For": "203.0.113.99"}) == 401
+    assert anmeldung_von(client, "192.0.2.10", **{"X-Forwarded-For": "203.0.113.99"}) == 200
+
+
+def test_adresse_weder_gespeichert_noch_protokolliert(
+    eingerichtet: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = abgemeldet(eingerichtet)
+    with caplog.at_level(logging.DEBUG):
+        for _ in range(SPERRE_NACH):
+            anmeldung_von(client, "192.0.2.10", "falsches Passwort")
+    assert "192.0.2.10" not in caplog.text
+    with sitzungen(client)() as session:
+        kennungen = session.scalars(select(GeraeteSperre.geraet)).all()
+    assert len(kennungen) == 1
+    assert re.fullmatch("[0-9a-f]{64}", kennungen[0])
+    assert "192.0.2.10" not in kennungen[0]
 
 
 # --- Sitzung und CSRF ---------------------------------------------------------------------------

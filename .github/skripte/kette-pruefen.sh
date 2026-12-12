@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Belegt die Adresskette der Sperre je Gerät (Fachkonzept 11.1) mit den Images und
+# Konfigurationsdateien, die Compose verwendet: Caddy (Dienst „https“, betrieb/Caddyfile) setzt
+# X-Forwarded-For auf die Adresse des Clients und überschreibt, was der Client mitschickt; nginx
+# (Oberfläche, betrieb/nginx.conf) übernimmt die Adresse nur von der festen Adresse des Dienstes
+# „https“ und gibt sie dem Backend in X-Real-IP; jede andere Angabe kommt nicht beim Backend an.
+#
+# Statt des Backends antwortet ein Echo mit den empfangenen Headern. Die Clients sind Container
+# mit fester Adresse im Netz „https“, damit der Test die erwartete Adresse genau kennt.
+# Aufruf: .github/skripte/kette-pruefen.sh (braucht Docker, sonst nichts).
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+NAME=kette-pruefen
+FALSCH_XFF="203.0.113.7"
+FALSCH_REAL="203.0.113.8"
+FALSCH_FORWARDED="for=203.0.113.9"
+
+bild_aus_compose() {
+  # Das Image des Dienstes „https“ steht in docker-compose.yml.
+  sed -n '/^  https:/,/^  [a-z]/p' docker-compose.yml | sed -n 's/^    image: //p' | head -n 1
+}
+CADDY_BILD="$(bild_aus_compose)"
+NGINX_BILD="$(sed -n 's/^FROM \(nginx:[^ ]*\).*/\1/p' frontend/Dockerfile | tail -n 1)"
+PYTHON_BILD="$(sed -n 's/^FROM \(python:[^ ]*\).*/\1/p' backend/Dockerfile | tail -n 1)"
+SUBNETZ="$(sed -n 's/^ *- subnet: //p' docker-compose.yml)"
+BEREICH="$(sed -n 's/^ *ip_range: //p' docker-compose.yml)"
+CADDY_IP="$(sed -n 's/^ *ipv4_address: //p' docker-compose.yml)"
+for wert in "$CADDY_BILD" "$NGINX_BILD" "$PYTHON_BILD" "$SUBNETZ" "$BEREICH" "$CADDY_IP"; do
+  if [ -z "$wert" ]; then
+    echo "Image, Subnetz oder Adresse nicht gefunden." >&2
+    exit 1
+  fi
+done
+# Der Client bekommt die Adresse nach der von Caddy: außerhalb des Bereichs für dynamische
+# Adressen, wie die von Caddy.
+CLIENT_IP="${CADDY_IP%.*}.$(( ${CADDY_IP##*.} + 1 ))"
+
+aufraeumen() {
+  docker rm --force "$NAME-caddy" "$NAME-frontend" "$NAME-backend" > /dev/null 2>&1 || true
+  docker network rm "$NAME-https" "$NAME-intern" > /dev/null 2>&1 || true
+}
+trap aufraeumen EXIT
+aufraeumen
+
+# Echo: antwortet auf jede Anfrage mit ihren Headern als JSON (Namen klein geschrieben).
+ECHO='
+import http.server, json, sys
+class E(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        inhalt = json.dumps({k.lower(): v for k, v in self.headers.items()}).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(inhalt)))
+        self.end_headers()
+        self.wfile.write(inhalt)
+    def log_message(self, *a):
+        pass
+http.server.ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), E).serve_forever()
+'
+
+# Client: eine Anfrage mit gefälschten Angaben, Ausgabe der Header, die das Echo empfing.
+CLIENT='
+import http.client, ssl, sys
+ziel, pfad = sys.argv[1], sys.argv[2]
+kopf = {"X-Forwarded-For": sys.argv[3], "X-Real-IP": sys.argv[4], "Forwarded": sys.argv[5]}
+if ziel.startswith("https:"):
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    v = http.client.HTTPSConnection(ziel[6:], 443, context=ctx, timeout=20)
+else:
+    v = http.client.HTTPConnection(ziel[5:], 80, timeout=20)
+v.request("GET", pfad, headers=kopf)
+a = v.getresponse()
+assert a.status == 200, a.status
+sys.stdout.write(a.read().decode())
+'
+
+docker network create --subnet "$SUBNETZ" --ip-range "$BEREICH" "$NAME-https" > /dev/null
+docker network create --internal "$NAME-intern" > /dev/null
+
+starte_caddy() {
+  docker run --detach --name "$NAME-caddy" --network "$NAME-https" --ip "$CADDY_IP" \
+    --env FINANZMANAGER_RECHNERNAME=finanzen.test --env FINANZMANAGER_RECHNER_IP= \
+    --env FINANZMANAGER_STANDARD_SNI=finanzen.test --env FINANZMANAGER_ZERTIFIKAT=eigene-ca \
+    --volume "$PWD/betrieb/Caddyfile:/etc/caddy/Caddyfile:ro" \
+    "$CADDY_BILD" > /dev/null
+}
+
+anfrage() {
+  # $1 Ziel (https:finanzen.test oder http:frontend), $2 Pfad
+  local i
+  for i in $(seq 1 30); do
+    if docker run --rm --network "$NAME-https" --ip "$CLIENT_IP" \
+      --add-host "finanzen.test:$CADDY_IP" "$PYTHON_BILD" python3 -c "$CLIENT" \
+      "$1" "$2" "$FALSCH_XFF" "$FALSCH_REAL" "$FALSCH_FORWARDED" 2> /dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Keine Antwort von $1$2." >&2
+  docker logs "$NAME-caddy" >&2 || true
+  docker logs "$NAME-frontend" >&2 || true
+  return 1
+}
+
+kopfwert() {
+  # $1 JSON, $2 Name; leer, wenn der Header fehlt
+  python3 -c 'import json, sys; print(json.loads(sys.argv[1]).get(sys.argv[2], ""))' "$1" "$2"
+}
+
+# 1. Caddy allein: Hinter Caddy antwortet das Echo als „frontend“. Es startet wie in Compose vor
+#    Caddy und ohne feste Adresse; Caddy bekommt seine feste Adresse trotzdem. X-Forwarded-For
+#    enthält genau die Adresse des Clients; die gefälschte Angabe ist überschrieben, nicht ergänzt.
+docker run --detach --name "$NAME-frontend" --network "$NAME-https" --network-alias frontend \
+  "$PYTHON_BILD" python3 -c "$ECHO" 80 > /dev/null
+starte_caddy
+antwort="$(anfrage https:finanzen.test /)"
+xff="$(kopfwert "$antwort" x-forwarded-for)"
+echo "Caddy gibt weiter: X-Forwarded-For=$xff"
+if [ "$xff" != "$CLIENT_IP" ]; then
+  echo "Caddy überschreibt X-Forwarded-For nicht: „$xff“ statt „$CLIENT_IP“." >&2
+  exit 1
+fi
+docker rm --force "$NAME-caddy" "$NAME-frontend" > /dev/null
+
+# 2. Die ganze Kette: Caddy, nginx mit betrieb/nginx.conf, dahinter das Echo als „backend“.
+docker run --detach --name "$NAME-backend" --network "$NAME-intern" --network-alias backend \
+  "$PYTHON_BILD" python3 -c "$ECHO" 8000 > /dev/null
+docker create --name "$NAME-frontend" --network "$NAME-intern" \
+  --volume "$PWD/betrieb/nginx.conf:/etc/nginx/conf.d/default.conf:ro" "$NGINX_BILD" > /dev/null
+docker network connect --alias frontend "$NAME-https" "$NAME-frontend"
+docker start "$NAME-frontend" > /dev/null
+starte_caddy
+
+antwort="$(anfrage https:finanzen.test /api/echo)"
+echo "Über Caddy und nginx beim Backend: $antwort"
+test "$(kopfwert "$antwort" x-real-ip)" = "$CLIENT_IP"
+test -z "$(kopfwert "$antwort" x-forwarded-for)"
+test -z "$(kopfwert "$antwort" forwarded)"
+# Die Protokolle von nginx nennen die Adresse des Clients nicht.
+if docker logs "$NAME-frontend" 2>&1 | grep -F "$CLIENT_IP"; then
+  echo "nginx protokolliert die Adresse des Clients." >&2
+  exit 1
+fi
+
+# 3. Direkt an nginx, an Caddy vorbei: Keine Angabe des Clients kommt beim Backend an.
+antwort="$(anfrage http:frontend /api/echo)"
+echo "Direkt über nginx beim Backend: $antwort"
+test -z "$(kopfwert "$antwort" x-real-ip)"
+test -z "$(kopfwert "$antwort" x-forwarded-for)"
+test -z "$(kopfwert "$antwort" forwarded)"
+
+echo "Adresskette geprüft: Caddy überschreibt X-Forwarded-For, nginx übernimmt nur von $CADDY_IP."

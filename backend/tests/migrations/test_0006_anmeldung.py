@@ -79,7 +79,8 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, rechte: se
 @pytest.mark.parametrize(
     ("tabelle", "spalten"),
     [
-        ("benutzer", [("fehlversuche",), ("gesperrt_bis",), ("passwort_hash",)]),
+        # Fehlversuche und Sperre liegen seit Migration 0017 je Gerät in geraetesperre.
+        ("benutzer", [("heimnetz_gesperrt_bis",), ("passwort_hash",)]),
         ("sitzung", [("zuletzt_aktiv",)]),
     ],
 )
@@ -123,15 +124,6 @@ def test_pruefungen_benutzer(
     with pytest.raises(DBAPIError) as fehler:
         roh_benutzer(session, roh_haushalt(session), anmeldename, passwort_hash)
     assert constraint_name(fehler.value) == constraint
-
-
-def test_fehlversuche_nicht_negativ(session: Session) -> None:
-    benutzer_id = roh_benutzer(session, roh_haushalt(session))
-    with pytest.raises(DBAPIError) as fehler:
-        session.execute(
-            text("UPDATE benutzer SET fehlversuche = -1 WHERE id = :id"), {"id": benutzer_id}
-        )
-    assert constraint_name(fehler.value) == "ck_benutzer_fehlversuche_nicht_negativ"
 
 
 @pytest.mark.parametrize(
