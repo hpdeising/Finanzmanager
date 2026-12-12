@@ -6,7 +6,8 @@ Zwei Teile:
 * Der Installer (``installer/gemeinsam/installieren.sh`` über ``installer/linux/install.sh``)
   mit ``--netz heimnetz`` und zurück mit ``--netz lokal``. Docker ist eine Attrappe: Sie
   protokolliert die Aufrufe mit den Variablen, die Compose sähe, liefert das Stammzertifikat
-  aus dem Dienst „https“ und beantwortet die HTTPS-Prüfung (``https-pruefen.sh``) im Backend.
+  aus dem Dienst „https“ und beantwortet die HTTPS-Prüfung (``https-pruefen.sh``) im Netz des
+  Dienstes „https“.
   Eigene Zertifikatsdateien prüft das Skript mit dem echten openssl; die Testzertifikate
   erzeugt ``cryptography``.
 * ``docker-compose.yml`` und ``betrieb/Caddyfile``: Profil, Digest, Ports, Durchreichen von
@@ -57,6 +58,7 @@ FINGERABDRUCK = ":".join(re.findall("..", FINGERABDRUCK_HEX.upper()))
 # Profil heimnetz, bis „rm“ ihn entfernt; ohne Profil hält Compose ihn nicht an.
 DOCKER = """#!/bin/sh
 zustand="$PROTOKOLL.https"
+BILD=ghcr.io/attrappe/backend@sha256:0
 case "$*" in
     "compose up "*)
         echo "docker $* | PROFILE=${COMPOSE_PROFILES-} COOKIE=${FINANZMANAGER_COOKIE_SECURE-}\
@@ -83,7 +85,11 @@ case "$*" in
         cat "$ATTRAPPE_STAMM"
         ;;
     "compose exec -T https sh -c "*) echo "$ATTRAPPE_HASH  -" ;;
-    "compose exec -T backend python - "*)
+    "compose ps --quiet https") cat "$zustand" 2> /dev/null || true ;;
+    "compose ps --quiet backend") echo beef ;;
+    "inspect --format {{range "*" c0ffee") echo finanzmanager_https ;;
+    "inspect --format {{.Config.Image}} beef") echo "$BILD" ;;
+    "run --rm -i --network finanzmanager_https --entrypoint python $BILD - "*)
         cat > "$PROTOKOLL.probe"
         [ "${ATTRAPPE_HTTPS:-ok}" = ok ] || { echo "keine Verbindung über HTTPS" >&2; exit 1; }
         ;;
@@ -166,7 +172,10 @@ def test_heimnetz_mit_eigener_ca(inst: Installation) -> None:
 
     # Die HTTPS-Prüfung läuft im Backend gegen das Stammzertifikat mit dem Rechnernamen.
     aufrufe = inst.aufrufe()
-    assert f"docker compose exec -T backend python - {NAME} eigene-ca" in aufrufe
+    assert (
+        "docker run --rm -i --network finanzmanager_https --entrypoint python"
+        f" ghcr.io/attrappe/backend@sha256:0 - {NAME} eigene-ca"
+    ) in aufrufe
     probe = Path(f"{inst.protokoll}.probe").read_text(encoding="utf-8")
     assert probe.startswith(f'STAMM = """{STAMM_PEM.rstrip()}"""\n')
     assert "server_hostname=name" in probe
@@ -571,7 +580,10 @@ def test_eigene_zertifikatsdateien(inst: Installation, tmp_path: Path) -> None:
     aufrufe = inst.aufrufe()
     # Caddy liest die Dateien nur beim Start; ausgetauschte gelten erst nach dem Neustart.
     assert "docker compose restart https" in aufrufe
-    assert f"docker compose exec -T backend python - {NAME} dateien" in aufrufe
+    assert (
+        "docker run --rm -i --network finanzmanager_https --entrypoint python"
+        f" ghcr.io/attrappe/backend@sha256:0 - {NAME} dateien"
+    ) in aufrufe
     assert not any("https cat" in a for a in aufrufe)
     assert not (inst.ordner / STAMMZERTIFIKAT).exists()
     assert f"Zertifikat: deine Dateien aus {ordner}" in lauf.aus

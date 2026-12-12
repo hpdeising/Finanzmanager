@@ -5,8 +5,9 @@
 # installer/gemeinsam/installieren.sh nach dem Start und von aktualisieren.sh in der
 # Funktionsprüfung; läuft im Installationsordner.
 #
-# Die Anfrage stellt das Backend im internen Netz von Compose (Python, ssl), damit der Rechner
-# außer Docker nichts braucht. Mit der eigenen Zertifizierungsstelle prüft sie die Kette gegen
+# Die Anfrage stellt ein kurzlebiger Container mit dem Image des Backends (Python, ssl) im Netz
+# des Dienstes „https“, damit der Rechner außer Docker nichts braucht. Das Backend selbst hängt
+# nicht in diesem Netz (Sperre je Gerät, docker-compose.yml). Mit der eigenen Zertifizierungsstelle prüft sie die Kette gegen
 # das Stammzertifikat finanzmanager-stammzertifikat.crt im Installationsordner, einschließlich
 # des Namens; mit eigenen Zertifikatsdateien nur, dass HTTPS antwortet (die Dateien hat
 # install.sh vor dem Start geprüft). Caddy holt das Zertifikat kurz nach dem Start; deshalb
@@ -82,9 +83,21 @@ if not any(z.lower().startswith("strict-transport-security:") for z in kopf[1:])
 PY
 }
 
+# Netz des Dienstes „https“ und Image des Backends, wie sie gerade laufen.
+anfrage() {
+    https_id="$(docker compose ps --quiet https)"
+    backend_id="$(docker compose ps --quiet backend)"
+    if [ -z "$https_id" ] || [ -z "$backend_id" ]; then
+        echo "keine Verbindung über HTTPS: Dienst https oder backend läuft nicht"
+        return 1
+    fi
+    netz="$(docker inspect --format '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}}{{end}}' "$https_id")"
+    bild="$(docker inspect --format '{{.Config.Image}}' "$backend_id")"
+    probe | docker run --rm -i --network "$netz" --entrypoint python "$bild" - "$name" "$art"
+}
 versuch=1
 while :; do
-    if meldung="$(probe | docker compose exec -T backend python - "$name" "$art" 2>&1)"; then
+    if meldung="$(anfrage 2>&1)"; then
         exit 0
     fi
     if [ "$versuch" -ge 30 ]; then
