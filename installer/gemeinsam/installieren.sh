@@ -492,6 +492,18 @@ installieren() {
     fi
     rm -f "$probe"
     markiere_ziel "$ziel"
+    # Während eines Updates (Arbeitsordner .aktualisierung des Update-Skripts) ist die jüngste
+    # Sicherung die von vor dem Umschalten; der Sicherungsdienst steht seit dem Sichern. Hier
+    # gekennzeichnet, damit die Aufbewahrung sie auch behält, wenn das Update-Skript einer älteren
+    # Fassung (v0.1.0a1) es nicht tut (Fachkonzept 11.1).
+    if [ -d .aktualisierung ]; then
+        vorher_sicherung="$(juengste_sicherung)"
+        if [ -n "$vorher_sicherung" ] \
+            && ! installer/gemeinsam/vor-update.sh "$ziel" "$vorher_sicherung"; then
+            echo "   WARNUNG: Die Sicherung von vor dem Update ist nicht gekennzeichnet; die" >&2
+            echo "   Aufbewahrung kann sie mit der nächsten Sicherung desselben Tages löschen." >&2
+        fi
+    fi
 
     setze_env FINANZMANAGER_SICHERUNGSZIEL "$ziel"
     setze_env FINANZMANAGER_SICHERUNG_UHRZEIT "$uhrzeit"

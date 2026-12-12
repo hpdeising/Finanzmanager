@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Sicherung und Wiederherstellung von Datenbank und Dokumenten (Fachkonzept 11.1, E-44)."""
 
-from app.kern.sicherung.aufbewahrung import raeume_auf, zu_behalten
+from app.kern.sicherung.aufbewahrung import VOR_UPDATE, raeume_auf, vor_update, zu_behalten
 from app.kern.sicherung.auftrag import Auftragsstand, lege_auftrag_an, lies_auftrag
 from app.kern.sicherung.erstellen import (
     MARKIERUNG,
@@ -25,6 +25,7 @@ __all__ = [
     "MARKIERUNG",
     "PG_BIN_VARIABLE",
     "SICHERUNGEN_VARIABLE",
+    "VOR_UPDATE",
     "Anlass",
     "Auftragsstand",
     "Bericht",
@@ -42,5 +43,6 @@ __all__ = [
     "raeume_auf",
     "stelle_sicherungsschluessel_sicher",
     "stelle_wieder_her",
+    "vor_update",
     "zu_behalten",
 ]
