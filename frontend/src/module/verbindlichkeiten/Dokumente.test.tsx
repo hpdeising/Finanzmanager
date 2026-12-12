@@ -92,7 +92,10 @@ describe("Dokumente", () => {
     const hochgeladen = anfragen(attrappe).find((a) => a.method === "POST");
     expect(hochgeladen).toBeDefined();
     const url = new URL(hochgeladen!.url);
-    expect(url.searchParams.get("dateiname")).toBe("Kontoauszug Februar.pdf");
+    // Der Dateiname steht im Header, nie in der URL (Protokolle ohne personenbezogene Daten).
+    expect(url.searchParams.has("dateiname")).toBe(false);
+    expect(hochgeladen!.url).not.toContain("Kontoauszug");
+    expect(hochgeladen!.headers.get("x-dateiname")).toBe("UTF-8''Kontoauszug%20Februar.pdf");
     expect(url.searchParams.get("ereignis_id")).toBe(ZAHLUNG.id);
     expect(hochgeladen!.headers.get("content-type")).toBe("application/octet-stream");
     expect(await hochgeladen!.text()).toBe("%PDF-1.7 Beispiel");
