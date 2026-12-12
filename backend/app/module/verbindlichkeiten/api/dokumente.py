@@ -25,7 +25,7 @@ from app.kern.dokumente import (
     DokumentUnbekanntError,
     DokumentUngueltigError,
 )
-from app.kern.web import AngemeldetAbh, DokumentAblage, HaushaltId, Sitzung
+from app.kern.web import AngemeldetAbh, DateinameAbh, DokumentAblage, HaushaltId, Sitzung
 from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
     EreignisUnbekanntError,
@@ -104,7 +104,7 @@ def liste_dokumente(
 def lade_dokument_hoch(
     akte_id: uuid.UUID,
     daten: Annotated[bytes, Body(media_type="application/octet-stream")],
-    dateiname: Annotated[str, Query(min_length=1, max_length=1024)],
+    dateiname: DateinameAbh,
     session: Sitzung,
     anmeldung: AngemeldetAbh,
     ablage: DokumentAblage,
@@ -112,7 +112,11 @@ def lade_dokument_hoch(
         uuid.UUID | None, Query(description="Optional: Beleg dieses Ereignisses")
     ] = None,
 ) -> DokumentAusgabe:
-    """Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse."""
+    """Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse.
+
+    Den Dateinamen trägt der Header ``X-Dateiname`` (RFC 8187), nie die URL: Sie steht in den
+    Zugriffsprotokollen, und ein Dateiname kann Namen oder Aktenzeichen nennen.
+    """
     if len(daten) > HOECHSTGROESSE:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 20 MiB.")
     with _fehler():

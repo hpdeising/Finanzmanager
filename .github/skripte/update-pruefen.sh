@@ -176,10 +176,14 @@ schritt_daten() {
     akte="$(lies /api/verbindlichkeiten/akten | jq -r '.[0].id')"
     printf '%s\n' "$akte" > "$ARBEIT/akte"
     printf '%%PDF-1.4\nUpdate Beleg\n%%%%EOF\n' > "$ARBEIT/beleg.pdf"
+    # Bis v0.1.0a1 kam der Dateiname in der Query, seitdem im Header X-Dateiname. Die Anfrage
+    # nennt ihn an beiden Stellen, damit sie für jede veröffentlichte Fassung passt; der Name
+    # ist erfunden, und dieser Job prüft keine Protokolle. Die Query entfällt, sobald das
+    # jüngste Release den Header kennt.
     curl --fail --silent --show-error --cookie "$ARBEIT/sitzung" -X POST \
         -H "X-CSRF-Token: $(jq -r .csrf_token "$ARBEIT/anmeldung.json")" \
         -H 'content-type: application/octet-stream' --data-binary @"$ARBEIT/beleg.pdf" \
-        --output "$ARBEIT/dokument.json" \
+        -H "X-Dateiname: UTF-8''beleg.pdf" --output "$ARBEIT/dokument.json" \
         "$ADRESSE/api/verbindlichkeiten/akten/$akte/dokumente?dateiname=beleg.pdf"
     jq -r .id "$ARBEIT/dokument.json" > "$ARBEIT/dokument"
     # Eine Sicherung mit der alten Fassung. Die Aufbewahrung behält je Tag nur die jüngste;

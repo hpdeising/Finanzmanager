@@ -63,9 +63,9 @@ def neue_akte(client: TestClient, glaeubiger_id: str) -> str:
 def hochladen(client: TestClient, akte: str, daten: bytes, **parameter: str) -> str:
     antwort = client.post(
         f"{V}/akten/{akte}/dokumente",
-        params={"dateiname": "Brief.pdf", **parameter},
+        params=parameter,
         content=daten,
-        headers={"Content-Type": "application/octet-stream"},
+        headers={"Content-Type": "application/octet-stream", "X-Dateiname": "UTF-8''Brief.pdf"},
     )
     assert antwort.status_code == 201, antwort.text
     return antwort.json()["id"]

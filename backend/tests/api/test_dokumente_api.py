@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -73,6 +74,11 @@ def zahlung(client: TestClient, akte: str) -> str:
     return antwort.json()["id"]
 
 
+def kopf(dateiname: str) -> dict[str, str]:
+    """Der Dateiname im Header nach RFC 8187, nie in der URL."""
+    return {"X-Dateiname": "UTF-8''" + quote(dateiname, safe="")}
+
+
 def hochladen(
     client: TestClient,
     akte: str,
@@ -82,9 +88,9 @@ def hochladen(
 ) -> Any:
     return client.post(
         f"{V}/akten/{akte}/dokumente",
-        params={"dateiname": dateiname, **parameter},
+        params=parameter,
         content=daten,
-        headers={"Content-Type": "application/octet-stream"},
+        headers={"Content-Type": "application/octet-stream", **kopf(dateiname)},
     )
 
 
@@ -137,6 +143,32 @@ def test_abgelehnt(
     assert antwort.status_code == status
     if meldung is not None:
         assert antwort.json()["detail"] == meldung
+    assert liste(client, akte) == []
+    assert list(ablage.verzeichnis.iterdir()) == []
+
+
+def test_dateiname_nicht_in_der_url(client: TestClient, akte: str, ablage: Ablage) -> None:
+    """Ein Dateiname in der Query zählt nicht; ohne Header lehnt die Schnittstelle ab."""
+    antwort = client.post(
+        f"{V}/akten/{akte}/dokumente",
+        params={"dateiname": "Mahnung_Mustermann_Az_123.pdf"},
+        content=PDF,
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert antwort.status_code == 422
+    assert liste(client, akte) == []
+    assert list(ablage.verzeichnis.iterdir()) == []
+
+
+@pytest.mark.parametrize("wert", ["Titel.pdf", "UTF-8''Titel 1.pdf", "UTF-8''%FF.pdf"])
+def test_dateiname_falsch_kodiert(client: TestClient, akte: str, ablage: Ablage, wert: str) -> None:
+    antwort = client.post(
+        f"{V}/akten/{akte}/dokumente",
+        content=PDF,
+        headers={"Content-Type": "application/octet-stream", "X-Dateiname": wert},
+    )
+    assert antwort.status_code == 422
+    assert antwort.json()["detail"] == "Der Dateiname ist nicht nach RFC 8187 kodiert."
     assert liste(client, akte) == []
     assert list(ablage.verzeichnis.iterdir()) == []
 
