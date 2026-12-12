@@ -19,7 +19,6 @@ from sqlalchemy.orm import Session
 
 from app.kern.sicherheit import (
     SPERRDAUER,
-    SPERRE_NACH,
     Benutzer,
     PasswortUngueltigError,
     Zugang,
@@ -36,6 +35,7 @@ from app.kern.sicherung import lege_auftrag_an, stelle_sicherungsschluessel_sich
 from app.kern.web.abhaengigkeiten import (
     SITZUNG_COOKIE,
     AngemeldetAbh,
+    GeraetAbh,
     PasswortHasherAbh,
     Sitzung,
     installierter_haushalt,
@@ -44,7 +44,7 @@ from app.kern.web.abhaengigkeiten import (
 )
 
 _GESPERRT: Final = (
-    f"oder die Anmeldung ist nach {SPERRE_NACH} Fehlversuchen für "
+    "oder die Anmeldung ist nach zu vielen Fehlversuchen für "
     f"{int(SPERRDAUER.total_seconds() // 60)} Minuten gesperrt."
 )
 FEHLSCHLAG: Final = (
@@ -137,7 +137,11 @@ def lies_sitzung(request: Request, session: Sitzung) -> SitzungAusgabe:
 
 @router.post("/anmeldung")
 def melde_benutzer_an(
-    eingabe: AnmeldungEingabe, antwort: Response, session: Sitzung, hasher: PasswortHasherAbh
+    eingabe: AnmeldungEingabe,
+    antwort: Response,
+    session: Sitzung,
+    hasher: PasswortHasherAbh,
+    geraet: GeraetAbh,
 ) -> SitzungAusgabe:
     zeitpunkt = jetzt()
     benutzer = melde_an(
@@ -146,6 +150,7 @@ def melde_benutzer_an(
         passwort=eingabe.passwort,
         hasher=hasher,
         zeitpunkt=zeitpunkt,
+        geraet=geraet,
     )
     if benutzer is None:
         session.commit()  # Fehlversuche und Sperre bleiben erhalten
@@ -162,8 +167,11 @@ def setze_vergessenes_passwort(
     antwort: Response,
     session: Sitzung,
     hasher: PasswortHasherAbh,
+    geraet: GeraetAbh,
 ) -> SitzungAusgabe:
     """Neues Passwort mit dem Wiederherstellungsschlüssel; danach angemeldet (E-42).
+
+    Die Sperre je Gerät gilt wie bei der Anmeldung (Fachkonzept 11.1).
 
     Ältere Sicherungen öffnet das neue Passwort nicht; deshalb entsteht in derselben
     Transaktion ein Auftrag für eine neue Sicherung (E-44).
@@ -176,6 +184,7 @@ def setze_vergessenes_passwort(
             neues_passwort=eingabe.neues_passwort,
             hasher=hasher,
             zeitpunkt=jetzt(),
+            geraet=geraet,
         )
     except PasswortUngueltigError as fehler:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler

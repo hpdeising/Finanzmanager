@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Benutzer, Sitzung und Schlüsselumschläge (Fachkonzept 4.5, 11.1; Migrationen 0006, 0007).
+"""Benutzer, Sitzung, Schlüsselumschläge und Sperre je Gerät (Fachkonzept 4.5, 11.1).
 
-Kern-Tabellen; sie verweisen nur auf Kern-Tabellen (E-17). Die Rechte der Laufzeitrolle setzt
-die Migration: Benutzer werden nie gelöscht, an ihnen ändern sich nur Passwort-Hash,
-Fehlversuche und Sperre; an einer Sitzung nur der Zeitpunkt der letzten Aktivität. Ein
-Schlüsselumschlag wird nie gelöscht, nur neu umschlossen oder bestätigt.
+Migrationen 0006, 0007 und 0017. Kern-Tabellen; sie verweisen nur auf Kern-Tabellen (E-17). Die
+Rechte der Laufzeitrolle setzt die Migration: Benutzer werden nie gelöscht, an ihnen ändern
+sich nur Passwort-Hash und die Sperre des Heimnetzes; an einer Sitzung nur der Zeitpunkt der
+letzten Aktivität. Ein Schlüsselumschlag wird nie gelöscht, nur neu umschlossen oder bestätigt.
+Sperren je Gerät und Fehlversuche legt die Laufzeitrolle an und löscht sie wieder.
 """
 
 import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     LargeBinary,
@@ -38,7 +41,6 @@ class Benutzer(Basis):
             name="anmeldename_format",
         ),
         CheckConstraint("passwort_hash LIKE '$argon2id$%'", name="passwort_argon2id"),
-        CheckConstraint("fehlversuche >= 0", name="fehlversuche_nicht_negativ"),
         Index(
             "uq_benutzer_anmeldename",
             "haushalt_id",
@@ -53,8 +55,8 @@ class Benutzer(Basis):
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"))
     anmeldename: Mapped[str] = mapped_column(Text)
     passwort_hash: Mapped[str] = mapped_column(Text)
-    fehlversuche: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
-    gesperrt_bis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heimnetz_gesperrt_bis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Bis dahin sind alle Geräte im Heimnetz gesperrt (mehr als 50 Fehlversuche in 15 Minuten)."""
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -111,3 +113,33 @@ class SchluesselUmschlag(Basis):
     umschlag: Mapped[bytes] = mapped_column(LargeBinary)
     umschlossen_am: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     bestaetigt_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class GeraeteSperre(Basis):
+    """Fehlversuche in Folge und Sperre eines Benutzers auf einem Gerät (Fachkonzept 11.1).
+
+    ``geraet`` ist der HMAC-SHA-256 der Adresse (``app.kern.sicherheit.geraet``) oder ``lokal``
+    für den Rechner der Installation; die Adresse selbst steht nirgends.
+    """
+
+    __tablename__ = "geraetesperre"
+    __table_args__ = (
+        CheckConstraint("geraet ~ '^([0-9a-f]{64}|lokal)$'", name="geraet_format"),
+        CheckConstraint("fehlversuche >= 0", name="fehlversuche_nicht_negativ"),
+    )
+
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), primary_key=True)
+    geraet: Mapped[str] = mapped_column(Text, primary_key=True)
+    fehlversuche: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
+    gesperrt_bis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Fehlversuch(Basis):
+    """Zeitpunkt eines Fehlversuchs; zählt für die Sperre des Heimnetzes (Fachkonzept 11.1)."""
+
+    __tablename__ = "fehlversuch"
+    __table_args__ = (Index("ix_fehlversuch_benutzer_id_zeitpunkt", "benutzer_id", "zeitpunkt"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"))
+    zeitpunkt: Mapped[datetime] = mapped_column(DateTime(timezone=True))

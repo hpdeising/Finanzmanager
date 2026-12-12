@@ -30,6 +30,7 @@ from app.kern.sicherheit.anmeldung import (
     setze_passwort_hash,
     versuche,
 )
+from app.kern.sicherheit.geraet import Geraet
 from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag
 from app.kern.sicherheit.passwort import pruefe_passwortregeln
 from app.kern.sicherheit.schluessel import (
@@ -269,12 +270,13 @@ def setze_passwort_zurueck(
     neues_passwort: str,
     hasher: PasswordHasher,
     zeitpunkt: datetime,
+    geraet: Geraet,
 ) -> tuple[Benutzer, Zugang] | None:
     """Passwort vergessen: neues Passwort mit dem Wiederherstellungsschlüssel.
 
-    ``None`` bei jedem Fehlschlag; Sperre und Zähler wie bei der Anmeldung. Bei Erfolg wird
-    der DEK mit dem neuen Passwort umschlossen, alle Sitzungen enden, und die Sicherung des
-    Wiederherstellungsschlüssels gilt als bestätigt.
+    ``None`` bei jedem Fehlschlag; Sperre und Zähler je Gerät wie bei der Anmeldung (E-42).
+    Bei Erfolg wird der DEK mit dem neuen Passwort umschlossen, alle Sitzungen enden, und die
+    Sicherung des Wiederherstellungsschlüssels gilt als bestätigt.
 
     Raises:
         PasswortUngueltigError: wenn das neue Passwort die Regeln nicht erfüllt; geprüft wird
@@ -300,7 +302,9 @@ def setze_passwort_zurueck(
         return True
 
     if not versuche(
+        session,
         benutzer,
+        geraet=geraet,
         zeitpunkt=zeitpunkt,
         pruefe=pruefe,
         leerlauf=lambda: leite_ab(kanonisch, _LEERLAUF_SALZ, parameter),

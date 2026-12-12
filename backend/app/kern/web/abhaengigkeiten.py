@@ -30,8 +30,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.kern.dokumente import Ablage, Gotenberg
 from app.kern.haushalt import Haushalt
 from app.kern.sicherheit import (
+    ADRESS_HEADER,
     HOECHSTDAUER,
     Benutzer,
+    Geraet,
+    Geraetekennung,
     NeueSitzung,
     dek_der_sitzung,
     jetzt,
@@ -182,6 +185,19 @@ def passwort_hasher(request: Request) -> PasswordHasher:
 
 
 PasswortHasherAbh = Annotated[PasswordHasher, Depends(passwort_hasher)]
+
+
+def geraet(request: Request) -> Geraet:
+    """Gerät der Anfrage für die Sperre (Fachkonzept 11.1): nur aus ``X-Real-IP`` von nginx.
+
+    Andere Angaben wie ``X-Forwarded-For`` oder die Adresse der Verbindung zählen nicht; die
+    Verbindung kommt immer von nginx. Ohne den Header ist es der Rechner der Installation.
+    """
+    kennung: Geraetekennung = request.app.state.geraetekennung
+    return kennung.geraet(request.headers.get(ADRESS_HEADER))
+
+
+GeraetAbh = Annotated[Geraet, Depends(geraet)]
 
 
 def setze_sitzungscookie(antwort: Response, neu: NeueSitzung) -> None:

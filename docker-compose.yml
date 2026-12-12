@@ -173,6 +173,11 @@ services:
     # Prüfungen von install.sh und update.sh. Ins Heimnetz geht nur der Dienst „https“.
     ports:
       - "127.0.0.1:${FINANZMANAGER_PORT:-8080}:80"
+    # Im Netz „https“ erreicht der Dienst „https“ die Oberfläche; nur von dessen fester Adresse
+    # übernimmt nginx die Adresse eines Geräts (Sperre je Gerät, betrieb/nginx.conf).
+    networks:
+      - default
+      - https
     depends_on:
       backend:
         condition: service_healthy
@@ -195,6 +200,12 @@ services:
       FINANZMANAGER_ZERTIFIKAT: ${FINANZMANAGER_ZERTIFIKAT:-eigene-ca}
     ports:
       - "${FINANZMANAGER_HTTPS_PORT:-443}:443"
+    # Nur im eigenen Netz mit der Oberfläche, mit fester Adresse: Von ihr übernimmt nginx die
+    # Adresse des Geräts aus X-Forwarded-For (Fachkonzept 11.1, Sperre je Gerät). Backend und
+    # Datenbank erreicht Caddy nicht.
+    networks:
+      https:
+        ipv4_address: 10.207.52.242
     volumes:
       - ./betrieb/Caddyfile:/etc/caddy/Caddyfile:ro
       - zertifizierungsstelle:/data
@@ -207,6 +218,15 @@ services:
 networks:
   pdf:
     internal: true
+  # Zwischen den Diensten „https“ und „frontend“, mit festem Subnetz für die feste Adresse von
+  # „https“ (betrieb/nginx.conf, set_real_ip_from). Ein Bereich, den Docker nicht selbst vergibt.
+  # Adressen ohne feste Zuteilung (die Oberfläche) vergibt Docker nur aus ip_range, sonst bekäme
+  # die zuerst startende Oberfläche die Adresse von „https“.
+  https:
+    ipam:
+      config:
+        - subnet: 10.207.52.240/29
+          ip_range: 10.207.52.244/30
 
 volumes:
   daten18:
