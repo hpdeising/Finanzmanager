@@ -182,7 +182,9 @@ schritt_daten() {
         --output "$ARBEIT/dokument.json" \
         "$ADRESSE/api/verbindlichkeiten/akten/$akte/dokumente?dateiname=beleg.pdf"
     jq -r .id "$ARBEIT/dokument.json" > "$ARBEIT/dokument"
-    # Eine Sicherung mit der alten Fassung; über sie läuft nach dem Update die Probe.
+    # Eine Sicherung mit der alten Fassung. Die Aufbewahrung behält je Tag nur die jüngste;
+    # update.sh legt am selben Tag seine eigene von vor dem Update an, und über die läuft die
+    # Probe nach dem Update.
     ./sichern.sh < /dev/null
     find sicherungen -name 'finanzmanager-*.sicherung' | sort | tail -n 1 > "$ARBEIT/sicherung"
     [ -s "$ARBEIT/sicherung" ] || fehler "sichern.sh hat keine Sicherung angelegt."
@@ -308,8 +310,14 @@ schritt_update() {
     anmelden
     schnappschuss nachher
     vergleiche nachher
-    # Probe mit dem Wiederherstellungsschlüssel über die Sicherung von vor dem Update.
-    sicherung="$(cat "$ARBEIT/sicherung")"
+    # Probe mit dem Wiederherstellungsschlüssel über die Sicherung von vor dem Update: die, die
+    # update.sh mit der alten Fassung angelegt hat. Ihr Kopf nennt den alten Stand der
+    # Migrationen.
+    sicherung="$(sed -n 's/^.*Die Sicherung von vorher: //p' "$ARBEIT/update.log" | tail -n 1)"
+    [ -n "$sicherung" ] && [ -f "$sicherung" ] \
+        || fehler "update.sh nennt keine Sicherung von vor dem Update."
+    # Die Datei gehört dem Container (Rechte 600); lesen nur mit sudo.
+    test "$(sudo tar -xOf "$sicherung" kopf.json | jq -r .revision)" = "$alt_kopf"
     ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$sicherung" < "$ARBEIT/schluessel" \
         | tee "$ARBEIT/probe.log"
     grep -F "Probe bestanden" "$ARBEIT/probe.log"
