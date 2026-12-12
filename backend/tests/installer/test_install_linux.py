@@ -22,6 +22,8 @@ SKRIPT = REPO / "installer" / "linux" / "install.sh"
 GEMEINSAM = REPO / "installer" / "gemeinsam" / "installieren.sh"
 SICHERUNGSZIEL = REPO / "installer" / "gemeinsam" / "sicherungsziel.sh"
 EINMALCODE_SKRIPT = REPO / "installer" / "gemeinsam" / "einmalcode.sh"
+VOR_UPDATE_SKRIPT = REPO / "installer" / "gemeinsam" / "vor-update.sh"
+VOR_UPDATE = "finanzmanager-vor-update.txt"
 # Aus den Systemordnern, nicht aus dem PATH der Testumgebung, der eigene Hüllen enthalten kann.
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 WERKZEUGE = (
@@ -179,6 +181,7 @@ def baue_installation(tmp_path: Path) -> Installation:
     shutil.copy2(GEMEINSAM, ordner / "installer" / "gemeinsam" / "installieren.sh")
     shutil.copy2(SICHERUNGSZIEL, ordner / "installer" / "gemeinsam" / "sicherungsziel.sh")
     shutil.copy2(EINMALCODE_SKRIPT, ordner / "installer" / "gemeinsam" / "einmalcode.sh")
+    shutil.copy2(VOR_UPDATE_SKRIPT, ordner / "installer" / "gemeinsam" / "vor-update.sh")
     (ordner / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
@@ -638,3 +641,45 @@ def test_ungueltige_bilder_env_bricht_vor_jeder_aenderung_ab(
     assert "bilder.env" in lauf.fehler
     assert not inst.env_datei.exists()
     assert inst.gestartet() == []
+
+
+# --- Sicherung von vor dem Update (Fachkonzept 11.1, Aufbewahrung) ------------------------------
+
+
+def test_im_update_wird_die_juengste_sicherung_gekennzeichnet(inst: Installation) -> None:
+    """Auch wenn das Update-Skript einer älteren Fassung (v0.1.0a1) es nicht tut."""
+    ziel = inst.ordner / "sicherungen"
+    ziel.mkdir(mode=0o700)
+    for name in (
+        "finanzmanager-20261208T033000Z.sicherung",
+        "finanzmanager-20261209T150000Z.sicherung",
+    ):
+        (ziel / name).write_bytes(b"")
+    (inst.ordner / ".aktualisierung" / "vorher").mkdir(parents=True)
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 0, lauf.fehler
+    assert (ziel / VOR_UPDATE).read_text(encoding="utf-8") == (
+        "finanzmanager-20261209T150000Z.sicherung\n"
+    )
+    assert "WARNUNG: Die Sicherung von vor dem Update" not in lauf.fehler
+
+
+def test_ohne_update_keine_kennzeichnung(inst: Installation) -> None:
+    ziel = inst.ordner / "sicherungen"
+    ziel.mkdir(mode=0o700)
+    (ziel / "finanzmanager-20261209T150000Z.sicherung").write_bytes(b"")
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 0, lauf.fehler
+    assert not (ziel / VOR_UPDATE).exists()
+
+
+def test_kennzeichnung_scheitert_nur_mit_warnung(inst: Installation) -> None:
+    ziel = inst.ordner / "sicherungen"
+    ziel.mkdir(mode=0o700)
+    (ziel / "finanzmanager-20261209T150000Z.sicherung").write_bytes(b"")
+    (ziel / VOR_UPDATE).mkdir()
+    (inst.ordner / ".aktualisierung").mkdir()
+    lauf = starte(inst, "--ohne-rueckfragen")
+    assert lauf.code == 0, lauf.fehler
+    assert "WARNUNG: Die Sicherung von vor dem Update ist nicht gekennzeichnet" in lauf.fehler
+    assert list((ziel / VOR_UPDATE).iterdir()) == []

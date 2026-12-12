@@ -326,6 +326,26 @@ schritt_update() {
     ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$sicherung" < "$ARBEIT/schluessel" \
         | tee "$ARBEIT/probe.log"
     grep -F "Probe bestanden" "$ARBEIT/probe.log"
+    # Die Sicherung von vor dem Update ist gekennzeichnet (vom install.sh der neuen Fassung, weil
+    # das update.sh des Releases es noch nicht kann) und übersteht eine weitere Sicherung am
+    # selben Tag, die sonst nur die jüngste des Tages behielte (Fachkonzept 11.1, Aufbewahrung).
+    test "$(cat sicherungen/finanzmanager-vor-update.txt)" = "${sicherung##*/}"
+    ./sichern.sh < /dev/null | tee "$ARBEIT/danach.log"
+    neueste="$(find sicherungen -name 'finanzmanager-*.sicherung' | sort | tail -n 1)"
+    [ "$neueste" != "${sicherung#./}" ] || fehler "sichern.sh hat keine neue Sicherung angelegt."
+    test "$(tag_der_sicherung "$neueste")" = "$(tag_der_sicherung "$sicherung")" \
+        || fehler "Die weitere Sicherung liegt nicht am selben Tag; der Beleg gilt nicht."
+    [ -f "$sicherung" ] || fehler "Die Aufbewahrung hat die Sicherung von vor dem Update gelöscht."
+    echo "Sicherung von vor dem Update nach einer weiteren am selben Tag noch da: ${sicherung##*/}"
+}
+
+# Tag einer Sicherung in der Zeitzone der Installation (Europe/Berlin, Fachkonzept 11.1) aus dem
+# Zeitstempel im Namen, etwa finanzmanager-20261212T061243Z.sicherung.
+tag_der_sicherung() {
+    local stempel
+    stempel="$(basename "$1" .sicherung)"
+    stempel="${stempel#finanzmanager-}"
+    TZ=Europe/Berlin date -d "${stempel:0:4}-${stempel:4:2}-${stempel:6:2}T${stempel:9:2}:${stempel:11:2}:${stempel:13:2}Z" +%F
 }
 
 case "${1:-}" in

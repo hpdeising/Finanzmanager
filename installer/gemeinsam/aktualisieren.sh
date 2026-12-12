@@ -8,7 +8,9 @@
 #
 #   1. Archiv prüfen und auspacken; ohne gültige Prüfsumme und bilder.env ändert sich nichts.
 #   2. Backend, Oberfläche und Sicherungsdienst anhalten und sichern (sichern.sh). Fehlt im Ziel
-#      die Markierung (Kap. 11.1), bricht es vorher ab, ohne etwas zu ändern.
+#      die Markierung (Kap. 11.1), bricht es vorher ab, ohne etwas zu ändern. Die Sicherung wird
+#      als die von vor dem Update gekennzeichnet (installer/gemeinsam/vor-update.sh); die
+#      Aufbewahrung behält sie, bis ein neueres Update eine neue kennzeichnet.
 #   3. Die bisherigen Dateien zur Seite legen, die neuen einspielen.
 #   4. Neue Images über ihren Digest laden und starten; der Dienst „einrichtung“ migriert
 #      dabei (das install.sh der neuen Fassung).
@@ -26,6 +28,11 @@
 fehler() {
     printf '%s\n' "$@" >&2
     exit 1
+}
+
+warne_vor_update() {
+    echo "   WARNUNG: Die Sicherung von vor dem Update ist nicht gekennzeichnet; die Aufbewahrung" >&2
+    echo "   kann sie mit der nächsten Sicherung desselben Tages löschen. Bitte selbst kopieren." >&2
 }
 
 aktualisieren() {
@@ -127,6 +134,9 @@ aktualisieren() {
         fehler "In $ziel liegt keine neue Sicherung; nichts wurde geändert."
     fi
     echo "   $ziel/$sicherung"
+    # Die Aufbewahrung behält diese Sicherung, bis ein neueres Update eine neue kennzeichnet
+    # (Kap. 11.1); sonst löschte sie schon die nächste Sicherung desselben Tages.
+    installer/gemeinsam/vor-update.sh "$ziel" "$sicherung" || warne_vor_update
 
     echo "3. Neue Fassung einspielen"
     # Alles außer dem Arbeitsordner und einem Ziel der Sicherungen im Installationsordner.

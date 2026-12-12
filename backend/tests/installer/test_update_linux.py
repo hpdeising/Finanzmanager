@@ -23,6 +23,8 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 SKRIPT = REPO / "installer" / "linux" / "update.sh"
 GEMEINSAM = REPO / "installer" / "gemeinsam" / "aktualisieren.sh"
+VOR_UPDATE_SKRIPT = REPO / "installer" / "gemeinsam" / "vor-update.sh"
+VOR_UPDATE = "finanzmanager-vor-update.txt"
 # Aus den Systemordnern, nicht aus dem PATH der Testumgebung, der eigene Hüllen enthalten kann.
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 WERKZEUGE = (
@@ -36,6 +38,7 @@ WERKZEUGE = (
     "gzip",
     "head",
     "mkdir",
+    "mv",
     "rm",
     "sed",
     "sort",
@@ -179,6 +182,7 @@ def inst(tmp_path: Path) -> Installation:
     _ausfuehrbar(ordner / "installer" / "linux" / "update.sh", SKRIPT.read_text(encoding="utf-8"))
     (ordner / "installer" / "gemeinsam").mkdir()
     shutil.copy2(GEMEINSAM, ordner / "installer" / "gemeinsam" / "aktualisieren.sh")
+    shutil.copy2(VOR_UPDATE_SKRIPT, ordner / "installer" / "gemeinsam" / "vor-update.sh")
     _ausfuehrbar(ordner / "installer" / "linux" / "install.sh", "#!/bin/sh\n# alt\n")
     _ausfuehrbar(ordner / "sichern.sh", SICHERN)
     _ausfuehrbar(ordner / "wiederherstellen.sh", WIEDERHERSTELLEN)
@@ -405,10 +409,13 @@ def test_start_scheitert_vor_der_migration(inst: Installation) -> None:
     )
     assert not (inst.ordner / "nur-neu.txt").exists()
     assert not inst.arbeit.exists()
+    # Die Sicherung von vor dem Update bleibt gekennzeichnet; auch ohne Migration ist sie die
+    # jüngste Sicherung der Vorversion.
     assert sorted(p.name for p in (inst.ordner / "sicherungen").iterdir()) == [
         ALTE_SICHERUNG,
         NEUE_SICHERUNG,
         MARKIERUNG,
+        VOR_UPDATE,
     ]
     aufrufe = inst.aufrufe()
     assert _vor(
@@ -511,3 +518,34 @@ def test_macos_startet_das_install_sh_fuer_macos(inst: Installation) -> None:
     aufrufe = inst.aufrufe()
     assert "neues macos/install.sh --ohne-rueckfragen | # neu" in aufrufe
     assert not [a for a in aufrufe if a.startswith("neues linux/")]
+
+
+# --- Sicherung von vor dem Update (Fachkonzept 11.1, Aufbewahrung) ------------------------------
+
+
+def test_sicherung_von_vor_dem_update_ist_gekennzeichnet(inst: Installation) -> None:
+    lauf = starte(inst)
+    assert lauf.code == 0, lauf.fehler
+    assert inst.lies(f"sicherungen/{VOR_UPDATE}") == NEUE_SICHERUNG + "\n"
+    assert "WARNUNG" not in lauf.fehler
+
+
+def test_ein_neueres_update_kennzeichnet_seine_sicherung(inst: Installation) -> None:
+    (inst.ordner / "sicherungen" / VOR_UPDATE).write_text(ALTE_SICHERUNG + "\n", encoding="utf-8")
+    lauf = starte(inst)
+    assert lauf.code == 0, lauf.fehler
+    assert inst.lies(f"sicherungen/{VOR_UPDATE}") == NEUE_SICHERUNG + "\n"
+
+
+def test_auch_beim_zurueckkehren_bleibt_die_kennzeichnung(inst: Installation) -> None:
+    lauf = starte(inst, ATTRAPPE_INSTALL="kaputt")
+    assert lauf.code == 1
+    assert inst.lies(f"sicherungen/{VOR_UPDATE}") == NEUE_SICHERUNG + "\n"
+
+
+def test_kennzeichnung_scheitert_nur_mit_warnung(inst: Installation) -> None:
+    (inst.ordner / "sicherungen" / VOR_UPDATE).mkdir()
+    lauf = starte(inst)
+    assert lauf.code == 0, lauf.fehler
+    assert "WARNUNG: Die Sicherung von vor dem Update ist nicht gekennzeichnet" in lauf.fehler
+    assert "Aktualisiert auf v0.2.0" in lauf.aus
