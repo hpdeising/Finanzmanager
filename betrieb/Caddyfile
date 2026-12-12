@@ -34,6 +34,24 @@
 		# angeboten bekommen (Alt-Svc).
 		protocols h1 h2
 	}
+	# Protokoll ohne Adressen von Geräten (CLAUDE.md, Fachkonzept 11.1): Ein Fehler nach hinten,
+	# etwa eine nicht erreichbare Oberfläche, landet im Fehlerprotokoll mit der Anfrage. Aus ihr
+	# fallen Adresse und Port des Clients und alle Header weg, auch weitergereichte wie
+	# X-Forwarded-For. Zugriffe protokolliert Caddy ohnehin nicht (keine Direktive „log“ an der
+	# Site); Meldungen der Go-Standardbibliothek mit Adressen kommen nur auf Stufe DEBUG.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+			}
+		}
+		level INFO
+	}
 }
 
 # Nur TLS 1.2 und 1.3 mit den Cipher-Suites aus Caddys Vorgabe (nur AEAD mit ECDHE).
