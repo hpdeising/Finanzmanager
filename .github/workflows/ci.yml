@@ -908,3 +908,51 @@ jobs:
       - name: Aufräumen
         if: always()
         run: docker compose down --volumes
+
+  # Update vom jüngsten veröffentlichten Release auf den aktuellen Stand (Fachkonzept 11.2,
+  # „Ablauf eines Updates“), wie ein Nutzer es tut: Archiv laden und gegen die Prüfsumme prüfen,
+  # mit den Images aus ghcr.io installieren, Daten anlegen, mit update.sh aktualisieren. Davor
+  # der Rückweg nach einem absichtlich gescheiterten Update. Ist das Release nicht erreichbar,
+  # scheitert der Job. Den Testweg für die Images des aktuellen Stands (eigene Registry unter
+  # dem Namen ghcr.io, nur auf diesem Runner) beschreibt .github/skripte/update-pruefen.sh.
+  update:
+    name: Update vom letzten Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Jüngstes Release installieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/skripte/update-pruefen.sh release
+
+      - name: Haushalt, Akte mit Buchungen, Dokument und Sicherung
+        run: .github/skripte/update-pruefen.sh daten
+
+      - name: Images des aktuellen Stands als Testfassung
+        run: .github/skripte/update-pruefen.sh testfassung
+
+      - name: Rückweg nach gescheitertem Update
+        run: .github/skripte/update-pruefen.sh rueckweg
+
+      - name: Update auf den aktuellen Stand
+        run: .github/skripte/update-pruefen.sh update
+
+      - name: Protokolle bei Fehler
+        if: failure()
+        run: |
+          cd "$(cat "$RUNNER_TEMP/update/installation")"
+          docker compose logs --no-color
+
+      - name: Aufräumen
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/update/installation" ]; then
+            cd "$(cat "$RUNNER_TEMP/update/installation")"
+            docker compose down --volumes || true
+          fi
+          docker rm --force ghcr-attrappe || true

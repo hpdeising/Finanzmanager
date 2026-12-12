@@ -1,0 +1,325 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Update vom jüngsten Release auf den aktuellen Stand (CI, Job „Update vom letzten Release“;
+# Fachkonzept 11.2, „Ablauf eines Updates“). Jeder Schritt ist ein Aufruf mit eigenem Namen:
+#
+#   release      Jüngstes veröffentlichtes Release laden, Archiv gegen die Prüfsumme prüfen,
+#                auspacken und mit install.sh einrichten wie ein Nutzer (Images aus ghcr.io).
+#   daten        Haushalt mit Einmalcode, Akte mit Buchungen, Dokument, eine Sicherung.
+#   testfassung  Images des aktuellen Stands bauen und als veröffentlichte Fassung verpacken.
+#   rueckweg     Absichtlich scheiterndes Update: zurück zu alten Images und Sicherung.
+#   update       Update mit update.sh auf den aktuellen Stand und Prüfungen danach.
+#
+# Ist das Release nicht erreichbar, scheitert „release“; übersprungen wird nichts.
+#
+# Testweg für die Images des aktuellen Stands (nur hier, nie beim Nutzer): install.sh nimmt in
+# bilder.env nur Images unter ghcr.io mit festem Digest an, und diese Prüfung bleibt, wie sie
+# ist. Die Images eines Pull Requests gehören aber nicht ins öffentliche ghcr.io. „testfassung“
+# startet deshalb auf diesem Runner eine eigene Registry unter dem Namen ghcr.io: an 127.0.0.1,
+# mit einem Zertifikat, dem nur der Docker-Daemon dieses Runners vertraut
+# (/etc/docker/certs.d/ghcr.io), und einem Eintrag in /etc/hosts. Das geschieht erst, nachdem
+# „release“ die Images des Releases aus dem echten ghcr.io geladen hat. Die Testimages liegen
+# unter ghcr.io/ci-pruefung/…, einem Namen, den es im echten ghcr.io für dieses Projekt nicht
+# gibt. update.sh, install.sh und bilder.env laufen unverändert wie beim Nutzer.
+set -euo pipefail
+
+QUELLE="$(cd "$(dirname "$0")/../.." && pwd)"
+REPO="${GITHUB_REPOSITORY:-hpdeising/Finanzmanager}"
+ARBEIT="${RUNNER_TEMP:?RUNNER_TEMP fehlt}/update"
+ADRESSE="http://127.0.0.1:8080"
+PASSWORT="Update-Passwort-1"
+STICHTAG="2026-12-01"
+REGISTRY_BILD="registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e"
+TESTBILDER="ghcr.io/ci-pruefung"
+
+fehler() {
+    printf 'FEHLER: %s\n' "$@" >&2
+    exit 1
+}
+
+# Höchste Revision der Migrationen in einem Quellbaum (Dateinamen beginnen mit der Nummer).
+kopf_revision() {
+    local datei
+    datei="$(find "$1/backend/migrations/versions" -name '[0-9]*.py' | sort | tail -n 1)"
+    sed -n 's/^revision[^=]*= *"\(.*\)"$/\1/p' "$datei"
+}
+
+installation() {
+    cat "$ARBEIT/installation"
+}
+
+# Stand der Datenbank, wie Alembic ihn vermerkt.
+alembic_stand() {
+    docker compose exec -T db psql -U postgres -d finanzmanager -tAc \
+        'SELECT version_num FROM alembic_version'
+}
+
+# Image, mit dem ein Dienst gerade läuft.
+laufendes_bild() {
+    docker inspect --format '{{.Config.Image}}' "$(docker compose ps --quiet "$1")"
+}
+
+anmelden() {
+    curl --fail --silent --show-error --cookie-jar "$ARBEIT/sitzung" -X POST \
+        -H 'content-type: application/json' \
+        -d "$(jq -n --arg p "$PASSWORT" '{anmeldename: "update", passwort: $p}')" \
+        --output "$ARBEIT/anmeldung.json" "$ADRESSE/api/anmeldung"
+}
+
+lies() {
+    curl --fail --silent --show-error --cookie "$ARBEIT/sitzung" "$ADRESSE$1"
+}
+
+# Was ein Update nicht ändern darf: Akte (Ereignisse und Berechnung zu festem Stichtag),
+# Buchungen mit ihren Postings (aus der Datenbank, nur feste Spalten), Dokument samt Inhalt.
+schnappschuss() {
+    local ziel="$ARBEIT/$1" akte dokument
+    mkdir -p "$ziel"
+    akte="$(cat "$ARBEIT/akte")"
+    dokument="$(cat "$ARBEIT/dokument")"
+    lies /api/verbindlichkeiten/akten \
+        | jq -S '[.[] | {id, aktenzeichen_glaeubiger, glaeubiger_name}]' > "$ziel/akten.json"
+    lies "/api/verbindlichkeiten/akten/$akte?stichtag=$STICHTAG" | jq -S '{
+        id, glaeubiger_name, aktenzeichen_glaeubiger,
+        ereignisse: [.ereignisse[] | {id, typ, datum, betrag, storniert}],
+        berechnung: (.berechnung | {hauptforderung, zinsen, kosten, restschuld, ueberzahlung})
+    }' > "$ziel/akte.json"
+    lies "/api/verbindlichkeiten/akten/$akte/dokumente" \
+        | jq -S '[.[] | {id, art, dateiname, groesse, angelegt_am}]' > "$ziel/dokumente.json"
+    lies "/api/verbindlichkeiten/akten/$akte/dokumente/$dokument/inhalt" > "$ziel/dokument.pdf"
+    docker compose exec -T db psql -U postgres -d finanzmanager -tA -c "
+        SELECT b.id, b.art, b.wertstellung, b.buchungsdatum, b.erfasst_am, b.storno_von,
+               p.id, p.konto_id, p.betrag
+        FROM buchung b JOIN posting p ON p.buchung_id = b.id
+        ORDER BY b.id, p.id" > "$ziel/buchungen.txt"
+}
+
+vergleiche() {
+    local datei
+    for datei in akten.json akte.json dokumente.json dokument.pdf buchungen.txt; do
+        cmp "$ARBEIT/vorher/$datei" "$ARBEIT/$1/$datei" \
+            || { diff "$ARBEIT/vorher/$datei" "$ARBEIT/$1/$datei" || true; fehler "$datei hat sich geändert."; }
+    done
+    echo "Akte, Buchungen und Dokument unverändert."
+}
+
+schritt_release() {
+    rm -rf "$ARBEIT"
+    mkdir -p "$ARBEIT/release"
+    # Jüngstes veröffentlichtes Release, auch eine Vorabfassung; Entwürfe zählen nicht.
+    local tag archiv id name
+    tag="$(gh api "repos/$REPO/releases?per_page=100" \
+        --jq '[.[] | select(.draft | not)] | sort_by(.published_at) | last | .tag_name // empty')"
+    [ -n "$tag" ] || fehler "Kein veröffentlichtes Release in $REPO."
+    echo "Jüngstes Release: $tag"
+    archiv="finanzmanager-$tag.tar.gz"
+    for name in "$archiv" "$archiv.sha256"; do
+        id="$(gh api "repos/$REPO/releases/tags/$tag" \
+            --jq ".assets[] | select(.name == \"$name\") | .id")"
+        [ -n "$id" ] || fehler "Im Release $tag fehlt $name."
+        gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$id" \
+            > "$ARBEIT/release/$name"
+    done
+    # Wie im README („Installieren unter Linux“).
+    (cd "$ARBEIT/release" && sha256sum -c "$archiv.sha256")
+    tar -xzf "$ARBEIT/release/$archiv" -C "$ARBEIT"
+    local ordner="$ARBEIT/finanzmanager-$tag"
+    [ -f "$ordner/bilder.env" ] || fehler "Das Archiv enthält keine bilder.env."
+    printf '%s\n' "$ordner" > "$ARBEIT/installation"
+    printf '%s\n' "$tag" > "$ARBEIT/alt-fassung"
+    cd "$ordner"
+    installer/linux/install.sh --ohne-rueckfragen < /dev/null | tee "$ARBEIT/install.log"
+    grep -F "Der Finanzmanager läuft: $ADRESSE" "$ARBEIT/install.log"
+    local backend
+    backend="$(sed -n 's/^FINANZMANAGER_BACKEND_BILD=//p' bilder.env)"
+    printf '%s\n' "$backend" > "$ARBEIT/alt-backend"
+    test "$(laufendes_bild backend)" = "$backend"
+    test "$(alembic_stand)" = "$(kopf_revision "$ordner")"
+    curl --fail --silent --show-error "$ADRESSE/api/info" \
+        | jq -e --arg f "${tag#v}" '.version == $f'
+}
+
+schritt_daten() {
+    cd "$(installation)"
+    local code auftrag
+    code="$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env | tail -n 1)"
+    [ -n "$code" ] || fehler "Kein Einmalcode in der .env."
+    curl --fail --silent --show-error --cookie-jar "$ARBEIT/sitzung" -X POST \
+        -H 'content-type: application/json' \
+        -d "$(jq -n --arg c "$code" --arg p "$PASSWORT" \
+            '{bundesland: "SH", anmeldename: "update", passwort: $p, einmalcode: $c}')" \
+        --output "$ARBEIT/einrichtung.json" "$ADRESSE/api/haushalt"
+    jq -r .wiederherstellungsschluessel "$ARBEIT/einrichtung.json" > "$ARBEIT/schluessel"
+    printf '%s\n' "$PASSWORT" > "$ARBEIT/passwort"
+    curl --fail --silent --show-error --cookie "$ARBEIT/sitzung" -X POST \
+        -H 'content-type: application/json' \
+        -H "X-CSRF-Token: $(jq -r .csrf_token "$ARBEIT/einrichtung.json")" \
+        -d "$(jq -n --rawfile s "$ARBEIT/schluessel" '{wiederherstellungsschluessel: $s}')" \
+        --output "$ARBEIT/bestaetigung.json" \
+        "$ADRESSE/api/zugang/wiederherstellungsschluessel/bestaetigung"
+    # Die Bestätigung beauftragt den Sicherungsdienst; erst danach weiter.
+    auftrag="$(jq -r .sicherungsauftrag "$ARBEIT/bestaetigung.json")"
+    for _ in $(seq 1 90); do
+        case "$(lies "/api/sicherungsauftraege/$auftrag" | jq -r .status)" in
+            fertig) break ;;
+            fehlgeschlagen) fehler "Der Sicherungsdienst ist gescheitert." ;;
+        esac
+        sleep 1
+    done
+    # Akte mit Buchungen: die Beispielakte (GK-0001, erfundene Daten) mit ihren Zahlungen.
+    docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q angelegt
+    test "$(docker compose exec -T db psql -U postgres -d finanzmanager -tAc \
+        'SELECT count(*) FROM buchung')" -gt 0
+    anmelden
+    local akte
+    akte="$(lies /api/verbindlichkeiten/akten | jq -r '.[0].id')"
+    printf '%s\n' "$akte" > "$ARBEIT/akte"
+    printf '%%PDF-1.4\nUpdate Beleg\n%%%%EOF\n' > "$ARBEIT/beleg.pdf"
+    curl --fail --silent --show-error --cookie "$ARBEIT/sitzung" -X POST \
+        -H "X-CSRF-Token: $(jq -r .csrf_token "$ARBEIT/anmeldung.json")" \
+        -H 'content-type: application/octet-stream' --data-binary @"$ARBEIT/beleg.pdf" \
+        --output "$ARBEIT/dokument.json" \
+        "$ADRESSE/api/verbindlichkeiten/akten/$akte/dokumente?dateiname=beleg.pdf"
+    jq -r .id "$ARBEIT/dokument.json" > "$ARBEIT/dokument"
+    # Eine Sicherung mit der alten Fassung; über sie läuft nach dem Update die Probe.
+    ./sichern.sh < /dev/null
+    find sicherungen -name 'finanzmanager-*.sicherung' | sort | tail -n 1 > "$ARBEIT/sicherung"
+    [ -s "$ARBEIT/sicherung" ] || fehler "sichern.sh hat keine Sicherung angelegt."
+    schnappschuss vorher
+    cmp "$ARBEIT/beleg.pdf" "$ARBEIT/vorher/dokument.pdf"
+    test "$(jq '.ereignisse | length' "$ARBEIT/vorher/akte.json")" -gt 0
+    test -s "$ARBEIT/vorher/buchungen.txt"
+}
+
+# Archiv einer veröffentlichten Fassung wie in .github/workflows/veroeffentlichen.yml, nur mit
+# den Testimages; die Fassung in bilder.env ist frei wählbar.
+verpacke() {
+    local fassung="$1" ordner="$2"
+    mkdir -p "$ordner/bilder"
+    {
+        echo "# Testfassung der CI ($fassung); nur auf diesem Runner gültig."
+        echo "FINANZMANAGER_VERSION=$fassung"
+        echo "FINANZMANAGER_BACKEND_BILD=$(cat "$ARBEIT/neu-backend")"
+        echo "FINANZMANAGER_FRONTEND_BILD=$(cat "$ARBEIT/neu-frontend")"
+        echo "FINANZMANAGER_QUELLCODE_URL=${GITHUB_SERVER_URL:-https://github.com}/$REPO/tree/${GITHUB_SHA:-main}"
+    } > "$ordner/bilder/bilder.env"
+    git -C "$QUELLE" archive --format=tar.gz --prefix="finanzmanager-$fassung/" \
+        --add-file="$ordner/bilder/bilder.env" --output="$ordner/finanzmanager-$fassung.tar.gz" HEAD
+    (cd "$ordner" && sha256sum "finanzmanager-$fassung.tar.gz" > "finanzmanager-$fassung.tar.gz.sha256")
+}
+
+schritt_testfassung() {
+    cd "$QUELLE"
+    local fassung
+    fassung="v$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/pyproject.toml)"
+    printf '%s\n' "$fassung" > "$ARBEIT/neu-fassung"
+    docker build --file backend/Dockerfile --tag "$TESTBILDER/finanzmanager-backend:$fassung" .
+    docker build --file frontend/Dockerfile --tag "$TESTBILDER/finanzmanager-frontend:$fassung" .
+
+    # Registry unter dem Namen ghcr.io, nur für diesen Runner (Kopf dieser Datei).
+    mkdir -p "$ARBEIT/registry"
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+        -subj /CN=ghcr.io -addext subjectAltName=DNS:ghcr.io \
+        -keyout "$ARBEIT/registry/ghcr.key" -out "$ARBEIT/registry/ghcr.crt" 2> /dev/null
+    chmod 644 "$ARBEIT/registry/ghcr.key"
+    sudo mkdir -p /etc/docker/certs.d/ghcr.io
+    sudo cp "$ARBEIT/registry/ghcr.crt" /etc/docker/certs.d/ghcr.io/ca.crt
+    docker run --detach --name ghcr-attrappe --publish 127.0.0.1:443:443 \
+        --volume "$ARBEIT/registry:/certs:ro" \
+        --env REGISTRY_HTTP_ADDR=0.0.0.0:443 \
+        --env REGISTRY_HTTP_TLS_CERTIFICATE=/certs/ghcr.crt \
+        --env REGISTRY_HTTP_TLS_KEY=/certs/ghcr.key \
+        "$REGISTRY_BILD" > /dev/null
+    echo "127.0.0.1 ghcr.io" | sudo tee -a /etc/hosts > /dev/null
+    for _ in $(seq 1 30); do
+        curl --fail --silent --cacert "$ARBEIT/registry/ghcr.crt" https://ghcr.io/v2/ > /dev/null && break
+        sleep 1
+    done
+    curl --fail --silent --show-error --cacert "$ARBEIT/registry/ghcr.crt" https://ghcr.io/v2/ > /dev/null
+
+    local teil bild digest
+    for teil in backend frontend; do
+        bild="$TESTBILDER/finanzmanager-$teil"
+        docker push --quiet "$bild:$fassung" > /dev/null
+        digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$bild:$fassung" \
+            | grep -x "$bild@sha256:[0-9a-f]\{64\}")"
+        printf '%s\n' "$digest" > "$ARBEIT/neu-$teil"
+        # update.sh soll die Images aus der Registry laden, nicht aus dem lokalen Bestand.
+        docker image rm --force "$(docker image inspect --format '{{.Id}}' "$bild:$fassung")" > /dev/null
+    done
+    if [ "$(cat "$ARBEIT/neu-backend")" = "$(cat "$ARBEIT/alt-backend")" ]; then
+        fehler "Das Testimage gleicht dem des Releases; das Update prüfte nichts."
+    fi
+    verpacke "$fassung" "$ARBEIT/testfassung"
+    # Eine Fassung, die nicht zu ihren Images passt: Die Funktionsprüfung von update.sh scheitert
+    # erst, nachdem der Dienst „einrichtung“ mit dem neuen Image gelaufen ist.
+    verpacke v99.0.0 "$ARBEIT/kaputt"
+}
+
+schritt_rueckweg() {
+    cd "$(installation)"
+    local alt neu status=0
+    alt="$(cat "$ARBEIT/alt-fassung")"
+    neu="$(cat "$ARBEIT/neu-fassung")"
+    cp .env "$ARBEIT/env-vorher"
+    cp bilder.env "$ARBEIT/bilder-vorher"
+    # Das Zurückspielen fragt nach dem Passwort; am Terminal wie beim Nutzer.
+    python3 "$QUELLE/.github/skripte/terminal.py" \
+        --antwort "aus der Zeit der Sicherung: " "$ARBEIT/passwort" \
+        -- installer/linux/update.sh "$ARBEIT/kaputt/finanzmanager-v99.0.0.tar.gz" \
+        > "$ARBEIT/rueckweg.log" 2>&1 || status=$?
+    cat "$ARBEIT/rueckweg.log"
+    test "$status" = 1 || fehler "update.sh endete mit $status statt 1."
+    grep -F "Das Backend meldet die Fassung „${neu#v}“ statt 99.0.0" "$ARBEIT/rueckweg.log"
+    grep -F "Die neue Fassung lief schon an der Datenbank" "$ARBEIT/rueckweg.log"
+    grep -F "Das Update ist gescheitert; die Vorversion $alt läuft wieder." "$ARBEIT/rueckweg.log"
+    test ! -e .aktualisierung
+    cmp .env "$ARBEIT/env-vorher"
+    cmp bilder.env "$ARBEIT/bilder-vorher"
+    test "$(laufendes_bild backend)" = "$(cat "$ARBEIT/alt-backend")"
+    test "$(alembic_stand)" = "$(kopf_revision "$(installation)")"
+    curl --fail --silent --show-error "$ADRESSE/api/info" | jq -e --arg f "${alt#v}" '.version == $f'
+    anmelden
+    schnappschuss rueckweg
+    vergleiche rueckweg
+}
+
+schritt_update() {
+    cd "$(installation)"
+    local neu alt_kopf neu_kopf sicherung
+    neu="$(cat "$ARBEIT/neu-fassung")"
+    alt_kopf="$(alembic_stand)"
+    grep PASSWORT= .env > "$ARBEIT/passwoerter"
+    installer/linux/update.sh "$ARBEIT/testfassung/finanzmanager-$neu.tar.gz" < /dev/null \
+        | tee "$ARBEIT/update.log"
+    grep -F "Aktualisiert auf $neu." "$ARBEIT/update.log"
+    test ! -e .aktualisierung
+    grep PASSWORT= .env | cmp - "$ARBEIT/passwoerter"
+    # Die neuen Images laufen, und die Migrationen des aktuellen Stands sind angewandt.
+    grep -Fx "FINANZMANAGER_BACKEND_BILD=$(cat "$ARBEIT/neu-backend")" .env
+    grep -Fx "FINANZMANAGER_FRONTEND_BILD=$(cat "$ARBEIT/neu-frontend")" .env
+    test "$(laufendes_bild backend)" = "$(cat "$ARBEIT/neu-backend")"
+    test "$(laufendes_bild frontend)" = "$(cat "$ARBEIT/neu-frontend")"
+    neu_kopf="$(kopf_revision "$QUELLE")"
+    test "$(alembic_stand)" = "$neu_kopf"
+    echo "Migrationen: $alt_kopf → $neu_kopf"
+    # Anmeldung mit dem alten Passwort; Akte, Buchungen und Dokument wie vorher.
+    anmelden
+    schnappschuss nachher
+    vergleiche nachher
+    # Probe mit dem Wiederherstellungsschlüssel über die Sicherung von vor dem Update.
+    sicherung="$(cat "$ARBEIT/sicherung")"
+    ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$sicherung" < "$ARBEIT/schluessel" \
+        | tee "$ARBEIT/probe.log"
+    grep -F "Probe bestanden" "$ARBEIT/probe.log"
+}
+
+case "${1:-}" in
+    release) schritt_release ;;
+    daten) schritt_daten ;;
+    testfassung) schritt_testfassung ;;
+    rueckweg) schritt_rueckweg ;;
+    update) schritt_update ;;
+    *) fehler "Aufruf: $0 release|daten|testfassung|rueckweg|update" ;;
+esac
