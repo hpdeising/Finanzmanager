@@ -11,7 +11,14 @@ from sqlalchemy import URL, Engine, text
 from sqlalchemy.orm import Session
 
 from app.kern.db import erzeuge_engine
-from tests.datenbank import HEAD, alembic_config, migriere, neue_testdatenbank, roh_haushalt
+from tests.datenbank import (
+    HEAD,
+    alembic_config,
+    leere_audit_log,
+    migriere,
+    neue_testdatenbank,
+    roh_haushalt,
+)
 from tests.migrations.test_0008_dokumente import katalog, roh_akte, roh_dokument, zuordnen
 
 
@@ -53,6 +60,7 @@ def test_rueckweg(admin_url: URL) -> None:
                     {"a": akte, "d": dokument_id},
                 )
                 sitzung.commit()
+            leere_audit_log(owner)
             with owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "0010")
             spalten = katalog(

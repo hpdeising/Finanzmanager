@@ -32,6 +32,7 @@ from tests.datenbank import (
     HEAD,
     alembic_config,
     constraint_name,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
     person,
@@ -328,6 +329,7 @@ def test_rueckweg_auf_0002_und_erneuter_aufbau(admin_url: URL) -> None:
     with neue_testdatenbank(admin_url) as datenbank:
         owner = erzeuge_engine(datenbank.owner_url)
         try:
+            leere_audit_log(owner)
             with owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "0002")
             tabellen = katalog(

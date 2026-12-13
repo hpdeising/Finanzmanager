@@ -21,6 +21,7 @@ from typing import Final
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.kern.audit import handle_als
 from app.kern.db import erzeuge_engine, sitzungsfabrik
 from app.kern.sicherheit import Benutzer
 from app.kern.web import installierter_haushalt
@@ -121,6 +122,8 @@ def lege_beispielakte_an(session: Session, *, haushalt_id: uuid.UUID) -> tuple[u
     if (vorhanden := vorhandene_beispielakte(session, haushalt_id)) is not None:
         return vorhanden, False
     eigentuemer_id = _verwalter(session, haushalt_id)
+    # Die Beispielakte legt der Verwalter an; so steht sie auch im Audit-Log (E-55).
+    handle_als(session, eigentuemer_id)
     glaeubiger_id = lege_glaeubiger_an(
         session,
         haushalt_id=haushalt_id,

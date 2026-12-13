@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import URL
 from sqlalchemy.orm import Session
 
+from app.kern.audit import handle_als
 from app.kern.db import erzeuge_engine
 from app.kern.dokumente import Ablage, lege_dokument_an
 from app.kern.haushalt import lege_haushalt_an
@@ -59,6 +60,8 @@ def instanz(pg_bin: str, admin_url: URL, tmp_path: Path) -> Iterator[Instanz]:
                     passwort=PASSWORT,
                     hasher=GUENSTIG,
                 )
+                # Wie die Einrichtung: Die erste Person handelt fürs Audit-Log (E-55).
+                handle_als(session, benutzer.id)
                 zugang = lege_schluessel_an(
                     session, benutzer=benutzer, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=T0
                 )

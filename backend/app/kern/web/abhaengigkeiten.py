@@ -24,9 +24,10 @@ from typing import Annotated, Final
 
 from argon2 import PasswordHasher
 from fastapi import Depends, HTTPException, Request, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.kern.audit import handle_als
 from app.kern.dokumente import Ablage, Gotenberg
 from app.kern.haushalt import Haushalt
 from app.kern.sicherheit import (
@@ -87,7 +88,6 @@ SITZUNG_COOKIE: Final = "fm_sitzung"
 CSRF_HEADER: Final = "X-CSRF-Token"
 COOKIE_SECURE_VARIABLE: Final = "FINANZMANAGER_COOKIE_SECURE"
 SICHERE_METHODEN: Final = frozenset({"GET", "HEAD", "OPTIONS"})
-BENUTZER_EINSTELLUNG: Final = "finanzmanager.benutzer"
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,7 +106,7 @@ def angemeldet(request: Request, session: Sitzung) -> Angemeldet:
     """Gültige Sitzung mit passendem CSRF-Token; sonst 401 oder 403.
 
     Setzt für die Transaktion der Anfrage ``finanzmanager.benutzer``; daraus füllt die
-    Datenbank ``buchung.erfasst_von`` (Fachkonzept 4.4).
+    Datenbank ``buchung.erfasst_von`` (Fachkonzept 4.4) und das Audit-Log (E-55).
     """
     token = request.cookies.get(SITZUNG_COOKIE, "")
     sitzung_ = pruefe_sitzung(session, token=token, zeitpunkt=jetzt()) if token else None
@@ -117,7 +117,7 @@ def angemeldet(request: Request, session: Sitzung) -> Angemeldet:
         if not hmac.compare_digest(gesendet.encode(), sitzung_.csrf_token.encode()):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "CSRF-Token fehlt oder ist falsch.")
     benutzer = session.get_one(Benutzer, sitzung_.benutzer_id)
-    session.execute(select(func.set_config(BENUTZER_EINSTELLUNG, str(benutzer.id), True)))
+    handle_als(session, benutzer.id)
     return Angemeldet(
         benutzer_id=benutzer.id,
         haushalt_id=benutzer.haushalt_id,

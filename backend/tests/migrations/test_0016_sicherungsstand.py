@@ -22,6 +22,7 @@ from tests.datenbank import (
     Sitzungsdatenbank,
     alembic_config,
     constraint_name,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
     roh_haushalt,
@@ -129,6 +130,7 @@ def frische_datenbank(admin_url: URL) -> Iterator[Sitzungsdatenbank]:
 def test_rueckweg(frische_datenbank: Sitzungsdatenbank) -> None:
     owner = erzeuge_engine(frische_datenbank.owner_url)
     try:
+        leere_audit_log(owner)
         with owner.begin() as verbindung:
             command.downgrade(alembic_config(verbindung), "0015")
         assert katalog(owner, "SELECT to_regclass('public.sicherungsstand') IS NULL") == [(True,)]

@@ -29,12 +29,13 @@ from sqlalchemy import URL, Connection, Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.kern.audit import handle_als
 from app.kern.db import erzeuge_engine
 from app.kern.db.bootstrap import APP_ROLE, OWNER_ROLE, richte_datenbank_ein
 
 BACKEND: Final = Path(__file__).resolve().parent.parent
 # Neueste Migration; die Katalogtests prüfen den Stand nach ``alembic upgrade head``.
-HEAD: Final = "0018"
+HEAD: Final = "0019"
 TEST_ADMIN_URL_VARIABLE: Final = "FINANZMANAGER_TEST_ADMIN_DATABASE_URL"
 PRAEFIX: Final = "fm_test_"
 MINDESTVERSION: Final = 180000
@@ -285,8 +286,16 @@ def person(sitzung: Session, haushalt_id: uuid.UUID) -> uuid.UUID:
     """Erste aktive Person mit der Rolle Verwalter im Haushalt; legt sie an, wenn es sie nicht gibt.
 
     Seit Migration 0018 gehört jede Akte einer Person, und Gläubiger und Importläufe nennen,
-    wer sie angelegt hat. Der Hash ist eine Attrappe; anmelden kann sich diese Person nicht.
+    wer sie angelegt hat. Seit Migration 0019 handelt sie für den Rest der Transaktion, wie es
+    die Anmeldung tut; ohne Handelnden lehnt das Audit-Log Änderungen der Laufzeitrolle ab
+    (E-55). Der Hash ist eine Attrappe; anmelden kann sich diese Person nicht.
     """
+    benutzer_id = _person(sitzung, haushalt_id)
+    handle_als(sitzung, benutzer_id)
+    return benutzer_id
+
+
+def _person(sitzung: Session, haushalt_id: uuid.UUID) -> uuid.UUID:
     vorhanden = sitzung.execute(
         text(
             "SELECT id FROM benutzer WHERE haushalt_id = :h AND verwalter"
@@ -303,3 +312,13 @@ def person(sitzung: Session, haushalt_id: uuid.UUID) -> uuid.UUID:
         ),
         {"h": haushalt_id, "name": f"person-{secrets.token_hex(4)}"},
     ).scalar_one()
+
+
+def leere_audit_log(owner: Engine) -> None:
+    """Audit-Log leeren, damit ein Rückweg hinter 0019 nicht schon dort abbricht.
+
+    Nur für Tests des Rückwegs älterer Migrationen: Sie prüfen deren eigenen Abbruch. Die
+    Laufzeitrolle darf das Audit-Log nicht ändern (E-55); hier löscht die Eigentümerrolle.
+    """
+    with owner.begin() as verbindung:
+        verbindung.execute(text("DELETE FROM audit_log"))
