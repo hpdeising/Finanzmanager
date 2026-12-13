@@ -51,7 +51,7 @@ function Auswahl<T extends string>({
 
 function Absenden({ children }: { children: ReactNode }) {
   return (
-    <div>
+    <div className="fm-formular__absenden">
       <button type="submit" className="kern-btn kern-btn--primary">
         <span className="kern-label">{children}</span>
       </button>
@@ -187,8 +187,8 @@ export function BestandteilFormular({ akteId, fertig }: { akteId: string; fertig
             />
           </Feld>
         )}
+        <Absenden>Bestandteil hinzufügen</Absenden>
       </div>
-      <Absenden>Bestandteil hinzufügen</Absenden>
     </form>
   );
 }
@@ -305,8 +305,8 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
             </Feld>
           </>
         )}
+        <Absenden>Ereignis erfassen</Absenden>
       </div>
-      <Absenden>Ereignis erfassen</Absenden>
     </form>
   );
 }
@@ -360,8 +360,8 @@ export function ZahlungFormular({ akteId, fertig }: { akteId: string; fertig: Fe
             onChange={(e) => setBetrag(e.target.value)}
           />
         </Feld>
+        <Absenden>Zahlung erfassen</Absenden>
       </div>
-      <Absenden>Zahlung erfassen</Absenden>
     </form>
   );
 }

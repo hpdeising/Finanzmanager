@@ -270,11 +270,11 @@ export function CsvProfile({
               onChange={(e) => setKopfzeilen(e.target.value)}
             />
           </div>
-        </div>
-        <div>
-          <button type="submit" className="kern-btn kern-btn--secondary">
-            <span className="kern-label">Profil speichern</span>
-          </button>
+          <div className="fm-formular__absenden">
+            <button type="submit" className="kern-btn kern-btn--secondary">
+              <span className="kern-label">Profil speichern</span>
+            </button>
+          </div>
         </div>
       </form>
     </section>

@@ -32,7 +32,7 @@ export function Rahmen({
   return (
     <>
       <header className="fm-kopf">
-        <div className="kern-container">
+        <div className="kern-container fm-breite">
           <nav aria-label="Hauptnavigation" className="fm-navigation">
             <a className="kern-link fm-marke" href="#/">
               Finanzmanager
@@ -68,10 +68,10 @@ export function Rahmen({
           </nav>
         </div>
       </header>
-      <main className="kern-container fm-inhalt" id="inhalt">
+      <main className="kern-container fm-breite fm-inhalt" id="inhalt">
         {children}
       </main>
-      <footer className="kern-container fm-fuss">
+      <footer className="kern-container fm-breite fm-fuss">
         <p className="kern-body kern-body--small">
           Finanzmanager {info ? `Version ${info.version}` : ""} · Freie Software unter der
           Lizenz {info?.lizenz ?? "AGPL-3.0-or-later"} ·{" "}

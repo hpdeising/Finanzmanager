@@ -151,18 +151,23 @@ describe("Widget „Sicherung“ im Dashboard", () => {
     expect(screen.queryByText(/sichern\.sh/)).toBeNull();
   });
 
-  it("zeigt den Grund der Warnung", async () => {
+  it("zeigt bei einer Warnung nur den Stand, keinen zweiten Warnkasten", async () => {
+    // Die Warnung steht im Banner über der Seite (SicherungsWarnung), nicht noch einmal im Widget.
     staende({
       letzte_sicherung: LETZTE,
       letzter_versuch: "2026-12-11T02:30:00Z",
       ergebnis: "fehlgeschlagen",
       warnung: "fehlgeschlagen",
     });
-    render(<SicherungWidget titel="Sicherung" pfad={PFAD} />);
+    const { container } = render(<SicherungWidget titel="Sicherung" pfad={PFAD} />);
     expect(
       await screen.findByText(`Letzte Sicherung: ${formatiereZeitpunkt(LETZTE)}`),
     ).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("Sicherung gescheitert");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.querySelector(".kern-alert")).toBeNull();
+    expect(screen.queryByText(/Sicherung gescheitert/)).toBeNull();
+    expect(screen.queryByText(/sichern\.sh/)).toBeNull();
   });
 
   it("sagt, wenn es noch keine Sicherung gibt", async () => {

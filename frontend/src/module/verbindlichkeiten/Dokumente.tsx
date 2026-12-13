@@ -368,11 +368,11 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
               </div>
             </div>
           )}
-        </div>
-        <div>
-          <button type="submit" className="kern-btn kern-btn--primary" disabled={sendet}>
-            <span className="kern-label">Hochladen</span>
-          </button>
+          <div className="fm-formular__absenden">
+            <button type="submit" className="kern-btn kern-btn--primary" disabled={sendet}>
+              <span className="kern-label">Hochladen</span>
+            </button>
+          </div>
         </div>
       </form>
 
@@ -430,11 +430,11 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
                   </select>
                 </div>
               </div>
-            </div>
-            <div>
-              <button type="submit" className="kern-btn kern-btn--secondary">
-                <span className="kern-label">Hinzufügen</span>
-              </button>
+              <div className="fm-formular__absenden">
+                <button type="submit" className="kern-btn kern-btn--secondary">
+                  <span className="kern-label">Hinzufügen</span>
+                </button>
+              </div>
             </div>
           </form>
         </>

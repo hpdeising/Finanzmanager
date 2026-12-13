@@ -45,3 +45,5 @@ frontend/public/kern/
 # Beim Build geprüft und erzeugt (frontend/scripts/lizenzen.mjs)
 frontend/src/kern/lizenzen/drittanbieter.json
 frontend/public/THIRD-PARTY-LICENSES
+# Bildschirmfotos aus frontend/scripts/bildschirmfotos.mjs (Vorgabe für FM_AUSGABE)
+frontend/bildschirmfotos/

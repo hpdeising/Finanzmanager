@@ -114,7 +114,7 @@ export function NeueAkte({ angelegt }: { angelegt: (id: string) => void }) {
             Verbraucherdarlehen
           </label>
         </div>
-        <div>
+        <div className="fm-formular__absenden">
           <button type="submit" className="kern-btn kern-btn--primary">
             <span className="kern-label">Akte anlegen</span>
           </button>
