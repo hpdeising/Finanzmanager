@@ -193,6 +193,67 @@ jobs:
       - name: Tests der Installer
         run: python -m pytest --noconftest -p no:cacheprovider tests/installer
 
+  # Windows-Installer (installer/windows, Fachkonzept 11.2) unter Windows PowerShell 5.1 und
+  # PowerShell 7: PSScriptAnalyzer über alle PowerShell-Dateien, Pester über den gemeinsamen
+  # Teil und die Plattformschicht (Docker Desktop, WSL2, BitLocker, Zugriffsrechte). Docker ist
+  # eine Attrappe; gegen ein echtes Docker Desktop ist der Installer nicht getestet. Den
+  # gemeinsamen Teil prüfen die Jobs „Testbetrieb“ und „Update“ zusätzlich mit pwsh gegen den
+  # echten Testbetrieb. Die Module kommen in festen Fassungen aus der PowerShell Gallery.
+  installer-windows:
+    name: Installer (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pester und PSScriptAnalyzer laden
+        shell: pwsh
+        run: |
+          $ordner = Join-Path $env:RUNNER_TEMP "psmodule"
+          New-Item -ItemType Directory -Path $ordner | Out-Null
+          Save-Module -Name Pester -RequiredVersion 5.7.1 -Repository PSGallery -Path $ordner
+          Save-Module -Name PSScriptAnalyzer -RequiredVersion 1.24.0 -Repository PSGallery -Path $ordner
+          "PSMODULE=$ordner" >> $env:GITHUB_ENV
+
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $env:PSModulePath = "$env:PSMODULE;$env:PSModulePath"
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0
+          $dateien = Get-ChildItem -Path . -Recurse -File -Include *.ps1, *.psd1 |
+            Where-Object { $_.FullName -notmatch '[\\/](node_modules|\.git)[\\/]' }
+          $dateien | ForEach-Object { $_.FullName }
+          $funde = $dateien | ForEach-Object {
+            Invoke-ScriptAnalyzer -Path $_.FullName -Settings installer/windows/PSScriptAnalyzerSettings.psd1
+          }
+          $funde | Format-Table -AutoSize RuleName, Severity, ScriptName, Line, Message
+          if ($funde) { exit 1 }
+
+      - name: Pester unter PowerShell 7
+        shell: pwsh
+        run: |
+          $env:PSModulePath = "$env:PSMODULE;$env:PSModulePath"
+          Import-Module Pester -RequiredVersion 5.7.1
+          $c = New-PesterConfiguration
+          $c.Run.Path = @("backend/tests/installer/windows")
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = "Detailed"
+          Invoke-Pester -Configuration $c
+
+      - name: Pester unter Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $env:PSModulePath = "$env:PSMODULE;$env:PSModulePath"
+          Import-Module Pester -RequiredVersion 5.7.1
+          $c = New-PesterConfiguration
+          $c.Run.Path = @("backend/tests/installer/windows")
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = "Detailed"
+          Invoke-Pester -Configuration $c
+
   # Adresskette der Sperre je Gerät (Fachkonzept 11.1) mit den Images und Konfigurationsdateien
   # von Compose: Caddy überschreibt X-Forwarded-For des Clients, nginx übernimmt die Adresse nur
   # von der festen Adresse des Dienstes „https“ und gibt sie in X-Real-IP weiter; an Caddy
@@ -213,7 +274,7 @@ jobs:
   compose:
     name: Testbetrieb (Compose)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Code auschecken
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -319,6 +380,28 @@ jobs:
           grep -E "WARNUNG: Nicht verschlüsselt|HINWEIS: Ob diese Ordner" "$RUNNER_TEMP/install.log"
           grep -F "Der Finanzmanager läuft: http://127.0.0.1:8080" "$RUNNER_TEMP/install.log"
           test ! -e sicherungen
+
+      # install.ps1 (Fachkonzept 11.2) mit pwsh auf demselben Testbetrieb: der gemeinsame Teil
+      # des Windows-Installers, wie ausgeliefert; nur die Plattformschicht ersetzt die Attrappe
+      # (Job „Installer (Windows)“). Behält die Passwörter, übernimmt Ziel und Uhrzeit aus der
+      # Umgebung und lässt die Probe ohne Rückfragen aus.
+      - name: Installer für Windows (pwsh, Plattform als Attrappe)
+        run: |
+          trap 'git checkout -- installer/windows/plattform.ps1' EXIT
+          cp backend/tests/installer/windows/plattform-attrappe.ps1 installer/windows/plattform.ps1
+          grep PASSWORT= .env > "$RUNNER_TEMP/passwoerter"
+          pwsh -NoProfile -File installer/windows/install.ps1 -OhneRueckfragen \
+            > "$RUNNER_TEMP/install-ps1.log"
+          cat "$RUNNER_TEMP/install-ps1.log"
+          grep PASSWORT= .env | cmp - "$RUNNER_TEMP/passwoerter"
+          grep -Fx "FINANZMANAGER_SICHERUNGSZIEL=$FINANZMANAGER_SICHERUNGSZIEL" .env
+          grep -Fx "FINANZMANAGER_SICHERUNG_UHRZEIT=04:15" .env
+          test "$(stat -c '%a' .env)" = 600
+          grep -F "Sicherungen taeglich um 04:15 Uhr nach $FINANZMANAGER_SICHERUNGSZIEL" "$RUNNER_TEMP/install-ps1.log"
+          grep -F "Der Finanzmanager laeuft: http://127.0.0.1:8080" "$RUNNER_TEMP/install-ps1.log"
+          grep -F "wiederherstellen.ps1 -NurPruefen -NurSchluessel" "$RUNNER_TEMP/install-ps1.log"
+          test ! -e sicherungen
+          test "$(ls -A "$FINANZMANAGER_SICHERUNGSZIEL")" = finanzmanager-sicherungsziel.txt
 
       # Wie im README: Die Einrichtung legt den ersten Benutzer an und meldet ihn an
       # (Fachkonzept 11.1). Das Sitzungscookie hält curl in einer Datei außerhalb des Repos,
@@ -717,6 +800,42 @@ jobs:
           fi
           rm "$RUNNER_TEMP/eingabe"
 
+      # Dieselbe Probe mit install.ps1 unter pwsh am Terminal (Plattform als Attrappe): Der
+      # Schlüssel geht über wiederherstellen.ps1 ohne Echo an den Dienst werkzeug. Ein falscher
+      # Schlüssel endet mit Fehler und dem Rat zur Wiederholung.
+      - name: Installer für Windows mit Wiederherstellungsprobe (pwsh)
+        run: |
+          trap 'git checkout -- installer/windows/plattform.ps1; rm -f "$RUNNER_TEMP/eingabe"' EXIT
+          cp backend/tests/installer/windows/plattform-attrappe.ps1 installer/windows/plattform.ps1
+          printf '\n' > "$RUNNER_TEMP/leer"
+          printf 'j\n' > "$RUNNER_TEMP/ja"
+          probe() {
+            printf '%s\n' "$1" > "$RUNNER_TEMP/eingabe"
+            python3 .github/skripte/terminal.py \
+              --antwort "Ordner fuer die Sicherungen" "$RUNNER_TEMP/leer" \
+              --antwort "Uhrzeit der taeglichen Sicherung" "$RUNNER_TEMP/leer" \
+              --antwort "juengste Sicherung? (j/n)" "$RUNNER_TEMP/ja" \
+              --antwort "Wiederherstellungsschlüssel: " "$RUNNER_TEMP/eingabe" \
+              -- pwsh -NoProfile -File installer/windows/install.ps1 \
+              > "$RUNNER_TEMP/installer-ps1-probe.log" 2>&1
+          }
+          if probe "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH"; then
+            cat "$RUNNER_TEMP/installer-ps1-probe.log"
+            echo "Ein falscher Schlüssel hat die Probe von install.ps1 bestanden." >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/installer-ps1-probe.log"
+          grep -q "oeffnet die Sicherung nicht" "$RUNNER_TEMP/installer-ps1-probe.log"
+          probe "$(cat "$RUNNER_TEMP/schluessel")" || { cat "$RUNNER_TEMP/installer-ps1-probe.log"; exit 1; }
+          cat "$RUNNER_TEMP/installer-ps1-probe.log"
+          grep -q "7. Wiederherstellungsprobe" "$RUNNER_TEMP/installer-ps1-probe.log"
+          grep -q "Probe bestanden: Dein Wiederherstellungsschluessel oeffnet die Sicherung." \
+            "$RUNNER_TEMP/installer-ps1-probe.log"
+          if grep -qF "$(cat "$RUNNER_TEMP/schluessel")" "$RUNNER_TEMP/installer-ps1-probe.log"; then
+            echo "Der Schlüssel stand im Terminal." >&2
+            exit 1
+          fi
+
       # Sicherungsdienst (Fachkonzept 11.1, E-44, Variante C): Ein neues Passwort beauftragt
       # sofort eine neue Sicherung. Sie gehört dem Benutzer, öffnet sich mit dem neuen Passwort
       # und nicht mehr mit dem alten, und stellt den Stand nach der Änderung wieder her.
@@ -998,7 +1117,7 @@ jobs:
   update:
     name: Update vom letzten Release
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Code auschecken
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1021,6 +1140,15 @@ jobs:
 
       - name: Update auf den aktuellen Stand
         run: .github/skripte/update-pruefen.sh update
+
+      # Derselbe Ablauf mit update.ps1 unter pwsh (Plattform als Attrappe, Kopf von
+      # update-pruefen.sh): Rückweg nach gescheitertem Update, dann ein Update auf die
+      # Testfassung, mit Kennzeichnung der Sicherung und Probe über wiederherstellen.ps1.
+      - name: Rückweg nach gescheitertem Update unter Windows (pwsh)
+        run: .github/skripte/update-pruefen.sh windows-rueckweg
+
+      - name: Update unter Windows (pwsh)
+        run: .github/skripte/update-pruefen.sh windows-update
 
       - name: Protokolle bei Fehler
         if: failure()

@@ -10,6 +10,13 @@
 #   testfassung  Images des aktuellen Stands bauen und als veröffentlichte Fassung verpacken.
 #   rueckweg     Absichtlich scheiterndes Update: zurück zu alten Images und Sicherung.
 #   update       Update mit update.sh auf den aktuellen Stand und Prüfungen danach.
+#   windows-rueckweg  Wie „rueckweg“, mit installer/windows/update.ps1 unter pwsh.
+#   windows-update    Update mit update.ps1 auf denselben Stand (die Testfassung) und Prüfungen.
+#
+# Für die beiden Windows-Schritte ersetzt die Attrappe der Plattformschicht
+# (backend/tests/installer/windows/plattform-attrappe.ps1) die Datei plattform.ps1 in der
+# Installation und in umgepackten Archiven; Docker Desktop, BitLocker und Zugriffsrechte prüft
+# der Job „Installer (Windows)“. Alles andere läuft, wie es ausgeliefert wird.
 #
 # Ist das Release nicht erreichbar, scheitert „release“; übersprungen wird nichts.
 #
@@ -343,6 +350,89 @@ schritt_update() {
     echo "Sicherung von vor dem Update nach einer weiteren am selben Tag noch da: ${sicherung##*/}"
 }
 
+# Archiv einer Fassung mit der Attrappe der Windows-Plattformschicht, neu verpackt und mit neuer
+# Prüfsumme (Kopf dieser Datei).
+windows_archiv() {
+    local quelle="$1" ziel="$2" name zwischen ordner
+    name="$(basename "$quelle")"
+    zwischen="$ARBEIT/umpacken"
+    rm -rf "$zwischen"
+    mkdir -p "$zwischen" "$ziel"
+    tar -xzf "$quelle" -C "$zwischen"
+    ordner="$(basename "$zwischen"/finanzmanager-v*)"
+    cp "$QUELLE/backend/tests/installer/windows/plattform-attrappe.ps1" \
+        "$zwischen/$ordner/installer/windows/plattform.ps1"
+    tar -czf "$ziel/$name" -C "$zwischen" "$ordner"
+    (cd "$ziel" && sha256sum "$name" > "$name.sha256")
+    rm -rf "$zwischen"
+}
+
+schritt_windows_rueckweg() {
+    cd "$(installation)"
+    local neu status=0
+    neu="$(cat "$ARBEIT/neu-fassung")"
+    windows_archiv "$ARBEIT/testfassung/finanzmanager-$neu.tar.gz" "$ARBEIT/windows"
+    windows_archiv "$ARBEIT/kaputt/finanzmanager-v99.0.0.tar.gz" "$ARBEIT/windows"
+    cp "$QUELLE/backend/tests/installer/windows/plattform-attrappe.ps1" installer/windows/plattform.ps1
+    cp .env "$ARBEIT/env-vorher"
+    cp bilder.env "$ARBEIT/bilder-vorher"
+    anmelden
+    schnappschuss windows-vorher
+    python3 "$QUELLE/.github/skripte/terminal.py" \
+        --antwort "aus der Zeit der Sicherung: " "$ARBEIT/passwort" \
+        -- pwsh -NoProfile -File installer/windows/update.ps1 \
+        "$ARBEIT/windows/finanzmanager-v99.0.0.tar.gz" > "$ARBEIT/windows-rueckweg.log" 2>&1 \
+        || status=$?
+    cat "$ARBEIT/windows-rueckweg.log"
+    test "$status" = 1 || fehler "update.ps1 endete mit $status statt 1."
+    grep -F "Das Backend meldet die Fassung '${neu#v}' statt 99.0.0" "$ARBEIT/windows-rueckweg.log"
+    grep -F "Die neue Fassung lief schon an der Datenbank" "$ARBEIT/windows-rueckweg.log"
+    grep -F "Das Update ist gescheitert; die Vorversion $neu laeuft wieder." "$ARBEIT/windows-rueckweg.log"
+    test ! -e .aktualisierung
+    cmp .env "$ARBEIT/env-vorher"
+    cmp bilder.env "$ARBEIT/bilder-vorher"
+    test "$(laufendes_bild backend)" = "$(cat "$ARBEIT/neu-backend")"
+    curl --fail --silent --show-error "$ADRESSE/api/info" | jq -e --arg f "${neu#v}" '.version == $f'
+    anmelden
+    schnappschuss windows-rueckweg
+    for datei in akten.json akte.json dokumente.json dokument.pdf buchungen.txt; do
+        cmp "$ARBEIT/windows-vorher/$datei" "$ARBEIT/windows-rueckweg/$datei" \
+            || fehler "$datei hat sich beim Rückweg unter Windows geändert."
+    done
+}
+
+schritt_windows_update() {
+    cd "$(installation)"
+    local neu sicherung
+    neu="$(cat "$ARBEIT/neu-fassung")"
+    grep PASSWORT= .env > "$ARBEIT/passwoerter"
+    pwsh -NoProfile -File installer/windows/update.ps1 "$ARBEIT/windows/finanzmanager-$neu.tar.gz" \
+        < /dev/null | tee "$ARBEIT/windows-update.log"
+    grep -F "Aktualisiert auf $neu." "$ARBEIT/windows-update.log"
+    test ! -e .aktualisierung
+    grep PASSWORT= .env | cmp - "$ARBEIT/passwoerter"
+    grep -Fx "FINANZMANAGER_BACKEND_BILD=$(cat "$ARBEIT/neu-backend")" .env
+    test "$(laufendes_bild backend)" = "$(cat "$ARBEIT/neu-backend")"
+    test "$(alembic_stand)" = "$(kopf_revision "$QUELLE")"
+    anmelden
+    schnappschuss windows-nachher
+    vergleiche windows-nachher
+    # Die Sicherung von vor diesem Update ist gekennzeichnet, und die Probe mit dem
+    # Wiederherstellungsschlüssel über wiederherstellen.ps1 besteht, am Terminal wie beim Nutzer.
+    sicherung="$(sed -n 's/^.*Die Sicherung von vorher: //p' "$ARBEIT/windows-update.log" | tail -n 1)"
+    [ -n "$sicherung" ] && [ -f "$sicherung" ] \
+        || fehler "update.ps1 nennt keine Sicherung von vor dem Update."
+    test "$(cat sicherungen/finanzmanager-vor-update.txt)" = "${sicherung##*/}"
+    python3 "$QUELLE/.github/skripte/terminal.py" \
+        --antwort "Wiederherstellungsschlüssel: " "$ARBEIT/schluessel" \
+        -- pwsh -NoProfile -File wiederherstellen.ps1 "${sicherung##*/}" -NurPruefen -NurSchluessel \
+        > "$ARBEIT/windows-probe.log" 2>&1 || { cat "$ARBEIT/windows-probe.log"; fehler "Probe gescheitert."; }
+    grep -F "Probe bestanden" "$ARBEIT/windows-probe.log"
+    if grep -qF "$(cat "$ARBEIT/schluessel")" "$ARBEIT/windows-probe.log"; then
+        fehler "Der Schlüssel stand im Terminal."
+    fi
+}
+
 # Tag einer Sicherung in der Zeitzone der Installation (Europe/Berlin, Fachkonzept 11.1) aus dem
 # Zeitstempel im Namen, etwa finanzmanager-20261212T061243Z.sicherung.
 tag_der_sicherung() {
@@ -358,5 +448,7 @@ case "${1:-}" in
     testfassung) schritt_testfassung ;;
     rueckweg) schritt_rueckweg ;;
     update) schritt_update ;;
-    *) fehler "Aufruf: $0 release|daten|testfassung|rueckweg|update" ;;
+    windows-rueckweg) schritt_windows_rueckweg ;;
+    windows-update) schritt_windows_update ;;
+    *) fehler "Aufruf: $0 release|daten|testfassung|rueckweg|update|windows-rueckweg|windows-update" ;;
 esac
