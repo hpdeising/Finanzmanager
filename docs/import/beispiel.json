@@ -1,0 +1,165 @@
+{
+  "format": "finanzmanager-uebernahme",
+  "fassung": 1,
+  "glaeubiger": [
+    {
+      "herkunft": "G-001",
+      "name": "Muster Versand GmbH",
+      "art": "originaerglaeubiger",
+      "anschrift": {
+        "zeilen": [
+          "Beispielweg 1"
+        ],
+        "plz": "12345",
+        "ort": "Musterstadt"
+      }
+    }
+  ],
+  "vertreter": [
+    {
+      "herkunft": "V-001",
+      "name": "Muster Inkasso",
+      "art": "inkasso",
+      "kontakt": {
+        "telefon": "0000 000000"
+      }
+    }
+  ],
+  "akten": [
+    {
+      "herkunft": "A-001",
+      "glaeubiger": "G-001",
+      "eroeffnet_am": "2021-03-01",
+      "parameter": {
+        "anrechnung": "bgb_367",
+        "tageszaehlung": "act_365",
+        "zinsbeginn": "genannter_tag",
+        "zahltag": "alter_betrag",
+        "teilung": "kalender"
+      },
+      "rechtsgrund": "Bestellung vom 10.01.2021",
+      "aktenzeichen": [
+        {
+          "stelle": "vertreter",
+          "vertreter": "V-001",
+          "aktenzeichen": "AZ-0001"
+        }
+      ],
+      "titel": [
+        {
+          "schluessel": "T1",
+          "art": "vollstreckungsbescheid",
+          "stelle": "Amtsgericht Musterstadt",
+          "aktenzeichen": "00-0000000-0-0",
+          "erlassen_am": "2021-06-01",
+          "nachweis": "liegt_vor"
+        }
+      ],
+      "bestandteile": [
+        {
+          "kennung": "hauptforderung",
+          "art": "hauptforderung",
+          "betrag": "500.00",
+          "entstanden_am": "2021-01-10",
+          "faellig_am": "2021-02-10",
+          "zinsregeln": [
+            {
+              "typ": "gesetzlich_288_1",
+              "ab": "2021-02-11"
+            }
+          ]
+        }
+      ],
+      "zahlungen": [
+        {
+          "datum": "2022-04-01",
+          "betrag": "200.00"
+        },
+        {
+          "datum": "2022-06-28",
+          "betrag": "300.00"
+        }
+      ],
+      "ereignisse": [
+        {
+          "typ": "vertreterwechsel",
+          "datum": "2021-03-01",
+          "angaben": {
+            "vertreter": "V-001"
+          }
+        },
+        {
+          "typ": "zustellung_vollstreckungsbescheid",
+          "datum": "2021-06-05",
+          "titel": "T1"
+        },
+        {
+          "typ": "schriftverkehr",
+          "datum": "2022-05-02",
+          "uhrzeit": "10:15",
+          "angaben": {
+            "richtung": "ausgehend",
+            "art": "Brief"
+          },
+          "text": "Vergleich über 300,00 € angeboten."
+        },
+        {
+          "typ": "vergleich_angeboten",
+          "datum": "2022-05-02",
+          "angaben": {
+            "von": "schuldner",
+            "betrag": "300.00",
+            "gueltig_bis": "2022-05-31"
+          }
+        },
+        {
+          "typ": "vergleich_vereinbart",
+          "datum": "2022-05-20",
+          "angaben": {
+            "betrag": "300.00",
+            "zahlbar_bis": "2022-06-30"
+          }
+        },
+        {
+          "typ": "erlass",
+          "datum": "2022-07-01",
+          "angaben": {
+            "umfang": "rest"
+          }
+        }
+      ],
+      "vergleichswert": {
+        "stichtag": "2022-07-31",
+        "restschuld": "0.00"
+      },
+      "wiedervorlagen": [
+        {
+          "betreff": "Quittung angefordert?",
+          "kategorie": "kontrolle",
+          "faellig_am": "2022-08-15",
+          "erledigt_am": "2022-08-10"
+        }
+      ]
+    }
+  ],
+  "eintraege_am_glaeubiger": [
+    {
+      "glaeubiger": "G-001",
+      "schriftverkehr": [
+        {
+          "datum": "2022-03-01",
+          "richtung": "eingehend",
+          "art": "Brief",
+          "text": "Allgemeines Schreiben ohne Bezug auf eine bestimmte Akte."
+        }
+      ]
+    }
+  ],
+  "liquiditaet": [
+    {
+      "stichtag": "2022-05-01",
+      "einmalsumme": "300.00",
+      "notiz": "Erfundener Wert."
+    }
+  ]
+}
