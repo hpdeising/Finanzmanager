@@ -324,6 +324,14 @@ schritt_update() {
     echo "Migrationen: $alt_kopf → $neu_kopf"
     # Anmeldung mit dem alten Passwort; Akte, Buchungen und Dokument wie vorher.
     anmelden
+    # Die erste Anmeldung nach dem Update auf M9a (Migration 0020) legt das Schlüsselpaar an
+    # und gibt einen neuen Wiederherstellungsschlüssel aus; der alte öffnet danach nur noch
+    # ältere Sicherungen (Fachkonzept E-56). Spätere Fassungen geben bei der Anmeldung keinen aus.
+    jq -r '.wiederherstellungsschluessel // empty' "$ARBEIT/anmeldung.json" \
+        > "$ARBEIT/schluessel-neu"
+    if [[ "$alt_kopf" < "0020" ]] && [ ! -s "$ARBEIT/schluessel-neu" ]; then
+        fehler "Die erste Anmeldung nach dem Update gab keinen neuen Schlüssel aus."
+    fi
     schnappschuss nachher
     vergleiche nachher
     # Probe mit dem Wiederherstellungsschlüssel über die Sicherung von vor dem Update: die, die
@@ -348,6 +356,19 @@ schritt_update() {
         || fehler "Die weitere Sicherung liegt nicht am selben Tag; der Beleg gilt nicht."
     [ -f "$sicherung" ] || fehler "Die Aufbewahrung hat die Sicherung von vor dem Update gelöscht."
     echo "Sicherung von vor dem Update nach einer weiteren am selben Tag noch da: ${sicherung##*/}"
+    if [ -s "$ARBEIT/schluessel-neu" ]; then
+        # Die neue Sicherung öffnet nur der neue Wiederherstellungsschlüssel (E-56).
+        ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$neueste" \
+            < "$ARBEIT/schluessel-neu" | tee "$ARBEIT/probe-neu.log"
+        grep -F "Probe bestanden" "$ARBEIT/probe-neu.log"
+        # Exit-Code 3: Der Schlüssel öffnet die Sicherung nicht (app.kern.sicherung).
+        local status=0
+        ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$neueste" \
+            < "$ARBEIT/schluessel" > "$ARBEIT/probe-alt.log" 2>&1 || status=$?
+        test "$status" = 3 || fehler "Alter Schlüssel, neue Sicherung: Exit-Code $status statt 3."
+        # Ab hier gilt der neue Schlüssel, auch für die Probe unter Windows.
+        cp "$ARBEIT/schluessel-neu" "$ARBEIT/schluessel"
+    fi
 }
 
 # Archiv einer Fassung mit der Attrappe der Windows-Plattformschicht, neu verpackt und mit neuer
