@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { anfragen, barrieren, bildeApiNach } from "../testhilfen";
 import { widgetKomponente } from "./dashboard/register";
 import { formatiereZeitpunkt } from "./datum";
+import { SICHERN_WINDOWS } from "./SichernBefehl";
 import { SicherungsWarnung, SicherungWidget } from "./Sicherungsstand";
 
 afterEach(() => {
@@ -57,7 +58,7 @@ describe("formatiereZeitpunkt", () => {
 });
 
 describe("Warnung über allen Seiten", () => {
-  it("nennt den Grund in Worten und verweist auf ./sichern.sh", async () => {
+  it("nennt den Grund in Worten und verweist auf ./sichern.sh und sichern.ps1", async () => {
     staende({
       letzte_sicherung: LETZTE,
       letzter_versuch: "2026-12-11T02:30:00Z",
@@ -69,6 +70,7 @@ describe("Warnung über allen Seiten", () => {
     const text = banner()!.textContent!;
     expect(text).toContain("Ziel nicht eingehängt oder falsch gewählt");
     expect(text).toContain("./sichern.sh");
+    expect(text).toContain(`unter Windows ${SICHERN_WINDOWS}`);
     expect(text).toContain(formatiereZeitpunkt(LETZTE));
     expect(text).toContain("Achtung");
   });
@@ -88,6 +90,7 @@ describe("Warnung über allen Seiten", () => {
     await waitFor(() => expect(banner()).not.toBeNull());
     expect(banner()!.textContent).toContain(grund);
     expect(banner()!.textContent).toContain("./sichern.sh");
+    expect(banner()!.textContent).toContain(SICHERN_WINDOWS);
   });
 
   it("lässt sich nicht schließen", async () => {

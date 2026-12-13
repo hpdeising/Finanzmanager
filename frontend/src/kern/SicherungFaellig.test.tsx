@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../testhilfen";
+import { SICHERN_WINDOWS } from "./SichernBefehl";
 import { ALTE_SICHERUNGEN, SicherungFaellig } from "./SicherungFaellig";
 
 afterEach(() => {
@@ -62,6 +63,8 @@ describe("Neue Sicherung nach einer Änderung am Zugang", () => {
     staende({ status: "fehlgeschlagen", datei: null, fehler: "Das Ziel ist kein Verzeichnis." });
     render(<SicherungFaellig auftrag={AUFTRAG} schliessen={() => {}} />);
     await waitFor(() => expect(hinweis()).toContain("./sichern.sh"));
+    expect(hinweis()).toContain(`unter Windows ${SICHERN_WINDOWS}`);
+    expect(hinweis()).not.toContain("Testbetrieb");
     expect(hinweis()).toContain("Das Ziel ist kein Verzeichnis.");
     expect(hinweis()).toContain(ALTE_SICHERUNGEN);
     expect(screen.getByRole("status").textContent).toContain("Achtung");
@@ -87,6 +90,7 @@ describe("Neue Sicherung nach einer Änderung am Zugang", () => {
     const attrappe = bildeApiNach({});
     render(<SicherungFaellig auftrag={null} schliessen={() => {}} />);
     expect(hinweis()).toContain("./sichern.sh");
+    expect(hinweis()).toContain(SICHERN_WINDOWS);
     expect(hinweis()).toContain(ALTE_SICHERUNGEN);
     expect(anfragen(attrappe)).toHaveLength(0);
   });
