@@ -24,6 +24,7 @@ from app.kern.stammdaten.yaml_datei import (
     text,
     zuordnung,
 )
+from app.kern.zeit import datum_text
 
 DATEINAME = "feiertage.yaml"
 ALLE = "alle"
@@ -128,7 +129,7 @@ class Feiertagskalender:
             msg = "Unbekanntes Land."
             raise ValueError(msg)
         if not self.gueltig_ab <= tag <= self.gueltig_bis:
-            msg = f"Keine Feiertage für {tag.isoformat()} in {DATEINAME}."
+            msg = f"Keine Feiertage für {datum_text(tag)} in {DATEINAME}."
             raise StammdatenFehlenError(msg)
 
 

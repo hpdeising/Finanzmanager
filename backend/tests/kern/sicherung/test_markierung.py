@@ -7,6 +7,7 @@ Meldung, und der Dienst läuft mit der üblichen Pause weiter. Die Markierung le
 ``install.sh`` und ``ausprobieren`` an, nie der Dienst oder ``sichern``. Alle Daten sind erfunden.
 """
 
+import re
 import uuid
 from collections.abc import Iterator
 from datetime import timedelta
@@ -124,7 +125,7 @@ def test_taeglich_ohne_markierung_pause_wie_bei_anderen_fehlschlaegen(
     assert nicht_vor - vorher >= dienst.NEUER_TAGESVERSUCH - timedelta(seconds=1)
     ausgabe = capsys.readouterr().out
     assert f"Tägliche Sicherung gescheitert: {MELDUNG}" in ausgabe
-    assert "Nächster Versuch frühestens" in ausgabe
+    assert re.search(r"Nächster Versuch frühestens \d\d\.\d\d\.\d{4} \d\d:\d\d UTC\.", ausgabe)
     assert list(ohne_markierung.ziel.iterdir()) == []
 
 

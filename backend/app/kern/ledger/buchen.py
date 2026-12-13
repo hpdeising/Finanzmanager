@@ -43,6 +43,7 @@ from app.kern.ledger.modelle import (
     Posting,
 )
 from app.kern.ledger.sperre import sperrdaten, uebersetze_sperrfehler
+from app.kern.zeit import datum_text
 
 _NAME = re.compile(NAMENSMUSTER)
 
@@ -264,7 +265,7 @@ def _pruefe_sperre(session: Session, konto_ids: set[uuid.UUID], buchungsdatum: d
     gesperrt = [bis for bis in sperrdaten(session, konto_ids).values() if buchungsdatum <= bis]
     if gesperrt:
         msg = (
-            f"Ein Konto der Buchung ist bis {max(gesperrt)} gesperrt;"
+            f"Ein Konto der Buchung ist bis {datum_text(max(gesperrt))} gesperrt;"
             " das Buchungsdatum muss danach liegen."
         )
         raise KontoGesperrtError(msg)

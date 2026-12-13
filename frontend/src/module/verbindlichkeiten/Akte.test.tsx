@@ -168,6 +168,67 @@ describe("Akte", () => {
     ]);
   });
 
+  it("benennt den Gegenstand der Verjährung wie die Bestandteile", async () => {
+    const zeile = {
+      fall: "nicht_tituliert",
+      beginn: "2025-01-01",
+      ende: "2027-12-31",
+      hemmungstage: 0,
+      neubeginn: null,
+      norm: "§§ 195, 199 Abs. 1 BGB",
+      warnstufen: [],
+      hinweise: [],
+    };
+    const mitVerjaehrung = {
+      ...DETAIL,
+      bestandteile: [
+        ...DETAIL.bestandteile,
+        {
+          kennung: "kosten-mahnung-2",
+          art: "kosten_vorgerichtlich",
+          betrag: "45.50",
+          entstanden_am: null,
+          faellig_am: "2024-03-01",
+          kenntnis_am: null,
+          zinsregeln: [],
+        },
+      ],
+      verjaehrung: [
+        { ...zeile, gegenstand: "hauptforderung", bestandteil: "hauptforderung" },
+        {
+          ...zeile,
+          gegenstand: "hauptforderung: Zinsen 2024",
+          bestandteil: "hauptforderung",
+          hinweise: ["Neubeginn am 03.02.2025 (§ 212 Abs. 1 BGB)."],
+        },
+        { ...zeile, gegenstand: "kosten-mahnung-2", bestandteil: "kosten-mahnung-2" },
+        {
+          ...zeile,
+          gegenstand: "kosten-mahnung-2: Zinsen bis Titulierung",
+          bestandteil: "kosten-mahnung-2",
+        },
+      ],
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitVerjaehrung });
+    render(<Akte id={ID} />);
+    const tabelle = (await screen.findByText("Verjährung je Gegenstand")).closest("table");
+    expect(tabelle).toBeTruthy();
+    const zeilen = [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((zeile) =>
+      [...zeile.children].map((z) => z.textContent),
+    );
+    expect(zeilen.map((z) => z[0])).toEqual([
+      "Hauptforderung",
+      "Hauptforderung: Zinsen 2024",
+      "Vorgerichtliche Kostenkosten-mahnung-2",
+      "Vorgerichtliche Kosten: Zinsen bis Titulierungkosten-mahnung-2",
+    ]);
+    const kennungen = [...(tabelle?.querySelectorAll("tbody th .kern-body--small") ?? [])];
+    expect(kennungen.map((k) => k.textContent)).toEqual(["kosten-mahnung-2", "kosten-mahnung-2"]);
+    expect(zeilen[1]?.[3]).toBe("Neubeginn am 03.02.2025 (§ 212 Abs. 1 BGB).");
+    expect(tabelle?.textContent).not.toContain("kosten_vorgerichtlich");
+    expect(await barrieren(tabelle as HTMLElement)).toEqual([]);
+  });
+
   it("verlinkt die Schreiben zur Akte", async () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
     render(<Akte id={ID} />);

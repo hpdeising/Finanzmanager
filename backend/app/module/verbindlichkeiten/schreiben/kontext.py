@@ -13,6 +13,7 @@ from decimal import InvalidOperation
 from typing import Final
 
 from app.kern.geld import als_euro_text, betrag
+from app.kern.zeit import datum_text
 from app.module.verbindlichkeiten.domain import TEXT_LAENGE, EingabeUngueltigError
 from app.module.verbindlichkeiten.schreiben.katalog import Feld, Feldtyp, Schreibenart
 
@@ -46,10 +47,6 @@ class Aktenangaben:
 
     glaeubiger: str
     zeichen: str | None
-
-
-def datum_text(tag: date) -> str:
-    return tag.strftime("%d.%m.%Y")
 
 
 def _pruefe_text(wert: str, was: str) -> str:

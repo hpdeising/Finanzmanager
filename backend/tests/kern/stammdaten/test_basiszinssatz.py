@@ -54,7 +54,7 @@ def test_satz_am_liefert_den_satz_des_halbjahrs(tag: date, erwartet: Decimal) ->
 @pytest.mark.parametrize("tag", [date(2016, 6, 30), date(2018, 1, 1), date(2030, 5, 5)])
 def test_satz_am_wirft_ausserhalb_der_reihe(tag: date) -> None:
     """Fehlt ein gültiger Eintrag, wird nicht geschätzt (CLAUDE.md, Stammdaten)."""
-    with pytest.raises(StammdatenFehlenError):
+    with pytest.raises(StammdatenFehlenError, match=tag.strftime("für %d.%m.%Y in ")):
         REIHE.satz_am(tag)
 
 
