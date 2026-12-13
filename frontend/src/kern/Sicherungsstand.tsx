@@ -11,6 +11,7 @@ import { api, fehlertext, type Schemas } from "./api/client";
 import { registriereWidget, type WidgetEigenschaften } from "./dashboard/register";
 import { formatiereZeitpunkt } from "./datum";
 import { Meldung } from "./Meldung";
+import { SichernBefehl } from "./SichernBefehl";
 
 type Stand = Schemas["SicherungsstandAusgabe"];
 type Warnung = NonNullable<Stand["warnung"]>;
@@ -35,7 +36,7 @@ function letzteSicherung(stand: Stand): string {
 function Rat() {
   return (
     <>
-      Lege jetzt eine an: im Ordner des Finanzmanagers <code>./sichern.sh</code>.
+      Lege jetzt eine an: im Ordner des Finanzmanagers <SichernBefehl />.
     </>
   );
 }
