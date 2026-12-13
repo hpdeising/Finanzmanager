@@ -54,6 +54,7 @@ from app.kern.sicherheit.passwort import (
     PasswortUngueltigError,
     pruefe_passwortregeln,
 )
+from app.kern.sicherheit.person import Person, person
 from app.kern.sicherheit.zugang import (
     Zugang,
     aendere_passwort,
@@ -97,6 +98,7 @@ __all__ = [
     "GewaehlteBetriebsart",
     "NeueSitzung",
     "PasswortUngueltigError",
+    "Person",
     "SchluesselUmschlag",
     "Sitzung",
     "Zugang",
@@ -114,6 +116,7 @@ __all__ = [
     "melde_an",
     "nimm_an",
     "offene_einladungen",
+    "person",
     "pruefe_passwort",
     "pruefe_passwortregeln",
     "pruefe_sitzung",

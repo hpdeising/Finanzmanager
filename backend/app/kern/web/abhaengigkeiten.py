@@ -37,8 +37,10 @@ from app.kern.sicherheit import (
     Geraet,
     Geraetekennung,
     NeueSitzung,
+    Person,
     dek_der_sitzung,
     jetzt,
+    person,
     pruefe_sitzung,
 )
 from app.kern.stammdaten import (
@@ -141,6 +143,14 @@ def haushalt_id(anmeldung: AngemeldetAbh) -> uuid.UUID:
 
 
 HaushaltId = Annotated[uuid.UUID, Depends(haushalt_id)]
+
+
+def person_der_anfrage(session: Sitzung, anmeldung: AngemeldetAbh) -> Person:
+    """Angemeldeter Benutzer mit Betriebsart des Haushalts, für die Prüfung der Rechte (E-53)."""
+    return person(session, anmeldung.benutzer_id)
+
+
+PersonAbh = Annotated[Person, Depends(person_der_anfrage)]
 
 
 def stammdaten(request: Request) -> Stammdaten:

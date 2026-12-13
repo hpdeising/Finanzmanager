@@ -7,7 +7,7 @@ Schemas entsteht die OpenAPI-Beschreibung, aus der die Oberfläche ihre Typen er
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
@@ -130,6 +130,10 @@ class Angelegt(BaseModel):
     id: uuid.UUID
 
 
+Stufe = Literal["lesen", "bearbeiten", "eigentuemer"]
+"""Was der angemeldete Benutzer an einer Akte darf (Kap. 11.1, Rechte; E-54)."""
+
+
 class GlaeubigerAusgabe(BaseModel):
     id: uuid.UUID
     name: str
@@ -143,6 +147,7 @@ class AktenZeile(BaseModel):
     status: Status | None
     restschuld: Betragstext | None
     irrtuemlich: bool = Field(description="Als irrtümlich angelegt geschlossen (E-46).")
+    stufe: Stufe = Field(description="Was der angemeldete Benutzer an der Akte darf (E-54).")
 
 
 class BestandteilAusgabe(BaseModel):
@@ -304,3 +309,28 @@ class AkteDetail(BaseModel):
     hinweise: list[str]
     loeschung: LoeschungAusgabe
     irrtuemlich: IrrtuemlichAusgabe
+    stufe: Stufe = Field(description="Was der angemeldete Benutzer an der Akte darf (E-54).")
+
+
+# --- Freigaben (Kap. 11.1, Rechte; E-54) ------------------------------------------------------
+
+
+class FreigabeAusgabe(BaseModel):
+    benutzer_id: uuid.UUID
+    anmeldename: str
+    stufe: Literal["lesen", "bearbeiten"]
+
+
+class FreigabeEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stufe: Literal["lesen", "bearbeiten"]
+
+
+class UebertragungEingabe(BaseModel):
+    """Neuer Eigentümer und die eigene Stufe danach: keine, lesen oder bearbeiten."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    an: uuid.UUID
+    eigene_stufe: Literal["keine", "lesen", "bearbeiten"]

@@ -25,16 +25,25 @@ from app.kern.dokumente import (
     DokumentUnbekanntError,
     DokumentUngueltigError,
 )
-from app.kern.web import AngemeldetAbh, DateinameAbh, DokumentAblage, HaushaltId, Sitzung
+from app.kern.web import (
+    AngemeldetAbh,
+    DateinameAbh,
+    DokumentAblage,
+    HaushaltId,
+    PersonAbh,
+    Sitzung,
+)
 from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
     EreignisUnbekanntError,
+    KeinRechtError,
     dokumente_der_akte,
     entferne_beleg,
     fuege_beleg_hinzu,
     lege_aktendokument_an,
     lies_aktendokument,
     loesche_aktendokument,
+    pruefe_recht,
 )
 
 router = APIRouter(prefix="/api/verbindlichkeiten", tags=["verbindlichkeiten", "dokumente"])
@@ -74,6 +83,8 @@ def _fehler() -> Generator[None]:
         yield
     except (AkteUnbekanntError, EreignisUnbekanntError, DokumentUnbekanntError) as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
+    except KeinRechtError as fehler:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from fehler
     except DokumentUngueltigError as fehler:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
     except DokumentBeschaedigtError as fehler:
@@ -91,9 +102,11 @@ def _content_disposition(dateiname: str) -> str:
 
 @router.get("/akten/{akte_id}/dokumente")
 def liste_dokumente(
-    akte_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
+    akte_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId, person: PersonAbh
 ) -> list[DokumentAusgabe]:
+    """Dokumente der Akte; ab Stufe ``lesen`` (Kap. 11.1, Rechte)."""
     with _fehler():
+        pruefe_recht(session, person, akte_id, "lesen")
         return [
             _ausgabe(a.dokument, a.ereignisse, a.entwurf)
             for a in dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
@@ -107,6 +120,7 @@ def lade_dokument_hoch(
     dateiname: DateinameAbh,
     session: Sitzung,
     anmeldung: AngemeldetAbh,
+    person: PersonAbh,
     ablage: DokumentAblage,
     ereignis_id: Annotated[
         uuid.UUID | None, Query(description="Optional: Beleg dieses Ereignisses")
@@ -115,11 +129,13 @@ def lade_dokument_hoch(
     """Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse.
 
     Den Dateinamen trägt der Header ``X-Dateiname`` (RFC 8187), nie die URL: Sie steht in den
-    Zugriffsprotokollen, und ein Dateiname kann Namen oder Aktenzeichen nennen.
+    Zugriffsprotokollen, und ein Dateiname kann Namen oder Aktenzeichen nennen. Ab Stufe
+    ``bearbeiten`` (Kap. 11.1, Rechte).
     """
     if len(daten) > HOECHSTGROESSE:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 20 MiB.")
     with _fehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         neu = lege_aktendokument_an(
             session,
             ablage,
@@ -143,10 +159,13 @@ def lade_dokument_herunter(
     dokument_id: uuid.UUID,
     session: Sitzung,
     anmeldung: AngemeldetAbh,
+    person: PersonAbh,
     ablage: DokumentAblage,
 ) -> Response:
-    """Entschlüsselter Inhalt zum Herunterladen, nie zum Anzeigen im Browserfenster."""
+    """Entschlüsselter Inhalt zum Herunterladen, nie zum Anzeigen im Browserfenster; ab Stufe
+    ``lesen``."""
     with _fehler():
+        pruefe_recht(session, person, akte_id, "lesen")
         dokument, inhalt = lies_aktendokument(
             session,
             ablage,
@@ -172,10 +191,13 @@ def loesche_dokument(
     dokument_id: uuid.UUID,
     session: Sitzung,
     haushalt_id: HaushaltId,
+    person: PersonAbh,
     ablage: DokumentAblage,
 ) -> None:
-    """Dokument endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem Ablauf."""
+    """Dokument endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem Ablauf. Ab
+    Stufe ``bearbeiten``."""
     with _fehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_aktendokument(
             session, ablage, haushalt_id=haushalt_id, akte_id=akte_id, dokument_id=dokument_id
         )
@@ -190,9 +212,12 @@ def fuege_ereignisbeleg_hinzu(
     eingabe: BelegEingabe,
     session: Sitzung,
     haushalt_id: HaushaltId,
+    person: PersonAbh,
 ) -> None:
-    """Dokument der Akte als weiteren Beleg des Ereignisses; ein Ereignis hat beliebig viele."""
+    """Dokument der Akte als weiteren Beleg des Ereignisses; ein Ereignis hat beliebig viele.
+    Ab Stufe ``bearbeiten``."""
     with _fehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         fuege_beleg_hinzu(
             session,
             haushalt_id=haushalt_id,
@@ -212,9 +237,12 @@ def entferne_ereignisbeleg(
     dokument_id: uuid.UUID,
     session: Sitzung,
     haushalt_id: HaushaltId,
+    person: PersonAbh,
 ) -> None:
-    """Dokument als Beleg vom Ereignis lösen; das Dokument bleibt an der Akte."""
+    """Dokument als Beleg vom Ereignis lösen; das Dokument bleibt an der Akte. Ab Stufe
+    ``bearbeiten``."""
     with _fehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         entferne_beleg(
             session,
             haushalt_id=haushalt_id,

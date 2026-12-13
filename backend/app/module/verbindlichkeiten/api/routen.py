@@ -20,14 +20,16 @@ from app.kern.import_ import (
     LaufUnbekanntError,
     ZeileNichtBuchbarError,
     ZeileUnbekanntError,
+    sichtbare_zeile,
+    sichtbarer_lauf,
 )
 from app.kern.ledger import EingabeUngueltigError as LedgerEingabeError
 from app.kern.ledger import KontoBelegtError, StornoNichtMoeglichError
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import (
     AngemeldetAbh,
-    HaushaltId,
     OptionaleAblage,
+    PersonAbh,
     Sitzung,
     Stammdaten,
     StammdatenAbh,
@@ -40,11 +42,18 @@ from app.module.verbindlichkeiten.akten import (
     Akteninhalt,
     AkteUnbekanntError,
     EreignisUnbekanntError,
+    FreigabeUngueltigError,
     GlaeubigerUnbekanntError,
     IrrtuemlichNichtMoeglichError,
+    KeinRechtError,
+    Stufe,
     akten,
+    entziehe,
     erfasse_ereignis,
     erfasse_zahlung,
+    freigaben,
+    gib_frei,
+    glaeubiger_sichtbar,
     irrtuemlich,
     lade_akte,
     lege_akte_an,
@@ -53,8 +62,11 @@ from app.module.verbindlichkeiten.akten import (
     loesche_akte,
     loesche_ereignis,
     loeschung,
+    pruefe_recht,
     schliesse_irrtuemlich,
     storniere_zahlung,
+    stufen,
+    uebertrage,
     von_der_datenbank_gesperrt,
 )
 from app.module.verbindlichkeiten.akten.irrtuemlich import GESPERRT
@@ -72,6 +84,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     BestandteilEingabe,
     EreignisAusgabe,
     EreignisEingabe,
+    FreigabeAusgabe,
+    FreigabeEingabe,
     FristAusgabe,
     GlaeubigerAusgabe,
     GlaeubigerEingabe,
@@ -80,6 +94,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     Parameter,
     StatusAusgabe,
     TrefferAusgabe,
+    UebertragungEingabe,
     VerjaehrungAusgabe,
     VorschlagAusgabe,
     ZahlungEingabe,
@@ -137,7 +152,9 @@ def _fachfehler() -> Generator[None]:
         ZeileNichtBuchbarError,
     ) as fehler:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
-    except (EingabeUngueltigError, LedgerEingabeError) as fehler:
+    except KeinRechtError as fehler:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from fehler
+    except (EingabeUngueltigError, LedgerEingabeError, FreigabeUngueltigError) as fehler:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
     except AblageFehltError as fehler:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
@@ -152,9 +169,11 @@ def _fachfehler() -> Generator[None]:
 
 
 @router.get("/glaeubiger")
-def liste_glaeubiger(session: Sitzung, haushalt_id: HaushaltId) -> list[GlaeubigerAusgabe]:
+def liste_glaeubiger(session: Sitzung, person: PersonAbh) -> list[GlaeubigerAusgabe]:
+    """Gläubiger des Haushalts; in ``haushalt_getrennt`` nur die eigenen und die der sichtbaren
+    Akten (Kap. 11.1, Rechte)."""
     zeilen = session.scalars(
-        select(Glaeubiger).where(Glaeubiger.haushalt_id == haushalt_id).order_by(Glaeubiger.name)
+        select(Glaeubiger).where(glaeubiger_sichtbar(person)).order_by(Glaeubiger.name)
     )
     return [GlaeubigerAusgabe(id=g.id, name=g.name) for g in zeilen]
 
@@ -180,21 +199,25 @@ def neuer_glaeubiger(
 @router.get("/akten")
 def liste_akten(
     session: Sitzung,
-    haushalt_id: HaushaltId,
+    person: PersonAbh,
     stammdaten: StammdatenAbh,
     stichtag: Stichtag = None,
     auch_irrtuemliche: Annotated[
         bool, Query(description="Auch als irrtümlich angelegt geschlossene Akten (E-46)")
     ] = False,
 ) -> list[AktenZeile]:
-    """Akten des Haushalts mit Status und Restschuld zum Stichtag.
+    """Akten, die der Benutzer sieht, mit Status und Restschuld zum Stichtag (Kap. 11.1, Rechte).
 
     Als irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``; sie
     haben keine Restschuld (E-46).
     """
     tag = stichtag or heute()
     zeilen: list[AktenZeile] = []
-    for kopf in akten(session, haushalt_id=haushalt_id, auch_irrtuemliche=auch_irrtuemliche):
+    haushalt_id = person.haushalt_id
+    meine = stufen(session, person)
+    for kopf in akten(
+        session, haushalt_id=haushalt_id, auch_irrtuemliche=auch_irrtuemliche, person=person
+    ):
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=kopf.id)
         try:
             if irrtuemlich_am(inhalt.ereignisse, tag) is not None:
@@ -214,14 +237,26 @@ def liste_akten(
                 status=akte_status,
                 restschuld=restschuld,
                 irrtuemlich=kopf.irrtuemlich,
+                stufe=meine[kopf.id],
             )
         )
     return zeilen
 
 
 @router.post("/akten", status_code=status.HTTP_201_CREATED)
-def neue_akte(eingabe: AkteEingabe, session: Sitzung, anmeldung: AngemeldetAbh) -> Angelegt:
+def neue_akte(eingabe: AkteEingabe, session: Sitzung, person: PersonAbh) -> Angelegt:
+    """Neue Akte; sie gehört dem, der sie anlegt (E-54). Der Gläubiger muss für ihn sichtbar
+    sein (Kap. 11.1, Rechte)."""
     with _fachfehler():
+        if (
+            session.scalar(
+                select(Glaeubiger.id).where(
+                    Glaeubiger.id == eingabe.glaeubiger_id, glaeubiger_sichtbar(person)
+                )
+            )
+            is None
+        ):
+            raise GlaeubigerUnbekanntError(str(eingabe.glaeubiger_id))
         p = eingabe.parameter
         parameter = Aktenparameter(
             anrechnung=p.anrechnung,
@@ -234,8 +269,8 @@ def neue_akte(eingabe: AkteEingabe, session: Sitzung, anmeldung: AngemeldetAbh) 
         )
         akte_id = lege_akte_an(
             session,
-            haushalt_id=anmeldung.haushalt_id,
-            eigentuemer_id=anmeldung.benutzer_id,
+            haushalt_id=person.haushalt_id,
+            eigentuemer_id=person.benutzer_id,
             glaeubiger_id=eingabe.glaeubiger_id,
             parameter=parameter,
             verbraucherdarlehen=eingabe.verbraucherdarlehen,
@@ -248,12 +283,14 @@ def neue_akte(eingabe: AkteEingabe, session: Sitzung, anmeldung: AngemeldetAbh) 
 def lies_akte(
     akte_id: uuid.UUID,
     session: Sitzung,
-    haushalt_id: HaushaltId,
+    person: PersonAbh,
     stammdaten: StammdatenAbh,
     stichtag: Stichtag = None,
 ) -> AkteDetail:
-    """Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag."""
+    """Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag; ab Stufe ``lesen``."""
     with _fachfehler():
+        meine = pruefe_recht(session, person, akte_id, "lesen")
+        haushalt_id = person.haushalt_id
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
         was = loeschung(session, haushalt_id=haushalt_id, akte_id=akte_id)
         irrtum = irrtuemlich(session, haushalt_id=haushalt_id, akte_id=akte_id)
@@ -273,42 +310,47 @@ def lies_akte(
             stornos=irrtum.stornos,
             grund=irrtum.grund,
         ),
+        meine,
     )
 
 
 @router.delete("/akten/{akte_id}", status_code=status.HTTP_204_NO_CONTENT)
 def entferne_akte(
-    akte_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId, ablage: OptionaleAblage
+    akte_id: uuid.UUID, session: Sitzung, person: PersonAbh, ablage: OptionaleAblage
 ) -> None:
     """Akte ohne Buchungen endgültig löschen, mit Ereignissen und Dokumenten (E-45).
 
     Eine Akte mit Buchungen wird nicht gelöscht (409); sie wird mit dem Ereignis
-    ``akte_geschlossen`` geschlossen oder als irrtümlich angelegt (E-46).
+    ``akte_geschlossen`` geschlossen oder als irrtümlich angelegt (E-46). Nur der Eigentümer
+    (E-54).
     """
     with _fachfehler():
-        loesche_akte(session, ablage, haushalt_id=haushalt_id, akte_id=akte_id)
+        pruefe_recht(session, person, akte_id, "eigentuemer")
+        loesche_akte(session, ablage, haushalt_id=person.haushalt_id, akte_id=akte_id)
 
 
 @router.post("/akten/{akte_id}/irrtuemlich", status_code=status.HTTP_204_NO_CONTENT)
-def schliesse_als_irrtuemlich(
-    akte_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
-) -> None:
+def schliesse_als_irrtuemlich(akte_id: uuid.UUID, session: Sitzung, person: PersonAbh) -> None:
     """Akte als irrtümlich angelegt schließen (Kap. 6, E-46).
 
     In einer Transaktion werden alle noch nicht stornierten Buchungen der Akte storniert, dann
     wird das Ereignis ``akte_irrtuemlich`` erfasst. Nicht möglich (409) mit einer
-    Festschreibung (E-28), ohne Buchungen (dann löschen, E-45) und ein zweites Mal.
+    Festschreibung (E-28), ohne Buchungen (dann löschen, E-45) und ein zweites Mal. Nur der
+    Eigentümer (E-54).
     """
     with _fachfehler():
-        schliesse_irrtuemlich(session, haushalt_id=haushalt_id, akte_id=akte_id, heute=heute())
+        pruefe_recht(session, person, akte_id, "eigentuemer")
+        schliesse_irrtuemlich(
+            session, haushalt_id=person.haushalt_id, akte_id=akte_id, heute=heute()
+        )
 
 
 @router.post("/akten/{akte_id}/bestandteile", status_code=status.HTTP_201_CREATED)
 def neuer_bestandteil(
-    akte_id: uuid.UUID, eingabe: BestandteilEingabe, session: Sitzung, haushalt_id: HaushaltId
+    akte_id: uuid.UUID, eingabe: BestandteilEingabe, session: Sitzung, person: PersonAbh
 ) -> Angelegt:
     with _fachfehler():
-        lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         bestandteil = Bestandteil(
             eingabe.kennung,
             eingabe.art,
@@ -326,10 +368,10 @@ def neuer_bestandteil(
 
 @router.post("/akten/{akte_id}/ereignisse", status_code=status.HTTP_201_CREATED)
 def neues_ereignis(
-    akte_id: uuid.UUID, eingabe: EreignisEingabe, session: Sitzung, haushalt_id: HaushaltId
+    akte_id: uuid.UUID, eingabe: EreignisEingabe, session: Sitzung, person: PersonAbh
 ) -> Angelegt:
     with _fachfehler():
-        lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         ereignis = Ereignis(
             eingabe.typ,
             eingabe.datum,
@@ -345,19 +387,19 @@ def neues_ereignis(
 
 @router.delete("/akten/{akte_id}/ereignisse/{ereignis_id}", status_code=status.HTTP_204_NO_CONTENT)
 def entferne_ereignis(
-    akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
+    akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, person: PersonAbh
 ) -> None:
     with _fachfehler():
-        lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_ereignis(session, akte_id=akte_id, ereignis_id=ereignis_id)
 
 
 @router.post("/akten/{akte_id}/zahlungen", status_code=status.HTTP_201_CREATED)
 def neue_zahlung(
-    akte_id: uuid.UUID, eingabe: ZahlungEingabe, session: Sitzung, haushalt_id: HaushaltId
+    akte_id: uuid.UUID, eingabe: ZahlungEingabe, session: Sitzung, person: PersonAbh
 ) -> Angelegt:
     with _fachfehler():
-        lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         zahlung = Zahlung(eingabe.datum, eingabe.betrag)
         return Angelegt(id=erfasse_zahlung(session, akte_id=akte_id, zahlung=zahlung))
 
@@ -365,13 +407,67 @@ def neue_zahlung(
 @router.post(
     "/akten/{akte_id}/zahlungen/{ereignis_id}/storno", status_code=status.HTTP_204_NO_CONTENT
 )
-def storno(
-    akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
-) -> None:
+def storno(akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, person: PersonAbh) -> None:
     """Falsch erfasste Zahlung stornieren (Kap. 4.1); sie gilt danach als nie geschehen."""
     with _fachfehler():
-        lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        pruefe_recht(session, person, akte_id, "bearbeiten")
         storniere_zahlung(session, akte_id=akte_id, ereignis_id=ereignis_id)
+
+
+# --- Freigaben und Übertragung (Kap. 11.1, Rechte; E-54) ----------------------------------------
+
+
+@router.get("/akten/{akte_id}/freigaben")
+def liste_freigaben(
+    akte_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> list[FreigabeAusgabe]:
+    """Freigaben der Akte; nur für den Eigentümer."""
+    with _fachfehler():
+        return [
+            FreigabeAusgabe(benutzer_id=f.benutzer_id, anmeldename=f.anmeldename, stufe=f.stufe)
+            for f in freigaben(session, person=person, akte_id=akte_id)
+        ]
+
+
+@router.put("/akten/{akte_id}/freigaben/{benutzer_id}", status_code=status.HTTP_204_NO_CONTENT)
+def setze_freigabe(
+    akte_id: uuid.UUID,
+    benutzer_id: uuid.UUID,
+    eingabe: FreigabeEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+) -> None:
+    """Akte an einen anderen aktiven Benutzer freigeben oder die Stufe ändern."""
+    with _fachfehler():
+        gib_frei(
+            session, person=person, akte_id=akte_id, benutzer_id=benutzer_id, stufe=eingabe.stufe
+        )
+
+
+@router.delete("/akten/{akte_id}/freigaben/{benutzer_id}", status_code=status.HTTP_204_NO_CONTENT)
+def entziehe_freigabe(
+    akte_id: uuid.UUID, benutzer_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> None:
+    """Freigabe entziehen; 404, wenn es keine gibt."""
+    with _fachfehler():
+        if not entziehe(session, person=person, akte_id=akte_id, benutzer_id=benutzer_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.")
+
+
+@router.post("/akten/{akte_id}/uebertragung", status_code=status.HTTP_204_NO_CONTENT)
+def uebertrage_akte(
+    akte_id: uuid.UUID, eingabe: UebertragungEingabe, session: Sitzung, person: PersonAbh
+) -> None:
+    """Akte an einen anderen aktiven Benutzer übertragen; die eigene Stufe danach wählt der
+    bisherige Eigentümer (E-54)."""
+    with _fachfehler():
+        uebertrage(
+            session,
+            person=person,
+            akte_id=akte_id,
+            an=eingabe.an,
+            eigene_stufe=eingabe.eigene_stufe,
+        )
 
 
 # --- Import: Zuordnung und Bestätigung (Kap. 8) -------------------------------------------------
@@ -379,10 +475,15 @@ def storno(
 
 @router.get("/import/laeufe/{lauf_id}/vorschlaege")
 def liste_vorschlaege(
-    lauf_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId
+    lauf_id: uuid.UUID, session: Sitzung, person: PersonAbh
 ) -> list[VorschlagAusgabe]:
-    """Zuordnungsvorschläge für die offenen Zeilen eines Importlaufs (Kap. 8, Schritt 4)."""
+    """Zuordnungsvorschläge für die offenen Zeilen eines Importlaufs (Kap. 8, Schritt 4).
+
+    Vorgeschlagen werden nur Akten, die der Benutzer bearbeiten darf (Kap. 11.1, Rechte).
+    """
     with _fachfehler():
+        sichtbarer_lauf(session, person, lauf_id)
+        bearbeitbar = {a for a, s in stufen(session, person).items() if s != "lesen"}
         return [
             VorschlagAusgabe(
                 zeile_id=v.zeile_id,
@@ -392,19 +493,26 @@ def liste_vorschlaege(
                     for t in v.vorschlag.treffer
                 ],
             )
-            for v in vorschlaege(session, haushalt_id, lauf_id)
+            for v in vorschlaege(session, person.haushalt_id, lauf_id, nur_akten=bearbeitbar)
         ]
 
 
 @router.post("/import/zeilen/{zeile_id}/bestaetigung", status_code=status.HTTP_201_CREATED)
 def bestaetige_zeile(
-    zeile_id: uuid.UUID, eingabe: BestaetigungEingabe, session: Sitzung, haushalt_id: HaushaltId
+    zeile_id: uuid.UUID, eingabe: BestaetigungEingabe, session: Sitzung, person: PersonAbh
 ) -> Bestaetigt:
-    """Zuordnung bestätigen: je Akte eine Zahlung buchen (Kap. 8, Schritte 5 und 6)."""
+    """Zuordnung bestätigen: je Akte eine Zahlung buchen (Kap. 8, Schritte 5 und 6).
+
+    Zugeordnet wird nur an Akten, die der Benutzer bearbeiten darf, aus Läufen, die er sieht
+    (Kap. 11.1, Rechte).
+    """
     with _fachfehler():
+        sichtbare_zeile(session, person, zeile_id)
+        for z in eingabe.zuordnungen:
+            pruefe_recht(session, person, z.akte_id, "bearbeiten")
         ereignisse = bestaetige(
             session,
-            haushalt_id=haushalt_id,
+            haushalt_id=person.haushalt_id,
             zeile_id=zeile_id,
             zuordnungen=[Zuordnung(z.akte_id, z.betrag) for z in eingabe.zuordnungen],
             duplikat_bestaetigt=eingabe.duplikat_bestaetigt,
@@ -427,6 +535,7 @@ def _detail(
     stammdaten: Stammdaten,
     loeschung: LoeschungAusgabe,
     irrtum: IrrtuemlichAusgabe,
+    stufe: Stufe,
 ) -> AkteDetail:
     """Inhalt mit Berechnung, Fristen, Verjährung und Status zum ``stichtag``.
 
@@ -554,6 +663,7 @@ def _detail(
 
     p = inhalt.parameter
     return AkteDetail(
+        stufe=stufe,
         id=inhalt.kopf.id,
         stichtag=stichtag,
         glaeubiger_id=inhalt.kopf.glaeubiger_id,

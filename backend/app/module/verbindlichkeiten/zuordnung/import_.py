@@ -10,7 +10,7 @@ Zeile als gebucht markiert. Ohne Bestätigung wird nichts gebucht.
 
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -52,15 +52,24 @@ class Zuordnung:
 
 
 def vorschlaege(
-    session: Session, haushalt_id: uuid.UUID, lauf_id: uuid.UUID
+    session: Session,
+    haushalt_id: uuid.UUID,
+    lauf_id: uuid.UUID,
+    *,
+    nur_akten: Collection[uuid.UUID] | None = None,
 ) -> list[ZeilenVorschlag]:
     """Vorschläge für die offenen Zeilen eines Laufs, in der Reihenfolge der Datei.
+
+    Mit ``nur_akten`` kommen nur diese Akten in Frage, etwa die, die eine Person bearbeiten
+    darf (Kap. 11.1, Rechte).
 
     Raises:
         LaufUnbekanntError: wenn es den Lauf im Haushalt nicht gibt.
     """
     gefunden = lauf(session, haushalt_id, lauf_id)
     akten = _merkmale(session, haushalt_id)
+    if nur_akten is not None:
+        akten = [a for a in akten if a.akte_id in nur_akten]
     return [
         ZeilenVorschlag(
             k.zeile.id,

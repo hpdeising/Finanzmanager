@@ -23,14 +23,17 @@ from app.kern.web import (
     HaushaltId,
     OptionaleAblage,
     PdfDienst,
+    PersonAbh,
     Sitzung,
     StammdatenAbh,
 )
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
+    KeinRechtError,
     lade_akte,
     lege_aktendokument_an,
+    pruefe_recht,
 )
 from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Glaeubiger
@@ -183,11 +186,13 @@ def lies_vorbelegung(
     nummer: Nummer,
     session: Sitzung,
     haushalt_id: HaushaltId,
+    person: PersonAbh,
     stammdaten: StammdatenAbh,
 ) -> VorbelegungAusgabe:
-    """Empfänger zur Auswahl und vorbelegte Felder; alles änderbar."""
+    """Empfänger zur Auswahl und vorbelegte Felder; alles änderbar. Ab Stufe ``lesen``."""
     art = _art(nummer)
     try:
+        pruefe_recht(session, person, akte_id, "lesen")
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
     except AkteUnbekanntError as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
@@ -256,6 +261,7 @@ def erzeuge_schreiben(
     eingabe: SchreibenEingabe,
     session: Sitzung,
     anmeldung: AngemeldetAbh,
+    person: PersonAbh,
     pdf: PdfDienst,
     ablage: OptionaleAblage,
     format: Annotated[Literal["pdf", "docx"], Query()] = "pdf",  # noqa: A002
@@ -265,7 +271,8 @@ def erzeuge_schreiben(
 ) -> Response:
     """Schreiben als PDF (Voreinstellung) oder Word-Dokument; auf Wunsch als Entwurf abgelegt.
 
-    Abgelegt wird nur das PDF, weil Dokumente PDF, JPEG oder PNG sind (E-43).
+    Abgelegt wird nur das PDF, weil Dokumente PDF, JPEG oder PNG sind (E-43). Erzeugen
+    erlaubt schon ``lesen``, ablegen erst ``bearbeiten`` (Kap. 11.1, Rechte).
     """
     art = _art(nummer)
     haushalt_id = anmeldung.haushalt_id
@@ -275,9 +282,12 @@ def erzeuge_schreiben(
             "Abgelegt wird nur das PDF; das Word-Dokument gibt es nur zum Herunterladen.",
         )
     try:
+        pruefe_recht(session, person, akte_id, "bearbeiten" if ablegen else "lesen")
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
     except AkteUnbekanntError as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
+    except KeinRechtError as fehler:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from fehler
     try:
         werte = kontext(
             art,

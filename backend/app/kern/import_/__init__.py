@@ -24,6 +24,9 @@ from app.kern.import_.lauf import (
     profile,
     schliesse_ab,
     schliesse_abgelaufene_ab,
+    sichtbare_laeufe,
+    sichtbare_zeile,
+    sichtbarer_lauf,
     speichere_profil,
 )
 from app.kern.import_.modelle import (
@@ -82,6 +85,9 @@ __all__ = [
     "profile",
     "schliesse_ab",
     "schliesse_abgelaufene_ab",
+    "sichtbare_laeufe",
+    "sichtbare_zeile",
+    "sichtbarer_lauf",
     "speichere_profil",
     "wertstellung",
 ]
