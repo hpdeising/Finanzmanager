@@ -63,7 +63,7 @@ export function Importe() {
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <form onSubmit={(e) => void absenden(e)} className="kern-stack" aria-label="Datei hochladen">
         <div className="fm-formular">
-          <div className="kern-form-input">
+          <div className="kern-form-input fm-feld-datei">
             <label className="kern-label" htmlFor="i-datei">
               Datei
             </label>

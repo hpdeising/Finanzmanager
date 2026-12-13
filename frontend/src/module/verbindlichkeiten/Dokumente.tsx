@@ -333,7 +333,7 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
         aria-label="Dokument hochladen"
       >
         <div className="fm-formular">
-          <div className="kern-form-input">
+          <div className="kern-form-input fm-feld-datei">
             <label className="kern-label" htmlFor="d-datei">
               Datei
             </label>
