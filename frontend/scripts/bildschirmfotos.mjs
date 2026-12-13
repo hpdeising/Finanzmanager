@@ -16,6 +16,14 @@
 //   (WCAG 2.2, 1.4.4).
 // - Bedienelemente sind mindestens 24 × 24 CSS-Pixel groß (WCAG 2.2, 2.5.8); Links im Fließtext
 //   sind nach der Ausnahme „Inline“ davon ausgenommen.
+// - Bei 1920 und 1366 px scrollt keine Kachel der Übersicht waagerecht und keine schneidet ab
+//   (scrollWidth ≤ clientWidth, auch für die Tabellen darin), und ein Aktenname in einer Kachel
+//   bricht höchstens auf zwei Zeilen um.
+//
+// Der Browser läuft deutsch (Sprache de-DE, Zeitzone Europe/Berlin), damit Datumsfelder und
+// Dateiauswahl so erscheinen wie bei Henry. Dafür das volle Chromium mit --lang und LANG: Die
+// Sprache des Kontexts allein ändert weder das Datumsformat noch die Dateiauswahl. Die
+// Dateiauswahl auf Import und Akte zeigt einen langen Dateinamen, damit die Kürzung zu sehen ist.
 // Jeder Verstoß wird gemeldet; dann endet das Skript mit Exit-Code 1.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -34,12 +42,21 @@ export const GROESSEN = [
   { name: "390x844", width: 390, height: 844 },
 ];
 
+/** Sprache und Zeitzone jedes Browserkontexts. */
+const DEUTSCH = { locale: "de-DE", timezoneId: "Europe/Berlin" };
+
+/** Ein erfundener Dateiname mit mehr als 40 Zeichen für die Dateiauswahl. */
+const DATEINAME = "Kontoauszug_Girokonto_2026-11_Beispielbank_Seite_1_von_2.xml";
+
+/** Breiten, bei denen die Kacheln der Übersicht ohne Scrollen auskommen müssen. */
+const KACHELN_OHNE_SCROLLEN = ["1920x1080", "1366x768"];
+
 /** Seiten mit Anmeldung, in dieser Reihenfolge fotografiert. */
 const SEITEN = [
   { name: "uebersicht", hash: "#/", ueberschrift: "Übersicht" },
   { name: "aktenliste", hash: "#/akten", ueberschrift: "Akten" },
-  { name: "akte", hash: null, ueberschrift: null },
-  { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen" },
+  { name: "akte", hash: null, ueberschrift: null, datei: "#d-datei" },
+  { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen", datei: "#i-datei" },
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
 ];
 
@@ -135,11 +152,34 @@ async function zuKleineZiele(seite) {
   });
 }
 
+/** Kacheln der Übersicht, die scrollen oder abschneiden, und Aktennamen über zwei Zeilen. */
+async function kachelBefunde(seite) {
+  return seite.evaluate(() => {
+    const funde = [];
+    for (const kachel of document.querySelectorAll(".fm-widget")) {
+      const titel = kachel.querySelector("h2")?.textContent ?? "?";
+      for (const teil of [kachel, ...kachel.querySelectorAll(".kern-table-responsive")]) {
+        if (teil.scrollWidth > teil.clientWidth) {
+          funde.push(`Kachel „${titel}“ ${teil.scrollWidth - teil.clientWidth} px zu breit`);
+        }
+      }
+      for (const name of kachel.querySelectorAll("table a.kern-link > span")) {
+        const zeilen = name.getClientRects().length;
+        if (zeilen > 2) {
+          funde.push(`Kachel „${titel}“: „${name.textContent}“ auf ${zeilen} Zeilen`);
+        }
+      }
+    }
+    return funde;
+  });
+}
+
 async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
   const kontext = await browser.newContext({
     viewport: { width: groesse.width, height: groesse.height },
     deviceScaleFactor: groesse.dichte ?? 1,
     storageState: groesse.zustand,
+    ...DEUTSCH,
   });
   const seite = await kontext.newPage();
   await oeffne(seite, adresse, ueberschrift);
@@ -157,17 +197,27 @@ async function main() {
     throw new Error("FM_PASSWORT fehlt.");
   }
   mkdirSync(AUSGABE, { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({
+    channel: "chromium",
+    args: ["--lang=de-DE"],
+    env: { ...process.env, LANG: "de_DE.UTF-8", LANGUAGE: "de" },
+  });
   try {
     let akte = null;
     let zustand = null;
     for (const groesse of GROESSEN) {
       const kontext = await browser.newContext({
         viewport: { width: groesse.width, height: groesse.height },
+        ...DEUTSCH,
       });
       const seite = await kontext.newPage();
       const konsole = [];
-      seite.on("console", (m) => m.type() === "error" && konsole.push(m.text()));
+      seite.on("console", (m) => {
+        // /favicon.ico fragt das volle Chromium von sich aus ab; die Oberfläche hat keins.
+        if (m.type() === "error" && !m.location().url?.endsWith("/favicon.ico")) {
+          konsole.push(`${m.text()} (${m.location().url || "ohne Adresse"})`);
+        }
+      });
 
       await seite.goto(`${ADRESSE}/#/`);
       await seite.getByRole("heading", { name: "Anmelden" }).waitFor();
@@ -185,6 +235,18 @@ async function main() {
 
       for (const s of SEITEN) {
         await oeffne(seite, s.hash ? `${ADRESSE}/${s.hash}` : akte, s.ueberschrift);
+        if (s.datei) {
+          await seite.locator(s.datei).setInputFiles({
+            name: DATEINAME,
+            mimeType: "application/octet-stream",
+            buffer: Buffer.from("Beispiel"),
+          });
+        }
+        if (s.name === "uebersicht" && KACHELN_OHNE_SCROLLEN.includes(groesse.name)) {
+          for (const fund of await kachelBefunde(seite)) {
+            melde(`Übersicht bei ${groesse.name}: ${fund}`);
+          }
+        }
         await seite.screenshot({
           path: join(AUSGABE, `${groesse.name}-${s.name}.png`),
           fullPage: true,

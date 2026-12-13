@@ -11,7 +11,15 @@ import { AkteIrrtuemlich } from "./AkteIrrtuemlich";
 import { AkteLoeschen } from "./AkteLoeschen";
 import { Dokumente } from "./Dokumente";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
-import { AUFGABE, BESTANDTEILART, EREIGNISTYP, FRISTART, MERKMAL, STATUS } from "./texte";
+import {
+  AUFGABE,
+  BESTANDTEILART,
+  EREIGNISTYP,
+  FRISTART,
+  MERKMAL,
+  STATUS,
+  ZINSREGELTYP,
+} from "./texte";
 
 type Detail = Schemas["AkteDetail"];
 
@@ -32,6 +40,70 @@ function Zeile({ name, wert }: { name: string; wert: string }) {
     <div className="kern-description-list-item">
       <dt className="kern-description-list-item__key">{name}</dt>
       <dd className="kern-description-list-item__value">{wert}</dd>
+    </div>
+  );
+}
+
+/** Zinsregel in Worten mit Satz und Zeitraum; der Typ nennt die Norm (texte.ts). */
+function zinsregelText(r: Schemas["ZinsregelSchema"]): string {
+  const satz = r.typ === "fest" ? r.satz : r.typ === "basiszins_plus" ? r.aufschlag : null;
+  const einheit = r.typ === "fest" ? "%" : "Prozentpunkte";
+  return [
+    ZINSREGELTYP[r.typ] + (satz ? `: ${satz.replace(".", ",")} ${einheit}` : ""),
+    r.ab ? `ab ${formatiereDatum(r.ab)}` : null,
+    r.bis ? `bis ${formatiereDatum(r.bis)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Bestandteile als Tabelle; die Kennung steht nur klein darunter, wenn sie mehr sagt als die Art. */
+function Bestandteile({ bestandteile }: { bestandteile: Schemas["BestandteilAusgabe"][] }) {
+  return (
+    <div className="kern-table-responsive">
+      <table className="kern-table">
+        <caption className="kern-sr-only">Bestandteile der Akte</caption>
+        <thead className="kern-table__header">
+          <tr>
+            <th scope="col">Bezeichnung</th>
+            <th scope="col" className="kern-table__header--numeric">
+              Betrag
+            </th>
+            <th scope="col">Entstanden am</th>
+            <th scope="col">Fällig am</th>
+            <th scope="col">Zinsen</th>
+          </tr>
+        </thead>
+        <tbody className="kern-table__body">
+          {bestandteile.map((t) => (
+            <tr key={t.kennung}>
+              <th scope="row" className="kern-table__cell">
+                {BESTANDTEILART[t.art]}
+                {t.kennung !== t.art && (
+                  <>
+                    <br />
+                    <span className="kern-body kern-body--small">{t.kennung}</span>
+                  </>
+                )}
+              </th>
+              <td className="kern-table__cell kern-table__cell--numeric">
+                {formatiereBetrag(t.betrag)}
+              </td>
+              <td className="kern-table__cell">{formatiereDatum(t.entstanden_am)}</td>
+              <td className="kern-table__cell">{formatiereDatum(t.faellig_am)}</td>
+              <td className="kern-table__cell">
+                {t.zinsregeln.length === 0
+                  ? "–"
+                  : t.zinsregeln.map((r, i) => (
+                      <span key={i} className="fm-zeile">
+                        {zinsregelText(r)}
+                      </span>
+                    ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -187,16 +259,7 @@ export function Akte({ id }: { id: string }) {
             <h2 className="kern-heading-medium" id="bestandteile">
               Bestandteile
             </h2>
-            {akte.bestandteile.length > 0 && (
-              <ul className="kern-list">
-                {akte.bestandteile.map((t) => (
-                  <li key={t.kennung}>
-                    {t.kennung}: {BESTANDTEILART[t.art]}, {formatiereBetrag(t.betrag)}, entstanden am{" "}
-                    {formatiereDatum(t.entstanden_am)}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {akte.bestandteile.length > 0 && <Bestandteile bestandteile={akte.bestandteile} />}
             {!gesperrt && <BestandteilFormular akteId={id} fertig={lade} />}
           </section>
         </div>

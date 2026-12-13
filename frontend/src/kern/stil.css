@@ -83,6 +83,21 @@ body {
   align-items: end;
 }
 
+/* KERN streckt jedes Feld auf die Höhe der Zeile; die Eingabe sitzt unten, damit alle
+   Eingaben einer Zeile auf gleicher Höhe stehen, auch unter einer zweizeiligen Beschriftung. */
+.fm-formular > .kern-form-input {
+  justify-content: flex-end;
+}
+
+/* Dateiauswahl über zwei Spalten, damit ein Dateiname bis etwa 40 Zeichen lesbar bleibt.
+   Längere Namen kürzt der Browser in der Mitte; die Endung bleibt sichtbar. Unter 40em
+   gibt es nur eine Spalte. */
+@media (min-width: 40em) {
+  .fm-formular > .fm-feld-datei {
+    grid-column: span 2;
+  }
+}
+
 .fm-formular__absenden {
   display: flex;
   align-items: flex-end;
@@ -161,4 +176,57 @@ body {
 
 .kern-details__header {
   min-height: 24px;
+}
+
+/* Etwas Abstand zwischen den Spalten, damit eine rechtsbündige Zahl nicht an der linksbündigen
+   Nachbarspalte klebt („Betrag“ neben „Entstanden am“). */
+.fm-inhalt .kern-table th,
+.fm-inhalt .kern-table td {
+  padding-inline: 0.375rem;
+}
+
+/* Zweite Zeile in einer Tabellenzelle, etwa der Fortschritt unter dem gezahlten Betrag. */
+.fm-zeile {
+  display: block;
+}
+
+.fm-fortschritt {
+  white-space: nowrap;
+}
+
+.fm-fortschritt progress {
+  width: 3rem;
+  vertical-align: middle;
+}
+
+/* Die Warnung im Widget „Raten“ bricht um, statt der Spalte „Akte“ die Breite zu nehmen. */
+.fm-badge-umbruch {
+  max-width: 7rem;
+}
+
+.fm-badge-umbruch,
+.fm-badge-umbruch .kern-label {
+  white-space: normal;
+  text-wrap: wrap;
+  text-align: start;
+}
+
+/* Aktenzeichen wie „GK-0001“ nicht am Bindestrich trennen. */
+.fm-ungetrennt {
+  white-space: nowrap;
+}
+
+/* Tabellen, die auf schmalen Bildschirmen in ihrem Bereich scrollen, zeigen am Rand einen
+   Schatten, solange dort noch etwas folgt; ohne Überlauf bleibt der Rand leer. */
+.fm-inhalt .kern-table-responsive {
+  background:
+    linear-gradient(to right, var(--kern-color-layout-background-default, #fff) 30%, transparent)
+      left center / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--kern-color-layout-background-default, #fff) 30%, transparent)
+      right center / 2rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.3), transparent) left center / 0.75rem
+      100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.3), transparent) right center /
+      0.75rem 100% no-repeat scroll;
+  scrollbar-width: thin;
 }

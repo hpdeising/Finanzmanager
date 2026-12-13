@@ -39,8 +39,17 @@ function Zustand({ fehler, children }: { fehler: string | null; children: ReactN
 function AkteLink({ akte }: { akte: Schemas["AkteVerweis"] }) {
   return (
     <a className="kern-link" href={`#/akten/${akte.id}`}>
-      {akte.glaeubiger_name}
-      {akte.aktenzeichen ? ` (${akte.aktenzeichen})` : ""}
+      {/* Ein Element im Link: Als Flex-Container (stil.css, Zielgröße) stellte er Name und
+          Aktenzeichen sonst nebeneinander statt im Fließtext. */}
+      <span>
+        {akte.glaeubiger_name}
+        {akte.aktenzeichen && (
+          <>
+            {" "}
+            <span className="fm-ungetrennt">({akte.aktenzeichen})</span>
+          </>
+        )}
+      </span>
     </a>
   );
 }
@@ -202,8 +211,9 @@ function Raten() {
                 <th scope="col" className={KOPF_ZAHL}>
                   Restschuld
                 </th>
-                <th scope="col">Fortschritt</th>
-                <th scope="col">Rate</th>
+                <th scope="col" className={KOPF_ZAHL}>
+                  Rate
+                </th>
               </>
             }
           >
@@ -212,21 +222,22 @@ function Raten() {
                 <td className={ZELLE}>
                   <AkteLink akte={r.akte} />
                 </td>
-                <td className={ZAHL}>{formatiereBetrag(r.gezahlt)}</td>
-                <td className={ZAHL}>{formatiereBetrag(r.restschuld)}</td>
-                <td className={ZELLE}>
-                  <progress max={100} value={r.fortschritt} aria-hidden="true" />{" "}
-                  <span>{r.fortschritt} %</span>
+                <td className={ZAHL}>
+                  {formatiereBetrag(r.gezahlt)}
+                  <span className="fm-zeile fm-fortschritt">
+                    <progress max={100} value={r.fortschritt} aria-hidden="true" />{" "}
+                    <span>{r.fortschritt} %</span>
+                  </span>
                 </td>
-                <td className={ZELLE}>
+                <td className={ZAHL}>{formatiereBetrag(r.restschuld)}</td>
+                <td className={ZAHL}>
                   {r.laufende_rate ? formatiereBetrag(r.laufende_rate) : "–"}
                   {r.deckt_zinszuwachs_nicht && (
-                    <>
-                      {" "}
-                      <span className="kern-badge kern-badge--warning">
+                    <span className="fm-zeile">
+                      <span className="kern-badge kern-badge--warning fm-badge-umbruch">
                         <span className="kern-label">Rate deckt Zinszuwachs nicht</span>
                       </span>
-                    </>
+                    </span>
                   )}
                 </td>
               </tr>

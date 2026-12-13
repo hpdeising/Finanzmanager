@@ -129,6 +129,45 @@ describe("Akte", () => {
     expect(screen.getByText("Verjährung tritt nicht von selbst ein.")).toBeTruthy();
   });
 
+  it("zeigt die Bestandteile als Tabelle, die Kennung nur, wo sie mehr sagt als die Art", async () => {
+    const mitBestandteilen = {
+      ...DETAIL,
+      bestandteile: [
+        ...DETAIL.bestandteile,
+        {
+          kennung: "kosten-mahnung-2",
+          art: "kosten_vorgerichtlich",
+          betrag: "45.50",
+          entstanden_am: null,
+          faellig_am: "2024-03-01",
+          kenntnis_am: null,
+          zinsregeln: [
+            { typ: "fest", satz: "4.5", aufschlag: null, ab: "2024-03-02", bis: null },
+          ],
+        },
+      ],
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitBestandteilen });
+    render(<Akte id={ID} />);
+    const tabelle = (await screen.findByText("Bestandteile der Akte")).closest("table");
+    expect(tabelle).toBeTruthy();
+    const kopf = [...(tabelle?.querySelectorAll("thead th") ?? [])].map((z) => z.textContent);
+    expect(kopf).toEqual(["Bezeichnung", "Betrag", "Entstanden am", "Fällig am", "Zinsen"]);
+    const zeilen = [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((zeile) =>
+      [...zeile.children].map((z) => z.textContent),
+    );
+    expect(zeilen).toEqual([
+      ["Hauptforderung", "1.000,00 €", "15.01.2024", "–", "–"],
+      [
+        "Vorgerichtliche Kostenkosten-mahnung-2",
+        "45,50 €",
+        "–",
+        "01.03.2024",
+        "Fester Jahreszins laut Titel oder Vertrag: 4,5 % ab 02.03.2024",
+      ],
+    ]);
+  });
+
   it("verlinkt die Schreiben zur Akte", async () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
     render(<Akte id={ID} />);

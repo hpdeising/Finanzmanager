@@ -97,6 +97,18 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     expect(screen.getByText("Rate deckt Zinszuwachs nicht")).toBeTruthy();
   });
 
+  it("Raten kompakt in vier Spalten; der Fortschritt steht unter dem Gezahlten", async () => {
+    zeige("raten");
+    await screen.findByText("20 %");
+    const kopf = screen.getAllByRole("columnheader").map((z) => z.textContent);
+    expect(kopf).toEqual(["Akte", "Gezahlt", "Restschuld", "Rate"]);
+    const gezahlt = screen.getByText("20 %").closest("td");
+    expect(gezahlt?.textContent).toContain("200,00 €");
+    // Name und Aktenzeichen bilden einen Link; das Aktenzeichen trennt nicht am Bindestrich.
+    const link = screen.getByRole("link", { name: "Muster Inkasso (AZ-7)" });
+    expect(link.querySelector(".fm-ungetrennt")?.textContent).toBe("(AZ-7)");
+  });
+
   it("Zinszuwachs pro Monat", async () => {
     zeige("zinszuwachs");
     expect((await screen.findAllByText("4,11 €")).length).toBe(2);
