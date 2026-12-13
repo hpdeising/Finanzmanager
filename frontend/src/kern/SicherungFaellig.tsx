@@ -4,12 +4,13 @@
 // ältere Sicherung öffnet deshalb nur das damalige Geheimnis; mit dem neuen öffnet erst die
 // nächste. Die Änderung hat einen Auftrag an den Dienst „sicherung“ angelegt; der Hinweis fragt
 // dessen Stand ab, bis die Sicherung fertig oder gescheitert ist. Bleibt sie zu lange aus, rät
-// er zu ./sichern.sh. Die App zeigt den Hinweis, bis er geschlossen oder die Seite neu geladen
+// er zu ./sichern.sh (unter Windows sichern.ps1). Die App zeigt den Hinweis, bis er geschlossen oder die Seite neu geladen
 // wird.
 import { useEffect, useState } from "react";
 
 import { api } from "./api/client";
 import { Meldung } from "./Meldung";
+import { SichernBefehl } from "./SichernBefehl";
 
 export const ALTE_SICHERUNGEN =
   "Ältere Sicherungen öffnen nur das damalige Passwort oder der damalige Wiederherstellungsschlüssel.";
@@ -85,8 +86,8 @@ export function SicherungFaellig({
       {anzeige.art === "gescheitert" && (
         <Meldung art="warning">
           Der Finanzmanager konnte keine neue Sicherung anlegen.
-          {anzeige.grund && ` ${anzeige.grund}`} Lege jetzt eine an, im Testbetrieb mit{" "}
-          <code>./sichern.sh</code>. {ALTE_SICHERUNGEN}
+          {anzeige.grund && ` ${anzeige.grund}`} Lege jetzt eine an: im Ordner des Finanzmanagers{" "}
+          <SichernBefehl />. {ALTE_SICHERUNGEN}
         </Meldung>
       )}
       <div>
