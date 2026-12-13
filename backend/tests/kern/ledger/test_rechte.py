@@ -23,7 +23,7 @@ UNZULAESSIG = [
     "UPDATE konto SET rolle = 'test.anders'",
     "UPDATE konto SET bezeichnung = 'x'",
     "TRUNCATE konto",
-    "UPDATE haushalt SET betriebsart = 'einzel'",
+    "UPDATE haushalt SET bundesland = 'SH'",
     "DELETE FROM haushalt",
     "UPDATE konto_sperre SET gesperrt_bis = '2000-01-01'",
     "DELETE FROM konto_sperre",

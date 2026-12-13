@@ -22,7 +22,7 @@ class EinmalcodeFehltError(Exception):
     """Der Server hat keinen brauchbaren Einmalcode; die Einrichtung bleibt gesperrt."""
 
 
-def _normalform(code: str) -> str:
+def normalform(code: str) -> str:
     """Wie im Terminal angezeigt oder abgeschrieben: Gruppen, Leerzeichen und Kleinbuchstaben
     zählen nicht."""
     return "".join(zeichen for zeichen in code.upper() if zeichen not in " -")
@@ -35,7 +35,7 @@ def einmalcode_stimmt(eingabe: str, erwartet: str | None) -> bool:
     ``EinmalcodeFehltError``: Ohne brauchbaren Code nimmt der Server keine Einrichtung an,
     statt sie jedem zu öffnen.
     """
-    soll = _normalform(erwartet or "")
+    soll = normalform(erwartet or "")
     if len(soll) < MINDESTLAENGE_EINMALCODE:
         raise EinmalcodeFehltError
-    return hmac.compare_digest(_normalform(eingabe).encode(), soll.encode())
+    return hmac.compare_digest(normalform(eingabe).encode(), soll.encode())

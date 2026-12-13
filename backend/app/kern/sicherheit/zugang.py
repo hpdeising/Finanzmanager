@@ -289,6 +289,28 @@ def lege_schluessel_an(
     return Zugang(dek=dek, wiederherstellungsschluessel=schluessel)
 
 
+def stelle_schluessel_aus(
+    session: Session,
+    *,
+    benutzer: Benutzer,
+    dek: bytes,
+    passwort: str,
+    hasher: PasswordHasher,
+    zeitpunkt: datetime,
+) -> Zugang:
+    """Schlüsselpaar und Wiederherstellungsschlüssel für einen weiteren Benutzer, der den DEK
+    des Haushalts zugestellt bekommt, etwa nach einer Einladung (E-51)."""
+    schluessel = _schluesselpaar_fuer(
+        session,
+        benutzer=benutzer,
+        dek=dek,
+        passwort=passwort,
+        parameter=kdf_parameter(hasher),
+        zeitpunkt=zeitpunkt,
+    )
+    return Zugang(dek=dek, wiederherstellungsschluessel=schluessel)
+
+
 def zugang_nach_anmeldung(
     session: Session,
     *,

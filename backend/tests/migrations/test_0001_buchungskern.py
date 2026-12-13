@@ -205,7 +205,8 @@ def test_rechte_der_laufzeitrolle(
 ) -> None:
     """Nur lesen und einfügen (E-19), auch nicht über PUBLIC oder einzelne Spalten.
 
-    Ausnahme seit Migration 0012: ein ungebuchtes Konto löschen (E-45).
+    Ausnahmen: seit Migration 0012 ein ungebuchtes Konto löschen (E-45), seit Migration 0021
+    die Betriebsart des Haushalts ändern (E-53).
     """
     sql = (
         "SELECT has_any_column_privilege(:rolle, :tabelle, :recht)"
@@ -215,6 +216,10 @@ def test_rechte_der_laufzeitrolle(
     if (tabelle, recht) == ("konto", "DELETE"):
         # Seit Migration 0012 löscht sie ein Konto ohne Postings und Sperre (E-45); auf ein
         # gebuchtes verweisen Fremdschlüssel, die sie nicht abschalten kann.
+        erwartet = True
+    if (tabelle, recht) == ("haushalt", "UPDATE"):
+        # Seit Migration 0021 ändert sie die Betriebsart, und nur sie (E-53); siehe
+        # tests/migrations/test_0021_einladung.py.
         erwartet = True
     zeilen = katalog(owner_engine, sql, rolle=APP_ROLE, tabelle=f"public.{tabelle}", recht=recht)
     assert zeilen == [(erwartet,)]

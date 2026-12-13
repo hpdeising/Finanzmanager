@@ -19,7 +19,9 @@ Zeilen von ``sicherungsauftrag``: Sie gehören zum Betrieb dieses Rechners, und 
 der beim Sichern noch lief, wäre nach dem Wiederherstellen für immer unterwegs. Auch
 ``sicherungsstand`` fehlt: Den Stand übernimmt die Wiederherstellung aus dem laufenden Bestand
 (``stand.py``). Die Zeilen von ``geraetesperre`` und ``fehlversuch`` fehlen ebenso: Zähler und
-Sperren je Gerät gehören zum Betrieb dieses Rechners (Fachkonzept 11.1).
+Sperren je Gerät gehören zum Betrieb dieses Rechners (Fachkonzept 11.1). Auch ``einladung``
+fehlt: Sonst öffnete ein einmal gesehener Code den Umschlag in einer älteren Sicherung auch nach
+seinem Ablauf (E-51).
 
 Geschrieben wird erst unter einem Zwischennamen, dann umbenannt; danach greift die
 Aufbewahrung (``aufbewahrung.py``).
@@ -224,6 +226,7 @@ def erstelle_sicherung(
                     "--exclude-table-data=public.sicherungsstand",
                     "--exclude-table-data=public.geraetesperre",
                     "--exclude-table-data=public.fehlversuch",
+                    "--exclude-table-data=public.einladung",
                     "--no-password",
                 ],
                 owner_url,

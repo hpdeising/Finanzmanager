@@ -30,6 +30,7 @@ from app.kern.sicherheit import (
     Fehlversuch,
     GeraeteSperre,
     aendere_passwort,
+    lade_ein,
     lege_benutzer_an,
     stelle_dek_zu,
 )
@@ -141,6 +142,24 @@ def test_sperren_nach_fehlversuchen_werden_nicht_gesichert(instanz: Instanz) -> 
     stelle_her(instanz, datei)
     assert instanz.zeilen("SELECT count(*) FROM geraetesperre") == [(0,)]
     assert instanz.zeilen("SELECT count(*) FROM fehlversuch") == [(0,)]
+
+
+def test_einladungen_werden_nicht_gesichert(instanz: Instanz) -> None:
+    """Sonst öffnete ein einmal gesehener Code den Umschlag in einer älteren Sicherung (E-51)."""
+    with instanz.sitzung() as session:
+        lade_ein(
+            session,
+            verwalter=session.get_one(Benutzer, instanz.benutzer_id),
+            dek=instanz.dek,
+            betriebsart="haushalt_gemeinsam",
+            hasher=GUENSTIG,
+            zeitpunkt=T0,
+        )
+        session.commit()
+    datei = sichere(instanz)
+    assert instanz.zeilen("SELECT count(*) FROM einladung") == [(1,)]
+    stelle_her(instanz, datei)
+    assert instanz.zeilen("SELECT count(*) FROM einladung") == [(0,)]
 
 
 def test_nach_der_wiederherstellung_gelten_rechte_und_trigger(instanz: Instanz) -> None:

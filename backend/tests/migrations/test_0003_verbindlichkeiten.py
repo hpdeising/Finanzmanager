@@ -153,13 +153,16 @@ def test_bestandteil_nur_daten_aenderbar(owner_engine: Engine, spalte: str, erwa
     assert zeilen == [(erwartet,)]
 
 
-def test_haushalt_bleibt_ohne_update(owner_engine: Engine) -> None:
+def test_haushalt_ohne_update_ausser_betriebsart(owner_engine: Engine) -> None:
+    """Seit Migration 0021 ändert die Laufzeitrolle die Betriebsart (E-53), sonst nichts."""
     zeilen = katalog(
         owner_engine,
-        "SELECT has_any_column_privilege(:rolle, 'public.haushalt', 'UPDATE')",
+        "SELECT attname FROM pg_attribute WHERE attrelid = 'public.haushalt'::regclass"
+        " AND attnum > 0 AND NOT attisdropped"
+        " AND has_column_privilege(:rolle, attrelid, attnum, 'UPDATE')",
         rolle=APP_ROLE,
     )
-    assert zeilen == [(False,)]
+    assert [z[0] for z in zeilen] == ["betriebsart"]
 
 
 # --- Aufzählungen -------------------------------------------------------------------------------

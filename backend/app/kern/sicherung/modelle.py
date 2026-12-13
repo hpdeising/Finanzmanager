@@ -40,6 +40,7 @@ Anlass = Literal[
     "passwort_geaendert",
     "passwort_zurueckgesetzt",
     "wiederherstellungsschluessel_bestaetigt",
+    "einladung_angenommen",
 ]
 Status = Literal["offen", "laeuft", "fertig", "fehlgeschlagen"]
 
@@ -66,7 +67,7 @@ class Sicherungsauftrag(Basis):
     __table_args__ = (
         CheckConstraint(
             "anlass IN ('passwort_geaendert', 'passwort_zurueckgesetzt',"
-            " 'wiederherstellungsschluessel_bestaetigt')",
+            " 'wiederherstellungsschluessel_bestaetigt', 'einladung_angenommen')",
             name="anlass",
         ),
         CheckConstraint(_ERGEBNIS, name="ergebnis"),

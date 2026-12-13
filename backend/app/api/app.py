@@ -36,6 +36,8 @@ from app.kern.web import (
     Stammdaten,
     angemeldet,
     anmeldung_router,
+    einladung_router,
+    einladungsannahme_router,
     geschuetzt,
     import_router,
     sicherung_router,
@@ -101,10 +103,12 @@ def erzeuge_app(
     app.state.geraetekennung = geraetekennung or Geraetekennung()
     app.include_router(kern_router)
     app.include_router(anmeldung_router)
+    app.include_router(einladungsannahme_router)
     anmeldung = [Depends(angemeldet)]
     for geschuetzter_router in (
         geschuetzt,
         zugang_router,
+        einladung_router,
         sicherung_router,
         import_router,
         verbindlichkeiten_router,
