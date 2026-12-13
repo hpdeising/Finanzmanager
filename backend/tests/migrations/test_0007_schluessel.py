@@ -63,9 +63,9 @@ def roh_umschlag(sitzung: Session, benutzer_id: uuid.UUID, **werte: object) -> N
     zeile.update(werte)
     sitzung.execute(
         text(
-            "INSERT INTO schluessel_umschlag (benutzer_id, art, salz, kdf_speicher,"
+            "INSERT INTO schluessel_umschlag (benutzer_id, art, inhalt, salz, kdf_speicher,"
             " kdf_durchlaeufe, kdf_parallel, umschlag, umschlossen_am, bestaetigt_am)"
-            " VALUES (:id, :art, :salz, :m, :t, :p, :u, now(), :b)"
+            " VALUES (:id, :art, 'dek', :salz, :m, :t, :p, :u, now(), :b)"
         ),
         {"id": benutzer_id, **zeile},
     )
@@ -90,6 +90,7 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine) -> None:
             "schluessel_umschlag",
             [
                 ("bestaetigt_am",),
+                ("inhalt",),  # Migration 0020
                 ("kdf_durchlaeufe",),
                 ("kdf_parallel",),
                 ("kdf_speicher",),

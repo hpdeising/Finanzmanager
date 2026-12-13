@@ -5518,7 +5518,7 @@
     },
     "/api/zugang/passwort": {
       "post": {
-        "description": "Neues Passwort; der DEK wird nur neu umschlossen. Alle Sitzungen enden, diese Anfrage\nbekommt eine neue (Fachkonzept 11.1). Ältere Sicherungen öffnet nur das alte Passwort;\ndeshalb entsteht in derselben Transaktion ein Auftrag für eine neue Sicherung (E-44).",
+        "description": "Neues Passwort; der Schlüssel wird nur neu umschlossen. Alle Sitzungen enden, diese Anfrage\nbekommt eine neue (Fachkonzept 11.1). Ältere Sicherungen öffnet nur das alte Passwort;\ndeshalb entsteht in derselben Transaktion ein Auftrag für eine neue Sicherung (E-44).",
         "operationId": "aendere_eigenes_passwort_api_zugang_passwort_post",
         "requestBody": {
           "content": {

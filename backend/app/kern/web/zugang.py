@@ -78,7 +78,7 @@ def aendere_eigenes_passwort(
     hasher: PasswortHasherAbh,
     geraet: GeraetAbh,
 ) -> SitzungAusgabe:
-    """Neues Passwort; der DEK wird nur neu umschlossen. Alle Sitzungen enden, diese Anfrage
+    """Neues Passwort; der Schlüssel wird nur neu umschlossen. Alle Sitzungen enden, diese Anfrage
     bekommt eine neue (Fachkonzept 11.1). Ältere Sicherungen öffnet nur das alte Passwort;
     deshalb entsteht in derselben Transaktion ein Auftrag für eine neue Sicherung (E-44)."""
     zeitpunkt = jetzt()
@@ -96,8 +96,8 @@ def aendere_eigenes_passwort(
         aendere_passwort(
             session,
             benutzer=benutzer,
+            passwort=eingabe.passwort,
             neues_passwort=eingabe.neues_passwort,
-            dek=anmeldung.dek,
             hasher=hasher,
             zeitpunkt=zeitpunkt,
         )
@@ -132,7 +132,11 @@ def erzeuge_wiederherstellungsschluessel(
     if benutzer is None:
         raise _falsches_passwort(session)
     schluessel = erneuere_wiederherstellungsschluessel(
-        session, benutzer_id=benutzer.id, dek=anmeldung.dek, hasher=hasher, zeitpunkt=zeitpunkt
+        session,
+        benutzer_id=benutzer.id,
+        passwort=eingabe.passwort,
+        hasher=hasher,
+        zeitpunkt=zeitpunkt,
     )
     return WiederherstellungsschluesselAusgabe(wiederherstellungsschluessel=schluessel)
 

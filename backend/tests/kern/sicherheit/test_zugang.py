@@ -17,6 +17,8 @@ from app.kern.sicherheit import (
     SPERRDAUER,
     SPERRE_NACH,
     Benutzer,
+    Benutzerschluessel,
+    DekUmschlag,
     Geraet,
     Geraetekennung,
     GeraeteSperre,
@@ -33,6 +35,20 @@ from app.kern.sicherheit import (
     starte_sitzung,
     wiederherstellung_bestaetigt,
     zugang_nach_anmeldung,
+)
+from app.kern.sicherheit.schluessel import (
+    Art,
+    dek_info,
+    kdf_parameter,
+    leite_ab,
+    neuer_dek,
+    neuer_wiederherstellungsschluessel,
+    neues_salz,
+    normalisiere_wiederherstellungsschluessel,
+    oeffne,
+    oeffne_dek_mit,
+    umschliesse,
+    zusatzdaten,
 )
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT
 
@@ -172,7 +188,7 @@ def test_neuer_wiederherstellungsschluessel_ersetzt_den_alten(session: Session) 
     benutzer, dek, alt = mit_schluessel(session)
     bestaetige_wiederherstellung(session, benutzer_id=benutzer.id, eingabe=alt, zeitpunkt=T0)
     neu = erneuere_wiederherstellungsschluessel(
-        session, benutzer_id=benutzer.id, dek=dek, hasher=GUENSTIG, zeitpunkt=T0
+        session, benutzer_id=benutzer.id, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=T0
     )
     assert neu != alt
     assert not wiederherstellung_bestaetigt(session, benutzer.id)
@@ -190,7 +206,12 @@ def test_passwortwechsel_umschliesst_nur_neu(session: Session) -> None:
     starte_sitzung(session, benutzer_id=benutzer.id, dek=dek, zeitpunkt=T0)
     alter_hash = benutzer.passwort_hash
     aendere_passwort(
-        session, benutzer=benutzer, neues_passwort=NEU, dek=dek, hasher=GUENSTIG, zeitpunkt=T0
+        session,
+        benutzer=benutzer,
+        passwort=PASSWORT,
+        neues_passwort=NEU,
+        hasher=GUENSTIG,
+        zeitpunkt=T0,
     )
     assert benutzer.passwort_hash != alter_hash
     assert session.scalars(select(Sitzung)).all() == []
@@ -207,13 +228,13 @@ def test_passwortwechsel_umschliesst_nur_neu(session: Session) -> None:
 
 
 def test_passwortwechsel_prueft_die_regeln(session: Session) -> None:
-    benutzer, dek, _ = mit_schluessel(session)
+    benutzer, _, _ = mit_schluessel(session)
     with pytest.raises(PasswortUngueltigError):
         aendere_passwort(
             session,
             benutzer=benutzer,
+            passwort=PASSWORT,
             neues_passwort="kurz",
-            dek=dek,
             hasher=GUENSTIG,
             zeitpunkt=T0,
         )
@@ -303,3 +324,199 @@ def test_passwort_erneut_pruefen_mit_sperre(session: Session) -> None:
     assert pruefen(session, benutzer, PASSWORT, T0 + timedelta(minutes=1)) is None
     assert pruefen(session, benutzer, PASSWORT, T0 + timedelta(minutes=1), TABLET) is benutzer
     assert pruefen(session, benutzer, PASSWORT, T0 + SPERRDAUER) is benutzer
+
+
+# --- Schlüsselpaar je Benutzer und Umstellung bei der ersten Anmeldung (E-51, E-56) ---------------
+
+
+def vor_m9a(session: Session) -> tuple[Benutzer, bytes, str]:
+    """Benutzer mit Umschlägen wie vor M9a: Passwort und Wiederherstellung umschließen den DEK."""
+    benutzer = neuer_benutzer(session)
+    dek = neuer_dek()
+    schluessel = neuer_wiederherstellungsschluessel()
+    parameter = kdf_parameter(GUENSTIG)
+    arten: tuple[tuple[Art, str | None], ...] = (
+        ("passwort", PASSWORT),
+        ("wiederherstellung", normalisiere_wiederherstellungsschluessel(schluessel)),
+    )
+    for art, geheimnis in arten:
+        assert geheimnis is not None
+        salz = neues_salz()
+        session.add(
+            SchluesselUmschlag(
+                benutzer_id=benutzer.id,
+                art=art,
+                inhalt="dek",
+                salz=salz,
+                kdf_speicher=parameter.speicher,
+                kdf_durchlaeufe=parameter.durchlaeufe,
+                kdf_parallel=parameter.parallel,
+                umschlag=umschliesse(
+                    leite_ab(geheimnis, salz, parameter), dek, zusatzdaten(art, benutzer.id)
+                ),
+                umschlossen_am=T0 - timedelta(days=30),
+                bestaetigt_am=T0 - timedelta(days=30) if art == "wiederherstellung" else None,
+            )
+        )
+    session.flush()
+    return benutzer, dek, schluessel
+
+
+def privater_schluessel(session: Session, benutzer: Benutzer, passwort: str = PASSWORT) -> bytes:
+    umschlag = session.get_one(SchluesselUmschlag, (benutzer.id, "passwort"))
+    assert umschlag.inhalt == "privat"
+    parameter = kdf_parameter(GUENSTIG)
+    privat = oeffne(
+        leite_ab(passwort, umschlag.salz, parameter),
+        umschlag.umschlag,
+        zusatzdaten("passwort", benutzer.id, "privat"),
+    )
+    assert privat is not None
+    return privat
+
+
+def test_einrichtung_mit_schluesselpaar(session: Session) -> None:
+    """Passwort und Wiederherstellung umschließen den privaten Schlüssel, der DEK liegt per HPKE
+    beim öffentlichen (E-51)."""
+    benutzer, dek, _ = mit_schluessel(session)
+    umschlaege = session.scalars(select(SchluesselUmschlag)).all()
+    assert {u.inhalt for u in umschlaege} == {"privat"}
+    oeffentlich = session.get_one(Benutzerschluessel, benutzer.id).oeffentlich
+    assert len(oeffentlich) == 32
+    zeile = session.get_one(DekUmschlag, (benutzer.id, 1))
+    info = dek_info(benutzer.haushalt_id, benutzer.id, 1)
+    assert oeffne_dek_mit(privater_schluessel(session, benutzer), zeile.umschlag, info) == dek
+    # Die Zustellung ist an Haushalt, Benutzer und Version gebunden.
+    privat = privater_schluessel(session, benutzer)
+    assert (
+        oeffne_dek_mit(privat, zeile.umschlag, dek_info(benutzer.haushalt_id, benutzer.id, 2))
+        is None
+    )
+
+
+def test_zweiter_schluessel_im_haushalt_abgelehnt(session: Session) -> None:
+    """Ein weiterer Benutzer bekommt den DEK nur zugestellt, nie einen eigenen (E-51)."""
+    benutzer, _, _ = mit_schluessel(session)
+    zweiter = lege_benutzer_an(
+        session,
+        haushalt_id=benutzer.haushalt_id,
+        anmeldename="max",
+        passwort=PASSWORT,
+        hasher=GUENSTIG,
+    )
+    with pytest.raises(RuntimeError):
+        lege_schluessel_an(
+            session, benutzer=zweiter, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=T0
+        )
+
+
+def test_erste_anmeldung_nach_dem_update_stellt_um(session: Session) -> None:
+    benutzer, dek, alt = vor_m9a(session)
+    zugang = zugang_nach_anmeldung(
+        session, benutzer=benutzer, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=T0
+    )
+    assert zugang.dek == dek
+    neu = zugang.wiederherstellungsschluessel
+    assert neu is not None
+    assert neu != alt
+    umschlaege = {u.art: u for u in session.scalars(select(SchluesselUmschlag)).all()}
+    assert {a: u.inhalt for a, u in umschlaege.items()} == {
+        "passwort": "privat",
+        "wiederherstellung": "privat",
+    }
+    # Der neue Schlüssel ist noch nicht bestätigt; der Hinweis folgt dem Ablauf aus E-42.
+    assert not wiederherstellung_bestaetigt(session, benutzer.id)
+    zeile = session.get_one(DekUmschlag, (benutzer.id, 1))
+    info = dek_info(benutzer.haushalt_id, benutzer.id, 1)
+    assert oeffne_dek_mit(privater_schluessel(session, benutzer), zeile.umschlag, info) == dek
+    # Der DEK steht in keinem Passwort-Umschlag mehr.
+    roh = session.execute(text("SELECT CAST(u AS text) FROM schluessel_umschlag AS u")).scalars()
+    assert all(dek.hex() not in z for z in roh)
+
+
+def test_nach_der_umstellung_gilt_nur_der_neue_wiederherstellungsschluessel(
+    session: Session,
+) -> None:
+    benutzer, dek, alt = vor_m9a(session)
+    zugang = zugang_nach_anmeldung(
+        session, benutzer=benutzer, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=T0
+    )
+    assert zugang.wiederherstellungsschluessel is not None
+    assert not bestaetige_wiederherstellung(
+        session, benutzer_id=benutzer.id, eingabe=alt, zeitpunkt=T0
+    )
+    assert zuruecksetzen(session, alt) is None
+    ergebnis = zuruecksetzen(
+        session, zugang.wiederherstellungsschluessel, zeitpunkt=T0 + timedelta(minutes=1)
+    )
+    assert ergebnis is not None
+    assert ergebnis[1] == dek
+
+
+def test_spaetere_anmeldung_oeffnet_ueber_das_schluesselpaar(session: Session) -> None:
+    benutzer, dek, _ = vor_m9a(session)
+    zugang_nach_anmeldung(
+        session, benutzer=benutzer, passwort=PASSWORT, hasher=GUENSTIG, zeitpunkt=T0
+    )
+    wieder = zugang_nach_anmeldung(
+        session, benutzer=benutzer, passwort=PASSWORT, hasher=ANDERER_HASHER, zeitpunkt=T0
+    )
+    assert (wieder.dek, wieder.wiederherstellungsschluessel) == (dek, None)
+    assert session.scalars(select(DekUmschlag)).all() == [
+        session.get_one(DekUmschlag, (benutzer.id, 1))
+    ]
+
+
+def test_passwortwechsel_vor_der_umstellung(session: Session) -> None:
+    """Eine Sitzung von vor dem Update kann das Passwort noch ändern; der Umschlag bleibt beim
+    DEK, und die nächste Anmeldung stellt mit dem neuen Passwort um."""
+    benutzer, dek, _ = vor_m9a(session)
+    aendere_passwort(
+        session,
+        benutzer=benutzer,
+        passwort=PASSWORT,
+        neues_passwort=NEU,
+        hasher=GUENSTIG,
+        zeitpunkt=T0,
+    )
+    assert session.get_one(SchluesselUmschlag, (benutzer.id, "passwort")).inhalt == "dek"
+    zugang = zugang_nach_anmeldung(
+        session, benutzer=benutzer, passwort=NEU, hasher=GUENSTIG, zeitpunkt=T0
+    )
+    assert zugang.dek == dek
+    assert zugang.wiederherstellungsschluessel is not None
+
+
+def test_passwort_vergessen_vor_der_umstellung(session: Session) -> None:
+    """Der alte Wiederherstellungsschlüssel setzt das Passwort, solange nicht umgestellt ist."""
+    benutzer, dek, alt = vor_m9a(session)
+    ergebnis = zuruecksetzen(session, alt)
+    assert ergebnis is not None
+    assert ergebnis[1] == dek
+    assert session.get_one(SchluesselUmschlag, (benutzer.id, "passwort")).inhalt == "dek"
+    zugang = zugang_nach_anmeldung(
+        session, benutzer=benutzer, passwort=NEU, hasher=GUENSTIG, zeitpunkt=T0
+    )
+    assert zugang.dek == dek
+    assert zugang.wiederherstellungsschluessel is not None
+
+
+def test_passwortwechsel_umschliesst_den_privaten_schluessel(session: Session) -> None:
+    benutzer, dek, schluessel = mit_schluessel(session)
+    privat = privater_schluessel(session, benutzer)
+    aendere_passwort(
+        session,
+        benutzer=benutzer,
+        passwort=PASSWORT,
+        neues_passwort=NEU,
+        hasher=GUENSTIG,
+        zeitpunkt=T0,
+    )
+    assert privater_schluessel(session, benutzer, NEU) == privat
+    zugang = zugang_nach_anmeldung(
+        session, benutzer=benutzer, passwort=NEU, hasher=GUENSTIG, zeitpunkt=T0
+    )
+    assert (zugang.dek, zugang.wiederherstellungsschluessel) == (dek, None)
+    ergebnis = zuruecksetzen(session, schluessel, neues_passwort="Pellkartoffeln-mit-Quark")
+    assert ergebnis is not None
+    assert ergebnis[1] == dek

@@ -17,10 +17,8 @@ Nur etablierte Bibliotheken (CLAUDE.md, Sicherheit): HPKE und AES-GCM aus ``cryp
 """
 
 import uuid
-from typing import Final
 
 from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives import hpke
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.serialization import (
     Encoding,
@@ -32,10 +30,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.kern.sicherheit.schluessel import oeffne, umschliesse
+from app.kern.sicherheit.schluessel import SUITE, oeffne, umschliesse
 from app.kern.sicherung.modelle import Sicherungsschluessel
-
-SUITE: Final = hpke.Suite(hpke.KEM.X25519, hpke.KDF.HKDF_SHA256, hpke.AEAD.AES_256_GCM)
 
 
 def zusatzdaten(haushalt_id: uuid.UUID) -> bytes:

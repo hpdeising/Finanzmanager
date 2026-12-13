@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Haushaltsschlüssel und Wiederherstellungsschlüssel eines Benutzers (Fachkonzept 11.1).
+"""Haushaltsschlüssel, Schlüsselpaar und Wiederherstellungsschlüssel eines Benutzers (Kap. 11.1).
 
-Entscheidungen vom 08.12.2026 (E-42):
+Entscheidungen vom 08.12.2026 (E-42) und 13.12.2026 (E-51, E-56):
 
-- Bei der Einrichtung entsteht der DEK mit einem Wiederherstellungsschlüssel. Benutzer aus
-  der Zeit vor dem Schlüsselmodell (Migration 0006) bekommen beides bei der nächsten Anmeldung.
+- Bei der Einrichtung entstehen der DEK, das Schlüsselpaar des Benutzers und ein
+  Wiederherstellungsschlüssel. Passwort und Wiederherstellungsschlüssel umschließen den
+  privaten Schlüssel; den DEK hält der Benutzer als HPKE-Umschlag an seinen öffentlichen.
+- Umschläge aus der Zeit vor M9a umschließen noch den DEK (``inhalt = 'dek'``). Die erste
+  Anmeldung nach dem Update stellt sie um: Schlüsselpaar, Zustellung des DEK, Passwort-Umschlag
+  auf den privaten Schlüssel und ein neuer Wiederherstellungsschlüssel, den der Benutzer
+  bestätigt. Der alte öffnet danach nur noch ältere Sicherungen (E-56).
+- Benutzer aus der Zeit vor dem Schlüsselmodell (Migration 0006) bekommen alles bei der
+  nächsten Anmeldung.
 - Der Wiederherstellungsschlüssel wird genau einmal angezeigt; der Benutzer bestätigt die
   Sicherung, indem er ihn erneut eingibt.
-- Ein Passwortwechsel umschließt den DEK nur neu.
+- Ein Passwortwechsel umschließt nur neu, was der Umschlag schon umschloss.
 - Passwort vergessen: Anmeldename und Wiederherstellungsschlüssel setzen ein neues Passwort;
-  der DEK wird neu umschlossen, alle Sitzungen enden. Die Sperre nach Fehlversuchen gilt
-  auch für diesen Weg.
+  alle Sitzungen enden. Die Sperre nach Fehlversuchen gilt auch für diesen Weg.
 - Ein angemeldeter Benutzer erzeugt mit seinem Passwort einen neuen
   Wiederherstellungsschlüssel; der alte gilt sofort nicht mehr.
 
@@ -20,8 +26,10 @@ Alle Funktionen committen nicht; das tut der Aufrufer (bei Fehlversuchen auch im
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from typing import cast
 
 from argon2 import PasswordHasher
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.kern.sicherheit.anmeldung import (
@@ -31,21 +39,34 @@ from app.kern.sicherheit.anmeldung import (
     versuche,
 )
 from app.kern.sicherheit.geraet import Geraet
-from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag
+from app.kern.sicherheit.modelle import (
+    Benutzer,
+    Benutzerschluessel,
+    DekUmschlag,
+    SchluesselUmschlag,
+)
 from app.kern.sicherheit.passwort import pruefe_passwortregeln
 from app.kern.sicherheit.schluessel import (
+    ERSTE_SCHLUESSELVERSION,
     Art,
+    Inhalt,
     KdfParameter,
+    dek_info,
     kdf_parameter,
     leite_ab,
     neuer_dek,
     neuer_wiederherstellungsschluessel,
+    neues_benutzerschluesselpaar,
     neues_salz,
     normalisiere_wiederherstellungsschluessel,
     oeffne,
+    oeffne_dek_mit,
     umschliesse,
+    umschliesse_dek_fuer,
     zusatzdaten,
 )
+
+SCHLUESSEL_PASST_NICHT = "Der Schlüssel passt nicht zum Passwort."
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +75,14 @@ class Zugang:
 
     dek: bytes
     wiederherstellungsschluessel: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Geoeffnet:
+    """Inhalt eines geöffneten Umschlags: DEK oder privater Schlüssel."""
+
+    inhalt: Inhalt
+    roh: bytes
 
 
 def _umschlag(session: Session, benutzer_id: uuid.UUID, art: Art) -> SchluesselUmschlag | None:
@@ -74,40 +103,103 @@ def _schreibe(
     benutzer_id: uuid.UUID,
     art: Art,
     geheimnis: str,
-    dek: bytes,
+    inhalt: _Geoeffnet,
     parameter: KdfParameter,
     zeitpunkt: datetime,
 ) -> None:
     """Umschlag neu anlegen oder neu umschließen, mit frischem Salz."""
     salz = neues_salz()
-    inhalt = umschliesse(leite_ab(geheimnis, salz, parameter), dek, zusatzdaten(art, benutzer_id))
+    zusatz = zusatzdaten(art, benutzer_id, inhalt.inhalt)
+    umschlossen = umschliesse(leite_ab(geheimnis, salz, parameter), inhalt.roh, zusatz)
     umschlag = _umschlag(session, benutzer_id, art)
     if umschlag is None:
         umschlag = SchluesselUmschlag(benutzer_id=benutzer_id, art=art)
         session.add(umschlag)
+    umschlag.inhalt = inhalt.inhalt
     umschlag.salz = salz
     umschlag.kdf_speicher = parameter.speicher
     umschlag.kdf_durchlaeufe = parameter.durchlaeufe
     umschlag.kdf_parallel = parameter.parallel
-    umschlag.umschlag = inhalt
+    umschlag.umschlag = umschlossen
     umschlag.umschlossen_am = zeitpunkt
     umschlag.bestaetigt_am = None
     session.flush()
 
 
-def _oeffne(session: Session, benutzer_id: uuid.UUID, art: Art, geheimnis: str) -> bytes | None:
-    umschlag = _umschlag(session, benutzer_id, art)
-    if umschlag is None:
-        return None
+def _oeffne_umschlag(umschlag: SchluesselUmschlag, art: Art, geheimnis: str) -> _Geoeffnet | None:
+    inhalt = cast("Inhalt", umschlag.inhalt)
     schluessel = leite_ab(geheimnis, umschlag.salz, _parameter(umschlag))
-    return oeffne(schluessel, umschlag.umschlag, zusatzdaten(art, benutzer_id))
+    roh = oeffne(schluessel, umschlag.umschlag, zusatzdaten(art, umschlag.benutzer_id, inhalt))
+    return None if roh is None else _Geoeffnet(inhalt=inhalt, roh=roh)
+
+
+def _oeffne(
+    session: Session, benutzer_id: uuid.UUID, art: Art, geheimnis: str
+) -> _Geoeffnet | None:
+    umschlag = _umschlag(session, benutzer_id, art)
+    return None if umschlag is None else _oeffne_umschlag(umschlag, art, geheimnis)
+
+
+def _dek(session: Session, benutzer: Benutzer, geoeffnet: _Geoeffnet) -> bytes:
+    """DEK aus einem geöffneten Umschlag, über den HPKE-Umschlag der neuesten Schlüsselversion.
+
+    Raises:
+        RuntimeError: wenn der Benutzer keinen passenden HPKE-Umschlag hat (Datenfehler).
+    """
+    if geoeffnet.inhalt == "dek":
+        return geoeffnet.roh
+    zeile = session.scalars(
+        select(DekUmschlag)
+        .where(DekUmschlag.benutzer_id == benutzer.id)
+        .order_by(DekUmschlag.schluesselversion.desc())
+        .limit(1)
+    ).one_or_none()
+    dek = (
+        None
+        if zeile is None
+        else oeffne_dek_mit(
+            geoeffnet.roh,
+            zeile.umschlag,
+            dek_info(benutzer.haushalt_id, benutzer.id, zeile.schluesselversion),
+        )
+    )
+    if dek is None:
+        msg = "Der Haushaltsschlüssel des Benutzers lässt sich nicht öffnen."
+        raise RuntimeError(msg)
+    return dek
+
+
+def stelle_dek_zu(
+    session: Session,
+    *,
+    benutzer_id: uuid.UUID,
+    haushalt_id: uuid.UUID,
+    dek: bytes,
+    schluesselversion: int,
+) -> None:
+    """DEK als HPKE-Umschlag an den öffentlichen Schlüssel des Benutzers (E-51).
+
+    Dafür braucht der Server kein Passwort; so bekommen auch eingeladene Benutzer und nach
+    einem Schlüsselwechsel alle verbleibenden den DEK.
+    """
+    oeffentlich = session.get_one(Benutzerschluessel, benutzer_id).oeffentlich
+    session.add(
+        DekUmschlag(
+            benutzer_id=benutzer_id,
+            schluesselversion=schluesselversion,
+            umschlag=umschliesse_dek_fuer(
+                oeffentlich, dek, dek_info(haushalt_id, benutzer_id, schluesselversion)
+            ),
+        )
+    )
+    session.flush()
 
 
 def _neuer_wiederherstellungsschluessel(
     session: Session,
     *,
     benutzer_id: uuid.UUID,
-    dek: bytes,
+    inhalt: _Geoeffnet,
     parameter: KdfParameter,
     zeitpunkt: datetime,
 ) -> str:
@@ -119,11 +211,47 @@ def _neuer_wiederherstellungsschluessel(
         benutzer_id=benutzer_id,
         art="wiederherstellung",
         geheimnis=kanonisch,
-        dek=dek,
+        inhalt=inhalt,
         parameter=parameter,
         zeitpunkt=zeitpunkt,
     )
     return schluessel
+
+
+def _schluesselpaar_fuer(
+    session: Session,
+    *,
+    benutzer: Benutzer,
+    dek: bytes,
+    passwort: str,
+    parameter: KdfParameter,
+    zeitpunkt: datetime,
+) -> str:
+    """Schlüsselpaar anlegen, DEK zustellen, privaten Schlüssel mit Passwort und neuem
+    Wiederherstellungsschlüssel umschließen (E-51). Gibt den Wiederherstellungsschlüssel."""
+    privat, oeffentlich = neues_benutzerschluesselpaar()
+    session.add(Benutzerschluessel(benutzer_id=benutzer.id, oeffentlich=oeffentlich))
+    session.flush()
+    stelle_dek_zu(
+        session,
+        benutzer_id=benutzer.id,
+        haushalt_id=benutzer.haushalt_id,
+        dek=dek,
+        schluesselversion=ERSTE_SCHLUESSELVERSION,
+    )
+    inhalt = _Geoeffnet(inhalt="privat", roh=privat)
+    _schreibe(
+        session,
+        benutzer_id=benutzer.id,
+        art="passwort",
+        geheimnis=passwort,
+        inhalt=inhalt,
+        parameter=parameter,
+        zeitpunkt=zeitpunkt,
+    )
+    return _neuer_wiederherstellungsschluessel(
+        session, benutzer_id=benutzer.id, inhalt=inhalt, parameter=parameter, zeitpunkt=zeitpunkt
+    )
 
 
 def lege_schluessel_an(
@@ -134,20 +262,29 @@ def lege_schluessel_an(
     hasher: PasswordHasher,
     zeitpunkt: datetime,
 ) -> Zugang:
-    """Neuer DEK, umschlossen mit Passwort und neuem Wiederherstellungsschlüssel."""
+    """Neuer DEK für einen Haushalt ohne DEK, mit Schlüsselpaar und Wiederherstellungsschlüssel.
+
+    Raises:
+        RuntimeError: wenn ein anderer Benutzer des Haushalts schon einen Schlüssel hat; ein
+            weiterer Benutzer bekommt den DEK nur über eine Einladung (E-51).
+    """
+    vorhanden = session.scalars(
+        select(SchluesselUmschlag.benutzer_id)
+        .join(Benutzer, Benutzer.id == SchluesselUmschlag.benutzer_id)
+        .where(Benutzer.haushalt_id == benutzer.haushalt_id)
+        .limit(1)
+    ).first()
+    if vorhanden is not None:
+        msg = "Der Haushalt hat schon einen Haushaltsschlüssel."
+        raise RuntimeError(msg)
     dek = neuer_dek()
-    parameter = kdf_parameter(hasher)
-    _schreibe(
+    schluessel = _schluesselpaar_fuer(
         session,
-        benutzer_id=benutzer.id,
-        art="passwort",
-        geheimnis=passwort,
+        benutzer=benutzer,
         dek=dek,
-        parameter=parameter,
+        passwort=passwort,
+        parameter=kdf_parameter(hasher),
         zeitpunkt=zeitpunkt,
-    )
-    schluessel = _neuer_wiederherstellungsschluessel(
-        session, benutzer_id=benutzer.id, dek=dek, parameter=parameter, zeitpunkt=zeitpunkt
     )
     return Zugang(dek=dek, wiederherstellungsschluessel=schluessel)
 
@@ -160,9 +297,12 @@ def zugang_nach_anmeldung(
     hasher: PasswordHasher,
     zeitpunkt: datetime,
 ) -> Zugang:
-    """DEK nach geprüftem Passwort; für Benutzer ohne Schlüssel (0006) wird er angelegt.
+    """DEK nach geprüftem Passwort.
 
-    Haben die Umschläge ältere Parameter, wird der des Passworts neu umschlossen.
+    - Benutzer ohne Schlüssel (0006) bekommen DEK, Schlüsselpaar und Wiederherstellungsschlüssel.
+    - Umschläge aus der Zeit vor M9a stellt diese Anmeldung um, mit neuem
+      Wiederherstellungsschlüssel (E-56).
+    - Haben die Umschläge ältere Parameter, wird der des Passworts neu umschlossen.
 
     Raises:
         RuntimeError: wenn der Umschlag zum geprüften Passwort nicht passt (Datenfehler).
@@ -172,18 +312,28 @@ def zugang_nach_anmeldung(
         return lege_schluessel_an(
             session, benutzer=benutzer, passwort=passwort, hasher=hasher, zeitpunkt=zeitpunkt
         )
-    dek = _oeffne(session, benutzer.id, "passwort", passwort)
-    if dek is None:
-        msg = "Der Schlüssel passt nicht zum Passwort."
-        raise RuntimeError(msg)
+    geoeffnet = _oeffne_umschlag(umschlag, "passwort", passwort)
+    if geoeffnet is None:
+        raise RuntimeError(SCHLUESSEL_PASST_NICHT)
     parameter = kdf_parameter(hasher)
+    if geoeffnet.inhalt == "dek":
+        schluessel = _schluesselpaar_fuer(
+            session,
+            benutzer=benutzer,
+            dek=geoeffnet.roh,
+            passwort=passwort,
+            parameter=parameter,
+            zeitpunkt=zeitpunkt,
+        )
+        return Zugang(dek=geoeffnet.roh, wiederherstellungsschluessel=schluessel)
+    dek = _dek(session, benutzer, geoeffnet)
     if _parameter(umschlag) != parameter:
         _schreibe(
             session,
             benutzer_id=benutzer.id,
             art="passwort",
             geheimnis=passwort,
-            dek=dek,
+            inhalt=geoeffnet,
             parameter=parameter,
             zeitpunkt=zeitpunkt,
         )
@@ -198,7 +348,7 @@ def wiederherstellung_bestaetigt(session: Session, benutzer_id: uuid.UUID) -> bo
 def bestaetige_wiederherstellung(
     session: Session, *, benutzer_id: uuid.UUID, eingabe: str, zeitpunkt: datetime
 ) -> bool:
-    """Bestätigt die Sicherung, wenn die Eingabe den DEK öffnet; sonst ``False``."""
+    """Bestätigt die Sicherung, wenn die Eingabe den Umschlag öffnet; sonst ``False``."""
     kanonisch = normalisiere_wiederherstellungsschluessel(eingabe)
     if kanonisch is None or _oeffne(session, benutzer_id, "wiederherstellung", kanonisch) is None:
         return False
@@ -209,54 +359,86 @@ def bestaetige_wiederherstellung(
     return True
 
 
+def _mit_passwort(session: Session, benutzer_id: uuid.UUID, passwort: str) -> _Geoeffnet:
+    geoeffnet = _oeffne(session, benutzer_id, "passwort", passwort)
+    if geoeffnet is None:
+        raise RuntimeError(SCHLUESSEL_PASST_NICHT)
+    return geoeffnet
+
+
 def erneuere_wiederherstellungsschluessel(
     session: Session,
     *,
     benutzer_id: uuid.UUID,
-    dek: bytes,
+    passwort: str,
     hasher: PasswordHasher,
     zeitpunkt: datetime,
 ) -> str:
     """Neuer Wiederherstellungsschlüssel; der alte gilt sofort nicht mehr (unbestätigt).
 
-    Das Passwort prüft der Aufrufer vorher (``pruefe_passwort``).
+    ``passwort`` ist das geltende Passwort; der Aufrufer prüft es vorher (``pruefe_passwort``).
+    Es öffnet den Umschlag, dessen Inhalt der neue Schlüssel umschließt.
+
+    Raises:
+        RuntimeError: wenn der Umschlag zum geprüften Passwort nicht passt (Datenfehler).
     """
     return _neuer_wiederherstellungsschluessel(
         session,
         benutzer_id=benutzer_id,
-        dek=dek,
+        inhalt=_mit_passwort(session, benutzer_id, passwort),
         parameter=kdf_parameter(hasher),
         zeitpunkt=zeitpunkt,
     )
 
 
-def aendere_passwort(
+def _setze_passwort(
     session: Session,
     *,
     benutzer: Benutzer,
     neues_passwort: str,
-    dek: bytes,
+    inhalt: _Geoeffnet,
     hasher: PasswordHasher,
     zeitpunkt: datetime,
 ) -> None:
-    """Neues Passwort; der DEK wird nur neu umschlossen, alle Sitzungen enden.
-
-    Das bisherige Passwort prüft der Aufrufer vorher (``pruefe_passwort``).
-
-    Raises:
-        PasswortUngueltigError: wenn das neue Passwort die Regeln nicht erfüllt.
-    """
     setze_passwort_hash(benutzer, neues_passwort, hasher)
     _schreibe(
         session,
         benutzer_id=benutzer.id,
         art="passwort",
         geheimnis=neues_passwort,
-        dek=dek,
+        inhalt=inhalt,
         parameter=kdf_parameter(hasher),
         zeitpunkt=zeitpunkt,
     )
     beende_alle_sitzungen(session, benutzer_id=benutzer.id)
+
+
+def aendere_passwort(
+    session: Session,
+    *,
+    benutzer: Benutzer,
+    passwort: str,
+    neues_passwort: str,
+    hasher: PasswordHasher,
+    zeitpunkt: datetime,
+) -> None:
+    """Neues Passwort; der Umschlag wird nur neu umschlossen, alle Sitzungen enden.
+
+    ``passwort`` ist das bisherige Passwort; der Aufrufer prüft es vorher (``pruefe_passwort``).
+
+    Raises:
+        PasswortUngueltigError: wenn das neue Passwort die Regeln nicht erfüllt.
+        RuntimeError: wenn der Umschlag zum geprüften Passwort nicht passt (Datenfehler).
+    """
+    pruefe_passwortregeln(neues_passwort)
+    _setze_passwort(
+        session,
+        benutzer=benutzer,
+        neues_passwort=neues_passwort,
+        inhalt=_mit_passwort(session, benutzer.id, passwort),
+        hasher=hasher,
+        zeitpunkt=zeitpunkt,
+    )
 
 
 _LEERLAUF_SALZ = bytes(16)
@@ -275,8 +457,9 @@ def setze_passwort_zurueck(
     """Passwort vergessen: neues Passwort mit dem Wiederherstellungsschlüssel.
 
     ``None`` bei jedem Fehlschlag; Sperre und Zähler je Gerät wie bei der Anmeldung (E-42).
-    Bei Erfolg wird der DEK mit dem neuen Passwort umschlossen, alle Sitzungen enden, und die
-    Sicherung des Wiederherstellungsschlüssels gilt als bestätigt.
+    Bei Erfolg umschließt das neue Passwort, was der Wiederherstellungsschlüssel umschloss (den
+    privaten Schlüssel, vor der ersten Anmeldung nach M9a noch den DEK). Alle Sitzungen enden,
+    und die Sicherung des Wiederherstellungsschlüssels gilt als bestätigt.
 
     Raises:
         PasswortUngueltigError: wenn das neue Passwort die Regeln nicht erfüllt; geprüft wird
@@ -286,7 +469,7 @@ def setze_passwort_zurueck(
     kanonisch = normalisiere_wiederherstellungsschluessel(wiederherstellungsschluessel) or ""
     parameter = kdf_parameter(hasher)
     benutzer = finde_zum_versuch(session, anmeldename)
-    geoeffnet: list[bytes] = []
+    geoeffnet: list[_Geoeffnet] = []
 
     def pruefe(b: Benutzer) -> bool:
         # Genau eine Ableitung je Versuch, wie im Leerlauf: Die Antwortzeit verrät nichts.
@@ -294,11 +477,10 @@ def setze_passwort_zurueck(
         if umschlag is None or not kanonisch:
             leite_ab(kanonisch, _LEERLAUF_SALZ, parameter)
             return False
-        schluessel = leite_ab(kanonisch, umschlag.salz, _parameter(umschlag))
-        dek = oeffne(schluessel, umschlag.umschlag, zusatzdaten("wiederherstellung", b.id))
-        if dek is None:
+        inhalt = _oeffne_umschlag(umschlag, "wiederherstellung", kanonisch)
+        if inhalt is None:
             return False
-        geoeffnet.append(dek)
+        geoeffnet.append(inhalt)
         return True
 
     if not versuche(
@@ -311,12 +493,13 @@ def setze_passwort_zurueck(
     ):
         return None
     assert benutzer is not None  # noqa: S101 - versuche() ist ohne Benutzer nie erfolgreich
-    dek = geoeffnet[0]
-    aendere_passwort(
+    inhalt = geoeffnet[0]
+    dek = _dek(session, benutzer, inhalt)
+    _setze_passwort(
         session,
         benutzer=benutzer,
         neues_passwort=neues_passwort,
-        dek=dek,
+        inhalt=inhalt,
         hasher=hasher,
         zeitpunkt=zeitpunkt,
     )

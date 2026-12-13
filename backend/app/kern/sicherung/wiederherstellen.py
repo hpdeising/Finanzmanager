@@ -27,6 +27,7 @@ ist. Sie berührt weder den laufenden Bestand noch die Sitzungen; die Anwendung 
 
 import os
 import shutil
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Final
@@ -44,9 +45,11 @@ from app.kern.db.bootstrap import psycopg_verbindung, richte_datenbank_ein
 from app.kern.db.engine import lies_adresse
 from app.kern.sicherheit.schluessel import (
     KdfParameter,
+    dek_info,
     leite_ab,
     normalisiere_wiederherstellungsschluessel,
     oeffne,
+    oeffne_dek_mit,
     zusatzdaten,
 )
 from app.kern.sicherung.erstellen import server_hauptversion
@@ -85,6 +88,9 @@ class Bericht:
 def oeffne_dek(kopf: Kopf, geheimnis: str, *, nur_schluessel: bool = False) -> bytes | None:
     """DEK aus einem Umschlag des Kopfs; ``None``, wenn das Geheimnis keinen öffnet.
 
+    Umschläge ab Version 2 des Kopfs umschließen meist den privaten Schlüssel des Benutzers;
+    der öffnet dann seinen HPKE-Umschlag des DEK (E-56).
+
     Als Wiederherstellungsschlüssel zählt die Eingabe in jeder Schreibweise, die auch die
     Anmeldung annimmt (E-42). Mit ``nur_schluessel`` zählen nur die Umschläge des
     Wiederherstellungsschlüssels, nicht die des Passworts.
@@ -101,11 +107,31 @@ def oeffne_dek(kopf: Kopf, geheimnis: str, *, nur_schluessel: bool = False) -> b
             durchlaeufe=umschlag.kdf_durchlaeufe,
             parallel=umschlag.kdf_parallel,
         )
-        dek = oeffne(
+        roh = oeffne(
             leite_ab(eingabe, umschlag.salz, parameter),
             umschlag.umschlag,
-            zusatzdaten(umschlag.art, umschlag.benutzer_id),
+            zusatzdaten(umschlag.art, umschlag.benutzer_id, umschlag.inhalt),
         )
+        if roh is None:
+            continue
+        if umschlag.inhalt == "dek":
+            return roh
+        dek = _dek_mit_privat(kopf, umschlag.benutzer_id, roh)
+        if dek is not None:
+            return dek
+    return None
+
+
+def _dek_mit_privat(kopf: Kopf, benutzer_id: uuid.UUID, privat: bytes) -> bytes | None:
+    """DEK aus dem HPKE-Umschlag des Benutzers im Kopf, neueste Schlüsselversion zuerst (E-51)."""
+    eigene = sorted(
+        (d for d in kopf.dek_umschlaege if d.benutzer_id == benutzer_id),
+        key=lambda d: d.schluesselversion,
+        reverse=True,
+    )
+    for zeile in eigene:
+        kontext = dek_info(kopf.haushalt_id, benutzer_id, zeile.schluesselversion)
+        dek = oeffne_dek_mit(privat, zeile.umschlag, kontext)
         if dek is not None:
             return dek
     return None

@@ -29,6 +29,8 @@ from app.kern.sicherheit.einmalcode import (
 from app.kern.sicherheit.geraet import ADRESS_HEADER, LOKALES_GERAET, Geraet, Geraetekennung
 from app.kern.sicherheit.modelle import (
     Benutzer,
+    Benutzerschluessel,
+    DekUmschlag,
     Fehlversuch,
     GeraeteSperre,
     SchluesselUmschlag,
@@ -47,6 +49,7 @@ from app.kern.sicherheit.zugang import (
     erneuere_wiederherstellungsschluessel,
     lege_schluessel_an,
     setze_passwort_zurueck,
+    stelle_dek_zu,
     wiederherstellung_bestaetigt,
     zugang_nach_anmeldung,
 )
@@ -66,6 +69,8 @@ __all__ = [
     "STANDARD_HASHER",
     "Benutzer",
     "BenutzerUngueltigError",
+    "Benutzerschluessel",
+    "DekUmschlag",
     "EinmalcodeFehltError",
     "Fehlversuch",
     "Geraet",
@@ -92,6 +97,7 @@ __all__ = [
     "pruefe_sitzung",
     "setze_passwort_zurueck",
     "starte_sitzung",
+    "stelle_dek_zu",
     "wiederherstellung_bestaetigt",
     "zugang_nach_anmeldung",
 ]

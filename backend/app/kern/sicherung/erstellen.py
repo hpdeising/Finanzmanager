@@ -44,9 +44,16 @@ from app.kern.db import erzeuge_engine
 from app.kern.dokumente.modelle import Dokument
 from app.kern.haushalt import Haushalt
 from app.kern.sicherheit.anmeldung import jetzt
-from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag
+from app.kern.sicherheit.modelle import Benutzer, DekUmschlag, SchluesselUmschlag
 from app.kern.sicherung.aufbewahrung import raeume_auf
-from app.kern.sicherung.format import Kopf, UmschlagKopf, dateiname, info, schreibe
+from app.kern.sicherung.format import (
+    DekUmschlagKopf,
+    Kopf,
+    UmschlagKopf,
+    dateiname,
+    info,
+    schreibe,
+)
 from app.kern.sicherung.modelle import Sicherungsschluessel
 from app.kern.sicherung.schluessel import verschluessele
 from app.kern.sicherung.werkzeuge import fuehre_aus, pg_werkzeuge
@@ -97,11 +104,19 @@ def _kopf(verbindung: Connection, zeitpunkt: datetime, dokumente: int) -> Kopf:
             " Anmeldung; danach sichern."
         )
         raise SicherungNichtMoeglichError(msg)
+    # Die Umschläge der aktiven Benutzer (E-56); entfernte Benutzer öffnen neue Sicherungen nicht.
+    aktiv = (Benutzer.haushalt_id == haushalt_id) & Benutzer.deaktiviert_am.is_(None)
     umschlaege = verbindung.execute(
         select(SchluesselUmschlag)
         .join(Benutzer, Benutzer.id == SchluesselUmschlag.benutzer_id)
-        .where(Benutzer.haushalt_id == haushalt_id)
+        .where(aktiv)
         .order_by(SchluesselUmschlag.benutzer_id, SchluesselUmschlag.art)
+    ).all()
+    dek_umschlaege = verbindung.execute(
+        select(DekUmschlag)
+        .join(Benutzer, Benutzer.id == DekUmschlag.benutzer_id)
+        .where(aktiv)
+        .order_by(DekUmschlag.benutzer_id, DekUmschlag.schluesselversion)
     ).all()
     revision = verbindung.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     return Kopf(
@@ -112,6 +127,7 @@ def _kopf(verbindung: Connection, zeitpunkt: datetime, dokumente: int) -> Kopf:
             UmschlagKopf(
                 benutzer_id=u.benutzer_id,
                 art=u.art,
+                inhalt=u.inhalt,
                 salz=u.salz,
                 kdf_speicher=u.kdf_speicher,
                 kdf_durchlaeufe=u.kdf_durchlaeufe,
@@ -119,6 +135,14 @@ def _kopf(verbindung: Connection, zeitpunkt: datetime, dokumente: int) -> Kopf:
                 umschlag=u.umschlag,
             )
             for u in umschlaege
+        ],
+        dek_umschlaege=[
+            DekUmschlagKopf(
+                benutzer_id=d.benutzer_id,
+                schluesselversion=d.schluesselversion,
+                umschlag=d.umschlag,
+            )
+            for d in dek_umschlaege
         ],
         sicherungsschluessel=schluessel.oeffentlich,
         privat=schluessel.privat,
