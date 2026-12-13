@@ -124,6 +124,23 @@ fehler_nach_hinten() {
   fi
 }
 
+warte_auf_protokoll() {
+  # $1 Container, $2 erweiterter regulärer Ausdruck, $3 Beschreibung für die Meldung. Wartet bis zu
+  # 15 Sekunden auf eine passende Zeile, weil docker logs eine eben geschriebene Zeile nicht immer
+  # sofort liefert. Bei Fehlschlag steht das ganze Protokoll des Containers in der Ausgabe.
+  local i
+  for i in $(seq 1 15); do
+    if docker logs "$1" 2>&1 | grep -qE "$2"; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "$3" >&2
+  echo "Protokoll von $1:" >&2
+  docker logs "$1" >&2 || true
+  return 1
+}
+
 kopfwert() {
   # $1 JSON, $2 Name; leer, wenn der Header fehlt
   python3 -c 'import json, sys; print(json.loads(sys.argv[1]).get(sys.argv[2], ""))' "$1" "$2"
@@ -180,12 +197,14 @@ test -z "$(kopfwert "$antwort" forwarded)"
 #    weiter dorthin. Ob die Verbindung mit „No route to host“ scheitert (502) oder erst nach
 #    proxy_connect_timeout (504, 60 s), hängt vom ARP-Cache des Containers ab; beides ist der
 #    Fehler nach hinten, und beide Male steht er im Fehlerprotokoll von nginx.
+#    nginx beschreibt einen Fehler beim Verbinden je nach Ursache verschieden („connect() failed
+#    (113: No route to host)“, „(111: Connection refused)“, „upstream timed out (110: …)“, „no live
+#    upstreams“); jede dieser Formen gilt.
 docker stop "$NAME-backend" > /dev/null
 fehler_nach_hinten 502,504
-if ! docker logs "$NAME-frontend" 2>&1 | grep -qF 'while connecting to upstream'; then
-  echo "nginx hat den Fehler nach hinten nicht protokolliert." >&2
-  exit 1
-fi
+NGINX_VERBINDEN='while connecting to upstream|connect\(\) (to [^ ]+ )?failed|upstream timed out|no live upstreams'
+warte_auf_protokoll "$NAME-frontend" "$NGINX_VERBINDEN" \
+  "nginx hat den Fehler nach hinten nicht protokolliert."
 #    Oberfläche weg: Caddy löst „frontend“ bei jeder Verbindung neu auf; der Name ist mit dem
 #    Container verschwunden, die Antwort ist immer 502.
 docker stop "$NAME-frontend" > /dev/null
@@ -201,13 +220,10 @@ for daten in (b"GET / HTTP/1.1\r\nHost: finanzen.test\r\nX-Forwarded-For: 203.0.
         except OSError:
             pass
 ' "$CADDY_IP"
-sleep 1
-protokolle="$(docker logs "$NAME-caddy" 2>&1; docker logs "$NAME-frontend" 2>&1)"
 # Der Fehler nach hinten steht im Protokoll von Caddy, sonst belegt der Schritt nichts.
-if ! printf '%s\n' "$protokolle" | grep -F '"logger":"http.log.error"' | grep -qF '"status":502'; then
-  echo "Caddy hat den Fehler nach hinten nicht protokolliert." >&2
-  exit 1
-fi
+warte_auf_protokoll "$NAME-caddy" '"logger":"http\.log\.error".*"status":502|"status":502.*"logger":"http\.log\.error"' \
+  "Caddy hat den Fehler nach hinten nicht protokolliert."
+protokolle="$(docker logs "$NAME-caddy" 2>&1; docker logs "$NAME-frontend" 2>&1)"
 for adresse in "$CLIENT_IP" "$FALSCH_XFF" "$FALSCH_REAL" "${FALSCH_FORWARDED#for=}"; do
   if printf '%s\n' "$protokolle" | grep -F "$adresse"; then
     echo "Ein Protokoll nennt die Adresse $adresse." >&2
