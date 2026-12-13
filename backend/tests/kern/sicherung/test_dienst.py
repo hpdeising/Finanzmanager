@@ -55,8 +55,8 @@ def aendere_passwort_mit_auftrag(instanz: Instanz) -> uuid.UUID:
         aendere_passwort(
             session,
             benutzer=session.get_one(Benutzer, instanz.benutzer_id),
+            passwort=PASSWORT,
             neues_passwort=NEUES_PASSWORT,
-            dek=instanz.dek,
             hasher=GUENSTIG,
             zeitpunkt=T0 + timedelta(hours=1),
         )

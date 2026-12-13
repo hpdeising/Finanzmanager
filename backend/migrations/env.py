@@ -21,6 +21,8 @@ from app.kern.import_.modelle import CsvProfilZeile, ImportLauf, ImportZeile, Im
 from app.kern.ledger import Buchung, Konto, Posting
 from app.kern.sicherheit.modelle import (
     Benutzer,
+    Benutzerschluessel,
+    DekUmschlag,
     Fehlversuch,
     GeraeteSperre,
     SchluesselUmschlag,
@@ -58,6 +60,8 @@ MODELLE = (
     GeraeteSperre,
     Fehlversuch,
     SchluesselUmschlag,
+    Benutzerschluessel,
+    DekUmschlag,
     CsvProfilZeile,
     ImportLauf,
     ImportZeile,

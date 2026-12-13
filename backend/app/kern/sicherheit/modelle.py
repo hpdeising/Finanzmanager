@@ -94,11 +94,17 @@ class Sitzung(Basis):
 
 
 class SchluesselUmschlag(Basis):
-    """DEK eines Benutzers, umschlossen mit Passwort oder Wiederherstellungsschlüssel."""
+    """Schlüssel eines Benutzers, umschlossen mit Passwort oder Wiederherstellungsschlüssel.
+
+    ``inhalt`` sagt, was umschlossen ist: bis M9 der DEK (``dek``), ab M9a der private Schlüssel
+    des Benutzers (``privat``, E-51). Umschläge aus der Zeit vor M9a stellt die erste Anmeldung
+    nach dem Update um (E-56).
+    """
 
     __tablename__ = "schluessel_umschlag"
     __table_args__ = (
         CheckConstraint("art IN ('passwort', 'wiederherstellung')", name="art"),
+        CheckConstraint("inhalt IN ('dek', 'privat')", name="inhalt"),
         CheckConstraint("octet_length(salz) = 16", name="salz_laenge"),
         CheckConstraint("octet_length(umschlag) = 60", name="umschlag_laenge"),
         CheckConstraint(
@@ -117,9 +123,50 @@ class SchluesselUmschlag(Basis):
     kdf_speicher: Mapped[int] = mapped_column(Integer)
     kdf_durchlaeufe: Mapped[int] = mapped_column(Integer)
     kdf_parallel: Mapped[int] = mapped_column(Integer)
+    inhalt: Mapped[str] = mapped_column(Text)
     umschlag: Mapped[bytes] = mapped_column(LargeBinary)
     umschlossen_am: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     bestaetigt_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Benutzerschluessel(Basis):
+    """Öffentlicher Schlüssel (X25519) eines Benutzers (E-51).
+
+    Der private Schlüssel steht nur umschlossen in ``schluessel_umschlag`` (``inhalt =
+    'privat'``). An den öffentlichen stellt der Server den DEK zu, ohne Passwörter zu kennen.
+    """
+
+    __tablename__ = "benutzerschluessel"
+    __table_args__ = (CheckConstraint("octet_length(oeffentlich) = 32", name="oeffentlich_laenge"),)
+
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), primary_key=True)
+    oeffentlich: Mapped[bytes] = mapped_column(LargeBinary)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class DekUmschlag(Basis):
+    """DEK als HPKE-Umschlag an den öffentlichen Schlüssel eines Benutzers (E-51, RFC 9180).
+
+    ``umschlag`` ist gekapselter Schlüssel (32 Byte) und Chiffrat (48 Byte); die
+    Kontextinformation von HPKE nennt Haushalt, Benutzer und Schlüsselversion.
+    """
+
+    __tablename__ = "dek_umschlag"
+    __table_args__ = (
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion_positiv"),
+        CheckConstraint("octet_length(umschlag) = 80", name="umschlag_laenge"),
+    )
+
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("benutzerschluessel.benutzer_id"), primary_key=True
+    )
+    schluesselversion: Mapped[int] = mapped_column(Integer, primary_key=True)
+    umschlag: Mapped[bytes] = mapped_column(LargeBinary)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class GeraeteSperre(Basis):

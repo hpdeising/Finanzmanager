@@ -4,8 +4,14 @@
 Eine Sicherung ist ein tar-Archiv (POSIX) mit genau diesen Einträgen, in dieser Reihenfolge:
 
 1. ``kopf.json``: Format, Version, Zeitpunkt, Stand der Migrationen, Haushalt, die Umschläge
-   des DEK zum Zeitpunkt der Sicherung und der mit dem DEK umschlossene private
+   der aktiven Benutzer zum Zeitpunkt der Sicherung und der mit dem DEK umschlossene private
    Sicherungsschlüssel. Klartext ohne personenbezogene Daten: keine Namen, nur IDs.
+
+   Version 1 (bis M9): Passwort und Wiederherstellungsschlüssel umschließen den DEK.
+   Version 2 (ab M9a, E-56): Jeder Umschlag nennt seinen Inhalt. ``privat`` umschließt den
+   privaten Schlüssel des Benutzers, der seinen HPKE-Umschlag des DEK aus
+   ``dek_umschlaege`` öffnet; ``dek`` umschließt wie in Version 1 den DEK, solange sich ein
+   Benutzer seit dem Update nicht angemeldet hat. Gelesen werden beide Versionen.
 2. ``datenbank.hpke``: der Dump der Datenbank (``pg_dump``, Custom-Format), mit HPKE an den
    öffentlichen Sicherungsschlüssel verschlüsselt. Die Zusatzinformation von HPKE enthält den
    SHA-256 des Kopfs; ein veränderter Kopf öffnet den Dump nicht.
@@ -28,13 +34,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Annotated, Final, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.kern.dokumente.modelle import HOECHSTGROESSE
 from app.kern.dokumente.verschluesselung import NONCE_LAENGE, TAG_LAENGE
 
 FORMAT: Final = "finanzmanager-sicherung"
-VERSION: Final = 1
+VERSION: Final = 2
 KOPF: Final = "kopf.json"
 DATENBANK: Final = "datenbank.hpke"
 DOKUMENTE: Final = "dokumente/"
@@ -74,10 +80,14 @@ class _Modell(BaseModel):
 
 
 class UmschlagKopf(_Modell):
-    """Ein Umschlag des DEK, wie in ``schluessel_umschlag`` (Kap. 11.1)."""
+    """Ein Umschlag eines Benutzers, wie in ``schluessel_umschlag`` (Kap. 11.1).
+
+    ``inhalt`` fehlt in Version 1; dort umschließt jeder Umschlag den DEK.
+    """
 
     benutzer_id: uuid.UUID
     art: Literal["passwort", "wiederherstellung"]
+    inhalt: Literal["dek", "privat"] = "dek"
     salz: Annotated[bytes, Field(min_length=16, max_length=16)]
     kdf_speicher: Annotated[int, Field(ge=8, le=_KDF_SPEICHER_HOECHSTENS)]
     kdf_durchlaeufe: Annotated[int, Field(ge=1, le=100)]
@@ -85,20 +95,38 @@ class UmschlagKopf(_Modell):
     umschlag: Annotated[bytes, Field(min_length=60, max_length=60)]
 
 
+class DekUmschlagKopf(_Modell):
+    """Ein HPKE-Umschlag des DEK, wie in ``dek_umschlag`` (E-51); nur in Version 2."""
+
+    benutzer_id: uuid.UUID
+    schluesselversion: Annotated[int, Field(ge=1)]
+    umschlag: Annotated[bytes, Field(min_length=80, max_length=80)]
+
+
 class Kopf(_Modell):
     format: Literal["finanzmanager-sicherung"] = FORMAT
-    version: Literal[1] = VERSION
+    version: Literal[1, 2] = VERSION
     erstellt_am: AwareDatetime
     revision: Annotated[str, Field(pattern=r"^[0-9]{4}$")]
     """Stand der Migrationen (``alembic_version``) beim Sichern."""
     haushalt_id: uuid.UUID
     umschlaege: Annotated[list[UmschlagKopf], Field(min_length=1)]
+    dek_umschlaege: list[DekUmschlagKopf] = []
     sicherungsschluessel: Annotated[bytes, Field(min_length=32, max_length=32)]
     """Öffentlicher Sicherungsschlüssel (X25519, roh)."""
     privat: Annotated[bytes, Field(min_length=60, max_length=60)]
     """Privater Sicherungsschlüssel, mit dem DEK umschlossen."""
     dokumente: Annotated[int, Field(ge=0)]
     """Zahl der Dokumentdateien im Archiv."""
+
+    @model_validator(mode="after")
+    def _passt_zur_version(self) -> "Kopf":
+        if self.version == 1 and (
+            self.dek_umschlaege or any(u.inhalt != "dek" for u in self.umschlaege)
+        ):
+            msg = "Version 1 kennt nur Umschläge des DEK."
+            raise ValueError(msg)
+        return self
 
     def als_bytes(self) -> bytes:
         return self.model_dump_json().encode("utf-8")

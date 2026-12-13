@@ -89,6 +89,7 @@ def test_kopf_ohne_personenbezug() -> None:
         "revision",
         "haushalt_id",
         "umschlaege",
+        "dek_umschlaege",
         "sicherungsschluessel",
         "privat",
         "dokumente",

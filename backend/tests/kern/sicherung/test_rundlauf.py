@@ -26,10 +26,14 @@ from app.kern.dokumente import Ablage, lege_dokument_an
 from app.kern.haushalt import lege_haushalt_an
 from app.kern.sicherheit import (
     Benutzer,
+    Benutzerschluessel,
     Fehlversuch,
     GeraeteSperre,
     aendere_passwort,
+    lege_benutzer_an,
+    stelle_dek_zu,
 )
+from app.kern.sicherheit.schluessel import neues_benutzerschluesselpaar
 from app.kern.sicherung import (
     MARKIERUNG,
     GeheimnisFalschError,
@@ -159,6 +163,41 @@ def test_wiederherstellungsschluessel_oeffnet_auch(instanz: Instanz) -> None:
     assert stand(instanz) == vorher
 
 
+def test_kopf_traegt_schluesselpaar_und_zustellung(instanz: Instanz) -> None:
+    """Version 2: Umschläge des privaten Schlüssels und die HPKE-Umschläge des DEK, nur von
+    aktiven Benutzern (E-51, E-56)."""
+    with instanz.sitzung() as session:
+        weg = lege_benutzer_an(
+            session,
+            haushalt_id=instanz.haushalt_id,
+            anmeldename="max",
+            passwort=NEUES_PASSWORT,
+            hasher=GUENSTIG,
+        )
+        _, oeffentlich = neues_benutzerschluesselpaar()
+        session.add(Benutzerschluessel(benutzer_id=weg.id, oeffentlich=oeffentlich))
+        session.flush()
+        stelle_dek_zu(
+            session,
+            benutzer_id=weg.id,
+            haushalt_id=instanz.haushalt_id,
+            dek=instanz.dek,
+            schluesselversion=1,
+        )
+        weg.deaktiviert_am = T0
+        session.commit()
+    with oeffne(sichere(instanz)) as inhalt:
+        kopf = inhalt.kopf
+    assert kopf.version == 2
+    assert sorted((u.benutzer_id, u.art, u.inhalt) for u in kopf.umschlaege) == [
+        (instanz.benutzer_id, "passwort", "privat"),
+        (instanz.benutzer_id, "wiederherstellung", "privat"),
+    ]
+    assert [(d.benutzer_id, d.schluesselversion) for d in kopf.dek_umschlaege] == [
+        (instanz.benutzer_id, 1)
+    ]
+
+
 def test_falsches_geheimnis_aendert_nichts(instanz: Instanz) -> None:
     datei = sichere(instanz)
     aendere_bestand(instanz)
@@ -176,8 +215,8 @@ def test_aeltere_sicherung_oeffnet_nur_das_damalige_passwort(instanz: Instanz) -
         aendere_passwort(
             session,
             benutzer=benutzer,
+            passwort=PASSWORT,
             neues_passwort=NEUES_PASSWORT,
-            dek=instanz.dek,
             hasher=GUENSTIG,
             zeitpunkt=T0 + timedelta(hours=1),
         )

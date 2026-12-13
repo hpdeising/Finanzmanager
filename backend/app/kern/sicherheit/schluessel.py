@@ -11,11 +11,17 @@ wird nie im Klartext gespeichert, sondern je Benutzer zweimal umschlossen:
 Umschlossen wird mit AES-256-GCM; die zusätzlichen Daten (AAD) nennen Art und Benutzer, sodass
 sich ein Umschlag nicht unter einen anderen Benutzer oder eine andere Art legen lässt.
 
+Ab M9a (E-51) umschließen Passwort und Wiederherstellungsschlüssel nicht mehr den DEK, sondern
+den privaten Schlüssel eines Schlüsselpaars je Benutzer (X25519). Den DEK hält jeder Benutzer
+als HPKE-Umschlag an seinen öffentlichen Schlüssel (RFC 9180, KEM X25519, KDF HKDF-SHA256,
+AEAD AES-256-GCM, dieselbe Suite wie die Sicherung); die Kontextinformation nennt Haushalt,
+Benutzer und Schlüsselversion. So stellt der Server den DEK zu, ohne Passwörter zu kennen.
+
 Während einer Sitzung liegt der DEK in der Sitzungszeile, umschlossen mit einem Schlüssel, den
 HKDF-SHA256 aus dem Sitzungstoken ableitet. Das Token steht nur im Cookie; die Datenbank allein
 öffnet den DEK also nicht.
 
-Nur etablierte Bibliotheken (CLAUDE.md, Sicherheit): ``cryptography`` für AES-GCM und HKDF,
+Nur etablierte Bibliotheken (CLAUDE.md, Sicherheit): ``cryptography`` für AES-GCM, HKDF und HPKE,
 ``argon2-cffi`` für Argon2id. Keine Funktion hier schreibt Schlüssel, Passwörter oder Tokens in
 Logs oder Meldungen.
 """
@@ -31,9 +37,17 @@ from typing import Final, Literal
 from argon2 import PasswordHasher, Type
 from argon2.low_level import hash_secret_raw
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hpke
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    NoEncryption,
+    PrivateFormat,
+    PublicFormat,
+)
 
 DEK_LAENGE: Final = 32
 SALZ_LAENGE: Final = 16
@@ -51,7 +65,15 @@ _TRENNER: Final = re.compile(r"[\s\-]+")
 
 _SITZUNG_INFO: Final = b"finanzmanager/sitzung/dek"
 
+# Suite von HPKE für DEK und Sicherung (RFC 9180): KEM X25519, KDF HKDF-SHA256, AEAD AES-256-GCM.
+SUITE: Final = hpke.Suite(hpke.KEM.X25519, hpke.KDF.HKDF_SHA256, hpke.AEAD.AES_256_GCM)
+SCHLUESSEL_LAENGE: Final = 32  # X25519, roh
+DEK_UMSCHLAG_LAENGE: Final = SCHLUESSEL_LAENGE + DEK_LAENGE + TAG_LAENGE
+ERSTE_SCHLUESSELVERSION: Final = 1
+
 Art = Literal["passwort", "wiederherstellung"]
+Inhalt = Literal["dek", "privat"]
+"""Was ein Umschlag umschließt: den DEK (bis M9) oder den privaten Schlüssel (ab M9a)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,8 +114,13 @@ def leite_ab(geheimnis: str, salz: bytes, parameter: KdfParameter) -> bytes:
     )
 
 
-def zusatzdaten(art: Art, benutzer_id: uuid.UUID) -> bytes:
-    return f"finanzmanager/dek/{art}/{benutzer_id}".encode("ascii")
+def zusatzdaten(art: Art, benutzer_id: uuid.UUID, inhalt: Inhalt = "dek") -> bytes:
+    """Zusatzdaten eines Umschlags: Inhalt, Art und Benutzer.
+
+    Ein Umschlag des DEK gilt so nicht als Umschlag des privaten Schlüssels und umgekehrt.
+    """
+    zweck = "dek" if inhalt == "dek" else "benutzerschluessel"
+    return f"finanzmanager/{zweck}/{art}/{benutzer_id}".encode("ascii")
 
 
 def umschliesse(schluessel: bytes, dek: bytes, zusatz: bytes) -> bytes:
@@ -108,6 +135,42 @@ def oeffne(schluessel: bytes, umschlag: bytes, zusatz: bytes) -> bytes | None:
         return None
     try:
         return AESGCM(schluessel).decrypt(umschlag[:NONCE_LAENGE], umschlag[NONCE_LAENGE:], zusatz)
+    except InvalidTag:
+        return None
+
+
+# --- Schlüsselpaar je Benutzer und HPKE-Umschlag des DEK (E-51) -----------------------------
+
+
+def neues_benutzerschluesselpaar() -> tuple[bytes, bytes]:
+    """Privater und öffentlicher Schlüssel (X25519, je 32 Byte roh)."""
+    privat = X25519PrivateKey.generate()
+    return (
+        privat.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption()),
+        privat.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw),
+    )
+
+
+def dek_info(haushalt_id: uuid.UUID, benutzer_id: uuid.UUID, schluesselversion: int) -> bytes:
+    """Kontextinformation des HPKE-Umschlags: Haushalt, Benutzer und Schlüsselversion.
+
+    HPKE bindet sie in den Schlüsselplan (RFC 9180, Abschnitt 5.1); in einer anderen Zeile
+    öffnet der Umschlag nicht.
+    """
+    return f"finanzmanager/dek/{haushalt_id}/{benutzer_id}/{schluesselversion}".encode("ascii")
+
+
+def umschliesse_dek_fuer(oeffentlich: bytes, dek: bytes, info: bytes) -> bytes:
+    """DEK an einen öffentlichen Schlüssel (HPKE, Base Mode): gekapselter Schlüssel, Chiffrat."""
+    return SUITE.encrypt(dek, X25519PublicKey.from_public_bytes(oeffentlich), info=info)
+
+
+def oeffne_dek_mit(privat: bytes, umschlag: bytes, info: bytes) -> bytes | None:
+    """DEK aus dem HPKE-Umschlag; ``None``, wenn Schlüssel, Kontext oder Inhalt nicht passen."""
+    if len(privat) != SCHLUESSEL_LAENGE or len(umschlag) != DEK_UMSCHLAG_LAENGE:
+        return None
+    try:
+        return SUITE.decrypt(umschlag, X25519PrivateKey.from_private_bytes(privat), info=info)
     except InvalidTag:
         return None
 
