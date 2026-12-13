@@ -41,8 +41,8 @@ def katalog(engine: Engine, sql: str, **parameter: object) -> list[Any]:
 def roh_benutzer(sitzung: Session, anmeldename: str = "erika") -> uuid.UUID:
     return sitzung.execute(
         text(
-            "INSERT INTO benutzer (haushalt_id, anmeldename, passwort_hash)"
-            " VALUES (:h, :n, :p) RETURNING id"
+            "INSERT INTO benutzer (haushalt_id, anmeldename, passwort_hash, verwalter)"
+            " VALUES (:h, :n, :p, true) RETURNING id"
         ),
         {"h": roh_haushalt(sitzung), "n": anmeldename, "p": HASH},
     ).scalar_one()

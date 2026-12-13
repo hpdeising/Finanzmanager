@@ -34,7 +34,7 @@ from app.kern.db.bootstrap import APP_ROLE, OWNER_ROLE, richte_datenbank_ein
 
 BACKEND: Final = Path(__file__).resolve().parent.parent
 # Neueste Migration; die Katalogtests prüfen den Stand nach ``alembic upgrade head``.
-HEAD: Final = "0017"
+HEAD: Final = "0018"
 TEST_ADMIN_URL_VARIABLE: Final = "FINANZMANAGER_TEST_ADMIN_DATABASE_URL"
 PRAEFIX: Final = "fm_test_"
 MINDESTVERSION: Final = 180000
@@ -279,3 +279,27 @@ def roh_salden(sitzung: Session, haushalt_id: uuid.UUID) -> dict[uuid.UUID, Deci
         {"haushalt_id": haushalt_id},
     ).all()
     return {zeile[0]: zeile[1] for zeile in zeilen}
+
+
+def person(sitzung: Session, haushalt_id: uuid.UUID) -> uuid.UUID:
+    """Erste aktive Person mit der Rolle Verwalter im Haushalt; legt sie an, wenn es sie nicht gibt.
+
+    Seit Migration 0018 gehört jede Akte einer Person, und Gläubiger und Importläufe nennen,
+    wer sie angelegt hat. Der Hash ist eine Attrappe; anmelden kann sich diese Person nicht.
+    """
+    vorhanden = sitzung.execute(
+        text(
+            "SELECT id FROM benutzer WHERE haushalt_id = :h AND verwalter"
+            " AND deaktiviert_am IS NULL ORDER BY angelegt_am, id LIMIT 1"
+        ),
+        {"h": haushalt_id},
+    ).scalar_one_or_none()
+    if vorhanden is not None:
+        return vorhanden
+    return sitzung.execute(
+        text(
+            "INSERT INTO benutzer (haushalt_id, anmeldename, passwort_hash, verwalter)"
+            " VALUES (:h, :name, '$argon2id$attrappe', true) RETURNING id"
+        ),
+        {"h": haushalt_id, "name": f"person-{secrets.token_hex(4)}"},
+    ).scalar_one()

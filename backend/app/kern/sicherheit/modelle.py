@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Benutzer, Sitzung, Schlüsselumschläge und Sperre je Gerät (Fachkonzept 4.5, 11.1).
 
-Migrationen 0006, 0007 und 0017. Kern-Tabellen; sie verweisen nur auf Kern-Tabellen (E-17). Die
-Rechte der Laufzeitrolle setzt die Migration: Benutzer werden nie gelöscht, an ihnen ändern
-sich nur Passwort-Hash und die Sperre des Heimnetzes; an einer Sitzung nur der Zeitpunkt der
-letzten Aktivität. Ein Schlüsselumschlag wird nie gelöscht, nur neu umschlossen oder bestätigt.
+Migrationen 0006, 0007, 0017 und 0018. Kern-Tabellen; sie verweisen nur auf Kern-Tabellen
+(E-17). Die Rechte der Laufzeitrolle setzt die Migration: Benutzer werden nie gelöscht, an ihnen
+ändern sich nur Passwort-Hash, die Sperre des Heimnetzes, Verwalter und deaktiviert am; an einer
+Sitzung nur der Zeitpunkt der letzten Aktivität. Ein Schlüsselumschlag wird nie gelöscht, nur
+neu umschlossen oder bestätigt.
 Sperren je Gerät und Fehlversuche legt die Laufzeitrolle an und löscht sie wieder.
 """
 
@@ -13,6 +14,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -60,6 +62,11 @@ class Benutzer(Basis):
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    verwalter: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    """Lädt ein, entfernt, ernennt Verwalter, wechselt die Betriebsart (E-53). Ein Trigger hält
+    mindestens einen aktiven Verwalter je Haushalt (Migration 0018)."""
+    deaktiviert_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Gesetzt, wenn ein Verwalter den Benutzer entfernt hat (E-52); die Zeile bleibt."""
 
 
 class Sitzung(Basis):

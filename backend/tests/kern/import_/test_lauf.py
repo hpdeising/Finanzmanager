@@ -44,6 +44,7 @@ from app.kern.import_ import (
     speichere_profil,
 )
 from app.kern.ledger import EXTERNE_MITTEL, PostingEingabe, buche, lege_konto_an, storniere
+from tests.datenbank import person
 
 IBAN = "DE02120300000000202051"
 
@@ -83,6 +84,7 @@ def camt(
     return importiere(
         session,
         haushalt_id=haushalt_id,
+        benutzer_id=person(session, haushalt_id),
         umsaetze=umsaetze,
         dateiformat=Format.CAMT053,
         profil_name=None,
@@ -219,6 +221,7 @@ def test_voreinstellung_buchungstag(session: Session, haushalt_id: uuid.UUID) ->
     neu = importiere(
         session,
         haushalt_id=haushalt_id,
+        benutzer_id=person(session, haushalt_id),
         umsaetze=[umsatz(valuta=None)],
         dateiformat=Format.CAMT053,
         profil_name=None,
@@ -244,6 +247,7 @@ def test_csv_braucht_profilnamen(session: Session, haushalt_id: uuid.UUID) -> No
         importiere(
             session,
             haushalt_id=haushalt_id,
+            benutzer_id=person(session, haushalt_id),
             umsaetze=[umsatz()],
             dateiformat=Format.CSV,
             profil_name=None,

@@ -29,6 +29,7 @@ from tests.datenbank import (
     constraint_name,
     migriere,
     neue_testdatenbank,
+    person,
     roh_haushalt,
 )
 
@@ -67,8 +68,13 @@ def test_buchungen_bleiben_unveraenderlich(owner_engine: Engine) -> None:
 
 def akte(session: Session, *, gebucht: bool) -> tuple[uuid.UUID, list[uuid.UUID]]:
     haushalt_id = roh_haushalt(session)
-    glaeubiger_id = lege_glaeubiger_an(session, haushalt_id=haushalt_id, name="Muster Inkasso")
-    akte_id = lege_akte_an(session, haushalt_id=haushalt_id, glaeubiger_id=glaeubiger_id)
+    eigentuemer_id = person(session, haushalt_id)
+    glaeubiger_id = lege_glaeubiger_an(
+        session, haushalt_id=haushalt_id, angelegt_von=eigentuemer_id, name="Muster Inkasso"
+    )
+    akte_id = lege_akte_an(
+        session, haushalt_id=haushalt_id, eigentuemer_id=eigentuemer_id, glaeubiger_id=glaeubiger_id
+    )
     if gebucht:
         lege_bestandteil_an(
             session,

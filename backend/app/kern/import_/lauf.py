@@ -222,6 +222,7 @@ def importiere(
     session: Session,
     *,
     haushalt_id: uuid.UUID,
+    benutzer_id: uuid.UUID,
     umsaetze: Sequence[Umsatz],
     dateiformat: Format,
     profil_name: str | None,
@@ -250,6 +251,7 @@ def importiere(
             raise ImportUngueltigError(msg) from fehler
     lauf = ImportLauf(
         haushalt_id=haushalt_id,
+        benutzer_id=benutzer_id,
         format=dateiformat.value,
         profil_name=profil_name,
         wertstellung_aus=wertstellung_aus.value,

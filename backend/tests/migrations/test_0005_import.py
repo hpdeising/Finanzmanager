@@ -23,6 +23,7 @@ from tests.datenbank import (
     constraint_name,
     migriere,
     neue_testdatenbank,
+    person,
     roh_buchung,
     roh_haushalt,
     sqlstate,
@@ -39,10 +40,10 @@ def katalog(engine: Engine, sql: str, **parameter: object) -> list[Any]:
 def roh_lauf(sitzung: Session, haushalt_id: uuid.UUID) -> uuid.UUID:
     return sitzung.execute(
         text(
-            "INSERT INTO import_lauf (haushalt_id, format, wertstellung_aus, umsaetze_gelesen)"
-            " VALUES (:h, 'camt053', 'buchungstag', 1) RETURNING id"
+            "INSERT INTO import_lauf (haushalt_id, benutzer_id, format, wertstellung_aus,"
+            " umsaetze_gelesen) VALUES (:h, :b, 'camt053', 'buchungstag', 1) RETURNING id"
         ),
-        {"h": haushalt_id},
+        {"h": haushalt_id, "b": person(sitzung, haushalt_id)},
     ).scalar_one()
 
 
@@ -214,13 +215,13 @@ def test_buchung_stammt_aus_hoechstens_einer_zeile(session: Session) -> None:
     ("sql", "constraint"),
     [
         (
-            "INSERT INTO import_lauf (haushalt_id, format, wertstellung_aus, umsaetze_gelesen)"
-            " VALUES (:h, 'csv', 'buchungstag', 0)",
+            "INSERT INTO import_lauf (haushalt_id, benutzer_id, format, wertstellung_aus,"
+            " umsaetze_gelesen) VALUES (:h, :b, 'csv', 'buchungstag', 0)",
             "ck_import_lauf_profil_nur_bei_csv",
         ),
         (
-            "INSERT INTO import_lauf (haushalt_id, format, wertstellung_aus, umsaetze_gelesen)"
-            " VALUES (:h, 'camt053', 'heute', 0)",
+            "INSERT INTO import_lauf (haushalt_id, benutzer_id, format, wertstellung_aus,"
+            " umsaetze_gelesen) VALUES (:h, :b, 'camt053', 'heute', 0)",
             "ck_import_lauf_wertstellung_aus",
         ),
         (
@@ -242,8 +243,9 @@ def test_buchung_stammt_aus_hoechstens_einer_zeile(session: Session) -> None:
     ],
 )
 def test_pruefungen(session: Session, sql: str, constraint: str) -> None:
+    haushalt_id = roh_haushalt(session)
     with pytest.raises(DBAPIError) as fehler:
-        session.execute(text(sql), {"h": roh_haushalt(session)})
+        session.execute(text(sql), {"h": haushalt_id, "b": person(session, haushalt_id)})
     assert constraint_name(fehler.value) == constraint
 
 

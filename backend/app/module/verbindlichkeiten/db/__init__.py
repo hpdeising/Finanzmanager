@@ -4,9 +4,11 @@
 from app.module.verbindlichkeiten.db.modelle import (
     QUELLEN_ZINSREGEL,
     RICHTUNGEN,
+    STUFEN,
     Absender,
     Akte,
     AkteDokument,
+    AkteFreigabe,
     AkteKonto,
     AkteTeilungstag,
     BestandteilZeile,
@@ -19,9 +21,11 @@ from app.module.verbindlichkeiten.db.modelle import (
 __all__ = [
     "QUELLEN_ZINSREGEL",
     "RICHTUNGEN",
+    "STUFEN",
     "Absender",
     "Akte",
     "AkteDokument",
+    "AkteFreigabe",
     "AkteKonto",
     "AkteTeilungstag",
     "BestandteilZeile",

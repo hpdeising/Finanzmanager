@@ -50,6 +50,7 @@ from app.module.verbindlichkeiten.zuordnung import (
     schlage_vor,
     vorschlaege,
 )
+from tests.datenbank import person
 
 IBAN_A = "DE02120300000000202051"
 TAG = date(2025, 2, 3)
@@ -218,14 +219,20 @@ class Haushalt:
     def __init__(self, session: Session) -> None:
         self.session = session
         self.id = lege_haushalt_an(session, betriebsart="einzel", bundesland="SH").id
+        self.person_id = person(session, self.id)
 
     def akte(self, iban: str | None, aktenzeichen: str | None) -> uuid.UUID:
         glaeubiger = lege_glaeubiger_an(
-            self.session, haushalt_id=self.id, name="Muster Inkasso", iban=iban
+            self.session,
+            haushalt_id=self.id,
+            angelegt_von=self.person_id,
+            name="Muster Inkasso",
+            iban=iban,
         )
         return lege_akte_an(
             self.session,
             haushalt_id=self.id,
+            eigentuemer_id=self.person_id,
             glaeubiger_id=glaeubiger,
             aktenzeichen_glaeubiger=aktenzeichen,
         )
@@ -234,6 +241,7 @@ class Haushalt:
         return importiere(
             self.session,
             haushalt_id=self.id,
+            benutzer_id=self.person_id,
             umsaetze=[
                 Umsatz(
                     buchungstag=date(2025, 2, 3),

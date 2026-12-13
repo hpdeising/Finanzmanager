@@ -96,6 +96,10 @@ def lege_benutzer_an(
 ) -> Benutzer:
     """Benutzer mit Argon2id-Hash des Passworts anlegen (ohne Commit).
 
+    Hat der Haushalt noch keine aktive Person mit der Rolle Verwalter, wird die neue Person
+    Verwalter: Die erste Person ist Verwalter (Kap. 4.5, ab M9a). Die Datenbank prüft am Ende
+    der Transaktion, dass es immer mindestens einen aktiven Verwalter gibt.
+
     Raises:
         BenutzerUngueltigError: bei unzulässigem oder schon vergebenem Anmeldenamen.
         PasswortUngueltigError: wenn das Passwort die Regeln nicht erfüllt.
@@ -105,8 +109,23 @@ def lege_benutzer_an(
     if _finde(session, name) is not None:
         msg = "Der Anmeldename ist schon vergeben."
         raise BenutzerUngueltigError(msg)
+    verwalter_fehlt = (
+        session.scalars(
+            select(Benutzer.id)
+            .where(
+                Benutzer.haushalt_id == haushalt_id,
+                Benutzer.verwalter,
+                Benutzer.deaktiviert_am.is_(None),
+            )
+            .limit(1)
+        ).first()
+        is None
+    )
     benutzer = Benutzer(
-        haushalt_id=haushalt_id, anmeldename=name, passwort_hash=hasher.hash(passwort)
+        haushalt_id=haushalt_id,
+        anmeldename=name,
+        passwort_hash=hasher.hash(passwort),
+        verwalter=verwalter_fehlt,
     )
     session.add(benutzer)
     session.flush()

@@ -21,6 +21,7 @@ from tests.datenbank import (
     alembic_config,
     migriere,
     neue_testdatenbank,
+    person,
     roh_haushalt,
     sqlstate,
 )
@@ -35,12 +36,18 @@ def bestandteil(sitzung: Session, kennung: str) -> int:
     """Bestandteil am API vorbei anlegen; liefert seine Laufnummer."""
     haushalt_id = roh_haushalt(sitzung)
     glaeubiger_id = sitzung.execute(
-        text("INSERT INTO glaeubiger (haushalt_id, name) VALUES (:h, 'Muster GmbH') RETURNING id"),
-        {"h": haushalt_id},
+        text(
+            "INSERT INTO glaeubiger (haushalt_id, angelegt_von, name)"
+            " VALUES (:h, :b, 'Muster GmbH') RETURNING id"
+        ),
+        {"h": haushalt_id, "b": person(sitzung, haushalt_id)},
     ).scalar_one()
     akte_id = sitzung.execute(
-        text("INSERT INTO akte (haushalt_id, glaeubiger_id) VALUES (:h, :g) RETURNING id"),
-        {"h": haushalt_id, "g": glaeubiger_id},
+        text(
+            "INSERT INTO akte (haushalt_id, eigentuemer_id, glaeubiger_id)"
+            " VALUES (:h, :b, :g) RETURNING id"
+        ),
+        {"h": haushalt_id, "b": person(sitzung, haushalt_id), "g": glaeubiger_id},
     ).scalar_one()
     konto_id = sitzung.execute(
         text(

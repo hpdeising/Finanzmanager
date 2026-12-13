@@ -37,7 +37,7 @@ from app.kern.import_ import (
     schliesse_ab,
     speichere_profil,
 )
-from app.kern.web.abhaengigkeiten import HaushaltId, Sitzung
+from app.kern.web.abhaengigkeiten import AngemeldetAbh, HaushaltId, Sitzung
 from app.kern.web.typen import Betragstext
 
 # Obergrenze einer Importdatei. Monatsauszüge liegen weit darunter.
@@ -192,7 +192,7 @@ def entferne_profil(profil_id: uuid.UUID, session: Sitzung, haushalt_id: Haushal
 def lade_hoch(
     daten: Annotated[bytes, Body(media_type="application/octet-stream")],
     session: Sitzung,
-    haushalt_id: HaushaltId,
+    anmeldung: AngemeldetAbh,
     dateiformat: Annotated[Format, Query()],
     wertstellung_aus: Annotated[
         WertstellungAus, Query(description="Wertstellung aus Buchungstag oder Valuta (E-39)")
@@ -209,6 +209,7 @@ def lade_hoch(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Ein CSV-Profil gehört genau zu CSV."
         )
+    haushalt_id = anmeldung.haushalt_id
     gewaehlt = None
     if profil_id is not None:
         try:
@@ -219,6 +220,7 @@ def lade_hoch(
         neu = importiere(
             session,
             haushalt_id=haushalt_id,
+            benutzer_id=anmeldung.benutzer_id,
             umsaetze=lies_datei(daten, dateiformat, gewaehlt),
             dateiformat=dateiformat,
             profil_name=None if gewaehlt is None else gewaehlt.name,

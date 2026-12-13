@@ -17,6 +17,7 @@ from app.module.verbindlichkeiten.akten import (
     lege_aktendokument_an,
     lege_glaeubiger_an,
 )
+from tests.datenbank import person
 from tests.kern.dokumente.beispiele import PDF
 
 DEK = bytes(range(32))
@@ -25,8 +26,13 @@ DEK = bytes(range(32))
 @pytest.fixture
 def akte(session: Session) -> tuple[uuid.UUID, uuid.UUID]:
     haushalt_id = lege_haushalt_an(session, betriebsart="einzel", bundesland="SH").id
-    glaeubiger_id = lege_glaeubiger_an(session, haushalt_id=haushalt_id, name="Muster Inkasso")
-    return haushalt_id, lege_akte_an(session, haushalt_id=haushalt_id, glaeubiger_id=glaeubiger_id)
+    eigentuemer_id = person(session, haushalt_id)
+    glaeubiger_id = lege_glaeubiger_an(
+        session, haushalt_id=haushalt_id, angelegt_von=eigentuemer_id, name="Muster Inkasso"
+    )
+    return haushalt_id, lege_akte_an(
+        session, haushalt_id=haushalt_id, eigentuemer_id=eigentuemer_id, glaeubiger_id=glaeubiger_id
+    )
 
 
 def test_scheitert_der_commit_verschwindet_die_datei(

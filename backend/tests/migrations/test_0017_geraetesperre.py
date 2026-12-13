@@ -40,8 +40,8 @@ def roh_benutzer(session: Session) -> uuid.UUID:
     benutzer_id = uuid.uuid4()
     session.execute(
         text(
-            "INSERT INTO benutzer (id, haushalt_id, anmeldename, passwort_hash)"
-            " VALUES (:id, :h, 'erika', '$argon2id$attrappe')"
+            "INSERT INTO benutzer (id, haushalt_id, anmeldename, passwort_hash, verwalter)"
+            " VALUES (:id, :h, 'erika', '$argon2id$attrappe', true)"
         ),
         {"id": benutzer_id, "h": roh_haushalt(session)},
     )
@@ -72,7 +72,10 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, erlaubt: s
     [
         ("geraetesperre", [("fehlversuche",), ("gesperrt_bis",)]),
         ("fehlversuch", []),
-        ("benutzer", [("heimnetz_gesperrt_bis",), ("passwort_hash",)]),
+        (
+            "benutzer",
+            [("deaktiviert_am",), ("heimnetz_gesperrt_bis",), ("passwort_hash",), ("verwalter",)],
+        ),
     ],
 )
 def test_aendern_nur_einzelner_spalten(

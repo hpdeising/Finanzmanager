@@ -93,18 +93,24 @@ def lege_glaeubiger_an(
     session: Session,
     *,
     haushalt_id: uuid.UUID,
+    angelegt_von: uuid.UUID,
     name: str,
     anschrift: str | None = None,
     iban: str | None = None,
     vertreter: str | None = None,
     kontakt: str | None = None,
 ) -> uuid.UUID:
-    """Gläubiger anlegen (Kap. 4.5)."""
+    """Gläubiger anlegen (Kap. 4.5).
+
+    ``angelegt_von`` ist die Person, die den Gläubiger anlegt; in ``haushalt_getrennt``
+    sieht ihn nur sie (ab M9a).
+    """
     if not name.strip():
         msg = "Ein Gläubiger braucht einen Namen."
         raise EingabeUngueltigError(msg)
     glaeubiger = Glaeubiger(
         haushalt_id=haushalt_id,
+        angelegt_von=angelegt_von,
         name=name,
         anschrift=anschrift,
         iban=iban,
@@ -120,6 +126,7 @@ def lege_akte_an(
     session: Session,
     *,
     haushalt_id: uuid.UUID,
+    eigentuemer_id: uuid.UUID,
     glaeubiger_id: uuid.UUID,
     parameter: Aktenparameter | None = None,
     verbraucherdarlehen: bool = False,
@@ -127,6 +134,8 @@ def lege_akte_an(
     richtung: str = "verbindlichkeit",
 ) -> uuid.UUID:
     """Akte mit Zahlungskonto anlegen; Voreinstellungen der Parameter wie in Kap. 5.1.
+
+    ``eigentuemer_id`` ist die Person, der die Akte gehört (Kap. 4.5, ab M9a).
 
     Raises:
         GlaeubigerUnbekanntError: wenn der Gläubiger nicht zum Haushalt gehört.
@@ -141,6 +150,7 @@ def lege_akte_an(
     _konten_des_haushalts(session, haushalt_id)
     akte = Akte(
         haushalt_id=haushalt_id,
+        eigentuemer_id=eigentuemer_id,
         glaeubiger_id=glaeubiger_id,
         aktenzeichen_glaeubiger=aktenzeichen_glaeubiger,
         richtung=richtung,
