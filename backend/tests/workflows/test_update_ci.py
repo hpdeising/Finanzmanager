@@ -67,7 +67,15 @@ def test_schritte_in_fester_reihenfolge_ohne_ausweg() -> None:
     ]
     assert aufrufe == [
         f".github/skripte/update-pruefen.sh {name}"
-        for name in ("release", "daten", "testfassung", "rueckweg", "update")
+        for name in (
+            "release",
+            "daten",
+            "testfassung",
+            "rueckweg",
+            "update",
+            "windows-rueckweg",
+            "windows-update",
+        )
     ]
     for schritt in schritte:
         assert "continue-on-error" not in schritt
@@ -207,6 +215,29 @@ def test_terminal_antwortet_erst_auf_die_frage(tmp_path: Path, code: int) -> Non
     assert ergebnis.returncode == code
     assert "gelesen: geheim" in ergebnis.stdout
     assert ergebnis.stdout.count("geheim") == 1
+
+
+def test_terminal_beantwortet_die_frage_nach_der_cursorposition(tmp_path: Path) -> None:
+    """PowerShell unter Unix fragt vor Read-Host die Cursorposition ab und wartet auf sie."""
+    befehl = tmp_path / "befehl.sh"
+    _ausfuehrbar(
+        befehl,
+        "#!/bin/sh\n"
+        "stty raw -echo\n"
+        "printf '\\033[6n'\n"
+        "antwort=$(dd bs=1 count=6 2>/dev/null)\n"
+        "stty sane\n"
+        "printf 'Position: %s\\n' \"$(printf '%s' \"$antwort\" | od -An -c | tr -d ' ')\"\n",
+    )
+    ergebnis = subprocess.run(  # noqa: S603 - Hilfsskript aus diesem Repository
+        [sys.executable, str(TERMINAL), "--", str(befehl)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert ergebnis.returncode == 0
+    assert "Position: 033[1;1R" in ergebnis.stdout
 
 
 def test_terminal_meldet_eine_frage_die_nicht_kam(tmp_path: Path) -> None:

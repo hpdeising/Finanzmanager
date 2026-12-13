@@ -233,3 +233,34 @@ def test_spdx_kopfzeile_in_der_oberflaeche() -> None:
         if lies(datei).splitlines()[:1] != [FRONTEND_KOPFZEILEN[datei.suffix]]
     ]
     assert ohne == [], f"Erste Zeile muss die SPDX-Kopfzeile sein: {ohne}"
+
+
+def powershell_dateien() -> list[Path]:
+    """PowerShell-Skripte und -Einstellungen des Projekts, ohne Abhängigkeiten."""
+    wurzel = BACKEND.parent
+    return sorted(
+        datei
+        for muster in ("*.ps1", "*.psd1")
+        for datei in wurzel.rglob(muster)
+        if not {"node_modules", ".venv", ".git"} & set(datei.relative_to(wurzel).parts)
+    )
+
+
+def test_powershell_dateien_werden_geprueft() -> None:
+    """Sonst liefe die Prüfung unten ins Leere."""
+    namen = {datei.name for datei in powershell_dateien()}
+    assert {"install.ps1", "update.ps1", "sichern.ps1", "gemeinsam.Tests.ps1"} <= namen
+
+
+def test_powershell_dateien_mit_kopfzeile_und_nur_ascii() -> None:
+    """Windows PowerShell 5.1 liest ein Skript ohne BOM in der Codepage des Systems.
+
+    Umlaute würden dort zu falschen Zeichen, in Meldungen wie in Zeichenketten, die das Skript
+    vergleicht. Die Skripte schreiben deshalb ae, oe, ue und ss.
+    """
+    wurzel = BACKEND.parent
+    dateien = {datei.relative_to(wurzel).as_posix(): lies(datei) for datei in powershell_dateien()}
+    ohne_kopf = [name for name, text in dateien.items() if not hat_spdx_kopfzeile(text)]
+    nicht_ascii = [name for name, text in dateien.items() if not text.isascii()]
+    assert ohne_kopf == [], f"Erste Zeile muss '{SPDX_KOPFZEILE}' sein: {ohne_kopf}"
+    assert nicht_ascii == [], f"Nur ASCII in PowerShell-Dateien: {nicht_ascii}"
