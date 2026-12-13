@@ -70,13 +70,13 @@ if ziel.startswith("https:"):
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    v = http.client.HTTPSConnection(ziel[6:], 443, context=ctx, timeout=20)
+    v = http.client.HTTPSConnection(ziel[6:], 443, context=ctx, timeout=90)
 else:
-    v = http.client.HTTPConnection(ziel[5:], 80, timeout=20)
+    v = http.client.HTTPConnection(ziel[5:], 80, timeout=90)
 v.request("GET", pfad, headers=kopf)
 a = v.getresponse()
-erwartet = int(sys.argv[6]) if len(sys.argv) > 6 else 200
-assert a.status == erwartet, a.status
+erwartet = sys.argv[6].split(",") if len(sys.argv) > 6 else ["200"]
+assert str(a.status) in erwartet, a.status
 sys.stdout.write(a.read().decode())
 '
 
@@ -108,6 +108,20 @@ anfrage() {
   docker logs "$NAME-caddy" >&2 || true
   docker logs "$NAME-frontend" >&2 || true
   return 1
+}
+
+fehler_nach_hinten() {
+  # $1 erwartete Status, durch Komma getrennt. Genau eine Anfrage über Caddy, ohne Wiederholung:
+  # Hinten fehlt ein Dienst, die Antwort ist ein Fehler.
+  if ! docker run --rm --network "$NAME-https" --ip "$CLIENT_IP" \
+    --add-host "finanzen.test:$CADDY_IP" "$PYTHON_BILD" python3 -c "$CLIENT" \
+    https:finanzen.test /api/echo "$FALSCH_XFF" "$FALSCH_REAL" "$FALSCH_FORWARDED" "$1" \
+    > /dev/null; then
+    echo "Kein Fehler nach hinten mit Status $1." >&2
+    docker logs "$NAME-caddy" >&2 || true
+    docker logs "$NAME-frontend" >&2 || true
+    return 1
+  fi
 }
 
 kopfwert() {
@@ -162,10 +176,20 @@ test -z "$(kopfwert "$antwort" forwarded)"
 # 4. Fehler nach hinten (Protokolle ohne Adressen, CLAUDE.md): Backend weg, dann Oberfläche weg,
 #    dazu unverschlüsseltes HTTP und kaputtes TLS am HTTPS-Port. Danach nennt kein Protokoll
 #    die Adresse des Clients oder eine der gefälschten Angaben.
+#    Backend weg: nginx hat die Adresse des Backends beim Start aufgelöst und verbindet sich
+#    weiter dorthin. Ob die Verbindung mit „No route to host“ scheitert (502) oder erst nach
+#    proxy_connect_timeout (504, 60 s), hängt vom ARP-Cache des Containers ab; beides ist der
+#    Fehler nach hinten, und beide Male steht er im Fehlerprotokoll von nginx.
 docker stop "$NAME-backend" > /dev/null
-anfrage https:finanzen.test /api/echo 502 > /dev/null
+fehler_nach_hinten 502,504
+if ! docker logs "$NAME-frontend" 2>&1 | grep -qF 'while connecting to upstream'; then
+  echo "nginx hat den Fehler nach hinten nicht protokolliert." >&2
+  exit 1
+fi
+#    Oberfläche weg: Caddy löst „frontend“ bei jeder Verbindung neu auf; der Name ist mit dem
+#    Container verschwunden, die Antwort ist immer 502.
 docker stop "$NAME-frontend" > /dev/null
-anfrage https:finanzen.test /api/echo 502 > /dev/null
+fehler_nach_hinten 502
 docker run --rm --network "$NAME-https" --ip "$CLIENT_IP" "$PYTHON_BILD" python3 -c '
 import socket, sys
 for daten in (b"GET / HTTP/1.1\r\nHost: finanzen.test\r\nX-Forwarded-For: 203.0.113.7\r\n\r\n",
