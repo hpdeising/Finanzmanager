@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tabellen des Moduls Verbindlichkeiten."""
 
+from app.module.verbindlichkeiten.db import protokoll as protokoll
 from app.module.verbindlichkeiten.db.modelle import (
     QUELLEN_ZINSREGEL,
     RICHTUNGEN,

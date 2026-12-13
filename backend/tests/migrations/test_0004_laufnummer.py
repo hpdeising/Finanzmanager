@@ -19,6 +19,7 @@ from app.kern.db.bootstrap import APP_ROLE
 from tests.datenbank import (
     HEAD,
     alembic_config,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
     person,
@@ -109,6 +110,7 @@ def test_rueckweg_ohne_bestandteile(admin_url: URL) -> None:
     with neue_testdatenbank(admin_url) as datenbank:
         owner = erzeuge_engine(datenbank.owner_url)
         try:
+            leere_audit_log(owner)
             with owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "0003")
             spalten = katalog(
@@ -132,6 +134,7 @@ def test_rueckweg_bricht_ab_wenn_bestandteile_existieren(admin_url: URL) -> None
             with Session(app) as sitzung:
                 bestandteil(sitzung, f"k_{uuid.uuid4().hex[:6]}")
                 sitzung.commit()
+            leere_audit_log(owner)
             with pytest.raises(DBAPIError) as fehler, owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "0003")
             assert sqlstate(fehler.value) == "55000"

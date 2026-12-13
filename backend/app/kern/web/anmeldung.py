@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
+from app.kern.audit import handle_als
 from app.kern.sicherheit import (
     SPERRDAUER,
     Benutzer,
@@ -103,7 +104,11 @@ def melde_an_mit_zugang(
 
     Hat der Haushalt noch keinen Sicherungsschlüssel, entsteht er hier, solange der DEK in der
     Hand ist (E-44).
+
+    Ab hier handelt der Benutzer: Änderungen dieser Transaktion, etwa ein neues Passwort oder
+    bei der Einrichtung der Haushalt selbst, trägt das Audit-Log auf ihn ein (E-55).
     """
+    handle_als(session, benutzer.id)
     stelle_sicherungsschluessel_sicher(session, haushalt_id=benutzer.haushalt_id, dek=zugang.dek)
     neu = starte_sitzung(session, benutzer_id=benutzer.id, dek=zugang.dek, zeitpunkt=jetzt())
     setze_sitzungscookie(antwort, neu)

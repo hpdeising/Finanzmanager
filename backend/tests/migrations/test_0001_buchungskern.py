@@ -24,8 +24,10 @@ from tests.datenbank import (
     BACKEND,
     HEAD,
     alembic_config,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
+    person,
     roh_buchung,
     roh_haushalt,
     roh_konto,
@@ -46,6 +48,7 @@ TRIGGER = {
     ("konto", "konto_vor_update"),
     ("konto_sperre", "konto_sperre_vor_insert"),
     ("konto_sperre", "konto_sperre_unveraenderlich"),
+    ("haushalt", "audit_log"),  # Migration 0019
 }
 
 FUNKTIONEN = {
@@ -221,6 +224,7 @@ def test_rueckweg_und_erneuter_aufbau(admin_url: URL) -> None:
     with neue_testdatenbank(admin_url) as datenbank:
         engine = erzeuge_engine(datenbank.owner_url)
         try:
+            leere_audit_log(engine)
             with engine.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "base")
             uebrig = katalog(
@@ -244,10 +248,12 @@ def test_rueckweg_bricht_ab_wenn_buchungen_existieren(admin_url: URL) -> None:
         try:
             with Session(app) as sitzung:
                 haushalt_id = roh_haushalt(sitzung)
+                person(sitzung, haushalt_id)
                 konto_a, konto_b = roh_konto(sitzung, haushalt_id), roh_konto(sitzung, haushalt_id)
                 buchung_id = roh_buchung(sitzung, haushalt_id)
                 roh_postings(sitzung, buchung_id, [(konto_a, "1"), (konto_b, "-1")])
                 sitzung.commit()
+            leere_audit_log(owner)
             with pytest.raises(DBAPIError) as fehler, owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "base")
             assert sqlstate(fehler.value) == "55000"

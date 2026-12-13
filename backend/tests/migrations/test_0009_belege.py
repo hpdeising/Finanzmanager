@@ -16,6 +16,7 @@ from tests.datenbank import (
     HEAD,
     alembic_config,
     constraint_name,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
     roh_haushalt,
@@ -79,6 +80,7 @@ def test_rueckweg_mit_hoechstens_einem_beleg_je_ereignis(admin_url: URL) -> None
                 belegen(sitzung, akte, roh_ereignis(sitzung, akte), dokument_id)
                 belegen(sitzung, akte, roh_ereignis(sitzung, akte), dokument_id)
                 sitzung.commit()
+            leere_audit_log(owner)
             with owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "0008")
             spalten = katalog(
@@ -111,6 +113,7 @@ def test_rueckweg_bricht_ab_bei_mehreren_belegen_je_ereignis(admin_url: URL) -> 
                     zuordnen(sitzung, akte, dokument_id)
                     belegen(sitzung, akte, ereignis_id, dokument_id)
                 sitzung.commit()
+            leere_audit_log(owner)
             with pytest.raises(DBAPIError) as fehler, owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "0008")
             assert sqlstate(fehler.value) == "55000"

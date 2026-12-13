@@ -27,6 +27,7 @@ from tests.datenbank import (
     BACKEND,
     HEAD,
     alembic_config,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
     roh_buchung,
@@ -55,6 +56,7 @@ def buchung_in_0001(sitzung: Session, haushalt_id: uuid.UUID, wertstellung: date
 
 
 def zurueck_auf_0001(owner: Engine) -> None:
+    leere_audit_log(owner)
     with owner.begin() as verbindung:
         command.downgrade(alembic_config(verbindung), "0001")
 

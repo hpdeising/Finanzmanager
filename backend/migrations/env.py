@@ -12,6 +12,7 @@ import os
 from alembic import context
 from sqlalchemy import Connection
 
+from app.kern.audit import AuditEintrag
 from app.kern.db import Basis, erzeuge_engine
 from app.kern.db.bootstrap import MIGRATION_URL_VARIABLE
 from app.kern.dokumente.modelle import Dokument
@@ -34,6 +35,7 @@ from app.module.verbindlichkeiten.db import (
     Absender,
     Akte,
     AkteDokument,
+    AkteFreigabe,
     AkteKonto,
     AkteTeilungstag,
     BestandteilZeile,
@@ -47,6 +49,7 @@ from app.module.verbindlichkeiten.db import (
 # Migration (tests/migrations) braucht sie.
 MODELLE = (
     Haushalt,
+    AuditEintrag,
     Konto,
     Buchung,
     Posting,
@@ -73,6 +76,7 @@ MODELLE = (
     AkteDokument,
     EreignisBeleg,
     Absender,
+    AkteFreigabe,
 )
 
 

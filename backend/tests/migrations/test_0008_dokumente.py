@@ -21,6 +21,7 @@ from tests.datenbank import (
     HEAD,
     alembic_config,
     constraint_name,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
     person,
@@ -204,6 +205,7 @@ def test_rueckweg_ohne_dokumente(admin_url: URL) -> None:
     with neue_testdatenbank(admin_url) as datenbank:
         owner = erzeuge_engine(datenbank.owner_url)
         try:
+            leere_audit_log(owner)
             with owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "0007")
             tabellen = katalog(
@@ -224,8 +226,11 @@ def test_rueckweg_bricht_ab_wenn_dokumente_existieren(admin_url: URL) -> None:
         owner = erzeuge_engine(datenbank.owner_url)
         try:
             with Session(app) as sitzung:
-                roh_dokument(sitzung, roh_haushalt(sitzung))
+                haushalt_id = roh_haushalt(sitzung)
+                person(sitzung, haushalt_id)
+                roh_dokument(sitzung, haushalt_id)
                 sitzung.commit()
+            leere_audit_log(owner)
             with pytest.raises(DBAPIError) as fehler, owner.begin() as verbindung:
                 command.downgrade(alembic_config(verbindung), "0007")
             assert sqlstate(fehler.value) == "55000"

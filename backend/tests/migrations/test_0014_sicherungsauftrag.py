@@ -22,6 +22,7 @@ from tests.datenbank import (
     Sitzungsdatenbank,
     alembic_config,
     constraint_name,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
     roh_haushalt,
@@ -209,6 +210,7 @@ def test_neuer_auftrag_meldet_sich_erst_mit_dem_commit(
 def test_rueckweg(frische_datenbank: Sitzungsdatenbank) -> None:
     owner = erzeuge_engine(frische_datenbank.owner_url)
     try:
+        leere_audit_log(owner)
         with owner.begin() as verbindung:
             command.downgrade(alembic_config(verbindung), "0013")
         assert katalog(

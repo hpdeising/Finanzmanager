@@ -15,6 +15,7 @@ from sqlalchemy import URL, Engine, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.kern.audit import BENUTZER_EINSTELLUNG, handle_als
 from app.kern.db import erzeuge_engine
 from app.kern.db.bootstrap import APP_ROLE
 from tests.datenbank import (
@@ -22,6 +23,7 @@ from tests.datenbank import (
     Sitzungsdatenbank,
     alembic_config,
     constraint_name,
+    leere_audit_log,
     migriere,
     neue_testdatenbank,
     person,
@@ -42,13 +44,20 @@ def katalog(engine: Engine, sql: str, **parameter: object) -> list[Any]:
 def roh_benutzer(
     sitzung: Session, haushalt_id: uuid.UUID, name: str, *, verwalter: bool
 ) -> uuid.UUID:
-    return sitzung.execute(
+    """Benutzer anlegen; der erste der Transaktion wird Handelnder fürs Audit-Log (0019)."""
+    benutzer_id = sitzung.execute(
         text(
             "INSERT INTO benutzer (haushalt_id, anmeldename, passwort_hash, verwalter)"
             " VALUES (:h, :n, :p, :v) RETURNING id"
         ),
         {"h": haushalt_id, "n": name, "p": HASH, "v": verwalter},
     ).scalar_one()
+    handelnder = sitzung.execute(
+        text("SELECT current_setting(:e, true)"), {"e": BENUTZER_EINSTELLUNG}
+    ).scalar_one()
+    if not handelnder:
+        handle_als(sitzung, benutzer_id)
+    return benutzer_id
 
 
 def roh_akte(sitzung: Session, haushalt_id: uuid.UUID, eigentuemer_id: uuid.UUID) -> uuid.UUID:
@@ -342,10 +351,10 @@ def test_rueckweg(frische_datenbank: Sitzungsdatenbank) -> None:
     try:
         with Session(app) as sitzung:
             haushalt_id = roh_haushalt(sitzung)
-            roh_akte(
-                sitzung, haushalt_id, roh_benutzer(sitzung, haushalt_id, "erika", verwalter=True)
-            )
+            erika = roh_benutzer(sitzung, haushalt_id, "erika", verwalter=True)
+            roh_akte(sitzung, haushalt_id, erika)
             sitzung.commit()
+        leere_audit_log(owner)
         with owner.begin() as verbindung:
             command.downgrade(alembic_config(verbindung), "0017")
         assert katalog(owner, "SELECT to_regclass('public.akte_freigabe') IS NULL") == [(True,)]
@@ -389,6 +398,7 @@ def test_rueckweg_bricht_ab(frische_datenbank: Sitzungsdatenbank, fall: str) -> 
                 if fall == "freigabe":
                     freigeben(sitzung, roh_akte(sitzung, haushalt_id, erika), max_, "lesen")
             sitzung.commit()
+        leere_audit_log(owner)
         with pytest.raises(DBAPIError) as fehler, owner.begin() as verbindung:
             command.downgrade(alembic_config(verbindung), "0017")
         assert sqlstate(fehler.value) == "55000"

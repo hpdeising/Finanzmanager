@@ -370,7 +370,9 @@ def test_buchung_mehrfach_genannt(session: Session, haushalt_id: uuid.UUID) -> N
 
 def test_buchung_eines_anderen_haushalts(session: Session, haushalt_id: uuid.UUID) -> None:
     zeile = kandidaten(session, camt(session, haushalt_id, umsatz()))[0].zeile
-    fremd = Konten(session, lege_haushalt_an(session, betriebsart="einzel").id).zahlung("150.00")
+    fremder_haushalt = lege_haushalt_an(session, betriebsart="einzel").id
+    person(session, fremder_haushalt)  # die fremde Buchung erfasst jemand aus ihrem Haushalt
+    fremd = Konten(session, fremder_haushalt).zahlung("150.00")
     with pytest.raises(ZeileNichtBuchbarError, match="im Haushalt nicht"):
         markiere_gebucht(session, haushalt_id=haushalt_id, zeile_id=zeile.id, buchung_ids=[fremd])
 
