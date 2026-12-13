@@ -62,7 +62,11 @@ BeforeAll {
     function Invoke-Skript {
         param([string]$Skript, [string[]]$Argumente = @())
         $pfad = Join-Teile @($script:Ordner, "installer", "windows", $Skript)
-        $ausgabe = & $script:PowerShell -NoProfile -ExecutionPolicy Bypass -File $pfad @Argumente 2>&1 | Out-String
+        # Windows PowerShell 5.1 macht aus jeder Zeile auf stderr eines Programms einen Fehler, der
+        # unter Pester (ErrorActionPreference Stop) abbraeche; hier zaehlt nur der Text.
+        $ErrorActionPreference = "Continue"
+        $ausgabe = & $script:PowerShell -NoProfile -ExecutionPolicy Bypass -File $pfad @Argumente 2>&1 |
+            ForEach-Object { "$_" } | Out-String
         [pscustomobject]@{ Code = $LASTEXITCODE; Ausgabe = $ausgabe }
     }
 

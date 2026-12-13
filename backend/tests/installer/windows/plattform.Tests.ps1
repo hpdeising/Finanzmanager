@@ -174,8 +174,10 @@ Describe "Windows-Plattformschicht" {
             }
             Set-Content -LiteralPath (Join-Path $ordner "docker-compose.yml") -Value "services: {}"
             $powershell = (Get-Process -Id $PID).Path
+            # Unter Windows PowerShell 5.1 braeche eine Zeile auf stderr sonst den Test ab.
+            $ErrorActionPreference = "Continue"
             $ausgabe = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ziel "install.ps1") `
-                -OhneRueckfragen 2>&1 | Out-String
+                -OhneRueckfragen 2>&1 | ForEach-Object { "$_" } | Out-String
             $code = $LASTEXITCODE
             $ausgabe | Write-Host
             $code | Should -Be 0
