@@ -173,11 +173,7 @@ def test_text_der_ersten_vorabversion() -> None:
 
 
 def test_text_der_zweiten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text; er nennt, was seit v0.1.0a1 neu ist."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a2"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    text = (VERSIONEN / "v0.1.0a2.md").read_text(encoding="utf-8")
     assert "## Änderungen seit v0.1.0a1" in text
     assert (
         "Im Heimnetz-Betrieb standen die Adressen der Geräte im Protokoll der Oberfläche; "
@@ -189,6 +185,28 @@ def test_text_der_zweiten_vorabversion() -> None:
     assert "IPv6" in text
     assert "Docker Desktop" in text
     assert "Ein Installer für Windows folgt." in text
+
+
+def test_text_der_dritten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text; er nennt, was seit v0.1.0a2 neu ist.
+
+    Der Hinweis auf sichern.ps1 in der Warnung der Oberfläche kam schon mit v0.1.0a2 (der Tag
+    zeigt auf den Commit von #128); der Text führt ihn nicht als Änderung.
+    """
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a3"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen = text.split("## Änderungen seit v0.1.0a2", 1)[1].split("## Installation", 1)[0]
+    assert "`installer/windows/install.ps1`" in aenderungen
+    assert "`installer/windows/update.ps1`" in aenderungen
+    assert "Kompaktere Darstellung, die die Breite des Bildschirms nutzt." in aenderungen
+    assert "sichern.ps1" not in aenderungen
+    assert "finanzmanager-v0.1.0a3.tar.gz" in text
+    assert "## Bekannte Einschränkungen" in text
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in text
+    assert "Die Erkennung von BitLocker ist auf echter Hardware nicht geprüft." in text
+    assert "IPv6" in text
 
 
 # --- Vorprüfung --------------------------------------------------------------------------------
