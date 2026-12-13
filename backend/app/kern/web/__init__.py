@@ -7,6 +7,7 @@ from app.kern.web.abhaengigkeiten import (
     HaushaltId,
     OptionaleAblage,
     PdfDienst,
+    PersonAbh,
     Sitzung,
     Stammdaten,
     StammdatenAbh,
@@ -14,6 +15,7 @@ from app.kern.web.abhaengigkeiten import (
     installierter_haushalt,
 )
 from app.kern.web.anmeldung import router as anmeldung_router
+from app.kern.web.benutzer import router as benutzer_router
 from app.kern.web.dateiname import DateinameAbh
 from app.kern.web.einladung import geschuetzt as einladung_router
 from app.kern.web.einladung import oeffentlich as einladungsannahme_router
@@ -32,11 +34,13 @@ __all__ = [
     "HaushaltId",
     "OptionaleAblage",
     "PdfDienst",
+    "PersonAbh",
     "Sitzung",
     "Stammdaten",
     "StammdatenAbh",
     "angemeldet",
     "anmeldung_router",
+    "benutzer_router",
     "einladung_router",
     "einladungsannahme_router",
     "geschuetzt",

@@ -28,16 +28,16 @@ from app.kern.import_ import (
     Zeilenstatus,
     importiere,
     kandidaten,
-    laeufe,
-    lauf,
     lies_datei,
     loesche_profil,
     profil,
     profile,
     schliesse_ab,
+    sichtbare_laeufe,
+    sichtbarer_lauf,
     speichere_profil,
 )
-from app.kern.web.abhaengigkeiten import AngemeldetAbh, HaushaltId, Sitzung
+from app.kern.web.abhaengigkeiten import AngemeldetAbh, HaushaltId, PersonAbh, Sitzung
 from app.kern.web.typen import Betragstext
 
 # Obergrenze einer Importdatei. Monatsauszüge liegen weit darunter.
@@ -233,22 +233,24 @@ def lade_hoch(
 
 
 @router.get("/laeufe")
-def liste_laeufe(session: Sitzung, haushalt_id: HaushaltId) -> list[LaufKopf]:
-    return [_kopf(gefunden) for gefunden in laeufe(session, haushalt_id)]
+def liste_laeufe(session: Sitzung, person: PersonAbh) -> list[LaufKopf]:
+    """Läufe des Haushalts; in ``haushalt_getrennt`` nur eigene (Kap. 11.1, Rechte)."""
+    return [_kopf(gefunden) for gefunden in sichtbare_laeufe(session, person)]
 
 
 @router.get("/laeufe/{lauf_id}")
-def lies_lauf(lauf_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId) -> LaufAusgabe:
+def lies_lauf(lauf_id: uuid.UUID, session: Sitzung, person: PersonAbh) -> LaufAusgabe:
     try:
-        return _lauf_ausgabe(session, lauf(session, haushalt_id, lauf_id))
+        return _lauf_ausgabe(session, sichtbarer_lauf(session, person, lauf_id))
     except LaufUnbekanntError as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Importlauf unbekannt.") from fehler
 
 
 @router.post("/laeufe/{lauf_id}/abschluss")
-def schliesse_lauf_ab(lauf_id: uuid.UUID, session: Sitzung, haushalt_id: HaushaltId) -> LaufAusgabe:
+def schliesse_lauf_ab(lauf_id: uuid.UUID, session: Sitzung, person: PersonAbh) -> LaufAusgabe:
     """Lauf abschließen; Zeilen ohne Buchung werden verworfen (Kap. 8, Datenminimierung)."""
     try:
-        return _lauf_ausgabe(session, schliesse_ab(session, haushalt_id, lauf_id))
+        sichtbarer_lauf(session, person, lauf_id)
+        return _lauf_ausgabe(session, schliesse_ab(session, person.haushalt_id, lauf_id))
     except LaufUnbekanntError as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Importlauf unbekannt.") from fehler

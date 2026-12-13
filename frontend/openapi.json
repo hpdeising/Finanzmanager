@@ -203,6 +203,16 @@
             "title": "Stichtag",
             "type": "string"
           },
+          "stufe": {
+            "description": "Was der angemeldete Benutzer an der Akte darf (E-54).",
+            "enum": [
+              "lesen",
+              "bearbeiten",
+              "eigentuemer"
+            ],
+            "title": "Stufe",
+            "type": "string"
+          },
           "verbraucherdarlehen": {
             "title": "Verbraucherdarlehen",
             "type": "boolean"
@@ -243,7 +253,8 @@
           "status",
           "hinweise",
           "loeschung",
-          "irrtuemlich"
+          "irrtuemlich",
+          "stufe"
         ],
         "title": "AkteDetail",
         "type": "object"
@@ -369,6 +380,16 @@
                 "type": "null"
               }
             ]
+          },
+          "stufe": {
+            "description": "Was der angemeldete Benutzer an der Akte darf (E-54).",
+            "enum": [
+              "lesen",
+              "bearbeiten",
+              "eigentuemer"
+            ],
+            "title": "Stufe",
+            "type": "string"
           }
         },
         "required": [
@@ -378,7 +399,8 @@
           "angelegt_am",
           "status",
           "restschuld",
-          "irrtuemlich"
+          "irrtuemlich",
+          "stufe"
         ],
         "title": "AktenZeile",
         "type": "object"
@@ -570,6 +592,35 @@
           "dokument_id"
         ],
         "title": "BelegEingabe",
+        "type": "object"
+      },
+      "BenutzerAusgabe": {
+        "properties": {
+          "anmeldename": {
+            "title": "Anmeldename",
+            "type": "string"
+          },
+          "ich": {
+            "title": "Ich",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "verwalter": {
+            "title": "Verwalter",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "anmeldename",
+          "verwalter",
+          "ich"
+        ],
+        "title": "BenutzerAusgabe",
         "type": "object"
       },
       "Berechnung": {
@@ -1539,6 +1590,52 @@
         ],
         "title": "Format",
         "type": "string"
+      },
+      "FreigabeAusgabe": {
+        "properties": {
+          "anmeldename": {
+            "title": "Anmeldename",
+            "type": "string"
+          },
+          "benutzer_id": {
+            "format": "uuid",
+            "title": "Benutzer Id",
+            "type": "string"
+          },
+          "stufe": {
+            "enum": [
+              "lesen",
+              "bearbeiten"
+            ],
+            "title": "Stufe",
+            "type": "string"
+          }
+        },
+        "required": [
+          "benutzer_id",
+          "anmeldename",
+          "stufe"
+        ],
+        "title": "FreigabeAusgabe",
+        "type": "object"
+      },
+      "FreigabeEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "stufe": {
+            "enum": [
+              "lesen",
+              "bearbeiten"
+            ],
+            "title": "Stufe",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stufe"
+        ],
+        "title": "FreigabeEingabe",
+        "type": "object"
       },
       "FristAusgabe": {
         "properties": {
@@ -2886,6 +2983,32 @@
         "title": "TrefferAusgabe",
         "type": "object"
       },
+      "UebertragungEingabe": {
+        "additionalProperties": false,
+        "description": "Neuer Eigentümer und die eigene Stufe danach: keine, lesen oder bearbeiten.",
+        "properties": {
+          "an": {
+            "format": "uuid",
+            "title": "An",
+            "type": "string"
+          },
+          "eigene_stufe": {
+            "enum": [
+              "keine",
+              "lesen",
+              "bearbeiten"
+            ],
+            "title": "Eigene Stufe",
+            "type": "string"
+          }
+        },
+        "required": [
+          "an",
+          "eigene_stufe"
+        ],
+        "title": "UebertragungEingabe",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3511,6 +3634,32 @@
         ]
       }
     },
+    "/api/benutzer": {
+      "get": {
+        "description": "Aktive Benutzer des Haushalts nach Anmeldename.",
+        "operationId": "liste_benutzer_api_benutzer_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BenutzerAusgabe"
+                  },
+                  "title": "Response Liste Benutzer Api Benutzer Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Benutzer",
+        "tags": [
+          "benutzer"
+        ]
+      }
+    },
     "/api/dashboard": {
       "get": {
         "description": "Angemeldete Widgets in ihrer Reihenfolge (Fachkonzept Kap. 10).",
@@ -3845,6 +3994,7 @@
     },
     "/api/import/laeufe": {
       "get": {
+        "description": "Läufe des Haushalts; in ``haushalt_getrennt`` nur eigene (Kap. 11.1, Rechte).",
         "operationId": "liste_laeufe_api_import_laeufe_get",
         "responses": {
           "200": {
@@ -4285,7 +4435,7 @@
     },
     "/api/verbindlichkeiten/akten": {
       "get": {
-        "description": "Akten des Haushalts mit Status und Restschuld zum Stichtag.\n\nAls irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``; sie\nhaben keine Restschuld (E-46).",
+        "description": "Akten, die der Benutzer sieht, mit Status und Restschuld zum Stichtag (Kap. 11.1, Rechte).\n\nAls irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``; sie\nhaben keine Restschuld (E-46).",
         "operationId": "liste_akten_api_verbindlichkeiten_akten_get",
         "parameters": [
           {
@@ -4352,6 +4502,7 @@
         ]
       },
       "post": {
+        "description": "Neue Akte; sie gehört dem, der sie anlegt (E-54). Der Gläubiger muss für ihn sichtbar\nsein (Kap. 11.1, Rechte).",
         "operationId": "neue_akte_api_verbindlichkeiten_akten_post",
         "requestBody": {
           "content": {
@@ -4393,7 +4544,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}": {
       "delete": {
-        "description": "Akte ohne Buchungen endgültig löschen, mit Ereignissen und Dokumenten (E-45).\n\nEine Akte mit Buchungen wird nicht gelöscht (409); sie wird mit dem Ereignis\n``akte_geschlossen`` geschlossen oder als irrtümlich angelegt (E-46).",
+        "description": "Akte ohne Buchungen endgültig löschen, mit Ereignissen und Dokumenten (E-45).\n\nEine Akte mit Buchungen wird nicht gelöscht (409); sie wird mit dem Ereignis\n``akte_geschlossen`` geschlossen oder als irrtümlich angelegt (E-46). Nur der Eigentümer\n(E-54).",
         "operationId": "entferne_akte_api_verbindlichkeiten_akten__akte_id__delete",
         "parameters": [
           {
@@ -4428,7 +4579,7 @@
         ]
       },
       "get": {
-        "description": "Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag.",
+        "description": "Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag; ab Stufe ``lesen``.",
         "operationId": "lies_akte_api_verbindlichkeiten_akten__akte_id__get",
         "parameters": [
           {
@@ -4544,6 +4695,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}/dokumente": {
       "get": {
+        "description": "Dokumente der Akte; ab Stufe ``lesen`` (Kap. 11.1, Rechte).",
         "operationId": "liste_dokumente_api_verbindlichkeiten_akten__akte_id__dokumente_get",
         "parameters": [
           {
@@ -4590,7 +4742,7 @@
         ]
       },
       "post": {
-        "description": "Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse.\n\nDen Dateinamen trägt der Header ``X-Dateiname`` (RFC 8187), nie die URL: Sie steht in den\nZugriffsprotokollen, und ein Dateiname kann Namen oder Aktenzeichen nennen.",
+        "description": "Datei als Dokument der Akte ablegen, optional als Beleg eines ihrer Ereignisse.\n\nDen Dateinamen trägt der Header ``X-Dateiname`` (RFC 8187), nie die URL: Sie steht in den\nZugriffsprotokollen, und ein Dateiname kann Namen oder Aktenzeichen nennen. Ab Stufe\n``bearbeiten`` (Kap. 11.1, Rechte).",
         "operationId": "lade_dokument_hoch_api_verbindlichkeiten_akten__akte_id__dokumente_post",
         "parameters": [
           {
@@ -4677,7 +4829,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}": {
       "delete": {
-        "description": "Dokument endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem Ablauf.",
+        "description": "Dokument endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem Ablauf. Ab\nStufe ``bearbeiten``.",
         "operationId": "loesche_dokument_api_verbindlichkeiten_akten__akte_id__dokumente__dokument_id__delete",
         "parameters": [
           {
@@ -4725,7 +4877,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}/inhalt": {
       "get": {
-        "description": "Entschlüsselter Inhalt zum Herunterladen, nie zum Anzeigen im Browserfenster.",
+        "description": "Entschlüsselter Inhalt zum Herunterladen, nie zum Anzeigen im Browserfenster; ab Stufe\n``lesen``.",
         "operationId": "lade_dokument_herunter_api_verbindlichkeiten_akten__akte_id__dokumente__dokument_id__inhalt_get",
         "parameters": [
           {
@@ -4877,7 +5029,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/belege": {
       "post": {
-        "description": "Dokument der Akte als weiteren Beleg des Ereignisses; ein Ereignis hat beliebig viele.",
+        "description": "Dokument der Akte als weiteren Beleg des Ereignisses; ein Ereignis hat beliebig viele.\nAb Stufe ``bearbeiten``.",
         "operationId": "fuege_ereignisbeleg_hinzu_api_verbindlichkeiten_akten__akte_id__ereignisse__ereignis_id__belege_post",
         "parameters": [
           {
@@ -4935,7 +5087,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/belege/{dokument_id}": {
       "delete": {
-        "description": "Dokument als Beleg vom Ereignis lösen; das Dokument bleibt an der Akte.",
+        "description": "Dokument als Beleg vom Ereignis lösen; das Dokument bleibt an der Akte. Ab Stufe\n``bearbeiten``.",
         "operationId": "entferne_ereignisbeleg_api_verbindlichkeiten_akten__akte_id__ereignisse__ereignis_id__belege__dokument_id__delete",
         "parameters": [
           {
@@ -4991,9 +5143,159 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/freigaben": {
+      "get": {
+        "description": "Freigaben der Akte; nur für den Eigentümer.",
+        "operationId": "liste_freigaben_api_verbindlichkeiten_akten__akte_id__freigaben_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FreigabeAusgabe"
+                  },
+                  "title": "Response Liste Freigaben Api Verbindlichkeiten Akten  Akte Id  Freigaben Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Freigaben",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/freigaben/{benutzer_id}": {
+      "delete": {
+        "description": "Freigabe entziehen; 404, wenn es keine gibt.",
+        "operationId": "entziehe_freigabe_api_verbindlichkeiten_akten__akte_id__freigaben__benutzer_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "benutzer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Benutzer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entziehe Freigabe",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "put": {
+        "description": "Akte an einen anderen aktiven Benutzer freigeben oder die Stufe ändern.",
+        "operationId": "setze_freigabe_api_verbindlichkeiten_akten__akte_id__freigaben__benutzer_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "benutzer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Benutzer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreigabeEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Freigabe",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/irrtuemlich": {
       "post": {
-        "description": "Akte als irrtümlich angelegt schließen (Kap. 6, E-46).\n\nIn einer Transaktion werden alle noch nicht stornierten Buchungen der Akte storniert, dann\nwird das Ereignis ``akte_irrtuemlich`` erfasst. Nicht möglich (409) mit einer\nFestschreibung (E-28), ohne Buchungen (dann löschen, E-45) und ein zweites Mal.",
+        "description": "Akte als irrtümlich angelegt schließen (Kap. 6, E-46).\n\nIn einer Transaktion werden alle noch nicht stornierten Buchungen der Akte storniert, dann\nwird das Ereignis ``akte_irrtuemlich`` erfasst. Nicht möglich (409) mit einer\nFestschreibung (E-28), ohne Buchungen (dann löschen, E-45) und ein zweites Mal. Nur der\nEigentümer (E-54).",
         "operationId": "schliesse_als_irrtuemlich_api_verbindlichkeiten_akten__akte_id__irrtuemlich_post",
         "parameters": [
           {
@@ -5030,7 +5332,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}/schreiben/{nummer}": {
       "get": {
-        "description": "Empfänger zur Auswahl und vorbelegte Felder; alles änderbar.",
+        "description": "Empfänger zur Auswahl und vorbelegte Felder; alles änderbar. Ab Stufe ``lesen``.",
         "operationId": "lies_vorbelegung_api_verbindlichkeiten_akten__akte_id__schreiben__nummer__get",
         "parameters": [
           {
@@ -5086,7 +5388,7 @@
         ]
       },
       "post": {
-        "description": "Schreiben als PDF (Voreinstellung) oder Word-Dokument; auf Wunsch als Entwurf abgelegt.\n\nAbgelegt wird nur das PDF, weil Dokumente PDF, JPEG oder PNG sind (E-43).",
+        "description": "Schreiben als PDF (Voreinstellung) oder Word-Dokument; auf Wunsch als Entwurf abgelegt.\n\nAbgelegt wird nur das PDF, weil Dokumente PDF, JPEG oder PNG sind (E-43). Erzeugen\nerlaubt schon ``lesen``, ablegen erst ``bearbeiten`` (Kap. 11.1, Rechte).",
         "operationId": "erzeuge_schreiben_api_verbindlichkeiten_akten__akte_id__schreiben__nummer__post",
         "parameters": [
           {
@@ -5181,6 +5483,53 @@
         "tags": [
           "verbindlichkeiten",
           "schreiben"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/uebertragung": {
+      "post": {
+        "description": "Akte an einen anderen aktiven Benutzer übertragen; die eigene Stufe danach wählt der\nbisherige Eigentümer (E-54).",
+        "operationId": "uebertrage_akte_api_verbindlichkeiten_akten__akte_id__uebertragung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UebertragungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uebertrage Akte",
+        "tags": [
+          "verbindlichkeiten"
         ]
       }
     },
@@ -5618,6 +5967,7 @@
     },
     "/api/verbindlichkeiten/glaeubiger": {
       "get": {
+        "description": "Gläubiger des Haushalts; in ``haushalt_getrennt`` nur die eigenen und die der sichtbaren\nAkten (Kap. 11.1, Rechte).",
         "operationId": "liste_glaeubiger_api_verbindlichkeiten_glaeubiger_get",
         "responses": {
           "200": {
@@ -5682,7 +6032,7 @@
     },
     "/api/verbindlichkeiten/import/laeufe/{lauf_id}/vorschlaege": {
       "get": {
-        "description": "Zuordnungsvorschläge für die offenen Zeilen eines Importlaufs (Kap. 8, Schritt 4).",
+        "description": "Zuordnungsvorschläge für die offenen Zeilen eines Importlaufs (Kap. 8, Schritt 4).\n\nVorgeschlagen werden nur Akten, die der Benutzer bearbeiten darf (Kap. 11.1, Rechte).",
         "operationId": "liste_vorschlaege_api_verbindlichkeiten_import_laeufe__lauf_id__vorschlaege_get",
         "parameters": [
           {
@@ -5730,7 +6080,7 @@
     },
     "/api/verbindlichkeiten/import/zeilen/{zeile_id}/bestaetigung": {
       "post": {
-        "description": "Zuordnung bestätigen: je Akte eine Zahlung buchen (Kap. 8, Schritte 5 und 6).",
+        "description": "Zuordnung bestätigen: je Akte eine Zahlung buchen (Kap. 8, Schritte 5 und 6).\n\nZugeordnet wird nur an Akten, die der Benutzer bearbeiten darf, aus Läufen, die er sieht\n(Kap. 11.1, Rechte).",
         "operationId": "bestaetige_zeile_api_verbindlichkeiten_import_zeilen__zeile_id__bestaetigung_post",
         "parameters": [
           {

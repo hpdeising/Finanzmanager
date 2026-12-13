@@ -28,6 +28,16 @@ from app.module.verbindlichkeiten.akten.fehler import (
     GlaeubigerUnbekanntError,
     IrrtuemlichNichtMoeglichError,
 )
+from app.module.verbindlichkeiten.akten.freigaben import (
+    EigeneStufe,
+    Freigabe,
+    Freigabestufe,
+    FreigabeUngueltigError,
+    entziehe,
+    freigaben,
+    gib_frei,
+    uebertrage,
+)
 from app.module.verbindlichkeiten.akten.irrtuemlich import (
     Irrtuemlich,
     irrtuemlich,
@@ -43,6 +53,15 @@ from app.module.verbindlichkeiten.akten.laden import (
     lade_akte,
 )
 from app.module.verbindlichkeiten.akten.loeschen import Loeschung, loesche_akte, loeschung
+from app.module.verbindlichkeiten.akten.rechte import (
+    KeinRechtError,
+    Stufe,
+    glaeubiger_sichtbar,
+    pruefe_recht,
+    sichtbar,
+    stufe,
+    stufen,
+)
 
 __all__ = [
     "AblageFehltError",
@@ -52,18 +71,28 @@ __all__ = [
     "AktenKopf",
     "Aktendokument",
     "Akteninhalt",
+    "EigeneStufe",
     "EreignisUnbekanntError",
     "ErfasstesEreignis",
+    "Freigabe",
+    "FreigabeUngueltigError",
+    "Freigabestufe",
     "GlaeubigerUnbekanntError",
     "Irrtuemlich",
     "IrrtuemlichNichtMoeglichError",
+    "KeinRechtError",
     "Loeschung",
+    "Stufe",
     "akten",
     "dokumente_der_akte",
     "entferne_beleg",
+    "entziehe",
     "erfasse_ereignis",
     "erfasse_zahlung",
+    "freigaben",
     "fuege_beleg_hinzu",
+    "gib_frei",
+    "glaeubiger_sichtbar",
     "irrtuemlich",
     "ist_irrtuemlich",
     "lade_akte",
@@ -76,7 +105,12 @@ __all__ = [
     "loesche_aktendokument",
     "loesche_ereignis",
     "loeschung",
+    "pruefe_recht",
     "schliesse_irrtuemlich",
+    "sichtbar",
     "storniere_zahlung",
+    "stufe",
+    "stufen",
+    "uebertrage",
     "von_der_datenbank_gesperrt",
 ]

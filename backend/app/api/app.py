@@ -36,6 +36,7 @@ from app.kern.web import (
     Stammdaten,
     angemeldet,
     anmeldung_router,
+    benutzer_router,
     einladung_router,
     einladungsannahme_router,
     geschuetzt,
@@ -108,6 +109,7 @@ def erzeuge_app(
     for geschuetzter_router in (
         geschuetzt,
         zugang_router,
+        benutzer_router,
         einladung_router,
         sicherung_router,
         import_router,

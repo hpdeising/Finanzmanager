@@ -16,8 +16,10 @@ from sqlalchemy.orm import Session, aliased
 
 from app.kern.haushalt import Haushalt
 from app.kern.ledger import Buchung, Posting
+from app.kern.sicherheit import Person
 from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus, zahlungskonto_id
 from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError
+from app.module.verbindlichkeiten.akten.rechte import sichtbar
 from app.module.verbindlichkeiten.db import (
     Akte,
     AkteTeilungstag,
@@ -85,12 +87,17 @@ class Akteninhalt:
 
 
 def akten(
-    session: Session, *, haushalt_id: uuid.UUID, auch_irrtuemliche: bool = False
+    session: Session,
+    *,
+    haushalt_id: uuid.UUID,
+    auch_irrtuemliche: bool = False,
+    person: Person | None = None,
 ) -> list[AktenKopf]:
     """Akten des Haushalts, die zuletzt angelegte zuerst.
 
     Als irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``
-    (E-46). Normal geschlossene Akten sind dabei (Kap. 6).
+    (E-46). Normal geschlossene Akten sind dabei (Kap. 6). Mit ``person`` nur die Akten, die
+    sie sieht (Kap. 11.1, Rechte).
     """
     irrtuemlich = (
         exists()
@@ -106,6 +113,8 @@ def akten(
         .where(Akte.haushalt_id == haushalt_id)
         .order_by(Akte.angelegt_am.desc(), Akte.id)
     )
+    if person is not None:
+        abfrage = abfrage.where(sichtbar(person))
     zeilen = session.execute(abfrage).all()
     return [
         _kopf(akte, name, irrtuemlich=markiert)
