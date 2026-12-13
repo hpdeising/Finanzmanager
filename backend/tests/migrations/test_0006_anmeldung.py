@@ -42,8 +42,8 @@ def roh_benutzer(
 ) -> uuid.UUID:
     return sitzung.execute(
         text(
-            "INSERT INTO benutzer (haushalt_id, anmeldename, passwort_hash)"
-            " VALUES (:h, :n, :p) RETURNING id"
+            "INSERT INTO benutzer (haushalt_id, anmeldename, passwort_hash, verwalter)"
+            " VALUES (:h, :n, :p, true) RETURNING id"
         ),
         {"h": haushalt_id, "n": anmeldename, "p": passwort_hash},
     ).scalar_one()
@@ -79,8 +79,12 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, rechte: se
 @pytest.mark.parametrize(
     ("tabelle", "spalten"),
     [
-        # Fehlversuche und Sperre liegen seit Migration 0017 je Gerät in geraetesperre.
-        ("benutzer", [("heimnetz_gesperrt_bis",), ("passwort_hash",)]),
+        # Fehlversuche und Sperre liegen seit Migration 0017 je Gerät in geraetesperre;
+        # Verwalter und Deaktivierung kommen mit Migration 0018.
+        (
+            "benutzer",
+            [("deaktiviert_am",), ("heimnetz_gesperrt_bis",), ("passwort_hash",), ("verwalter",)],
+        ),
         ("sitzung", [("zuletzt_aktiv",)]),
     ],
 )

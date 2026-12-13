@@ -32,6 +32,7 @@ from tests.datenbank import (
     constraint_name,
     migriere,
     neue_testdatenbank,
+    person,
     roh_haushalt,
     roh_konto,
 )
@@ -52,8 +53,13 @@ def katalog(engine: Engine, sql: str, **parameter: object) -> list[Any]:
 def gebuchte_akte(session: Session) -> uuid.UUID:
     """Akte mit einem Bestandteil und einer Zahlung, beides gebucht."""
     haushalt_id = roh_haushalt(session)
-    glaeubiger_id = lege_glaeubiger_an(session, haushalt_id=haushalt_id, name="Muster Inkasso")
-    akte_id = lege_akte_an(session, haushalt_id=haushalt_id, glaeubiger_id=glaeubiger_id)
+    eigentuemer_id = person(session, haushalt_id)
+    glaeubiger_id = lege_glaeubiger_an(
+        session, haushalt_id=haushalt_id, angelegt_von=eigentuemer_id, name="Muster Inkasso"
+    )
+    akte_id = lege_akte_an(
+        session, haushalt_id=haushalt_id, eigentuemer_id=eigentuemer_id, glaeubiger_id=glaeubiger_id
+    )
     lege_bestandteil_an(
         session,
         akte_id=akte_id,
@@ -234,8 +240,13 @@ def test_keine_zinsregeln(session: Session) -> None:
 
 def test_zinsregeln_unveraenderlich(session: Session) -> None:
     haushalt_id = roh_haushalt(session)
-    glaeubiger_id = lege_glaeubiger_an(session, haushalt_id=haushalt_id, name="Muster Inkasso")
-    akte_id = lege_akte_an(session, haushalt_id=haushalt_id, glaeubiger_id=glaeubiger_id)
+    eigentuemer_id = person(session, haushalt_id)
+    glaeubiger_id = lege_glaeubiger_an(
+        session, haushalt_id=haushalt_id, angelegt_von=eigentuemer_id, name="Muster Inkasso"
+    )
+    akte_id = lege_akte_an(
+        session, haushalt_id=haushalt_id, eigentuemer_id=eigentuemer_id, glaeubiger_id=glaeubiger_id
+    )
     lege_bestandteil_an(
         session,
         akte_id=akte_id,

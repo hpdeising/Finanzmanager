@@ -35,11 +35,14 @@ def katalog(engine: Engine, sql: str, **parameter: object) -> list[Any]:
         return list(verbindung.execute(text(sql), parameter).all())
 
 
-def roh_benutzer(sitzung: Session) -> uuid.UUID:
+def roh_benutzer(sitzung: Session, *, vor_0018: bool = False) -> uuid.UUID:
+    """Benutzer am API vorbei; ab Migration 0018 als Verwalter, sonst scheitert der Commit."""
+    spalten = "" if vor_0018 else ", verwalter"
+    werte = "" if vor_0018 else ", true"
     return sitzung.execute(
         text(
-            "INSERT INTO benutzer (haushalt_id, anmeldename, passwort_hash)"
-            " VALUES (:h, 'erika', :p) RETURNING id"
+            f"INSERT INTO benutzer (haushalt_id, anmeldename, passwort_hash{spalten})"  # noqa: S608
+            f" VALUES (:h, 'erika', :p{werte}) RETURNING id"
         ),
         {"h": roh_haushalt(sitzung), "p": HASH},
     ).scalar_one()
@@ -160,7 +163,7 @@ def test_bestehende_sitzungen_enden(admin_url: URL) -> None:
         owner = erzeuge_engine(datenbank.owner_url)
         try:
             with Session(app) as sitzung:
-                benutzer_id = roh_benutzer(sitzung)
+                benutzer_id = roh_benutzer(sitzung, vor_0018=True)
                 sitzung.execute(
                     text(
                         "INSERT INTO sitzung (token_hash, benutzer_id, csrf_token)"

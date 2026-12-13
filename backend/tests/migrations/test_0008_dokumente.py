@@ -23,6 +23,7 @@ from tests.datenbank import (
     constraint_name,
     migriere,
     neue_testdatenbank,
+    person,
     roh_haushalt,
     sqlstate,
 )
@@ -56,12 +57,18 @@ def roh_dokument(sitzung: Session, haushalt_id: uuid.UUID, **werte: object) -> u
 
 def roh_akte(sitzung: Session, haushalt_id: uuid.UUID) -> uuid.UUID:
     glaeubiger = sitzung.execute(
-        text("INSERT INTO glaeubiger (haushalt_id, name) VALUES (:h, 'Muster') RETURNING id"),
-        {"h": haushalt_id},
+        text(
+            "INSERT INTO glaeubiger (haushalt_id, angelegt_von, name)"
+            " VALUES (:h, :b, 'Muster') RETURNING id"
+        ),
+        {"h": haushalt_id, "b": person(sitzung, haushalt_id)},
     ).scalar_one()
     return sitzung.execute(
-        text("INSERT INTO akte (haushalt_id, glaeubiger_id) VALUES (:h, :g) RETURNING id"),
-        {"h": haushalt_id, "g": glaeubiger},
+        text(
+            "INSERT INTO akte (haushalt_id, eigentuemer_id, glaeubiger_id)"
+            " VALUES (:h, :b, :g) RETURNING id"
+        ),
+        {"h": haushalt_id, "b": person(sitzung, haushalt_id), "g": glaeubiger},
     ).scalar_one()
 
 

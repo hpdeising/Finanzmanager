@@ -98,6 +98,9 @@ class ImportLauf(Basis):
     __tablename__ = "import_lauf"
     __table_args__ = (
         UniqueConstraint("id", "haushalt_id"),
+        ForeignKeyConstraint(
+            ["benutzer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
         CheckConstraint(_werte_in("format", Format), name="format"),
         CheckConstraint(_werte_in("wertstellung_aus", WertstellungAus), name="wertstellung_aus"),
         CheckConstraint("(format = 'csv') = (profil_name IS NOT NULL)", name="profil_nur_bei_csv"),
@@ -106,6 +109,8 @@ class ImportLauf(Basis):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    # Wer den Import angelegt hat; in haushalt_getrennt sieht nur er ihn (Kap. 4.5, ab M9a).
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(index=True)
     format: Mapped[str] = mapped_column(Text)
     # Name des CSV-Profils beim Import; kein Verweis, damit ein Profil löschbar bleibt.
     profil_name: Mapped[str | None] = mapped_column(Text)

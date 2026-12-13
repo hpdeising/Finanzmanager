@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.kern.db import erzeuge_engine, sitzungsfabrik
+from app.kern.sicherheit import Benutzer
 from app.kern.web import installierter_haushalt
 from app.module.verbindlichkeiten.akten import (
     erfasse_ereignis,
@@ -98,16 +99,39 @@ def vorhandene_beispielakte(session: Session, haushalt_id: uuid.UUID) -> uuid.UU
     ).first()
 
 
+def _verwalter(session: Session, haushalt_id: uuid.UUID) -> uuid.UUID:
+    """Die Beispielakte gehört der ersten aktiven Person mit der Rolle Verwalter (Kap. 4.5)."""
+    verwalter = session.scalars(
+        select(Benutzer.id)
+        .where(
+            Benutzer.haushalt_id == haushalt_id,
+            Benutzer.verwalter,
+            Benutzer.deaktiviert_am.is_(None),
+        )
+        .order_by(Benutzer.angelegt_am, Benutzer.id)
+        .limit(1)
+    ).first()
+    if verwalter is None:
+        raise SystemExit(HAUSHALT_FEHLT)
+    return verwalter
+
+
 def lege_beispielakte_an(session: Session, *, haushalt_id: uuid.UUID) -> tuple[uuid.UUID, bool]:
     """Legt die Beispielakte im Haushalt an; liefert ihre ID und ob sie neu ist."""
     if (vorhanden := vorhandene_beispielakte(session, haushalt_id)) is not None:
         return vorhanden, False
+    eigentuemer_id = _verwalter(session, haushalt_id)
     glaeubiger_id = lege_glaeubiger_an(
-        session, haushalt_id=haushalt_id, name=GLAEUBIGER, anschrift=GLAEUBIGER_ANSCHRIFT
+        session,
+        haushalt_id=haushalt_id,
+        angelegt_von=eigentuemer_id,
+        name=GLAEUBIGER,
+        anschrift=GLAEUBIGER_ANSCHRIFT,
     )
     akte_id = lege_akte_an(
         session,
         haushalt_id=haushalt_id,
+        eigentuemer_id=eigentuemer_id,
         glaeubiger_id=glaeubiger_id,
         parameter=PARAMETER,
         aktenzeichen_glaeubiger=AKTENZEICHEN,

@@ -34,6 +34,7 @@ from tests.datenbank import (
     constraint_name,
     migriere,
     neue_testdatenbank,
+    person,
     roh_buchung,
     roh_haushalt,
     sqlstate,
@@ -75,8 +76,11 @@ def werte_im_check(engine: Engine, name: str) -> set[str]:
 
 def glaeubiger(sitzung: Session, haushalt_id: uuid.UUID) -> uuid.UUID:
     return sitzung.execute(
-        text("INSERT INTO glaeubiger (haushalt_id, name) VALUES (:h, 'Muster GmbH') RETURNING id"),
-        {"h": haushalt_id},
+        text(
+            "INSERT INTO glaeubiger (haushalt_id, angelegt_von, name)"
+            " VALUES (:h, :b, 'Muster GmbH') RETURNING id"
+        ),
+        {"h": haushalt_id, "b": person(sitzung, haushalt_id)},
     ).scalar_one()
 
 
@@ -85,6 +89,7 @@ def akte(sitzung: Session, **spalten: object) -> tuple[uuid.UUID, uuid.UUID]:
     werte: dict[str, object] = {
         "haushalt_id": haushalt_id,
         "glaeubiger_id": glaeubiger(sitzung, haushalt_id),
+        "eigentuemer_id": person(sitzung, haushalt_id),
     }
     werte.update(spalten)
     namen = ", ".join(werte)

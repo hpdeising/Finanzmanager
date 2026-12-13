@@ -47,6 +47,7 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregel,
     Zinsregeltyp,
 )
+from tests.datenbank import person
 
 T = date
 D = Decimal
@@ -68,10 +69,16 @@ def haushalt(session: Session) -> uuid.UUID:
 
 def neue_akte(session: Session, **optionen: object) -> tuple[uuid.UUID, uuid.UUID]:
     haushalt_id = haushalt(session)
-    glaeubiger_id = lege_glaeubiger_an(session, haushalt_id=haushalt_id, name="Muster Inkasso")
+    glaeubiger_id = lege_glaeubiger_an(
+        session,
+        haushalt_id=haushalt_id,
+        angelegt_von=person(session, haushalt_id),
+        name="Muster Inkasso",
+    )
     akte_id = lege_akte_an(
         session,
         haushalt_id=haushalt_id,
+        eigentuemer_id=person(session, haushalt_id),
         glaeubiger_id=glaeubiger_id,
         **optionen,  # pyright: ignore[reportArgumentType]
     )
@@ -107,17 +114,36 @@ def test_akte_mit_zahlungskonto_und_konten_des_haushalts(session: Session) -> No
 
 def test_konten_des_haushalts_nur_einmal(session: Session) -> None:
     haushalt_id, _ = neue_akte(session)
-    glaeubiger_id = lege_glaeubiger_an(session, haushalt_id=haushalt_id, name="Beispiel AG")
-    lege_akte_an(session, haushalt_id=haushalt_id, glaeubiger_id=glaeubiger_id)
+    glaeubiger_id = lege_glaeubiger_an(
+        session,
+        haushalt_id=haushalt_id,
+        angelegt_von=person(session, haushalt_id),
+        name="Beispiel AG",
+    )
+    lege_akte_an(
+        session,
+        haushalt_id=haushalt_id,
+        eigentuemer_id=person(session, haushalt_id),
+        glaeubiger_id=glaeubiger_id,
+    )
     assert len(konten_mit_rolle(session, haushalt_id, "verbindlichkeiten.eroeffnung")) == 1
     assert len(konten_mit_rolle(session, haushalt_id, "kern.externe_mittel")) == 1
     assert len(konten_mit_rolle(session, haushalt_id, "verbindlichkeiten.zahlungen")) == 2
 
 
 def test_glaeubiger_eines_anderen_haushalts(session: Session) -> None:
-    fremd = lege_glaeubiger_an(session, haushalt_id=haushalt(session), name="Fremd GmbH")
+    fremd_id = haushalt(session)
+    fremd = lege_glaeubiger_an(
+        session, haushalt_id=fremd_id, angelegt_von=person(session, fremd_id), name="Fremd GmbH"
+    )
+    eigener = haushalt(session)
     with pytest.raises(GlaeubigerUnbekanntError):
-        lege_akte_an(session, haushalt_id=haushalt(session), glaeubiger_id=fremd)
+        lege_akte_an(
+            session,
+            haushalt_id=eigener,
+            eigentuemer_id=person(session, eigener),
+            glaeubiger_id=fremd,
+        )
 
 
 def test_bestandteil_mit_konto_und_entstehungsbuchung(session: Session) -> None:
@@ -447,8 +473,18 @@ def test_akte_eines_anderen_haushalts_ist_unbekannt(session: Session) -> None:
 
 def test_aktenliste_des_haushalts(session: Session) -> None:
     haushalt_id, akte_a = neue_akte(session, aktenzeichen_glaeubiger="A-1")
-    glaeubiger_id = lege_glaeubiger_an(session, haushalt_id=haushalt_id, name="Beispiel AG")
-    akte_b = lege_akte_an(session, haushalt_id=haushalt_id, glaeubiger_id=glaeubiger_id)
+    glaeubiger_id = lege_glaeubiger_an(
+        session,
+        haushalt_id=haushalt_id,
+        angelegt_von=person(session, haushalt_id),
+        name="Beispiel AG",
+    )
+    akte_b = lege_akte_an(
+        session,
+        haushalt_id=haushalt_id,
+        eigentuemer_id=person(session, haushalt_id),
+        glaeubiger_id=glaeubiger_id,
+    )
     neue_akte(session)  # anderer Haushalt
     liste = akten(session, haushalt_id=haushalt_id)
     assert {(k.id, k.glaeubiger_name) for k in liste} == {

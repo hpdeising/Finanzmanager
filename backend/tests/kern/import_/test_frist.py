@@ -32,6 +32,7 @@ from app.kern.import_ import (
     markiere_gebucht,
 )
 from app.kern.ledger import EXTERNE_MITTEL, PostingEingabe, buche, lege_konto_an
+from tests.datenbank import person
 
 
 def umsatz(zweck: str) -> Umsatz:
@@ -50,6 +51,7 @@ def neuer_lauf(session: Session, haushalt_id: uuid.UUID, *zwecke: str) -> Import
     return importiere(
         session,
         haushalt_id=haushalt_id,
+        benutzer_id=person(session, haushalt_id),
         umsaetze=[umsatz(z) for z in zwecke],
         dateiformat=Format.CAMT053,
         profil_name=None,

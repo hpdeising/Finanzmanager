@@ -54,6 +54,8 @@ from app.module.verbindlichkeiten.domain import (
 
 RICHTUNGEN: Final = ("verbindlichkeit", "forderung")
 QUELLEN_ZINSREGEL: Final = ("titel", "vertrag")
+# Stufen einer Freigabe (E-54).
+STUFEN: Final = ("lesen", "bearbeiten")
 
 
 def werte_in(spalte: str, werte: Iterable[str]) -> str:
@@ -76,10 +78,17 @@ class Glaeubiger(Basis):
     """Gläubiger einer Akte (Kap. 4.5); vorerst nur Name und Kontaktangaben als Text."""
 
     __tablename__ = "glaeubiger"
-    __table_args__ = (CheckConstraint("name <> ''", name="name_nicht_leer"),)
+    __table_args__ = (
+        CheckConstraint("name <> ''", name="name_nicht_leer"),
+        ForeignKeyConstraint(
+            ["angelegt_von", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    # Wer den Gläubiger angelegt hat; bestimmt seine Sichtbarkeit in haushalt_getrennt (E-54).
+    angelegt_von: Mapped[uuid.UUID] = mapped_column(index=True)
     name: Mapped[str] = mapped_column(Text)
     anschrift: Mapped[str | None] = mapped_column(Text)
     iban: Mapped[str | None] = mapped_column(Text)
@@ -107,10 +116,15 @@ class Akte(Basis):
             " AND reihenfolge @> ARRAY['kosten', 'zinsen', 'hauptforderung'])",
             name="reihenfolge_gruppen",
         ),
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    # Wer die Akte angelegt hat, in jeder Betriebsart (E-54).
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
     glaeubiger_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("glaeubiger.id"), index=True)
     aktenzeichen_glaeubiger: Mapped[str | None] = mapped_column(Text)
     # Bis zur Entscheidung über P-11 (Kap. 4.5).
@@ -231,6 +245,28 @@ class EreignisZeile(Basis):
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"), unique=True)
     erfasst_am: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AkteFreigabe(Basis):
+    """Freigabe einer Akte an einen anderen Benutzer des Haushalts (Kap. 4.5, E-54).
+
+    Je Akte und Benutzer höchstens eine, nicht an den Eigentümer und nur im Haushalt der Akte;
+    beides prüft ein Trigger (Migration 0018). Mit der Akte verschwinden ihre Freigaben.
+    """
+
+    __tablename__ = "akte_freigabe"
+    __table_args__ = (CheckConstraint(werte_in("stufe", STUFEN), name="stufe"),)
+
+    akte_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("akte.id", ondelete="CASCADE"), primary_key=True
+    )
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("benutzer.id"), primary_key=True, index=True
+    )
+    stufe: Mapped[str] = mapped_column(Text)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class AkteDokument(Basis):

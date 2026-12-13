@@ -25,6 +25,7 @@ from app.kern.ledger import EingabeUngueltigError as LedgerEingabeError
 from app.kern.ledger import KontoBelegtError, StornoNichtMoeglichError
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import (
+    AngemeldetAbh,
     HaushaltId,
     OptionaleAblage,
     Sitzung,
@@ -160,11 +161,16 @@ def liste_glaeubiger(session: Sitzung, haushalt_id: HaushaltId) -> list[Glaeubig
 
 @router.post("/glaeubiger", status_code=status.HTTP_201_CREATED)
 def neuer_glaeubiger(
-    eingabe: GlaeubigerEingabe, session: Sitzung, haushalt_id: HaushaltId
+    eingabe: GlaeubigerEingabe, session: Sitzung, anmeldung: AngemeldetAbh
 ) -> Angelegt:
     with _fachfehler():
         return Angelegt(
-            id=lege_glaeubiger_an(session, haushalt_id=haushalt_id, **eingabe.model_dump())
+            id=lege_glaeubiger_an(
+                session,
+                haushalt_id=anmeldung.haushalt_id,
+                angelegt_von=anmeldung.benutzer_id,
+                **eingabe.model_dump(),
+            )
         )
 
 
@@ -214,7 +220,7 @@ def liste_akten(
 
 
 @router.post("/akten", status_code=status.HTTP_201_CREATED)
-def neue_akte(eingabe: AkteEingabe, session: Sitzung, haushalt_id: HaushaltId) -> Angelegt:
+def neue_akte(eingabe: AkteEingabe, session: Sitzung, anmeldung: AngemeldetAbh) -> Angelegt:
     with _fachfehler():
         p = eingabe.parameter
         parameter = Aktenparameter(
@@ -228,7 +234,8 @@ def neue_akte(eingabe: AkteEingabe, session: Sitzung, haushalt_id: HaushaltId) -
         )
         akte_id = lege_akte_an(
             session,
-            haushalt_id=haushalt_id,
+            haushalt_id=anmeldung.haushalt_id,
+            eigentuemer_id=anmeldung.benutzer_id,
             glaeubiger_id=eingabe.glaeubiger_id,
             parameter=parameter,
             verbraucherdarlehen=eingabe.verbraucherdarlehen,
