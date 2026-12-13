@@ -3,7 +3,7 @@
 # Backend weiterleitet. Gebaut wird lokal oder beim Veröffentlichen einer Fassung
 # (.github/workflows/veroeffentlichen.yml).
 # Kontext ist das Wurzelverzeichnis des Repositorys, weil der Build CLAUDE.md liest.
-FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS bau
+FROM node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS bau
 
 WORKDIR /repo/frontend
 COPY CLAUDE.md /repo/CLAUDE.md
