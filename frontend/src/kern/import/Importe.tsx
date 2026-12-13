@@ -139,11 +139,11 @@ export function Importe() {
               </select>
             </div>
           </div>
-        </div>
-        <div>
-          <button type="submit" className="kern-btn kern-btn--primary">
-            <span className="kern-label">Hochladen</span>
-          </button>
+          <div className="fm-formular__absenden">
+            <button type="submit" className="kern-btn kern-btn--primary">
+              <span className="kern-label">Hochladen</span>
+            </button>
+          </div>
         </div>
       </form>
 

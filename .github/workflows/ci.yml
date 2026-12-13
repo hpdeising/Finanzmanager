@@ -1108,6 +1108,94 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
+  # Bildschirmfotos der wichtigsten Seiten im Testbetrieb mit der Beispielakte, in drei Größen
+  # (1920×1080, 1366×768, 390×844), als Artefakt „bildschirmfotos“ zum Ansehen vor dem Merge.
+  # Das Skript prüft dabei die Grundgröße 75 %, Zielgrößen ab 24×24 CSS-Pixel, kein waagerechtes
+  # Scrollen bei 320 CSS-Pixel Breite und bei 200 % Zoom auf Übersicht und Akte (WCAG 2.2 AA)
+  # und Fehler in der Konsole. Playwright gibt es nur hier, nicht in der ausgelieferten Oberfläche.
+  bildschirmfotos:
+    name: Oberfläche (Bildschirmfotos)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node einrichten
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Abhängigkeiten und Browser installieren
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Testbetrieb starten
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/sicherungsziel"
+          FINANZMANAGER_SICHERUNGSZIEL="$RUNNER_TEMP/sicherungsziel" ./ausprobieren.sh > /dev/null
+
+      # Wie im Job „Testbetrieb (Compose)“: Einrichtung mit dem Einmalcode aus der .env,
+      # Bestätigung des Wiederherstellungsschlüssels, erste Sicherung, dann die Beispielakte.
+      # Nur erfundene Daten (CLAUDE.md).
+      - name: Haushalt und Beispielakte anlegen
+        run: |
+          code="$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env | tail -n 1)"
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -d "$(jq -n --arg c "$code" \
+              '{bundesland: "SH", anmeldename: "erika", passwort: "Testbetrieb-Passwort-1", einmalcode: $c}')" \
+            --output "$RUNNER_TEMP/einrichtung.json" http://127.0.0.1:8080/api/haushalt
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' \
+            -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/einrichtung.json")" \
+            -d "$(jq -n --arg s "$(jq -r .wiederherstellungsschluessel "$RUNNER_TEMP/einrichtung.json")" \
+              '{wiederherstellungsschluessel: $s}')" \
+            --output "$RUNNER_TEMP/bestaetigung.json" \
+            http://127.0.0.1:8080/api/zugang/wiederherstellungsschluessel/bestaetigung
+          auftrag="$(jq -r .sicherungsauftrag "$RUNNER_TEMP/bestaetigung.json")"
+          for _ in $(seq 1 90); do
+            status="$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+              "http://127.0.0.1:8080/api/sicherungsauftraege/$auftrag" | jq -r .status)"
+            test "$status" = fertig && break
+            test "$status" != fehlgeschlagen
+            sleep 1
+          done
+          test "$status" = fertig
+          docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q angelegt
+
+      - name: Bildschirmfotos aufnehmen und Darstellung prüfen
+        working-directory: frontend
+        env:
+          FM_ADRESSE: http://127.0.0.1:8080
+          FM_ANMELDENAME: erika
+          FM_PASSWORT: Testbetrieb-Passwort-1
+          FM_AUSGABE: ${{ runner.temp }}/bildschirmfotos
+        run: node scripts/bildschirmfotos.mjs
+
+      - name: Bildschirmfotos ablegen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bildschirmfotos
+          path: ${{ runner.temp }}/bildschirmfotos
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Protokolle bei Fehler
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Aufräumen
+        if: always()
+        run: docker compose down --volumes
+
   # Update vom jüngsten veröffentlichten Release auf den aktuellen Stand (Fachkonzept 11.2,
   # „Ablauf eines Updates“), wie ein Nutzer es tut: Archiv laden und gegen die Prüfsumme prüfen,
   # mit den Images aus ghcr.io installieren, Daten anlegen, mit update.sh aktualisieren. Davor

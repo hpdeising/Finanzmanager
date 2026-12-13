@@ -111,7 +111,7 @@ export function Akte({ id }: { id: string }) {
         </Meldung>
       )}
 
-      <div className="kern-form-input">
+      <div className="kern-form-input fm-feld-schmal">
         <label className="kern-label" htmlFor="stichtag">
           Stichtag
         </label>
@@ -130,56 +130,158 @@ export function Akte({ id }: { id: string }) {
         </Meldung>
       ))}
 
-      <section aria-labelledby="ueberblick" className="kern-stack">
-        <h2 className="kern-heading-medium" id="ueberblick">
-          Überblick zum {formatiereDatum(akte.stichtag)}
-        </h2>
-        <dl className="kern-description-list">
-          <Zeile name="Status" wert={s ? STATUS[s.status] : "nicht berechenbar"} />
-          {b && (
-            <>
-              <Zeile name="Restschuld" wert={formatiereBetrag(b.restschuld)} />
-              <Zeile name="Hauptforderung" wert={formatiereBetrag(b.hauptforderung)} />
-              <Zeile name="Zinsen" wert={formatiereBetrag(b.zinsen)} />
-              <Zeile name="Kosten" wert={formatiereBetrag(b.kosten)} />
-              <Zeile name="Überzahlung" wert={formatiereBetrag(b.ueberzahlung)} />
-            </>
-          )}
-          {s && s.merkmale.length > 0 && (
-            <Zeile name="Merkmale" wert={s.merkmale.map((m) => MERKMAL[m]).join(", ")} />
-          )}
-        </dl>
-        {s?.hinweise.map((h) => (
-          <Meldung art="warning" key={h}>
-            {h}
-          </Meldung>
-        ))}
-        {s?.warnungen.map((w) => (
-          <Meldung art="warning" key={w}>
-            {w}
-          </Meldung>
-        ))}
-      </section>
-
-      {s && s.aufgaben.length > 0 && (
-        <section aria-labelledby="aufgaben" className="kern-stack">
-          <h2 className="kern-heading-medium" id="aufgaben">
-            Nachwirkungs-Aufgaben
-          </h2>
-          <ul className="kern-list">
-            {s.aufgaben.map((a) => (
-              <li key={a.typ}>
-                {AUFGABE[a.typ]} ({a.norm}):{" "}
-                {a.information
-                  ? "Information"
-                  : a.erledigt_am
-                    ? `erledigt am ${formatiereDatum(a.erledigt_am)}`
-                    : `offen, fällig ab ${formatiereDatum(a.faellig_ab)}`}
-              </li>
+      <div className="fm-spalten">
+        <div className="kern-stack">
+          <section aria-labelledby="ueberblick" className="kern-stack">
+            <h2 className="kern-heading-medium" id="ueberblick">
+              Überblick zum {formatiereDatum(akte.stichtag)}
+            </h2>
+            <dl className="kern-description-list">
+              <Zeile name="Status" wert={s ? STATUS[s.status] : "nicht berechenbar"} />
+              {b && (
+                <>
+                  <Zeile name="Restschuld" wert={formatiereBetrag(b.restschuld)} />
+                  <Zeile name="Hauptforderung" wert={formatiereBetrag(b.hauptforderung)} />
+                  <Zeile name="Zinsen" wert={formatiereBetrag(b.zinsen)} />
+                  <Zeile name="Kosten" wert={formatiereBetrag(b.kosten)} />
+                  <Zeile name="Überzahlung" wert={formatiereBetrag(b.ueberzahlung)} />
+                </>
+              )}
+              {s && s.merkmale.length > 0 && (
+                <Zeile name="Merkmale" wert={s.merkmale.map((m) => MERKMAL[m]).join(", ")} />
+              )}
+            </dl>
+            {s?.hinweise.map((h) => (
+              <Meldung art="warning" key={h}>
+                {h}
+              </Meldung>
             ))}
-          </ul>
-        </section>
-      )}
+            {s?.warnungen.map((w) => (
+              <Meldung art="warning" key={w}>
+                {w}
+              </Meldung>
+            ))}
+          </section>
+
+          {s && s.aufgaben.length > 0 && (
+            <section aria-labelledby="aufgaben" className="kern-stack">
+              <h2 className="kern-heading-medium" id="aufgaben">
+                Nachwirkungs-Aufgaben
+              </h2>
+              <ul className="kern-list">
+                {s.aufgaben.map((a) => (
+                  <li key={a.typ}>
+                    {AUFGABE[a.typ]} ({a.norm}):{" "}
+                    {a.information
+                      ? "Information"
+                      : a.erledigt_am
+                        ? `erledigt am ${formatiereDatum(a.erledigt_am)}`
+                        : `offen, fällig ab ${formatiereDatum(a.faellig_ab)}`}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section aria-labelledby="bestandteile" className="kern-stack">
+            <h2 className="kern-heading-medium" id="bestandteile">
+              Bestandteile
+            </h2>
+            {akte.bestandteile.length > 0 && (
+              <ul className="kern-list">
+                {akte.bestandteile.map((t) => (
+                  <li key={t.kennung}>
+                    {t.kennung}: {BESTANDTEILART[t.art]}, {formatiereBetrag(t.betrag)}, entstanden am{" "}
+                    {formatiereDatum(t.entstanden_am)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!gesperrt && <BestandteilFormular akteId={id} fertig={lade} />}
+          </section>
+        </div>
+        <div className="kern-stack">
+          <section aria-labelledby="ereignisse" className="kern-stack">
+            <h2 className="kern-heading-medium" id="ereignisse">
+              Ereignisse und Zahlungen
+            </h2>
+            {akte.ereignisse.length > 0 && (
+              <div className="kern-table-responsive">
+                <table className="kern-table">
+                  <thead className="kern-table__header">
+                    <tr>
+                      <th scope="col">Datum</th>
+                      <th scope="col">Ereignis</th>
+                      <th scope="col" className="kern-table__header--numeric">
+                        Betrag
+                      </th>
+                      {!gesperrt && (
+                        <th scope="col" className="kern-table__header--action">
+                          Korrektur
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="kern-table__body">
+                    {akte.ereignisse.map((e) => (
+                      <tr key={e.id}>
+                        <td className="kern-table__cell">{formatiereDatum(e.datum)}</td>
+                        <td className="kern-table__cell">
+                          {EREIGNISTYP[e.typ]}
+                          {e.storniert ? " (storniert)" : ""}
+                          {angabenText(e) && (
+                            <>
+                              <br />
+                              <span className="kern-body kern-body--small">{angabenText(e)}</span>
+                            </>
+                          )}
+                        </td>
+                        <td className="kern-table__cell kern-table__cell--numeric">
+                          {e.betrag
+                            ? formatiereBetrag(e.betrag)
+                            : e.rate
+                              ? `Rate ${formatiereBetrag(e.rate)}`
+                              : "–"}
+                        </td>
+                        {!gesperrt && (
+                          <td className="kern-table__cell kern-table__cell--action">
+                            {e.typ === "zahlung" && !e.storniert && (
+                              <button
+                                type="button"
+                                className="kern-btn kern-btn--tertiary kern-btn--small"
+                                onClick={() => void storniere(e.id)}
+                              >
+                                <span className="kern-label">Stornieren</span>
+                              </button>
+                            )}
+                            {e.typ !== "zahlung" && (
+                              <button
+                                type="button"
+                                className="kern-btn kern-btn--tertiary kern-btn--small"
+                                onClick={() => void loesche(e.id)}
+                              >
+                                <span className="kern-label">Löschen</span>
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {!gesperrt && (
+              <>
+                <h3 className="kern-heading-small">Zahlung erfassen</h3>
+                <ZahlungFormular akteId={id} fertig={lade} />
+                <h3 className="kern-heading-small">Ereignis erfassen</h3>
+                <EreignisFormular akteId={id} fertig={lade} />
+              </>
+            )}
+          </section>
+        </div>
+      </div>
 
       <section aria-labelledby="fristen" className="kern-stack">
         <h2 className="kern-heading-medium" id="fristen">
@@ -245,103 +347,6 @@ export function Akte({ id }: { id: string }) {
               </tbody>
             </table>
           </div>
-        )}
-      </section>
-
-      <section aria-labelledby="bestandteile" className="kern-stack">
-        <h2 className="kern-heading-medium" id="bestandteile">
-          Bestandteile
-        </h2>
-        {akte.bestandteile.length > 0 && (
-          <ul className="kern-list">
-            {akte.bestandteile.map((t) => (
-              <li key={t.kennung}>
-                {t.kennung}: {BESTANDTEILART[t.art]}, {formatiereBetrag(t.betrag)}, entstanden am{" "}
-                {formatiereDatum(t.entstanden_am)}
-              </li>
-            ))}
-          </ul>
-        )}
-        {!gesperrt && <BestandteilFormular akteId={id} fertig={lade} />}
-      </section>
-
-      <section aria-labelledby="ereignisse" className="kern-stack">
-        <h2 className="kern-heading-medium" id="ereignisse">
-          Ereignisse und Zahlungen
-        </h2>
-        {akte.ereignisse.length > 0 && (
-          <div className="kern-table-responsive">
-            <table className="kern-table">
-              <thead className="kern-table__header">
-                <tr>
-                  <th scope="col">Datum</th>
-                  <th scope="col">Ereignis</th>
-                  <th scope="col" className="kern-table__header--numeric">
-                    Betrag
-                  </th>
-                  {!gesperrt && (
-                    <th scope="col" className="kern-table__header--action">
-                      Korrektur
-                    </th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="kern-table__body">
-                {akte.ereignisse.map((e) => (
-                  <tr key={e.id}>
-                    <td className="kern-table__cell">{formatiereDatum(e.datum)}</td>
-                    <td className="kern-table__cell">
-                      {EREIGNISTYP[e.typ]}
-                      {e.storniert ? " (storniert)" : ""}
-                      {angabenText(e) && (
-                        <>
-                          <br />
-                          <span className="kern-body kern-body--small">{angabenText(e)}</span>
-                        </>
-                      )}
-                    </td>
-                    <td className="kern-table__cell kern-table__cell--numeric">
-                      {e.betrag
-                        ? formatiereBetrag(e.betrag)
-                        : e.rate
-                          ? `Rate ${formatiereBetrag(e.rate)}`
-                          : "–"}
-                    </td>
-                    {!gesperrt && (
-                      <td className="kern-table__cell kern-table__cell--action">
-                        {e.typ === "zahlung" && !e.storniert && (
-                          <button
-                            type="button"
-                            className="kern-btn kern-btn--tertiary kern-btn--small"
-                            onClick={() => void storniere(e.id)}
-                          >
-                            <span className="kern-label">Stornieren</span>
-                          </button>
-                        )}
-                        {e.typ !== "zahlung" && (
-                          <button
-                            type="button"
-                            className="kern-btn kern-btn--tertiary kern-btn--small"
-                            onClick={() => void loesche(e.id)}
-                          >
-                            <span className="kern-label">Löschen</span>
-                          </button>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {!gesperrt && (
-          <>
-            <h3 className="kern-heading-small">Zahlung erfassen</h3>
-            <ZahlungFormular akteId={id} fertig={lade} />
-            <h3 className="kern-heading-small">Ereignis erfassen</h3>
-            <EreignisFormular akteId={id} fertig={lade} />
-          </>
         )}
       </section>
 

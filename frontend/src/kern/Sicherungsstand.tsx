@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Stand der Sicherung (Fachkonzept 11.1): Das Widget „Sicherung“ des Kerns zeigt im Dashboard
-// den Zeitpunkt der letzten Sicherung. Bleibt sie aus, warnt die App zusätzlich über allen
-// Seiten: nach einem gescheiterten Versuch, wenn die letzte Sicherung älter als 36 Stunden ist
+// nur den Zeitpunkt der letzten Sicherung. Bleibt sie aus, warnt allein das Banner über allen
+// Seiten, auch über der Übersicht: nach einem gescheiterten Versuch, wenn die letzte Sicherung älter als 36 Stunden ist
 // oder wenn es noch keine gibt. Die Warnung lässt sich nicht schließen; sie verschwindet erst
 // mit der nächsten erfolgreichen Sicherung. Dafür fragt sie den Stand beim Seitenwechsel und
 // jede Minute neu ab. Der Import dieser Datei registriert das Widget beim Kern.
@@ -97,16 +97,9 @@ export function SicherungWidget({ pfad }: WidgetEigenschaften) {
   if (!stand) {
     return <p className="kern-body">Lädt …</p>;
   }
-  return (
-    <div className="kern-stack">
-      <p className="kern-body">{letzteSicherung(stand)}</p>
-      {stand.warnung && (
-        <Meldung art="warning">
-          {GRUND[stand.warnung]} <Rat />
-        </Meldung>
-      )}
-    </div>
-  );
+  // Bleibt die Sicherung aus, warnt das Banner über der Seite (SicherungsWarnung); das Widget
+  // zeigt nur den Stand, keinen zweiten Warnkasten.
+  return <p className="kern-body">{letzteSicherung(stand)}</p>;
 }
 
 registriereWidget("kern.sicherung", SicherungWidget);

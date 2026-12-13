@@ -1,25 +1,45 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Ergänzungen zum KERN-Stylesheet für den Seitenrahmen; Komponenten kommen aus KERN. */
+/* Ergänzungen zum KERN-Stylesheet für Seitenrahmen und Raster; Komponenten kommen aus KERN.
+   KERN-UX bleibt unverändert (CLAUDE.md); was hier steht, überschreibt es nur.
+   Maße in rem, damit Schriftgröße und Zoom des Browsers weiter wirken. Ausnahme sind die
+   Mindestgrößen der Bedienelemente in px: WCAG 2.2 misst sie in CSS-Pixeln. */
+
+/* Grundgröße: 75 % der Schriftgröße des Browsers (bei der Vorgabe 16 px also 12 px). KERN
+   rechnet Schrift und Abstände in rem; alles schrumpft gleichmäßig. Prozent statt px, damit die
+   Einstellung des Browsers weiter gilt. */
+html {
+  font-size: 75%;
+}
+
 body {
   margin: 0;
 }
 
+/* Inhaltsbereich: breit, mit seitlichem Abstand, höchstens rund 1600 px (bei 12 px je rem). */
+.kern-container.fm-breite {
+  width: 100%;
+  max-width: 133.5rem;
+  padding-left: clamp(1rem, 3vw, 2.5rem);
+  padding-right: clamp(1rem, 3vw, 2.5rem);
+}
+
 .fm-kopf {
   border-bottom: 1px solid currentColor;
-  padding: 1rem 0;
+  padding: 0.5rem 0;
 }
 
 .fm-navigation {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.5rem;
-  align-items: baseline;
+  gap: 0.25rem 1.5rem;
+  align-items: center;
 }
 
 .fm-benutzer {
   display: flex;
-  gap: 1rem;
-  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
   margin-left: auto;
 }
 
@@ -28,7 +48,7 @@ body {
 }
 
 .fm-inhalt {
-  padding-top: 2rem;
+  padding-top: 1.5rem;
   padding-bottom: 2rem;
 }
 
@@ -38,15 +58,43 @@ body {
 
 .fm-fuss {
   border-top: 1px solid currentColor;
-  padding-top: 1rem;
-  padding-bottom: 2rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.75rem;
 }
 
+.fm-fuss p {
+  margin: 0;
+}
+
+/* Fließtext auf eine lesbare Zeilenlänge begrenzen; Tabellen, Formulare und Kacheln nutzen
+   die volle Breite. */
+.fm-inhalt p,
+.fm-inhalt li,
+.fm-inhalt .kern-alert {
+  max-width: 75ch;
+}
+
+/* Formulare: so viele Felder je Zeile, wie hineinpassen; der Knopf zum Absenden steht im
+   selben Raster direkt hinter dem letzten Feld. */
 .fm-formular {
   display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   align-items: end;
+}
+
+.fm-formular__absenden {
+  display: flex;
+  align-items: flex-end;
+}
+
+.fm-inhalt .fm-feld-schmal {
+  max-width: 15rem;
+}
+
+/* Ein Feld allein in einer Zeile wird nicht breiter als nötig. */
+.fm-inhalt .kern-form-input {
+  max-width: 40rem;
 }
 
 .fm-lizenztext {
@@ -56,11 +104,31 @@ body {
   overflow: auto;
 }
 
+/* Übersicht: Kacheln nebeneinander, bei 1920 px vier, bei 1366 px drei. */
 .fm-widgets {
   display: grid;
-  gap: 2rem;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+  gap: 2rem 2.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
   align-items: start;
+}
+
+/* Akte: Überblick und Bestandteile neben Ereignissen und Zahlungen, ab 1200 px (Breite in em,
+   gemessen an der Schriftgröße des Browsers, damit der Zoom die Spalten auflöst). */
+.fm-spalten {
+  display: grid;
+  gap: 2rem 3rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 75em) {
+  .fm-spalten {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .fm-spalten--gleich {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
 
 .fm-schluessel {
@@ -73,4 +141,24 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
+}
+
+/* Zielgrößen mindestens 24 × 24 CSS-Pixel (WCAG 2.2, 2.5.8), auch bei 75 % Grundgröße. Links
+   im Fließtext sind ausgenommen; die in Kopf, Fuß und Tabellen bekommen die Höhe. */
+.fm-kopf a,
+.fm-fuss a,
+.kern-table a.kern-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.kern-form-check__checkbox,
+.kern-form-check__radio {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.kern-details__header {
+  min-height: 24px;
 }
