@@ -425,6 +425,30 @@
         "title": "AnmeldungEingabe",
         "type": "object"
       },
+      "AnnahmeEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "anmeldename": {
+            "title": "Anmeldename",
+            "type": "string"
+          },
+          "einladungscode": {
+            "title": "Einladungscode",
+            "type": "string"
+          },
+          "passwort": {
+            "title": "Passwort",
+            "type": "string"
+          }
+        },
+        "required": [
+          "einladungscode",
+          "anmeldename",
+          "passwort"
+        ],
+        "title": "AnnahmeEingabe",
+        "type": "object"
+      },
       "Anrechnungsregel": {
         "description": "Aktenparameter ``anrechnung`` (Kap. 5.3).",
         "enum": [
@@ -1112,6 +1136,77 @@
           "entwurf"
         ],
         "title": "DokumentAusgabe",
+        "type": "object"
+      },
+      "EinladungAusgabe": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "betriebsart": {
+            "anyOf": [
+              {
+                "enum": [
+                  "haushalt_gemeinsam",
+                  "haushalt_getrennt"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betriebsart"
+          },
+          "eingeladen_von": {
+            "format": "uuid",
+            "title": "Eingeladen Von",
+            "type": "string"
+          },
+          "gueltig_bis": {
+            "format": "date-time",
+            "title": "Gueltig Bis",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "eingeladen_von",
+          "betriebsart",
+          "gueltig_bis",
+          "angelegt_am"
+        ],
+        "title": "EinladungAusgabe",
+        "type": "object"
+      },
+      "EinladungEingabe": {
+        "additionalProperties": false,
+        "description": "``betriebsart`` genau bei der Einladung der zweiten Person (Haushalt ``einzel``).",
+        "properties": {
+          "betriebsart": {
+            "anyOf": [
+              {
+                "enum": [
+                  "haushalt_gemeinsam",
+                  "haushalt_getrennt"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betriebsart"
+          }
+        },
+        "title": "EinladungEingabe",
         "type": "object"
       },
       "Empfaengerart": {
@@ -2045,6 +2140,59 @@
           "loeschdaten"
         ],
         "title": "NachwirkungWidget",
+        "type": "object"
+      },
+      "NeueEinladungAusgabe": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "betriebsart": {
+            "anyOf": [
+              {
+                "enum": [
+                  "haushalt_gemeinsam",
+                  "haushalt_getrennt"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betriebsart"
+          },
+          "eingeladen_von": {
+            "format": "uuid",
+            "title": "Eingeladen Von",
+            "type": "string"
+          },
+          "einladungscode": {
+            "title": "Einladungscode",
+            "type": "string"
+          },
+          "gueltig_bis": {
+            "format": "date-time",
+            "title": "Gueltig Bis",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "eingeladen_von",
+          "betriebsart",
+          "gueltig_bis",
+          "angelegt_am",
+          "einladungscode"
+        ],
+        "title": "NeueEinladungAusgabe",
         "type": "object"
       },
       "Parameter": {
@@ -3386,6 +3534,151 @@
         "summary": "Dashboard",
         "tags": [
           "kern"
+        ]
+      }
+    },
+    "/api/einladung/annahme": {
+      "post": {
+        "description": "Einladung annehmen und anmelden; die Antwort enthält den Wiederherstellungsschlüssel\ngenau einmal (E-42, E-51).",
+        "operationId": "nimm_einladung_an_api_einladung_annahme_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnahmeEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitzungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Nimm Einladung An",
+        "tags": [
+          "einladung"
+        ]
+      }
+    },
+    "/api/einladungen": {
+      "get": {
+        "description": "Offene Einladungen des Haushalts, ohne Codes; nur für Verwalter.",
+        "operationId": "liste_einladungen_api_einladungen_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EinladungAusgabe"
+                  },
+                  "title": "Response Liste Einladungen Api Einladungen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Einladungen",
+        "tags": [
+          "einladung"
+        ]
+      },
+      "post": {
+        "description": "Neue Einladung mit Code; er gilt einmal und 24 Stunden (E-51).",
+        "operationId": "lade_person_ein_api_einladungen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EinladungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NeueEinladungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lade Person Ein",
+        "tags": [
+          "einladung"
+        ]
+      }
+    },
+    "/api/einladungen/{einladung_id}": {
+      "delete": {
+        "description": "Einladung zurückziehen; ihr Code öffnet danach nichts mehr.",
+        "operationId": "ziehe_einladung_zurueck_api_einladungen__einladung_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "einladung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Einladung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ziehe Einladung Zurueck",
+        "tags": [
+          "einladung"
         ]
       }
     },

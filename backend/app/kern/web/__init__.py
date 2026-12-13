@@ -15,6 +15,8 @@ from app.kern.web.abhaengigkeiten import (
 )
 from app.kern.web.anmeldung import router as anmeldung_router
 from app.kern.web.dateiname import DateinameAbh
+from app.kern.web.einladung import geschuetzt as einladung_router
+from app.kern.web.einladung import oeffentlich as einladungsannahme_router
 from app.kern.web.importe import router as import_router
 from app.kern.web.router import geschuetzt, router
 from app.kern.web.sicherung import router as sicherung_router
@@ -35,6 +37,8 @@ __all__ = [
     "StammdatenAbh",
     "angemeldet",
     "anmeldung_router",
+    "einladung_router",
+    "einladungsannahme_router",
     "geschuetzt",
     "import_router",
     "installierter_haushalt",

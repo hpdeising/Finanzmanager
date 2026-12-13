@@ -18,6 +18,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Integer,
@@ -164,6 +165,49 @@ class DekUmschlag(Basis):
     )
     schluesselversion: Mapped[int] = mapped_column(Integer, primary_key=True)
     umschlag: Mapped[bytes] = mapped_column(LargeBinary)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Einladung(Basis):
+    """Offene Einladung einer weiteren Person in den Haushalt (E-51, Migration 0021).
+
+    ``umschlag`` ist der DEK, umschlossen mit einem Schlüssel aus dem Einladungscode (Argon2id
+    mit eigenem Salz, AES-256-GCM; die Zusatzdaten nennen Haushalt und Einladung). Der Code
+    steht nirgends. ``betriebsart`` wählt der Verwalter nur, solange der Haushalt ``einzel``
+    ist; die Annahme übernimmt sie (E-53). Die Laufzeitrolle legt Einladungen an und löscht
+    sie bei Annahme, Rückzug und Ablauf; sie ändert keine.
+    """
+
+    __tablename__ = "einladung"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eingeladen_von", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(
+            "betriebsart IN ('haushalt_gemeinsam', 'haushalt_getrennt')", name="betriebsart"
+        ),
+        CheckConstraint("octet_length(salz) = 16", name="salz_laenge"),
+        CheckConstraint("octet_length(umschlag) = 60", name="umschlag_laenge"),
+        CheckConstraint(
+            "kdf_speicher >= 8 * kdf_parallel AND kdf_durchlaeufe >= 1 AND kdf_parallel >= 1",
+            name="kdf_parameter",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eingeladen_von: Mapped[uuid.UUID] = mapped_column()
+    betriebsart: Mapped[str | None] = mapped_column(Text)
+    salz: Mapped[bytes] = mapped_column(LargeBinary)
+    kdf_speicher: Mapped[int] = mapped_column(Integer)
+    kdf_durchlaeufe: Mapped[int] = mapped_column(Integer)
+    kdf_parallel: Mapped[int] = mapped_column(Integer)
+    umschlag: Mapped[bytes] = mapped_column(LargeBinary)
+    gueltig_bis: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
