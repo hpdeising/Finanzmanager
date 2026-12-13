@@ -4,7 +4,9 @@
 import os
 import uuid
 
-from app.kern.dokumente.verschluesselung import SCHLUESSELVERSION, entschluessele, verschluessele
+from app.kern.dokumente.verschluesselung import entschluessele, verschluessele
+
+SCHLUESSELVERSION = 1
 
 DEK = bytes(range(32))
 

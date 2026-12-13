@@ -140,12 +140,17 @@ def _passt(hasher: PasswordHasher, passwort_hash: str, passwort: str) -> bool:
 
 
 def finde_zum_versuch(session: Session, anmeldename: str) -> Benutzer | None:
-    """Benutzer zum Anmeldenamen, für den Versuch gesperrt (FOR UPDATE); sonst ``None``."""
+    """Aktiver Benutzer zum Anmeldenamen, für den Versuch gesperrt (FOR UPDATE); sonst ``None``.
+
+    Ein entfernter Benutzer (E-52) gilt als unbekannt: Er meldet sich nicht mehr an und setzt
+    kein Passwort zurück, und die Antwort unterscheidet sich nicht von einem falschen Namen.
+    """
     try:
         name = normalisiere_anmeldename(anmeldename)
     except BenutzerUngueltigError:
         return None
-    return _finde(session, name, sperren=True)
+    benutzer = _finde(session, name, sperren=True)
+    return None if benutzer is None or benutzer.deaktiviert_am is not None else benutzer
 
 
 def _gesperrt(

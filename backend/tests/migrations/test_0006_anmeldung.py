@@ -87,7 +87,8 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, rechte: se
             "benutzer",
             [("deaktiviert_am",), ("heimnetz_gesperrt_bis",), ("passwort_hash",), ("verwalter",)],
         ),
-        ("sitzung", [("zuletzt_aktiv",)]),
+        # Den DEK der Sitzung ersetzt seit Migration 0022 der Schlüsselwechsel (E-52).
+        ("sitzung", [("dek",), ("zuletzt_aktiv",)]),
     ],
 )
 def test_aendern_nur_einzelner_spalten(

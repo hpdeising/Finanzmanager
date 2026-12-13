@@ -48,6 +48,7 @@ from app.module.verbindlichkeiten.akten import (
     KeinRechtError,
     Stufe,
     akten,
+    akten_entfernter,
     entziehe,
     erfasse_ereignis,
     erfasse_zahlung,
@@ -67,6 +68,7 @@ from app.module.verbindlichkeiten.akten import (
     storniere_zahlung,
     stufen,
     uebertrage,
+    uebertrage_akten_entfernter,
     von_der_datenbank_gesperrt,
 )
 from app.module.verbindlichkeiten.akten.irrtuemlich import GESPERRT
@@ -74,6 +76,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     AbschnittAusgabe,
     AkteDetail,
     AkteEingabe,
+    AktenEntfernterAusgabe,
     AktenZeile,
     Angelegt,
     AufgabeAusgabe,
@@ -95,6 +98,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     StatusAusgabe,
     TrefferAusgabe,
     UebertragungEingabe,
+    UebertragungEntfernterAusgabe,
+    UebertragungEntfernterEingabe,
     VerjaehrungAusgabe,
     VorschlagAusgabe,
     ZahlungEingabe,
@@ -467,6 +472,36 @@ def uebertrage_akte(
             akte_id=akte_id,
             an=eingabe.an,
             eigene_stufe=eingabe.eigene_stufe,
+        )
+
+
+@router.get("/entfernte-akten")
+def liste_akten_entfernter(session: Sitzung, person: PersonAbh) -> list[AktenEntfernterAusgabe]:
+    """Entfernte Personen mit der Zahl ihrer Akten, ohne die Akten selbst; nur für Verwalter
+    (E-54, P-23)."""
+    with _fachfehler():
+        return [
+            AktenEntfernterAusgabe(
+                benutzer_id=e.benutzer_id, anmeldename=e.anmeldename, anzahl=e.anzahl
+            )
+            for e in akten_entfernter(session, person=person)
+        ]
+
+
+@router.post("/entfernte-akten/{benutzer_id}/uebertragung")
+def uebertrage_akten_einer_entfernten_person(
+    benutzer_id: uuid.UUID,
+    eingabe: UebertragungEntfernterEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+) -> UebertragungEntfernterAusgabe:
+    """Alle Akten einer entfernten Person ausdrücklich an einen aktiven Benutzer übertragen;
+    nur für Verwalter, mit Eintrag im Audit-Log (E-54, P-23)."""
+    with _fachfehler():
+        return UebertragungEntfernterAusgabe(
+            anzahl=uebertrage_akten_entfernter(
+                session, person=person, von=benutzer_id, an=eingabe.an
+            )
         )
 
 

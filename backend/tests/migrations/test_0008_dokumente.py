@@ -113,7 +113,8 @@ def anzahl(sitzung: Session, tabelle: str) -> int:
     ],
 )
 def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, erlaubt: set[str]) -> None:
-    """Ein Dokument wird nie geändert (Kap. 11.1), nur angelegt oder endgültig gelöscht."""
+    """Ein Dokument wird angelegt oder endgültig gelöscht (Kap. 11.1); ändern darf die
+    Laufzeitrolle seit Migration 0022 nur die Schlüsselversion (Schlüsselwechsel, E-52)."""
     for recht in RECHTE:
         zeilen = katalog(
             owner_engine,
@@ -125,11 +126,13 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, erlaubt: s
         assert zeilen == [(recht in erlaubt,)], (tabelle, recht)
     spalten = katalog(
         owner_engine,
-        "SELECT has_any_column_privilege(:rolle, :tabelle, 'UPDATE')",
+        "SELECT attname FROM pg_attribute WHERE attrelid = CAST(:tabelle AS regclass)"
+        " AND attnum > 0 AND NOT attisdropped"
+        " AND has_column_privilege(:rolle, attrelid, attnum, 'UPDATE') ORDER BY attname",
         rolle=APP_ROLE,
         tabelle=f"public.{tabelle}",
     )
-    assert spalten == [(False,)], tabelle
+    assert spalten == ([("schluesselversion",)] if tabelle == "dokument" else []), tabelle
 
 
 @pytest.mark.parametrize(

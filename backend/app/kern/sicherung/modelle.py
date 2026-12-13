@@ -2,10 +2,11 @@
 """Tabellen ``sicherungsschluessel``, ``sicherungsauftrag`` und ``sicherungsstand``.
 
 Kern-Tabellen (Fachkonzept 4.5, 11.1, E-44); sie verweisen nur auf den Haushalt (E-17). Den
-Sicherungsschlüssel (Migration 0010) legt die Laufzeitrolle an und liest ihn; geändert oder
-gelöscht wird er nie. Aufträge an den Sicherungsdienst (Migration 0014) legt sie an und liest
-sie; ändern darf sie nur der Dienst. Den Stand der Sicherung (Migration 0016) liest sie nur;
-schreiben darf ihn allein die Eigentümerrolle (E-19).
+Sicherungsschlüssel (Migration 0010) legt die Laufzeitrolle an und liest ihn; ersetzt wird er
+nur beim Schlüsselwechsel (E-52, Migration 0022), gelöscht nie. Aufträge an den
+Sicherungsdienst (Migration 0014) legt sie an und liest sie; ändern darf sie nur der Dienst.
+Den Stand der Sicherung (Migration 0016) liest sie nur; schreiben darf ihn allein die
+Eigentümerrolle (E-19).
 """
 
 import uuid
@@ -41,6 +42,7 @@ Anlass = Literal[
     "passwort_zurueckgesetzt",
     "wiederherstellungsschluessel_bestaetigt",
     "einladung_angenommen",
+    "schluesselwechsel_beendet",
 ]
 Status = Literal["offen", "laeuft", "fertig", "fehlgeschlagen"]
 
@@ -67,7 +69,8 @@ class Sicherungsauftrag(Basis):
     __table_args__ = (
         CheckConstraint(
             "anlass IN ('passwort_geaendert', 'passwort_zurueckgesetzt',"
-            " 'wiederherstellungsschluessel_bestaetigt', 'einladung_angenommen')",
+            " 'wiederherstellungsschluessel_bestaetigt', 'einladung_angenommen',"
+            " 'schluesselwechsel_beendet')",
             name="anlass",
         ),
         CheckConstraint(_ERGEBNIS, name="ergebnis"),

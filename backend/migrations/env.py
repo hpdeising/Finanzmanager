@@ -27,6 +27,7 @@ from app.kern.sicherheit.modelle import (
     Fehlversuch,
     GeraeteSperre,
     SchluesselUmschlag,
+    Schluesselwechsel,
     Sitzung,
 )
 from app.kern.sicherung.modelle import (
@@ -64,6 +65,7 @@ MODELLE = (
     Benutzerschluessel,
     DekUmschlag,
     Einladung,
+    Schluesselwechsel,
     CsvProfilZeile,
     ImportLauf,
     ImportZeile,

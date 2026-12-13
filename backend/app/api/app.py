@@ -41,6 +41,7 @@ from app.kern.web import (
     einladungsannahme_router,
     geschuetzt,
     import_router,
+    schluesselwechsel_router,
     sicherung_router,
     zugang_router,
 )
@@ -111,6 +112,7 @@ def erzeuge_app(
         zugang_router,
         benutzer_router,
         einladung_router,
+        schluesselwechsel_router,
         sicherung_router,
         import_router,
         verbindlichkeiten_router,

@@ -50,6 +50,17 @@ class Ablage:
         ziel = self._pfad(dokument_id)
         if ziel.exists():
             raise FileExistsError(ziel.name)
+        self._schreibe(dokument_id, inhalt)
+
+    def ersetze(self, dokument_id: uuid.UUID, inhalt: bytes) -> None:
+        """Vorhandene Datei ersetzen, etwa beim Schlüsselwechsel (E-52); wie ``schreibe`` erst
+        vollständig unter einem Zwischennamen, dann umbenennen. Ein Zwischenstand aus einem
+        abgebrochenen Lauf wird verworfen."""
+        self._pfad(dokument_id, zwischen=True).unlink(missing_ok=True)
+        self._schreibe(dokument_id, inhalt)
+
+    def _schreibe(self, dokument_id: uuid.UUID, inhalt: bytes) -> None:
+        ziel = self._pfad(dokument_id)
         zwischen = self._pfad(dokument_id, zwischen=True)
         deskriptor = os.open(zwischen, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:

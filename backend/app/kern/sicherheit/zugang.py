@@ -47,7 +47,6 @@ from app.kern.sicherheit.modelle import (
 )
 from app.kern.sicherheit.passwort import pruefe_passwortregeln
 from app.kern.sicherheit.schluessel import (
-    ERSTE_SCHLUESSELVERSION,
     Art,
     Inhalt,
     KdfParameter,
@@ -65,6 +64,7 @@ from app.kern.sicherheit.schluessel import (
     umschliesse_dek_fuer,
     zusatzdaten,
 )
+from app.kern.sicherheit.schluesselbund import aktuelle_schluesselversion
 
 SCHLUESSEL_PASST_NICHT = "Der Schlüssel passt nicht zum Passwort."
 
@@ -228,7 +228,11 @@ def _schluesselpaar_fuer(
     zeitpunkt: datetime,
 ) -> str:
     """Schlüsselpaar anlegen, DEK zustellen, privaten Schlüssel mit Passwort und neuem
-    Wiederherstellungsschlüssel umschließen (E-51). Gibt den Wiederherstellungsschlüssel."""
+    Wiederherstellungsschlüssel umschließen (E-51). Gibt den Wiederherstellungsschlüssel.
+
+    ``dek`` ist der DEK der aktuellen Schlüsselversion des Haushalts (E-52).
+    """
+    version = aktuelle_schluesselversion(session, benutzer.haushalt_id)
     privat, oeffentlich = neues_benutzerschluesselpaar()
     session.add(Benutzerschluessel(benutzer_id=benutzer.id, oeffentlich=oeffentlich))
     session.flush()
@@ -237,7 +241,7 @@ def _schluesselpaar_fuer(
         benutzer_id=benutzer.id,
         haushalt_id=benutzer.haushalt_id,
         dek=dek,
-        schluesselversion=ERSTE_SCHLUESSELVERSION,
+        schluesselversion=version,
     )
     inhalt = _Geoeffnet(inhalt="privat", roh=privat)
     _schreibe(

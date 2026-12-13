@@ -334,3 +334,23 @@ class UebertragungEingabe(BaseModel):
 
     an: uuid.UUID
     eigene_stufe: Literal["keine", "lesen", "bearbeiten"]
+
+
+class AktenEntfernterAusgabe(BaseModel):
+    """Eine entfernte Person und wie viele Akten ihr noch gehören (P-23)."""
+
+    benutzer_id: uuid.UUID
+    anmeldename: str
+    anzahl: int
+
+
+class UebertragungEntfernterEingabe(BaseModel):
+    """Aktiver Benutzer, der die Akten einer entfernten Person bekommt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    an: uuid.UUID
+
+
+class UebertragungEntfernterAusgabe(BaseModel):
+    anzahl: int

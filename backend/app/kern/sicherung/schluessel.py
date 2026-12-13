@@ -11,12 +11,14 @@ AES-256-GCM):
   (AES-256-GCM, Zusatzdaten nennen den Haushalt). Der Kopf jeder Sicherung trägt ihn und die
   Umschläge des DEK zum Zeitpunkt der Sicherung.
 
-Angelegt wird das Paar, sobald der DEK in der Hand ist: bei Einrichtung und Anmeldung.
+Angelegt wird das Paar, sobald der DEK in der Hand ist: bei Einrichtung und Anmeldung. Ein
+Schlüsselwechsel ersetzt es (E-52).
 
 Nur etablierte Bibliotheken (CLAUDE.md, Sicherheit): HPKE und AES-GCM aus ``cryptography``.
 """
 
 import uuid
+from datetime import datetime
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
@@ -87,3 +89,23 @@ def stelle_sicherungsschluessel_sicher(
         .values(haushalt_id=haushalt_id, oeffentlich=oeffentlich, privat=privat)
         .on_conflict_do_nothing(index_elements=[Sicherungsschluessel.haushalt_id])
     )
+
+
+def ersetze_sicherungsschluessel(
+    session: Session, *, haushalt_id: uuid.UUID, dek: bytes, zeitpunkt: datetime
+) -> None:
+    """Neues Schlüsselpaar der Sicherung beim Schlüsselwechsel (E-52); committet nicht.
+
+    Die entfernte Person kann den alten privaten Schlüssel aus einer älteren Sicherung kennen.
+    Neue Sicherungen verschlüsselt deshalb ein neues Paar, dessen privater Schlüssel mit dem
+    neuen DEK umschlossen ist. Ältere Sicherungen tragen ihren eigenen Schlüssel im Kopf.
+    """
+    vorhanden = sicherungsschluessel(session, haushalt_id)
+    if vorhanden is None:
+        stelle_sicherungsschluessel_sicher(session, haushalt_id=haushalt_id, dek=dek)
+        return
+    oeffentlich, privat = neues_schluesselpaar(haushalt_id, dek)
+    vorhanden.oeffentlich = oeffentlich
+    vorhanden.privat = privat
+    vorhanden.angelegt_am = zeitpunkt
+    session.flush()

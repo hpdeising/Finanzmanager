@@ -29,14 +29,17 @@ from app.module.verbindlichkeiten.akten.fehler import (
     IrrtuemlichNichtMoeglichError,
 )
 from app.module.verbindlichkeiten.akten.freigaben import (
+    AktenEntfernter,
     EigeneStufe,
     Freigabe,
     Freigabestufe,
     FreigabeUngueltigError,
+    akten_entfernter,
     entziehe,
     freigaben,
     gib_frei,
     uebertrage,
+    uebertrage_akten_entfernter,
 )
 from app.module.verbindlichkeiten.akten.irrtuemlich import (
     Irrtuemlich,
@@ -68,6 +71,7 @@ __all__ = [
     "AkteGesperrtError",
     "AkteHatBuchungenError",
     "AkteUnbekanntError",
+    "AktenEntfernter",
     "AktenKopf",
     "Aktendokument",
     "Akteninhalt",
@@ -84,6 +88,7 @@ __all__ = [
     "Loeschung",
     "Stufe",
     "akten",
+    "akten_entfernter",
     "dokumente_der_akte",
     "entferne_beleg",
     "entziehe",
@@ -112,5 +117,6 @@ __all__ = [
     "stufe",
     "stufen",
     "uebertrage",
+    "uebertrage_akten_entfernter",
     "von_der_datenbank_gesperrt",
 ]

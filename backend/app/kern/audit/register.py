@@ -73,6 +73,7 @@ for _eintrag in (
     Protokolliert("benutzerschluessel", entitaet="benutzer_id"),
     Protokolliert("dek_umschlag", entitaet="benutzer_id"),
     Protokolliert("einladung"),
+    Protokolliert("schluesselwechsel"),
     Protokolliert("dokument"),
     Protokolliert("csv_profil"),
     Protokolliert("import_lauf"),

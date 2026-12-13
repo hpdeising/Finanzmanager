@@ -34,7 +34,8 @@ def katalog(engine: Engine, sql: str, **parameter: object) -> list[Any]:
 
 
 def test_rechte_der_laufzeitrolle(owner_engine: Engine) -> None:
-    """Ein Sicherungsschlüssel wird angelegt und gelesen, nie geändert oder gelöscht."""
+    """Ein Sicherungsschlüssel wird angelegt, gelesen und seit Migration 0022 beim
+    Schlüsselwechsel ersetzt (E-52), nie gelöscht."""
     for recht in RECHTE:
         zeilen = katalog(
             owner_engine,
@@ -45,9 +46,12 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine) -> None:
         assert zeilen == [(recht in {"SELECT", "INSERT"},)], recht
     assert katalog(
         owner_engine,
-        "SELECT has_any_column_privilege(:rolle, 'public.sicherungsschluessel', 'UPDATE')",
+        "SELECT attname FROM pg_attribute"
+        " WHERE attrelid = CAST('public.sicherungsschluessel' AS regclass)"
+        " AND attnum > 0 AND NOT attisdropped"
+        " AND has_column_privilege(:rolle, attrelid, attnum, 'UPDATE') ORDER BY attname",
         rolle=APP_ROLE,
-    ) == [(False,)]
+    ) == [("angelegt_am",), ("oeffentlich",), ("privat",)]
 
 
 @pytest.mark.parametrize(
