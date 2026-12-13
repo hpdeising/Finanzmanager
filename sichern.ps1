@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Testbetrieb unter Windows: Datenbank und Dokumente jetzt in eine verschluesselte Datei im Ziel
+# Unter Windows (Testbetrieb und Installation): Datenbank und Dokumente jetzt in eine verschluesselte Datei im Ziel
 # der Sicherungen sichern (Fachkonzept 11.1, E-44), zusaetzlich zur taeglichen Sicherung des
 # Dienstes sicherung. Danach greift die Aufbewahrung: 7 taegliche, 4 woechentliche.
 # Aufruf: powershell -ExecutionPolicy Bypass -File .\sichern.ps1
@@ -14,13 +14,13 @@ if (-not $ziel -and (Test-Path .env)) {
     if ($treffer) { $ziel = $treffer.Matches.Groups[1].Value }
 }
 if (-not $ziel) { $ziel = "./sicherungen" }
-# Gesichert wird nur in ein Ziel mit Markierung (Fachkonzept 11.1); sie legt ausprobieren.ps1
-# an, nie dieses Skript. Fehlt sie, ist die Platte oder das NAS nicht eingehaengt oder das Ziel
+# Gesichert wird nur in ein Ziel mit Markierung (Fachkonzept 11.1); sie legen ausprobieren.ps1
+# und installer\windows\install.ps1 an, nie dieses Skript. Fehlt sie, ist die Platte oder das NAS nicht eingehaengt oder das Ziel
 # falsch gewaehlt. Ohne Ziel legte Docker es sonst an.
 if (-not (Test-Path -PathType Leaf (Join-Path $ziel "finanzmanager-sicherungsziel.txt"))) {
     Write-Error ("Ziel nicht eingehaengt oder falsch gewaehlt: In $ziel fehlt die Markierung " +
         "finanzmanager-sicherungsziel.txt; es wurde nichts gesichert. Ist die Platte oder das NAS " +
-        "verbunden? Sonst ausprobieren.ps1 erneut starten.")
+        "verbunden? Sonst installer\windows\install.ps1 oder ausprobieren.ps1 erneut starten.")
 }
 docker compose run --rm -T werkzeug python -m app.kern.sicherung sichern
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

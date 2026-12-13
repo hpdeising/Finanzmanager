@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Testbetrieb unter Windows starten (README, Abschnitt Ausprobieren): legt beim ersten Mal eine .env mit
-# zufälligen Passwörtern und dem Einmalcode für die Einrichtung an, baut die Images aus dem
+# zufaelligen Passwoertern und dem Einmalcode fuer die Einrichtung an, baut die Images aus dem
 # Quellcode und startet alles im Hintergrund.
 # Aufruf: powershell -ExecutionPolicy Bypass -File .\ausprobieren.ps1
-# (die Ausführungsrichtlinie blockiert sonst das heruntergeladene Skript).
+# (die Ausfuehrungsrichtlinie blockiert sonst das heruntergeladene Skript).
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
@@ -12,7 +12,8 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 }
 
 # Der Testbetrieb baut aus dem Quellcode. Stehen Images einer veroeffentlichten Fassung in der
-# Umgebung oder der .env, ist das eine Installation; sie startet und aktualisiert install.sh.
+# Umgebung oder der .env, ist das eine Installation; sie startet und aktualisiert install.ps1
+# (unter Linux und macOS install.sh).
 foreach ($name in @("FINANZMANAGER_BACKEND_BILD", "FINANZMANAGER_FRONTEND_BILD")) {
     $wert = [Environment]::GetEnvironmentVariable($name)
     if (-not $wert -and (Test-Path .env)) {
@@ -22,12 +23,12 @@ foreach ($name in @("FINANZMANAGER_BACKEND_BILD", "FINANZMANAGER_FRONTEND_BILD")
     if ($wert) {
         Write-Error ("$name ist gesetzt: Das ist eine Installation mit Images einer veroeffentlichten " +
             "Fassung, kein Testbetrieb. ausprobieren.ps1 baut aus dem Quellcode und hoert deshalb auf. " +
-            "Starten: das install.sh der Installation (Linux, macOS).")
+            "Starten: powershell -ExecutionPolicy Bypass -File .\installer\windows\install.ps1")
     }
 }
 
 # Der Testbetrieb laeuft nur an 127.0.0.1. Den Heimnetz-Betrieb ueber HTTPS (E-49) richtet
-# install.sh ein; ausprobieren.ps1 liesse sonst den Dienst https mitlaufen.
+# install.sh unter Linux und macOS ein; ausprobieren.ps1 liesse sonst den Dienst https mitlaufen.
 $profile_ = $env:COMPOSE_PROFILES
 if (-not $profile_ -and (Test-Path .env)) {
     $treffer = Select-String -Path .env -Pattern '^COMPOSE_PROFILES=(.*)$' | Select-Object -Last 1
