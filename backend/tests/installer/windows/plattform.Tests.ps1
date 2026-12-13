@@ -64,13 +64,15 @@ Describe "Windows-Plattformschicht" {
         }
 
         It "nennt die Downloadseite, wenn Docker Desktop fehlt, und installiert nichts" {
-            $env:PATH = [System.IO.Path]::Combine($env:SystemRoot, "System32")
+            # Nur ein leerer Ordner: Auf dem Runner liegt ein docker.exe in System32.
+            $env:PATH = (New-Item -ItemType Directory -Path (Join-Path $TestDrive ([guid]::NewGuid().ToString("n")))).FullName
             $env:ProgramFiles = Join-Path $TestDrive "leer"
             { Test-FmVoraussetzung } | Should -Throw "*Docker Desktop einmal starten*"
         }
 
         It "findet docker.exe unter Programme, auch wenn der Ordner nicht im PATH steht" {
-            $env:PATH = [System.IO.Path]::Combine($env:SystemRoot, "System32")
+            # Nur ein leerer Ordner: Auf dem Runner liegt ein docker.exe in System32.
+            $env:PATH = (New-Item -ItemType Directory -Path (Join-Path $TestDrive ([guid]::NewGuid().ToString("n")))).FullName
             $env:ProgramFiles = Join-Path $TestDrive "programme"
             $ort = [System.IO.Path]::Combine($env:ProgramFiles, "Docker", "Docker", "resources", "bin")
             New-Item -ItemType Directory -Path $ort -Force | Out-Null
