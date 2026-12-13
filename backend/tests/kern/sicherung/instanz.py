@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import URL, Engine, text
 from sqlalchemy.orm import Session
 
+from app.kern.audit import handle_als
 from app.kern.ledger import PostingEingabe, buche, lege_konto_an
 from app.kern.sicherung import stelle_wieder_her
 from tests.anmeldung import PASSWORT
@@ -38,7 +39,13 @@ class Instanz:
     wiederherstellungsschluessel: str
 
     def sitzung(self) -> Session:
-        return Session(self.app)
+        """Sitzung der Laufzeitrolle, die wie nach der Anmeldung für den Benutzer handelt.
+
+        Ohne Handelnden lehnt das Audit-Log Änderungen ab (E-55); gilt bis zum ersten Commit.
+        """
+        session = Session(self.app)
+        handle_als(session, self.benutzer_id)
+        return session
 
     def zeilen(self, sql: str) -> list[Any]:
         with self.app.connect() as verbindung:
