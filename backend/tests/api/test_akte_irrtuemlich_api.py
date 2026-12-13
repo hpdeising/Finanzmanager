@@ -241,9 +241,8 @@ def test_dokumente_bleiben_les_und_loeschbar(client: TestClient) -> None:
     assert schliesse(client, akte).status_code == 204
     hochgeladen = client.post(
         f"{V}/akten/{akte}/dokumente",
-        params={"dateiname": "Brief.pdf"},
         content=PDF,
-        headers={"Content-Type": "application/octet-stream"},
+        headers={"Content-Type": "application/octet-stream", "X-Dateiname": "UTF-8''Brief.pdf"},
     )
     assert hochgeladen.status_code == 201, hochgeladen.text
     dokument = hochgeladen.json()["id"]

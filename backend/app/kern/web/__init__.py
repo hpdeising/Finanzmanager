@@ -14,6 +14,7 @@ from app.kern.web.abhaengigkeiten import (
     installierter_haushalt,
 )
 from app.kern.web.anmeldung import router as anmeldung_router
+from app.kern.web.dateiname import DateinameAbh
 from app.kern.web.importe import router as import_router
 from app.kern.web.router import geschuetzt, router
 from app.kern.web.sicherung import router as sicherung_router
@@ -23,6 +24,7 @@ from app.kern.web.zugang import router as zugang_router
 __all__ = [
     "AngemeldetAbh",
     "Betragstext",
+    "DateinameAbh",
     "Dezimaltext",
     "DokumentAblage",
     "HaushaltId",
