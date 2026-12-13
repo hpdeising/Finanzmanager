@@ -107,6 +107,28 @@ Der Finanzmanager läuft in Docker Desktop (<https://docs.docker.com/desktop/set
 - Es prüft, ob FileVault die Platte mit der Installation und mit den Daten von Docker (in deiner Library) verschlüsselt, und warnt, wenn nicht.
 - Die tägliche Sicherung läuft nur, solange Docker Desktop oder OrbStack läuft; eine verpasste holt der Finanzmanager nach. Damit das nach einem Neustart von selbst geschieht, in Docker Desktop oder OrbStack „Beim Anmelden starten“ einschalten.
 
+## Installieren unter Windows
+
+**Voraussetzungen:** Windows 10 oder 11 (64 Bit) mit [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/), für den privaten Gebrauch kostenlos. Docker Desktop braucht die Virtualisierung des Prozessors (im BIOS/UEFI eingeschaltet) und WSL2 (in PowerShell als Administrator `wsl --install`, danach neu starten) und muss auf Linux-Container eingestellt sein, die Vorgabe. Der Installer prüft das nur und nennt, was fehlt; installiert wird nichts. Der Windows-Installer ist nicht gegen ein echtes Docker Desktop getestet.
+
+**Installation:** Archiv und Prüfsumme laden wie unter Linux. In PowerShell im Download-Ordner prüfen: `(Get-FileHash .\finanzmanager-<Fassung>.tar.gz).Hash` muss dem Wert in der Datei `.sha256` gleichen (Groß- und Kleinschreibung zählen nicht). Entpacken mit `tar -xzf .\finanzmanager-<Fassung>.tar.gz` und im entpackten Ordner starten:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\installer\windows\install.ps1
+```
+
+Die Ausführungsrichtlinie blockiert ein heruntergeladenes Skript sonst; der Befehl erlaubt es für diesen einen Aufruf. Das Skript arbeitet wie unter Linux in sieben Schritten: Voraussetzungen prüfen, `.env` mit zufälligen Passwörtern und dem Einmalcode anlegen (nur für deinen Benutzer lesbar), Ziel und Uhrzeit der Sicherungen erfragen und das Ziel markieren, Erreichbarkeit (nur `127.0.0.1`), Container starten, Systemverschlüsselung prüfen, Wiederherstellungsprobe. Es prüft, ob BitLocker (unter Windows Home: Geräteverschlüsselung) die Laufwerke mit der Installation und mit den Daten von Docker Desktop schützt, und warnt, wenn nicht. Ein Ziel der Sicherungen auf einer Netzwerkfreigabe (`\\NAS\…`) nimmt es nicht an; verbinde die Freigabe als Laufwerk mit Buchstaben, etwa `Z:\Finanzmanager`. Ohne Rückfragen: `-OhneRueckfragen -Ziel E:\Finanzmanager -Uhrzeit 02:00`; mit `-AusQuellcode` baut es die Images selbst. Damit die tägliche Sicherung auch nach einem Neustart läuft, in Docker Desktop „Start Docker Desktop when you sign in to your computer“ einschalten; eine verpasste holt der Finanzmanager nach. Den Heimnetz-Betrieb gibt es unter Windows noch nicht.
+
+**Aktualisieren:** Archiv und Prüfsumme der neuen Fassung laden, nicht entpacken, und im Ordner der laufenden Installation starten:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\installer\windows\update.ps1 $HOME\Downloads\finanzmanager-<Fassung>.tar.gz
+```
+
+Es arbeitet wie `update.sh` (siehe „Aktualisieren“ unter Linux): Prüfsumme, Sicherung mit Kennzeichnung in `finanzmanager-vor-update.txt`, neue Dateien und Images, Funktionsprüfung und bei einem Fehler zurück zur Vorversion, nötigenfalls über die Sicherung von eben.
+
+**Sichern und Wiederherstellen:** wie unter „Ausprobieren“ beschrieben, mit `powershell -ExecutionPolicy Bypass -File .\sichern.ps1` und `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 <Ziel>\<Datei>`. Die Probe mit dem aufgeschriebenen Wiederherstellungsschlüssel über die jüngste Sicherung: `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 -NurPruefen -NurSchluessel`.
+
 ## Betrieb im Heimnetz
 
 Auf Wunsch öffnest du den Finanzmanager auch von Laptop, Tablet oder Telefon im eigenen Heimnetz, nur verschlüsselt über HTTPS. Den Weg ins Internet öffnet der Finanzmanager nicht; richte dafür auch keine Portfreigabe im Router ein. Unter Windows gibt es das noch nicht; dort bleibt der Finanzmanager an `127.0.0.1`.

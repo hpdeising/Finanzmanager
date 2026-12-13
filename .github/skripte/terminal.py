@@ -52,6 +52,10 @@ def main() -> int:
                 break
             if not teil:
                 break
+            # PowerShell fragt unter Unix vor jeder Eingabe die Cursorposition ab (ESC [6n)
+            # und wartet auf die Antwort eines Terminals; der Treiber gibt sie wie eines.
+            for _ in range(teil.count(b"\x1b[6n")):
+                os.write(fd, b"\x1b[1;1R")
             ausgabe += teil
             sys.stdout.buffer.write(teil)
             sys.stdout.flush()

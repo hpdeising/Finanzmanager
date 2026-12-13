@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Testbetrieb unter Windows: eine Sicherung aus dem Ziel der Sicherungen wiederherstellen
+# Unter Windows (Testbetrieb und Installation): eine Sicherung aus dem Ziel der Sicherungen wiederherstellen
 # (Fachkonzept 11.1, E-44; Ziel wie in docker-compose.yml, Vorgabe .\sicherungen). Fragt nach
 # dem Passwort oder Wiederherstellungsschluessel aus der Zeit der Sicherung, haelt Backend,
 # Oberflaeche und Sicherungsdienst an und schaltet erst nach dem Prueflauf um.

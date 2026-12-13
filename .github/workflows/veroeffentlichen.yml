@@ -178,7 +178,7 @@ jobs:
           if [ -f "$notizen" ]; then
             text=(--notes-file "$notizen")
           else
-            text=(--notes "Installation: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh oder installer/macos/install.sh starten (README, „Installieren unter Linux“ und „Installieren unter macOS“). Aktualisieren: installer/linux/update.sh oder installer/macos/update.sh mit dem Archiv aufrufen.")
+            text=(--notes "Installation: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh, installer/macos/install.sh oder installer/windows/install.ps1 starten (README, „Installieren unter Linux“, „Installieren unter macOS“ und „Installieren unter Windows“). Aktualisieren: installer/linux/update.sh, installer/macos/update.sh oder installer/windows/update.ps1 mit dem Archiv aufrufen.")
           fi
           gh release create "$TAG" "$archiv" "$archiv.sha256" bilder.env \
             --verify-tag --title "Finanzmanager $TAG" "${vorab[@]}" "${text[@]}"
