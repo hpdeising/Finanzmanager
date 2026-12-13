@@ -186,7 +186,7 @@ def sichere_taeglich(
             _melde(f"Nach der Aufbewahrung gelöscht: {pfad.name}")
         return None
     naechster = zeitpunkt + NEUER_TAGESVERSUCH
-    _melde(f"Nächster Versuch frühestens {naechster:%Y-%m-%d %H:%M} UTC.")
+    _melde(f"Nächster Versuch frühestens {naechster:%d.%m.%Y %H:%M} UTC.")
     return naechster
 
 

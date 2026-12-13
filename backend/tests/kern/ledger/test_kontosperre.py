@@ -6,6 +6,7 @@ Regeln (test_kontosperre_sql.py). Welches Buchungsdatum eine Buchung bekommt, en
 ein Modul; ohne Angabe gilt der offene Zeitraum: Buchungsdatum gleich Wertstellung.
 """
 
+import re
 import uuid
 from collections.abc import Collection
 from datetime import UTC, date, datetime, timedelta
@@ -121,7 +122,7 @@ def test_sperre_setzen_und_lesen(session: Session, konten: Konten) -> None:
 @pytest.mark.parametrize("bis", [STICHTAG, DAVOR], ids=["gleich", "frueher"])
 def test_sperrdatum_steigt_nur(session: Session, konten: Konten, bis: date) -> None:
     sperre_konten(session, konto_ids=[konten.hauptforderung], bis=STICHTAG)
-    with pytest.raises(SperreUngueltigError, match="steigt"):
+    with pytest.raises(SperreUngueltigError, match=r"steigt nur; bisher bis 30\.06\.2024\.$"):
         sperre_konten(session, konto_ids=[konten.hauptforderung], bis=bis)
 
 
@@ -153,7 +154,8 @@ def datenbankdatum(session: Session) -> date:
 def test_sperrdatum_hoechstens_heute(session: Session, konten: Konten, abstand: timedelta) -> None:
     """E-29: Die Vorabprüfung meldet ein Sperrdatum in der Zukunft, bevor die Datenbank ablehnt."""
     heute = datenbankdatum(session)
-    with pytest.raises(SperreUngueltigError, match="höchstens bis heute") as fehler:
+    erwartet = f"bis heute ({heute:%d.%m.%Y}) sperren, nicht bis {heute + abstand:%d.%m.%Y}."
+    with pytest.raises(SperreUngueltigError, match=re.escape(erwartet)) as fehler:
         sperre_konten(session, konto_ids=[konten.hauptforderung], bis=heute + abstand)
     assert fehler.value.__cause__ is None
     assert sperrdatum(session, konto_id=konten.hauptforderung) is None
@@ -187,7 +189,7 @@ def test_buchung_in_gesperrten_zeitraum(
     session: Session, konten: Konten, buchungsdatum: date
 ) -> None:
     sperre_konten(session, konto_ids=[konten.hauptforderung], bis=STICHTAG)
-    with pytest.raises(KontoGesperrtError, match="gesperrt"):
+    with pytest.raises(KontoGesperrtError, match=r"ist bis 30\.06\.2024 gesperrt;"):
         zahlung(session, konten, wertstellung=DAVOR, buchungsdatum=buchungsdatum)
 
 

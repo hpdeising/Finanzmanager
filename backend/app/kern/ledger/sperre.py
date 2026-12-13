@@ -31,6 +31,7 @@ from app.kern.ledger.fehler import (
     SperreUngueltigError,
 )
 from app.kern.ledger.modelle import Konto, KontoSperre
+from app.kern.zeit import datum_text
 
 # Regeln aus Migration 0002, an denen die Datenbank mit 55P03 sofort abbricht.
 _BELEGT: Final = {
@@ -146,13 +147,19 @@ def sperre_konten(session: Session, *, konto_ids: Collection[uuid.UUID], bis: da
         msg = "Sperrdatum muss ein datetime.date sein."
         raise TypeError(msg)
     if bis > (tag := heute(session)):
-        msg = f"Ein Konto lässt sich höchstens bis heute ({tag}) sperren, nicht bis {bis}."
+        msg = (
+            f"Ein Konto lässt sich höchstens bis heute ({datum_text(tag)}) sperren,"
+            f" nicht bis {datum_text(bis)}."
+        )
         raise SperreUngueltigError(msg)
     reihenfolge = sorted(set(konto_ids))
     halte_konten(session, konto_ids=reihenfolge)
     bisher = sperrdaten(session, reihenfolge)
     if any(bis <= datum for datum in bisher.values()):
-        msg = f"Das Sperrdatum eines Kontos steigt nur; bisher bis {max(bisher.values())}."
+        msg = (
+            "Das Sperrdatum eines Kontos steigt nur;"
+            f" bisher bis {datum_text(max(bisher.values()))}."
+        )
         raise SperreUngueltigError(msg)
     with uebersetze_sperrfehler():
         session.add_all(

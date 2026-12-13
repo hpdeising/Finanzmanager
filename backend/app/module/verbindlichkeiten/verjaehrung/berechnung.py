@@ -23,6 +23,7 @@ from datetime import date, timedelta
 from enum import StrEnum
 
 from app.kern.stammdaten import Feiertagskalender
+from app.kern.zeit import datum_text
 from app.module.verbindlichkeiten.anrechnung import Anrechnungszeile
 from app.module.verbindlichkeiten.berechnung import Abschnitt
 from app.module.verbindlichkeiten.domain import (
@@ -492,7 +493,7 @@ def _verjaehrung(
     ende, tage = _mit_hemmung(lauf.beginn, lauf.grundende, hemmungen)
     hinweise = list(lauf.hinweise)
     if lauf.neubeginn is not None:
-        hinweise.append(f"Neubeginn am {lauf.neubeginn.isoformat()} (§ 212 Abs. 1 BGB).")
+        hinweise.append(f"Neubeginn am {datum_text(lauf.neubeginn)} (§ 212 Abs. 1 BGB).")
     for h in hemmungen:
         if _ueberlappt(h, lauf.beginn, ende):
             hinweise.append(h.grund + ("" if h.bis else ", noch nicht beendet"))

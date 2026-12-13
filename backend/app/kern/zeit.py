@@ -17,6 +17,14 @@ def heute() -> date:
     return datetime.now(ZEITZONE).date()
 
 
+def datum_text(tag: date) -> str:
+    """Datum für Texte und Hinweise im deutschen Format TT.MM.JJJJ.
+
+    Datumsfelder der API bleiben ISO 8601; dieses Format gilt nur für Fließtext.
+    """
+    return tag.strftime("%d.%m.%Y")
+
+
 def tag_von(zeitpunkt: datetime) -> date:
     """Kalendertag eines Zeitstempels in der Zeitzone der Installation.
 

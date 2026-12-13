@@ -58,6 +58,44 @@ function zinsregelText(r: Schemas["ZinsregelSchema"]): string {
 }
 
 /** Bestandteile als Tabelle; die Kennung steht nur klein darunter, wenn sie mehr sagt als die Art. */
+/** Art wie in der Tabelle der Bestandteile; die Kennung klein darunter, wenn sie abweicht. */
+function Bezeichnung({ art, kennung, zusatz }: { art: string; kennung: string; zusatz?: string }) {
+  return (
+    <>
+      {zusatz ? `${art}: ${zusatz}` : art}
+      {kennung !== "" && (
+        <>
+          <br />
+          <span className="kern-body kern-body--small">{kennung}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * Gegenstand einer Verjährungszeile wie in der Tabelle der Bestandteile.
+ *
+ * Das Backend setzt den Gegenstand aus der Kennung des Bestandteils und einem Zusatz zusammen,
+ * etwa „hauptforderung: Zinsen 2024“. Angezeigt wird die Art des Bestandteils mit dem Zusatz.
+ */
+function gegenstandAnzeige(
+  v: Pick<Schemas["VerjaehrungAusgabe"], "gegenstand" | "bestandteil">,
+  bestandteile: Pick<Schemas["BestandteilAusgabe"], "kennung" | "art">[],
+): { art: string; kennung: string; zusatz?: string } {
+  const t = bestandteile.find((b) => b.kennung === v.bestandteil);
+  if (!t) {
+    return { art: v.gegenstand, kennung: "" };
+  }
+  const praefix = `${t.kennung}: `;
+  const zusatz = v.gegenstand.startsWith(praefix) ? v.gegenstand.slice(praefix.length) : "";
+  return {
+    art: BESTANDTEILART[t.art],
+    kennung: t.kennung !== t.art ? t.kennung : "",
+    ...(zusatz ? { zusatz } : {}),
+  };
+}
+
 function Bestandteile({ bestandteile }: { bestandteile: Schemas["BestandteilAusgabe"][] }) {
   return (
     <div className="kern-table-responsive">
@@ -78,13 +116,10 @@ function Bestandteile({ bestandteile }: { bestandteile: Schemas["BestandteilAusg
           {bestandteile.map((t) => (
             <tr key={t.kennung}>
               <th scope="row" className="kern-table__cell">
-                {BESTANDTEILART[t.art]}
-                {t.kennung !== t.art && (
-                  <>
-                    <br />
-                    <span className="kern-body kern-body--small">{t.kennung}</span>
-                  </>
-                )}
+                <Bezeichnung
+                  art={BESTANDTEILART[t.art]}
+                  kennung={t.kennung !== t.art ? t.kennung : ""}
+                />
               </th>
               <td className="kern-table__cell kern-table__cell--numeric">
                 {formatiereBetrag(t.betrag)}
@@ -388,6 +423,7 @@ export function Akte({ id }: { id: string }) {
         {akte.verjaehrung && akte.verjaehrung.length > 0 && (
           <div className="kern-table-responsive">
             <table className="kern-table">
+              <caption className="kern-sr-only">Verjährung je Gegenstand</caption>
               <thead className="kern-table__header">
                 <tr>
                   <th scope="col">Gegenstand</th>
@@ -399,7 +435,9 @@ export function Akte({ id }: { id: string }) {
               <tbody className="kern-table__body">
                 {akte.verjaehrung.map((v) => (
                   <tr key={v.gegenstand}>
-                    <td className="kern-table__cell">{v.gegenstand}</td>
+                    <th scope="row" className="kern-table__cell">
+                      <Bezeichnung {...gegenstandAnzeige(v, akte.bestandteile)} />
+                    </th>
                     <td className="kern-table__cell">
                       {v.ende ? formatiereDatum(v.ende) : "offen"}
                     </td>

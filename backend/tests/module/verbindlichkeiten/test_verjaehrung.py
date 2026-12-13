@@ -130,6 +130,7 @@ def test_neubeginn(typ: Ereignistyp) -> None:
     """§ 212 Abs. 1 BGB: Die volle Frist beginnt mit dem Ereignis neu, ohne Jahresschluss."""
     e = eintrag(rechne([hf()], Ereignis(typ, T(2023, 3, 16))))
     assert (e.neubeginn, e.beginn, e.ende) == (T(2023, 3, 16), T(2023, 3, 17), T(2026, 3, 16))
+    assert "Neubeginn am 16.03.2023 (§ 212 Abs. 1 BGB)." in e.hinweise
 
 
 def test_kein_neubeginn_nach_eingetretener_verjaehrung() -> None:

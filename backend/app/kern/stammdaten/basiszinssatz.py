@@ -24,6 +24,7 @@ from app.kern.stammdaten.yaml_datei import (
     text,
     zuordnung,
 )
+from app.kern.zeit import datum_text
 
 DATEINAME = "basiszinssatz.yaml"
 HALBJAHRESBEGINN = ((1, 1), (7, 1))
@@ -91,7 +92,7 @@ class Basiszinsreihe:
         """
         index = bisect_right([e.gueltig_ab for e in self.eintraege], tag) - 1
         if index < 0 or tag > self.eintraege[index].gueltig_bis:
-            msg = f"Kein Basiszinssatz für {tag.isoformat()} in {DATEINAME}."
+            msg = f"Kein Basiszinssatz für {datum_text(tag)} in {DATEINAME}."
             raise StammdatenFehlenError(msg)
         return self.eintraege[index].satz
 

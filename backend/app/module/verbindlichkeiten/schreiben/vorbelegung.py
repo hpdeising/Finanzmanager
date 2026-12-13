@@ -16,9 +16,10 @@ from typing import Final
 
 from app.kern.geld import als_text
 from app.kern.stammdaten import Anschrift, Auskunfteien, Vollstreckungsgerichte
+from app.kern.zeit import datum_text
 from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp
 from app.module.verbindlichkeiten.schreiben.katalog import Empfaengerart, Schreibenart
-from app.module.verbindlichkeiten.schreiben.kontext import Postanschrift, datum_text
+from app.module.verbindlichkeiten.schreiben.kontext import Postanschrift
 
 _ORTSZEILE: Final = re.compile(r"(\d{4,5})\s+(.+)")
 

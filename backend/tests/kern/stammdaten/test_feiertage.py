@@ -76,7 +76,7 @@ def test_ist_feiertag(tag: date, land: str, erwartet: bool) -> None:
 
 @pytest.mark.parametrize("tag", [date(2029, 12, 31), date(2031, 1, 1)])
 def test_ausserhalb_der_gueltigkeit_wird_nicht_geschaetzt(tag: date) -> None:
-    with pytest.raises(StammdatenFehlenError):
+    with pytest.raises(StammdatenFehlenError, match=tag.strftime("für %d.%m.%Y in ")):
         KALENDER.ist_feiertag(tag, "BY")
 
 
