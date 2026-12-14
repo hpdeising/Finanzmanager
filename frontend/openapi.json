@@ -926,6 +926,24 @@
         "title": "Bestandteilart",
         "type": "string"
       },
+      "BetriebsartEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "betriebsart": {
+            "enum": [
+              "haushalt_gemeinsam",
+              "haushalt_getrennt"
+            ],
+            "title": "Betriebsart",
+            "type": "string"
+          }
+        },
+        "required": [
+          "betriebsart"
+        ],
+        "title": "BetriebsartEingabe",
+        "type": "object"
+      },
       "CsvProfilAusgabe": {
         "properties": {
           "datumsformat": {
@@ -4026,6 +4044,48 @@
           }
         },
         "summary": "Richte Haushalt Ein",
+        "tags": [
+          "kern"
+        ]
+      }
+    },
+    "/api/haushalt/betriebsart": {
+      "put": {
+        "description": "Betriebsart wechseln; nur ein Verwalter und nur von ``haushalt_gemeinsam`` nach\n``haushalt_getrennt`` (Kap. 11.1, E-53, P-22). Ist sie schon gesetzt, ändert sich nichts.",
+        "operationId": "wechsle_betriebsart_des_haushalts_api_haushalt_betriebsart_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BetriebsartEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HaushaltAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Wechsle Betriebsart Des Haushalts",
         "tags": [
           "kern"
         ]

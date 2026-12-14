@@ -19,16 +19,22 @@ from app.kern.dashboard import REGISTER
 from app.kern.haushalt import Betriebsart, Haushalt, lege_haushalt_an
 from app.kern.sicherheit import (
     EINMALCODE_VARIABLE,
+    Benutzer,
     BenutzerUngueltigError,
+    BetriebsartWechselNichtErlaubtError,
+    BetriebsartWechselUnzulaessigError,
     EinmalcodeFehltError,
+    GewaehlteBetriebsart,
     PasswortUngueltigError,
     einmalcode_stimmt,
     jetzt,
     lege_benutzer_an,
     lege_schluessel_an,
+    wechsle_betriebsart,
 )
 from app.kern.stammdaten import LAENDER
 from app.kern.web.abhaengigkeiten import (
+    AngemeldetAbh,
     PasswortHasherAbh,
     Sitzung,
     haushalt,
@@ -122,6 +128,31 @@ def dashboard() -> list[WidgetAusgabe]:
 @geschuetzt.get("/haushalt")
 def lies_haushalt(eingerichtet: Annotated[Haushalt, Depends(haushalt)]) -> HaushaltAusgabe:
     return HaushaltAusgabe(betriebsart=eingerichtet.betriebsart, bundesland=eingerichtet.bundesland)
+
+
+class BetriebsartEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    betriebsart: GewaehlteBetriebsart
+
+
+@geschuetzt.put("/haushalt/betriebsart")
+def wechsle_betriebsart_des_haushalts(
+    eingabe: BetriebsartEingabe, anmeldung: AngemeldetAbh, session: Sitzung
+) -> HaushaltAusgabe:
+    """Betriebsart wechseln; nur ein Verwalter und nur von ``haushalt_gemeinsam`` nach
+    ``haushalt_getrennt`` (Kap. 11.1, E-53, P-22). Ist sie schon gesetzt, ändert sich nichts."""
+    try:
+        geaendert = wechsle_betriebsart(
+            session,
+            handelnder=session.get_one(Benutzer, anmeldung.benutzer_id),
+            ziel=eingabe.betriebsart,
+        )
+    except BetriebsartWechselNichtErlaubtError as fehler:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from None
+    except BetriebsartWechselUnzulaessigError as fehler:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from None
+    return HaushaltAusgabe(betriebsart=geaendert.betriebsart, bundesland=geaendert.bundesland)
 
 
 @router.post("/haushalt", status_code=status.HTTP_201_CREATED)
