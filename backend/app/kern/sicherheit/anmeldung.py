@@ -365,10 +365,14 @@ def pruefe_sitzung(session: Session, *, token: str, zeitpunkt: datetime) -> Sitz
     das Entfernen eines Benutzers festgeschrieben ist, und erst danach selbst festschreibt;
     mit dem alten DEK schriebe sie Daten, die niemand mehr öffnet. Damit das Löschen bleibt,
     committet der Aufrufer auch bei ``None``.
+
+    Die Zeile der Sitzung bleibt bis zum Ende der Transaktion gesperrt (``FOR NO KEY UPDATE``).
+    Das Entfernen löscht alle anderen Sitzungen des Haushalts und wartet so, bis laufende
+    Anfragen fertig sind; die geprüfte Version gilt deshalb für die ganze Anfrage.
     """
     if not _TOKEN.fullmatch(token):
         return None
-    sitzung = session.get(Sitzung, token_hash(token))
+    sitzung = session.get(Sitzung, token_hash(token), with_for_update={"key_share": True})
     if sitzung is None:
         return None
     if (
