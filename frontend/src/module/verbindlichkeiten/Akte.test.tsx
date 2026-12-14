@@ -82,6 +82,7 @@ const DETAIL = {
   hinweise: [],
   loeschung: { moeglich: false, ereignisse: 1, dokumente: 0, glaeubiger: true },
   irrtuemlich: { geschlossen: false, moeglich: true, stornos: 3, grund: null },
+  stufe: "eigentuemer",
 };
 const OHNE_BUCHUNGEN = {
   ...DETAIL,
@@ -409,6 +410,72 @@ describe("Akte", () => {
     // sonst fragt sie erst nach dem Test an, wenn fetch schon nicht mehr nachgebildet ist.
     expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
     expect(await screen.findByText("Zu dieser Akte gibt es noch keine Dokumente.")).toBeTruthy();
+  });
+
+  it("bietet mit der Stufe „lesen“ nur das Ansehen an (E-54)", async () => {
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: {
+        ...DETAIL,
+        loeschung: OHNE_BUCHUNGEN.loeschung,
+        stufe: "lesen",
+      },
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText(/Du darfst sie nur lesen/)).toBeTruthy();
+    expect(screen.getByText("862,34 €")).toBeTruthy();
+    for (const formular of ["Bestandteil", "Zahlung", "Ereignis", "Dokument hochladen"]) {
+      expect(screen.queryByRole("form", { name: formular })).toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Akte löschen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Wer sieht diese Akte?" })).toBeNull();
+    // Schreiben als Entwurf gehen auch mit „lesen“.
+    expect(screen.getByRole("link", { name: /Schreiben/ })).toBeTruthy();
+  });
+
+  it("lässt mit der Stufe „bearbeiten“ erfassen, aber nicht löschen oder freigeben", async () => {
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: { ...DETAIL, stufe: "bearbeiten" },
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText(/Du darfst sie lesen und bearbeiten/)).toBeTruthy();
+    for (const formular of ["Bestandteil", "Zahlung", "Ereignis", "Dokument hochladen"]) {
+      expect(screen.getByRole("form", { name: formular })).toBeTruthy();
+    }
+    expect(screen.getByRole("button", { name: "Stornieren" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Wer sieht diese Akte?" })).toBeNull();
+  });
+
+  it("zeigt dem Eigentümer, wer die Akte sieht; nach dem Abgeben geht es zur Liste", async () => {
+    const jonas = {
+      id: "7a2d3c4b-5e6f-4a71-8b9c-0d1e2f3a4b5c",
+      anmeldename: "jonas",
+      verwalter: false,
+      ich: false,
+    };
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+      [`/api/verbindlichkeiten/akten/${ID}/freigaben`]: [],
+      "/api/benutzer": [jonas],
+      "/api/haushalt": { betriebsart: "haushalt_getrennt", bundesland: "SH" },
+      [`POST /api/verbindlichkeiten/akten/${ID}/uebertragung`]: new Response(null, {
+        status: 204,
+      }),
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByRole("heading", { name: "Wer sieht diese Akte?" })).toBeTruthy();
+    expect(screen.queryByText(/Diese Akte gehört einer anderen Person/)).toBeNull();
+    fireEvent.change(await screen.findByLabelText("Neue Eigentümerin oder neuer Eigentümer"), {
+      target: { value: jonas.id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/akten"));
+    window.location.hash = "";
   });
 
   it("hat keine automatisch erkennbaren Barrieren", async () => {

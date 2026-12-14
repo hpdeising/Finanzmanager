@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Eine Akte zum Stichtag: Restschuld, Status, Fristen, Verjährung, Bestandteile, Ereignisse,
 // Dokumente und Rechenweg. Alles wird bei jeder Abfrage neu berechnet (Fachkonzept E-21).
+// Die Seite bietet nur an, was die eigene Stufe erlaubt (Fachkonzept 11.1, Rechte; E-54): Mit
+// „lesen“ nur Ansehen und Schreiben als Entwurf, mit „bearbeiten“ auch Erfassen und Entfernen;
+// freigeben, übertragen, löschen und als irrtümlich schließen nur der Eigentümer.
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -10,6 +13,7 @@ import { Meldung } from "../../kern/Meldung";
 import { AkteIrrtuemlich } from "./AkteIrrtuemlich";
 import { AkteLoeschen } from "./AkteLoeschen";
 import { Dokumente } from "./Dokumente";
+import { Freigaben, FremdeAkte } from "./Freigaben";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
 import {
   AUFGABE,
@@ -193,6 +197,8 @@ export function Akte({ id }: { id: string }) {
   const s = akte.status;
   // Als irrtümlich angelegt geschlossen: nimmt nichts mehr an (E-46).
   const gesperrt = akte.irrtuemlich.geschlossen;
+  const eigentuemer = akte.stufe === "eigentuemer";
+  const bearbeitbar = !gesperrt && akte.stufe !== "lesen";
 
   return (
     <article className="kern-stack">
@@ -209,6 +215,7 @@ export function Akte({ id }: { id: string }) {
         </a>{" "}
         (Forderungsaufstellung, Ratenangebot, Quittung, Löschung, Datenkopie, Verjährung)
       </p>
+      {akte.stufe !== "eigentuemer" && <FremdeAkte stufe={akte.stufe} />}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {gesperrt && (
         <Meldung art="info">
@@ -295,7 +302,7 @@ export function Akte({ id }: { id: string }) {
               Bestandteile
             </h2>
             {akte.bestandteile.length > 0 && <Bestandteile bestandteile={akte.bestandteile} />}
-            {!gesperrt && <BestandteilFormular akteId={id} fertig={lade} />}
+            {bearbeitbar && <BestandteilFormular akteId={id} fertig={lade} />}
           </section>
         </div>
         <div className="kern-stack">
@@ -313,7 +320,7 @@ export function Akte({ id }: { id: string }) {
                       <th scope="col" className="kern-table__header--numeric">
                         Betrag
                       </th>
-                      {!gesperrt && (
+                      {bearbeitbar && (
                         <th scope="col" className="kern-table__header--action">
                           Korrektur
                         </th>
@@ -341,7 +348,7 @@ export function Akte({ id }: { id: string }) {
                               ? `Rate ${formatiereBetrag(e.rate)}`
                               : "–"}
                         </td>
-                        {!gesperrt && (
+                        {bearbeitbar && (
                           <td className="kern-table__cell kern-table__cell--action">
                             {e.typ === "zahlung" && !e.storniert && (
                               <button
@@ -369,7 +376,7 @@ export function Akte({ id }: { id: string }) {
                 </table>
               </div>
             )}
-            {!gesperrt && (
+            {bearbeitbar && (
               <>
                 <h3 className="kern-heading-small">Zahlung erfassen</h3>
                 <ZahlungFormular akteId={id} fertig={lade} />
@@ -451,16 +458,29 @@ export function Akte({ id }: { id: string }) {
         )}
       </section>
 
-      <Dokumente akteId={id} ereignisse={akte.ereignisse} />
+      <Dokumente akteId={id} ereignisse={akte.ereignisse} bearbeiten={akte.stufe !== "lesen"} />
 
-      {!gesperrt && (
+      {eigentuemer && (
+        <Freigaben
+          akteId={id}
+          uebertragen={(eigene) => {
+            if (eigene === "keine") {
+              window.location.hash = "#/akten";
+            } else {
+              lade();
+            }
+          }}
+        />
+      )}
+
+      {!gesperrt && eigentuemer && (
         <AkteLoeschen
           akteId={id}
           glaeubigerName={akte.glaeubiger_name}
           loeschung={akte.loeschung}
         />
       )}
-      {!gesperrt && !akte.loeschung.moeglich && (
+      {!gesperrt && eigentuemer && !akte.loeschung.moeglich && (
         <AkteIrrtuemlich
           akteId={id}
           glaeubigerName={akte.glaeubiger_name}

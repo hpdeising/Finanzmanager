@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Schlüsselwechsel nach dem Entfernen einer Person (Fachkonzept 11.1, E-52): Der DEK steht nur in
+// einer Anfrage eines angemeldeten Benutzers zur Verfügung; deshalb treibt die Oberfläche den
+// Wechsel in Abschnitten an und zeigt, wie viele Dokumente noch offen sind. Bricht er ab (Seite
+// geschlossen, Server nicht erreichbar), setzt ihn die nächste Anmeldung eines verbleibenden
+// Benutzers fort. Fehlt der Speicherort der Dokumente, antwortet der Server mit 503 und ändert
+// nichts; dann wartet die Anzeige auf einen neuen Versuch. Ist alles neu verschlüsselt, legt der
+// Server einen Sicherungsauftrag an; den meldet die Anzeige der App (E-44).
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { api, fehlertext } from "./api/client";
+import { Meldung } from "./Meldung";
+
+/** Pause zwischen zwei Abschnitten in Millisekunden. */
+export const PAUSE = 200;
+
+type Anzeige = { art: "laeuft"; offen: number | null } | { art: "wartet"; grund: string };
+
+export function Schluesselwechsel({
+  fertig,
+  pause = PAUSE,
+}: {
+  fertig: (sicherungsauftrag: string | null) => void;
+  pause?: number;
+}) {
+  const [anzeige, setAnzeige] = useState<Anzeige>({ art: "laeuft", offen: null });
+  const [versuch, setVersuch] = useState(0);
+  const aktiv = useRef(true);
+
+  const weiter = useCallback(async () => {
+    for (;;) {
+      const { data, error } = await api.POST("/api/schluesselwechsel/abschnitt");
+      if (!aktiv.current) {
+        return;
+      }
+      if (!data) {
+        setAnzeige({ art: "wartet", grund: fehlertext(error) });
+        return;
+      }
+      if (!data.laeuft) {
+        fertig(data.sicherungsauftrag ?? null);
+        return;
+      }
+      setAnzeige({ art: "laeuft", offen: data.offene_dokumente });
+      await new Promise((weiterMachen) => setTimeout(weiterMachen, pause));
+      if (!aktiv.current) {
+        return;
+      }
+    }
+  }, [fertig, pause]);
+
+  useEffect(() => {
+    aktiv.current = true;
+    void weiter();
+    return () => {
+      aktiv.current = false;
+    };
+  }, [weiter, versuch]);
+
+  if (anzeige.art === "wartet") {
+    return (
+      <section className="kern-stack" aria-label="Schlüsselwechsel">
+        <Meldung art="warning">Der Schlüsselwechsel wartet: {anzeige.grund}</Meldung>
+        <div>
+          <button
+            type="button"
+            className="kern-btn kern-btn--secondary"
+            onClick={() => {
+              setAnzeige({ art: "laeuft", offen: null });
+              setVersuch((v) => v + 1);
+            }}
+          >
+            <span className="kern-label">Erneut versuchen</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="kern-stack" aria-label="Schlüsselwechsel">
+      <Meldung art="info">
+        Nach dem Entfernen einer Person verschlüsselt der Finanzmanager alle Dokumente mit einem
+        neuen Schlüssel.{" "}
+        {anzeige.offen === null
+          ? "Das läuft gerade."
+          : `Noch ${anzeige.offen} ${anzeige.offen === 1 ? "Dokument" : "Dokumente"}.`}{" "}
+        Bitte die Seite offen lassen; bricht es ab, geht es bei der nächsten Anmeldung weiter.
+      </Meldung>
+    </section>
+  );
+}

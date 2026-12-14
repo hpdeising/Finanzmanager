@@ -4,7 +4,7 @@
 // und PNG bis 20 MiB; die Art prüft der Server am Inhalt. Der Server speichert jedes Dokument
 // verschlüsselt; der Browser hält die Datei nur für das Senden, nie in seinem Speicher.
 // Gelöschte Dokumente bleiben in älteren Sicherungen enthalten; das sagt die Oberfläche vor
-// dem Löschen.
+// dem Löschen. Wer die Akte nur lesen darf, sieht und lädt die Dokumente nur herunter.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -53,7 +53,16 @@ function inhaltPfad(akteId: string, dokumentId: string): string {
   return `/api/verbindlichkeiten/akten/${akteId}/dokumente/${dokumentId}/inhalt`;
 }
 
-export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: Ereignis[] }) {
+export function Dokumente({
+  akteId,
+  ereignisse,
+  bearbeiten = true,
+}: {
+  akteId: string;
+  ereignisse: Ereignis[];
+  /** Hochladen, Löschen und Belege zuordnen; ohne nur Ansehen (Stufe „lesen“). */
+  bearbeiten?: boolean;
+}) {
   const [dokumente, setDokumente] = useState<Dokument[]>([]);
   const [fehler, setFehler] = useState<string | null>(null);
   const [erledigt, setErledigt] = useState<string | null>(null);
@@ -238,9 +247,11 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
                 </th>
                 <th scope="col">Abgelegt am</th>
                 <th scope="col">Beleg zu</th>
-                <th scope="col" className="kern-table__header--action">
-                  Aktion
-                </th>
+                {bearbeiten && (
+                  <th scope="col" className="kern-table__header--action">
+                    Aktion
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="kern-table__body">
@@ -271,19 +282,21 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
                           <div key={ereignisId}>{ereignisBezeichnung(ereignisId)}</div>
                         ))}
                   </td>
-                  <td className="kern-table__cell kern-table__cell--action">
-                    <button
-                      type="button"
-                      className="kern-btn kern-btn--tertiary kern-btn--small"
-                      aria-label={`Löschen: ${d.dateiname}`}
-                      onClick={() => {
-                        setErledigt(null);
-                        setZuLoeschen(d);
-                      }}
-                    >
-                      <span className="kern-label">Löschen</span>
-                    </button>
-                  </td>
+                  {bearbeiten && (
+                    <td className="kern-table__cell kern-table__cell--action">
+                      <button
+                        type="button"
+                        className="kern-btn kern-btn--tertiary kern-btn--small"
+                        aria-label={`Löschen: ${d.dateiname}`}
+                        onClick={() => {
+                          setErledigt(null);
+                          setZuLoeschen(d);
+                        }}
+                      >
+                        <span className="kern-label">Löschen</span>
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -308,14 +321,16 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
                     {belege.map((d) => (
                       <li key={d.id}>
                         {d.dateiname}{" "}
-                        <button
-                          type="button"
-                          className="kern-btn kern-btn--tertiary kern-btn--small"
-                          aria-label={`Beleg entfernen: ${d.dateiname} von ${text}`}
-                          onClick={() => void entferneBeleg(ereignisId, d.id)}
-                        >
-                          <span className="kern-label">Entfernen</span>
-                        </button>
+                        {bearbeiten && (
+                          <button
+                            type="button"
+                            className="kern-btn kern-btn--tertiary kern-btn--small"
+                            aria-label={`Beleg entfernen: ${d.dateiname} von ${text}`}
+                            onClick={() => void entferneBeleg(ereignisId, d.id)}
+                          >
+                            <span className="kern-label">Entfernen</span>
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -326,57 +341,61 @@ export function Dokumente({ akteId, ereignisse }: { akteId: string; ereignisse: 
         </>
       )}
 
-      <h3 className="kern-heading-small">Dokument hochladen</h3>
-      <form
-        onSubmit={(e) => void hochladen(e)}
-        className="kern-stack"
-        aria-label="Dokument hochladen"
-      >
-        <div className="fm-formular">
-          <div className="kern-form-input fm-feld-datei">
-            <label className="kern-label" htmlFor="d-datei">
-              Datei
-            </label>
-            <input
-              key={dateifeld}
-              id="d-datei"
-              type="file"
-              className="kern-form-input__input"
-              accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
-              onChange={(e) => setDatei(e.target.files?.[0] ?? null)}
-            />
-          </div>
-          {ereignisse.length > 0 && (
-            <div className="kern-form-input">
-              <label className="kern-label" htmlFor="d-beleg">
-                Beleg zu Ereignis <span className="kern-label__optional">(optional)</span>
-              </label>
-              <div className="kern-form-input__select-wrapper">
-                <select
-                  id="d-beleg"
-                  className="kern-form-input__select"
-                  value={belegZu}
-                  onChange={(e) => setBelegZu(e.target.value)}
-                >
-                  <option value="">Kein Beleg</option>
-                  {ereignisse.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {ereignisText(e)}
-                    </option>
-                  ))}
-                </select>
+      {bearbeiten && (
+        <>
+          <h3 className="kern-heading-small">Dokument hochladen</h3>
+          <form
+            onSubmit={(e) => void hochladen(e)}
+            className="kern-stack"
+            aria-label="Dokument hochladen"
+          >
+            <div className="fm-formular">
+              <div className="kern-form-input fm-feld-datei">
+                <label className="kern-label" htmlFor="d-datei">
+                  Datei
+                </label>
+                <input
+                  key={dateifeld}
+                  id="d-datei"
+                  type="file"
+                  className="kern-form-input__input"
+                  accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                  onChange={(e) => setDatei(e.target.files?.[0] ?? null)}
+                />
+              </div>
+              {ereignisse.length > 0 && (
+                <div className="kern-form-input">
+                  <label className="kern-label" htmlFor="d-beleg">
+                    Beleg zu Ereignis <span className="kern-label__optional">(optional)</span>
+                  </label>
+                  <div className="kern-form-input__select-wrapper">
+                    <select
+                      id="d-beleg"
+                      className="kern-form-input__select"
+                      value={belegZu}
+                      onChange={(e) => setBelegZu(e.target.value)}
+                    >
+                      <option value="">Kein Beleg</option>
+                      {ereignisse.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {ereignisText(e)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+              <div className="fm-formular__absenden">
+                <button type="submit" className="kern-btn kern-btn--primary" disabled={sendet}>
+                  <span className="kern-label">Hochladen</span>
+                </button>
               </div>
             </div>
-          )}
-          <div className="fm-formular__absenden">
-            <button type="submit" className="kern-btn kern-btn--primary" disabled={sendet}>
-              <span className="kern-label">Hochladen</span>
-            </button>
-          </div>
-        </div>
-      </form>
+          </form>
+        </>
+      )}
 
-      {dokumente.length > 0 && ereignisse.length > 0 && (
+      {bearbeiten && dokumente.length > 0 && ereignisse.length > 0 && (
         <>
           <h3 className="kern-heading-small">Beleg hinzufügen</h3>
           <p className="kern-body">

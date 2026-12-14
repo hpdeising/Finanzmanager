@@ -220,6 +220,18 @@ describe("Dokumente", () => {
     ).toBeTruthy();
   });
 
+  it("bietet mit der Stufe „lesen“ nur das Herunterladen an (E-54)", async () => {
+    bildeApiNach({ [`${BASIS}/dokumente`]: [DOKUMENT] });
+    render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} bearbeiten={false} />);
+    expect(await screen.findByRole("link", { name: "Kontoauszug Februar.pdf" })).toBeTruthy();
+    expect(screen.getByText("Belege nach Ereignis")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Löschen/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Beleg entfernen/ })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Dokument hochladen" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Beleg hinzufügen" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Aktion" })).toBeNull();
+  });
+
   it("formatiert Größen mit Basis 1024", () => {
     expect(formatiereGroesse(512)).toBe("512 Byte");
     expect(formatiereGroesse(1536)).toBe("1,5 KB");

@@ -17,6 +17,9 @@
 // Die erste Anmeldung nach dem Update auf M9a ersetzt den Wiederherstellungsschlüssel; die App
 // sagt dazu, dass der bisherige nur noch ältere Sicherungen öffnet, und verlangt nach der
 // Bestätigung eine neue Sicherung (E-56).
+// Läuft ein Schlüsselwechsel (nach dem Entfernen einer Person oder offen seit einer früheren
+// Anmeldung), treibt die App ihn über jeder Seite in Abschnitten an und zeigt danach den Hinweis
+// zur neuen Sicherung (E-52).
 // Angemeldet warnt sie über jeder Seite, wenn die Sicherung ausbleibt (Kap. 11.1).
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -31,12 +34,14 @@ import { Lauf } from "./kern/import/Lauf";
 import { Lizenzen } from "./kern/Lizenzen";
 import { PasswortVergessen } from "./kern/PasswortVergessen";
 import { Rahmen } from "./kern/Rahmen";
+import { Schluesselwechsel } from "./kern/Schluesselwechsel";
 import { SicherungFaellig } from "./kern/SicherungFaellig";
 // Registriert außerdem das Widget „Sicherung“ des Kerns.
 import { SicherungsWarnung } from "./kern/Sicherungsstand";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { Akte } from "./module/verbindlichkeiten/Akte";
+import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
 import { Schreiben, vergissAbsenderImBrowser } from "./module/verbindlichkeiten/Schreiben";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
@@ -64,10 +69,18 @@ export function App() {
   const schluesselErneuert = useRef(false);
   // Die Anmeldung hat eben die Schlüssel aus der Zeit vor M9a umgestellt (E-56).
   const [umgestellt, setUmgestellt] = useState(false);
+  // Ein Schlüsselwechsel ist offen; die App setzt ihn fort (E-52).
+  const [wechsel, setWechsel] = useState(false);
 
   const uebernimm = useCallback((neu: Schemas["SitzungAusgabe"]) => {
     setzeCsrfToken(neu.csrf_token ?? null);
     setSitzung(neu);
+    setWechsel(Boolean(neu.angemeldet && neu.schluesselwechsel_laeuft));
+  }, []);
+
+  const wechselFertig = useCallback((auftrag: string | null) => {
+    setWechsel(false);
+    setSicherung({ auftrag });
   }, []);
 
   // Den Absender merkt sich jetzt der Server; was ältere Versionen im Browser abgelegt haben,
@@ -188,7 +201,14 @@ export function App() {
   } else if (hash === "#/zugang") {
     seite = <Zugang geaendert={passwortGeaendert} neuerSchluessel={neuerSchluessel} />;
   } else if (hash === "#/haushalt") {
-    seite = <Haushalt />;
+    seite = (
+      <Haushalt
+        entfernt={(stand) =>
+          stand.laeuft ? setWechsel(true) : wechselFertig(stand.sicherungsauftrag ?? null)
+        }
+        verwaltung={<AktenEntfernter />}
+      />
+    );
   } else if (hash === "#/akten") {
     seite = <Aktenliste />;
   } else if (akte?.[1]) {
@@ -226,9 +246,14 @@ export function App() {
     ) : null;
   const warnung =
     angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? <SicherungsWarnung /> : null;
+  const schluesselwechsel =
+    wechsel && angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
+      <Schluesselwechsel fertig={wechselFertig} />
+    ) : null;
   return (
     <Rahmen angemeldet={angemeldet}>
       {warnung}
+      {schluesselwechsel}
       {hinweis}
       {seite}
     </Rahmen>
