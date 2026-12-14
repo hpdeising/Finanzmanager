@@ -40,6 +40,7 @@ import { SicherungFaellig } from "./kern/SicherungFaellig";
 import { SicherungsWarnung } from "./kern/Sicherungsstand";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
+import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
@@ -246,6 +247,10 @@ export function App() {
     ) : null;
   const warnung =
     angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? <SicherungsWarnung /> : null;
+  const zurueckgekehrt =
+    angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
+      <ZurueckgekehrtWarnung />
+    ) : null;
   const schluesselwechsel =
     wechsel && angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
       <Schluesselwechsel fertig={wechselFertig} />
@@ -253,6 +258,7 @@ export function App() {
   return (
     <Rahmen angemeldet={angemeldet}>
       {warnung}
+      {zurueckgekehrt}
       {schluesselwechsel}
       {hinweis}
       {seite}

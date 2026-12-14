@@ -2,13 +2,14 @@
 """Audit-Log des Kerns (Fachkonzept 4.5, 11.1, E-55)."""
 
 from app.kern.audit.handelnde import BENUTZER_EINSTELLUNG, handle_als
-from app.kern.audit.modelle import AKTIONEN, ZUGAENGE, AuditEintrag
+from app.kern.audit.modelle import AKTIONEN, WIEDERHERSTELLEN, ZUGAENGE, AuditEintrag
 from app.kern.audit.register import REGISTER, Protokolliert, Protokollregister
 
 __all__ = [
     "AKTIONEN",
     "BENUTZER_EINSTELLUNG",
     "REGISTER",
+    "WIEDERHERSTELLEN",
     "ZUGAENGE",
     "AuditEintrag",
     "Protokolliert",

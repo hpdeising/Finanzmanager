@@ -2,7 +2,9 @@
 # Unter Windows (Testbetrieb und Installation): eine Sicherung aus dem Ziel der Sicherungen wiederherstellen
 # (Fachkonzept 11.1, E-44; Ziel wie in docker-compose.yml, Vorgabe .\sicherungen). Fragt nach
 # dem Passwort oder Wiederherstellungsschluessel aus der Zeit der Sicherung, haelt Backend,
-# Oberflaeche und Sicherungsdienst an und schaltet erst nach dem Prueflauf um.
+# Oberflaeche und Sicherungsdienst an und schaltet erst nach dem Prueflauf um. Braechte die
+# Sicherung Personen zurueck, die inzwischen entfernt sind, nennt es ihre Anmeldenamen und
+# schaltet nur nach "ja" um (Fachkonzept 11.1, E-56).
 # Aufruf: powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 sicherungen\finanzmanager-....sicherung
 # Mit -NurPruefen nur die Probe: einspielen und pruefen, aber nichts anhalten und nichts
 # ersetzen; der Finanzmanager laeuft weiter, niemand wird abgemeldet. Ohne Datei prueft die

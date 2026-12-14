@@ -10,6 +10,10 @@
 # Fragt nach dem Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung. Hält
 # Backend, Oberfläche und Sicherungsdienst an, spielt die Sicherung in eine Prüfdatenbank ein und schaltet erst
 # um, wenn der Prüflauf nichts findet. Danach startet alles wieder; alle sind abgemeldet.
+# Brächte die Sicherung Personen zurück, die inzwischen entfernt sind, nennt das Skript ihre
+# Anmeldenamen und schaltet nur nach „ja“ um (Fachkonzept 11.1, E-56); ohne Terminal kommt die
+# Antwort als zweite Zeile der Standardeingabe. Danach erinnert die Oberfläche den Verwalter,
+# sie erneut zu entfernen.
 #
 # Mit --nur-pruefen nur die Probe: einspielen und prüfen wie oben, aber nichts anhalten und
 # nichts ersetzen. Der Finanzmanager läuft weiter, niemand wird abgemeldet. Ohne Datei prüft
