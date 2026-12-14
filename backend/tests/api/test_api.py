@@ -129,6 +129,24 @@ def test_unbekanntes_bundesland(client: TestClient) -> None:
     assert antwort.status_code == 422
 
 
+@pytest.mark.parametrize("betriebsart", ["einzel", "haushalt_gemeinsam", "haushalt_getrennt"])
+def test_einrichtung_nimmt_keine_betriebsart_an(client: TestClient, betriebsart: str) -> None:
+    """Die Einrichtung legt den Haushalt immer mit ``einzel`` an; die Betriebsart wählt der
+    Verwalter erst beim Einladen der zweiten Person (Fachkonzept 11.2, E-53)."""
+    antwort = client.post(
+        "/api/haushalt",
+        json={
+            "bundesland": "SH",
+            "anmeldename": ANMELDENAME,
+            "passwort": PASSWORT,
+            "einmalcode": EINMALCODE,
+            "betriebsart": betriebsart,
+        },
+    )
+    assert antwort.status_code == 422
+    assert client.get("/api/sitzung").json()["eingerichtet"] is False
+
+
 # --- Akten --------------------------------------------------------------------------------------
 
 

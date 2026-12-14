@@ -73,6 +73,7 @@ def test_schritte_in_fester_reihenfolge_ohne_ausweg() -> None:
             "testfassung",
             "rueckweg",
             "update",
+            "zweite-person",
             "windows-rueckweg",
             "windows-update",
         )

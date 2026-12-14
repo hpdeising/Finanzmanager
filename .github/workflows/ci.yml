@@ -1255,6 +1255,11 @@ jobs:
       - name: Update auf den aktuellen Stand
         run: .github/skripte/update-pruefen.sh update
 
+      # Weg auf M9a: Die Betriebsart bleibt „einzel“, bis der Verwalter die zweite Person einlädt;
+      # deren Sicherung tragen die Umschläge beider, und ihr Passwort öffnet sie (E-56).
+      - name: Zweite Person nach dem Update
+        run: .github/skripte/update-pruefen.sh zweite-person
+
       # Derselbe Ablauf mit update.ps1 unter pwsh (Plattform als Attrappe, Kopf von
       # update-pruefen.sh): Rückweg nach gescheitertem Update, dann ein Update auf die
       # Testfassung, mit Kennzeichnung der Sicherung und Probe über wiederherstellen.ps1.

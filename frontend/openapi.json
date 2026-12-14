@@ -1958,7 +1958,7 @@
       },
       "HaushaltEingabe": {
         "additionalProperties": false,
-        "description": "Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 5), dazu der\nEinmalcode, den das Skript der Installation im Terminal anzeigt (Kap. 11.1).\n\nIn M8 gibt es einen Benutzer je Haushalt; die Betriebsart ist fest ``einzel``\n(Entscheidung vom 08.12.2026).",
+        "description": "Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 7), dazu der\nEinmalcode, den das Skript der Installation im Terminal anzeigt (Kap. 11.1).\n\nEine Betriebsart nimmt die Einrichtung nicht an: Der Haushalt beginnt mit ``einzel``, und\ndie Betriebsart wählt der Verwalter erst beim Einladen der zweiten Person (E-53).",
         "properties": {
           "anmeldename": {
             "title": "Anmeldename",

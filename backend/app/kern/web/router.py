@@ -71,11 +71,11 @@ class WidgetAusgabe(BaseModel):
 
 
 class HaushaltEingabe(BaseModel):
-    """Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 5), dazu der
+    """Einrichtung: Bundesland und erster Benutzer (Fachkonzept 11.2, Schritt 7), dazu der
     Einmalcode, den das Skript der Installation im Terminal anzeigt (Kap. 11.1).
 
-    In M8 gibt es einen Benutzer je Haushalt; die Betriebsart ist fest ``einzel``
-    (Entscheidung vom 08.12.2026).
+    Eine Betriebsart nimmt die Einrichtung nicht an: Der Haushalt beginnt mit ``einzel``, und
+    die Betriebsart wählt der Verwalter erst beim Einladen der zweiten Person (E-53).
     """
 
     model_config = ConfigDict(extra="forbid")
