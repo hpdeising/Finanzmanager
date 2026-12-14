@@ -124,6 +124,12 @@ describe("Freigaben", () => {
     ).toBe(true);
     fireEvent.change(an, { target: { value: JONAS.id } });
     fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    const frage = screen.getByRole("group", { name: "Akte an jonas übertragen?" });
+    expect(frage.textContent).toContain("Du siehst die Akte danach nicht mehr.");
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(mitMethode(attrappe, "POST")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig übertragen" }));
     await waitFor(() => expect(uebertragen).toHaveBeenCalledWith("keine"));
     const post = mitMethode(attrappe, "POST")[0]!;
     expect(JSON.parse(await post.text())).toEqual({ an: JONAS.id, eigene_stufe: "keine" });
@@ -140,6 +146,10 @@ describe("Freigaben", () => {
     });
     fireEvent.click(screen.getByLabelText("Lesen"));
     fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    expect(screen.getByRole("group", { name: "Akte an mira übertragen?" }).textContent).toContain(
+      "Du behältst die Stufe „Lesen“.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig übertragen" }));
     await waitFor(() => expect(uebertragen).toHaveBeenCalledWith("lesen"));
     const post = mitMethode(attrappe, "POST")[0]!;
     expect(JSON.parse(await post.text())).toEqual({ an: MIRA.id, eigene_stufe: "lesen" });
@@ -158,6 +168,7 @@ describe("Freigaben", () => {
       target: { value: MIRA.id },
     });
     fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig übertragen" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Das darf nur, wem die Akte gehört.",
     );

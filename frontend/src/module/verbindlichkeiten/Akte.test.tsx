@@ -94,7 +94,7 @@ const OHNE_BUCHUNGEN = {
     geschlossen: false,
     moeglich: false,
     stornos: 0,
-    grund: "Die Akte hat keine Buchungen; sie lässt sich endgültig löschen (E-45).",
+    grund: "Die Akte hat keine Buchungen; sie lässt sich endgültig löschen.",
   },
 };
 const IRRTUEMLICH = {
@@ -368,7 +368,7 @@ describe("Akte", () => {
   });
 
   it("nennt den Grund, wenn die Akte sich nicht als irrtümlich schließen lässt", async () => {
-    const grund = "Die Akte hat eine Festschreibung; deren Buchungen werden nie storniert (E-28).";
+    const grund = "Die Akte hat eine Festschreibung; deren Buchungen werden nie storniert.";
     bildeApiNach({
       [`/api/verbindlichkeiten/akten/${ID}`]: {
         ...DETAIL,
@@ -474,6 +474,7 @@ describe("Akte", () => {
       target: { value: jonas.id },
     });
     fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig übertragen" }));
     await waitFor(() => expect(window.location.hash).toBe("#/akten"));
     window.location.hash = "";
   });

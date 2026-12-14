@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../testhilfen";
 import {
   ALTE_SICHERUNGEN_ENTFERNTER,
+  ENDGUELTIG_GETRENNT,
   FOLGEN_DES_WECHSELS,
   GRENZE_DER_TRENNUNG,
   Haushalt,
@@ -231,6 +233,29 @@ describe("Haushalt", () => {
     expect(screen.queryByRole("button", { name: "Auf „getrennt“ umstellen" })).toBeNull();
   });
 
+  it("lädt den Beitrag der Module nach dem Entfernen neu", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_getrennt"),
+      "/api/benutzer": [ERIKA, JONAS],
+      "GET /api/einladungen": [],
+      [`POST /api/benutzer/${JONAS.id}/entfernung`]: {
+        laeuft: false,
+        offene_dokumente: 0,
+        sicherungsauftrag: null,
+      },
+    });
+    const geladen = vi.fn();
+    function Beitrag() {
+      useEffect(() => geladen(), []);
+      return <p>Beitrag eines Moduls</p>;
+    }
+    render(<Haushalt verwaltung={<Beitrag />} />);
+    fireEvent.click(await screen.findByRole("button", { name: "jonas entfernen" }));
+    expect(geladen).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig entfernen" }));
+    await waitFor(() => expect(geladen).toHaveBeenCalledTimes(2));
+  });
+
   it("stellt den gemeinsamen Haushalt nach der Rückfrage auf „getrennt“ um", async () => {
     const attrappe = bildeApiNach({
       "/api/haushalt": haushalt("haushalt_gemeinsam"),
@@ -244,6 +269,13 @@ describe("Haushalt", () => {
     expect(frage.textContent).toContain(FOLGEN_DES_WECHSELS);
     expect(frage.textContent).toContain(GRENZE_DER_TRENNUNG);
     expect(await barrieren(container)).toEqual([]);
+    // Ohne ausdrückliche Bestätigung geht nichts hinaus.
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig umstellen" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Bitte bestätige, dass es nicht zurück auf „gemeinsam“ geht.",
+    );
+    expect(anfragen(attrappe).filter((a) => a.method === "PUT")).toEqual([]);
+    fireEvent.click(screen.getByLabelText(ENDGUELTIG_GETRENNT));
     fireEvent.click(screen.getByRole("button", { name: "Endgültig umstellen" }));
     await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "PUT")).toBe(true));
     const put = anfragen(attrappe).find((a) => a.method === "PUT")!;

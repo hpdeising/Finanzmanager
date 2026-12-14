@@ -53,17 +53,25 @@ function Uebertragen({
 }) {
   const [an, setAn] = useState("");
   const [eigene, setEigene] = useState<EigeneStufe>("keine");
+  const [frage, setFrage] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [sendet, setSendet] = useState(false);
+  const empfaenger = personen.find((p) => p.id === an)?.anmeldename ?? "";
 
-  async function absenden(ereignis: FormEvent) {
+  function fragen(ereignis: FormEvent) {
     ereignis.preventDefault();
+    setFehler(null);
+    setFrage(true);
+  }
+
+  async function uebertrage() {
     setSendet(true);
     const { error } = await api.POST("/api/verbindlichkeiten/akten/{akte_id}/uebertragung", {
       params: { path: { akte_id: akteId } },
       body: { an, eigene_stufe: eigene },
     });
     setSendet(false);
+    setFrage(false);
     if (error) {
       setFehler(fehlertext(error));
       return;
@@ -71,8 +79,41 @@ function Uebertragen({
     uebertragen(eigene);
   }
 
+  if (frage) {
+    return (
+      <div className="kern-stack" role="group" aria-labelledby="fg-frage">
+        <h3 className="kern-heading-small" id="fg-frage">
+          Akte an {empfaenger} übertragen?
+        </h3>
+        <p className="kern-body">
+          Danach gehört die Akte {empfaenger}; freigeben, übertragen und löschen kann dann nur noch{" "}
+          {empfaenger}.{" "}
+          {eigene === "keine"
+            ? "Du siehst die Akte danach nicht mehr."
+            : `Du behältst die Stufe „${STUFE[eigene]}“.`}
+        </p>
+        <div className="fm-aktionen">
+          <button
+            type="button"
+            className="kern-btn kern-btn--primary"
+            disabled={sendet}
+            onClick={() => void uebertrage()}
+          >
+            <span className="kern-label">Endgültig übertragen</span>
+          </button>
+          <button
+            type="button"
+            className="kern-btn kern-btn--secondary"
+            onClick={() => setFrage(false)}
+          >
+            <span className="kern-label">Abbrechen</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
-    <form onSubmit={(e) => void absenden(e)} className="kern-stack">
+    <form onSubmit={fragen} className="kern-stack">
       <h3 className="kern-heading-small">Akte übertragen</h3>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <div className="kern-form-input">

@@ -9,7 +9,7 @@
 // (E-53, P-22). Nach dem Entfernen meldet die Seite der App, dass der Schlüsselwechsel läuft; den
 // treibt die App an. Was ein Modul für Verwalter beiträgt (etwa Akten entfernter Personen), steht
 // unter „Verwaltung“; der Kern kennt das Modul nicht.
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
 import { formatiereZeitpunkt } from "./datum";
@@ -124,12 +124,20 @@ function Entfernen({
   );
 }
 
+export const ENDGUELTIG_GETRENNT = "Mir ist klar, dass es nicht zurück auf „gemeinsam“ geht.";
+
 function Wechsel({ gewechselt }: { gewechselt: () => void }) {
   const [frage, setFrage] = useState(false);
+  const [verstanden, setVerstanden] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [sendet, setSendet] = useState(false);
 
   async function wechsle() {
+    // Der Wechsel ist endgültig (P-22); ohne ausdrückliche Bestätigung geht nichts hinaus.
+    if (!verstanden) {
+      setFehler("Bitte bestätige, dass es nicht zurück auf „gemeinsam“ geht.");
+      return;
+    }
     setSendet(true);
     const { data, error } = await api.PUT("/api/haushalt/betriebsart", {
       body: { betriebsart: "haushalt_getrennt" },
@@ -163,6 +171,18 @@ function Wechsel({ gewechselt }: { gewechselt: () => void }) {
       </h3>
       <p className="kern-body">{FOLGEN_DES_WECHSELS}</p>
       <Meldung art="info">{GRENZE_DER_TRENNUNG}</Meldung>
+      <div className="kern-form-check">
+        <input
+          id="wechsel-verstanden"
+          type="checkbox"
+          className="kern-form-check__checkbox"
+          checked={verstanden}
+          onChange={(e) => setVerstanden(e.target.checked)}
+        />
+        <label className="kern-label" htmlFor="wechsel-verstanden">
+          {ENDGUELTIG_GETRENNT}
+        </label>
+      </div>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <div className="fm-aktionen">
         <button
@@ -178,6 +198,7 @@ function Wechsel({ gewechselt }: { gewechselt: () => void }) {
           className="kern-btn kern-btn--secondary"
           onClick={() => {
             setFehler(null);
+            setVerstanden(false);
             setFrage(false);
           }}
         >
@@ -364,6 +385,8 @@ export function Haushalt({
   const [fehler, setFehler] = useState<string | null>(null);
   const [neu, setNeu] = useState<Neu | null>(null);
   const [zuEntfernen, setZuEntfernen] = useState<Person | null>(null);
+  // Zählt jedes Laden; der Beitrag der Module lädt mit, etwa nach dem Entfernen einer Person.
+  const [fassung, setFassung] = useState(0);
 
   const lade = useCallback(async () => {
     const [haushalt, personen] = await Promise.all([
@@ -382,6 +405,7 @@ export function Haushalt({
       personen: personen.data,
       einladungen: einladungen?.data ?? null,
     });
+    setFassung((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -480,7 +504,7 @@ export function Haushalt({
           )}
         </div>
       </div>
-      {verwalter && verwaltung}
+      {verwalter && <Fragment key={fassung}>{verwaltung}</Fragment>}
     </section>
   );
 }

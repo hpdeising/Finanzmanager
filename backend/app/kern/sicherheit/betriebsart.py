@@ -66,8 +66,6 @@ _MELDUNG: Final[dict[Betriebsart, str]] = {
         "Mit nur einer Person gibt es keine Betriebsart zu wechseln; sie wird beim Einladen "
         "der zweiten Person gewählt."
     ),
-    "haushalt_getrennt": (
-        "Ein getrennter Haushalt lässt sich nicht wieder für alle öffnen (offener Prüfpunkt P-22)."
-    ),
+    "haushalt_getrennt": "Ein getrennter Haushalt lässt sich nicht wieder für alle öffnen.",
     "haushalt_gemeinsam": "Diesen Wechsel gibt es nicht.",
 }

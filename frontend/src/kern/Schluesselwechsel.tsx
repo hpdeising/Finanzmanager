@@ -4,7 +4,8 @@
 // Wechsel in Abschnitten an und zeigt, wie viele Dokumente noch offen sind. Bricht er ab (Seite
 // geschlossen, Server nicht erreichbar), setzt ihn die nächste Anmeldung eines verbleibenden
 // Benutzers fort. Fehlt der Speicherort der Dokumente, antwortet der Server mit 503 und ändert
-// nichts; dann wartet die Anzeige auf einen neuen Versuch. Ist alles neu verschlüsselt, legt der
+// nichts; dann sagt die Anzeige das in eigenen Worten, ohne Pfade, und wartet auf einen neuen
+// Versuch. Ebenso, wenn der Server nicht antwortet. Ist alles neu verschlüsselt, legt der
 // Server einen Sicherungsauftrag an; den meldet die Anzeige der App (E-44).
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -13,6 +14,14 @@ import { Meldung } from "./Meldung";
 
 /** Pause zwischen zwei Abschnitten in Millisekunden. */
 export const PAUSE = 200;
+
+/** Antwort 503: Die Dokumente sind nicht erreichbar; der Server hat nichts geändert. */
+export const DOKUMENTE_NICHT_ERREICHBAR =
+  "Die Dokumente sind gerade nicht erreichbar. Geändert wurde nichts. Prüfe, ob der " +
+  "Finanzmanager vollständig gestartet ist, und versuche es dann erneut.";
+
+export const SERVER_NICHT_ERREICHBAR =
+  "Der Server antwortet nicht. Geändert wurde nichts. Versuche es gleich noch einmal.";
 
 type Anzeige = { art: "laeuft"; offen: number | null } | { art: "wartet"; grund: string };
 
@@ -29,12 +38,24 @@ export function Schluesselwechsel({
 
   const weiter = useCallback(async () => {
     for (;;) {
-      const { data, error } = await api.POST("/api/schluesselwechsel/abschnitt");
+      let antwort;
+      try {
+        antwort = await api.POST("/api/schluesselwechsel/abschnitt");
+      } catch {
+        if (aktiv.current) {
+          setAnzeige({ art: "wartet", grund: SERVER_NICHT_ERREICHBAR });
+        }
+        return;
+      }
       if (!aktiv.current) {
         return;
       }
+      const { data, error, response } = antwort;
       if (!data) {
-        setAnzeige({ art: "wartet", grund: fehlertext(error) });
+        setAnzeige({
+          art: "wartet",
+          grund: response.status === 503 ? DOKUMENTE_NICHT_ERREICHBAR : fehlertext(error),
+        });
         return;
       }
       if (!data.laeuft) {
@@ -60,7 +81,7 @@ export function Schluesselwechsel({
   if (anzeige.art === "wartet") {
     return (
       <section className="kern-stack" aria-label="Schlüsselwechsel">
-        <Meldung art="warning">Der Schlüsselwechsel wartet: {anzeige.grund}</Meldung>
+        <Meldung art="warning">Der Schlüsselwechsel wartet. {anzeige.grund}</Meldung>
         <div>
           <button
             type="button"

@@ -3,7 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { barrieren } from "../testhilfen";
-import { Schluesselwechsel } from "./Schluesselwechsel";
+import {
+  DOKUMENTE_NICHT_ERREICHBAR,
+  SERVER_NICHT_ERREICHBAR,
+  Schluesselwechsel,
+} from "./Schluesselwechsel";
 
 afterEach(() => {
   cleanup();
@@ -54,20 +58,42 @@ describe("Schlüsselwechsel", () => {
     );
   });
 
-  it("wartet, wenn der Speicherort fehlt, und versucht es auf Wunsch erneut", async () => {
+  it("wartet, wenn die Dokumente fehlen, und versucht es auf Wunsch erneut", async () => {
     const attrappe = folge([
-      json(503, { detail: "Der Speicherort der Dokumente ist nicht erreichbar." }),
+      json(503, { detail: "Der Speicherort /var/lib/geheim ist nicht eingerichtet." }),
       stand(0, false),
     ]);
     const fertig = vi.fn();
     const { container } = render(<Schluesselwechsel fertig={fertig} pause={0} />);
-    expect(await screen.findByText(/Der Schlüsselwechsel wartet/)).toBeTruthy();
-    expect(screen.getByText(/Speicherort der Dokumente ist nicht erreichbar/)).toBeTruthy();
+    const meldung = await screen.findByText(/Der Schlüsselwechsel wartet/);
+    // Eigene Worte statt der Meldung des Servers: nie ein Pfad.
+    expect(meldung.textContent).toContain(DOKUMENTE_NICHT_ERREICHBAR);
+    expect(meldung.textContent).not.toContain("/var/lib");
     expect(fertig).not.toHaveBeenCalled();
     expect(await barrieren(container)).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
     await waitFor(() => expect(fertig).toHaveBeenCalledWith(null));
     expect(attrappe).toHaveBeenCalledTimes(2);
+  });
+
+  it("zeigt andere Ablehnungen mit der Meldung des Servers", async () => {
+    folge([json(409, { detail: "Ein anderer Schlüsselwechsel läuft." })]);
+    render(<Schluesselwechsel fertig={() => {}} pause={0} />);
+    expect((await screen.findByText(/Der Schlüsselwechsel wartet/)).textContent).toContain(
+      "Ein anderer Schlüsselwechsel läuft.",
+    );
+  });
+
+  it("wartet, wenn der Server nicht antwortet", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    render(<Schluesselwechsel fertig={() => {}} pause={0} />);
+    expect((await screen.findByText(/Der Schlüsselwechsel wartet/)).textContent).toContain(
+      SERVER_NICHT_ERREICHBAR,
+    );
+    expect(screen.getByRole("button", { name: "Erneut versuchen" })).toBeTruthy();
   });
 
   it("hört auf, sobald die Anzeige verschwindet", async () => {

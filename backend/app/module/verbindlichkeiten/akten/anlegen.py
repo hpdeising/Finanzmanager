@@ -265,7 +265,7 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         msg = "Eine Zahlung entsteht mit ihrer Buchung über erfasse_zahlung."
         raise EingabeUngueltigError(msg)
     if ereignis.typ is Ereignistyp.AKTE_IRRTUEMLICH:
-        msg = "Als irrtümlich angelegt wird eine Akte über die eigene Aktion geschlossen (E-46)."
+        msg = "Als irrtümlich angelegt wird eine Akte über die eigene Aktion geschlossen."
         raise EingabeUngueltigError(msg)
     zeile = EreignisZeile(
         akte_id=akte_id, typ=ereignis.typ.value, datum=ereignis.datum, details=details(ereignis)
@@ -337,7 +337,7 @@ def loesche_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis_id: uuid.
     pruefe_offen(session, akte_id)
     zeile = _ereignis(session, akte_id, ereignis_id)
     if zeile.buchung_id is not None:
-        msg = "Eine Zahlung wird nicht gelöscht, sondern storniert (Kap. 4.1)."
+        msg = "Eine Zahlung wird nicht gelöscht, sondern storniert."
         raise EingabeUngueltigError(msg)
     session.delete(zeile)
     session.flush()

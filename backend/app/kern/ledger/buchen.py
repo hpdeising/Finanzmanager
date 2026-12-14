@@ -117,7 +117,7 @@ def pruefe_buchungsentwurf(
             msg = "Buchungsdatum muss ein datetime.date sein."
             raise TypeError(msg)
         if buchungsdatum < wertstellung:
-            msg = "Das Buchungsdatum liegt nie vor der Wertstellung (E-26)."
+            msg = "Das Buchungsdatum liegt nie vor der Wertstellung."
             raise BuchungUngueltigError(msg)
     if len(postings) < 2:
         msg = "Eine Buchung braucht mindestens zwei Postings."
@@ -230,7 +230,7 @@ def storniere(
         msg = "Ein Storno wird nicht storniert; die Korrektur ist eine Neubuchung."
         raise StornoNichtMoeglichError(msg)
     if not original.stornierbar:
-        msg = "Die Buchung ist nicht stornierbar (E-28)."
+        msg = "Die Buchung ist nicht stornierbar."
         raise StornoNichtMoeglichError(msg)
     if session.scalar(select(Buchung.id).where(Buchung.storno_von == buchung_id)) is not None:
         msg = "Die Buchung ist bereits storniert."
@@ -240,7 +240,7 @@ def storniere(
         raise TypeError(msg)
     datum = original.buchungsdatum if buchungsdatum is None else buchungsdatum
     if datum < original.buchungsdatum:
-        msg = "Das Buchungsdatum eines Stornos liegt nicht vor dem der Ursprungsbuchung (E-28)."
+        msg = "Das Buchungsdatum eines Stornos liegt nicht vor dem der Ursprungsbuchung."
         raise StornoNichtMoeglichError(msg)
     gegenpostings = [
         PostingEingabe(posting.konto_id, -posting.betrag)

@@ -25,6 +25,24 @@ const ENTFERNT = {
 const LISTE = "/api/verbindlichkeiten/entfernte-akten";
 
 describe("Akten entfernter Personen", () => {
+  it("sagt bei einer einzelnen Akte „gehört“", async () => {
+    bildeApiNach({
+      [`GET ${LISTE}`]: [{ ...ENTFERNT, anzahl: 1 }],
+      "/api/benutzer": [ERIKA],
+      [`POST ${LISTE}/${ENTFERNT.benutzer_id}/uebertragung`]: { anzahl: 1 },
+    });
+    render(<AktenEntfernter />);
+    fireEvent.change(await screen.findByLabelText("Akten von jonas (1) übertragen an"), {
+      target: { value: ERIKA.id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    expect(
+      screen.getByRole("group", { name: "1 Akte von jonas an erika übertragen?" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig übertragen" }));
+    expect(await screen.findByText("1 Akte von jonas gehört jetzt erika.")).toBeTruthy();
+  });
+
   it("zeigt nichts, wenn der Server ablehnt (kein Verwalter)", async () => {
     const attrappe = bildeApiNach({
       [LISTE]: new Response(JSON.stringify({ detail: "Nur ein Verwalter." }), {
@@ -57,6 +75,15 @@ describe("Akten entfernter Personen", () => {
     expect(anfragen(attrappe).filter((a) => a.method === "POST")).toEqual([]);
     fireEvent.change(an, { target: { value: ERIKA.id } });
     fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    // Erst die Rückfrage; abbrechen sendet nichts.
+    expect(
+      screen.getByRole("group", { name: "3 Akten von jonas an erika übertragen?" }),
+    ).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(anfragen(attrappe).filter((a) => a.method === "POST")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Übertragen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig übertragen" }));
     expect(await screen.findByText("3 Akten von jonas gehören jetzt erika.")).toBeTruthy();
     const post = anfragen(attrappe).find((a) => a.method === "POST")!;
     expect(JSON.parse(await post.text())).toEqual({ an: ERIKA.id });

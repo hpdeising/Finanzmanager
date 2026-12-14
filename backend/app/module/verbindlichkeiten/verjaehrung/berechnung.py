@@ -194,7 +194,7 @@ def verjaehrung_berechnen(
     """
     einstellungen = einstellungen or Verjaehrungseinstellungen()
     if einstellungen.p02_neubeginn is NeubeginnUmfang.ANGERECHNETE and anrechnungen is None:
-        msg = "P-02 = angerechnete braucht die Anrechnungen."
+        msg = "Der Neubeginn nur für angerechnete Bestandteile braucht die Anrechnungen."
         raise ValueError(msg)
     erfasst = sorted(
         (e for e in ereignisse if e.datum is not None and e.datum <= stichtag),

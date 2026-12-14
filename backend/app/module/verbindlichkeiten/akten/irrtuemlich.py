@@ -37,8 +37,8 @@ from app.module.verbindlichkeiten.domain import Ereignistyp
 
 GESPERRT = "Die Akte ist als irrtümlich angelegt geschlossen; sie nimmt nichts mehr an."
 SCHON_GESCHLOSSEN = "Die Akte ist schon als irrtümlich angelegt geschlossen."
-OHNE_BUCHUNGEN = "Die Akte hat keine Buchungen; sie lässt sich endgültig löschen (E-45)."
-FESTGESCHRIEBEN = "Die Akte hat eine Festschreibung; deren Buchungen werden nie storniert (E-28)."
+OHNE_BUCHUNGEN = "Die Akte hat keine Buchungen; sie lässt sich endgültig löschen."
+FESTGESCHRIEBEN = "Die Akte hat eine Festschreibung; deren Buchungen werden nie storniert."
 
 
 @dataclass(frozen=True, slots=True)

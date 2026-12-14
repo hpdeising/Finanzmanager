@@ -133,7 +133,10 @@ def test_kein_weg_zurueck(umgebung: Umgebung) -> None:
     vorher = protokoll(umgebung)
     antwort = wechsle(client, GEMEINSAM)
     assert antwort.status_code == 409, antwort.text
-    assert "P-22" in antwort.json()["detail"]
+    # Texte für Benutzer nennen keine internen Kürzel (Vorgabe vom 14.12.2026).
+    assert antwort.json()["detail"] == (
+        "Ein getrennter Haushalt lässt sich nicht wieder für alle öffnen."
+    )
     assert betriebsart(client) == "haushalt_getrennt"
     assert protokoll(umgebung) == vorher
 
