@@ -85,6 +85,21 @@ class Ablage:
         except FileNotFoundError:
             return None
 
+    def enthaelt_dokumente(self) -> bool:
+        """Liegt mindestens eine Dokumentdatei im Verzeichnis? Zwischenstände zählen nicht.
+
+        Ist das Verzeichnis leer, obwohl die Datenbank Dokumente kennt, ist meist das Volume
+        nicht eingebunden; dann darf nichts so tun, als wären die Dateien verloren.
+        """
+        for eintrag in os.scandir(self._basis):
+            try:
+                uuid.UUID(eintrag.name)
+            except ValueError:
+                continue
+            if eintrag.is_file(follow_symlinks=False):
+                return True
+        return False
+
     def loesche(self, dokument_id: uuid.UUID) -> None:
         """Datei entfernen; fehlt sie schon, ist nichts zu tun."""
         self._pfad(dokument_id).unlink(missing_ok=True)

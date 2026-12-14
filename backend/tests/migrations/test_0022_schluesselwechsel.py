@@ -3,8 +3,8 @@
 E-52).
 
 Geprüft werden die Rechte der Laufzeitrolle, die Prüfungen, der eindeutige laufende Wechsel je
-Haushalt, das Audit-Log, der neue Anlass für Sicherungsaufträge und der Rückweg. Alle Daten
-sind erfunden.
+Haushalt, die Schlüsselversion der Sitzung, das Audit-Log, der neue Anlass für
+Sicherungsaufträge und der Rückweg. Alle Daten sind erfunden.
 """
 
 import uuid
@@ -49,6 +49,25 @@ def roh_wechsel(
         ),
         {"h": haushalt_id, "a": alte_version, "n": neue_version, "d": alter_dek, "b": beendet},
     ).scalar_one()
+
+
+def roh_sitzung(sitzung: Session, benutzer_id: uuid.UUID, **spalten: object) -> None:
+    werte: dict[str, object] = {
+        "token_hash": "a" * 64,
+        "benutzer_id": benutzer_id,
+        "csrf_token": "b" * 64,
+        "dek": bytes(60),
+        "schluesselversion": 1,
+        **spalten,
+    }
+    werte = {k: v for k, v in werte.items() if v is not None}
+    sitzung.execute(
+        text(
+            f"INSERT INTO sitzung ({', '.join(werte)})"  # noqa: S608 – feste Spaltennamen
+            f" VALUES ({', '.join(':' + k for k in werte)})"
+        ),
+        werte,
+    )
 
 
 def rechte(owner_engine: Engine, tabelle: str) -> set[str]:
@@ -97,6 +116,11 @@ def test_rechte_der_laufzeitrolle(
     assert update_spalten(owner_engine, tabelle) == spalten
 
 
+def test_sitzung_darf_ihre_schluesselversion_aendern(owner_engine: Engine) -> None:
+    """Die handelnde Sitzung bekommt beim Entfernen den neuen DEK und seine Version."""
+    assert update_spalten(owner_engine, "sitzung") == ["dek", "schluesselversion", "zuletzt_aktiv"]
+
+
 def test_umschlaege_lassen_sich_loeschen(owner_engine: Engine) -> None:
     """Beim Entfernen verschwinden die Umschläge der Person (E-52)."""
     assert "DELETE" in rechte(owner_engine, "schluessel_umschlag")
@@ -130,6 +154,23 @@ def test_pruefungen(session: Session, aenderung: dict[str, Any], constraint: str
     with pytest.raises(DBAPIError) as fehler:
         roh_wechsel(session, haushalt_id, **aenderung)
     assert constraint_name(fehler.value) == constraint
+
+
+@pytest.mark.parametrize(("version", "fehlercode"), [(None, "23502"), (0, "23514"), (-1, "23514")])
+def test_schluesselversion_der_sitzung_pflicht_und_positiv(
+    session: Session, version: int | None, fehlercode: str
+) -> None:
+    """Ohne Vorgabe: Jede Sitzung nennt die Version ihres DEK ausdrücklich."""
+    benutzer_id = roh_benutzer(session)
+    with pytest.raises(DBAPIError) as fehler:
+        roh_sitzung(session, benutzer_id, schluesselversion=version)
+    assert sqlstate(fehler.value) == fehlercode
+    if fehlercode == "23514":
+        assert constraint_name(fehler.value) == "ck_sitzung_schluesselversion"
+
+
+def test_sitzung_mit_version(session: Session) -> None:
+    roh_sitzung(session, roh_benutzer(session), schluesselversion=2)
 
 
 def test_beendet_ohne_alten_dek(session: Session) -> None:
@@ -209,6 +250,12 @@ def test_rueckweg_ohne_wechsel(admin_url: URL) -> None:
             assert "DELETE" not in rechte(owner, "schluessel_umschlag")
             assert update_spalten(owner, "dokument") == []
             assert update_spalten(owner, "sicherungsschluessel") == []
+            assert update_spalten(owner, "sitzung") == ["zuletzt_aktiv"]
+            assert katalog(
+                owner,
+                "SELECT count(*) FROM information_schema.columns"
+                " WHERE table_name = 'sitzung' AND column_name = 'schluesselversion'",
+            ) == [(0,)]
             migriere(datenbank.owner_url)
             assert katalog(owner, "SELECT version_num FROM alembic_version") == [(HEAD,)]
         finally:

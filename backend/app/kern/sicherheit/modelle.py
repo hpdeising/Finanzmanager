@@ -80,6 +80,7 @@ class Sitzung(Basis):
         CheckConstraint("csrf_token ~ '^[0-9a-f]{64}$'", name="csrf_token_format"),
         CheckConstraint("zuletzt_aktiv >= angelegt_am", name="aktiv_nach_beginn"),
         CheckConstraint("octet_length(dek) = 60", name="dek_laenge"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
     )
 
     token_hash: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -93,6 +94,9 @@ class Sitzung(Basis):
     )
     dek: Mapped[bytes] = mapped_column(LargeBinary)
     """DEK, umschlossen mit einem Schlüssel aus dem Token (``umschliesse_fuer_sitzung``)."""
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    """Version dieses DEK; weicht sie von der aktuellen des Haushalts ab, endet die Sitzung
+    (E-52, Migration 0022)."""
 
 
 class SchluesselUmschlag(Basis):

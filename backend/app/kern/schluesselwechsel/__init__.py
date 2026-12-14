@@ -4,6 +4,7 @@
 from app.kern.schluesselwechsel.register import REGISTER, Datensatzregister, Neuverschluesselung
 from app.kern.schluesselwechsel.wechsel import (
     ABSCHNITT,
+    AblageNichtBereitError,
     BenutzerUnbekanntError,
     EntfernenNichtErlaubtError,
     SchluesselPasstNichtError,
@@ -17,6 +18,7 @@ from app.kern.schluesselwechsel.wechsel import (
 __all__ = [
     "ABSCHNITT",
     "REGISTER",
+    "AblageNichtBereitError",
     "BenutzerUnbekanntError",
     "Datensatzregister",
     "EntfernenNichtErlaubtError",

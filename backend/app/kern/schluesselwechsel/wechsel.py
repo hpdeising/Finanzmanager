@@ -63,7 +63,11 @@ from app.kern.sicherheit.schluesselbund import (
 )
 from app.kern.sicherheit.zugang import stelle_dek_zu
 from app.kern.sicherung.auftrag import lege_auftrag_an
-from app.kern.sicherung.schluessel import ersetze_sicherungsschluessel
+from app.kern.sicherung.schluessel import (
+    ersetze_sicherungsschluessel,
+    oeffne_privat,
+    sicherungsschluessel,
+)
 
 ABSCHNITT: Final = 20
 """Dokumente je Abschnitt; ein Vorschlag aus dem Entwurf zu M9a, keine Rechtsregel."""
@@ -83,8 +87,12 @@ class SchluesselwechselLaeuftError(RuntimeError):
     """Ein Schlüsselwechsel läuft noch; erst danach lässt sich wieder jemand entfernen."""
 
 
+class AblageNichtBereitError(RuntimeError):
+    """Dokumente sind offen, aber die Ablage fehlt oder enthält keine einzige Dokumentdatei."""
+
+
 class SchluesselPasstNichtError(RuntimeError):
-    """Der DEK der Sitzung ist nicht der neue; die Sitzung stammt von vor dem Wechsel."""
+    """Der DEK der Sitzung ist nicht der aktuelle des Haushalts."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,9 +138,9 @@ def _sperre_zugang(session: Session, benutzer: Benutzer, zeitpunkt: datetime) ->
 
 def _beginne_wechsel(
     session: Session, *, haushalt_id: uuid.UUID, alter_dek: bytes, zeitpunkt: datetime
-) -> bytes:
+) -> tuple[bytes, int]:
     """Schritt 2 von E-52: neuer DEK, Zustellung an alle aktiven Benutzer, neues Schlüsselpaar
-    der Sicherung. Gibt den neuen DEK."""
+    der Sicherung. Gibt den neuen DEK und seine Version."""
     alte_version = aktuelle_schluesselversion(session, haushalt_id)
     dek = neuer_dek()
     session.add(
@@ -174,13 +182,18 @@ def _beginne_wechsel(
         )
     ersetze_sicherungsschluessel(session, haushalt_id=haushalt_id, dek=dek, zeitpunkt=zeitpunkt)
     session.flush()
-    return dek
+    return dek, alte_version + 1
 
 
 def _beende_alte_sitzungen(
-    session: Session, *, haushalt_id: uuid.UUID, token: str, dek: bytes
+    session: Session, *, haushalt_id: uuid.UUID, token: str, dek: bytes, schluesselversion: int
 ) -> None:
-    """Sitzungen mit dem alten DEK enden; die handelnde bekommt den neuen."""
+    """Sitzungen mit dem alten DEK enden; die handelnde bekommt den neuen.
+
+    Eine Sitzung, die eine gleichzeitige Anmeldung erst nach diesem Schritt festschreibt, sieht
+    das Löschen nicht. Sie trägt aber die alte Version und endet bei ihrer ersten Anfrage
+    (``pruefe_sitzung``).
+    """
     eigene = token_hash(token)
     benutzer = select(Benutzer.id).where(Benutzer.haushalt_id == haushalt_id)
     session.execute(
@@ -189,8 +202,21 @@ def _beende_alte_sitzungen(
     session.execute(
         update(Sitzung)
         .where(Sitzung.token_hash == eigene)
-        .values(dek=umschliesse_fuer_sitzung(token, eigene, dek))
+        .values(
+            dek=umschliesse_fuer_sitzung(token, eigene, dek), schluesselversion=schluesselversion
+        )
     )
+
+
+def _pruefe_aktuellen_dek(session: Session, haushalt_id: uuid.UUID, dek: bytes) -> None:
+    """``dek`` muss der aktuelle DEK sein, sonst würde ein falscher als „alter“ umschlossen und
+    der echte ginge verloren. Prüfstein ist der private Schlüssel der Sicherung: Er ist mit dem
+    aktuellen DEK umschlossen (E-44, E-52).
+    """
+    schluessel = sicherungsschluessel(session, haushalt_id)
+    if schluessel is None or oeffne_privat(haushalt_id, dek, schluessel.privat) is None:
+        msg = "Der Schlüssel der Sitzung ist nicht der aktuelle des Haushalts."
+        raise SchluesselPasstNichtError(msg)
 
 
 def entferne_benutzer(
@@ -211,6 +237,8 @@ def entferne_benutzer(
             selbst entfernen will.
         BenutzerUnbekanntError: wenn es im Haushalt keinen aktiven Benutzer ``benutzer_id`` gibt.
         SchluesselwechselLaeuftError: wenn noch ein Schlüsselwechsel läuft.
+        SchluesselPasstNichtError: wenn ``dek`` nicht der aktuelle DEK des Haushalts ist;
+            geändert ist dann nichts.
     """
     if not handelnder.verwalter or handelnder.deaktiviert_am is not None:
         msg = "Benutzer entfernen darf nur ein Verwalter."
@@ -228,6 +256,7 @@ def entferne_benutzer(
     if laufender_wechsel(session, haushalt_id, sperren=True) is not None:
         msg = "Ein Schlüsselwechsel läuft noch."
         raise SchluesselwechselLaeuftError(msg)
+    _pruefe_aktuellen_dek(session, haushalt_id, dek)
 
     _sperre_zugang(session, ziel, zeitpunkt)
     session.execute(delete(Einladung).where(Einladung.haushalt_id == haushalt_id))
@@ -238,8 +267,12 @@ def entferne_benutzer(
     )
     if aktive == 1 and haushalt.betriebsart != "einzel":
         haushalt.betriebsart = "einzel"
-    neuer = _beginne_wechsel(session, haushalt_id=haushalt_id, alter_dek=dek, zeitpunkt=zeitpunkt)
-    _beende_alte_sitzungen(session, haushalt_id=haushalt_id, token=token, dek=neuer)
+    neuer, version = _beginne_wechsel(
+        session, haushalt_id=haushalt_id, alter_dek=dek, zeitpunkt=zeitpunkt
+    )
+    _beende_alte_sitzungen(
+        session, haushalt_id=haushalt_id, token=token, dek=neuer, schluesselversion=version
+    )
     session.flush()
     return stand(session, haushalt_id)
 
@@ -290,8 +323,14 @@ def setze_fort(
     beschädigt; es bekommt die neue Version, damit der Wechsel enden kann, und bleibt beim
     Lesen als beschädigt erkennbar. Protokolliert wird nur seine ID.
 
+    Sind Dokumente offen und fehlt die Ablage oder enthält sie keine einzige Dokumentdatei, ist
+    das Verzeichnis vermutlich nicht eingebunden. Dann bricht der Abschnitt vor jeder Änderung
+    ab, statt alle Dokumente als beschädigt hochzuzählen.
+
     Raises:
         SchluesselPasstNichtError: wenn ``dek`` nicht der neue DEK ist.
+        AblageNichtBereitError: wenn Dokumente offen sind und die Ablage fehlt oder leer ist;
+            geändert ist dann nichts.
     """
     wechsel = laufender_wechsel(session, haushalt_id, sperren=True)
     if wechsel is None:
@@ -300,9 +339,14 @@ def setze_fort(
     if bund.version != wechsel.neue_version or bund.alter_dek is None:
         msg = "Der Schlüssel der Sitzung passt nicht zum laufenden Wechsel."
         raise SchluesselPasstNichtError(msg)
+    if _offene_dokumente(session, haushalt_id, wechsel) and (
+        ablage is None or not ablage.enthaelt_dokumente()
+    ):
+        msg = "Die Ablage der Dokumente fehlt oder ist leer."
+        raise AblageNichtBereitError(msg)
     for funktion in REGISTER.funktionen():
         funktion(session, haushalt_id, bund)
-    if ablage is not None:
+    if ablage is not None:  # sonst ist kein Dokument offen (oben geprüft)
         dokumente = session.scalars(
             select(Dokument)
             .where(

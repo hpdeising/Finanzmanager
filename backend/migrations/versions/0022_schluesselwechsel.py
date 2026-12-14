@@ -12,7 +12,12 @@ Umsetzung von Fachkonzept Kap. 4.5 und 11.1, E-52.
   - ``schluesselwechsel``: lesen, anlegen, den alten DEK löschen und das Ende setzen.
   - ``schluessel_umschlag``: löschen, nur beim Entfernen eines Benutzers.
   - ``dokument.schluesselversion`` ändern: Die Neuverschlüsselung zählt sie hoch.
-  - ``sitzung.dek`` ändern: Die Sitzung, die den Wechsel beginnt, bekommt den neuen DEK.
+  - ``sitzung.dek`` und ``sitzung.schluesselversion`` ändern: Die Sitzung, die den Wechsel
+    beginnt, bekommt den neuen DEK.
+- sitzung.schluesselversion: Version des DEK, den die Sitzung hält. Eine Sitzung mit einer
+  anderen als der aktuellen Version des Haushalts endet bei der nächsten Anfrage (E-52).
+  Bestehende Sitzungen halten Version 1; einen Standardwert gibt es danach nicht, jede neue
+  Sitzung nennt ihre Version.
   - ``sicherungsschluessel``: das Schlüsselpaar der Sicherung ersetzen.
 - sicherungsauftrag.anlass: neu ``schluesselwechsel_beendet`` (Kap. 11.1, E-52).
 
@@ -80,7 +85,15 @@ def upgrade() -> None:
 
     op.execute(f"GRANT DELETE ON public.schluessel_umschlag TO {APP}")
     op.execute(f"GRANT UPDATE (schluesselversion) ON public.dokument TO {APP}")
-    op.execute(f"GRANT UPDATE (dek) ON public.sitzung TO {APP}")
+    op.add_column(
+        "sitzung",
+        sa.Column("schluesselversion", sa.Integer(), server_default="1", nullable=False),
+    )
+    op.alter_column("sitzung", "schluesselversion", server_default=None)
+    op.create_check_constraint(
+        op.f("ck_sitzung_schluesselversion"), "sitzung", "schluesselversion >= 1"
+    )
+    op.execute(f"GRANT UPDATE (dek, schluesselversion) ON public.sitzung TO {APP}")
     op.execute(
         f"GRANT UPDATE (oeffentlich, privat, angelegt_am) ON public.sicherungsschluessel TO {APP}"
     )
@@ -114,7 +127,8 @@ def downgrade() -> None:
         "REVOKE UPDATE (oeffentlich, privat, angelegt_am) ON public.sicherungsschluessel"
         f" FROM {APP}"
     )
-    op.execute(f"REVOKE UPDATE (dek) ON public.sitzung FROM {APP}")
+    op.execute(f"REVOKE UPDATE (dek, schluesselversion) ON public.sitzung FROM {APP}")
+    op.drop_column("sitzung", "schluesselversion")
     op.execute(f"REVOKE UPDATE (schluesselversion) ON public.dokument FROM {APP}")
     op.execute(f"REVOKE DELETE ON public.schluessel_umschlag FROM {APP}")
     op.drop_table("schluesselwechsel")

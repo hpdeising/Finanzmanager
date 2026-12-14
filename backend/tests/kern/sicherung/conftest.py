@@ -67,7 +67,13 @@ def instanz(pg_bin: str, admin_url: URL, tmp_path: Path) -> Iterator[Instanz]:
                 )
                 assert zugang.wiederherstellungsschluessel is not None
                 stelle_sicherungsschluessel_sicher(session, haushalt_id=haushalt.id, dek=zugang.dek)
-                starte_sitzung(session, benutzer_id=benutzer.id, dek=zugang.dek, zeitpunkt=T0)
+                starte_sitzung(
+                    session,
+                    benutzer_id=benutzer.id,
+                    dek=zugang.dek,
+                    schluesselversion=zugang.schluesselversion,
+                    zeitpunkt=T0,
+                )
                 original = buche_einmal(session, haushalt.id, "123.45")
                 storniere(session, buchung_id=original)
                 for name, daten in (("Titel.pdf", PDF), ("Brief.jpg", JPEG)):

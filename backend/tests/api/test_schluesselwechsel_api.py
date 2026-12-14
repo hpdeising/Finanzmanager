@@ -20,26 +20,31 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import erzeuge_app
 from app.kern.audit import BENUTZER_EINSTELLUNG, AuditEintrag
-from app.kern.dokumente import Ablage
+from app.kern.dokumente import Ablage, Dokument
 from app.kern.dokumente.verschluesselung import entschluessele, verschluessele
 from app.kern.haushalt import Haushalt
 from app.kern.schluesselwechsel import (
     REGISTER,
+    AblageNichtBereitError,
     Datensatzregister,
     SchluesselPasstNichtError,
+    entferne_benutzer,
     setze_fort,
 )
 from app.kern.schluesselwechsel import wechsel as wechsel_modul
 from app.kern.sicherheit import (
+    Benutzer,
     DekUmschlag,
     Einladung,
     Fehlversuch,
     GeraeteSperre,
     Schluesselbund,
+    Schluesselwechsel,
     Sitzung,
     dek_der_sitzung,
     jetzt,
     pruefe_sitzung,
+    starte_sitzung,
 )
 from app.kern.sicherung import Sicherungsauftrag, Sicherungsschluessel
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
@@ -354,6 +359,56 @@ def test_alter_schluessel_passt_nicht(umgebung: Umgebung) -> None:
             setze_fort(session, None, haushalt_id=haushalt_id, dek=alter_dek, zeitpunkt=jetzt())
 
 
+def test_leere_ablage_haelt_den_wechsel_an(umgebung: Umgebung) -> None:
+    """Ist das Verzeichnis leer, obwohl Dokumente offen sind (etwa Volume nicht eingebunden),
+    bricht der Abschnitt mit 503 ab: keine Version wird hochgezählt, kein Pfad genannt."""
+    client = umgebung.client
+    stand = zu_dritt(umgebung)
+    assert entferne(client, "jonas").status_code == 200
+    beiseite = umgebung.ablage.parent / "beiseite"
+    beiseite.mkdir()
+    for datei in umgebung.ablage.iterdir():
+        datei.rename(beiseite / datei.name)
+    (umgebung.ablage / f".{next(iter(stand.dokumente))}.neu").write_bytes(b"zwischen")
+    vorher = schnappschuss(umgebung)
+
+    antwort = client.post("/api/schluesselwechsel/abschnitt")
+
+    assert antwort.status_code == 503, antwort.text
+    meldung = antwort.json()["detail"]
+    assert str(umgebung.ablage) not in meldung
+    assert "/" not in meldung
+    assert "\\" not in meldung
+    assert schnappschuss(umgebung) == vorher
+    assert client.get("/api/schluesselwechsel").json() == {
+        "laeuft": True,
+        "offene_dokumente": 2,
+        "sicherungsauftrag": None,
+    }
+
+    # Wieder eingebunden: Der Wechsel geht weiter, als wäre nichts gewesen.
+    (umgebung.ablage / f".{next(iter(stand.dokumente))}.neu").unlink()
+    for datei in beiseite.iterdir():
+        datei.rename(umgebung.ablage / datei.name)
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    for dokument_id, daten in stand.dokumente.items():
+        assert inhalt(client, stand.akte, dokument_id) == daten
+
+
+def test_ohne_ablage_aendert_ein_abschnitt_nichts(umgebung: Umgebung) -> None:
+    client = umgebung.client
+    zu_dritt(umgebung)
+    assert entferne(client, "jonas").status_code == 200
+    dek = dek_des_clients(umgebung)
+    vorher = schnappschuss(umgebung)
+    with umgebung.fabrik() as session:
+        haushalt_id = session.scalars(select(Haushalt.id)).one()
+        with pytest.raises(AblageNichtBereitError):
+            setze_fort(session, None, haushalt_id=haushalt_id, dek=dek, zeitpunkt=jetzt())
+        session.commit()
+    assert schnappschuss(umgebung) == vorher
+
+
 def test_angemeldete_datensaetze_laufen_mit(
     umgebung: Umgebung, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -458,3 +513,169 @@ def test_akten_entfernter_nur_fuer_verwalter(umgebung: Umgebung) -> None:
         f"{V}/entfernte-akten/{jonas}/uebertragung", json={"an": benutzer_id(client, "lena")}
     )
     assert antwort.status_code == 403
+
+
+# --- Wettlauf: Sitzung mit veraltetem DEK (E-52) ------------------------------------------------
+
+
+def schnappschuss(umgebung: Umgebung) -> tuple[object, ...]:
+    """Alles, was eine Anfrage schreiben könnte, außer den Sitzungen selbst."""
+    with umgebung.fabrik() as session:
+        return (
+            sorted((p.name, p.read_bytes()) for p in umgebung.ablage.iterdir()),
+            sorted(
+                [tuple(z) for z in session.execute(select(Dokument.id, Dokument.schluesselversion))]
+            ),
+            sorted(
+                [
+                    tuple(z)
+                    for z in session.execute(
+                        select(Absender.benutzer_id, Absender.schluesselversion, Absender.inhalt)
+                    )
+                ]
+            ),
+            sorted(
+                [
+                    tuple(z)
+                    for z in session.execute(
+                        select(DekUmschlag.benutzer_id, DekUmschlag.schluesselversion)
+                    )
+                ]
+            ),
+            sorted(
+                [tuple(z) for z in session.execute(select(Benutzer.id, Benutzer.deaktiviert_am))]
+            ),
+            session.scalars(select(Sicherungsschluessel.oeffentlich)).all(),
+            sorted(
+                [
+                    tuple(z)
+                    for z in session.execute(
+                        select(Schluesselwechsel.id, Schluesselwechsel.beendet_am)
+                    )
+                ]
+            ),
+            session.scalar(select(func.count()).select_from(Sicherungsauftrag)),
+        )
+
+
+def sitzung_mit(umgebung: Umgebung, name: str, dek: bytes, version: int) -> TestClient:
+    """Eine Sitzung, wie sie der Wettlauf hinterlässt: Die Anmeldung las ihren DEK-Umschlag,
+    bevor das Entfernen festgeschrieben war, und schrieb die Sitzung erst danach."""
+    client = umgebung.client
+    with umgebung.fabrik() as session:
+        benutzer = session.scalars(select(Benutzer).where(Benutzer.anmeldename == name)).one()
+        neu = starte_sitzung(
+            session, benutzer_id=benutzer.id, dek=dek, schluesselversion=version, zeitpunkt=jetzt()
+        )
+        session.commit()
+    client.cookies.clear()
+    client.cookies.set(SITZUNG_COOKIE, neu.token, path="/api")
+    client.headers[CSRF_HEADER] = neu.csrf_token
+    return client
+
+
+def anzahl_sitzungen(umgebung: Umgebung) -> int:
+    with umgebung.fabrik() as session:
+        return session.scalar(select(func.count()).select_from(Sitzung)) or 0
+
+
+ANFRAGEN = (
+    "benutzer lesen",
+    "absender schreiben",
+    "dokument hochladen",
+    "dokument lesen",
+    "abschnitt",
+    "entfernen",
+)
+
+
+def frage_an(client: TestClient, anfrage: str, stand: Haushaltsstand, lena: str) -> Any:
+    if anfrage == "benutzer lesen":
+        return client.get("/api/benutzer")
+    if anfrage == "absender schreiben":
+        return client.put(f"{V}/absender", json=ABSENDER)
+    if anfrage == "dokument hochladen":
+        return client.post(
+            f"{V}/akten/{stand.akte}/dokumente",
+            content=PDF,
+            headers={"content-type": "application/octet-stream", "X-Dateiname": "UTF-8''Neu.pdf"},
+        )
+    if anfrage == "dokument lesen":
+        return client.get(f"{V}/akten/{stand.akte}/dokumente/{next(iter(stand.dokumente))}/inhalt")
+    if anfrage == "abschnitt":
+        return client.post("/api/schluesselwechsel/abschnitt")
+    return client.post(f"/api/benutzer/{lena}/entfernung")
+
+
+@pytest.mark.parametrize("phase", ["waehrend", "danach"])
+@pytest.mark.parametrize("anfrage", ANFRAGEN)
+def test_sitzung_mit_altem_dek_endet(umgebung: Umgebung, phase: str, anfrage: str) -> None:
+    """Keine Anfrage arbeitet mit einem DEK, der nicht zur aktuellen Schlüsselversion gehört:
+    Die Sitzung endet mit 401 und schreibt nichts, auch nachdem der Wechsel fertig ist."""
+    client = umgebung.client
+    stand = zu_dritt(umgebung)
+    alter_dek = dek_des_clients(umgebung)
+    lena = benutzer_id(client, "lena")
+    assert entferne(client, "jonas").status_code == 200
+    if phase == "danach":
+        assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    vorher = schnappschuss(umgebung)
+    sitzung_mit(umgebung, ANMELDENAME, alter_dek, 1)
+    sitzungen = anzahl_sitzungen(umgebung)
+
+    antwort = frage_an(client, anfrage, stand, lena)
+
+    assert antwort.status_code == 401, antwort.text
+    assert anzahl_sitzungen(umgebung) == sitzungen - 1
+    assert schnappschuss(umgebung) == vorher
+
+
+def test_sitzung_mit_altem_dek_gilt_als_abgemeldet(umgebung: Umgebung) -> None:
+    client = umgebung.client
+    zu_dritt(umgebung)
+    alter_dek = dek_des_clients(umgebung)
+    assert entferne(client, "jonas").status_code == 200
+    sitzung_mit(umgebung, "lena", alter_dek, 1)
+    assert client.get("/api/sitzung").json()["angemeldet"] is False
+
+
+def test_entfernen_mit_altem_dek_aendert_nichts(umgebung: Umgebung) -> None:
+    """Trägt eine Sitzung die aktuelle Version, aber einen fremden DEK, bricht das Entfernen
+    vor jeder Änderung ab, sonst würde der falsche DEK als „alter“ umschlossen."""
+    client = umgebung.client
+    zu_dritt(umgebung)
+    alter_dek = dek_des_clients(umgebung)
+    assert entferne(client, "jonas").status_code == 200
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    vorher = schnappschuss(umgebung)
+    sitzung_mit(umgebung, ANMELDENAME, alter_dek, 2)
+    sitzungen = anzahl_sitzungen(umgebung)
+
+    antwort = entferne(client, "lena")
+
+    assert antwort.status_code == 409, antwort.text
+    assert schnappschuss(umgebung) == vorher
+    assert anzahl_sitzungen(umgebung) == sitzungen
+
+
+def test_entferne_benutzer_prueft_den_dek(umgebung: Umgebung) -> None:
+    client = umgebung.client
+    zu_dritt(umgebung)
+    alter_dek = dek_des_clients(umgebung)
+    lena = uuid.UUID(benutzer_id(client, "lena"))
+    assert entferne(client, "jonas").status_code == 200
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    vorher = schnappschuss(umgebung)
+    with umgebung.fabrik() as session:
+        erika = session.scalars(select(Benutzer).where(Benutzer.anmeldename == ANMELDENAME)).one()
+        with pytest.raises(SchluesselPasstNichtError):
+            entferne_benutzer(
+                session,
+                handelnder=erika,
+                benutzer_id=lena,
+                dek=alter_dek,
+                token=client.cookies.get(SITZUNG_COOKIE) or "",
+                zeitpunkt=jetzt(),
+            )
+        session.rollback()
+    assert schnappschuss(umgebung) == vorher

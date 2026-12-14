@@ -34,6 +34,7 @@ from app.kern.sicherheit.geraet import Geraet
 from app.kern.sicherheit.modelle import Benutzer, Fehlversuch, GeraeteSperre, Sitzung
 from app.kern.sicherheit.passwort import pruefe_passwortregeln
 from app.kern.sicherheit.schluessel import oeffne_aus_sitzung, umschliesse_fuer_sitzung
+from app.kern.sicherheit.schluesselbund import aktuelle_schluesselversion
 
 SPERRE_NACH: Final = 5
 SPERRDAUER: Final = timedelta(minutes=15)
@@ -323,12 +324,18 @@ def _abgelaufen(zeitpunkt: datetime) -> ColumnElement[bool]:
 
 
 def starte_sitzung(
-    session: Session, *, benutzer_id: uuid.UUID, dek: bytes, zeitpunkt: datetime
+    session: Session,
+    *,
+    benutzer_id: uuid.UUID,
+    dek: bytes,
+    schluesselversion: int,
+    zeitpunkt: datetime,
 ) -> NeueSitzung:
     """Neue Sitzung mit dem DEK des Benutzers (Fachkonzept 11.1, ohne Commit).
 
     Der DEK wird mit einem Schlüssel aus dem Token umschlossen; abgelaufene Sitzungen des
-    Benutzers fallen dabei weg.
+    Benutzers fallen dabei weg. ``schluesselversion`` ist die Version dieses DEK, so wie der
+    Umschlag sie nennt, aus dem er stammt (E-52).
     """
     session.execute(
         delete(Sitzung).where(Sitzung.benutzer_id == benutzer_id, _abgelaufen(zeitpunkt))
@@ -343,6 +350,7 @@ def starte_sitzung(
             angelegt_am=zeitpunkt,
             zuletzt_aktiv=zeitpunkt,
             dek=umschliesse_fuer_sitzung(neu.token, hash_, dek),
+            schluesselversion=schluesselversion,
         )
     )
     session.flush()
@@ -350,7 +358,14 @@ def starte_sitzung(
 
 
 def pruefe_sitzung(session: Session, *, token: str, zeitpunkt: datetime) -> Sitzung | None:
-    """Gültige Sitzung zum Token und vermerkt die Aktivität; ``None`` sonst (ohne Commit)."""
+    """Gültige Sitzung zum Token und vermerkt die Aktivität; ``None`` sonst (ohne Commit).
+
+    Hält die Sitzung einen DEK einer anderen als der aktuellen Schlüsselversion des Haushalts,
+    wird sie gelöscht (E-52). So entsteht sie, wenn eine Anmeldung ihren Umschlag liest, bevor
+    das Entfernen eines Benutzers festgeschrieben ist, und erst danach selbst festschreibt;
+    mit dem alten DEK schriebe sie Daten, die niemand mehr öffnet. Damit das Löschen bleibt,
+    committet der Aufrufer auch bei ``None``.
+    """
     if not _TOKEN.fullmatch(token):
         return None
     sitzung = session.get(Sitzung, token_hash(token))
@@ -360,6 +375,11 @@ def pruefe_sitzung(session: Session, *, token: str, zeitpunkt: datetime) -> Sitz
         sitzung.zuletzt_aktiv <= zeitpunkt - INAKTIV
         or sitzung.angelegt_am <= zeitpunkt - HOECHSTDAUER
     ):
+        return None
+    haushalt_id = session.get_one(Benutzer, sitzung.benutzer_id).haushalt_id
+    if sitzung.schluesselversion != aktuelle_schluesselversion(session, haushalt_id):
+        session.delete(sitzung)
+        session.flush()
         return None
     sitzung.zuletzt_aktiv = max(sitzung.zuletzt_aktiv, zeitpunkt)
     return sitzung

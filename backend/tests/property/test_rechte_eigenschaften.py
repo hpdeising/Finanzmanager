@@ -334,6 +334,7 @@ def schnittstelle() -> Iterator[Schnittstelle]:
             csrf_token="",
             token="",
             dek=b"",
+            schluesselversion=1,
         )
 
     app = erzeuge_app(fabrik, passwort_hasher=GUENSTIG)

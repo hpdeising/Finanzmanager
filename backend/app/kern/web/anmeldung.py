@@ -113,7 +113,13 @@ def melde_an_mit_zugang(
     """
     handle_als(session, benutzer.id)
     stelle_sicherungsschluessel_sicher(session, haushalt_id=benutzer.haushalt_id, dek=zugang.dek)
-    neu = starte_sitzung(session, benutzer_id=benutzer.id, dek=zugang.dek, zeitpunkt=jetzt())
+    neu = starte_sitzung(
+        session,
+        benutzer_id=benutzer.id,
+        dek=zugang.dek,
+        schluesselversion=zugang.schluesselversion,
+        zeitpunkt=jetzt(),
+    )
     setze_sitzungscookie(antwort, neu)
     return SitzungAusgabe(
         eingerichtet=True,

@@ -203,7 +203,7 @@ def test_neuer_wiederherstellungsschluessel_ersetzt_den_alten(session: Session) 
 
 def test_passwortwechsel_umschliesst_nur_neu(session: Session) -> None:
     benutzer, dek, _ = mit_schluessel(session)
-    starte_sitzung(session, benutzer_id=benutzer.id, dek=dek, zeitpunkt=T0)
+    starte_sitzung(session, benutzer_id=benutzer.id, dek=dek, schluesselversion=1, zeitpunkt=T0)
     alter_hash = benutzer.passwort_hash
     aendere_passwort(
         session,
@@ -242,7 +242,7 @@ def test_passwortwechsel_prueft_die_regeln(session: Session) -> None:
 
 def test_passwort_vergessen(session: Session) -> None:
     benutzer, dek, schluessel = mit_schluessel(session)
-    starte_sitzung(session, benutzer_id=benutzer.id, dek=dek, zeitpunkt=T0)
+    starte_sitzung(session, benutzer_id=benutzer.id, dek=dek, schluesselversion=1, zeitpunkt=T0)
     ergebnis = zuruecksetzen(session, schluessel.lower())
     assert ergebnis == (benutzer, dek)
     assert session.scalars(select(Sitzung)).all() == []

@@ -100,7 +100,7 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine) -> None:
                 ("umschlossen_am",),
             ],
         ),
-        ("sitzung", [("dek",), ("zuletzt_aktiv",)]),
+        ("sitzung", [("dek",), ("schluesselversion",), ("zuletzt_aktiv",)]),
     ],
 )
 def test_aendern_nur_einzelner_spalten(
@@ -152,8 +152,8 @@ def test_sitzung_braucht_ihren_dek(session: Session) -> None:
     with pytest.raises(DBAPIError) as fehler:
         session.execute(
             text(
-                "INSERT INTO sitzung (token_hash, benutzer_id, csrf_token, dek)"
-                " VALUES (:t, :b, :t, :d)"
+                "INSERT INTO sitzung (token_hash, benutzer_id, csrf_token, dek, schluesselversion)"
+                " VALUES (:t, :b, :t, :d, 1)"
             ),
             {"t": "a" * 64, "b": benutzer_id, "d": bytes(59)},
         )

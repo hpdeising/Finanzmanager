@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
 from app.kern.schluesselwechsel import (
+    AblageNichtBereitError,
     BenutzerUnbekanntError,
     EntfernenNichtErlaubtError,
     SchluesselPasstNichtError,
@@ -34,8 +35,8 @@ from app.kern.web.abhaengigkeiten import AngemeldetAbh, OptionaleAblage, Sitzung
 router = APIRouter(tags=["schluesselwechsel"])
 
 KEINE_ABLAGE: Final = (
-    "Für Dokumente ist kein Speicherort eingerichtet; der Schlüsselwechsel kann sie nicht "
-    "neu verschlüsseln."
+    "Der Speicherort der Dokumente ist nicht eingerichtet oder enthält keine Dokumente. Der "
+    "Schlüsselwechsel wartet, bis er wieder erreichbar ist; geändert wurde nichts."
 )
 
 
@@ -72,7 +73,7 @@ def entferne(
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from None
     except BenutzerUnbekanntError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Benutzer nicht gefunden.") from None
-    except SchluesselwechselLaeuftError as fehler:
+    except (SchluesselwechselLaeuftError, SchluesselPasstNichtError) as fehler:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from None
     return _ausgabe(ergebnis)
 
@@ -94,6 +95,6 @@ def setze_wechsel_fort(
         )
     except SchluesselPasstNichtError as fehler:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from None
-    if ablage is None and ergebnis.laeuft:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, KEINE_ABLAGE)
+    except AblageNichtBereitError:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, KEINE_ABLAGE) from None
     return _ausgabe(ergebnis)
