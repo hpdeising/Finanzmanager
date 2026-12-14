@@ -75,13 +75,23 @@ def sichtbar(person: Person) -> ColumnElement[bool]:
 
 
 def glaeubiger_sichtbar(person: Person) -> ColumnElement[bool]:
-    """Bedingung für ``Glaeubiger``: In ``haushalt_getrennt`` sieht ihn, wer ihn angelegt hat
-    oder eine Akte mit ihm sieht; sonst jeder im Haushalt (Kap. 11.1, Rechte)."""
-    im_haushalt = Glaeubiger.haushalt_id == person.haushalt_id
+    """Bedingung für ``Glaeubiger`` (Kap. 11.1, Rechte; Entscheidung vom 14.12.2026, E-54).
+
+    Einen Gläubiger sieht, wer ihn angelegt hat; außerhalb von ``haushalt_getrennt`` jeder im
+    Haushalt, solange der Benutzer aktiv ist, der ihn angelegt hat; sonst nur, wer eine Akte
+    mit ihm sieht. Gläubiger einer entfernten Person werden so behandelt wie ihre Akten.
+    """
+    bedingungen: list[ColumnElement[bool]] = [
+        Glaeubiger.angelegt_von == person.benutzer_id,
+        exists().where(Akte.glaeubiger_id == Glaeubiger.id, sichtbar(person)),
+    ]
     if not person.getrennt:
-        return im_haushalt
-    mit_akte = exists().where(Akte.glaeubiger_id == Glaeubiger.id, sichtbar(person))
-    return and_(im_haushalt, or_(Glaeubiger.angelegt_von == person.benutzer_id, mit_akte))
+        bedingungen.append(
+            exists().where(
+                Benutzer.id == Glaeubiger.angelegt_von, Benutzer.deaktiviert_am.is_(None)
+            )
+        )
+    return and_(Glaeubiger.haushalt_id == person.haushalt_id, or_(*bedingungen))
 
 
 def stufe(session: Session, person: Person, akte_id: uuid.UUID) -> Stufe | None:

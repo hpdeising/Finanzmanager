@@ -46,7 +46,7 @@ from app.kern.import_.umsatz import (
     wertstellung,
 )
 from app.kern.ledger import EXTERNE_MITTEL, STORNO, Buchung, Konto, Posting
-from app.kern.sicherheit.person import Person
+from app.kern.sicherheit.person import Person, aktive_benutzer
 
 
 class ProfilUnbekanntError(LookupError):
@@ -342,10 +342,19 @@ def lauf(session: Session, haushalt_id: uuid.UUID, lauf_id: uuid.UUID) -> Import
     return gefunden
 
 
+def _sieht(session: Session, person: Person, benutzer_id: uuid.UUID) -> bool:
+    aktiv = benutzer_id in aktive_benutzer(session, person.haushalt_id)
+    return person.sieht_angelegtes(benutzer_id, angelegt_von_aktiv=aktiv)
+
+
 def sichtbare_laeufe(session: Session, person: Person) -> list[ImportLauf]:
-    """Läufe, die die Person sieht: in ``haushalt_getrennt`` nur eigene (Kap. 11.1, Rechte)."""
+    """Läufe, die die Person sieht: eigene; fremde nur außerhalb von ``haushalt_getrennt`` und
+    nur von aktiven Benutzern (Kap. 11.1, Rechte; Entscheidung vom 14.12.2026, E-54)."""
+    aktive = aktive_benutzer(session, person.haushalt_id)
     return [
-        g for g in laeufe(session, person.haushalt_id) if person.sieht_angelegtes(g.benutzer_id)
+        g
+        for g in laeufe(session, person.haushalt_id)
+        if person.sieht_angelegtes(g.benutzer_id, angelegt_von_aktiv=g.benutzer_id in aktive)
     ]
 
 
@@ -356,7 +365,7 @@ def sichtbarer_lauf(session: Session, person: Person, lauf_id: uuid.UUID) -> Imp
         LaufUnbekanntError: wenn es den Lauf nicht gibt oder die Person ihn nicht sieht.
     """
     gefunden = lauf(session, person.haushalt_id, lauf_id)
-    if not person.sieht_angelegtes(gefunden.benutzer_id):
+    if not _sieht(session, person, gefunden.benutzer_id):
         raise LaufUnbekanntError(str(lauf_id))
     return gefunden
 
@@ -371,7 +380,7 @@ def sichtbare_zeile(session: Session, person: Person, zeile_id: uuid.UUID) -> Im
     if gefunden is None or gefunden.haushalt_id != person.haushalt_id:
         raise ZeileUnbekanntError(str(zeile_id))
     eigner = session.scalar(select(ImportLauf.benutzer_id).where(ImportLauf.id == gefunden.lauf_id))
-    if eigner is None or not person.sieht_angelegtes(eigner):
+    if eigner is None or not _sieht(session, person, eigner):
         raise ZeileUnbekanntError(str(zeile_id))
     return gefunden
 

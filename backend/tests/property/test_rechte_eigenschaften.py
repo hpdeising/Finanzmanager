@@ -8,12 +8,18 @@ wird gegen ein einfaches Modell der Regeln aus Kap. 11.1, das den SQL-Ausdruck n
 
 - In ``einzel`` und ``haushalt_gemeinsam`` bearbeitet jede Person die Akten aktiver
   Eigentümer; sonst gilt nur die Freigabe. Der Eigentümer ist immer Eigentümer.
-- In ``haushalt_getrennt`` sieht eine Person einen Gläubiger, wenn sie ihn angelegt hat oder
-  eine Akte mit ihm sieht, und nur ihre eigenen Importläufe; sonst alles im Haushalt.
+- Einen Gläubiger sieht, wer ihn angelegt hat; außerhalb von ``haushalt_getrennt`` jede
+  Person, solange der Benutzer aktiv ist, der ihn angelegt hat; sonst nur, wer eine Akte mit
+  ihm sieht.
+- Einen Importlauf sieht, wem er gehört; außerhalb von ``haushalt_getrennt`` jede Person,
+  solange sein Benutzer aktiv ist. Den Lauf einer entfernten Person sieht also niemand
+  (Entscheidung vom 14.12.2026, E-54).
 - Nichts aus einem anderen Haushalt.
 
 In ``einzel`` ist genau eine Person aktiv; die übrigen sind entfernt (Kap. 11.1: „Ist nur noch
-ein Benutzer aktiv, gilt wieder einzel“). Jedes Beispiel läuft in einer Transaktion, die am
+ein Benutzer aktiv, gilt wieder einzel“). Ist eine Person entfernt, hat sie stets einen
+Gläubiger und einen Importlauf angelegt; feste Beispiele decken das in allen drei
+Betriebsarten ab. Jedes Beispiel läuft in einer Transaktion, die am
 Ende zurückgerollt wird. Die Schnittstelle prüft dieser Test ohne Anmeldung: Die Abhängigkeit
 ``angemeldet`` ist durch eine ersetzt, die die gewählte Person einsetzt; Stufe und Betriebsart
 liest die echte Abhängigkeit ``person_der_anfrage`` aus der Datenbank. Die Anmeldung selbst
@@ -24,10 +30,11 @@ import secrets
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from typing import Final
 
 import pytest
 from fastapi.testclient import TestClient
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -94,19 +101,42 @@ class Plan:
             return "bearbeiten"
         return akte.freigaben.get(betrachter)
 
+    def sieht_angelegtes(self, betrachter: int, angelegt_von: int) -> bool:
+        if angelegt_von == betrachter:
+            return True
+        return not self.getrennt and self.aktiv[angelegt_von]
+
     def sieht_glaeubiger(self, betrachter: int, glaeubiger: int) -> bool:
-        if not self.getrennt or self.glaeubiger_von[glaeubiger] == betrachter:
+        if self.sieht_angelegtes(betrachter, self.glaeubiger_von[glaeubiger]):
             return True
         return any(
             a.glaeubiger == glaeubiger and self.stufe(betrachter, a) is not None for a in self.akten
         )
 
     def sieht_lauf(self, betrachter: int, lauf: int) -> bool:
-        return not self.getrennt or self.laeufe_von[lauf] == betrachter
+        return self.sieht_angelegtes(betrachter, self.laeufe_von[lauf])
 
     def betrachter(self) -> list[int]:
         """Wer sich anmelden kann: die aktiven Personen."""
         return [i for i, a in enumerate(self.aktiv) if a]
+
+
+def _beispiel(betriebsart: Betriebsart) -> Plan:
+    """Person 1 ist entfernt und hat einen Gläubiger, eine Akte und einen Lauf angelegt; mit
+    ihrem Gläubiger legt Person 0 eine eigene Akte an, Person 2 hat eine Freigabe an ihrer Akte.
+    In ``einzel`` ist auch Person 2 entfernt."""
+    return Plan(
+        betriebsart=betriebsart,
+        aktiv=(True, False, betriebsart != "einzel"),
+        verwalter=(True, False, False),
+        glaeubiger_von=(1, 1, 0),
+        akten=(AktePlan(1, 0, {2: "lesen"}), AktePlan(0, 1, {})),
+        laeufe_von=(1, 0),
+        fremd_betriebsart="einzel",
+    )
+
+
+BEISPIELE: Final = tuple(_beispiel(b) for b in BETRIEBSARTEN)
 
 
 @st.composite
@@ -122,7 +152,9 @@ def plaene(draw: st.DrawFn, *, max_personen: int = 4, max_akten: int = 5) -> Pla
     gezogen_verwalter = draw(st.lists(st.booleans(), min_size=anzahl, max_size=anzahl))
     verwalter = tuple(v or i == immer_aktiv for i, v in enumerate(gezogen_verwalter))
     person_index = st.integers(0, anzahl - 1)
-    glaeubiger_von = tuple(draw(st.lists(person_index, min_size=1, max_size=3)))
+    # Jede entfernte Person hat einen Gläubiger und einen Lauf angelegt (E-54, 14.12.2026).
+    entfernte = [i for i, a in enumerate(aktiv) if not a]
+    glaeubiger_von = (*draw(st.lists(person_index, min_size=1, max_size=3)), *entfernte)
     akten_plan: list[AktePlan] = []
     for _ in range(draw(st.integers(0, max_akten))):
         eigentuemer = draw(person_index)
@@ -145,7 +177,7 @@ def plaene(draw: st.DrawFn, *, max_personen: int = 4, max_akten: int = 5) -> Pla
         verwalter=verwalter,
         glaeubiger_von=glaeubiger_von,
         akten=tuple(akten_plan),
-        laeufe_von=tuple(draw(st.lists(person_index, max_size=3))),
+        laeufe_von=(*draw(st.lists(person_index, max_size=3)), *entfernte),
         fremd_betriebsart=draw(st.sampled_from(BETRIEBSARTEN)),
     )
 
@@ -264,6 +296,9 @@ def erwartete_stufen(plan: Plan, welt: Welt, betrachter: int) -> dict[uuid.UUID,
 
 @MODELL_EINSTELLUNGEN
 @given(plan=plaene())
+@example(plan=BEISPIELE[0])
+@example(plan=BEISPIELE[1])
+@example(plan=BEISPIELE[2])
 def test_sichtbarkeit_folgt_dem_modell(app_engine: Engine, plan: Plan) -> None:
     with app_engine.connect() as verbindung:
         transaktion = verbindung.begin()
@@ -352,6 +387,9 @@ def _ids(client: TestClient, pfad: str) -> set[uuid.UUID]:
 
 @API_EINSTELLUNGEN
 @given(plan=plaene(max_personen=3, max_akten=3))
+@example(plan=BEISPIELE[0])
+@example(plan=BEISPIELE[1])
+@example(plan=BEISPIELE[2])
 def test_schnittstelle_folgt_dem_modell(
     app_engine: Engine, schnittstelle: Schnittstelle, plan: Plan
 ) -> None:

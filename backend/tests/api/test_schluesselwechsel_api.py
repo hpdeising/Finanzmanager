@@ -52,6 +52,7 @@ from app.module.verbindlichkeiten.db import Absender
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
 from tests.api.test_schreiben_api import ABSENDER
 from tests.kern.dokumente.beispiele import JPEG, PDF
+from tests.kern.import_.test_camt053 import auszug, eintrag
 
 V = "/api/verbindlichkeiten"
 PASSWOERTER = {
@@ -499,6 +500,48 @@ def protokoll(umgebung: Umgebung, akte_id: str) -> list[tuple[str, list[str] | N
         ).all()
         session.commit()
     return [(a, f, b) for a, f, b in zeilen]
+
+
+def test_importlauf_und_glaeubiger_einer_entfernten_person(umgebung: Umgebung) -> None:
+    """Entscheidung vom 14.12.2026 (E-54): Importläufe und Gläubiger einer entfernten Person
+    werden behandelt wie ihre Akten, auch wenn der Haushalt danach wieder ``einzel`` ist."""
+    client = umgebung.client
+    richte_ein(client)
+    lade_ein(client, "jonas", "haushalt_getrennt")
+    als(client, "jonas")
+    lauf = client.post(
+        "/api/import/laeufe",
+        content=auszug(eintrag()),
+        headers={"content-type": "application/octet-stream"},
+        params={"dateiformat": "camt053"},
+    )
+    assert lauf.status_code == 201, lauf.text
+    lauf_id = lauf.json()["id"]
+    zeile_id = lauf.json()["zeilen"][0]["id"]
+    glaeubiger = client.post(f"{V}/glaeubiger", json={"name": "Beispiel Bank"})
+    assert glaeubiger.status_code == 201, glaeubiger.text
+    glaeubiger_id = glaeubiger.json()["id"]
+    als(client, ANMELDENAME)
+
+    assert entferne(client, "jonas").status_code == 200
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    with umgebung.fabrik() as session:
+        assert session.scalars(select(Haushalt.betriebsart)).one() == "einzel"
+
+    # Liste und Einzelabruf: wie nicht vorhanden.
+    assert client.get("/api/import/laeufe").json() == []
+    assert client.get(f"/api/import/laeufe/{lauf_id}").status_code == 404
+    assert client.post(f"/api/import/laeufe/{lauf_id}/abschluss").status_code == 404
+    assert client.get(f"{V}/import/laeufe/{lauf_id}/vorschlaege").status_code == 404
+    assert glaeubiger_id not in [g["id"] for g in client.get(f"{V}/glaeubiger").json()]
+    mit_fremdem = client.post(f"{V}/akten", json={"glaeubiger_id": glaeubiger_id})
+    assert mit_fremdem.status_code == 404, mit_fremdem.text
+    akte_id = neue_akte(client)
+    bestaetigung = client.post(
+        f"{V}/import/zeilen/{zeile_id}/bestaetigung",
+        json={"zuordnungen": [{"akte_id": akte_id, "betrag": "150.00"}]},
+    )
+    assert bestaetigung.status_code == 404
 
 
 def test_akten_entfernter_nur_fuer_verwalter(umgebung: Umgebung) -> None:
