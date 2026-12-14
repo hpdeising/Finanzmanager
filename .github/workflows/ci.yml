@@ -1283,3 +1283,51 @@ jobs:
             docker compose down --volumes || true
           fi
           docker rm --force ghcr-attrappe || true
+
+  # Ende zu Ende mit zwei Personen (M9a, Fachkonzept Kap. 12) im Testbetrieb, über die
+  # Schnittstelle an 127.0.0.1 und die Skripte im Hauptordner: einrichten, einladen, freigeben,
+  # sichern, entfernen mit Schlüsselwechsel, die Sicherung von vor dem Entfernen
+  # wiederherstellen, erneut entfernen. Am Ende enthält kein Protokoll eines Dienstes und kein
+  # Eintrag im Audit-Log Personendaten aus dem Ablauf. Die Schritte beschreibt
+  # .github/skripte/zwei-personen-pruefen.sh; jeder baut auf dem vorigen auf.
+  zwei-personen:
+    name: Ende zu Ende (zwei Personen)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Testbetrieb starten
+        run: .github/skripte/zwei-personen-pruefen.sh start
+
+      - name: Haushalt einrichten, Akte mit Dokument
+        run: .github/skripte/zwei-personen-pruefen.sh einrichten
+
+      - name: Zweite Person einladen
+        run: .github/skripte/zwei-personen-pruefen.sh einladen
+
+      - name: Akten freigeben und entziehen
+        run: .github/skripte/zwei-personen-pruefen.sh freigeben
+
+      - name: Sichern
+        run: .github/skripte/zwei-personen-pruefen.sh sichern
+
+      - name: Zweite Person entfernen, Schlüsselwechsel
+        run: .github/skripte/zwei-personen-pruefen.sh entfernen
+
+      - name: Wiederherstellen mit Rückkehr, erneut entfernen
+        run: .github/skripte/zwei-personen-pruefen.sh wiederherstellen
+
+      - name: Protokolle und Audit-Log ohne Personendaten
+        run: .github/skripte/zwei-personen-pruefen.sh protokolle
+
+      - name: Protokolle bei Fehler
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Aufräumen
+        if: always()
+        run: docker compose down --volumes

@@ -946,6 +946,14 @@ Die Lizenzen der Abhängigkeiten verlangen, dass ihre Lizenztexte und Copyright-
   - Ein zweiter Lauf desselben Übernahmepakets legt nichts an und ändert nichts (M9b, E-63)
   - Nach dem Setzen einer Kontosperre ändert sich der Saldo des Kontos bis zum Sperrdatum nicht mehr
   - Teilt man einen Zinslauf an beliebigen Tagen in Abschnitte, ändert sich die Summe der Zinstage nicht, für jede Tageszählung (Kap. 5.1)
+- **Ende zu Ende mit zwei Personen (M9a):** Der CI-Job „Ende zu Ende (zwei Personen)“ geht den Ablauf im Testbetrieb über die Schnittstelle an `127.0.0.1` und die Skripte im Hauptordner, mit erfundenen Daten:
+  - Einrichtung mit dem Einmalcode, Akte mit Dokument;
+  - Einladung der zweiten Person in `haushalt_getrennt`; ein falscher Code und ein vergebener Anmeldename scheitern, ohne die Einladung zu verbrauchen, und die Sicherung danach trägt die Umschläge beider (E-51, E-53, E-56);
+  - Freigabe zum Lesen, zum Bearbeiten und Entziehen; ohne Freigabe ist eine fremde Akte wie nicht vorhanden (E-54);
+  - Sicherung mit `sichern.sh`, die auch das Passwort der zweiten Person öffnet (P-25);
+  - Entfernen mit Schlüsselwechsel bis zum Ende: Jedes Dokument liegt danach neu verschlüsselt in der Ablage, Sitzung und Anmeldung der Entfernten enden, ihre Akten gehen nur ausdrücklich an die Verwalterin, und die neue Sicherung öffnet ihr Passwort nicht mehr (E-52);
+  - Wiederherstellung der Sicherung von vor dem Entfernen: Die Probe nennt nur die Zahl der Zurückkehrenden, „nein“ ändert nichts, „ja“ bringt die Person zurück, die Verwalterin sieht den Hinweis und entfernt sie erneut (E-56);
+  - zuletzt die Suche nach jedem Anmeldenamen, Passwort, Einmal- und Einladungscode, Wiederherstellungsschlüssel, Gläubiger, Aktenzeichen, jeder IBAN und jedem Dateinamen aus dem Ablauf in den Protokollen aller Dienste und im Audit-Log, ohne Rücksicht auf Groß- und Kleinschreibung. Ein Treffer lässt den Job scheitern (Kap. 11.1, Protokolle; E-55).
 - **Statische Prüfung:** Ruff, Pyright im Strict-Modus, Verbot von `float` in Fachmodulen.
 - **Review:** Jeder Pull Request wird von einer zweiten KI gegen dieses Dokument, `CLAUDE.md` und den Diff geprüft. Das Ergebnis erscheint als PR-Kommentar.
 - **Community:** `SECURITY.md` mit Meldeweg für Sicherheitslücken; Issue-Vorlage für fachliche Fehler mit anonymisiertem Beispiel.
