@@ -20,6 +20,12 @@ from app.kern.sicherheit.anmeldung import (
     pruefe_sitzung,
     starte_sitzung,
 )
+from app.kern.sicherheit.betriebsart import (
+    ERLAUBTE_WECHSEL,
+    BetriebsartWechselNichtErlaubtError,
+    BetriebsartWechselUnzulaessigError,
+    wechsle_betriebsart,
+)
 from app.kern.sicherheit.einladung import (
     GUELTIGKEIT,
     BetriebsartUngueltigError,
@@ -79,6 +85,7 @@ from app.kern.sicherheit.zugang import (
 __all__ = [
     "ADRESS_HEADER",
     "EINMALCODE_VARIABLE",
+    "ERLAUBTE_WECHSEL",
     "GUELTIGKEIT",
     "HEIMNETZ_FENSTER",
     "HEIMNETZ_GRENZE",
@@ -94,6 +101,8 @@ __all__ = [
     "BenutzerUngueltigError",
     "Benutzerschluessel",
     "BetriebsartUngueltigError",
+    "BetriebsartWechselNichtErlaubtError",
+    "BetriebsartWechselUnzulaessigError",
     "DekUmschlag",
     "Einladung",
     "EinladungNichtErlaubtError",
@@ -138,6 +147,7 @@ __all__ = [
     "starte_sitzung",
     "stelle_dek_zu",
     "stelle_schluessel_aus",
+    "wechsle_betriebsart",
     "wiederherstellung_bestaetigt",
     "ziehe_zurueck",
     "zugang_nach_anmeldung",
