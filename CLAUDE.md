@@ -95,6 +95,7 @@ Neue Frameworks oder Bibliotheken nur mit Begründung im Pull Request.
 
 ## Arbeitsweise
 
+- Arbeitssprache ist Deutsch: Nachrichten an den Maintainer, Pull-Request-Beschreibungen, Commit-Nachrichten (nach dem Präfix der Conventional Commits), Kommentare, Docstrings, Testnamen und Texte der Oberfläche. Englisch nur für feste technische Begriffe, Bezeichner und wörtliche Ausgaben von Werkzeugen. Das gilt auch nach einer Zusammenfassung des bisherigen Verlaufs.
 - Rechenlogik: erst den Test (aus dem Fachkonzept oder einem Golden File), dann den Code.
 - Ein Thema pro Pull Request. Keine Umbauten nebenbei.
 - Vor jedem Commit müssen diese Prüfungen grün sein: `ruff check`, `ruff format --check`, `pyright`, `pytest`.
