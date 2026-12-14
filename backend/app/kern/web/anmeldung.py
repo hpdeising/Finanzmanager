@@ -25,6 +25,7 @@ from app.kern.sicherheit import (
     Zugang,
     beende_sitzung,
     jetzt,
+    laufender_wechsel,
     melde_an,
     pruefe_sitzung,
     setze_passwort_zurueck,
@@ -90,6 +91,8 @@ class SitzungAusgabe(BaseModel):
     wiederherstellungsschluessel: str | None = None
     sicherungsauftrag: uuid.UUID | None = None
     """Auftrag an den Sicherungsdienst, den diese Anfrage angelegt hat (E-44)."""
+    schluesselwechsel_laeuft: bool | None = None
+    """Ein Schlüsselwechsel ist offen (E-52); die Oberfläche setzt ihn in Abschnitten fort."""
 
 
 def melde_an_mit_zugang(
@@ -110,7 +113,13 @@ def melde_an_mit_zugang(
     """
     handle_als(session, benutzer.id)
     stelle_sicherungsschluessel_sicher(session, haushalt_id=benutzer.haushalt_id, dek=zugang.dek)
-    neu = starte_sitzung(session, benutzer_id=benutzer.id, dek=zugang.dek, zeitpunkt=jetzt())
+    neu = starte_sitzung(
+        session,
+        benutzer_id=benutzer.id,
+        dek=zugang.dek,
+        schluesselversion=zugang.schluesselversion,
+        zeitpunkt=jetzt(),
+    )
     setze_sitzungscookie(antwort, neu)
     return SitzungAusgabe(
         eingerichtet=True,
@@ -120,6 +129,7 @@ def melde_an_mit_zugang(
         wiederherstellung_bestaetigt=wiederherstellung_bestaetigt(session, benutzer.id),
         wiederherstellungsschluessel=zugang.wiederherstellungsschluessel,
         sicherungsauftrag=sicherungsauftrag,
+        schluesselwechsel_laeuft=laufender_wechsel(session, benutzer.haushalt_id) is not None,
     )
 
 
@@ -137,6 +147,7 @@ def lies_sitzung(request: Request, session: Sitzung) -> SitzungAusgabe:
         anmeldename=benutzer.anmeldename,
         csrf_token=sitzung_.csrf_token,
         wiederherstellung_bestaetigt=wiederherstellung_bestaetigt(session, benutzer.id),
+        schluesselwechsel_laeuft=laufender_wechsel(session, benutzer.haushalt_id) is not None,
     )
 
 

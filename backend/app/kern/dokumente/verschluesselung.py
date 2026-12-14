@@ -14,8 +14,6 @@ from typing import Final
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-SCHLUESSELVERSION: Final = 1
-"""Version des DEK, mit dem neue Dokumente verschlüsselt werden."""
 NONCE_LAENGE: Final = 12
 TAG_LAENGE: Final = 16
 

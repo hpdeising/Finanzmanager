@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Benutzer, Sitzung, Schlüsselumschläge und Sperre je Gerät (Fachkonzept 4.5, 11.1).
 
-Migrationen 0006, 0007, 0017 und 0018. Kern-Tabellen; sie verweisen nur auf Kern-Tabellen
-(E-17). Die Rechte der Laufzeitrolle setzt die Migration: Benutzer werden nie gelöscht, an ihnen
-ändern sich nur Passwort-Hash, die Sperre des Heimnetzes, Verwalter und deaktiviert am; an einer
-Sitzung nur der Zeitpunkt der letzten Aktivität. Ein Schlüsselumschlag wird nie gelöscht, nur
-neu umschlossen oder bestätigt.
+Migrationen 0006, 0007, 0017, 0018, 0020, 0021 und 0022. Kern-Tabellen; sie verweisen nur auf
+Kern-Tabellen (E-17). Die Rechte der Laufzeitrolle setzt die Migration: Benutzer werden nie
+gelöscht, an ihnen ändern sich nur Passwort-Hash, die Sperre des Heimnetzes, Verwalter und
+deaktiviert am; an einer Sitzung nur der Zeitpunkt der letzten Aktivität und, beim
+Schlüsselwechsel, der umschlossene DEK. Ein Schlüsselumschlag wird neu umschlossen oder
+bestätigt und nur beim Entfernen seines Benutzers gelöscht (E-52).
 Sperren je Gerät und Fehlversuche legt die Laufzeitrolle an und löscht sie wieder.
 """
 
@@ -79,6 +80,7 @@ class Sitzung(Basis):
         CheckConstraint("csrf_token ~ '^[0-9a-f]{64}$'", name="csrf_token_format"),
         CheckConstraint("zuletzt_aktiv >= angelegt_am", name="aktiv_nach_beginn"),
         CheckConstraint("octet_length(dek) = 60", name="dek_laenge"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
     )
 
     token_hash: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -92,6 +94,9 @@ class Sitzung(Basis):
     )
     dek: Mapped[bytes] = mapped_column(LargeBinary)
     """DEK, umschlossen mit einem Schlüssel aus dem Token (``umschliesse_fuer_sitzung``)."""
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    """Version dieses DEK; weicht sie von der aktuellen des Haushalts ab, endet die Sitzung
+    (E-52, Migration 0022)."""
 
 
 class SchluesselUmschlag(Basis):
@@ -241,3 +246,39 @@ class Fehlversuch(Basis):
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"))
     zeitpunkt: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Schluesselwechsel(Basis):
+    """Wechsel des DEK nach dem Entfernen eines Benutzers (E-52, Migration 0022).
+
+    Solange der Wechsel läuft, steht der alte DEK hier, umschlossen mit dem neuen (AES-256-GCM;
+    die Zusatzdaten nennen Haushalt und beide Schlüsselversionen). Ist alles neu verschlüsselt,
+    setzt die Anwendung ``beendet_am`` und löscht den alten DEK. Je Haushalt läuft höchstens ein
+    Wechsel.
+    """
+
+    __tablename__ = "schluesselwechsel"
+    __table_args__ = (
+        CheckConstraint("alte_version >= 1 AND neue_version = alte_version + 1", name="versionen"),
+        CheckConstraint(
+            "(beendet_am IS NULL AND alter_dek IS NOT NULL AND octet_length(alter_dek) = 60)"
+            " OR (beendet_am IS NOT NULL AND alter_dek IS NULL AND beendet_am >= begonnen_am)",
+            name="stand",
+        ),
+        Index(
+            "ix_schluesselwechsel_laufend",
+            "haushalt_id",
+            unique=True,
+            postgresql_where=sql_text("beendet_am IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"))
+    alte_version: Mapped[int] = mapped_column(Integer)
+    neue_version: Mapped[int] = mapped_column(Integer)
+    alter_dek: Mapped[bytes | None] = mapped_column(LargeBinary)
+    begonnen_am: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    beendet_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

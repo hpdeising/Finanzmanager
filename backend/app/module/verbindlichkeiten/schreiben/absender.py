@@ -6,21 +6,25 @@ Auf Wunsch merkt sich das Programm den Absender am Benutzer, verschlüsselt mit 
 Chiffrat, das in die Zeile eines anderen Benutzers kopiert wird, öffnet sich dort nicht.
 Lässt sich ein gemerkter Absender nicht öffnen, gilt er als nicht gemerkt: Der Benutzer gibt
 ihn neu ein, und das nächste Merken überschreibt ihn. Protokolliert wird nichts vom Inhalt.
+
+Geschrieben wird mit der aktuellen Schlüsselversion des Haushalts. Beim Schlüsselwechsel (E-52)
+verschlüsselt ``verschluessele_neu`` alle Absender des Haushalts neu; das Modul meldet die
+Funktion dafür beim Kern an.
 """
 
 import json
 import uuid
-from typing import Final, cast
+from typing import cast
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.kern.schluesselwechsel import REGISTER
+from app.kern.sicherheit import Benutzer, Schluesselbund, schluesselbund_des_benutzers
 from app.kern.sicherheit.daten import entschluessele_daten, verschluessele_daten
 from app.module.verbindlichkeiten.db import Absender
 from app.module.verbindlichkeiten.schreiben.kontext import Postanschrift
-
-SCHLUESSELVERSION: Final = 1
 
 
 def _zweck(benutzer_id: uuid.UUID, version: int) -> str:
@@ -64,9 +68,16 @@ def lies_absender(session: Session, *, benutzer_id: uuid.UUID, dek: bytes) -> Po
             Absender.benutzer_id == benutzer_id
         )
     ).one_or_none()
-    if zeile is None or zeile.schluesselversion != SCHLUESSELVERSION:
+    if zeile is None:
         return None
-    klartext = entschluessele_daten(dek, _zweck(benutzer_id, zeile.schluesselversion), zeile.inhalt)
+    schluessel = schluesselbund_des_benutzers(session, benutzer_id, dek).dek_fuer(
+        zeile.schluesselversion
+    )
+    if schluessel is None:
+        return None
+    klartext = entschluessele_daten(
+        schluessel, _zweck(benutzer_id, zeile.schluesselversion), zeile.inhalt
+    )
     return None if klartext is None else _als_anschrift(klartext)
 
 
@@ -74,9 +85,10 @@ def merke_absender(
     session: Session, *, benutzer_id: uuid.UUID, dek: bytes, absender: Postanschrift
 ) -> None:
     """Absender merken; ein schon gemerkter wird ersetzt (ohne Commit)."""
-    inhalt = verschluessele_daten(dek, _zweck(benutzer_id, SCHLUESSELVERSION), _als_text(absender))
+    version = schluesselbund_des_benutzers(session, benutzer_id, dek).version
+    inhalt = verschluessele_daten(dek, _zweck(benutzer_id, version), _als_text(absender))
     anweisung = insert(Absender).values(
-        benutzer_id=benutzer_id, inhalt=inhalt, schluesselversion=SCHLUESSELVERSION
+        benutzer_id=benutzer_id, inhalt=inhalt, schluesselversion=version
     )
     session.execute(
         anweisung.on_conflict_do_update(
@@ -96,3 +108,30 @@ def vergiss_absender(session: Session, *, benutzer_id: uuid.UUID) -> bool:
         delete(Absender).where(Absender.benutzer_id == benutzer_id).returning(Absender.benutzer_id)
     ).all()
     return bool(geloescht)
+
+
+def verschluessele_neu(session: Session, haushalt_id: uuid.UUID, bund: Schluesselbund) -> None:
+    """Absender des Haushalts mit der alten Schlüsselversion mit dem neuen DEK verschlüsseln
+    (E-52). Einer, der sich nicht öffnen lässt, bleibt, wie er ist: Er gilt ohnehin als nicht
+    gemerkt."""
+    if bund.alte_version is None or bund.alter_dek is None:
+        return
+    zeilen = session.scalars(
+        select(Absender)
+        .join(Benutzer, Benutzer.id == Absender.benutzer_id)
+        .where(Benutzer.haushalt_id == haushalt_id, Absender.schluesselversion == bund.alte_version)
+    ).all()
+    for zeile in zeilen:
+        klartext = entschluessele_daten(
+            bund.alter_dek, _zweck(zeile.benutzer_id, bund.alte_version), zeile.inhalt
+        )
+        if klartext is None:
+            continue
+        zeile.inhalt = verschluessele_daten(
+            bund.dek, _zweck(zeile.benutzer_id, bund.version), klartext
+        )
+        zeile.schluesselversion = bund.version
+    session.flush()
+
+
+REGISTER.melde_an("verbindlichkeiten.absender", verschluessele_neu)

@@ -3,9 +3,10 @@
 
 Erlaubt sind PDF, JPEG und PNG bis 20 MiB. Die Art bestimmt der Inhalt, nicht der Dateiname
 und nicht der Typ, den der Browser angibt. Gespeichert wird der Inhalt nur verschlüsselt mit
-dem DEK; die Datenbank hält Art, Dateiname, SHA-256 des Klartexts, Größe und
-Schlüsselversion. Ein gelöschtes Dokument ist endgültig weg; in älteren Sicherungen bleibt es
-bis zu deren Ablauf enthalten.
+dem DEK der aktuellen Schlüsselversion; die Datenbank hält Art, Dateiname, SHA-256 des
+Klartexts, Größe und Schlüsselversion. Während eines Schlüsselwechsels (E-52) liest sie auch
+Dokumente der alten Version. Ein gelöschtes Dokument ist endgültig weg; in älteren Sicherungen
+bleibt es bis zu deren Ablauf enthalten.
 
 Die Fehlermeldungen nennen keine Dateinamen und keine Inhalte (CLAUDE.md, Logs).
 """
@@ -20,7 +21,8 @@ from sqlalchemy.orm import Session
 
 from app.kern.dokumente.ablage import Ablage
 from app.kern.dokumente.modelle import HOECHSTGROESSE, Dokument
-from app.kern.dokumente.verschluesselung import SCHLUESSELVERSION, entschluessele, verschluessele
+from app.kern.dokumente.verschluesselung import entschluessele, verschluessele
+from app.kern.sicherheit.schluesselbund import schluesselbund
 
 
 class Dateiart(StrEnum):
@@ -110,6 +112,7 @@ def lege_dokument_an(
     if art is None:
         msg = "Erlaubt sind nur PDF, JPEG und PNG."
         raise DokumentUngueltigError(msg)
+    version = schluesselbund(session, haushalt_id, dek).version
     dokument = Dokument(
         id=uuid.uuid4(),
         haushalt_id=haushalt_id,
@@ -117,9 +120,9 @@ def lege_dokument_an(
         dateiname=name,
         sha256=hashlib.sha256(daten).digest(),
         groesse=len(daten),
-        schluesselversion=SCHLUESSELVERSION,
+        schluesselversion=version,
     )
-    ablage.schreibe(dokument.id, verschluessele(dek, dokument.id, SCHLUESSELVERSION, daten))
+    ablage.schreibe(dokument.id, verschluessele(dek, dokument.id, version, daten))
     session.add(dokument)
     session.flush()
     return dokument
@@ -154,12 +157,18 @@ def lies_dokument(
         DokumentBeschaedigtError: wenn die Datei fehlt oder nicht zum Dokument passt.
     """
     gefunden = dokument(session, haushalt_id=haushalt_id, dokument_id=dokument_id)
+    bund = schluesselbund(session, haushalt_id, dek)
+    schluessel = bund.dek_fuer(gefunden.schluesselversion)
     inhalt = ablage.lies(gefunden.id)
     klartext = (
         None
-        if inhalt is None
-        else entschluessele(dek, gefunden.id, gefunden.schluesselversion, inhalt)
+        if inhalt is None or schluessel is None
+        else entschluessele(schluessel, gefunden.id, gefunden.schluesselversion, inhalt)
     )
+    if klartext is None and inhalt is not None and gefunden.schluesselversion == bund.alte_version:
+        # Ein abgebrochener Abschnitt des Schlüsselwechsels kann die Datei schon ersetzt haben,
+        # ohne dass die Datenbank es weiß; der nächste Abschnitt trägt die Version nach.
+        klartext = entschluessele(bund.dek, gefunden.id, bund.version, inhalt)
     if (
         klartext is None
         or len(klartext) != gefunden.groesse

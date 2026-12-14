@@ -87,7 +87,8 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, rechte: se
             "benutzer",
             [("deaktiviert_am",), ("heimnetz_gesperrt_bis",), ("passwort_hash",), ("verwalter",)],
         ),
-        ("sitzung", [("zuletzt_aktiv",)]),
+        # Den DEK der Sitzung ersetzt seit Migration 0022 der Schlüsselwechsel (E-52).
+        ("sitzung", [("dek",), ("schluesselversion",), ("zuletzt_aktiv",)]),
     ],
 )
 def test_aendern_nur_einzelner_spalten(
@@ -148,8 +149,9 @@ def test_pruefungen_sitzung(
     with pytest.raises(DBAPIError) as fehler:
         session.execute(
             text(
-                "INSERT INTO sitzung (token_hash, benutzer_id, csrf_token, zuletzt_aktiv, dek)"
-                " VALUES (:t, :b, :c, now() - make_interval(secs => :vorher), :d)"
+                "INSERT INTO sitzung"
+                " (token_hash, benutzer_id, csrf_token, zuletzt_aktiv, dek, schluesselversion)"
+                " VALUES (:t, :b, :c, now() - make_interval(secs => :vorher), :d, 1)"
             ),
             {
                 "t": token_hash,

@@ -102,6 +102,8 @@ class Angemeldet:
     csrf_token: str = field(repr=False)
     token: str = field(repr=False)
     dek: bytes = field(repr=False)
+    schluesselversion: int
+    """Version von ``dek``; ``pruefe_sitzung`` lässt nur die aktuelle des Haushalts zu (E-52)."""
 
 
 def angemeldet(request: Request, session: Sitzung) -> Angemeldet:
@@ -113,6 +115,9 @@ def angemeldet(request: Request, session: Sitzung) -> Angemeldet:
     token = request.cookies.get(SITZUNG_COOKIE, "")
     sitzung_ = pruefe_sitzung(session, token=token, zeitpunkt=jetzt()) if token else None
     if sitzung_ is None:
+        # Festschreiben, bevor die Antwort scheitert: Eine Sitzung mit veraltetem DEK hat
+        # pruefe_sitzung gelöscht (E-52), und das soll bleiben.
+        session.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nicht angemeldet.")
     if request.method not in SICHERE_METHODEN:
         gesendet = request.headers.get(CSRF_HEADER, "")
@@ -127,6 +132,7 @@ def angemeldet(request: Request, session: Sitzung) -> Angemeldet:
         csrf_token=sitzung_.csrf_token,
         token=token,
         dek=dek_der_sitzung(sitzung_, token),
+        schluesselversion=sitzung_.schluesselversion,
     )
 
 

@@ -65,15 +65,18 @@ from app.kern.sicherheit.schluessel import (
     umschliesse_dek_fuer,
     zusatzdaten,
 )
+from app.kern.sicherheit.schluesselbund import aktuelle_schluesselversion
 
 SCHLUESSEL_PASST_NICHT = "Der Schlüssel passt nicht zum Passwort."
 
 
 @dataclass(frozen=True, slots=True)
 class Zugang:
-    """DEK nach erfolgreicher Prüfung; ``wiederherstellungsschluessel`` nur, wenn eben neu."""
+    """DEK nach erfolgreicher Prüfung mit seiner Schlüsselversion (E-52);
+    ``wiederherstellungsschluessel`` nur, wenn eben neu."""
 
     dek: bytes
+    schluesselversion: int
     wiederherstellungsschluessel: str | None = None
 
 
@@ -140,14 +143,15 @@ def _oeffne(
     return None if umschlag is None else _oeffne_umschlag(umschlag, art, geheimnis)
 
 
-def _dek(session: Session, benutzer: Benutzer, geoeffnet: _Geoeffnet) -> bytes:
-    """DEK aus einem geöffneten Umschlag, über den HPKE-Umschlag der neuesten Schlüsselversion.
+def _dek(session: Session, benutzer: Benutzer, geoeffnet: _Geoeffnet) -> tuple[bytes, int]:
+    """DEK und seine Version aus einem geöffneten Umschlag, über den HPKE-Umschlag der neuesten
+    Schlüsselversion. Ein Umschlag aus der Zeit vor M9a hält den DEK der ersten Version.
 
     Raises:
         RuntimeError: wenn der Benutzer keinen passenden HPKE-Umschlag hat (Datenfehler).
     """
     if geoeffnet.inhalt == "dek":
-        return geoeffnet.roh
+        return geoeffnet.roh, ERSTE_SCHLUESSELVERSION
     zeile = session.scalars(
         select(DekUmschlag)
         .where(DekUmschlag.benutzer_id == benutzer.id)
@@ -163,10 +167,10 @@ def _dek(session: Session, benutzer: Benutzer, geoeffnet: _Geoeffnet) -> bytes:
             dek_info(benutzer.haushalt_id, benutzer.id, zeile.schluesselversion),
         )
     )
-    if dek is None:
+    if dek is None or zeile is None:
         msg = "Der Haushaltsschlüssel des Benutzers lässt sich nicht öffnen."
         raise RuntimeError(msg)
-    return dek
+    return dek, zeile.schluesselversion
 
 
 def stelle_dek_zu(
@@ -226,9 +230,14 @@ def _schluesselpaar_fuer(
     passwort: str,
     parameter: KdfParameter,
     zeitpunkt: datetime,
-) -> str:
+) -> tuple[str, int]:
     """Schlüsselpaar anlegen, DEK zustellen, privaten Schlüssel mit Passwort und neuem
-    Wiederherstellungsschlüssel umschließen (E-51). Gibt den Wiederherstellungsschlüssel."""
+    Wiederherstellungsschlüssel umschließen (E-51). Gibt den Wiederherstellungsschlüssel und
+    die Version, unter der der DEK zugestellt ist.
+
+    ``dek`` ist der DEK der aktuellen Schlüsselversion des Haushalts (E-52).
+    """
+    version = aktuelle_schluesselversion(session, benutzer.haushalt_id)
     privat, oeffentlich = neues_benutzerschluesselpaar()
     session.add(Benutzerschluessel(benutzer_id=benutzer.id, oeffentlich=oeffentlich))
     session.flush()
@@ -237,7 +246,7 @@ def _schluesselpaar_fuer(
         benutzer_id=benutzer.id,
         haushalt_id=benutzer.haushalt_id,
         dek=dek,
-        schluesselversion=ERSTE_SCHLUESSELVERSION,
+        schluesselversion=version,
     )
     inhalt = _Geoeffnet(inhalt="privat", roh=privat)
     _schreibe(
@@ -249,9 +258,10 @@ def _schluesselpaar_fuer(
         parameter=parameter,
         zeitpunkt=zeitpunkt,
     )
-    return _neuer_wiederherstellungsschluessel(
+    schluessel = _neuer_wiederherstellungsschluessel(
         session, benutzer_id=benutzer.id, inhalt=inhalt, parameter=parameter, zeitpunkt=zeitpunkt
     )
+    return schluessel, version
 
 
 def lege_schluessel_an(
@@ -278,7 +288,7 @@ def lege_schluessel_an(
         msg = "Der Haushalt hat schon einen Haushaltsschlüssel."
         raise RuntimeError(msg)
     dek = neuer_dek()
-    schluessel = _schluesselpaar_fuer(
+    schluessel, version = _schluesselpaar_fuer(
         session,
         benutzer=benutzer,
         dek=dek,
@@ -286,7 +296,7 @@ def lege_schluessel_an(
         parameter=kdf_parameter(hasher),
         zeitpunkt=zeitpunkt,
     )
-    return Zugang(dek=dek, wiederherstellungsschluessel=schluessel)
+    return Zugang(dek=dek, schluesselversion=version, wiederherstellungsschluessel=schluessel)
 
 
 def stelle_schluessel_aus(
@@ -300,7 +310,7 @@ def stelle_schluessel_aus(
 ) -> Zugang:
     """Schlüsselpaar und Wiederherstellungsschlüssel für einen weiteren Benutzer, der den DEK
     des Haushalts zugestellt bekommt, etwa nach einer Einladung (E-51)."""
-    schluessel = _schluesselpaar_fuer(
+    schluessel, version = _schluesselpaar_fuer(
         session,
         benutzer=benutzer,
         dek=dek,
@@ -308,7 +318,7 @@ def stelle_schluessel_aus(
         parameter=kdf_parameter(hasher),
         zeitpunkt=zeitpunkt,
     )
-    return Zugang(dek=dek, wiederherstellungsschluessel=schluessel)
+    return Zugang(dek=dek, schluesselversion=version, wiederherstellungsschluessel=schluessel)
 
 
 def zugang_nach_anmeldung(
@@ -339,7 +349,7 @@ def zugang_nach_anmeldung(
         raise RuntimeError(SCHLUESSEL_PASST_NICHT)
     parameter = kdf_parameter(hasher)
     if geoeffnet.inhalt == "dek":
-        schluessel = _schluesselpaar_fuer(
+        schluessel, version = _schluesselpaar_fuer(
             session,
             benutzer=benutzer,
             dek=geoeffnet.roh,
@@ -347,8 +357,10 @@ def zugang_nach_anmeldung(
             parameter=parameter,
             zeitpunkt=zeitpunkt,
         )
-        return Zugang(dek=geoeffnet.roh, wiederherstellungsschluessel=schluessel)
-    dek = _dek(session, benutzer, geoeffnet)
+        return Zugang(
+            dek=geoeffnet.roh, schluesselversion=version, wiederherstellungsschluessel=schluessel
+        )
+    dek, version = _dek(session, benutzer, geoeffnet)
     if _parameter(umschlag) != parameter:
         _schreibe(
             session,
@@ -359,7 +371,7 @@ def zugang_nach_anmeldung(
             parameter=parameter,
             zeitpunkt=zeitpunkt,
         )
-    return Zugang(dek=dek)
+    return Zugang(dek=dek, schluesselversion=version)
 
 
 def wiederherstellung_bestaetigt(session: Session, benutzer_id: uuid.UUID) -> bool:
@@ -516,7 +528,7 @@ def setze_passwort_zurueck(
         return None
     assert benutzer is not None  # noqa: S101 - versuche() ist ohne Benutzer nie erfolgreich
     inhalt = geoeffnet[0]
-    dek = _dek(session, benutzer, inhalt)
+    dek, version = _dek(session, benutzer, inhalt)
     _setze_passwort(
         session,
         benutzer=benutzer,
@@ -528,4 +540,4 @@ def setze_passwort_zurueck(
     umschlag = _umschlag(session, benutzer.id, "wiederherstellung")
     if umschlag is not None and umschlag.bestaetigt_am is None:
         umschlag.bestaetigt_am = zeitpunkt
-    return benutzer, Zugang(dek=dek)
+    return benutzer, Zugang(dek=dek, schluesselversion=version)

@@ -34,6 +34,32 @@ def test_ueberschreibt_nie(tmp_path: Path) -> None:
     assert len(list(tmp_path.iterdir())) == 1
 
 
+def test_ersetzen_verwirft_einen_zwischenstand(tmp_path: Path) -> None:
+    """Schlüsselwechsel (E-52): Ein abgebrochener Lauf kann einen Zwischenstand hinterlassen."""
+    ablage = Ablage(tmp_path)
+    dokument_id = uuid.uuid4()
+    ablage.schreibe(dokument_id, b"alt")
+    (tmp_path / f".{dokument_id}.neu").write_bytes(b"halb")
+    ablage.ersetze(dokument_id, b"neu")
+    assert ablage.lies(dokument_id) == b"neu"
+    assert [p.name for p in tmp_path.iterdir()] == [str(dokument_id)]
+    assert stat.S_IMODE((tmp_path / str(dokument_id)).stat().st_mode) == 0o600
+
+
+def test_enthaelt_dokumente(tmp_path: Path) -> None:
+    """Zwischenstände, fremde Dateien und Verzeichnisse zählen nicht (E-52, leere Ablage)."""
+    ablage = Ablage(tmp_path)
+    dokument_id = uuid.uuid4()
+    assert ablage.enthaelt_dokumente() is False
+    (tmp_path / f".{uuid.uuid4()}.neu").write_bytes(b"halb")
+    (tmp_path / "lost+found").mkdir()
+    (tmp_path / "notiz.txt").write_bytes(b"x")
+    (tmp_path / str(uuid.uuid4())).mkdir()
+    assert ablage.enthaelt_dokumente() is False
+    ablage.schreibe(dokument_id, b"inhalt")
+    assert ablage.enthaelt_dokumente() is True
+
+
 class _FremderName:
     """Steht für eine ID, deren Text aus dem Verzeichnis führt; ein echtes UUID kann das nicht."""
 

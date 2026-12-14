@@ -324,6 +324,31 @@
         "title": "AkteVerweis",
         "type": "object"
       },
+      "AktenEntfernterAusgabe": {
+        "description": "Eine entfernte Person und wie viele Akten ihr noch gehören (P-23).",
+        "properties": {
+          "anmeldename": {
+            "title": "Anmeldename",
+            "type": "string"
+          },
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          },
+          "benutzer_id": {
+            "format": "uuid",
+            "title": "Benutzer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "benutzer_id",
+          "anmeldename",
+          "anzahl"
+        ],
+        "title": "AktenEntfernterAusgabe",
+        "type": "object"
+      },
       "AktenZeile": {
         "properties": {
           "aktenzeichen_glaeubiger": {
@@ -2539,6 +2564,36 @@
         "title": "RestschuldWidget",
         "type": "object"
       },
+      "SchluesselwechselAusgabe": {
+        "properties": {
+          "laeuft": {
+            "title": "Laeuft",
+            "type": "boolean"
+          },
+          "offene_dokumente": {
+            "title": "Offene Dokumente",
+            "type": "integer"
+          },
+          "sicherungsauftrag": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sicherungsauftrag"
+          }
+        },
+        "required": [
+          "laeuft",
+          "offene_dokumente"
+        ],
+        "title": "SchluesselwechselAusgabe",
+        "type": "object"
+      },
       "SchreibenAusgabe": {
         "properties": {
           "bestaetigung": {
@@ -2791,6 +2846,17 @@
             "title": "Eingerichtet",
             "type": "boolean"
           },
+          "schluesselwechsel_laeuft": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schluesselwechsel Laeuft"
+          },
           "sicherungsauftrag": {
             "anyOf": [
               {
@@ -3007,6 +3073,35 @@
           "eigene_stufe"
         ],
         "title": "UebertragungEingabe",
+        "type": "object"
+      },
+      "UebertragungEntfernterAusgabe": {
+        "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anzahl"
+        ],
+        "title": "UebertragungEntfernterAusgabe",
+        "type": "object"
+      },
+      "UebertragungEntfernterEingabe": {
+        "additionalProperties": false,
+        "description": "Aktiver Benutzer, der die Akten einer entfernten Person bekommt.",
+        "properties": {
+          "an": {
+            "format": "uuid",
+            "title": "An",
+            "type": "string"
+          }
+        },
+        "required": [
+          "an"
+        ],
+        "title": "UebertragungEntfernterEingabe",
         "type": "object"
       },
       "ValidationError": {
@@ -3660,6 +3755,50 @@
         ]
       }
     },
+    "/api/benutzer/{benutzer_id}/entfernung": {
+      "post": {
+        "description": "Benutzer entfernen; immer mit Schlüsselwechsel (E-52). Nur für Verwalter.",
+        "operationId": "entferne_api_benutzer__benutzer_id__entfernung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "benutzer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Benutzer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchluesselwechselAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entferne",
+        "tags": [
+          "schluesselwechsel"
+        ]
+      }
+    },
     "/api/dashboard": {
       "get": {
         "description": "Angemeldete Widgets in ihrer Reihenfolge (Fachkonzept Kap. 10).",
@@ -4274,6 +4413,50 @@
         "summary": "Setze Vergessenes Passwort",
         "tags": [
           "anmeldung"
+        ]
+      }
+    },
+    "/api/schluesselwechsel": {
+      "get": {
+        "description": "Läuft ein Schlüsselwechsel, und wie viele Dokumente sind noch offen?",
+        "operationId": "lies_stand_api_schluesselwechsel_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchluesselwechselAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Stand",
+        "tags": [
+          "schluesselwechsel"
+        ]
+      }
+    },
+    "/api/schluesselwechsel/abschnitt": {
+      "post": {
+        "description": "Einen Abschnitt neu verschlüsseln; endet der Wechsel, entsteht ein Sicherungsauftrag.",
+        "operationId": "setze_wechsel_fort_api_schluesselwechsel_abschnitt_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchluesselwechselAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Setze Wechsel Fort",
+        "tags": [
+          "schluesselwechsel"
         ]
       }
     },
@@ -5962,6 +6145,86 @@
         "tags": [
           "verbindlichkeiten",
           "dashboard"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/entfernte-akten": {
+      "get": {
+        "description": "Entfernte Personen mit der Zahl ihrer Akten, ohne die Akten selbst; nur für Verwalter\n(E-54, P-23).",
+        "operationId": "liste_akten_entfernter_api_verbindlichkeiten_entfernte_akten_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AktenEntfernterAusgabe"
+                  },
+                  "title": "Response Liste Akten Entfernter Api Verbindlichkeiten Entfernte Akten Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Akten Entfernter",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/entfernte-akten/{benutzer_id}/uebertragung": {
+      "post": {
+        "description": "Alle Akten einer entfernten Person ausdrücklich an einen aktiven Benutzer übertragen;\nnur für Verwalter, mit Eintrag im Audit-Log (E-54, P-23).",
+        "operationId": "uebertrage_akten_einer_entfernten_person_api_verbindlichkeiten_entfernte_akten__benutzer_id__uebertragung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "benutzer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Benutzer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UebertragungEntfernterEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UebertragungEntfernterAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uebertrage Akten Einer Entfernten Person",
+        "tags": [
+          "verbindlichkeiten"
         ]
       }
     },

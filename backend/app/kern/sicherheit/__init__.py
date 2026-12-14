@@ -46,6 +46,7 @@ from app.kern.sicherheit.modelle import (
     Fehlversuch,
     GeraeteSperre,
     SchluesselUmschlag,
+    Schluesselwechsel,
     Sitzung,
 )
 from app.kern.sicherheit.passwort import (
@@ -55,6 +56,13 @@ from app.kern.sicherheit.passwort import (
     pruefe_passwortregeln,
 )
 from app.kern.sicherheit.person import Person, person
+from app.kern.sicherheit.schluesselbund import (
+    Schluesselbund,
+    aktuelle_schluesselversion,
+    laufender_wechsel,
+    schluesselbund,
+    schluesselbund_des_benutzers,
+)
 from app.kern.sicherheit.zugang import (
     Zugang,
     aendere_passwort,
@@ -100,9 +108,12 @@ __all__ = [
     "PasswortUngueltigError",
     "Person",
     "SchluesselUmschlag",
+    "Schluesselbund",
+    "Schluesselwechsel",
     "Sitzung",
     "Zugang",
     "aendere_passwort",
+    "aktuelle_schluesselversion",
     "beende_alle_sitzungen",
     "beende_sitzung",
     "bestaetige_wiederherstellung",
@@ -111,6 +122,7 @@ __all__ = [
     "erneuere_wiederherstellungsschluessel",
     "jetzt",
     "lade_ein",
+    "laufender_wechsel",
     "lege_benutzer_an",
     "lege_schluessel_an",
     "melde_an",
@@ -120,6 +132,8 @@ __all__ = [
     "pruefe_passwort",
     "pruefe_passwortregeln",
     "pruefe_sitzung",
+    "schluesselbund",
+    "schluesselbund_des_benutzers",
     "setze_passwort_zurueck",
     "starte_sitzung",
     "stelle_dek_zu",

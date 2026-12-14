@@ -12,7 +12,10 @@ from app.kern.sicherung.erstellen import (
 )
 from app.kern.sicherung.format import SicherungUngueltigError
 from app.kern.sicherung.modelle import Anlass, Sicherungsauftrag, Sicherungsschluessel
-from app.kern.sicherung.schluessel import stelle_sicherungsschluessel_sicher
+from app.kern.sicherung.schluessel import (
+    ersetze_sicherungsschluessel,
+    stelle_sicherungsschluessel_sicher,
+)
 from app.kern.sicherung.werkzeuge import PG_BIN_VARIABLE, WerkzeugError
 from app.kern.sicherung.wiederherstellen import (
     Bericht,
@@ -37,6 +40,7 @@ __all__ = [
     "Sicherungsauftrag",
     "Sicherungsschluessel",
     "WerkzeugError",
+    "ersetze_sicherungsschluessel",
     "erstelle_sicherung",
     "lege_auftrag_an",
     "lies_auftrag",

@@ -29,13 +29,28 @@ class Person:
         """``haushalt_getrennt``: jeder sieht nur, was ihm gehört oder freigegeben ist."""
         return self.betriebsart == "haushalt_getrennt"
 
-    def sieht_angelegtes(self, angelegt_von: uuid.UUID) -> bool:
-        """Ob die Person etwas sieht, das ``angelegt_von`` angelegt hat, ohne Akte dazwischen.
+    def sieht_angelegtes(self, angelegt_von: uuid.UUID, *, angelegt_von_aktiv: bool) -> bool:
+        """Ob die Person etwas sieht, das ``angelegt_von`` angelegt hat, ohne Akte dazwischen;
+        so etwa Importläufe (Kap. 11.1, Rechte).
 
-        In ``haushalt_getrennt`` nur Eigenes, sonst alles im Haushalt; so etwa Importe
-        (Kap. 11.1, Rechte).
+        Eigenes immer. Fremdes nur außerhalb von ``haushalt_getrennt`` und nur, solange der
+        Benutzer, der es angelegt hat, aktiv ist: Was eine entfernte Person angelegt hat, wird
+        behandelt wie ihre Akten, in jeder Betriebsart (Entscheidung vom 14.12.2026, E-54).
         """
-        return not self.getrennt or angelegt_von == self.benutzer_id
+        if angelegt_von == self.benutzer_id:
+            return True
+        return not self.getrennt and angelegt_von_aktiv
+
+
+def aktive_benutzer(session: Session, haushalt_id: uuid.UUID) -> set[uuid.UUID]:
+    """IDs der Benutzer des Haushalts, die nicht entfernt sind (E-52)."""
+    return set(
+        session.scalars(
+            select(Benutzer.id).where(
+                Benutzer.haushalt_id == haushalt_id, Benutzer.deaktiviert_am.is_(None)
+            )
+        )
+    )
 
 
 def person(session: Session, benutzer_id: uuid.UUID) -> Person:

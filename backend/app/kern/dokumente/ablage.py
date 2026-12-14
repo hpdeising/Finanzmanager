@@ -50,6 +50,17 @@ class Ablage:
         ziel = self._pfad(dokument_id)
         if ziel.exists():
             raise FileExistsError(ziel.name)
+        self._schreibe(dokument_id, inhalt)
+
+    def ersetze(self, dokument_id: uuid.UUID, inhalt: bytes) -> None:
+        """Vorhandene Datei ersetzen, etwa beim Schlüsselwechsel (E-52); wie ``schreibe`` erst
+        vollständig unter einem Zwischennamen, dann umbenennen. Ein Zwischenstand aus einem
+        abgebrochenen Lauf wird verworfen."""
+        self._pfad(dokument_id, zwischen=True).unlink(missing_ok=True)
+        self._schreibe(dokument_id, inhalt)
+
+    def _schreibe(self, dokument_id: uuid.UUID, inhalt: bytes) -> None:
+        ziel = self._pfad(dokument_id)
         zwischen = self._pfad(dokument_id, zwischen=True)
         deskriptor = os.open(zwischen, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
@@ -73,6 +84,21 @@ class Ablage:
             return self._pfad(dokument_id).read_bytes()
         except FileNotFoundError:
             return None
+
+    def enthaelt_dokumente(self) -> bool:
+        """Liegt mindestens eine Dokumentdatei im Verzeichnis? Zwischenstände zählen nicht.
+
+        Ist das Verzeichnis leer, obwohl die Datenbank Dokumente kennt, ist meist das Volume
+        nicht eingebunden; dann darf nichts so tun, als wären die Dateien verloren.
+        """
+        for eintrag in os.scandir(self._basis):
+            try:
+                uuid.UUID(eintrag.name)
+            except ValueError:
+                continue
+            if eintrag.is_file(follow_symlinks=False):
+                return True
+        return False
 
     def loesche(self, dokument_id: uuid.UUID) -> None:
         """Datei entfernen; fehlt sie schon, ist nichts zu tun."""

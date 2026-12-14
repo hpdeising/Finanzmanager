@@ -107,7 +107,11 @@ def aendere_eigenes_passwort(
         session, haushalt_id=anmeldung.haushalt_id, anlass="passwort_geaendert"
     )
     return melde_an_mit_zugang(
-        session, antwort, benutzer, Zugang(dek=anmeldung.dek), sicherungsauftrag=auftrag
+        session,
+        antwort,
+        benutzer,
+        Zugang(dek=anmeldung.dek, schluesselversion=anmeldung.schluesselversion),
+        sicherungsauftrag=auftrag,
     )
 
 

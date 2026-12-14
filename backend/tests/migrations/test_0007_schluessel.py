@@ -72,7 +72,8 @@ def roh_umschlag(sitzung: Session, benutzer_id: uuid.UUID, **werte: object) -> N
 
 
 def test_rechte_der_laufzeitrolle(owner_engine: Engine) -> None:
-    """Umschläge werden nie gelöscht (E-19); Spaltenrechte prüft der nächste Test."""
+    """Umschläge werden nur beim Entfernen eines Benutzers gelöscht (E-19, E-52; DELETE seit
+    Migration 0022); Spaltenrechte prüft der nächste Test."""
     for recht in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"):
         zeilen = katalog(
             owner_engine,
@@ -80,7 +81,7 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine) -> None:
             rolle=APP_ROLE,
             recht=recht,
         )
-        assert zeilen == [(recht in {"SELECT", "INSERT"},)], recht
+        assert zeilen == [(recht in {"SELECT", "INSERT", "DELETE"},)], recht
 
 
 @pytest.mark.parametrize(
@@ -99,13 +100,14 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine) -> None:
                 ("umschlossen_am",),
             ],
         ),
-        ("sitzung", [("zuletzt_aktiv",)]),
+        ("sitzung", [("dek",), ("schluesselversion",), ("zuletzt_aktiv",)]),
     ],
 )
 def test_aendern_nur_einzelner_spalten(
     owner_engine: Engine, tabelle: str, spalten: list[tuple[str]]
 ) -> None:
-    """Benutzer und Art eines Umschlags und der DEK einer Sitzung bleiben unverändert."""
+    """Benutzer und Art eines Umschlags bleiben unverändert; den DEK einer Sitzung ersetzt seit
+    Migration 0022 nur der Schlüsselwechsel (E-52)."""
     zeilen = katalog(
         owner_engine,
         "SELECT attname FROM pg_attribute WHERE attrelid = CAST(:tabelle AS regclass)"
@@ -150,8 +152,8 @@ def test_sitzung_braucht_ihren_dek(session: Session) -> None:
     with pytest.raises(DBAPIError) as fehler:
         session.execute(
             text(
-                "INSERT INTO sitzung (token_hash, benutzer_id, csrf_token, dek)"
-                " VALUES (:t, :b, :t, :d)"
+                "INSERT INTO sitzung (token_hash, benutzer_id, csrf_token, dek, schluesselversion)"
+                " VALUES (:t, :b, :t, :d, 1)"
             ),
             {"t": "a" * 64, "b": benutzer_id, "d": bytes(59)},
         )

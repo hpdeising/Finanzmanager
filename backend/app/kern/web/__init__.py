@@ -21,6 +21,7 @@ from app.kern.web.einladung import geschuetzt as einladung_router
 from app.kern.web.einladung import oeffentlich as einladungsannahme_router
 from app.kern.web.importe import router as import_router
 from app.kern.web.router import geschuetzt, router
+from app.kern.web.schluesselwechsel import router as schluesselwechsel_router
 from app.kern.web.sicherung import router as sicherung_router
 from app.kern.web.typen import Betragstext, Dezimaltext
 from app.kern.web.zugang import router as zugang_router
@@ -47,6 +48,7 @@ __all__ = [
     "import_router",
     "installierter_haushalt",
     "router",
+    "schluesselwechsel_router",
     "sicherung_router",
     "zugang_router",
 ]
