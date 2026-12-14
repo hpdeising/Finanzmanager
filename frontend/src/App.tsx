@@ -2,8 +2,10 @@
 // Seitenwahl über den Hash der Adresse: #/ ist die Übersicht (Dashboard), #/akten die
 // Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben, #/importe der
 // Import, #/importe/<id> ein Importlauf, #/zugang Passwort und Wiederherstellungsschlüssel,
-// #/lizenzen die Lizenzen (auch vor der Einrichtung und ohne Anmeldung erreichbar),
-// #/passwort-vergessen das Zurücksetzen mit dem Wiederherstellungsschlüssel (ohne Anmeldung).
+// #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
+// Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
+// Wiederherstellungsschlüssel und #/einladung die Annahme einer Einladung (beide ohne
+// Anmeldung).
 // Hier, nicht im Kern, setzt sich ein Importlauf (Kern) mit der Zuordnung des Moduls zusammen;
 // der Kern kennt kein Modul.
 // Vor allem anderen fragt die App den Stand der Sitzung ab: Einrichtung, Anmeldung oder die
@@ -12,13 +14,18 @@
 // Wiederherstellungsschlüssels nicht bestätigt, zeigt die App nur sie (E-42); den Schlüssel
 // hält sie nur in diesem Zustand, nie im Speicher des Browsers. Nach einem neuen Passwort oder
 // einem neuen, bestätigten Wiederherstellungsschlüssel verlangt sie eine neue Sicherung (E-44).
+// Die erste Anmeldung nach dem Update auf M9a ersetzt den Wiederherstellungsschlüssel; die App
+// sagt dazu, dass der bisherige nur noch ältere Sicherungen öffnet, und verlangt nach der
+// Bestätigung eine neue Sicherung (E-56).
 // Angemeldet warnt sie über jeder Seite, wenn die Sicherung ausbleibt (Kap. 11.1).
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, beiAbgelaufenerSitzung, setzeCsrfToken, type Schemas } from "./kern/api/client";
 import { Anmeldung } from "./kern/Anmeldung";
 import { Dashboard } from "./kern/dashboard/Dashboard";
+import { EinladungAnnehmen } from "./kern/EinladungAnnehmen";
 import { Einrichtung } from "./kern/Einrichtung";
+import { Haushalt } from "./kern/Haushalt";
 import { Importe } from "./kern/import/Importe";
 import { Lauf } from "./kern/import/Lauf";
 import { Lizenzen } from "./kern/Lizenzen";
@@ -55,6 +62,8 @@ export function App() {
   // Ein neuer Schlüssel zählt erst, wenn er bestätigt ist; der erste nach der Einrichtung
   // ersetzt keinen, den eine Sicherung schon trägt.
   const schluesselErneuert = useRef(false);
+  // Die Anmeldung hat eben die Schlüssel aus der Zeit vor M9a umgestellt (E-56).
+  const [umgestellt, setUmgestellt] = useState(false);
 
   const uebernimm = useCallback((neu: Schemas["SitzungAusgabe"]) => {
     setzeCsrfToken(neu.csrf_token ?? null);
@@ -76,6 +85,25 @@ export function App() {
     });
     return () => beiAbgelaufenerSitzung(null);
   }, [uebernimm]);
+
+  const anmeldungErfolgt = useCallback(
+    (neu: Schemas["SitzungAusgabe"]) => {
+      if (neu.schluessel_umgestellt) {
+        schluesselErneuert.current = true;
+        setUmgestellt(true);
+      }
+      uebernimm(neu);
+    },
+    [uebernimm],
+  );
+
+  const eingeladen = useCallback(
+    (neu: Schemas["SitzungAusgabe"]) => {
+      uebernimm(neu);
+      window.location.hash = "#/";
+    },
+    [uebernimm],
+  );
 
   const zurueckgesetzt = useCallback(
     (neu: Schemas["SitzungAusgabe"]) => {
@@ -112,6 +140,7 @@ export function App() {
       schluesselErneuert.current = false;
       setSicherung({ auftrag });
     }
+    setUmgestellt(false);
     setSitzung(
       (alt) =>
         alt && { ...alt, wiederherstellung_bestaetigt: true, wiederherstellungsschluessel: null },
@@ -121,6 +150,7 @@ export function App() {
   const abmelden = useCallback(() => {
     void api.POST("/api/abmeldung").finally(() => {
       setSicherung(null);
+      setUmgestellt(false);
       uebernimm({ eingerichtet: true, angemeldet: false });
       window.location.hash = "#/";
     });
@@ -139,22 +169,26 @@ export function App() {
   } else if (!sitzung.eingerichtet) {
     seite = <Einrichtung fertig={uebernimm} />;
   } else if (!sitzung.angemeldet) {
-    seite =
-      hash === "#/passwort-vergessen" ? (
-        <PasswortVergessen angemeldet={zurueckgesetzt} />
-      ) : (
-        <Anmeldung angemeldet={uebernimm} />
-      );
+    if (hash === "#/passwort-vergessen") {
+      seite = <PasswortVergessen angemeldet={zurueckgesetzt} />;
+    } else if (hash === "#/einladung") {
+      seite = <EinladungAnnehmen angemeldet={eingeladen} />;
+    } else {
+      seite = <Anmeldung angemeldet={anmeldungErfolgt} />;
+    }
   } else if (sitzung.wiederherstellung_bestaetigt === false) {
     seite = (
       <Wiederherstellung
         schluessel={sitzung.wiederherstellungsschluessel ?? null}
         bestaetigt={bestaetigt}
         neu={neuerSchluessel}
+        umgestellt={umgestellt}
       />
     );
   } else if (hash === "#/zugang") {
     seite = <Zugang geaendert={passwortGeaendert} neuerSchluessel={neuerSchluessel} />;
+  } else if (hash === "#/haushalt") {
+    seite = <Haushalt />;
   } else if (hash === "#/akten") {
     seite = <Aktenliste />;
   } else if (akte?.[1]) {
@@ -176,7 +210,11 @@ export function App() {
   }
   const angemeldet =
     sitzung?.angemeldet && sitzung.anmeldename
-      ? { anmeldename: sitzung.anmeldename, abmelden }
+      ? {
+          anmeldename: sitzung.anmeldename,
+          abmelden,
+          eingeschraenkt: sitzung.wiederherstellung_bestaetigt === false,
+        }
       : null;
   const hinweis =
     sicherung && angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (

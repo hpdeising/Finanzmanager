@@ -93,6 +93,10 @@ class SitzungAusgabe(BaseModel):
     """Auftrag an den Sicherungsdienst, den diese Anfrage angelegt hat (E-44)."""
     schluesselwechsel_laeuft: bool | None = None
     """Ein Schlüsselwechsel ist offen (E-52); die Oberfläche setzt ihn in Abschnitten fort."""
+    schluessel_umgestellt: bool | None = None
+    """Nur in der Antwort der ersten Anmeldung nach dem Update auf M9a: Der neue
+    Wiederherstellungsschlüssel ersetzt den bisherigen, der nur noch ältere Sicherungen öffnet
+    (E-56)."""
 
 
 def melde_an_mit_zugang(
@@ -130,6 +134,7 @@ def melde_an_mit_zugang(
         wiederherstellungsschluessel=zugang.wiederherstellungsschluessel,
         sicherungsauftrag=sicherungsauftrag,
         schluesselwechsel_laeuft=laufender_wechsel(session, benutzer.haushalt_id) is not None,
+        schluessel_umgestellt=zugang.umgestellt or None,
     )
 
 

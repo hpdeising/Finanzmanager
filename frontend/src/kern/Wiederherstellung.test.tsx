@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../testhilfen";
-import { Wiederherstellung } from "./Wiederherstellung";
+import { NACH_DEM_UPDATE, Wiederherstellung } from "./Wiederherstellung";
 
 afterEach(() => {
   cleanup();
@@ -41,6 +41,21 @@ describe("Wiederherstellungsschlüssel", () => {
     expect(JSON.parse(await anfragen(attrappe)[0]!.text())).toEqual({
       wiederherstellungsschluessel: SCHLUESSEL.toLowerCase(),
     });
+  });
+
+  it("sagt nach dem Update, dass der bisherige Schlüssel nur noch ältere Sicherungen öffnet", () => {
+    bildeApiNach({});
+    render(
+      <Wiederherstellung schluessel={SCHLUESSEL} bestaetigt={() => {}} neu={() => {}} umgestellt />,
+    );
+    expect(screen.getByText(NACH_DEM_UPDATE)).toBeTruthy();
+    expect(NACH_DEM_UPDATE).toContain("öffnet nur noch ältere Sicherungen");
+  });
+
+  it("schweigt ohne Update über den bisherigen Schlüssel", () => {
+    bildeApiNach({});
+    render(<Wiederherstellung schluessel={SCHLUESSEL} bestaetigt={() => {}} neu={() => {}} />);
+    expect(screen.queryByText(NACH_DEM_UPDATE)).toBeNull();
   });
 
   it("meldet eine falsche Eingabe und bleibt auf der Seite", async () => {
@@ -92,7 +107,7 @@ describe("Wiederherstellungsschlüssel", () => {
   it("hat keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({});
     const mit = render(
-      <Wiederherstellung schluessel={SCHLUESSEL} bestaetigt={() => {}} neu={() => {}} />,
+      <Wiederherstellung schluessel={SCHLUESSEL} bestaetigt={() => {}} neu={() => {}} umgestellt />,
     );
     expect(await barrieren(mit.container)).toEqual([]);
     cleanup();

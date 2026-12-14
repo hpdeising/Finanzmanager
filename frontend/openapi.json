@@ -2864,6 +2864,17 @@
             "title": "Eingerichtet",
             "type": "boolean"
           },
+          "schluessel_umgestellt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schluessel Umgestellt"
+          },
           "schluesselwechsel_laeuft": {
             "anyOf": [
               {

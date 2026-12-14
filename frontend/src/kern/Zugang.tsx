@@ -118,7 +118,8 @@ export function Zugang({
           <h2 className="kern-heading-medium">Wiederherstellungsschlüssel</h2>
           <p className="kern-body">
             Hast du den Schlüssel verloren oder hat ihn jemand anderes gesehen, erzeuge einen neuen. Der
-            bisherige gilt dann sofort nicht mehr.
+            bisherige gilt dann sofort nicht mehr für die Anmeldung; ältere Sicherungen öffnet er
+            weiter.
           </p>
           <NeuerSchluessel erzeugt={neuerSchluessel} />
         </div>
