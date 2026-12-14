@@ -6,7 +6,12 @@
 //   node scripts/bildschirmfotos.mjs
 //
 // Umgebung: FM_ADRESSE (Vorgabe http://127.0.0.1:8080), FM_ANMELDENAME, FM_PASSWORT,
-// FM_AUSGABE (Ordner für die Fotos, Vorgabe bildschirmfotos).
+// FM_AUSGABE (Ordner für die Fotos, Vorgabe bildschirmfotos). Mit FM_ZWEITE_PERSON und
+// FM_ZWEITES_PASSWORT (eine eingeladene Person in einem gemeinsamen Haushalt) folgt zum Schluss
+// der Ablauf mit mehreren Personen bei 1366 × 768: Rückfragen zu Entfernen und Umstellen,
+// Umstellen auf „getrennt“, Freigabe „lesen“, die Akte aus Sicht der zweiten Person, Übertragen,
+// Entfernen mit Schlüsselwechsel und die Akten entfernter Personen. Dieser Teil ändert den
+// Haushalt endgültig und läuft deshalb nur einmal, nach allen anderen Prüfungen.
 //
 // Geprüft wird, unabhängig von den Fotos:
 // - Die Wurzel hat 75 % der Schriftgröße des Browsers (bei der Vorgabe 16 px also 12 px).
@@ -34,6 +39,8 @@ const ADRESSE = process.env.FM_ADRESSE ?? "http://127.0.0.1:8080";
 const ANMELDENAME = process.env.FM_ANMELDENAME ?? "erika";
 const PASSWORT = process.env.FM_PASSWORT ?? "";
 const AUSGABE = process.env.FM_AUSGABE ?? "bildschirmfotos";
+const ZWEITE = process.env.FM_ZWEITE_PERSON ?? "";
+const ZWEITES_PASSWORT = process.env.FM_ZWEITES_PASSWORT ?? "";
 
 /** Breiten der Fotos: großer Bildschirm, Notebook, Handy. */
 export const GROESSEN = [
@@ -68,11 +75,11 @@ function melde(text) {
   process.stderr.write(`FEHLER: ${text}\n`);
 }
 
-async function anmelden(seite) {
+async function anmelden(seite, name = ANMELDENAME, passwort = PASSWORT) {
   await seite.goto(`${ADRESSE}/#/`);
   await seite.getByRole("heading", { name: "Anmelden" }).waitFor();
-  await seite.getByLabel("Anmeldename").fill(ANMELDENAME);
-  await seite.getByLabel("Passwort").fill(PASSWORT);
+  await seite.getByLabel("Anmeldename").fill(name);
+  await seite.getByLabel("Passwort").fill(passwort);
   await seite.getByRole("button", { name: "Anmelden" }).click();
   await seite.getByRole("heading", { name: "Übersicht" }).waitFor();
 }
@@ -193,6 +200,114 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
   await kontext.close();
 }
 
+/** Foto der Seite im jetzigen Zustand, mit den Prüfungen auf Zielgröße und Umbruch. */
+async function foto(seite, groesse, name) {
+  await seite.waitForLoadState("networkidle");
+  await seite.screenshot({ path: join(AUSGABE, `${groesse.name}-${name}.png`), fullPage: true });
+  for (const fund of await zuKleineZiele(seite)) {
+    melde(`${name} bei ${groesse.name}: Ziel zu klein: ${fund}`);
+  }
+  const mehr = await ueberstand(seite);
+  if (mehr > 0) {
+    melde(`${name} bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+  }
+}
+
+/** Neuer Kontext mit Fehlerprotokoll der Konsole; liefert Kontext, Seite und Protokoll. */
+async function neuerKontext(browser, groesse) {
+  const kontext = await browser.newContext({
+    viewport: { width: groesse.width, height: groesse.height },
+    ...DEUTSCH,
+  });
+  const seite = await kontext.newPage();
+  const konsole = [];
+  seite.on("console", (m) => {
+    // /favicon.ico fragt das volle Chromium von sich aus ab; die Oberfläche hat keins.
+    if (m.type() === "error" && !m.location().url?.endsWith("/favicon.ico")) {
+      konsole.push(`${m.text()} (${m.location().url || "ohne Adresse"})`);
+    }
+  });
+  return { kontext, seite, konsole };
+}
+
+/** Ablauf mit zwei Personen (Fachkonzept 11.1, Rechte und Schlüsselwechsel); endgültig. */
+async function mehrerePersonen(browser, akte) {
+  const groesse = GROESSEN.find((g) => g.name === "1366x768");
+  const erste = await neuerKontext(browser, groesse);
+  const seite = erste.seite;
+  await anmelden(seite);
+
+  // Gemeinsamer Haushalt mit zwei Personen und die beiden Rückfragen.
+  await oeffne(seite, `${ADRESSE}/#/haushalt`, "Haushalt");
+  await foto(seite, groesse, "haushalt-zwei-personen");
+  await seite.getByRole("button", { name: `${ZWEITE} entfernen` }).click();
+  await seite.getByRole("group", { name: `${ZWEITE} entfernen?` }).waitFor();
+  await foto(seite, groesse, "haushalt-entfernen-rueckfrage");
+  await seite.getByRole("button", { name: "Abbrechen" }).click();
+  await seite.getByRole("button", { name: "Auf „getrennt“ umstellen" }).click();
+  await seite.getByLabel("Mir ist klar, dass es nicht zurück auf „gemeinsam“ geht.").check();
+  await foto(seite, groesse, "haushalt-umstellen-rueckfrage");
+  await seite.getByRole("button", { name: "Endgültig umstellen" }).click();
+  await seite.getByRole("heading", { name: "Betriebsart: Getrennt" }).waitFor();
+
+  // Freigabe „lesen“ an der Beispielakte.
+  await oeffne(seite, akte, null);
+  await seite.getByLabel("Person", { exact: true }).selectOption({ label: ZWEITE });
+  await seite.getByRole("button", { name: "Freigeben", exact: true }).click();
+  await seite.getByRole("rowheader", { name: ZWEITE }).waitFor();
+  await foto(seite, groesse, "akte-wer-sieht");
+
+  // Die zweite Person sieht die Akte nur lesend: keine Formulare, kein Stornieren.
+  const zweite = await neuerKontext(browser, groesse);
+  await anmelden(zweite.seite, ZWEITE, ZWEITES_PASSWORT);
+  await oeffne(zweite.seite, akte, null);
+  await zweite.seite.getByText(/Du darfst sie nur lesen/).waitFor();
+  for (const formular of ["Zahlung", "Ereignis", "Bestandteil", "Dokument hochladen"]) {
+    if ((await zweite.seite.getByRole("form", { name: formular }).count()) > 0) {
+      melde(`Akte mit „lesen“: Formular „${formular}“ sichtbar`);
+    }
+  }
+  if ((await zweite.seite.getByRole("button", { name: "Stornieren" }).count()) > 0) {
+    melde("Akte mit „lesen“: „Stornieren“ sichtbar");
+  }
+  await foto(zweite.seite, groesse, "akte-nur-lesen");
+  for (const text of zweite.konsole) {
+    melde(`Konsole der zweiten Person: ${text}`);
+  }
+  await zweite.kontext.close();
+
+  // Übertragen an die zweite Person; die erste behält „bearbeiten“.
+  await seite.getByLabel("Neue Eigentümerin oder neuer Eigentümer").selectOption({ label: ZWEITE });
+  await seite.getByLabel("Bearbeiten", { exact: true }).check();
+  await seite.getByRole("button", { name: "Übertragen", exact: true }).click();
+  await seite.getByRole("group", { name: `Akte an ${ZWEITE} übertragen?` }).waitFor();
+  await foto(seite, groesse, "akte-uebertragen-rueckfrage");
+  await seite.getByRole("button", { name: "Endgültig übertragen" }).click();
+  await seite.getByText(/Du darfst sie lesen und bearbeiten/).waitFor();
+  await foto(seite, groesse, "akte-fremd-bearbeiten");
+
+  // Entfernen: Schlüsselwechsel, neue Sicherung, Akten der entfernten Person.
+  await oeffne(seite, `${ADRESSE}/#/haushalt`, "Haushalt");
+  await seite.getByRole("button", { name: `${ZWEITE} entfernen` }).click();
+  await seite.getByRole("button", { name: "Endgültig entfernen" }).click();
+  await seite.getByRole("heading", { name: "Akten entfernter Personen" }).waitFor();
+  await seite
+    .getByRole("region", { name: "Schlüsselwechsel" })
+    .waitFor({ state: "detached", timeout: 60_000 });
+  await foto(seite, groesse, "haushalt-nach-dem-entfernen");
+  await seite.getByLabel(`Akten von ${ZWEITE} (1) übertragen an`).selectOption({ index: 1 });
+  await seite.getByRole("button", { name: "Übertragen", exact: true }).click();
+  await foto(seite, groesse, "akten-entfernter-rueckfrage");
+  await seite.getByRole("button", { name: "Endgültig übertragen" }).click();
+  await seite.getByText(`1 Akte von ${ZWEITE} gehört jetzt ${ANMELDENAME}.`).waitFor();
+
+  for (const text of erste.konsole) {
+    melde(`Konsole bei mehreren Personen: ${text}`);
+  }
+  await erste.kontext.close();
+  process.stdout.write("Ablauf mit mehreren Personen aufgenommen.\n");
+}
+
 async function main() {
   if (!PASSWORT) {
     throw new Error("FM_PASSWORT fehlt.");
@@ -276,6 +391,10 @@ async function main() {
       groesse.zustand = zustand;
       await pruefeUmbruch(browser, `${ADRESSE}/#/`, "Übersicht", "Übersicht", groesse);
       await pruefeUmbruch(browser, akte, "Akte", null, groesse);
+    }
+
+    if (ZWEITE && ZWEITES_PASSWORT) {
+      await mehrerePersonen(browser, akte);
     }
   } finally {
     await browser.close();

@@ -163,8 +163,17 @@ export function Schreiben({ akteId }: { akteId: string }) {
   const [heruntergeladen, setHeruntergeladen] = useState<Heruntergeladen | null>(null);
   const [verjaehrt, setVerjaehrt] = useState<string[]>([]);
   const bestaetigung = useRef<HTMLDialogElement>(null);
+  // Mit der Stufe „lesen“ entstehen nur Entwürfe zum Herunterladen; Ablegen und Erfassen setzen
+  // „bearbeiten“ voraus (E-54). Ohne Antwort bietet die Seite alles an; der Server prüft ohnehin.
+  const [nurLesen, setNurLesen] = useState(false);
 
   const art = katalog?.find((a) => a.nummer === nummer) ?? null;
+
+  useEffect(() => {
+    void api
+      .GET("/api/verbindlichkeiten/akten/{akte_id}", { params: { path: { akte_id: akteId } } })
+      .then(({ data }) => setNurLesen(data?.stufe === "lesen"));
+  }, [akteId]);
 
   useEffect(() => {
     void api.GET("/api/verbindlichkeiten/schreiben").then(({ data, error }) => {
@@ -553,24 +562,28 @@ export function Schreiben({ akteId }: { akteId: string }) {
             </div>
           </fieldset>
 
-          <div className="kern-form-check">
-            <input
-              id="s-ablegen"
-              type="checkbox"
-              className="kern-form-check__checkbox"
-              checked={ablegen}
-              disabled={format !== "pdf"}
-              aria-describedby="s-ablegen-hinweis"
-              onChange={(e) => setAblegen(e.target.checked)}
-            />
-            <label className="kern-label" htmlFor="s-ablegen">
-              Als Entwurf bei den Dokumenten der Akte ablegen
-            </label>
-          </div>
-          <div className="kern-hint" id="s-ablegen-hinweis">
-            Abgelegt wird nur das PDF, verschlüsselt wie jedes Dokument. Ein Ereignis entsteht
-            nicht; den Versand erfassen Sie selbst.
-          </div>
+          {!nurLesen && (
+            <>
+              <div className="kern-form-check">
+                <input
+                  id="s-ablegen"
+                  type="checkbox"
+                  className="kern-form-check__checkbox"
+                  checked={ablegen}
+                  disabled={format !== "pdf"}
+                  aria-describedby="s-ablegen-hinweis"
+                  onChange={(e) => setAblegen(e.target.checked)}
+                />
+                <label className="kern-label" htmlFor="s-ablegen">
+                  Als Entwurf bei den Dokumenten der Akte ablegen
+                </label>
+              </div>
+              <div className="kern-hint" id="s-ablegen-hinweis">
+                Abgelegt wird nur das PDF, verschlüsselt wie jedes Dokument. Ein Ereignis entsteht
+                nicht; den Versand erfassen Sie selbst.
+              </div>
+            </>
+          )}
 
           <div>
             <button type="submit" className="kern-btn kern-btn--primary" disabled={laedt}>
@@ -625,6 +638,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
           nummer={art.nummer}
           datei={heruntergeladen.datei}
           abgelegt={heruntergeladen.abgelegt}
+          erfassen={!nurLesen}
         />
       )}
     </article>
@@ -640,7 +654,8 @@ function Nachher({
   nummer,
   datei,
   abgelegt,
-}: Heruntergeladen & { akteId: string; nummer: string }) {
+  erfassen,
+}: Heruntergeladen & { akteId: string; nummer: string; erfassen: boolean }) {
   const [datum, setDatum] = useState(heute());
   const [erfasst, setErfasst] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -670,6 +685,7 @@ function Nachher({
         Empfängers, etwa eine Quittung, erfassen Sie als Ereignis in der Akte.
       </Meldung>
       {nummer === "V-06" &&
+        erfassen &&
         (erfasst ? (
           <Meldung art="success">„Verjährung eingewandt“ ist in der Akte erfasst.</Meldung>
         ) : (

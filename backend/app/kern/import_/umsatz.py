@@ -77,7 +77,7 @@ def wertstellung(umsatz: Umsatz, aus: WertstellungAus = WERTSTELLUNG_VORGABE) ->
     if aus is WertstellungAus.BUCHUNGSTAG:
         return umsatz.buchungstag
     if umsatz.valuta is None:
-        msg = "Valuta fehlt, ist aber als Wertstellung eingestellt (E-39)."
+        msg = "Valuta fehlt, ist aber als Wertstellung eingestellt."
         raise ImportUngueltigError(msg)
     return umsatz.valuta
 

@@ -217,6 +217,73 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Betriebsart: Eine Person" })).toBeTruthy();
   });
 
+  it("setzt einen offenen Schlüsselwechsel fort und legt danach eine Sicherung an (E-52)", async () => {
+    const attrappe = bildeApiNach({
+      "/api/sitzung": {
+        ...ANGEMELDET,
+        wiederherstellung_bestaetigt: true,
+        schluesselwechsel_laeuft: true,
+      },
+      "/api/dashboard": [],
+      "POST /api/schluesselwechsel/abschnitt": {
+        laeuft: false,
+        offene_dokumente: 0,
+        sicherungsauftrag: AUFTRAG,
+      },
+      [STAND]: { id: AUFTRAG, status: "fertig", datei: DATEI, fehler: null },
+    });
+    render(<App />);
+    await waitFor(() => expect(sicherungsHinweis()?.textContent).toContain(DATEI));
+    expect(screen.queryByRole("region", { name: "Schlüsselwechsel" })).toBeNull();
+    const abschnitte = anfragen(attrappe).filter(
+      (a) => new URL(a.url).pathname === "/api/schluesselwechsel/abschnitt",
+    );
+    expect(abschnitte).toHaveLength(1);
+  });
+
+  it("treibt nach dem Entfernen einer Person den Schlüsselwechsel über jeder Seite an", async () => {
+    const erika = {
+      id: "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+      anmeldename: "erika",
+      verwalter: true,
+      ich: true,
+    };
+    const jonas = { ...erika, id: "7a2d3c4b-5e6f-4a71-8b9c-0d1e2f3a4b5c", anmeldename: "jonas" };
+    const attrappe = bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "/api/dashboard": [],
+      "/api/haushalt": { betriebsart: "haushalt_getrennt", bundesland: "SH" },
+      "/api/benutzer": [erika, { ...jonas, ich: false, verwalter: false }],
+      "/api/einladungen": [],
+      "/api/verbindlichkeiten/entfernte-akten": [],
+      [`POST /api/benutzer/${jonas.id}/entfernung`]: {
+        laeuft: true,
+        offene_dokumente: 2,
+        sicherungsauftrag: null,
+      },
+      "POST /api/schluesselwechsel/abschnitt": {
+        laeuft: true,
+        offene_dokumente: 2,
+        sicherungsauftrag: null,
+      },
+    });
+    window.location.hash = "#/haushalt";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "jonas entfernen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig entfernen" }));
+    const anzeige = await screen.findByRole("region", { name: "Schlüsselwechsel" });
+    await waitFor(() => expect(anzeige.textContent).toContain("Noch 2 Dokumente."));
+    window.location.hash = "#/";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "Übersicht" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Schlüsselwechsel" })).toBeTruthy();
+    expect(
+      anfragen(attrappe).some(
+        (a) => new URL(a.url).pathname === "/api/schluesselwechsel/abschnitt",
+      ),
+    ).toBe(true);
+  });
+
   it("setzt das Passwort mit dem Wiederherstellungsschlüssel zurück", async () => {
     bildeApiNach({
       "/api/sitzung": { eingerichtet: true, angemeldet: false },

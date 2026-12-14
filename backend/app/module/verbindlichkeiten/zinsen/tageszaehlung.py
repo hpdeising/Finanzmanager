@@ -37,7 +37,7 @@ def zinstage(von: date, bis: date, zaehlung: Tageszaehlung, vortag_verzinst: boo
         msg = "Ende des Abschnitts liegt vor seinem Beginn."
         raise ValueError(msg)
     if zaehlung is Tageszaehlung.ACT_ACT and von.year != bis.year:
-        msg = "Ein Abschnitt bei act_act darf keinen Jahreswechsel enthalten (E-31)."
+        msg = "Ein Abschnitt bei act_act darf keinen Jahreswechsel enthalten."
         raise ValueError(msg)
     if zaehlung is not Tageszaehlung.DREISSIG_360:
         return (bis - von).days + 1

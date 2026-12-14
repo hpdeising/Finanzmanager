@@ -5,8 +5,11 @@
 // dabei die Betriebsart, nicht im Installer (E-53).
 // Der Einladungscode steht nur in der Antwort, die ihn erzeugt hat; die Seite hält ihn nur im
 // Arbeitsspeicher, bis sie verlassen wird, nie im Speicher des Browsers.
-// Entfernen, Freigaben und der Wechsel der Betriebsart folgen in einem eigenen Schritt.
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+// Ein Verwalter entfernt hier Personen (E-52) und wechselt von „gemeinsam“ nach „getrennt“
+// (E-53, P-22). Nach dem Entfernen meldet die Seite der App, dass der Schlüsselwechsel läuft; den
+// treibt die App an. Was ein Modul für Verwalter beiträgt (etwa Akten entfernter Personen), steht
+// unter „Verwaltung“; der Kern kennt das Modul nicht.
+import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
 import { formatiereZeitpunkt } from "./datum";
@@ -49,7 +52,162 @@ const WAHL: ReadonlyArray<readonly [Gewaehlt, string]> = [
   ],
 ];
 
+/**
+ * Hinweis vor dem Entfernen. Vorschlag für den Wortlaut, den Henry entscheidet (Fachkonzept 11.1,
+ * Schlüsselwechsel).
+ */
+export const ALTE_SICHERUNGEN_ENTFERNTER =
+  "Ältere Sicherungen öffnet das bisherige Passwort dieser Person noch, bis sie ablaufen. Wer an " +
+  "das Ziel der Sicherungen kommt, kann sie lesen. Löschen lassen sie sich nur von Hand im Ziel.";
+
+export const FOLGEN_DES_ENTFERNENS =
+  "Der Zugang ist sofort gesperrt; alle anderen Personen werden abgemeldet. Die Akten der Person " +
+  "bleiben bei ihr und sind für niemanden sichtbar, außer über bestehende Freigaben; ein " +
+  "Verwalter kann sie später übertragen. Danach verschlüsselt der Finanzmanager alle Dokumente " +
+  "mit einem neuen Schlüssel und legt eine neue Sicherung an.";
+
+export const FOLGEN_DES_WECHSELS =
+  "Danach sieht jede Person nur noch ihre eigenen Akten und die, die ihr freigegeben sind. " +
+  "Freigaben, die schon vergeben sind, gelten ab dann; neue entstehen nicht. Zurück auf " +
+  "„gemeinsam“ geht es nicht.";
+
 type Neu = Schemas["NeueEinladungAusgabe"];
+type Person = Schemas["BenutzerAusgabe"];
+
+function Entfernen({
+  person,
+  entfernt,
+  abbrechen,
+}: {
+  person: Person;
+  entfernt: (wechsel: Schemas["SchluesselwechselAusgabe"]) => void;
+  abbrechen: () => void;
+}) {
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [sendet, setSendet] = useState(false);
+
+  async function entferne() {
+    setSendet(true);
+    const { data, error } = await api.POST("/api/benutzer/{benutzer_id}/entfernung", {
+      params: { path: { benutzer_id: person.id } },
+    });
+    setSendet(false);
+    if (!data) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    entfernt(data);
+  }
+
+  return (
+    <div className="kern-stack" role="group" aria-labelledby="entfernen-frage">
+      <h3 className="kern-heading-small" id="entfernen-frage">
+        {person.anmeldename} entfernen?
+      </h3>
+      <p className="kern-body">{FOLGEN_DES_ENTFERNENS}</p>
+      <Meldung art="warning">{ALTE_SICHERUNGEN_ENTFERNTER}</Meldung>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <div className="fm-aktionen">
+        <button
+          type="button"
+          className="kern-btn kern-btn--primary"
+          disabled={sendet}
+          onClick={() => void entferne()}
+        >
+          <span className="kern-label">Endgültig entfernen</span>
+        </button>
+        <button type="button" className="kern-btn kern-btn--secondary" onClick={abbrechen}>
+          <span className="kern-label">Abbrechen</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export const ENDGUELTIG_GETRENNT = "Mir ist klar, dass es nicht zurück auf „gemeinsam“ geht.";
+
+function Wechsel({ gewechselt }: { gewechselt: () => void }) {
+  const [frage, setFrage] = useState(false);
+  const [verstanden, setVerstanden] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [sendet, setSendet] = useState(false);
+
+  async function wechsle() {
+    // Der Wechsel ist endgültig (P-22); ohne ausdrückliche Bestätigung geht nichts hinaus.
+    if (!verstanden) {
+      setFehler("Bitte bestätige, dass es nicht zurück auf „gemeinsam“ geht.");
+      return;
+    }
+    setSendet(true);
+    const { data, error } = await api.PUT("/api/haushalt/betriebsart", {
+      body: { betriebsart: "haushalt_getrennt" },
+    });
+    setSendet(false);
+    if (!data) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    setFrage(false);
+    gewechselt();
+  }
+
+  if (!frage) {
+    return (
+      <div>
+        <button
+          type="button"
+          className="kern-btn kern-btn--secondary"
+          onClick={() => setFrage(true)}
+        >
+          <span className="kern-label">Auf „getrennt“ umstellen</span>
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="kern-stack" role="group" aria-labelledby="wechsel-frage">
+      <h3 className="kern-heading-small" id="wechsel-frage">
+        Haushalt auf „getrennt“ umstellen?
+      </h3>
+      <p className="kern-body">{FOLGEN_DES_WECHSELS}</p>
+      <Meldung art="info">{GRENZE_DER_TRENNUNG}</Meldung>
+      <div className="kern-form-check">
+        <input
+          id="wechsel-verstanden"
+          type="checkbox"
+          className="kern-form-check__checkbox"
+          checked={verstanden}
+          onChange={(e) => setVerstanden(e.target.checked)}
+        />
+        <label className="kern-label" htmlFor="wechsel-verstanden">
+          {ENDGUELTIG_GETRENNT}
+        </label>
+      </div>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <div className="fm-aktionen">
+        <button
+          type="button"
+          className="kern-btn kern-btn--primary"
+          disabled={sendet}
+          onClick={() => void wechsle()}
+        >
+          <span className="kern-label">Endgültig umstellen</span>
+        </button>
+        <button
+          type="button"
+          className="kern-btn kern-btn--secondary"
+          onClick={() => {
+            setFehler(null);
+            setVerstanden(false);
+            setFrage(false);
+          }}
+        >
+          <span className="kern-label">Abbrechen</span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function Einladen({
   einzel,
@@ -214,10 +372,21 @@ interface Stand {
   einladungen: Schemas["EinladungAusgabe"][] | null;
 }
 
-export function Haushalt() {
+export function Haushalt({
+  entfernt = () => {},
+  verwaltung = null,
+}: {
+  /** Eine Person ist entfernt; der Schlüsselwechsel läuft (E-52). */
+  entfernt?: (wechsel: Schemas["SchluesselwechselAusgabe"]) => void;
+  /** Beitrag eines Moduls für Verwalter. */
+  verwaltung?: ReactNode;
+}) {
   const [stand, setStand] = useState<Stand | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [neu, setNeu] = useState<Neu | null>(null);
+  const [zuEntfernen, setZuEntfernen] = useState<Person | null>(null);
+  // Zählt jedes Laden; der Beitrag der Module lädt mit, etwa nach dem Entfernen einer Person.
+  const [fassung, setFassung] = useState(0);
 
   const lade = useCallback(async () => {
     const [haushalt, personen] = await Promise.all([
@@ -236,6 +405,7 @@ export function Haushalt() {
       personen: personen.data,
       einladungen: einladungen?.data ?? null,
     });
+    setFassung((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -257,6 +427,9 @@ export function Haushalt() {
           {haushalt.betriebsart === "haushalt_getrennt" && (
             <Meldung art="info">{GRENZE_DER_TRENNUNG}</Meldung>
           )}
+          {verwalter && haushalt.betriebsart === "haushalt_gemeinsam" && (
+            <Wechsel gewechselt={() => void lade()} />
+          )}
           <h2 className="kern-heading-medium">Personen</h2>
           <ul className="kern-list">
             {personen.map((p) => (
@@ -264,9 +437,34 @@ export function Haushalt() {
                 {p.anmeldename}
                 {p.ich ? " (du)" : ""}
                 {p.verwalter ? " – Verwalter" : ""}
+                {verwalter && !p.ich && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="kern-btn kern-btn--tertiary kern-btn--small"
+                      aria-label={`${p.anmeldename} entfernen`}
+                      onClick={() => setZuEntfernen(p)}
+                    >
+                      <span className="kern-label">Entfernen</span>
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>
+          {zuEntfernen && (
+            <Entfernen
+              key={zuEntfernen.id}
+              person={zuEntfernen}
+              abbrechen={() => setZuEntfernen(null)}
+              entfernt={(wechsel) => {
+                setZuEntfernen(null);
+                entfernt(wechsel);
+                void lade();
+              }}
+            />
+          )}
         </div>
         <div className="kern-stack">
           <h2 className="kern-heading-medium">Person einladen</h2>
@@ -306,6 +504,7 @@ export function Haushalt() {
           )}
         </div>
       </div>
+      {verwalter && <Fragment key={fassung}>{verwaltung}</Fragment>}
     </section>
   );
 }

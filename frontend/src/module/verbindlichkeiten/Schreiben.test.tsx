@@ -427,6 +427,21 @@ describe("Schreiben", () => {
     });
   });
 
+  it("bietet mit der Stufe „lesen“ nur den Entwurf zum Herunterladen an (E-54)", async () => {
+    const attrappe = nachbilden({ ...GEMERKT, [`GET ${V}/akten/${ID}`]: { stufe: "lesen" } });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-06");
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/Als Entwurf bei den Dokumenten der Akte ablegen/)).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Gelesen, Entwurf erzeugen" }));
+    await screen.findByText(/V-06.pdf ist heruntergeladen/);
+    const [post] = posts(attrappe, "/schreiben/V-06");
+    expect(new URL(post!.url).searchParams.get("ablegen")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Als Ereignis erfassen" })).toBeNull();
+  });
+
   it("zeigt die Meldung der Schnittstelle", async () => {
     nachbilden({
       ...GEMERKT,

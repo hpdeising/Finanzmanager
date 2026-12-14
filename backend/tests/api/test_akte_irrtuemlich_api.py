@@ -174,7 +174,7 @@ def test_zweites_schliessen_wird_abgewiesen(client: TestClient) -> None:
 
 def test_ohne_buchungen_wird_geloescht_nicht_geschlossen(client: TestClient) -> None:
     akte = neue_akte(client)
-    grund = "Die Akte hat keine Buchungen; sie lässt sich endgültig löschen (E-45)."
+    grund = "Die Akte hat keine Buchungen; sie lässt sich endgültig löschen."
     assert detail(client, akte)["irrtuemlich"] == {
         "geschlossen": False,
         "moeglich": False,
@@ -194,7 +194,7 @@ def test_nicht_mit_festschreibung(client: TestClient, verbindung: sessionmaker[S
         ).scalar_one()
         roh_sperre(session, konto_id, heute().replace(month=1, day=1))
         session.commit()
-    grund = "Die Akte hat eine Festschreibung; deren Buchungen werden nie storniert (E-28)."
+    grund = "Die Akte hat eine Festschreibung; deren Buchungen werden nie storniert."
     assert detail(client, akte)["irrtuemlich"]["grund"] == grund
     antwort = schliesse(client, akte)
     assert antwort.status_code == 409

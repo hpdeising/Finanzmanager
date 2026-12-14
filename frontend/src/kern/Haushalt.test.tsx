@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../testhilfen";
-import { GRENZE_DER_TRENNUNG, Haushalt } from "./Haushalt";
+import {
+  ALTE_SICHERUNGEN_ENTFERNTER,
+  ENDGUELTIG_GETRENNT,
+  FOLGEN_DES_WECHSELS,
+  GRENZE_DER_TRENNUNG,
+  Haushalt,
+} from "./Haushalt";
 
 afterEach(() => {
   cleanup();
@@ -151,6 +158,132 @@ describe("Haushalt", () => {
     await waitFor(() =>
       expect(
         anfragen(attrappe).filter((a) => new URL(a.url).pathname === "/api/einladungen").length,
+      ).toBe(2),
+    );
+  });
+
+  it("entfernt eine Person erst nach der Rückfrage und meldet den Schlüsselwechsel", async () => {
+    const wechsel = { laeuft: true, offene_dokumente: 4, sicherungsauftrag: null };
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_getrennt"),
+      "/api/benutzer": [ERIKA, JONAS],
+      "GET /api/einladungen": [],
+      [`POST /api/benutzer/${JONAS.id}/entfernung`]: wechsel,
+    });
+    const entfernt = vi.fn();
+    const { container } = render(<Haushalt entfernt={entfernt} />);
+    // Sich selbst entfernt niemand.
+    expect(await screen.findByRole("button", { name: "jonas entfernen" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "erika entfernen" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "jonas entfernen" }));
+    const frage = screen.getByRole("group", { name: "jonas entfernen?" });
+    expect(frage.textContent).toContain(ALTE_SICHERUNGEN_ENTFERNTER);
+    expect(frage.textContent).toContain("Der Zugang ist sofort gesperrt");
+    expect(await barrieren(container)).toEqual([]);
+    expect(anfragen(attrappe).filter((a) => a.method === "POST")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig entfernen" }));
+    await waitFor(() => expect(entfernt).toHaveBeenCalledWith(wechsel));
+    const post = anfragen(attrappe).find((a) => a.method === "POST")!;
+    expect(new URL(post.url).pathname).toBe(`/api/benutzer/${JONAS.id}/entfernung`);
+    expect(screen.queryByRole("group", { name: "jonas entfernen?" })).toBeNull();
+  });
+
+  it("bricht das Entfernen ab und zeigt Fehler des Servers", async () => {
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA, JONAS],
+      "GET /api/einladungen": [],
+      [`POST /api/benutzer/${JONAS.id}/entfernung`]: fehler(409, "Ein Schlüsselwechsel läuft."),
+    });
+    const entfernt = vi.fn();
+    render(<Haushalt entfernt={entfernt} />);
+    fireEvent.click(await screen.findByRole("button", { name: "jonas entfernen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig entfernen" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Ein Schlüsselwechsel läuft.");
+    expect(entfernt).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("group", { name: "jonas entfernen?" })).toBeNull();
+    expect(anfragen(attrappe).filter((a) => a.method === "POST")).toHaveLength(1);
+  });
+
+  it("bietet ohne Verwalterrolle weder Entfernen noch Umstellen noch Verwaltung an", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [
+        { ...ERIKA, verwalter: false },
+        { ...JONAS, verwalter: true },
+      ],
+    });
+    render(<Haushalt verwaltung={<p>Beitrag eines Moduls</p>} />);
+    await screen.findByText("erika (du)");
+    expect(screen.queryByRole("button", { name: /entfernen$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Auf „getrennt“ umstellen" })).toBeNull();
+    expect(screen.queryByText("Beitrag eines Moduls")).toBeNull();
+  });
+
+  it("zeigt Verwaltern den Beitrag der Module", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_getrennt"),
+      "/api/benutzer": [ERIKA],
+      "GET /api/einladungen": [],
+    });
+    render(<Haushalt verwaltung={<p>Beitrag eines Moduls</p>} />);
+    expect(await screen.findByText("Beitrag eines Moduls")).toBeTruthy();
+    // Von „getrennt“ geht es nicht zurück.
+    expect(screen.queryByRole("button", { name: "Auf „getrennt“ umstellen" })).toBeNull();
+  });
+
+  it("lädt den Beitrag der Module nach dem Entfernen neu", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_getrennt"),
+      "/api/benutzer": [ERIKA, JONAS],
+      "GET /api/einladungen": [],
+      [`POST /api/benutzer/${JONAS.id}/entfernung`]: {
+        laeuft: false,
+        offene_dokumente: 0,
+        sicherungsauftrag: null,
+      },
+    });
+    const geladen = vi.fn();
+    function Beitrag() {
+      useEffect(() => geladen(), []);
+      return <p>Beitrag eines Moduls</p>;
+    }
+    render(<Haushalt verwaltung={<Beitrag />} />);
+    fireEvent.click(await screen.findByRole("button", { name: "jonas entfernen" }));
+    expect(geladen).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig entfernen" }));
+    await waitFor(() => expect(geladen).toHaveBeenCalledTimes(2));
+  });
+
+  it("stellt den gemeinsamen Haushalt nach der Rückfrage auf „getrennt“ um", async () => {
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA, JONAS],
+      "GET /api/einladungen": [],
+      "PUT /api/haushalt/betriebsart": haushalt("haushalt_getrennt"),
+    });
+    const { container } = render(<Haushalt />);
+    fireEvent.click(await screen.findByRole("button", { name: "Auf „getrennt“ umstellen" }));
+    const frage = screen.getByRole("group", { name: "Haushalt auf „getrennt“ umstellen?" });
+    expect(frage.textContent).toContain(FOLGEN_DES_WECHSELS);
+    expect(frage.textContent).toContain(GRENZE_DER_TRENNUNG);
+    expect(await barrieren(container)).toEqual([]);
+    // Ohne ausdrückliche Bestätigung geht nichts hinaus.
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig umstellen" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Bitte bestätige, dass es nicht zurück auf „gemeinsam“ geht.",
+    );
+    expect(anfragen(attrappe).filter((a) => a.method === "PUT")).toEqual([]);
+    fireEvent.click(screen.getByLabelText(ENDGUELTIG_GETRENNT));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig umstellen" }));
+    await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "PUT")).toBe(true));
+    const put = anfragen(attrappe).find((a) => a.method === "PUT")!;
+    expect(JSON.parse(await put.text())).toEqual({ betriebsart: "haushalt_getrennt" });
+    // Danach lädt die Seite den Haushalt neu.
+    await waitFor(() =>
+      expect(
+        anfragen(attrappe).filter((a) => new URL(a.url).pathname === "/api/haushalt").length,
       ).toBe(2),
     );
   });

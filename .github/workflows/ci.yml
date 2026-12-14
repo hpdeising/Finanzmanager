@@ -1172,12 +1172,36 @@ jobs:
           test "$status" = fertig
           docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q angelegt
 
+      # Eine zweite, erfundene Person für den Ablauf mit mehreren Personen (M9a): Einladung in
+      # einen gemeinsamen Haushalt, Annahme, Bestätigung ihres Wiederherstellungsschlüssels.
+      - name: Zweite Person einladen
+        run: |
+          csrf="$(jq -r .csrf_token "$RUNNER_TEMP/einrichtung.json")"
+          code="$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" -X POST \
+            -H 'content-type: application/json' -H "X-CSRF-Token: $csrf" \
+            -d '{"betriebsart": "haushalt_gemeinsam"}' \
+            http://127.0.0.1:8080/api/einladungen | jq -r .einladungscode)"
+          curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sitzung-2" -X POST \
+            -H 'content-type: application/json' \
+            -d "$(jq -n --arg c "$code" \
+              '{einladungscode: $c, anmeldename: "jonas", passwort: "Testbetrieb-Passwort-2"}')" \
+            --output "$RUNNER_TEMP/annahme.json" http://127.0.0.1:8080/api/einladung/annahme
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung-2" -X POST \
+            -H 'content-type: application/json' \
+            -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/annahme.json")" \
+            -d "$(jq -n --arg s "$(jq -r .wiederherstellungsschluessel "$RUNNER_TEMP/annahme.json")" \
+              '{wiederherstellungsschluessel: $s}')" \
+            --output /dev/null \
+            http://127.0.0.1:8080/api/zugang/wiederherstellungsschluessel/bestaetigung
+
       - name: Bildschirmfotos aufnehmen und Darstellung prüfen
         working-directory: frontend
         env:
           FM_ADRESSE: http://127.0.0.1:8080
           FM_ANMELDENAME: erika
           FM_PASSWORT: Testbetrieb-Passwort-1
+          FM_ZWEITE_PERSON: jonas
+          FM_ZWEITES_PASSWORT: Testbetrieb-Passwort-2
           FM_AUSGABE: ${{ runner.temp }}/bildschirmfotos
         run: node scripts/bildschirmfotos.mjs
 
