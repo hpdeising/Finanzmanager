@@ -36,6 +36,7 @@ from app.kern.sicherung import Sicherungsschluessel
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.kern.web.anmeldung import FEHLSCHLAG
 from tests.anmeldung import ANMELDENAME, EINMALCODE, GUENSTIG, PASSWORT, melde_an, richte_ein
+from tests.kern.sicherheit.test_zugang import vor_m9a
 
 V = "/api/verbindlichkeiten"
 
@@ -89,6 +90,7 @@ def test_sitzung_vor_der_einrichtung(client: TestClient) -> None:
         "wiederherstellungsschluessel": None,
         "sicherungsauftrag": None,
         "schluesselwechsel_laeuft": None,
+        "schluessel_umgestellt": None,
     }
 
 
@@ -352,6 +354,34 @@ def test_adresse_weder_gespeichert_noch_protokolliert(
     assert len(kennungen) == 1
     assert re.fullmatch("[0-9a-f]{64}", kennungen[0])
     assert "192.0.2.10" not in kennungen[0]
+
+
+def test_erste_anmeldung_nach_dem_update_meldet_die_umstellung(client: TestClient) -> None:
+    """Nur die Antwort der ersten Anmeldung nach dem Update nennt die Umstellung; die Oberfläche
+    sagt dann, dass der bisherige Wiederherstellungsschlüssel nur noch ältere Sicherungen öffnet
+    (E-56). Der neue ist noch nicht bestätigt (E-42)."""
+    with sitzungen(client)() as session:
+        vor_m9a(session)
+        session.commit()
+
+    erste = client.post("/api/anmeldung", json={"anmeldename": ANMELDENAME, "passwort": PASSWORT})
+
+    assert erste.status_code == 200, erste.text
+    daten = erste.json()
+    assert daten["schluessel_umgestellt"] is True
+    assert daten["wiederherstellungsschluessel"]
+    assert daten["wiederherstellung_bestaetigt"] is False
+    client.headers[CSRF_HEADER] = daten["csrf_token"]
+    assert client.get("/api/sitzung").json()["schluessel_umgestellt"] is None
+    zweite = client.post("/api/anmeldung", json={"anmeldename": ANMELDENAME, "passwort": PASSWORT})
+    assert zweite.json()["schluessel_umgestellt"] is None
+    assert zweite.json()["wiederherstellungsschluessel"] is None
+
+
+def test_gewoehnliche_anmeldung_meldet_keine_umstellung(eingerichtet: TestClient) -> None:
+    client = abgemeldet(eingerichtet)
+    antwort = client.post("/api/anmeldung", json={"anmeldename": ANMELDENAME, "passwort": PASSWORT})
+    assert antwort.json()["schluessel_umgestellt"] is None
 
 
 # --- Sitzung und CSRF ---------------------------------------------------------------------------

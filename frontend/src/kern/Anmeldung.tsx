@@ -72,6 +72,11 @@ export function Anmeldung({
           Passwort vergessen?
         </a>
       </p>
+      <p className="kern-body">
+        <a className="kern-link" href="#/einladung">
+          Einladung annehmen
+        </a>
+      </p>
     </section>
   );
 }

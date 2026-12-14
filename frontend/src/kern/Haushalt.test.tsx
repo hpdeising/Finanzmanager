@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { anfragen, barrieren, bildeApiNach } from "../testhilfen";
+import { GRENZE_DER_TRENNUNG, Haushalt } from "./Haushalt";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+// Erfundene Personen und Kennungen.
+const ERIKA = {
+  id: "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+  anmeldename: "erika",
+  verwalter: true,
+  ich: true,
+};
+const JONAS = {
+  id: "7a2d3c4b-5e6f-4a71-8b9c-0d1e2f3a4b5c",
+  anmeldename: "jonas",
+  verwalter: false,
+  ich: false,
+};
+const EINLADUNG = {
+  id: "8b3e4d5c-6f70-4b82-9cad-1e2f3a4b5c6d",
+  eingeladen_von: ERIKA.id,
+  betriebsart: null,
+  gueltig_bis: "2026-12-15T20:30:00Z",
+  angelegt_am: "2026-12-14T20:30:00Z",
+};
+const CODE = "QW7R-T2ZK-9PXM";
+
+function haushalt(betriebsart: string) {
+  return { betriebsart, bundesland: "SH" };
+}
+
+function fehler(status: number, detail: string) {
+  return new Response(JSON.stringify({ detail }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("Haushalt", () => {
+  it("zeigt Betriebsart und Personen; ohne Verwalterrolle keine Einladungen", async () => {
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [
+        { ...ERIKA, verwalter: false },
+        { ...JONAS, verwalter: true },
+      ],
+    });
+    render(<Haushalt />);
+    expect(await screen.findByRole("heading", { name: "Betriebsart: Gemeinsam" })).toBeTruthy();
+    expect(screen.getByText("Alle Personen sehen und bearbeiten alle Akten.")).toBeTruthy();
+    expect(screen.getByText("erika (du)")).toBeTruthy();
+    expect(screen.getByText("jonas – Verwalter")).toBeTruthy();
+    expect(screen.getByText("Einladen kann nur ein Verwalter des Haushalts.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Einladung erzeugen" })).toBeNull();
+    const pfade = anfragen(attrappe).map((a) => new URL(a.url).pathname);
+    expect(pfade).not.toContain("/api/einladungen");
+  });
+
+  it("sagt im getrennten Haushalt, wer trotzdem alles sehen kann (P-21)", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_getrennt"),
+      "/api/benutzer": [{ ...ERIKA, verwalter: false }],
+    });
+    render(<Haushalt />);
+    expect(await screen.findByRole("heading", { name: "Betriebsart: Getrennt" })).toBeTruthy();
+    expect(screen.getByText(GRENZE_DER_TRENNUNG)).toBeTruthy();
+  });
+
+  it("verlangt beim Einladen der zweiten Person die Wahl der Betriebsart", async () => {
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("einzel"),
+      "/api/benutzer": [ERIKA],
+      "GET /api/einladungen": [],
+      "POST /api/einladungen": {
+        ...EINLADUNG,
+        betriebsart: "haushalt_getrennt",
+        einladungscode: CODE,
+      },
+    });
+    render(<Haushalt />);
+    fireEvent.click(await screen.findByRole("button", { name: "Einladung erzeugen" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Bitte wähle, wie ihr den Haushalt nutzen wollt.",
+    );
+    expect(anfragen(attrappe).filter((a) => a.method === "POST")).toEqual([]);
+    expect(screen.queryByText(GRENZE_DER_TRENNUNG)).toBeNull();
+    fireEvent.click(screen.getByLabelText(/^Getrennt:/));
+    expect(screen.getByText(GRENZE_DER_TRENNUNG)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Einladung erzeugen" }));
+    expect(await screen.findByText(CODE)).toBeTruthy();
+    expect(screen.getByText(/gilt einmal und bis 15\.12\.2026, 21:30 Uhr/)).toBeTruthy();
+    const post = anfragen(attrappe).find((a) => a.method === "POST")!;
+    expect(JSON.parse(await post.text())).toEqual({
+      betriebsart: "haushalt_getrennt",
+    });
+    // Der Code verschwindet, sobald er weitergegeben ist; danach kommt er nicht wieder.
+    fireEvent.click(screen.getByRole("button", { name: "Code ist weitergegeben" }));
+    expect(screen.queryByText(CODE)).toBeNull();
+  });
+
+  it("lädt in einem Haushalt mit Betriebsart ohne Wahl ein", async () => {
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA, JONAS],
+      "GET /api/einladungen": [],
+      "POST /api/einladungen": { ...EINLADUNG, einladungscode: CODE },
+    });
+    render(<Haushalt />);
+    fireEvent.click(await screen.findByRole("button", { name: "Einladung erzeugen" }));
+    expect(await screen.findByText(CODE)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    const post = anfragen(attrappe).find((a) => a.method === "POST")!;
+    expect(JSON.parse(await post.text())).toEqual({});
+  });
+
+  it("zeigt die Meldung des Servers, wenn das Einladen scheitert", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA],
+      "GET /api/einladungen": [],
+      "POST /api/einladungen": fehler(403, "Nur ein Verwalter lädt ein."),
+    });
+    render(<Haushalt />);
+    fireEvent.click(await screen.findByRole("button", { name: "Einladung erzeugen" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Nur ein Verwalter lädt ein.");
+  });
+
+  it("zieht eine offene Einladung zurück", async () => {
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA, JONAS],
+      "GET /api/einladungen": [EINLADUNG],
+      [`DELETE /api/einladungen/${EINLADUNG.id}`]: new Response(null, {
+        status: 204,
+      }),
+    });
+    render(<Haushalt />);
+    expect(await screen.findByText("14.12.2026, 21:30 Uhr")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Zurückziehen/ }));
+    await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(true));
+    const loeschen = anfragen(attrappe).find((a) => a.method === "DELETE")!;
+    expect(new URL(loeschen.url).pathname).toBe(`/api/einladungen/${EINLADUNG.id}`);
+    // Danach lädt die Seite neu.
+    await waitFor(() =>
+      expect(
+        anfragen(attrappe).filter((a) => new URL(a.url).pathname === "/api/einladungen").length,
+      ).toBe(2),
+    );
+  });
+
+  it("hat keine automatisch erkennbaren Barrieren", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("einzel"),
+      "/api/benutzer": [ERIKA],
+      "GET /api/einladungen": [EINLADUNG],
+    });
+    const { container } = render(<Haushalt />);
+    await screen.findByRole("button", { name: "Einladung erzeugen" });
+    fireEvent.click(screen.getByLabelText(/^Getrennt:/));
+    expect(await barrieren(container)).toEqual([]);
+  });
+});

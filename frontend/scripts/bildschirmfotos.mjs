@@ -58,6 +58,7 @@ const SEITEN = [
   { name: "akte", hash: null, ueberschrift: null, datei: "#d-datei" },
   { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen", datei: "#i-datei" },
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
+  { name: "haushalt", hash: "#/haushalt", ueberschrift: "Haushalt" },
 ];
 
 const fehler = [];

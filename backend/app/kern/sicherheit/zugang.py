@@ -73,11 +73,14 @@ SCHLUESSEL_PASST_NICHT = "Der Schlüssel passt nicht zum Passwort."
 @dataclass(frozen=True, slots=True)
 class Zugang:
     """DEK nach erfolgreicher Prüfung mit seiner Schlüsselversion (E-52);
-    ``wiederherstellungsschluessel`` nur, wenn eben neu."""
+    ``wiederherstellungsschluessel`` nur, wenn eben neu. ``umgestellt``: Diese Anmeldung hat
+    Umschläge aus der Zeit vor M9a umgestellt; der neue Wiederherstellungsschlüssel ersetzt
+    einen, den ältere Sicherungen noch tragen (E-56)."""
 
     dek: bytes
     schluesselversion: int
     wiederherstellungsschluessel: str | None = None
+    umgestellt: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -358,7 +361,10 @@ def zugang_nach_anmeldung(
             zeitpunkt=zeitpunkt,
         )
         return Zugang(
-            dek=geoeffnet.roh, schluesselversion=version, wiederherstellungsschluessel=schluessel
+            dek=geoeffnet.roh,
+            schluesselversion=version,
+            wiederherstellungsschluessel=schluessel,
+            umgestellt=True,
         )
     dek, version = _dek(session, benutzer, geoeffnet)
     if _parameter(umschlag) != parameter:

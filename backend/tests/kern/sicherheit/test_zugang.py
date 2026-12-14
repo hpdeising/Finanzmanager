@@ -419,6 +419,8 @@ def test_erste_anmeldung_nach_dem_update_stellt_um(session: Session) -> None:
     neu = zugang.wiederherstellungsschluessel
     assert neu is not None
     assert neu != alt
+    # Die Oberfläche sagt dazu, dass der alte nur noch ältere Sicherungen öffnet (E-56).
+    assert zugang.umgestellt
     umschlaege = {u.art: u for u in session.scalars(select(SchluesselUmschlag)).all()}
     assert {a: u.inhalt for a, u in umschlaege.items()} == {
         "passwort": "privat",
@@ -461,7 +463,11 @@ def test_spaetere_anmeldung_oeffnet_ueber_das_schluesselpaar(session: Session) -
     wieder = zugang_nach_anmeldung(
         session, benutzer=benutzer, passwort=PASSWORT, hasher=ANDERER_HASHER, zeitpunkt=T0
     )
-    assert (wieder.dek, wieder.wiederherstellungsschluessel) == (dek, None)
+    assert (wieder.dek, wieder.wiederherstellungsschluessel, wieder.umgestellt) == (
+        dek,
+        None,
+        False,
+    )
     assert session.scalars(select(DekUmschlag)).all() == [
         session.get_one(DekUmschlag, (benutzer.id, 1))
     ]

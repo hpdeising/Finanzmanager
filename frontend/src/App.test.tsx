@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import { api, setzeCsrfToken } from "./kern/api/client";
+import { NACH_DEM_UPDATE } from "./kern/Wiederherstellung";
 import { anfragen, bildeApiNach } from "./testhilfen";
 
 afterEach(() => {
@@ -119,6 +120,101 @@ describe("App", () => {
     expect(
       await screen.findByRole("button", { name: "Neuen Wiederherstellungsschlüssel erzeugen" }),
     ).toBeTruthy();
+    // Ohne bestätigten Schlüssel kein normales Arbeiten: in der Navigation nur „Abmelden“.
+    for (const name of ["Übersicht", "Akten", "Import", "Haushalt", "Zugang"]) {
+      expect(screen.queryByRole("link", { name })).toBeNull();
+    }
+    expect(screen.getByRole("button", { name: "Abmelden" })).toBeTruthy();
+  });
+
+  it("ersetzt bei der ersten Anmeldung nach dem Update den Schlüssel und erzwingt die Bestätigung", async () => {
+    bildeApiNach({
+      "/api/sitzung": { eingerichtet: true, angemeldet: false },
+      "POST /api/anmeldung": {
+        ...ANGEMELDET,
+        wiederherstellung_bestaetigt: false,
+        wiederherstellungsschluessel: SCHLUESSEL,
+        schluessel_umgestellt: true,
+      },
+      "POST /api/zugang/wiederherstellungsschluessel/bestaetigung": { sicherungsauftrag: AUFTRAG },
+      [STAND]: { id: AUFTRAG, status: "laeuft", datei: null, fehler: null },
+      "/api/dashboard": [],
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Anmelden" });
+    fireEvent.change(screen.getByLabelText("Anmeldename"), { target: { value: "erika" } });
+    fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "Kartoffelsalat-42" } });
+    fireEvent.click(screen.getByRole("button", { name: "Anmelden" }));
+    expect(await screen.findByText(SCHLUESSEL)).toBeTruthy();
+    expect(screen.getByText(NACH_DEM_UPDATE)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Akten" })).toBeNull();
+    // Auch eine andere Adresse führt bis zur Bestätigung nur hierher.
+    window.location.hash = "#/akten";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(screen.getByText(SCHLUESSEL)).toBeTruthy());
+    expect(screen.queryByRole("heading", { name: "Akten" })).toBeNull();
+    window.location.hash = "#/";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    fireEvent.change(screen.getByLabelText("Schlüssel zur Bestätigung eingeben"), {
+      target: { value: SCHLUESSEL },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sicherung bestätigen" }));
+    // Danach entsteht sofort eine Sicherung, die der neue Schlüssel öffnet (E-56).
+    await waitFor(() =>
+      expect(sicherungsHinweis()?.textContent).toContain(
+        "Der Finanzmanager legt jetzt eine neue Sicherung an.",
+      ),
+    );
+    expect(screen.queryByText(NACH_DEM_UPDATE)).toBeNull();
+    expect(screen.getByRole("link", { name: "Akten" })).toBeTruthy();
+  });
+
+  it("nimmt eine Einladung an und zeigt danach nur den Wiederherstellungsschlüssel", async () => {
+    bildeApiNach({
+      "/api/sitzung": { eingerichtet: true, angemeldet: false },
+      "POST /api/einladung/annahme": {
+        ...ANGEMELDET,
+        anmeldename: "jonas",
+        wiederherstellung_bestaetigt: false,
+        wiederherstellungsschluessel: SCHLUESSEL,
+        sicherungsauftrag: AUFTRAG,
+      },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("link", { name: "Einladung annehmen" }));
+    expect(await screen.findByRole("heading", { name: "Einladung annehmen" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Einladungscode"), {
+      target: { value: "QW7R-T2ZK-9PXM" },
+    });
+    fireEvent.change(screen.getByLabelText("Anmeldename"), { target: { value: "jonas" } });
+    for (const feld of ["Passwort", "Passwort wiederholen"]) {
+      fireEvent.change(screen.getByLabelText(feld), { target: { value: "Bratkartoffeln-mit-Ei" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Zugang anlegen" }));
+    expect(await screen.findByText(SCHLUESSEL)).toBeTruthy();
+    expect(screen.getByText("Angemeldet als jonas")).toBeTruthy();
+    // Der erste Schlüssel ersetzt keinen bisherigen.
+    expect(screen.queryByText(NACH_DEM_UPDATE)).toBeNull();
+    expect(window.location.hash).toBe("#/");
+  });
+
+  it("zeigt den Haushalt über die Navigation", async () => {
+    const erika = {
+      id: "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+      anmeldename: "erika",
+      verwalter: true,
+      ich: true,
+    };
+    bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "/api/dashboard": [],
+      "/api/haushalt": { betriebsart: "einzel", bundesland: "SH" },
+      "/api/benutzer": [erika],
+      "/api/einladungen": [],
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("link", { name: "Haushalt" }));
+    expect(await screen.findByRole("heading", { name: "Betriebsart: Eine Person" })).toBeTruthy();
   });
 
   it("setzt das Passwort mit dem Wiederherstellungsschlüssel zurück", async () => {
