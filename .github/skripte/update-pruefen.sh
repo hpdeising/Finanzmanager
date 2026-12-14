@@ -10,6 +10,9 @@
 #   testfassung  Images des aktuellen Stands bauen und als veröffentlichte Fassung verpacken.
 #   rueckweg     Absichtlich scheiterndes Update: zurück zu alten Images und Sicherung.
 #   update       Update mit update.sh auf den aktuellen Stand und Prüfungen danach.
+#   zweite-person  Nach dem Update eine zweite Person einladen (M9a, E-56): Die Betriebsart ist
+#                bis dahin „einzel“, ihre Sicherung trägt die Umschläge beider, und ihr Passwort
+#                öffnet sie, die Sicherung von vor dem Update aber nicht.
 #   windows-rueckweg  Wie „rueckweg“, mit installer/windows/update.ps1 unter pwsh.
 #   windows-update    Update mit update.ps1 auf denselben Stand (die Testfassung) und Prüfungen.
 #
@@ -36,6 +39,9 @@ REPO="${GITHUB_REPOSITORY:-hpdeising/Finanzmanager}"
 ARBEIT="${RUNNER_TEMP:?RUNNER_TEMP fehlt}/update"
 ADRESSE="http://127.0.0.1:8080"
 PASSWORT="Update-Passwort-1"
+# Die zweite, erfundene Person für den Weg auf M9a.
+ZWEITE="jonas"
+ZWEITES_PASSWORT="Update-Passwort-2"
 STICHTAG="2026-12-01"
 REGISTRY_BILD="registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e"
 TESTBILDER="ghcr.io/ci-pruefung"
@@ -76,6 +82,44 @@ anmelden() {
 
 lies() {
     curl --fail --silent --show-error --cookie "$ARBEIT/sitzung" "$ADRESSE$1"
+}
+
+# Wartet, bis der Sicherungsdienst einen Auftrag erledigt hat, und gibt den Pfad der Sicherung
+# im Ziel aus. $1: Auftrag, $2: Datei mit dem Sitzungscookie.
+warte_auf_sicherung() {
+    local status datei
+    for _ in $(seq 1 90); do
+        curl --fail --silent --show-error --cookie "$2" \
+            --output "$ARBEIT/auftrag.json" "$ADRESSE/api/sicherungsauftraege/$1"
+        status="$(jq -r .status "$ARBEIT/auftrag.json")"
+        case "$status" in
+            fertig)
+                datei="$(jq -r .datei "$ARBEIT/auftrag.json")"
+                printf 'sicherungen/%s\n' "$(basename "$datei")"
+                return 0
+                ;;
+            fehlgeschlagen) fehler "Der Sicherungsdienst ist gescheitert." ;;
+        esac
+        sleep 1
+    done
+    fehler "Der Sicherungsdienst hat den Auftrag $1 nicht erledigt."
+}
+
+# Bestätigt einen Wiederherstellungsschlüssel und gibt den Pfad der Sicherung aus, die die
+# Bestätigung auslöst (E-44). $1: Sitzungscookie, $2: Antwort mit dem CSRF-Token, $3: Schlüssel.
+bestaetige() {
+    curl --fail --silent --show-error --cookie "$1" -X POST \
+        -H 'content-type: application/json' \
+        -H "X-CSRF-Token: $(jq -r .csrf_token "$2")" \
+        -d "$(jq -n --rawfile s "$3" '{wiederherstellungsschluessel: $s}')" \
+        --output "$ARBEIT/bestaetigung.json" \
+        "$ADRESSE/api/zugang/wiederherstellungsschluessel/bestaetigung"
+    warte_auf_sicherung "$(jq -r .sicherungsauftrag "$ARBEIT/bestaetigung.json")" "$1"
+}
+
+# Kopf einer Sicherung. Die Datei gehört dem Container (Rechte 600); lesen nur mit sudo.
+kopf() {
+    sudo tar -xOf "$1" kopf.json
 }
 
 # Was ein Update nicht ändern darf: Akte (Ereignisse und Berechnung zu festem Stichtag),
@@ -332,6 +376,20 @@ schritt_update() {
     if [[ "$alt_kopf" < "0020" ]] && [ ! -s "$ARBEIT/schluessel-neu" ]; then
         fehler "Die erste Anmeldung nach dem Update gab keinen neuen Schlüssel aus."
     fi
+    if [ -s "$ARBEIT/schluessel-neu" ]; then
+        # Die Antwort nennt die Umstellung, und der neue Schlüssel ist noch nicht bestätigt; bis
+        # dahin zeigt die Oberfläche nichts anderes. Die Bestätigung löst sofort eine Sicherung im
+        # neuen Format aus: Version 2, Umschläge des privaten Schlüssels und des DEK (E-56).
+        jq -e '.schluessel_umgestellt == true and .wiederherstellung_bestaetigt == false' \
+            "$ARBEIT/anmeldung.json" > /dev/null \
+            || fehler "Die erste Anmeldung nach dem Update nennt die Umstellung nicht."
+        sicherung="$(bestaetige "$ARBEIT/sitzung" "$ARBEIT/anmeldung.json" "$ARBEIT/schluessel-neu")"
+        kopf "$sicherung" | jq -e '.version == 2 and (.dek_umschlaege | length) >= 1
+            and ([.umschlaege[].inhalt] | unique) == ["privat"]
+            and ([.umschlaege[].art] | sort) == ["passwort", "wiederherstellung"]' > /dev/null \
+            || fehler "Die Sicherung nach der Bestätigung hat nicht das neue Format."
+        echo "Neuer Schlüssel bestätigt; Sicherung im neuen Format: ${sicherung##*/}"
+    fi
     schnappschuss nachher
     vergleiche nachher
     # Probe mit dem Wiederherstellungsschlüssel über die Sicherung von vor dem Update: die, die
@@ -340,8 +398,7 @@ schritt_update() {
     sicherung="$(sed -n 's/^.*Die Sicherung von vorher: //p' "$ARBEIT/update.log" | tail -n 1)"
     [ -n "$sicherung" ] && [ -f "$sicherung" ] \
         || fehler "update.sh nennt keine Sicherung von vor dem Update."
-    # Die Datei gehört dem Container (Rechte 600); lesen nur mit sudo.
-    test "$(sudo tar -xOf "$sicherung" kopf.json | jq -r .revision)" = "$alt_kopf"
+    test "$(kopf "$sicherung" | jq -r .revision)" = "$alt_kopf"
     ./wiederherstellen.sh --nur-pruefen --nur-schluessel "$sicherung" < "$ARBEIT/schluessel" \
         | tee "$ARBEIT/probe.log"
     grep -F "Probe bestanden" "$ARBEIT/probe.log"
@@ -368,6 +425,45 @@ schritt_update() {
         test "$status" = 3 || fehler "Alter Schlüssel, neue Sicherung: Exit-Code $status statt 3."
         # Ab hier gilt der neue Schlüssel, auch für die Probe unter Windows.
         cp "$ARBEIT/schluessel-neu" "$ARBEIT/schluessel"
+    fi
+}
+
+# Nach dem Update auf M9a: eine zweite Person (E-51, E-53, E-56). Weder Installer noch Update
+# wählen eine Betriebsart; die wählt der Verwalter beim Einladen der zweiten Person.
+schritt_zweite_person() {
+    cd "$(installation)"
+    local code sicherung vor status=0
+    anmelden
+    test "$(lies /api/haushalt | jq -r .betriebsart)" = einzel \
+        || fehler "Nach dem Update ist die Betriebsart nicht einzel."
+    code="$(curl --fail --silent --show-error --cookie "$ARBEIT/sitzung" -X POST \
+        -H 'content-type: application/json' \
+        -H "X-CSRF-Token: $(jq -r .csrf_token "$ARBEIT/anmeldung.json")" \
+        -d '{"betriebsart": "haushalt_gemeinsam"}' \
+        "$ADRESSE/api/einladungen" | jq -r .einladungscode)"
+    curl --fail --silent --show-error --cookie-jar "$ARBEIT/sitzung-2" -X POST \
+        -H 'content-type: application/json' \
+        -d "$(jq -n --arg c "$code" --arg n "$ZWEITE" --arg p "$ZWEITES_PASSWORT" \
+            '{einladungscode: $c, anmeldename: $n, passwort: $p}')" \
+        --output "$ARBEIT/annahme.json" "$ADRESSE/api/einladung/annahme"
+    jq -r .wiederherstellungsschluessel "$ARBEIT/annahme.json" > "$ARBEIT/schluessel-2"
+    test "$(lies /api/haushalt | jq -r .betriebsart)" = haushalt_gemeinsam
+    # Die Bestätigung ihres Schlüssels löst eine Sicherung aus; ihr Kopf trägt die Umschläge
+    # beider Personen.
+    sicherung="$(bestaetige "$ARBEIT/sitzung-2" "$ARBEIT/annahme.json" "$ARBEIT/schluessel-2")"
+    test "$(kopf "$sicherung" | jq '[.umschlaege[].benutzer_id] | unique | length')" = 2 \
+        || fehler "Die Sicherung trägt nicht die Umschläge beider Personen."
+    # Das Passwort der zweiten Person öffnet die ganze Sicherung (P-25).
+    printf '%s\n' "$ZWEITES_PASSWORT" | ./wiederherstellen.sh --nur-pruefen "$sicherung" \
+        | tee "$ARBEIT/probe-zweite.log"
+    grep -F "Probe bestanden" "$ARBEIT/probe-zweite.log"
+    # Die Sicherung von vor dem Update kennt sie nicht; Exit-Code 3 (app.kern.sicherung).
+    vor="sicherungen/$(cat sicherungen/finanzmanager-vor-update.txt)"
+    printf '%s\n' "$ZWEITES_PASSWORT" | ./wiederherstellen.sh --nur-pruefen "$vor" \
+        > "$ARBEIT/probe-zweite-vor.log" 2>&1 || status=$?
+    test "$status" = 3 || fehler "Zweite Person, Sicherung von vor dem Update: Exit-Code $status statt 3."
+    if grep -qF "$ZWEITES_PASSWORT" "$ARBEIT/probe-zweite.log" "$ARBEIT/probe-zweite-vor.log"; then
+        fehler "Das Passwort stand in der Ausgabe."
     fi
 }
 
@@ -469,7 +565,8 @@ case "${1:-}" in
     testfassung) schritt_testfassung ;;
     rueckweg) schritt_rueckweg ;;
     update) schritt_update ;;
+    zweite-person) schritt_zweite_person ;;
     windows-rueckweg) schritt_windows_rueckweg ;;
     windows-update) schritt_windows_update ;;
-    *) fehler "Aufruf: $0 release|daten|testfassung|rueckweg|update|windows-rueckweg|windows-update" ;;
+    *) fehler "Aufruf: $0 release|daten|testfassung|rueckweg|update|zweite-person|windows-rueckweg|windows-update" ;;
 esac
