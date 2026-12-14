@@ -11,6 +11,12 @@ Geprüft wird die eingespielte Prüfdatenbank zusammen mit den ausgepackten Doku
    entschlüsselt; Tag, Größe und SHA-256 müssen stimmen. Entstand die Sicherung während eines
    Schlüsselwechsels (E-52), öffnet der alte DEK aus ``schluesselwechsel`` die Dokumente, die
    noch nicht neu verschlüsselt sind.
+5. Umschläge aller aktiven Benutzer (E-56): Der Kopf trägt genau die Umschläge aus der
+   Datenbank, jeder aktive Benutzer hat einen für sein Passwort, und wer seinen privaten
+   Schlüssel umschlossen hat, hat einen HPKE-Umschlag des DEK der neuesten Schlüsselversion.
+   Geöffnet wird dabei nur der Umschlag dessen, der wiederherstellt; die der anderen öffnet
+   nur ihr eigenes Geheimnis. So zeigt die Prüfung, dass jeder Benutzer der Sicherung sie und
+   danach den Finanzmanager öffnen kann, soweit das ohne sein Geheimnis prüfbar ist.
 
 Jeder Befund nennt nur Regel und ID, nie Inhalte (CLAUDE.md, Logs).
 """
@@ -21,15 +27,20 @@ import uuid
 from pathlib import Path
 from typing import Final
 
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, func, select
 
 from app.kern.dokumente.modelle import Dokument
 from app.kern.dokumente.verschluesselung import NONCE_LAENGE, TAG_LAENGE, entschluessele
 from app.kern.haushalt import Haushalt
 from app.kern.ledger.invarianten import pruefe_invarianten
-from app.kern.sicherheit.modelle import Schluesselwechsel
+from app.kern.sicherheit.modelle import (
+    Benutzer,
+    DekUmschlag,
+    SchluesselUmschlag,
+    Schluesselwechsel,
+)
 from app.kern.sicherheit.schluesselbund import oeffne_alten_dek
-from app.kern.sicherung.format import Kopf
+from app.kern.sicherung.format import Kopf, UmschlagKopf
 from app.kern.sicherung.modelle import Sicherungsschluessel
 
 STICHPROBE: Final = 5
@@ -62,6 +73,58 @@ def _schluessel(verbindung: Connection, haushalt_id: uuid.UUID, dek: bytes) -> d
     if alter is not None:
         schluessel[wechsel.alte_version] = alter
     return schluessel
+
+
+def pruefe_umschlaege(verbindung: Connection, kopf: Kopf) -> list[str]:
+    """Umschläge aller aktiven Benutzer gegen den Kopf und die Schlüsselversion (E-56)."""
+    befunde: list[str] = []
+    aktiv = set(
+        verbindung.execute(
+            select(Benutzer.id).where(
+                Benutzer.haushalt_id == kopf.haushalt_id, Benutzer.deaktiviert_am.is_(None)
+            )
+        ).scalars()
+    )
+    # Je Benutzer und Art in derselben Form wie im Kopf; was der Kopf nicht trägt (etwa
+    # ``umschlossen_am``), zählt nicht.
+    in_der_datenbank = {
+        (u.benutzer_id, u.art): UmschlagKopf.model_validate(u, from_attributes=True)
+        for u in verbindung.execute(
+            select(SchluesselUmschlag).where(SchluesselUmschlag.benutzer_id.in_(aktiv))
+        )
+    }
+    im_kopf = {(u.benutzer_id, u.art): u for u in kopf.umschlaege}
+    abweichend = {
+        benutzer_id
+        for benutzer_id, art in in_der_datenbank.keys() | im_kopf.keys()
+        if in_der_datenbank.get((benutzer_id, art)) != im_kopf.get((benutzer_id, art))
+    }
+    for benutzer_id in sorted(abweichend):
+        befunde.append(f"Die Umschläge des Benutzers {benutzer_id} passen nicht zum Kopf.")
+    mit_passwort = {benutzer_id for benutzer_id, art in in_der_datenbank if art == "passwort"}
+    for benutzer_id in sorted(aktiv - mit_passwort):
+        befunde.append(f"Der Benutzer {benutzer_id} hat keinen Umschlag für sein Passwort.")
+
+    zustellungen = {
+        (d.benutzer_id, d.schluesselversion): d.umschlag
+        for d in verbindung.execute(select(DekUmschlag).where(DekUmschlag.benutzer_id.in_(aktiv)))
+    }
+    if zustellungen != {
+        (d.benutzer_id, d.schluesselversion): d.umschlag for d in kopf.dek_umschlaege
+    }:
+        befunde.append("Die Umschläge des DEK passen nicht zum Kopf.")
+    neueste = verbindung.execute(
+        select(func.max(DekUmschlag.schluesselversion))
+        .join(Benutzer, Benutzer.id == DekUmschlag.benutzer_id)
+        .where(Benutzer.haushalt_id == kopf.haushalt_id)
+    ).scalar_one()
+    mit_privat = {u.benutzer_id for u in in_der_datenbank.values() if u.inhalt == "privat"}
+    zugestellt = {benutzer_id for benutzer_id, version in zustellungen if version == neueste}
+    for benutzer_id in sorted(mit_privat - zugestellt):
+        befunde.append(
+            f"Dem Benutzer {benutzer_id} fehlt der Umschlag des DEK der neuesten Schlüsselversion."
+        )
+    return befunde
 
 
 def pruefe_wiederherstellung(
@@ -121,4 +184,5 @@ def pruefe_wiederherstellung(
             or hashlib.sha256(klartext).digest() != zeile.sha256
         ):
             befunde.append(f"Das Dokument {dokument_id} lässt sich nicht richtig entschlüsseln.")
+    befunde.extend(pruefe_umschlaege(verbindung, kopf))
     return befunde

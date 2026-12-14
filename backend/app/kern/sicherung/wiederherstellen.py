@@ -12,8 +12,11 @@ Ablauf; bis Schritt 5 bleibt der laufende Bestand unberührt:
    ``erfasst_am`` und ``erfasst_txid`` bleiben, wie sie waren (E-44, früher T-03). Danach
    auf den neuesten Stand migrieren.
 4. Prüflauf (``pruefung.py``). Scheitert eine Prüfung, wird die Prüfdatenbank gelöscht, und
-   es wird nicht umgeschaltet. Sonst übernimmt die Prüfdatenbank den Stand der Sicherung aus
-   dem laufenden Bestand (``stand.py``); die Sicherung selbst enthält ihn nicht.
+   es wird nicht umgeschaltet. Brächte die Sicherung Benutzer zurück, die im laufenden Bestand
+   entfernt sind, wird nur mit Zustimmung umgeschaltet (``rueckkehr.py``, E-56). Dann
+   übernimmt die Prüfdatenbank den Stand der Sicherung aus dem laufenden Bestand
+   (``stand.py``); die Sicherung selbst enthält ihn nicht. Zuletzt trägt sich die
+   Wiederherstellung ins Audit-Log der Prüfdatenbank ein.
 5. Umschalten: Datenbanken umbenennen, Dateien tauschen; scheitert der Tausch, werden die
    Namen zurückgesetzt. Erst danach verschwinden der alte Bestand und die alten Dateien.
 
@@ -28,7 +31,8 @@ ist. Sie berührt weder den laufenden Bestand noch die Sitzungen; die Anwendung 
 import os
 import shutil
 import uuid
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Final
 
@@ -56,6 +60,7 @@ from app.kern.sicherung.erstellen import server_hauptversion
 from app.kern.sicherung.format import Kopf, SicherungUngueltigError, info
 from app.kern.sicherung.format import oeffne as oeffne_archiv
 from app.kern.sicherung.pruefung import STICHPROBE, pruefe_wiederherstellung
+from app.kern.sicherung.rueckkehr import Rueckkehr, vermerke, zurueckkehrende
 from app.kern.sicherung.schluessel import entschluessele, oeffne_privat
 from app.kern.sicherung.stand import uebernimm_stand
 from app.kern.sicherung.werkzeuge import fuehre_aus, pg_werkzeuge
@@ -75,6 +80,18 @@ class PruefungFehlgeschlagenError(RuntimeError):
         self.befunde = befunde
 
 
+class RueckkehrAbgelehntError(RuntimeError):
+    """Die Sicherung brächte entfernte Benutzer zurück, und niemand hat zugestimmt (E-56)."""
+
+    def __init__(self, zurueck: list[Rueckkehr]) -> None:
+        super().__init__("Nicht wiederhergestellt; der Finanzmanager ist unverändert.")
+        self.zurueck = zurueck
+
+
+Zustimmung = Callable[[list[Rueckkehr]], bool]
+"""Fragt, ob trotz zurückkehrender, inzwischen entfernter Benutzer umgeschaltet wird."""
+
+
 @dataclass(frozen=True, slots=True)
 class Bericht:
     revision: str
@@ -83,10 +100,21 @@ class Bericht:
     entschluesselt: int
     umgeschaltet: bool
     """``False`` nach einer Wiederherstellungsprobe: Der laufende Bestand ist unverändert."""
+    zurueck: list[Rueckkehr] = field(default_factory=list[Rueckkehr])
+    """Benutzer, die im laufenden Bestand entfernt sind und mit der Sicherung zurückkehren;
+    nach einer Probe: zurückkehren würden."""
 
 
 def oeffne_dek(kopf: Kopf, geheimnis: str, *, nur_schluessel: bool = False) -> bytes | None:
-    """DEK aus einem Umschlag des Kopfs; ``None``, wenn das Geheimnis keinen öffnet.
+    """DEK aus einem Umschlag des Kopfs; ``None``, wenn das Geheimnis keinen öffnet."""
+    geoeffnet = _oeffne_dek(kopf, geheimnis, nur_schluessel=nur_schluessel)
+    return None if geoeffnet is None else geoeffnet[0]
+
+
+def _oeffne_dek(
+    kopf: Kopf, geheimnis: str, *, nur_schluessel: bool
+) -> tuple[bytes, uuid.UUID] | None:
+    """DEK und der Benutzer, dessen Umschlag das Geheimnis öffnet.
 
     Umschläge ab Version 2 des Kopfs umschließen meist den privaten Schlüssel des Benutzers;
     der öffnet dann seinen HPKE-Umschlag des DEK (E-56).
@@ -115,10 +143,10 @@ def oeffne_dek(kopf: Kopf, geheimnis: str, *, nur_schluessel: bool = False) -> b
         if roh is None:
             continue
         if umschlag.inhalt == "dek":
-            return roh
+            return roh, umschlag.benutzer_id
         dek = _dek_mit_privat(kopf, umschlag.benutzer_id, roh)
         if dek is not None:
-            return dek
+            return dek, umschlag.benutzer_id
     return None
 
 
@@ -227,13 +255,33 @@ def _raeume_probe_weg(admin_ziel: URL, pruef: str, ausgepackt: Path | None) -> N
         shutil.rmtree(ausgepackt, ignore_errors=True)
 
 
-def _uebernimm_stand(live_url: URL, pruef_url: URL) -> None:
-    """Stand der Sicherung aus dem laufenden Bestand übernehmen (``stand.py``)."""
+def _zurueckkehrende(live_url: URL, pruef_url: URL) -> list[Rueckkehr]:
+    live = erzeuge_engine(live_url)
+    pruef = erzeuge_engine(pruef_url)
+    try:
+        with live.connect() as laufend, pruef.connect() as wiederhergestellt:
+            return zurueckkehrende(laufend, wiederhergestellt)
+    finally:
+        live.dispose()
+        pruef.dispose()
+
+
+def _bereite_umschalten_vor(
+    live_url: URL,
+    pruef_url: URL,
+    *,
+    haushalt_id: uuid.UUID,
+    handelnder: uuid.UUID,
+    zurueck: list[Rueckkehr],
+) -> None:
+    """Stand aus dem laufenden Bestand übernehmen (``stand.py``) und die Wiederherstellung ins
+    Audit-Log eintragen (``rueckkehr.py``), in einer Transaktion der Prüfdatenbank."""
     live = erzeuge_engine(live_url)
     pruef = erzeuge_engine(pruef_url)
     try:
         with live.connect() as von, pruef.begin() as nach:
             uebernimm_stand(von, nach)
+            vermerke(nach, haushalt_id=haushalt_id, handelnder=handelnder, zurueck=zurueck)
     finally:
         live.dispose()
         pruef.dispose()
@@ -248,8 +296,13 @@ def stelle_wieder_her(
     ablage: Path | None,
     nur_pruefen: bool = False,
     nur_schluessel: bool = False,
+    zustimmung: Zustimmung | None = None,
 ) -> Bericht:
     """Sicherung einspielen, prüfen und erst dann umschalten; mit ``nur_pruefen`` nie.
+
+    Brächte die Sicherung Benutzer zurück, die im laufenden Bestand entfernt sind, fragt
+    ``zustimmung`` mit ihnen nach; ohne Zustimmung, auch ohne ``zustimmung``, wird nicht
+    umgeschaltet (E-56). Die Probe fragt nicht; ihr Bericht nennt sie.
 
     Mit ``nur_schluessel`` öffnet nur der Wiederherstellungsschlüssel die Sicherung, nicht das
     Passwort. So beweist die Probe im Installer, dass der aufgeschriebene Schlüssel taugt
@@ -261,6 +314,8 @@ def stelle_wieder_her(
         GeheimnisFalschError: wenn das Geheimnis keinen Umschlag des Kopfs öffnet.
         PruefungFehlgeschlagenError: mit den Befunden; dann ist nichts umgeschaltet.
             Auch die Probe meldet so ihre Befunde.
+        RueckkehrAbgelehntError: wenn entfernte Benutzer zurückkämen und niemand zustimmt;
+            dann ist nichts umgeschaltet.
         WerkzeugError: wenn ``pg_restore`` fehlt, zu alt ist oder scheitert.
     """
     owner = lies_adresse(owner_url)
@@ -276,20 +331,21 @@ def stelle_wieder_her(
         if kopf.revision not in bekannte_revisionen():
             msg = "Die Sicherung stammt von einer neueren Version des Finanzmanagers."
             raise SicherungUngueltigError(msg)
-        dek = oeffne_dek(kopf, geheimnis, nur_schluessel=nur_schluessel)
-        if dek is None and nur_schluessel:
+        geoeffnet = _oeffne_dek(kopf, geheimnis, nur_schluessel=nur_schluessel)
+        if geoeffnet is None and nur_schluessel:
             msg = (
                 "Das ist nicht der Wiederherstellungsschlüssel aus der Zeit der Sicherung."
                 " Bitte den aufgeschriebenen Schlüssel prüfen."
             )
             raise GeheimnisFalschError(msg)
-        if dek is None:
+        if geoeffnet is None:
             msg = (
                 "Weder Passwort noch Wiederherstellungsschlüssel aus der Zeit der Sicherung."
                 " Ältere Sicherungen öffnen nur das damalige Passwort oder der damalige"
                 " Wiederherstellungsschlüssel."
             )
             raise GeheimnisFalschError(msg)
+        dek, handelnder = geoeffnet
         privat = oeffne_privat(kopf.haushalt_id, dek, kopf.privat)
         dump = (
             None
@@ -333,8 +389,17 @@ def stelle_wieder_her(
             engine.dispose()
         if befunde:
             raise PruefungFehlgeschlagenError(befunde)
+        zurueck = _zurueckkehrende(owner, pruef_url)
         if not nur_pruefen:
-            _uebernimm_stand(owner, pruef_url)
+            if zurueck and (zustimmung is None or not zustimmung(zurueck)):
+                raise RueckkehrAbgelehntError(zurueck)
+            _bereite_umschalten_vor(
+                owner,
+                pruef_url,
+                haushalt_id=kopf.haushalt_id,
+                handelnder=handelnder,
+                zurueck=zurueck,
+            )
     except BaseException:
         _raeume_probe_weg(admin_ziel, pruef, ausgepackt)
         raise
@@ -343,6 +408,7 @@ def stelle_wieder_her(
         dokumente=kopf.dokumente,
         entschluesselt=min(kopf.dokumente, STICHPROBE),
         umgeschaltet=not nur_pruefen,
+        zurueck=zurueck,
     )
     if nur_pruefen:
         _raeume_probe_weg(admin_ziel, pruef, ausgepackt)

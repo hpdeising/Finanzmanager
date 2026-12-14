@@ -22,8 +22,12 @@ Gelesen werden ``FINANZMANAGER_MIGRATION_DATABASE_URL`` (Eigentümerrolle),
 ``FINANZMANAGER_SICHERUNG_UHRZEIT`` (Termin der täglichen Sicherung, ``HH:MM``, Vorgabe 03:30)
 und ``FINANZMANAGER_PG_BIN``. Passwort oder Wiederherstellungsschlüssel kommen von der Tastatur
 (ohne Echo) oder, ohne Terminal, als erste Zeile der Standardeingabe; nie als Argument.
-Meldungen nennen keine Inhalte, nur Dateinamen, Zahlen und IDs. ``sichern`` vermerkt jeden
-Versuch in ``sicherungsstand`` wie der Dienst (``stand.py``).
+Meldungen nennen keine Inhalte, nur Dateinamen, Zahlen und IDs. Allein die Rückfrage vor dem
+Umschalten nennt die Anmeldenamen von Benutzern, die im laufenden Bestand entfernt sind und mit
+der Sicherung zurückkämen (Fachkonzept 11.1, E-56); sie steht im Terminal, in keinem Protokoll.
+Die Antwort kommt von der Tastatur oder, ohne Terminal, als nächste Zeile der Standardeingabe;
+nur „ja“ schaltet um. Die Probe fragt nicht, sie nennt nur die Zahl. ``sichern`` vermerkt
+jeden Versuch in ``sicherungsstand`` wie der Dienst (``stand.py``).
 
 Exit-Codes: 0 Erfolg; 3 (``GEHEIMNIS_FALSCH``) Passwort oder Schlüssel öffnet die Sicherung
 nicht; jeder andere Fehlschlag (ungültige Sicherung, Befunde des Prüflaufs, Werkzeuge) endet mit
@@ -49,11 +53,13 @@ from app.kern.sicherung.erstellen import (
     erstelle_sicherung,
 )
 from app.kern.sicherung.format import SicherungUngueltigError
+from app.kern.sicherung.rueckkehr import Rueckkehr
 from app.kern.sicherung.stand import vermerke, vermerke_still
 from app.kern.sicherung.werkzeuge import WerkzeugError
 from app.kern.sicherung.wiederherstellen import (
     GeheimnisFalschError,
     PruefungFehlgeschlagenError,
+    RueckkehrAbgelehntError,
     stelle_wieder_her,
 )
 from app.kern.sicherung.zeitplan import STANDARD_UHRZEIT, UHRZEIT_VARIABLE, lies_uhrzeit
@@ -92,6 +98,34 @@ def _geheimnis(*, nur_schluessel: bool = False) -> str:
             "Passwort oder Wiederherstellungsschlüssel aus der Zeit der Sicherung: "
         )
     return sys.stdin.readline().rstrip("\r\n")
+
+
+def _personen(anzahl: int) -> str:
+    return "1 Person" if anzahl == 1 else f"{anzahl} Personen"
+
+
+def _stimme_zu(zurueck: list[Rueckkehr]) -> bool:
+    """Rückfrage vor dem Umschalten, wenn entfernte Benutzer zurückkämen (E-56)."""
+    namen = ", ".join(r.anmeldename for r in zurueck)
+    einzeln = len(zurueck) == 1
+    _melde(
+        f"Die Sicherung bringt {_personen(len(zurueck))} zurück, die inzwischen entfernt"
+        f" {'ist' if einzeln else 'sind'}: {namen}."
+    )
+    _melde(
+        ("Ihr Passwort" if einzeln else "Ihre Passwörter")
+        + " aus der Zeit der Sicherung "
+        + ("öffnet" if einzeln else "öffnen")
+        + " danach wieder den Finanzmanager, bis ein Verwalter sie auf der Seite „Haushalt“"
+        " erneut entfernt."
+    )
+    frage = "Trotzdem wiederherstellen? Ja oder nein: "
+    if sys.stdin.isatty():
+        antwort = input(frage)
+    else:
+        sys.stdout.write(frage + "\n")
+        antwort = sys.stdin.readline()
+    return antwort.strip().casefold() == "ja"
 
 
 def sichern(ziel: Path | None) -> int:
@@ -163,6 +197,7 @@ def wiederherstellen(
             ablage=_ablage(),
             nur_pruefen=nur_pruefen,
             nur_schluessel=nur_schluessel,
+            zustimmung=_stimme_zu,
         )
     except PruefungFehlgeschlagenError as fehler:
         for befund in fehler.befunde:
@@ -174,8 +209,18 @@ def wiederherstellen(
     )
     if bericht.umgeschaltet:
         _melde(f"Wiederhergestellt: {befund}. Bitte neu anmelden.")
+        if bericht.zurueck:
+            _melde(
+                "Danach bitte die zurückgekehrten Personen auf der Seite „Haushalt“ erneut"
+                " entfernen; die Oberfläche erinnert den Verwalter daran."
+            )
     else:
         _melde(f"Probe bestanden: {befund}; nichts ersetzt, der Finanzmanager läuft weiter.")
+        if bericht.zurueck:
+            _melde(
+                f"Beim Wiederherstellen kämen {_personen(len(bericht.zurueck))} zurück, die"
+                " inzwischen entfernt sind; das Skript fragt dann nach."
+            )
     return 0
 
 
@@ -209,7 +254,12 @@ def main(argumente: list[str] | None = None) -> int:
     except GeheimnisFalschError as fehler:
         _melde(str(fehler), fehler=True)
         return GEHEIMNIS_FALSCH
-    except (SicherungNichtMoeglichError, SicherungUngueltigError, WerkzeugError) as fehler:
+    except (
+        SicherungNichtMoeglichError,
+        SicherungUngueltigError,
+        WerkzeugError,
+        RueckkehrAbgelehntError,
+    ) as fehler:
         raise SystemExit(str(fehler)) from None
 
 

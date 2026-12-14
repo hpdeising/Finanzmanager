@@ -29,9 +29,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.kern.db import Basis
 
 AKTIONEN: Final = ("anlegen", "aendern", "loeschen")
-# Arten des Zugangs. Bis M9c gibt es nur die Anmeldung einer Person; ein Zugang einer
-# KI-App (E-64) kommt als weiterer Wert dazu.
-ZUGAENGE: Final = ("anmeldung",)
+"""Aktionen, die Trigger eintragen; Module melden ihre Tabellen mit diesen an."""
+WIEDERHERSTELLEN: Final = "wiederherstellen"
+"""Aktion, die nur die Wiederherstellung selbst einträgt, mit dem Zugang ``wiederherstellung``:
+einmal für den Haushalt und je Benutzer, den sie nach seinem Entfernen zurückbringt
+(Fachkonzept 11.1, E-56; Migration 0023)."""
+# Arten des Zugangs. Die Anmeldung einer Person und die Wiederherstellung einer Sicherung; ein
+# Zugang einer KI-App (E-64) kommt als weiterer Wert dazu.
+ZUGAENGE: Final = ("anmeldung", "wiederherstellung")
 
 
 def _werte_in(spalte: str, werte: tuple[str, ...]) -> str:
@@ -46,8 +51,12 @@ class AuditEintrag(Basis):
         ForeignKeyConstraint(
             ["benutzer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
         ),
-        CheckConstraint(_werte_in("aktion", AKTIONEN), name="aktion"),
+        CheckConstraint(_werte_in("aktion", (*AKTIONEN, WIEDERHERSTELLEN)), name="aktion"),
         CheckConstraint(_werte_in("zugang", ZUGAENGE), name="zugang"),
+        CheckConstraint(
+            "(aktion = 'wiederherstellen') = (zugang = 'wiederherstellung')",
+            name="wiederherstellung",
+        ),
         CheckConstraint(
             "(aktion = 'aendern') = (felder IS NOT NULL)"
             " AND (felder IS NULL OR cardinality(felder) > 0)",

@@ -637,13 +637,18 @@
           "verwalter": {
             "title": "Verwalter",
             "type": "boolean"
+          },
+          "zurueckgekehrt": {
+            "title": "Zurueckgekehrt",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "anmeldename",
           "verwalter",
-          "ich"
+          "ich",
+          "zurueckgekehrt"
         ],
         "title": "BenutzerAusgabe",
         "type": "object"

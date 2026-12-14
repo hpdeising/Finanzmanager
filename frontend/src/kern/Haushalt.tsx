@@ -74,6 +74,10 @@ export const FOLGEN_DES_WECHSELS =
 type Neu = Schemas["NeueEinladungAusgabe"];
 type Person = Schemas["BenutzerAusgabe"];
 
+/** Markiert eine Person, die eine Wiederherstellung zurückgebracht hat (E-56); nur der Verwalter
+ * erfährt es vom Server. */
+export const ZURUECKGEKEHRT = " – nach einer Wiederherstellung zurück, bitte erneut entfernen";
+
 function Entfernen({
   person,
   entfernt,
@@ -437,6 +441,7 @@ export function Haushalt({
                 {p.anmeldename}
                 {p.ich ? " (du)" : ""}
                 {p.verwalter ? " – Verwalter" : ""}
+                {p.zurueckgekehrt ? ZURUECKGEKEHRT : ""}
                 {verwalter && !p.ich && (
                   <>
                     {" "}

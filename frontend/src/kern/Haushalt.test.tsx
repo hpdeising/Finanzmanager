@@ -10,6 +10,7 @@ import {
   FOLGEN_DES_WECHSELS,
   GRENZE_DER_TRENNUNG,
   Haushalt,
+  ZURUECKGEKEHRT,
 } from "./Haushalt";
 
 afterEach(() => {
@@ -23,12 +24,14 @@ const ERIKA = {
   anmeldename: "erika",
   verwalter: true,
   ich: true,
+  zurueckgekehrt: false,
 };
 const JONAS = {
   id: "7a2d3c4b-5e6f-4a71-8b9c-0d1e2f3a4b5c",
   anmeldename: "jonas",
   verwalter: false,
   ich: false,
+  zurueckgekehrt: false,
 };
 const EINLADUNG = {
   id: "8b3e4d5c-6f70-4b82-9cad-1e2f3a4b5c6d",
@@ -204,6 +207,19 @@ describe("Haushalt", () => {
     fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByRole("group", { name: "jonas entfernen?" })).toBeNull();
     expect(anfragen(attrappe).filter((a) => a.method === "POST")).toHaveLength(1);
+  });
+
+  it("markiert eine Person, die eine Wiederherstellung zurückgebracht hat (E-56)", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA, { ...JONAS, zurueckgekehrt: true }],
+      "GET /api/einladungen": [],
+    });
+    const { container } = render(<Haushalt />);
+    expect(await screen.findByText(`jonas${ZURUECKGEKEHRT}`)).toBeTruthy();
+    expect(screen.getByText("erika (du) – Verwalter")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "jonas entfernen" })).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
   });
 
   it("bietet ohne Verwalterrolle weder Entfernen noch Umstellen noch Verwaltung an", async () => {

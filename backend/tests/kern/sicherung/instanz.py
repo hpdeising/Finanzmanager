@@ -17,13 +17,17 @@ from sqlalchemy.orm import Session
 
 from app.kern.audit import handle_als
 from app.kern.ledger import PostingEingabe, buche, lege_konto_an
-from app.kern.sicherung import stelle_wieder_her
-from tests.anmeldung import PASSWORT
+from app.kern.sicherheit import Benutzer, lade_ein, nimm_an
+from app.kern.sicherung import Bericht, stelle_wieder_her
+from app.kern.sicherung.wiederherstellen import Zustimmung
+from tests.anmeldung import GUENSTIG, PASSWORT
 from tests.datenbank import Sitzungsdatenbank
 
 TEST_PG_BIN_VARIABLE = "FINANZMANAGER_TEST_PG_BIN"
 T0 = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
 NEUES_PASSWORT = "Bratkartoffeln-mit-Ei"
+ZWEITE_PERSON = "jonas"
+ZWEITES_PASSWORT = "Kartoffelsalat-mit-Senf"
 
 
 @dataclass
@@ -78,13 +82,50 @@ def buche_einmal(session: Session, haushalt_id: uuid.UUID, betrag: str) -> uuid.
     ).id
 
 
-def stelle_her(instanz: Instanz, datei: Path, geheimnis: str = PASSWORT) -> None:
+def stelle_her(
+    instanz: Instanz,
+    datei: Path,
+    geheimnis: str = PASSWORT,
+    *,
+    zustimmung: Zustimmung | None = None,
+    nur_pruefen: bool = False,
+) -> Bericht:
     instanz.neu_verbinden()
-    stelle_wieder_her(
-        datei,
-        geheimnis,
-        admin_url=instanz.admin_url,
-        owner_url=instanz.datenbank.owner_url,
-        ablage=instanz.ablage,
-    )
-    instanz.neu_verbinden()
+    try:
+        return stelle_wieder_her(
+            datei,
+            geheimnis,
+            admin_url=instanz.admin_url,
+            owner_url=instanz.datenbank.owner_url,
+            ablage=instanz.ablage,
+            zustimmung=zustimmung,
+            nur_pruefen=nur_pruefen,
+        )
+    finally:
+        instanz.neu_verbinden()
+
+
+def lade_zweite_person_ein(instanz: Instanz) -> uuid.UUID:
+    """Zweite Person über Einladung und Annahme, wie in der Oberfläche (E-51); gibt ihre ID."""
+    with instanz.sitzung() as session:
+        _, code = lade_ein(
+            session,
+            verwalter=session.get_one(Benutzer, instanz.benutzer_id),
+            dek=instanz.dek,
+            betriebsart="haushalt_gemeinsam",
+            hasher=GUENSTIG,
+            zeitpunkt=T0,
+        )
+        session.commit()
+    with Session(instanz.app) as session:
+        benutzer, _ = nimm_an(
+            session,
+            code=code,
+            anmeldename=ZWEITE_PERSON,
+            passwort=ZWEITES_PASSWORT,
+            hasher=GUENSTIG,
+            zeitpunkt=T0,
+        )
+        handle_als(session, benutzer.id)
+        session.commit()
+        return benutzer.id
