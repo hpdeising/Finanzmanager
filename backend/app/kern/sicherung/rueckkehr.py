@@ -13,14 +13,21 @@ inzwischen entfernt, öffnet sein altes Passwort danach wieder den Finanzmanager
 3. Die Oberfläche zeigt dem Verwalter einen Hinweis, solange ein so zurückgekehrter Benutzer
    aktiv ist (``zurueckgekehrte``); das erneute Entfernen löst wieder den Schlüsselwechsel aus
    (E-52).
+4. Der Verwalter kann die Person stattdessen bewusst behalten (``behalte``, Entscheidung vom
+   15.12.2026). Dann gilt sie nicht mehr als zurückgekehrt, bis eine spätere Wiederherstellung
+   sie erneut zurückbringt: Zurückgekehrt ist, wessen jüngster Eintrag ``wiederherstellen``
+   jünger ist als ``benutzer.behalten_am``. Weil eine Wiederherstellung ``benutzer`` im Stand
+   der Sicherung zurückbringt, entscheidet allein dieser Vergleich, nicht ein Schalter, der mit
+   der Sicherung zurückkäme.
 
 Das Audit-Log nennt nur IDs, keine Namen (E-55).
 """
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import Connection, insert, select, text
+from sqlalchemy import Connection, insert, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.kern.audit import WIEDERHERSTELLEN, AuditEintrag
@@ -104,8 +111,60 @@ def zurueckgekehrte(session: Session, haushalt_id: uuid.UUID) -> set[uuid.UUID]:
                     AuditEintrag.entitaet_typ == "benutzer",
                     AuditEintrag.entitaet_id == Benutzer.id,
                     AuditEintrag.aktion == WIEDERHERSTELLEN,
+                    or_(
+                        Benutzer.behalten_am.is_(None),
+                        AuditEintrag.zeitpunkt > Benutzer.behalten_am,
+                    ),
                 )
                 .exists()
             )
         )
     )
+
+
+class BehaltenNichtErlaubtError(PermissionError):
+    """Nur ein aktiver Verwalter behält eine zurückgekehrte Person."""
+
+
+class NichtZurueckgekehrtError(ValueError):
+    """Die Person ist aktiv, aber keine Wiederherstellung hat sie zurückgebracht, oder sie ist
+    schon behalten."""
+
+
+class PersonUnbekanntError(LookupError):
+    """Im Haushalt gibt es keinen Benutzer mit dieser ID."""
+
+
+def behalte(
+    session: Session,
+    *,
+    handelnder: Benutzer,
+    benutzer_id: uuid.UUID,
+    zeitpunkt: datetime,
+) -> None:
+    """Eine zurückgekehrte Person bewusst behalten (Fachkonzept 11.1, E-56; Entscheidung vom
+    15.12.2026).
+
+    Setzt ``benutzer.behalten_am``; der Trigger des Audit-Logs hält die Änderung fest (E-55).
+    Danach gilt die Person nicht mehr als zurückgekehrt, bis eine spätere Wiederherstellung sie
+    erneut zurückbringt.
+
+    Raises:
+        BehaltenNichtErlaubtError: wenn der Handelnde kein aktiver Verwalter ist.
+        PersonUnbekanntError: wenn es die Person im Haushalt nicht gibt.
+        NichtZurueckgekehrtError: wenn die Person nicht als zurückgekehrt gilt, auch wenn sie
+            entfernt ist.
+    """
+    if not handelnder.verwalter or handelnder.deaktiviert_am is not None:
+        raise BehaltenNichtErlaubtError
+    person = session.scalar(
+        select(Benutzer)
+        .where(Benutzer.id == benutzer_id, Benutzer.haushalt_id == handelnder.haushalt_id)
+        .with_for_update()
+    )
+    if person is None:
+        raise PersonUnbekanntError
+    if person.id not in zurueckgekehrte(session, handelnder.haushalt_id):
+        raise NichtZurueckgekehrtError
+    person.behalten_am = zeitpunkt
+    session.flush()

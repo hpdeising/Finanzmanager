@@ -9,6 +9,9 @@
 // (E-53, P-22). Nach dem Entfernen meldet die Seite der App, dass der Schlüsselwechsel läuft; den
 // treibt die App an. Was ein Modul für Verwalter beiträgt (etwa Akten entfernter Personen), steht
 // unter „Verwaltung“; der Kern kennt das Modul nicht.
+// Hat eine Wiederherstellung eine entfernte Person zurückgebracht, kann der Verwalter sie erneut
+// entfernen oder bewusst behalten (E-56, Entscheidung vom 15.12.2026); danach meldet die Seite
+// der App, dass der Hinweis zur Wiederherstellung verschwindet.
 import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
@@ -32,8 +35,8 @@ export const BETRIEBSART_TEXT: Record<Betriebsart, string> = {
 };
 
 /**
- * Grenze der Trennung (P-21). Vorschlag für den Wortlaut, den Henry entscheidet (Fachkonzept
- * 11.1, Rechte); hier in der Anrede der Oberfläche.
+ * Grenze der Trennung (P-21), Wortlaut entschieden am 15.12.2026 (Fachkonzept 11.1, Rechte); in
+ * der Anrede der Oberfläche.
  */
 export const GRENZE_DER_TRENNUNG =
   "Andere Personen sehen deine Akten in der Oberfläche nicht. Wer den Rechner verwaltet oder " +
@@ -53,12 +56,13 @@ const WAHL: ReadonlyArray<readonly [Gewaehlt, string]> = [
 ];
 
 /**
- * Hinweis vor dem Entfernen. Vorschlag für den Wortlaut, den Henry entscheidet (Fachkonzept 11.1,
+ * Hinweis vor dem Entfernen, Wortlaut entschieden am 15.12.2026 (Fachkonzept 11.1,
  * Schlüsselwechsel).
  */
 export const ALTE_SICHERUNGEN_ENTFERNTER =
-  "Ältere Sicherungen öffnet das bisherige Passwort dieser Person noch, bis sie ablaufen. Wer an " +
-  "das Ziel der Sicherungen kommt, kann sie lesen. Löschen lassen sie sich nur von Hand im Ziel.";
+  "Ältere Sicherungen öffnet das bisherige Passwort dieser Person weiter, bis sie ablaufen. Wer " +
+  "an das Sicherungsziel kommt und dieses Passwort kennt, kann sie lesen. Vorher löschen lassen " +
+  "sie sich nur von Hand im Sicherungsziel.";
 
 export const FOLGEN_DES_ENTFERNENS =
   "Der Zugang ist sofort gesperrt; alle anderen Personen werden abgemeldet. Die Akten der Person " +
@@ -77,6 +81,63 @@ type Person = Schemas["BenutzerAusgabe"];
 /** Markiert eine Person, die eine Wiederherstellung zurückgebracht hat (E-56); nur der Verwalter
  * erfährt es vom Server. */
 export const ZURUECKGEKEHRT = " – nach einer Wiederherstellung zurück, bitte erneut entfernen";
+
+/**
+ * Rückfrage vor dem Behalten, Wortlaut entschieden am 15.12.2026 (Fachkonzept 11.1, Benutzer nach
+ * einer Wiederherstellung).
+ */
+export const FOLGEN_DES_BEHALTENS =
+  "Die Person kann sich weiter mit ihrem Passwort aus der Zeit der Sicherung anmelden und sieht " +
+  "wieder, was sie vor dem Entfernen sehen durfte. Der Hinweis zur Wiederherstellung verschwindet.";
+
+function Behalten({
+  person,
+  behalten,
+  abbrechen,
+}: {
+  person: Person;
+  behalten: () => void;
+  abbrechen: () => void;
+}) {
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [sendet, setSendet] = useState(false);
+
+  async function behalte() {
+    setSendet(true);
+    const { error } = await api.POST("/api/benutzer/{benutzer_id}/behalten", {
+      params: { path: { benutzer_id: person.id } },
+    });
+    setSendet(false);
+    if (error !== undefined) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    behalten();
+  }
+
+  return (
+    <div className="kern-stack" role="group" aria-labelledby="behalten-frage">
+      <h3 className="kern-heading-small" id="behalten-frage">
+        {person.anmeldename} behalten?
+      </h3>
+      <p className="kern-body">{FOLGEN_DES_BEHALTENS}</p>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <div className="fm-aktionen">
+        <button
+          type="button"
+          className="kern-btn kern-btn--primary"
+          disabled={sendet}
+          onClick={() => void behalte()}
+        >
+          <span className="kern-label">Behalten</span>
+        </button>
+        <button type="button" className="kern-btn kern-btn--secondary" onClick={abbrechen}>
+          <span className="kern-label">Abbrechen</span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function Entfernen({
   person,
@@ -378,10 +439,13 @@ interface Stand {
 
 export function Haushalt({
   entfernt = () => {},
+  behalten = () => {},
   verwaltung = null,
 }: {
   /** Eine Person ist entfernt; der Schlüsselwechsel läuft (E-52). */
   entfernt?: (wechsel: Schemas["SchluesselwechselAusgabe"]) => void;
+  /** Der Verwalter behält eine zurückgekehrte Person (E-56); der Hinweis verschwindet. */
+  behalten?: () => void;
   /** Beitrag eines Moduls für Verwalter. */
   verwaltung?: ReactNode;
 }) {
@@ -389,6 +453,7 @@ export function Haushalt({
   const [fehler, setFehler] = useState<string | null>(null);
   const [neu, setNeu] = useState<Neu | null>(null);
   const [zuEntfernen, setZuEntfernen] = useState<Person | null>(null);
+  const [zuBehalten, setZuBehalten] = useState<Person | null>(null);
   // Zählt jedes Laden; der Beitrag der Module lädt mit, etwa nach dem Entfernen einer Person.
   const [fassung, setFassung] = useState(0);
 
@@ -449,9 +514,28 @@ export function Haushalt({
                       type="button"
                       className="kern-btn kern-btn--tertiary kern-btn--small"
                       aria-label={`${p.anmeldename} entfernen`}
-                      onClick={() => setZuEntfernen(p)}
+                      onClick={() => {
+                        setZuBehalten(null);
+                        setZuEntfernen(p);
+                      }}
                     >
                       <span className="kern-label">Entfernen</span>
+                    </button>
+                  </>
+                )}
+                {verwalter && !p.ich && p.zurueckgekehrt && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="kern-btn kern-btn--tertiary kern-btn--small"
+                      aria-label={`${p.anmeldename} behalten`}
+                      onClick={() => {
+                        setZuEntfernen(null);
+                        setZuBehalten(p);
+                      }}
+                    >
+                      <span className="kern-label">Behalten</span>
                     </button>
                   </>
                 )}
@@ -466,6 +550,18 @@ export function Haushalt({
               entfernt={(wechsel) => {
                 setZuEntfernen(null);
                 entfernt(wechsel);
+                void lade();
+              }}
+            />
+          )}
+          {zuBehalten && (
+            <Behalten
+              key={zuBehalten.id}
+              person={zuBehalten}
+              abbrechen={() => setZuBehalten(null)}
+              behalten={() => {
+                setZuBehalten(null);
+                behalten();
                 void lade();
               }}
             />

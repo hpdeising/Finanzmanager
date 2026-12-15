@@ -111,6 +111,13 @@ describe("Hinweis auf zurückgekehrte Personen", () => {
     await waitFor(() => expect(banner()).toBeNull());
   });
 
+  it("verschwindet, sobald der Verwalter die Person behält", async () => {
+    listen([ERIKA, JONAS], [ERIKA, { ...JONAS, zurueckgekehrt: false }]);
+    render(<ZurueckgekehrtWarnung abstand={5} />);
+    await waitFor(() => expect(banner()).not.toBeNull());
+    await waitFor(() => expect(banner()).toBeNull());
+  });
+
   it("fragt nach einem Seitenwechsel neu", async () => {
     const attrappe = listen([ERIKA]);
     render(<ZurueckgekehrtWarnung />);

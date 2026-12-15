@@ -69,6 +69,11 @@ class Benutzer(Basis):
     mindestens einen aktiven Verwalter je Haushalt (Migration 0018)."""
     deaktiviert_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Gesetzt, wenn ein Verwalter den Benutzer entfernt hat (E-52); die Zeile bleibt."""
+    behalten_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Gesetzt, wenn ein Verwalter die Person nach einer Wiederherstellung, die sie
+    zurückgebracht hat, bewusst behalten hat (E-56, Entscheidung vom 15.12.2026; Migration 0024).
+    Ein jüngerer Eintrag ``wiederherstellen`` im Audit-Log macht sie wieder zur zurückgekehrten
+    Person."""
 
 
 class Sitzung(Basis):

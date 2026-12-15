@@ -82,10 +82,16 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, rechte: se
     ("tabelle", "spalten"),
     [
         # Fehlversuche und Sperre liegen seit Migration 0017 je Gerät in geraetesperre;
-        # Verwalter und Deaktivierung kommen mit Migration 0018.
+        # Verwalter und Deaktivierung kommen mit Migration 0018, behalten_am mit 0024.
         (
             "benutzer",
-            [("deaktiviert_am",), ("heimnetz_gesperrt_bis",), ("passwort_hash",), ("verwalter",)],
+            [
+                ("behalten_am",),
+                ("deaktiviert_am",),
+                ("heimnetz_gesperrt_bis",),
+                ("passwort_hash",),
+                ("verwalter",),
+            ],
         ),
         # Den DEK der Sitzung ersetzt seit Migration 0022 der Schlüsselwechsel (E-52).
         ("sitzung", [("dek",), ("schluesselversion",), ("zuletzt_aktiv",)]),

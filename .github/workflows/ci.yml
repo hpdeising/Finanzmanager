@@ -1114,7 +1114,9 @@ jobs:
   # Scrollen bei 320 CSS-Pixel Breite und bei 200 % Zoom auf Übersicht und Akte (WCAG 2.2 AA),
   # keine scrollende oder abgeschnittene Kachel der Übersicht bei 1366 und 1920 px und Fehler in
   # der Konsole. Der Browser läuft deutsch (de-DE, Europe/Berlin). Playwright gibt es nur hier,
-  # nicht in der ausgelieferten Oberfläche.
+  # nicht in der ausgelieferten Oberfläche. Zum Schluss bringt eine Wiederherstellung die
+  # entfernte zweite Person zurück; fotografiert werden Hinweis, Rückfrage zum Behalten und die
+  # Seite danach.
   bildschirmfotos:
     name: Oberfläche (Bildschirmfotos)
     runs-on: ubuntu-24.04
@@ -1173,7 +1175,9 @@ jobs:
           docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q angelegt
 
       # Eine zweite, erfundene Person für den Ablauf mit mehreren Personen (M9a): Einladung in
-      # einen gemeinsamen Haushalt, Annahme, Bestätigung ihres Wiederherstellungsschlüssels.
+      # einen gemeinsamen Haushalt, Annahme, Bestätigung ihres Wiederherstellungsschlüssels. Die
+      # Sicherung danach trägt beide Personen; sie kommt beiseite, weil die Aufbewahrung nach dem
+      # Entfernen nur die jüngste Sicherung des Tages stehen lässt.
       - name: Zweite Person einladen
         run: |
           csrf="$(jq -r .csrf_token "$RUNNER_TEMP/einrichtung.json")"
@@ -1191,8 +1195,22 @@ jobs:
             -H "X-CSRF-Token: $(jq -r .csrf_token "$RUNNER_TEMP/annahme.json")" \
             -d "$(jq -n --arg s "$(jq -r .wiederherstellungsschluessel "$RUNNER_TEMP/annahme.json")" \
               '{wiederherstellungsschluessel: $s}')" \
-            --output /dev/null \
+            --output "$RUNNER_TEMP/bestaetigung-2.json" \
             http://127.0.0.1:8080/api/zugang/wiederherstellungsschluessel/bestaetigung
+          auftrag="$(jq -r .sicherungsauftrag "$RUNNER_TEMP/bestaetigung-2.json")"
+          for _ in $(seq 1 90); do
+            curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung-2" \
+              --output "$RUNNER_TEMP/auftrag-2.json" \
+              "http://127.0.0.1:8080/api/sicherungsauftraege/$auftrag"
+            status="$(jq -r .status "$RUNNER_TEMP/auftrag-2.json")"
+            test "$status" = fertig && break
+            test "$status" != fehlgeschlagen
+            sleep 1
+          done
+          test "$status" = fertig
+          datei="$(basename "$(jq -r .datei "$RUNNER_TEMP/auftrag-2.json")")"
+          cp -p "$RUNNER_TEMP/sicherungsziel/$datei" "$RUNNER_TEMP/mit-zwei-personen.sicherung"
+          echo "$datei" > "$RUNNER_TEMP/mit-zwei-personen"
 
       - name: Bildschirmfotos aufnehmen und Darstellung prüfen
         working-directory: frontend
@@ -1204,6 +1222,22 @@ jobs:
           FM_ZWEITES_PASSWORT: Testbetrieb-Passwort-2
           FM_AUSGABE: ${{ runner.temp }}/bildschirmfotos
         run: node scripts/bildschirmfotos.mjs
+
+      # Die zweite Person ist jetzt entfernt. Die Sicherung von vorher bringt sie zurück (E-56);
+      # die Verwalterin behält sie bewusst (Entscheidung vom 15.12.2026).
+      - name: Wiederherstellen mit Rückkehr, Behalten aufnehmen
+        env:
+          FINANZMANAGER_SICHERUNGSZIEL: ${{ runner.temp }}/sicherungsziel
+        run: |
+          datei="$FINANZMANAGER_SICHERUNGSZIEL/$(cat "$RUNNER_TEMP/mit-zwei-personen")"
+          cp -p "$RUNNER_TEMP/mit-zwei-personen.sicherung" "$datei"
+          printf '%s\nja\n' Testbetrieb-Passwort-1 | ./wiederherstellen.sh "$datei" \
+            | tee "$RUNNER_TEMP/wiederherstellung.txt"
+          grep -q "erneut entfernen" "$RUNNER_TEMP/wiederherstellung.txt"
+          cd frontend
+          FM_RUECKKEHR=1 FM_ADRESSE=http://127.0.0.1:8080 FM_ANMELDENAME=erika \
+            FM_PASSWORT=Testbetrieb-Passwort-1 FM_ZWEITE_PERSON=jonas \
+            FM_AUSGABE="$RUNNER_TEMP/bildschirmfotos" node scripts/bildschirmfotos.mjs
 
       - name: Bildschirmfotos ablegen
         if: always()
@@ -1287,7 +1321,7 @@ jobs:
   # Ende zu Ende mit zwei Personen (M9a, Fachkonzept Kap. 12) im Testbetrieb, über die
   # Schnittstelle an 127.0.0.1 und die Skripte im Hauptordner: einrichten, einladen, freigeben,
   # sichern, entfernen mit Schlüsselwechsel, die Sicherung von vor dem Entfernen
-  # wiederherstellen, erneut entfernen. Am Ende enthält kein Protokoll eines Dienstes und kein
+  # wiederherstellen, erneut entfernen, beim zweiten Mal behalten. Am Ende enthält kein Protokoll eines Dienstes und kein
   # Eintrag im Audit-Log Personendaten aus dem Ablauf. Die Schritte beschreibt
   # .github/skripte/zwei-personen-pruefen.sh; jeder baut auf dem vorigen auf.
   zwei-personen:
@@ -1320,6 +1354,9 @@ jobs:
 
       - name: Wiederherstellen mit Rückkehr, erneut entfernen
         run: .github/skripte/zwei-personen-pruefen.sh wiederherstellen
+
+      - name: Wiederherstellen mit Rückkehr, behalten, Rückkehr nach erneutem Entfernen
+        run: .github/skripte/zwei-personen-pruefen.sh behalten
 
       - name: Protokolle und Audit-Log ohne Personendaten
         run: .github/skripte/zwei-personen-pruefen.sh protokolle

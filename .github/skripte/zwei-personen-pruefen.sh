@@ -23,6 +23,11 @@
 #                    Zahl der Zurückkehrenden, „nein“ ändert nichts, „ja“ bringt die zweite
 #                    Person zurück; die Oberfläche meldet es der Verwalterin, die sie erneut
 #                    entfernt (E-56).
+#   behalten         Dieselbe Sicherung bringt sie noch einmal zurück; diesmal behält die
+#                    Verwalterin sie bewusst (nur sie darf es, nur einmal), das Audit-Log hält
+#                    es ohne Werte fest. Eine Sicherung danach, erneutes Entfernen und deren
+#                    Wiederherstellung bringen den Hinweis wieder; zum Schluss ist die Person
+#                    wieder entfernt (E-56, Entscheidung vom 15.12.2026).
 #   protokolle       Kein Protokoll eines Dienstes und kein Eintrag im Audit-Log enthält
 #                    Anmeldenamen, Passwörter, Codes, Schlüssel, Gläubiger, Aktenzeichen, IBAN
 #                    oder Dateinamen aus diesem Ablauf (CLAUDE.md, Fachkonzept 11.1).
@@ -451,6 +456,67 @@ schritt_wiederherstellen() {
     anmeldung_scheitert "$ZWEITE" "$ZWEITES_PASSWORT"
 }
 
+# Die Sicherung $1 mit „ja“ wiederherstellen; danach sind alle abgemeldet und melden sich neu an.
+zurueckspielen() {
+    printf '%s\nja\n' "$ERSTES_PASSWORT" | ./wiederherstellen.sh "$1" | tee "$(a ja.txt)"
+    grep -q "erneut entfernen" "$(a ja.txt)"
+    anmelden "$ERSTE" "$ERSTES_PASSWORT"
+    anmelden "$ZWEITE" "$ZWEITES_PASSWORT"
+}
+
+# Wen die Verwalterin als zurückgekehrt sieht, als JSON-Liste der Anmeldenamen.
+zurueckgekehrt() {
+    erwarte 200 "$ERSTE" GET /api/benutzer | jq -c '[.[] | select(.zurueckgekehrt) | .anmeldename]'
+}
+
+schritt_behalten() {
+    cd "$QUELLE"
+    local datei zweite_id antwort spaeter
+    datei="$ZIEL/$(cat "$(a vor-entfernen)")"
+    [ -f "$datei" ] || cp -p "$(a vor-entfernen.sicherung)" "$datei"
+    zurueckspielen "$datei"
+    test "$(zurueckgekehrt)" = "[\"$ZWEITE\"]"
+    zweite_id="$(benutzer_id "$ERSTE" "$ZWEITE")"
+    # Nur die Verwalterin behält, und nur, wen eine Wiederherstellung zurückgebracht hat.
+    test "$(anfrage "$ZWEITE" POST "/api/benutzer/$zweite_id/behalten")" = 403
+    test "$(anfrage "$ERSTE" POST "/api/benutzer/$(benutzer_id "$ERSTE" "$ERSTE")/behalten")" = 409
+    test "$(zurueckgekehrt)" = "[\"$ZWEITE\"]"
+    test "$(anfrage "$ERSTE" POST "/api/benutzer/$zweite_id/behalten")" = 204
+    test "$(zurueckgekehrt)" = "[]"
+    test "$(anfrage "$ERSTE" POST "/api/benutzer/$zweite_id/behalten")" = 409
+    # Die Person bleibt, mit ihrem Passwort aus der Zeit der Sicherung und ihren Akten.
+    anmelden "$ZWEITE" "$ZWEITES_PASSWORT"
+    erwarte 200 "$ZWEITE" GET "$V/akten" | jq -S . | diff "$(a akten-vorher-$ZWEITE.json)" -
+    # Das Audit-Log hält das Behalten fest: wer, welche Person, welches Feld, ohne Wert (E-55).
+    docker compose exec -T db psql -U postgres -d finanzmanager -tAc \
+        "SELECT benutzer_id, felder FROM audit_log
+         WHERE entitaet_typ = 'benutzer' AND entitaet_id = '$zweite_id' AND aktion = 'aendern'
+           AND 'behalten_am' = ANY (felder)" > "$(a audit-behalten.txt)"
+    test "$(cat "$(a audit-behalten.txt)")" = "$(benutzer_id "$ERSTE" "$ERSTE")|{behalten_am}"
+    # Eine spätere Sicherung trägt die Entscheidung. Wird die Person danach entfernt und bringt
+    # diese Sicherung sie zurück, erscheint der Hinweis wieder.
+    ./sichern.sh < /dev/null
+    spaeter="$(find "$ZIEL" -name 'finanzmanager-*.sicherung' | sort | tail -n 1)"
+    test "$(benutzer_im_kopf "$spaeter")" = 2
+    cp -p "$spaeter" "$(a nach-behalten.sicherung)"
+    antwort="$(erwarte 200 "$ERSTE" POST "/api/benutzer/$zweite_id/entfernung")"
+    wechsel_zu_ende "$antwort" > /dev/null
+    test "$(zurueckgekehrt)" = "[]"
+    anmeldung_scheitert "$ZWEITE" "$ZWEITES_PASSWORT"
+    [ -f "$spaeter" ] || cp -p "$(a nach-behalten.sicherung)" "$spaeter"
+    test "$(probe "$spaeter" "$ERSTES_PASSWORT")" = 0
+    grep -q "kämen 1 Person zurück" "$(a probe.txt)"
+    zurueckspielen "$spaeter"
+    test "$(zurueckgekehrt)" = "[\"$ZWEITE\"]"
+    # Zum Schluss wieder entfernt, wie nach dem Schritt davor.
+    antwort="$(erwarte 200 "$ERSTE" POST "/api/benutzer/$zweite_id/entfernung")"
+    wechsel_zu_ende "$antwort" > /dev/null
+    erwarte 200 "$ERSTE" GET /api/benutzer \
+        | jq -e --arg n "$ERSTE" '[.[] | {anmeldename, zurueckgekehrt}]
+            == [{anmeldename: $n, zurueckgekehrt: false}]' > /dev/null
+    anmeldung_scheitert "$ZWEITE" "$ZWEITES_PASSWORT"
+}
+
 schritt_protokolle() {
     cd "$QUELLE"
     local geheimnisse=(
@@ -492,9 +558,10 @@ case "${1:-}" in
     sichern) schritt_sichern ;;
     entfernen) schritt_entfernen ;;
     wiederherstellen) schritt_wiederherstellen ;;
+    behalten) schritt_behalten ;;
     protokolle) schritt_protokolle ;;
     *)
-        echo "Aufruf: $0 start|einrichten|einladen|freigeben|sichern|entfernen|wiederherstellen|protokolle" >&2
+        echo "Aufruf: $0 start|einrichten|einladen|freigeben|sichern|entfernen|wiederherstellen|behalten|protokolle" >&2
         exit 2
         ;;
 esac

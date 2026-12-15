@@ -7,6 +7,7 @@ import { anfragen, barrieren, bildeApiNach } from "../testhilfen";
 import {
   ALTE_SICHERUNGEN_ENTFERNTER,
   ENDGUELTIG_GETRENNT,
+  FOLGEN_DES_BEHALTENS,
   FOLGEN_DES_WECHSELS,
   GRENZE_DER_TRENNUNG,
   Haushalt,
@@ -181,6 +182,12 @@ describe("Haushalt", () => {
     fireEvent.click(screen.getByRole("button", { name: "jonas entfernen" }));
     const frage = screen.getByRole("group", { name: "jonas entfernen?" });
     expect(frage.textContent).toContain(ALTE_SICHERUNGEN_ENTFERNTER);
+    // Wortlaut entschieden am 15.12.2026.
+    expect(ALTE_SICHERUNGEN_ENTFERNTER).toBe(
+      "Ältere Sicherungen öffnet das bisherige Passwort dieser Person weiter, bis sie ablaufen. " +
+        "Wer an das Sicherungsziel kommt und dieses Passwort kennt, kann sie lesen. Vorher löschen " +
+        "lassen sie sich nur von Hand im Sicherungsziel.",
+    );
     expect(frage.textContent).toContain("Der Zugang ist sofort gesperrt");
     expect(await barrieren(container)).toEqual([]);
     expect(anfragen(attrappe).filter((a) => a.method === "POST")).toEqual([]);
@@ -220,6 +227,105 @@ describe("Haushalt", () => {
     expect(screen.getByText("erika (du) – Verwalter")).toBeTruthy();
     expect(screen.getByRole("button", { name: "jonas entfernen" })).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("behält eine zurückgekehrte Person erst nach der Rückfrage (E-56)", async () => {
+    let behalten = false;
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      get "/api/benutzer"() {
+        return [ERIKA, { ...JONAS, zurueckgekehrt: !behalten }];
+      },
+      "GET /api/einladungen": [],
+      get [`POST /api/benutzer/${JONAS.id}/behalten`]() {
+        behalten = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    const gemeldet = vi.fn();
+    const { container } = render(<Haushalt behalten={gemeldet} />);
+    fireEvent.click(await screen.findByRole("button", { name: "jonas behalten" }));
+    const frage = screen.getByRole("group", { name: "jonas behalten?" });
+    expect(frage.textContent).toBe(`jonas behalten?${FOLGEN_DES_BEHALTENS}BehaltenAbbrechen`);
+    expect(FOLGEN_DES_BEHALTENS).toBe(
+      "Die Person kann sich weiter mit ihrem Passwort aus der Zeit der Sicherung anmelden und " +
+        "sieht wieder, was sie vor dem Entfernen sehen durfte. Der Hinweis zur Wiederherstellung " +
+        "verschwindet.",
+    );
+    expect(await barrieren(container)).toEqual([]);
+    expect(anfragen(attrappe).filter((a) => a.method === "POST")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Behalten" }));
+    await waitFor(() => expect(gemeldet).toHaveBeenCalledTimes(1));
+    const post = anfragen(attrappe).find((a) => a.method === "POST")!;
+    expect(new URL(post.url).pathname).toBe(`/api/benutzer/${JONAS.id}/behalten`);
+    // Danach lädt die Seite neu; Markierung, Knopf und Rückfrage sind fort.
+    expect(await screen.findByText("jonas")).toBeTruthy();
+    expect(screen.queryByText(`jonas${ZURUECKGEKEHRT}`)).toBeNull();
+    expect(screen.queryByRole("button", { name: "jonas behalten" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "jonas behalten?" })).toBeNull();
+    expect(screen.getByRole("button", { name: "jonas entfernen" })).toBeTruthy();
+  });
+
+  it("bricht das Behalten ab und zeigt Fehler des Servers", async () => {
+    const attrappe = bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA, { ...JONAS, zurueckgekehrt: true }],
+      "GET /api/einladungen": [],
+      [`POST /api/benutzer/${JONAS.id}/behalten`]: fehler(
+        409,
+        "Diese Person hat keine Wiederherstellung zurückgebracht.",
+      ),
+    });
+    const gemeldet = vi.fn();
+    render(<Haushalt behalten={gemeldet} />);
+    fireEvent.click(await screen.findByRole("button", { name: "jonas behalten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Behalten" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Diese Person hat keine Wiederherstellung zurückgebracht.",
+    );
+    expect(gemeldet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("group", { name: "jonas behalten?" })).toBeNull();
+    expect(anfragen(attrappe).filter((a) => a.method === "POST")).toHaveLength(1);
+  });
+
+  it("zeigt immer nur eine Rückfrage, zum Entfernen oder zum Behalten", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA, { ...JONAS, zurueckgekehrt: true }],
+      "GET /api/einladungen": [],
+    });
+    render(<Haushalt />);
+    fireEvent.click(await screen.findByRole("button", { name: "jonas entfernen" }));
+    fireEvent.click(screen.getByRole("button", { name: "jonas behalten" }));
+    expect(screen.getByRole("group", { name: "jonas behalten?" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "jonas entfernen?" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "jonas entfernen" }));
+    expect(screen.getByRole("group", { name: "jonas entfernen?" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "jonas behalten?" })).toBeNull();
+  });
+
+  it("bietet Behalten nur für zurückgekehrte Personen und nur dem Verwalter an", async () => {
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [ERIKA, JONAS],
+      "GET /api/einladungen": [],
+    });
+    render(<Haushalt />);
+    expect(await screen.findByRole("button", { name: "jonas entfernen" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /behalten$/ })).toBeNull();
+    cleanup();
+    // Ohne Verwalterrolle meldet der Server keine Rückkehr; die Oberfläche verlässt sich nicht darauf.
+    bildeApiNach({
+      "/api/haushalt": haushalt("haushalt_gemeinsam"),
+      "/api/benutzer": [
+        { ...ERIKA, verwalter: false },
+        { ...JONAS, verwalter: true, zurueckgekehrt: true },
+      ],
+    });
+    render(<Haushalt />);
+    await screen.findByText("erika (du)");
+    expect(screen.queryByRole("button", { name: /behalten$/ })).toBeNull();
   });
 
   it("bietet ohne Verwalterrolle weder Entfernen noch Umstellen noch Verwaltung an", async () => {

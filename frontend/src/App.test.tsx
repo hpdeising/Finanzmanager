@@ -284,6 +284,41 @@ describe("App", () => {
     ).toBe(true);
   });
 
+  it("nimmt das Banner zur Rückkehr sofort weg, wenn der Verwalter die Person behält", async () => {
+    const erika = {
+      id: "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+      anmeldename: "erika",
+      verwalter: true,
+      ich: true,
+      zurueckgekehrt: false,
+    };
+    const jonas = { ...erika, id: "7a2d3c4b-5e6f-4a71-8b9c-0d1e2f3a4b5c", anmeldename: "jonas" };
+    let behalten = false;
+    const attrappe = bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "/api/dashboard": [],
+      "/api/haushalt": { betriebsart: "haushalt_gemeinsam", bundesland: "SH" },
+      get "/api/benutzer"() {
+        return [erika, { ...jonas, ich: false, verwalter: false, zurueckgekehrt: !behalten }];
+      },
+      "/api/einladungen": [],
+      "/api/verbindlichkeiten/entfernte-akten": [],
+      get [`POST /api/benutzer/${jonas.id}/behalten`]() {
+        behalten = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    window.location.hash = "#/haushalt";
+    render(<App />);
+    expect(await screen.findByRole("region", { name: "Zurückgekehrte Personen" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "jonas behalten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Behalten" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Zurückgekehrte Personen" })).toBeNull(),
+    );
+    expect(anfragen(attrappe).filter((a) => a.method === "POST")).toHaveLength(1);
+  });
+
   it("setzt das Passwort mit dem Wiederherstellungsschlüssel zurück", async () => {
     bildeApiNach({
       "/api/sitzung": { eingerichtet: true, angemeldet: false },
