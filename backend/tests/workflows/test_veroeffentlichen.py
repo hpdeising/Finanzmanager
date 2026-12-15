@@ -188,15 +188,12 @@ def test_text_der_zweiten_vorabversion() -> None:
 
 
 def test_text_der_dritten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text; er nennt, was seit v0.1.0a2 neu ist.
+    """Der Text nennt, was seit v0.1.0a2 neu ist.
 
     Der Hinweis auf sichern.ps1 in der Warnung der Oberfläche kam schon mit v0.1.0a2 (der Tag
     zeigt auf den Commit von #128); der Text führt ihn nicht als Änderung.
     """
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a3"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    text = (VERSIONEN / "v0.1.0a3.md").read_text(encoding="utf-8")
     aenderungen = text.split("## Änderungen seit v0.1.0a2", 1)[1].split("## Installation", 1)[0]
     assert "`installer/windows/install.ps1`" in aenderungen
     assert "`installer/windows/update.ps1`" in aenderungen
@@ -207,6 +204,45 @@ def test_text_der_dritten_vorabversion() -> None:
     assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in text
     assert "Die Erkennung von BitLocker ist auf echter Hardware nicht geprüft." in text
     assert "IPv6" in text
+
+
+def test_text_der_vierten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a3 neu ist, vor allem
+    mehrere Personen, was beim Update von v0.1.0a3 zu tun ist, und die Grenzen der Trennung."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a4"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen = text.split("## Änderungen seit v0.1.0a3", 1)[1].split(
+        "## Update von v0.1.0a3", 1
+    )[0]
+    for thema in (
+        "Mehrere Personen",
+        "Einladung",
+        "Betriebsarten",
+        "Freigaben",
+        "Übertragen",
+        "Entfernen mit Schlüsselwechsel",
+        "Behalten nach einer Wiederherstellung",
+        "Sicherungen mit den Schlüsseln aller",
+        "Änderungsprotokoll",
+    ):
+        assert f"- {thema}" in aenderungen, thema
+    update = text.split("## Update von v0.1.0a3", 1)[1].split("## Installation", 1)[0]
+    assert "neuer Wiederherstellungsschlüssel" in update
+    assert "bestätige ihn" in update
+    assert "nur noch ältere Sicherungen" in update
+    assert "Bewahre ihn auf, bis diese Sicherungen abgelaufen sind." in update
+    assert "„einzel“" in update
+    assert "finanzmanager-v0.1.0a4.tar.gz" in text
+    assert "0.1.0a3.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "eine Sicherung öffnen kann, sieht alle Daten des Haushalts" in grenzen
+    assert "Entfernen zwei Verwalter gleichzeitig" in grenzen
+    assert "Die Erkennung von BitLocker ist auf echter Hardware nicht geprüft." in grenzen
+    assert "IPv6" in grenzen
 
 
 # --- Vorprüfung --------------------------------------------------------------------------------
