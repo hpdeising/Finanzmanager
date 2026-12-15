@@ -35,6 +35,11 @@
 // Sprache des Kontexts allein ändert weder das Datumsformat noch die Dateiauswahl. Die
 // Dateiauswahl auf Import und Akte zeigt einen langen Dateinamen, damit die Kürzung zu sehen ist.
 // Jeder Verstoß wird gemeldet; dann endet das Skript mit Exit-Code 1.
+//
+// Nach jeder Anmeldung wartet das Skript, bis die Übersicht alle Kacheln geladen hat, und
+// öffnet erst dann die nächste Seite. Bricht es ab, nennt es die Anfragen, auf die der Browser
+// noch keine Antwort hatte, mit Methode und Pfad; die CI legt dazu die Verbindungen der
+// Datenbank ins Protokoll.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -76,6 +81,20 @@ const SEITEN = [
 
 const fehler = [];
 
+/** Anfragen des Browsers, die noch keine Antwort haben, mit Methode und Pfad. */
+const offeneAnfragen = new Map();
+
+/** Merkt sich die offenen Anfragen eines Kontexts; bei einem Abbruch nennt main sie. */
+function verfolge(kontext) {
+  const pfad = (anfrage) => {
+    const adresse = new URL(anfrage.url());
+    return `${anfrage.method()} ${adresse.pathname}`;
+  };
+  kontext.on("request", (anfrage) => offeneAnfragen.set(anfrage, pfad(anfrage)));
+  kontext.on("requestfinished", (anfrage) => offeneAnfragen.delete(anfrage));
+  kontext.on("requestfailed", (anfrage) => offeneAnfragen.delete(anfrage));
+}
+
 function melde(text) {
   fehler.push(text);
   process.stderr.write(`FEHLER: ${text}\n`);
@@ -88,6 +107,10 @@ async function anmelden(seite, name = ANMELDENAME, passwort = PASSWORT) {
   await seite.getByLabel("Passwort").fill(passwort);
   await seite.getByRole("button", { name: "Anmelden" }).click();
   await seite.getByRole("heading", { name: "Übersicht" }).waitFor();
+  // Erst weiter, wenn die Übersicht alle Kacheln geladen hat. Sonst überlagern sich ihre
+  // Abfragen mit denen der nächsten Seite, und die Anfragen einer Sitzung laufen im Backend
+  // nacheinander (Sperre der Sitzungszeile).
+  await ruhig(seite);
 }
 
 /** Adresse der ersten Akte aus der Aktenliste (im Testbetrieb die Beispielakte GK-0001). */
@@ -105,7 +128,11 @@ async function oeffne(seite, adresse, ueberschrift) {
   } else {
     await seite.locator("h1").first().waitFor();
   }
-  // Bis alle Abfragen beantwortet sind und „Lädt …“ verschwunden ist.
+  await ruhig(seite);
+}
+
+/** Bis alle Abfragen beantwortet sind und „Lädt …“ verschwunden ist. */
+async function ruhig(seite) {
   await seite.waitForLoadState("networkidle");
   await seite
     .getByText("Lädt …")
@@ -195,6 +222,7 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
     storageState: groesse.zustand,
     ...DEUTSCH,
   });
+  verfolge(kontext);
   const seite = await kontext.newPage();
   await oeffne(seite, adresse, ueberschrift);
   const mehr = await ueberstand(seite);
@@ -225,6 +253,7 @@ async function neuerKontext(browser, groesse) {
     viewport: { width: groesse.width, height: groesse.height },
     ...DEUTSCH,
   });
+  verfolge(kontext);
   const seite = await kontext.newPage();
   const konsole = [];
   seite.on("console", (m) => {
@@ -359,6 +388,11 @@ async function main() {
     } else {
       await alleSeiten(browser);
     }
+  } catch (abbruch) {
+    // Bleibt eine Seite hängen, steht hier, welche Anfrage keine Antwort bekommen hat.
+    const offen = [...offeneAnfragen.values()];
+    process.stderr.write(`Offene Anfragen beim Abbruch: ${offen.join(", ") || "keine"}\n`);
+    throw abbruch;
   } finally {
     await browser.close();
   }
@@ -378,6 +412,7 @@ async function alleSeiten(browser) {
       viewport: { width: groesse.width, height: groesse.height },
       ...DEUTSCH,
     });
+    verfolge(kontext);
     const seite = await kontext.newPage();
     const konsole = [];
     seite.on("console", (m) => {

@@ -1248,9 +1248,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # Dazu die Verbindungen der Datenbank: wer wartet worauf und seit wann. Ohne Werte der
+      # Abfragen; die Anfragen eines Browsers, die keine Antwort bekommen haben, nennt das
+      # Skript selbst.
       - name: Protokolle bei Fehler
         if: failure()
-        run: docker compose logs --no-color
+        run: |
+          docker compose logs --no-color
+          docker compose exec -T db psql -U postgres -X -c \
+            "SELECT pid, usename, state, wait_event_type, wait_event,
+                    now() - xact_start AS transaktion, now() - query_start AS abfrage,
+                    left(regexp_replace(query, '\\s+', ' ', 'g'), 60) AS beginn
+               FROM pg_stat_activity WHERE datname IS NOT NULL AND pid <> pg_backend_pid()
+              ORDER BY xact_start" || true
+          docker compose exec -T db psql -U postgres -X -c \
+            "SELECT l.pid, l.locktype, l.relation::regclass, l.mode, l.granted
+               FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+              WHERE a.datname IS NOT NULL AND l.pid <> pg_backend_pid()
+                AND l.mode <> 'AccessShareLock'
+              ORDER BY l.granted, l.pid" || true
 
       - name: Aufräumen
         if: always()
