@@ -2,8 +2,9 @@
 """Akte endgültig löschen (Fachkonzept 4.5, E-45; P-10, Entscheidung vom 08.12.2026).
 
 Eine Akte ohne Buchungen ist endgültig löschbar. Mit ihr verschwinden ihre Ereignisse, ihre
-Dokumente samt Dateien in der Ablage, ihre Konten und ihr Gläubiger, wenn keine andere Akte
-ihn nutzt. In älteren Sicherungen bleibt alles bis zu deren Ablauf (E-44).
+Aktenzeichen, ihre Dokumente samt Dateien in der Ablage, ihre Konten und ihr Gläubiger, wenn
+keine andere Akte ihn nutzt. Vertreter bleiben; sie gehören zum Haushalt, nicht zur Akte. In
+älteren Sicherungen bleibt alles bis zu deren Ablauf (E-44).
 
 Eine Akte mit Buchungen ist nicht löschbar, nur schließbar (Ereignis ``akte_geschlossen``,
 Kap. 6). Auch eine stornierte Zahlung ist eine Buchung: Ursprung und Storno bleiben im Ledger
@@ -27,6 +28,7 @@ from app.module.verbindlichkeiten.akten.fehler import (
 )
 from app.module.verbindlichkeiten.db import (
     Akte,
+    AkteAktenzeichen,
     AkteDokument,
     AkteKonto,
     AkteTeilungstag,
@@ -126,6 +128,7 @@ def loesche_akte(
             delete(Dokument).where(Dokument.id.in_(dokumente), Dokument.haushalt_id == haushalt_id)
         )
         session.execute(delete(AkteTeilungstag).where(AkteTeilungstag.akte_id == akte_id))
+        session.execute(delete(AkteAktenzeichen).where(AkteAktenzeichen.akte_id == akte_id))
         session.execute(delete(AkteKonto).where(AkteKonto.akte_id == akte_id))
         loesche_konten(session, konten)
         session.execute(delete(Akte).where(Akte.id == akte_id))

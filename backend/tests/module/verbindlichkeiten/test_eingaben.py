@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests der Eingaben für Zinsen und Anrechnung (Fachkonzept Kap. 4.5, 5.1 bis 5.3)."""
 
+import uuid
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
@@ -19,6 +20,7 @@ from app.module.verbindlichkeiten.domain import (
     Zahlung,
     Zinsregel,
     Zinsregeltyp,
+    vertreter_am,
 )
 
 T = date
@@ -225,3 +227,45 @@ def test_angaben_zur_eintragungsanordnung_ungueltig(angaben: dict[str, str], mel
 def test_angaben_nur_bei_eintragungsanordnung(feld: str) -> None:
     with pytest.raises(EingabeUngueltigError, match="nur bei eintragungsanordnung"):
         Ereignis(Ereignistyp.ANERKENNTNIS, T(2025, 3, 1), **{feld: "DR II 123/26"})  # type: ignore[arg-type]
+
+
+# --- Vertreterwechsel (Kap. 4.5, E-59) ----------------------------------------------------------
+
+KANZLEI = uuid.UUID(int=1)
+INKASSO = uuid.UUID(int=2)
+
+
+def wechsel(tag: date, vertreter: uuid.UUID | None) -> Ereignis:
+    return Ereignis(Ereignistyp.VERTRETERWECHSEL, tag, vertreter_id=vertreter)
+
+
+def test_vertreter_am_tag_nach_dem_letzten_wechsel() -> None:
+    """„Kein Vertreter“ heißt, der Gläubiger schreibt selbst; andere Ereignisse zählen nicht."""
+    ereignisse = [
+        wechsel(T(2025, 3, 1), KANZLEI),
+        Ereignis(Ereignistyp.ANERKENNTNIS, T(2025, 4, 1)),
+        wechsel(T(2025, 6, 1), INKASSO),
+        wechsel(T(2025, 9, 1), None),
+    ]
+    assert vertreter_am(ereignisse, T(2025, 2, 28)) is None
+    assert vertreter_am(ereignisse, T(2025, 3, 1)) == KANZLEI
+    assert vertreter_am(ereignisse, T(2025, 5, 31)) == KANZLEI
+    assert vertreter_am(ereignisse, T(2025, 6, 1)) == INKASSO
+    assert vertreter_am(ereignisse, T(2025, 9, 1)) is None
+    assert vertreter_am([], T(2025, 9, 1)) is None
+
+
+def test_am_selben_tag_gilt_der_spaeter_erfasste() -> None:
+    """Die Ereignisse stehen in der Reihenfolge der Akte: nach Datum, dann nach Erfassung."""
+    ereignisse = [wechsel(T(2025, 3, 1), KANZLEI), wechsel(T(2025, 3, 1), INKASSO)]
+    assert vertreter_am(ereignisse, T(2025, 3, 1)) == INKASSO
+
+
+def test_vertreterwechsel_braucht_ein_datum() -> None:
+    with pytest.raises(EingabeUngueltigError, match="braucht ein Datum"):
+        Ereignis(Ereignistyp.VERTRETERWECHSEL, None, vertreter_id=KANZLEI)
+
+
+def test_vertreter_nur_beim_vertreterwechsel() -> None:
+    with pytest.raises(EingabeUngueltigError, match="nur bei vertreterwechsel"):
+        Ereignis(Ereignistyp.ANERKENNTNIS, T(2025, 3, 1), vertreter_id=KANZLEI)

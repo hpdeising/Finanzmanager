@@ -3,8 +3,8 @@
 
 Der Prüflauf öffnet neben den Dokumenten bis zu fünf zufällig gewählte Texte aus den Tabellen,
 die Module beim Kern angemeldet haben; hier der gemerkte Absender, die Texte einer Akte und die
-Notiz am Gläubiger. Dazu die freien Felder am Gläubiger aus der Zeit vor M9b (Ergänzung B). Alle
-Daten sind erfunden.
+Notizen an Gläubiger und Vertreter. Dazu die freien Felder am Gläubiger aus der Zeit vor M9b
+(Ergänzung B). Alle Daten sind erfunden.
 """
 
 import uuid
@@ -20,14 +20,18 @@ from app.kern.texte import trage_nach
 from app.module.verbindlichkeiten.akten import (
     Aktentexte,
     Glaeubigerangaben,
+    Vertreterangaben,
     aendere_glaeubiger,
     lege_akte_an,
     lege_glaeubiger_an,
+    lege_vertreter_an,
     lies_aktentexte,
     lies_glaeubiger,
+    lies_vertreter,
     schreibe_aktentexte,
 )
 from app.module.verbindlichkeiten.db import Absender, Akte, Glaeubiger
+from app.module.verbindlichkeiten.domain import Vertreterart
 from app.module.verbindlichkeiten.schreiben import Postanschrift, lies_absender, merke_absender
 from tests.kern.sicherung.instanz import T0, Instanz, stelle_her
 
@@ -204,3 +208,25 @@ def test_freie_felder_vor_der_ersten_anmeldung_gehen_nicht_verloren(instanz: Ins
     with instanz.sitzung() as session:
         zeile = session.get_one(Glaeubiger, glaeubiger_id)
         assert (zeile.vertreter, zeile.kontakt) == (None, None)
+
+
+def test_notiz_am_vertreter_kommt_mit_zurueck(instanz: Instanz) -> None:
+    with instanz.sitzung() as session:
+        vertreter_id = lege_vertreter_an(
+            session,
+            haushalt_id=instanz.haushalt_id,
+            angelegt_von=instanz.benutzer_id,
+            bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
+            angaben=Vertreterangaben(name="V", art=Vertreterart.INKASSO, notiz="erfundene Notiz"),
+        )
+        session.commit()
+    stelle_her(instanz, sichere(instanz))
+    with instanz.sitzung() as session:
+        daten = lies_vertreter(
+            session,
+            haushalt_id=instanz.haushalt_id,
+            vertreter_id=vertreter_id,
+            bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
+        )
+        session.commit()
+    assert daten.angaben.notiz == "erfundene Notiz"

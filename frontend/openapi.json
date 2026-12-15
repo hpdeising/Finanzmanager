@@ -109,16 +109,13 @@
       "AkteDetail": {
         "description": "Eine Akte mit allem, was zum Stichtag aus ihren Eingaben folgt.\n\nEin Teil, der sich nicht berechnen lässt (etwa ohne Bundesland oder Stammdaten), fehlt;\nder Grund steht in ``hinweise``.",
         "properties": {
-          "aktenzeichen_glaeubiger": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aktenzeichen Glaeubiger"
+          "aktenzeichen": {
+            "description": "Alle Aktenzeichen der Akte in der Reihenfolge der Erfassung (E-59).",
+            "items": {
+              "$ref": "#/components/schemas/AktenzeichenAusgabe"
+            },
+            "title": "Aktenzeichen",
+            "type": "array"
           },
           "berechnung": {
             "anyOf": [
@@ -240,6 +237,17 @@
           "verjaehrung_pflichthinweis": {
             "title": "Verjaehrung Pflichthinweis",
             "type": "string"
+          },
+          "vertreter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VertreterAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vertreter der Akte am Stichtag; null heißt, der Gläubiger schreibt selbst."
           }
         },
         "required": [
@@ -247,7 +255,8 @@
           "stichtag",
           "glaeubiger_id",
           "glaeubiger_name",
-          "aktenzeichen_glaeubiger",
+          "aktenzeichen",
+          "vertreter",
           "eroeffnet_am",
           "verbraucherdarlehen",
           "parameter",
@@ -272,12 +281,15 @@
           "aktenzeichen_glaeubiger": {
             "anyOf": [
               {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Wird das erste Aktenzeichen der Akte, Stelle Gläubiger (E-59).",
             "title": "Aktenzeichen Glaeubiger"
           },
           "glaeubiger_id": {
@@ -367,6 +379,7 @@
                 "type": "null"
               }
             ],
+            "description": "Das zuerst erfasste Aktenzeichen des Gläubigers (E-59).",
             "title": "Aktenzeichen Glaeubiger"
           },
           "angelegt_am": {
@@ -538,6 +551,73 @@
           }
         },
         "title": "AktentexteEingabe",
+        "type": "object"
+      },
+      "AktenzeichenAusgabe": {
+        "description": "Ein Aktenzeichen der Akte; ``vertreter`` nur bei der Stelle ``vertreter`` (E-59).",
+        "properties": {
+          "aktenzeichen": {
+            "title": "Aktenzeichen",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "stelle": {
+            "$ref": "#/components/schemas/Stelle"
+          },
+          "vertreter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VertreterAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "stelle",
+          "aktenzeichen",
+          "vertreter"
+        ],
+        "title": "AktenzeichenAusgabe",
+        "type": "object"
+      },
+      "AktenzeichenEingabe": {
+        "additionalProperties": false,
+        "description": "Ein weiteres Aktenzeichen der Akte mit der Stelle, die es vergeben hat (E-59).\n\n``vertreter_id`` nennt den Vertreter, nur und immer bei der Stelle ``vertreter``.",
+        "properties": {
+          "aktenzeichen": {
+            "minLength": 1,
+            "title": "Aktenzeichen",
+            "type": "string"
+          },
+          "stelle": {
+            "$ref": "#/components/schemas/Stelle"
+          },
+          "vertreter_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vertreter Id"
+          }
+        },
+        "required": [
+          "stelle",
+          "aktenzeichen"
+        ],
+        "title": "AktenzeichenEingabe",
         "type": "object"
       },
       "Ampel": {
@@ -1439,12 +1519,25 @@
           "vorausgewaehlt": {
             "title": "Vorausgewaehlt",
             "type": "boolean"
+          },
+          "zeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aktenzeichen dieses Empfängers für „Ihr Zeichen“ (E-59); änderbar.",
+            "title": "Zeichen"
           }
         },
         "required": [
           "kennung",
           "anschrift",
-          "vorausgewaehlt"
+          "vorausgewaehlt",
+          "zeichen"
         ],
         "title": "EmpfaengervorschlagAusgabe",
         "type": "object"
@@ -1553,6 +1646,17 @@
           "versaeumnisurteil": {
             "title": "Versaeumnisurteil",
             "type": "boolean"
+          },
+          "vertreter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VertreterAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei vertreterwechsel: der Vertreter ab diesem Tag; null heißt „kein Vertreter“ (E-59)."
           }
         },
         "required": [
@@ -1566,6 +1670,7 @@
           "rate",
           "dr_aktenzeichen",
           "gerichtsvollzieher",
+          "vertreter",
           "storniert"
         ],
         "title": "EreignisAusgabe",
@@ -1654,6 +1759,18 @@
             "default": false,
             "title": "Versaeumnisurteil",
             "type": "boolean"
+          },
+          "vertreter_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vertreter Id"
           }
         },
         "required": [
@@ -1698,7 +1815,8 @@
           "bestreiten_beendet",
           "sofortige_beschwerde",
           "erinnerung",
-          "akte_irrtuemlich"
+          "akte_irrtuemlich",
+          "vertreterwechsel"
         ],
         "title": "Ereignistyp",
         "type": "string"
@@ -3076,6 +3194,19 @@
             "maxProperties": 20,
             "title": "Felder",
             "type": "object"
+          },
+          "zeichen": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "„Ihr Zeichen“ im Schreiben; leer heißt keines. Ohne Angabe das Aktenzeichen des vorausgewählten Empfängers (E-59).",
+            "title": "Zeichen"
           }
         },
         "required": [
@@ -3410,6 +3541,19 @@
         "title": "StatusWidget",
         "type": "object"
       },
+      "Stelle": {
+        "description": "Wer ein Aktenzeichen einer Akte vergeben hat (Kap. 4.5, E-59).",
+        "enum": [
+          "glaeubiger",
+          "vertreter",
+          "gericht",
+          "gerichtsvollzieher",
+          "behoerde",
+          "sonstige"
+        ],
+        "title": "Stelle",
+        "type": "string"
+      },
       "Tageszaehlung": {
         "description": "Aktenparameter ``tageszaehlung`` (Kap. 5.1, E-22, E-31, E-34).",
         "enum": [
@@ -3647,6 +3791,287 @@
           "verbraucherdarlehen_zinsen"
         ],
         "title": "Verjaehrungsfall",
+        "type": "string"
+      },
+      "VertreterAenderung": {
+        "additionalProperties": false,
+        "description": "Alle Angaben eines Vertreters; ersetzt die bisherigen (E-59, E-62).\n\nEine leere Angabe heißt „keine Angabe“. Die Notiz wird mit dem DEK verschlüsselt.",
+        "properties": {
+          "anschrift": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anschrift"
+          },
+          "ansprechpartner": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ansprechpartner"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Vertreterart"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "telefon": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefon"
+          }
+        },
+        "required": [
+          "name",
+          "art"
+        ],
+        "title": "VertreterAenderung",
+        "type": "object"
+      },
+      "VertreterAusgabe": {
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Vertreterart"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "art"
+        ],
+        "title": "VertreterAusgabe",
+        "type": "object"
+      },
+      "VertreterDetail": {
+        "description": "Ein Vertreter mit entschlüsselter Notiz (E-59, E-62); ``null`` ist keine Angabe.",
+        "properties": {
+          "anschrift": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anschrift"
+          },
+          "ansprechpartner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ansprechpartner"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Vertreterart"
+          },
+          "bearbeiten": {
+            "description": "Der angemeldete Benutzer darf die Angaben ändern.",
+            "title": "Bearbeiten",
+            "type": "boolean"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "notiz_nicht_lesbar": {
+            "description": "Die Notiz lässt sich nicht öffnen; ``notiz`` ist dann null (E-62).",
+            "title": "Notiz Nicht Lesbar",
+            "type": "boolean"
+          },
+          "telefon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefon"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "art",
+          "anschrift",
+          "ansprechpartner",
+          "telefon",
+          "email",
+          "notiz",
+          "notiz_nicht_lesbar",
+          "bearbeiten"
+        ],
+        "title": "VertreterDetail",
+        "type": "object"
+      },
+      "VertreterEingabe": {
+        "additionalProperties": false,
+        "description": "Neuer Vertreter (Kap. 4.5, E-59); die Notiz kommt mit der Änderung dazu.",
+        "properties": {
+          "anschrift": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anschrift"
+          },
+          "ansprechpartner": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ansprechpartner"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Vertreterart"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "telefon": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefon"
+          }
+        },
+        "required": [
+          "name",
+          "art"
+        ],
+        "title": "VertreterEingabe",
+        "type": "object"
+      },
+      "Vertreterart": {
+        "description": "Art eines Vertreters (Kap. 4.5, E-59); eine Angabe des Nutzers, keine Rechengröße.",
+        "enum": [
+          "inkasso",
+          "rechtsanwalt",
+          "sonstige"
+        ],
+        "title": "Vertreterart",
         "type": "string"
       },
       "VorbelegungAusgabe": {
@@ -5300,6 +5725,107 @@
           }
         },
         "summary": "Lies Akte",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/aktenzeichen": {
+      "post": {
+        "description": "Ein weiteres Aktenzeichen an der Akte (E-59); ab Stufe ``bearbeiten``.\n\nDen Vertreter muss der Benutzer sehen. Auch eine als irrtümlich angelegt geschlossene Akte\nnimmt es an.",
+        "operationId": "neues_aktenzeichen_api_verbindlichkeiten_akten__akte_id__aktenzeichen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AktenzeichenEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neues Aktenzeichen",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/aktenzeichen/{aktenzeichen_id}": {
+      "delete": {
+        "description": "Ein Aktenzeichen der Akte löschen (E-59); ab Stufe ``bearbeiten``.",
+        "operationId": "entferne_aktenzeichen_api_verbindlichkeiten_akten__akte_id__aktenzeichen__aktenzeichen_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "aktenzeichen_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Aktenzeichen Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entferne Aktenzeichen",
         "tags": [
           "verbindlichkeiten"
         ]
@@ -7079,6 +7605,160 @@
         "tags": [
           "verbindlichkeiten",
           "schreiben"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/vertreter": {
+      "get": {
+        "description": "Vertreter des Haushalts, die der Benutzer sieht; sichtbar wie ein Gläubiger (E-59).",
+        "operationId": "liste_vertreter_api_verbindlichkeiten_vertreter_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertreterAusgabe"
+                  },
+                  "title": "Response Liste Vertreter Api Verbindlichkeiten Vertreter Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Vertreter",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "post": {
+        "operationId": "neuer_vertreter_api_verbindlichkeiten_vertreter_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertreterEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Vertreter",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/vertreter/{vertreter_id}": {
+      "get": {
+        "description": "Ein Vertreter mit entschlüsselter Notiz (Kap. 4.5, 11.1; E-59, E-62).\n\nFür jeden, der ihn sieht; ``bearbeiten`` sagt, ob er ihn auch ändern darf. Die Antwort\nlandet in keinem Zwischenspeicher.",
+        "operationId": "lies_einen_vertreter_api_verbindlichkeiten_vertreter__vertreter_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vertreter_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vertreter Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertreterDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Einen Vertreter",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben eines Vertreters ersetzen; die Notiz verschlüsselt mit dem DEK (E-59, E-62).\n\nÄndern darf, wer ihn angelegt hat, und außerhalb von ``haushalt_getrennt`` jeder, solange\ndieser Benutzer aktiv ist; wer ihn nur über eine Akte sieht, bekommt 403.",
+        "operationId": "aendere_einen_vertreter_api_verbindlichkeiten_vertreter__vertreter_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vertreter_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vertreter Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertreterAenderung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Vertreter",
+        "tags": [
+          "verbindlichkeiten"
         ]
       }
     },

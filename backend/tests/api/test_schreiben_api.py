@@ -142,10 +142,120 @@ def test_vorbelegung_glaeubiger(client: TestClient) -> None:
                     "ort": "Musterort",
                 },
                 "vorausgewaehlt": True,
+                "zeichen": "AZ-7",
             }
         ],
         "felder": {"rate": "75.00"},
     }
+
+
+def vertreter(client: TestClient, akte_id: str, *, zeichen: str | None = "INK-99/25") -> str:
+    """Vertreter anlegen, ab 01.03.2025 an der Akte, auf Wunsch mit eigenem Aktenzeichen."""
+    antwort = client.post(
+        f"{V}/vertreter",
+        json={
+            "name": "Beispiel Forderungsmanagement",
+            "art": "inkasso",
+            "anschrift": "Weg 2\n11111 Beispielburg",
+        },
+    )
+    assert antwort.status_code == 201, antwort.text
+    vertreter_id = antwort.json()["id"]
+    ereignis(client, akte_id, typ="vertreterwechsel", datum="2025-03-01", vertreter_id=vertreter_id)
+    if zeichen is not None:
+        z = client.post(
+            f"{V}/akten/{akte_id}/aktenzeichen",
+            json={"stelle": "vertreter", "aktenzeichen": zeichen, "vertreter_id": vertreter_id},
+        )
+        assert z.status_code == 201, z.text
+    return vertreter_id
+
+
+def test_vorbelegung_schlaegt_den_vertreter_mit_seinem_zeichen_vor(client: TestClient) -> None:
+    """Kap. 9, E-59: der Vertreter am Tag des Schreibens, mit dessen Aktenzeichen; der
+    Gläubiger bleibt zur Auswahl."""
+    akte_id = akte(client)
+    vertreter(client, akte_id)
+    antwort = client.get(f"{V}/akten/{akte_id}/schreiben/V-01")
+    assert antwort.status_code == 200, antwort.text
+    assert [
+        (e["kennung"], e["anschrift"]["name"], e["vorausgewaehlt"], e["zeichen"])
+        for e in antwort.json()["empfaenger"]
+    ] == [
+        ("vertreter", "Beispiel Forderungsmanagement", True, "INK-99/25"),
+        ("glaeubiger", "Muster Inkasso GmbH", False, "AZ-7"),
+    ]
+    assert antwort.json()["empfaenger"][0]["anschrift"]["plz"] == "11111"
+
+
+def test_vorbelegung_vertreter_ohne_eigenes_zeichen(client: TestClient) -> None:
+    akte_id = akte(client)
+    vertreter(client, akte_id, zeichen=None)
+    empfaenger = client.get(f"{V}/akten/{akte_id}/schreiben/V-01").json()["empfaenger"]
+    assert [(e["kennung"], e["zeichen"]) for e in empfaenger] == [
+        ("vertreter", None),
+        ("glaeubiger", "AZ-7"),
+    ]
+
+
+def test_vorbelegung_nach_wechsel_zu_kein_vertreter(client: TestClient) -> None:
+    """„Kein Vertreter“ heißt, der Gläubiger schreibt wieder selbst (E-59)."""
+    akte_id = akte(client)
+    vertreter(client, akte_id)
+    ereignis(client, akte_id, typ="vertreterwechsel", datum="2025-06-01", vertreter_id=None)
+    empfaenger = client.get(f"{V}/akten/{akte_id}/schreiben/V-01").json()["empfaenger"]
+    assert [(e["kennung"], e["vorausgewaehlt"], e["zeichen"]) for e in empfaenger] == [
+        ("glaeubiger", True, "AZ-7")
+    ]
+
+
+def test_vertreter_erst_ab_dem_tag_des_wechsels(client: TestClient) -> None:
+    """Maßgeblich ist der Tag des Schreibens (heute 08.12.2026); ein späterer Wechsel zählt
+    noch nicht."""
+    akte_id = akte(client)
+    antwort = client.post(
+        f"{V}/vertreter", json={"name": "Kanzlei Beispiel", "art": "rechtsanwalt"}
+    )
+    ereignis(
+        client,
+        akte_id,
+        typ="vertreterwechsel",
+        datum="2027-01-01",
+        vertreter_id=antwort.json()["id"],
+    )
+    empfaenger = client.get(f"{V}/akten/{akte_id}/schreiben/V-01").json()["empfaenger"]
+    assert [e["kennung"] for e in empfaenger] == ["glaeubiger"]
+
+
+def test_schreiben_nimmt_das_zeichen_des_vorausgewaehlten_empfaengers(client: TestClient) -> None:
+    akte_id = akte(client)
+    vertreter(client, akte_id)
+    inhalt = text(erzeuge(client, akte_id, "V-01").content)
+    assert "INK-99/25" in inhalt
+    assert "AZ-7" not in inhalt
+
+
+@pytest.mark.parametrize(("zeichen", "erwartet"), [("Eigenes 1", "Eigenes 1"), ("", None)])
+def test_schreiben_mit_geaendertem_zeichen(
+    client: TestClient, zeichen: str, erwartet: str | None
+) -> None:
+    """Der Vorschlag bleibt änderbar (E-59); leer heißt kein Zeichen."""
+    akte_id = akte(client)
+    vertreter(client, akte_id)
+    antwort = erzeuge(client, akte_id, "V-01", zeichen=zeichen)
+    assert antwort.status_code == 200, antwort.text
+    inhalt = text(antwort.content)
+    assert "INK-99/25" not in inhalt
+    assert "AZ-7" not in inhalt
+    if erwartet is not None:
+        assert erwartet in inhalt
+
+
+def test_schreiben_zeichen_einzeilig(client: TestClient) -> None:
+    akte_id = akte(client)
+    antwort = erzeuge(client, akte_id, "V-01", zeichen="A\nB")
+    assert antwort.status_code == 422
+    assert "Ihr Zeichen" in antwort.text
 
 
 def test_vorbelegung_gericht_nach_land_des_haushalts(client: TestClient) -> None:

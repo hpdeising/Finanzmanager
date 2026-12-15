@@ -17,6 +17,11 @@ from sqlalchemy.orm import Session, aliased
 from app.kern.haushalt import Haushalt
 from app.kern.ledger import Buchung, Posting
 from app.kern.sicherheit import Person
+from app.module.verbindlichkeiten.akten.aktenzeichen import (
+    Aktenzeichen,
+    aktenzeichen_der_akten,
+    erstes_zeichen,
+)
 from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus, zahlungskonto_id
 from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError
 from app.module.verbindlichkeiten.akten.rechte import sichtbar
@@ -36,6 +41,7 @@ from app.module.verbindlichkeiten.domain import (
     Ereignis,
     Ereignistyp,
     Gruppe,
+    Stelle,
     Tageszaehlung,
     Teilung,
     Zahltag,
@@ -53,7 +59,6 @@ class AktenKopf:
     id: uuid.UUID
     glaeubiger_id: uuid.UUID
     glaeubiger_name: str
-    aktenzeichen_glaeubiger: str | None
     richtung: str
     verbraucherdarlehen: bool
     angelegt_am: datetime
@@ -61,6 +66,13 @@ class AktenKopf:
     """Tag der Eröffnung (Kap. 4.3, E-63)."""
     irrtuemlich: bool = False
     """Als irrtümlich angelegt geschlossen (E-46)."""
+    aktenzeichen: tuple[Aktenzeichen, ...] = ()
+    """Alle Aktenzeichen der Akte in der Reihenfolge der Erfassung (E-59)."""
+
+    @property
+    def aktenzeichen_glaeubiger(self) -> str | None:
+        """Das zuerst erfasste Aktenzeichen des Gläubigers, für Listen und Übersichten."""
+        return erstes_zeichen(self.aktenzeichen, Stelle.GLAEUBIGER)
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,11 +129,15 @@ def akten(
     )
     if person is not None:
         abfrage = abfrage.where(sichtbar(person))
-    zeilen = session.execute(abfrage).all()
-    return [
-        _kopf(akte, name, irrtuemlich=markiert)
-        for akte, name, markiert in zeilen
+    zeilen = [
+        (akte, name, markiert)
+        for akte, name, markiert in session.execute(abfrage).all()
         if auch_irrtuemliche or not markiert
+    ]
+    zeichen = aktenzeichen_der_akten(session, (akte.id for akte, _, _ in zeilen))
+    return [
+        _kopf(akte, name, irrtuemlich=markiert, aktenzeichen=zeichen.get(akte.id, ()))
+        for akte, name, markiert in zeilen
     ]
 
 
@@ -145,7 +161,12 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
     gueltig = [e for e in erfasst if not e.storniert]
     irrtuemlich = any(e.ereignis.typ is Ereignistyp.AKTE_IRRTUEMLICH for e in erfasst)
     return Akteninhalt(
-        kopf=_kopf(akte, name, irrtuemlich=irrtuemlich),
+        kopf=_kopf(
+            akte,
+            name,
+            irrtuemlich=irrtuemlich,
+            aktenzeichen=aktenzeichen_der_akten(session, [akte_id]).get(akte_id, ()),
+        ),
         parameter=_parameter(session, akte),
         verbraucherdarlehen=akte.verbraucherdarlehen,
         haushalt_land=land,
@@ -160,17 +181,19 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
     )
 
 
-def _kopf(akte: Akte, name: str, *, irrtuemlich: bool) -> AktenKopf:
+def _kopf(
+    akte: Akte, name: str, *, irrtuemlich: bool, aktenzeichen: tuple[Aktenzeichen, ...]
+) -> AktenKopf:
     return AktenKopf(
         id=akte.id,
         glaeubiger_id=akte.glaeubiger_id,
         glaeubiger_name=name,
-        aktenzeichen_glaeubiger=akte.aktenzeichen_glaeubiger,
         richtung=akte.richtung,
         verbraucherdarlehen=akte.verbraucherdarlehen,
         angelegt_am=akte.angelegt_am,
         eroeffnet_am=akte.eroeffnet_am,
         irrtuemlich=irrtuemlich,
+        aktenzeichen=aktenzeichen,
     )
 
 

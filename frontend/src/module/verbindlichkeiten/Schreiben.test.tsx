@@ -60,6 +60,13 @@ const GLAEUBIGER = {
   kennung: "glaeubiger",
   anschrift: { name: "Muster Inkasso GmbH", zeilen: ["Postfach 1"], plz: "54321", ort: "Musterort" },
   vorausgewaehlt: true,
+  zeichen: "AZ-7",
+};
+const VERTRETER = {
+  kennung: "vertreter",
+  anschrift: { name: "Beispiel Forderungsdienst", zeilen: ["Hauptstraße 9"], plz: "11111", ort: "Musterhausen" },
+  vorausgewaehlt: true,
+  zeichen: "INK-99/25",
 };
 const NUR_GLAEUBIGER = { empfaenger: [GLAEUBIGER], felder: {} };
 const ABSENDER = { name: "Erika Beispiel", zeilen: ["Testweg 1"], plz: "12345", ort: "Beispielstadt" };
@@ -135,10 +142,49 @@ describe("Schreiben", () => {
       empfaenger: GLAEUBIGER.anschrift,
       felder: {},
       bestaetigt: false,
+      zeichen: "AZ-7",
     });
     expect(angeboten).toHaveBeenCalledOnce();
     // Kein Ereignis beim Erzeugen (Kap. 9).
     expect(posts(attrappe, "/ereignisse")).toEqual([]);
+  });
+
+  it("schlägt den Vertreter vor und setzt „Ihr Zeichen“ nach dem gewählten Empfänger", async () => {
+    const attrappe = nachbilden({
+      ...GEMERKT,
+      [`${V}/akten/${ID}/schreiben/V-01`]: {
+        empfaenger: [VERTRETER, { ...GLAEUBIGER, vorausgewaehlt: false }],
+        felder: {},
+      },
+    });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-01");
+    const empfaenger = screen.getByLabelText("Empfänger") as HTMLSelectElement;
+    expect(empfaenger.value).toBe("vertreter");
+    expect(
+      screen.getByRole("option", { name: "Vertreter: Beispiel Forderungsdienst" }),
+    ).toBeTruthy();
+    const zeichen = screen.getByLabelText(/Ihr Zeichen/) as HTMLInputElement;
+    expect(zeichen.value).toBe("INK-99/25");
+    fireEvent.change(empfaenger, { target: { value: "glaeubiger" } });
+    expect(zeichen.value).toBe("AZ-7");
+    fireEvent.change(zeichen, { target: { value: "  Eigenes 1 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Entwurf herunterladen" }));
+    expect(await screen.findByText(/V-01.pdf ist heruntergeladen/)).toBeTruthy();
+    const [post] = posts(attrappe, "/schreiben/V-01");
+    const koerper = JSON.parse(await post!.text()) as { empfaenger: unknown; zeichen: string };
+    expect(koerper.empfaenger).toEqual(GLAEUBIGER.anschrift);
+    expect(koerper.zeichen).toBe("Eigenes 1");
+  });
+
+  it("fragt „Ihr Zeichen“ nur bei Schreiben an den Gläubiger ab", async () => {
+    nachbilden({
+      ...GEMERKT,
+      [`${V}/akten/${ID}/schreiben/V-04`]: { empfaenger: [], felder: {} },
+    });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-04");
+    expect(screen.queryByLabelText(/Ihr Zeichen/)).toBeNull();
   });
 
   it("legt nichts ab, solange das Kästchen aus ist", async () => {

@@ -10,6 +10,8 @@ am Benutzer, verschlüsselt mit dessen DEK (E-47). Protokolliert wird nichts vom
 """
 
 import uuid
+from dataclasses import dataclass
+from datetime import date
 from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Response, status
@@ -29,15 +31,22 @@ from app.kern.web import (
 )
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
+    Akteninhalt,
     AkteUnbekanntError,
     KeinRechtError,
+    erstes_zeichen,
     lade_akte,
     lege_aktendokument_an,
     pruefe_recht,
 )
 from app.module.verbindlichkeiten.berechnung import berechne
-from app.module.verbindlichkeiten.db import Glaeubiger
-from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Ereignistyp
+from app.module.verbindlichkeiten.db import Glaeubiger, Vertreter
+from app.module.verbindlichkeiten.domain import (
+    EingabeUngueltigError,
+    Ereignistyp,
+    Stelle,
+    vertreter_am,
+)
 from app.module.verbindlichkeiten.schreiben import (
     SCHREIBEN,
     Aktenangaben,
@@ -107,6 +116,9 @@ class EmpfaengervorschlagAusgabe(BaseModel):
     kennung: str
     anschrift: PostanschriftDaten
     vorausgewaehlt: bool
+    zeichen: str | None = Field(
+        description="Aktenzeichen dieses Empfängers für „Ihr Zeichen“ (E-59); änderbar."
+    )
 
 
 class VorbelegungAusgabe(BaseModel):
@@ -121,6 +133,42 @@ class SchreibenEingabe(BaseModel):
     empfaenger: PostanschriftDaten
     felder: dict[str, str | bool] = Field(default_factory=dict[str, str | bool], max_length=20)
     bestaetigt: bool = False
+    zeichen: _ZEILE | None = Field(
+        default=None,
+        description=(
+            "„Ihr Zeichen“ im Schreiben; leer heißt keines. Ohne Angabe das Aktenzeichen des "
+            "vorausgewählten Empfängers (E-59)."
+        ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Partei:
+    anschrift: Postanschrift
+    zeichen: str | None
+
+
+def _parteien(session: Sitzung, inhalt: Akteninhalt, tag: date) -> tuple[_Partei, _Partei | None]:
+    """Gläubiger und Vertreter der Akte am ``tag``, je mit seinem Aktenzeichen (Kap. 9, E-59).
+
+    Den Vertreter sieht, wer die Akte sieht; ``None`` heißt, der Gläubiger schreibt selbst.
+    """
+    kopf = inhalt.kopf
+    anschrift = session.scalars(
+        select(Glaeubiger.anschrift).where(Glaeubiger.id == kopf.glaeubiger_id)
+    ).one()
+    glaeubiger = _Partei(
+        aus_freitext(kopf.glaeubiger_name, anschrift),
+        erstes_zeichen(kopf.aktenzeichen, Stelle.GLAEUBIGER),
+    )
+    vertreter_id = vertreter_am(inhalt.ereignisse, tag)
+    if vertreter_id is None:
+        return glaeubiger, None
+    vertreter = session.get_one(Vertreter, vertreter_id)
+    return glaeubiger, _Partei(
+        aus_freitext(vertreter.name, vertreter.anschrift),
+        erstes_zeichen(kopf.aktenzeichen, Stelle.VERTRETER, vertreter_id),
+    )
 
 
 def _art(nummer: str) -> Schreibenart:
@@ -196,10 +244,8 @@ def lies_vorbelegung(
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
     except AkteUnbekanntError as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
-    anschrift = session.scalars(
-        select(Glaeubiger.anschrift).where(Glaeubiger.id == inhalt.kopf.glaeubiger_id)
-    ).one()
     tag = heute()
+    glaeubiger, vertreter = _parteien(session, inhalt, tag)
     try:
         ergebnis = berechne(
             inhalt.parameter,
@@ -218,7 +264,10 @@ def lies_vorbelegung(
     ]
     belegung = vorbelegung(
         art,
-        glaeubiger=aus_freitext(inhalt.kopf.glaeubiger_name, anschrift),
+        glaeubiger=glaeubiger.anschrift,
+        glaeubiger_zeichen=glaeubiger.zeichen,
+        vertreter=None if vertreter is None else vertreter.anschrift,
+        vertreter_zeichen=None if vertreter is None else vertreter.zeichen,
         ereignisse=inhalt.ereignisse,
         ausgeglichen_am=ausgeglichen_am,
         laufende_rate=laufende_rate(ratenplan, tag),
@@ -232,6 +281,7 @@ def lies_vorbelegung(
                 kennung=v.kennung,
                 anschrift=PostanschriftDaten.von(v.anschrift),
                 vorausgewaehlt=v.vorausgewaehlt,
+                zeichen=v.zeichen,
             )
             for v in belegung.empfaenger
         ],
@@ -288,10 +338,14 @@ def erzeuge_schreiben(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
     except KeinRechtError as fehler:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from fehler
+    zeichen = eingabe.zeichen
+    if zeichen is None:
+        glaeubiger, vertreter = _parteien(session, inhalt, heute())
+        zeichen = (vertreter or glaeubiger).zeichen
     try:
         werte = kontext(
             art,
-            akte=Aktenangaben(inhalt.kopf.glaeubiger_name, inhalt.kopf.aktenzeichen_glaeubiger),
+            akte=Aktenangaben(inhalt.kopf.glaeubiger_name, zeichen),
             absender=eingabe.absender.als_anschrift(),
             empfaenger=eingabe.empfaenger.als_anschrift(),
             felder=eingabe.felder,

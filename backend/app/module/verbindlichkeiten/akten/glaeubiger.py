@@ -32,6 +32,8 @@ from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Glaeubige
 NOTIZ: Final = GLAEUBIGERTEXTE["notiz"]
 _STEUERZEICHEN: Final = re.compile(r"[\x00-\x1f]")
 _NAME: Final[dict[str, str]] = {
+    "name": "Der Name",
+    "aktenzeichen": "Das Aktenzeichen",
     "ansprechpartner": "Der Ansprechpartner",
     "telefon": "Die Telefonnummer",
     "email": "Die E-Mail-Adresse",
@@ -71,7 +73,10 @@ def bereinigter_name(name: str) -> str:
 
 
 def bereinigte_zeile(spalte: str, wert: str | None) -> str | None:
-    """Kontaktangabe ohne Rand; eine Zeile bis ``ZEILE`` Zeichen ohne Steuerzeichen."""
+    """Einzeilige Angabe ohne Rand; eine Zeile bis ``ZEILE`` Zeichen ohne Steuerzeichen.
+
+    Die Meldung nennt nur das Feld, nie den Wert (CLAUDE.md, Sicherheit).
+    """
     if wert is None or not wert.strip():
         return None
     wert = wert.strip()
@@ -84,7 +89,7 @@ def bereinigte_zeile(spalte: str, wert: str | None) -> str | None:
     return wert
 
 
-def _bereinigte_notiz(notiz: str | None) -> str | None:
+def bereinigte_notiz(notiz: str | None) -> str | None:
     if notiz is None or not notiz.strip():
         return None
     if len(notiz) > NOTIZ:
@@ -93,7 +98,7 @@ def _bereinigte_notiz(notiz: str | None) -> str | None:
     return notiz
 
 
-def _leer_ist_none(wert: str | None) -> str | None:
+def leer_ist_none(wert: str | None) -> str | None:
     return wert if wert is not None and wert.strip() else None
 
 
@@ -160,7 +165,7 @@ def aendere_glaeubiger(
         spalte: bereinigte_zeile(spalte, getattr(angaben, spalte))
         for spalte in ("ansprechpartner", "telefon", "email")
     }
-    notiz = _bereinigte_notiz(angaben.notiz)
+    notiz = bereinigte_notiz(angaben.notiz)
     uebertrage_altangaben(
         session, haushalt_id, bund, tabelle=GLAEUBIGER, glaeubiger_id=glaeubiger_id
     )
@@ -173,8 +178,8 @@ def aendere_glaeubiger(
         raise GlaeubigerUnbekanntError(str(glaeubiger_id))
     glaeubiger.name = name
     glaeubiger.art = None if angaben.art is None else angaben.art.value
-    glaeubiger.anschrift = _leer_ist_none(angaben.anschrift)
-    glaeubiger.iban = _leer_ist_none(angaben.iban)
+    glaeubiger.anschrift = leer_ist_none(angaben.anschrift)
+    glaeubiger.iban = leer_ist_none(angaben.iban)
     for spalte, wert in zeilen.items():
         setattr(glaeubiger, spalte, wert)
     alte_version = glaeubiger.schluesselversion

@@ -24,6 +24,7 @@ const ZAHLUNG = {
   dr_aktenzeichen: null,
   gerichtsvollzieher: null,
   storniert: false,
+  vertreter: null,
 };
 const DOKUMENT = {
   id: "4f3e2d1c-0b9a-4876-9543-210fedcba987",

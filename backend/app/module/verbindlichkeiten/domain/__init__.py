@@ -8,8 +8,10 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Glaeubigerart,
     Grund,
     Gruppe,
+    Stelle,
     Tageszaehlung,
     Teilung,
+    Vertreterart,
     Zahltag,
     Zinsbeginn,
     Zinsregeltyp,
@@ -21,6 +23,7 @@ from app.module.verbindlichkeiten.domain.eingaben import (
     Ereignis,
     Zahlung,
     Zinsregel,
+    vertreter_am,
 )
 from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
 
@@ -36,11 +39,14 @@ __all__ = [
     "Glaeubigerart",
     "Grund",
     "Gruppe",
+    "Stelle",
     "Tageszaehlung",
     "Teilung",
+    "Vertreterart",
     "Zahltag",
     "Zahlung",
     "Zinsbeginn",
     "Zinsregel",
     "Zinsregeltyp",
+    "vertreter_am",
 ]

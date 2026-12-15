@@ -13,6 +13,7 @@ import { Meldung } from "../../kern/Meldung";
 import { AkteIrrtuemlich } from "./AkteIrrtuemlich";
 import { AkteLoeschen } from "./AkteLoeschen";
 import { Aktentexte } from "./Aktentexte";
+import { VertreterUndAktenzeichen } from "./Aktenzeichen";
 import { Dokumente } from "./Dokumente";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
@@ -28,8 +29,15 @@ import {
 
 type Detail = Schemas["AkteDetail"];
 
-/** Angaben zur Eintragungsanordnung in einer Zeile (Fachkonzept Kap. 4.5); sonst leer. */
+/**
+ * Angaben zur Eintragungsanordnung oder zum Vertreterwechsel in einer Zeile (Fachkonzept
+ * Kap. 4.5, E-59); sonst leer.
+ */
 function angabenText(e: Schemas["EreignisAusgabe"]): string {
+  if (e.typ === "vertreterwechsel") {
+    // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+    return e.vertreter ? e.vertreter.name : "kein Vertreter";
+  }
   if (e.typ !== "eintragungsanordnung") return "";
   return [
     e.bekanntgabe_am ? `Bekanntgabe ${formatiereDatum(e.bekanntgabe_am)}` : null,
@@ -206,7 +214,8 @@ export function Akte({ id }: { id: string }) {
       <hgroup className="kern-hgroup">
         <h1 className="kern-heading-large">{akte.glaeubiger_name}</h1>
         <p className="kern-subline">
-          Aktenzeichen {akte.aktenzeichen_glaeubiger ?? "–"}
+          Aktenzeichen{" "}
+          {akte.aktenzeichen.find((z) => z.stelle === "glaeubiger")?.aktenzeichen ?? "–"}
           {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): „eröffnet am“. */}
           {` · eröffnet am ${formatiereDatum(akte.eroeffnet_am)}`}
           {akte.verbraucherdarlehen ? " · Verbraucherdarlehen" : ""}
@@ -287,6 +296,8 @@ export function Akte({ id }: { id: string }) {
           </section>
 
           <Aktentexte akteId={id} bearbeiten={akte.stufe !== "lesen"} />
+
+          <VertreterUndAktenzeichen akte={akte} fertig={lade} />
 
           {s && s.aufgaben.length > 0 && (
             <section aria-labelledby="aufgaben" className="kern-stack">

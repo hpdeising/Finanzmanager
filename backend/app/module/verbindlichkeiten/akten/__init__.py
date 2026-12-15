@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Akten speichern und laden (Fachkonzept Kap. 4.2, 4.3, 4.5)."""
 
+from app.module.verbindlichkeiten.akten.aktenzeichen import (
+    Aktenzeichen,
+    aktenzeichen_der_akten,
+    erstes_zeichen,
+    lege_aktenzeichen_an,
+    loesche_aktenzeichen,
+)
 from app.module.verbindlichkeiten.akten.anlegen import (
     erfasse_ereignis,
     erfasse_zahlung,
@@ -23,10 +30,12 @@ from app.module.verbindlichkeiten.akten.fehler import (
     AblageFehltError,
     AkteGesperrtError,
     AkteHatBuchungenError,
+    AktenzeichenUnbekanntError,
     AkteUnbekanntError,
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
     IrrtuemlichNichtMoeglichError,
+    VertreterUnbekanntError,
 )
 from app.module.verbindlichkeiten.akten.freigaben import (
     AktenEntfernter,
@@ -69,14 +78,24 @@ from app.module.verbindlichkeiten.akten.rechte import (
     glaeubiger_sichtbar,
     pruefe_glaeubiger,
     pruefe_recht,
+    pruefe_vertreter,
     sichtbar,
     stufe,
     stufen,
+    vertreter_bearbeitbar,
+    vertreter_sichtbar,
 )
 from app.module.verbindlichkeiten.akten.texte import (
     Aktentexte,
     lies_aktentexte,
     schreibe_aktentexte,
+)
+from app.module.verbindlichkeiten.akten.vertreter import (
+    Vertreterangaben,
+    Vertreterdaten,
+    aendere_vertreter,
+    lege_vertreter_an,
+    lies_vertreter,
 )
 
 __all__ = [
@@ -89,6 +108,8 @@ __all__ = [
     "Aktendokument",
     "Akteninhalt",
     "Aktentexte",
+    "Aktenzeichen",
+    "AktenzeichenUnbekanntError",
     "EigeneStufe",
     "EreignisUnbekanntError",
     "ErfasstesEreignis",
@@ -103,14 +124,20 @@ __all__ = [
     "KeinRechtError",
     "Loeschung",
     "Stufe",
+    "VertreterUnbekanntError",
+    "Vertreterangaben",
+    "Vertreterdaten",
     "aendere_glaeubiger",
+    "aendere_vertreter",
     "akten",
     "akten_entfernter",
+    "aktenzeichen_der_akten",
     "dokumente_der_akte",
     "entferne_beleg",
     "entziehe",
     "erfasse_ereignis",
     "erfasse_zahlung",
+    "erstes_zeichen",
     "freigaben",
     "fuege_beleg_hinzu",
     "gib_frei",
@@ -121,17 +148,22 @@ __all__ = [
     "lade_akte",
     "lege_akte_an",
     "lege_aktendokument_an",
+    "lege_aktenzeichen_an",
     "lege_bestandteil_an",
     "lege_glaeubiger_an",
+    "lege_vertreter_an",
     "lies_aktendokument",
     "lies_aktentexte",
     "lies_glaeubiger",
+    "lies_vertreter",
     "loesche_akte",
     "loesche_aktendokument",
+    "loesche_aktenzeichen",
     "loesche_ereignis",
     "loeschung",
     "pruefe_glaeubiger",
     "pruefe_recht",
+    "pruefe_vertreter",
     "schliesse_irrtuemlich",
     "schreibe_aktentexte",
     "sichtbar",
@@ -140,5 +172,7 @@ __all__ = [
     "stufen",
     "uebertrage",
     "uebertrage_akten_entfernter",
+    "vertreter_bearbeitbar",
+    "vertreter_sichtbar",
     "von_der_datenbank_gesperrt",
 ]

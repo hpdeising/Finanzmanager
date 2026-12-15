@@ -25,7 +25,7 @@ from app.kern.import_ import (
     lauf,
     markiere_gebucht,
 )
-from app.module.verbindlichkeiten.akten import erfasse_zahlung, lade_akte
+from app.module.verbindlichkeiten.akten import aktenzeichen_der_akten, erfasse_zahlung, lade_akte
 from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus
 from app.module.verbindlichkeiten.db import Akte, EreignisZeile, Glaeubiger
 from app.module.verbindlichkeiten.domain import (
@@ -93,7 +93,7 @@ def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
         EreignisZeile.typ == Ereignistyp.AKTE_IRRTUEMLICH.value,
     )
     zeilen = session.execute(
-        select(Akte.id, Glaeubiger.iban, Akte.aktenzeichen_glaeubiger)
+        select(Akte.id, Glaeubiger.iban)
         .join(Glaeubiger, Glaeubiger.id == Akte.glaeubiger_id)
         .where(Akte.haushalt_id == haushalt_id, ~irrtuemlich)
         .order_by(Akte.angelegt_am, Akte.id)
@@ -113,9 +113,15 @@ def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
         )
     ):
         plaene[zeile.akte_id].append(ereignis_aus(zeile.typ, zeile.datum, zeile.details))
+    zeichen = aktenzeichen_der_akten(session, (akte_id for akte_id, _ in zeilen))
     return [
-        AktenMerkmal(akte_id, iban, zeichen, tuple(plaene[akte_id]))
-        for akte_id, iban, zeichen in zeilen
+        AktenMerkmal(
+            akte_id,
+            iban,
+            tuple(z.aktenzeichen for z in zeichen.get(akte_id, ())),
+            tuple(plaene[akte_id]),
+        )
+        for akte_id, iban in zeilen
     ]
 
 

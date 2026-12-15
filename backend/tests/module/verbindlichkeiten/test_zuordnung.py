@@ -87,7 +87,7 @@ def test_kompakt_ohne_leerzeichen_und_gross_klein() -> None:
 
 
 def test_aktenzeichen_im_verwendungszweck_auch_zerteilt() -> None:
-    akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_A, "AZ-0815")]
+    akten = [AktenMerkmal(A, IBAN_A, ("AZ-4711",)), AktenMerkmal(B, IBAN_A, ("AZ-0815",))]
     ergebnis = vorschlag(IBAN_A, "Rate November AZ- 47 11", akten)
     assert ergebnis.akte_id == A
     assert ergebnis.treffer == (
@@ -98,7 +98,7 @@ def test_aktenzeichen_im_verwendungszweck_auch_zerteilt() -> None:
 
 def test_aktenzeichen_bestimmt_auch_ohne_passende_iban() -> None:
     """Die Bestimmung des Schuldners im Verwendungszweck gilt (§ 366 Abs. 1 BGB)."""
-    akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_B, None)]
+    akten = [AktenMerkmal(A, IBAN_A, ("AZ-4711",)), AktenMerkmal(B, IBAN_B, ())]
     ergebnis = vorschlag(IBAN_B, "AZ-4711", akten)
     assert ergebnis.akte_id == A
     assert ergebnis.treffer == (
@@ -108,7 +108,7 @@ def test_aktenzeichen_bestimmt_auch_ohne_passende_iban() -> None:
 
 
 def test_iban_einer_einzigen_akte() -> None:
-    akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_B, "AZ-0815")]
+    akten = [AktenMerkmal(A, IBAN_A, ("AZ-4711",)), AktenMerkmal(B, IBAN_B, ("AZ-0815",))]
     ergebnis = vorschlag("de02 1005 0000 0054 5404 02", "Rate", akten)
     assert ergebnis.akte_id == B
     assert ergebnis.treffer == (Treffer(B, (Grund.GEGEN_IBAN,)),)
@@ -116,14 +116,14 @@ def test_iban_einer_einzigen_akte() -> None:
 
 def test_mehrere_akten_desselben_glaeubigers_ohne_bestimmung() -> None:
     """Kap. 5.3: Fehlt eine Bestimmung, wird die Zahlung zur manuellen Zuordnung vorgelegt."""
-    akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_A, "AZ-0815")]
+    akten = [AktenMerkmal(A, IBAN_A, ("AZ-4711",)), AktenMerkmal(B, IBAN_A, ("AZ-0815",))]
     ergebnis = vorschlag(IBAN_A, "Rate November", akten)
     assert ergebnis.akte_id is None
     assert [t.akte_id for t in ergebnis.treffer] == [A, B]
 
 
 def test_mehrdeutiges_aktenzeichen() -> None:
-    akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(B, IBAN_B, "AZ-0815")]
+    akten = [AktenMerkmal(A, IBAN_A, ("AZ-4711",)), AktenMerkmal(B, IBAN_B, ("AZ-0815",))]
     ergebnis = vorschlag(None, "AZ-4711 und AZ-0815", akten)
     assert ergebnis.akte_id is None
     assert [t.akte_id for t in ergebnis.treffer] == [A, B]
@@ -131,14 +131,50 @@ def test_mehrdeutiges_aktenzeichen() -> None:
 
 def test_laengeres_aktenzeichen_schliesst_enthaltenes_aus() -> None:
     """„AZ-12“ enthält „AZ-1“; bestimmt ist die Akte mit dem längeren Aktenzeichen."""
-    akten = [AktenMerkmal(A, None, "AZ-1"), AktenMerkmal(B, None, "AZ-12")]
+    akten = [AktenMerkmal(A, None, ("AZ-1",)), AktenMerkmal(B, None, ("AZ-12",))]
     ergebnis = vorschlag(None, "Zahlung AZ-12", akten)
     assert ergebnis.akte_id == B
     assert ergebnis.treffer == (Treffer(B, (Grund.AKTENZEICHEN,)),)
 
 
+def test_jedes_aktenzeichen_der_akte_zaehlt() -> None:
+    """Die Zuordnung sucht in allen Aktenzeichen einer Akte, auch dem des Vertreters (E-59)."""
+    akten = [
+        AktenMerkmal(A, IBAN_A, ("AZ-4711", "INK 2025/99")),
+        AktenMerkmal(B, IBAN_A, ("AZ-0815",)),
+    ]
+    ergebnis = vorschlag(IBAN_A, "Rate Zeichen ink 2025 / 99", akten)
+    assert ergebnis.akte_id == A
+    assert ergebnis.treffer == (
+        Treffer(A, (Grund.GEGEN_IBAN, Grund.AKTENZEICHEN)),
+        Treffer(B, (Grund.GEGEN_IBAN,)),
+    )
+
+
+def test_zwei_aktenzeichen_derselben_akte_bestimmen_sie_einmal() -> None:
+    akten = [AktenMerkmal(A, None, ("AZ-4711", "INK-99")), AktenMerkmal(B, None, ("AZ-0815",))]
+    ergebnis = vorschlag(None, "AZ-4711 INK-99", akten)
+    assert ergebnis.akte_id == A
+    assert ergebnis.treffer == (Treffer(A, (Grund.AKTENZEICHEN,)),)
+
+
+def test_enthaltenes_aktenzeichen_auch_ueber_mehrere_zeichen_einer_akte() -> None:
+    """„INK-12“ der Akte B enthält „INK-1“ der Akte A; nur das längere zählt."""
+    akten = [AktenMerkmal(A, None, ("AZ-4711", "INK-1")), AktenMerkmal(B, None, ("INK-12",))]
+    ergebnis = vorschlag(None, "Zahlung INK-12", akten)
+    assert ergebnis.akte_id == B
+    assert ergebnis.treffer == (Treffer(B, (Grund.AKTENZEICHEN,)),)
+
+
+def test_gleiches_aktenzeichen_an_zwei_akten_ist_mehrdeutig() -> None:
+    akten = [AktenMerkmal(A, None, ("DR 1/25",)), AktenMerkmal(B, None, ("AZ-0815", "DR 1/25"))]
+    ergebnis = vorschlag(None, "DR 1/25", akten)
+    assert ergebnis.akte_id is None
+    assert [t.akte_id for t in ergebnis.treffer] == [A, B]
+
+
 def test_kein_treffer() -> None:
-    akten = [AktenMerkmal(A, IBAN_A, "AZ-4711"), AktenMerkmal(C, None, " ")]
+    akten = [AktenMerkmal(A, IBAN_A, ("AZ-4711",)), AktenMerkmal(C, None, (" ",))]
     ergebnis = vorschlag(IBAN_B, "Miete", akten)
     assert ergebnis.akte_id is None
     assert ergebnis.treffer == ()
@@ -159,8 +195,8 @@ def test_laufende_rate() -> None:
 
 def test_rate_entscheidet_zwischen_akten_mit_gleicher_iban() -> None:
     akten = [
-        AktenMerkmal(A, IBAN_A, "AZ-4711", plan((date(2024, 1, 1), "100.00"))),
-        AktenMerkmal(B, IBAN_A, "AZ-0815", plan((date(2024, 1, 1), "150.00"))),
+        AktenMerkmal(A, IBAN_A, ("AZ-4711",), plan((date(2024, 1, 1), "100.00"))),
+        AktenMerkmal(B, IBAN_A, ("AZ-0815",), plan((date(2024, 1, 1), "150.00"))),
     ]
     ergebnis = vorschlag(IBAN_A, "Rate November", akten, betrag="150.00")
     assert ergebnis.akte_id == B
@@ -172,14 +208,14 @@ def test_rate_entscheidet_zwischen_akten_mit_gleicher_iban() -> None:
 
 def test_rate_nie_ohne_iban() -> None:
     """Sonst passte jede gleich hohe Abbuchung (29.11.2026)."""
-    akten = [AktenMerkmal(A, IBAN_A, "AZ-4711", plan((date(2024, 1, 1), "150.00")))]
+    akten = [AktenMerkmal(A, IBAN_A, ("AZ-4711",), plan((date(2024, 1, 1), "150.00")))]
     ergebnis = vorschlag(IBAN_B, "Miete", akten, betrag="150.00")
     assert ergebnis.akte_id is None
     assert ergebnis.treffer == ()
 
 
 def test_rate_bei_einziger_iban_akte_als_grund() -> None:
-    akten = [AktenMerkmal(A, IBAN_A, None, plan((date(2024, 1, 1), "150.00")))]
+    akten = [AktenMerkmal(A, IBAN_A, (), plan((date(2024, 1, 1), "150.00")))]
     ergebnis = vorschlag(IBAN_A, "Rate", akten, betrag="150.00")
     assert ergebnis.akte_id == A
     assert ergebnis.treffer == (Treffer(A, (Grund.GEGEN_IBAN, Grund.RATE)),)
@@ -187,8 +223,8 @@ def test_rate_bei_einziger_iban_akte_als_grund() -> None:
 
 def test_beendeter_oder_spaeterer_ratenplan_zaehlt_nicht() -> None:
     akten = [
-        AktenMerkmal(A, IBAN_A, None, plan((date(2024, 1, 1), "150.00"), (date(2025, 1, 1), None))),
-        AktenMerkmal(B, IBAN_A, None, plan((date(2025, 3, 1), "150.00"))),
+        AktenMerkmal(A, IBAN_A, (), plan((date(2024, 1, 1), "150.00"), (date(2025, 1, 1), None))),
+        AktenMerkmal(B, IBAN_A, (), plan((date(2025, 3, 1), "150.00"))),
     ]
     ergebnis = vorschlag(IBAN_A, "Rate", akten, betrag="150.00")
     assert ergebnis.akte_id is None
@@ -197,8 +233,8 @@ def test_beendeter_oder_spaeterer_ratenplan_zaehlt_nicht() -> None:
 
 def test_rate_passt_bei_mehreren_akten() -> None:
     akten = [
-        AktenMerkmal(A, IBAN_A, None, plan((date(2024, 1, 1), "150.00"))),
-        AktenMerkmal(B, IBAN_A, None, plan((date(2024, 1, 1), "150.0"))),
+        AktenMerkmal(A, IBAN_A, (), plan((date(2024, 1, 1), "150.00"))),
+        AktenMerkmal(B, IBAN_A, (), plan((date(2024, 1, 1), "150.0"))),
     ]
     assert vorschlag(IBAN_A, "Rate", akten, betrag="150.00").akte_id is None
 
@@ -206,8 +242,8 @@ def test_rate_passt_bei_mehreren_akten() -> None:
 def test_aktenzeichen_vor_rate() -> None:
     """§ 366 Abs. 1 BGB: Die Bestimmung des Schuldners geht vor (unverändert)."""
     akten = [
-        AktenMerkmal(A, IBAN_A, "AZ-4711", plan((date(2024, 1, 1), "100.00"))),
-        AktenMerkmal(B, IBAN_A, "AZ-0815", plan((date(2024, 1, 1), "150.00"))),
+        AktenMerkmal(A, IBAN_A, ("AZ-4711",), plan((date(2024, 1, 1), "100.00"))),
+        AktenMerkmal(B, IBAN_A, ("AZ-0815",), plan((date(2024, 1, 1), "150.00"))),
     ]
     assert vorschlag(IBAN_A, "AZ-4711", akten, betrag="150.00").akte_id == A
 

@@ -165,7 +165,10 @@ def test_akte_mit_berechnung_fristen_verjaehrung_und_status(eingerichtet: TestCl
     akte = detail(eingerichtet, akte_id)
 
     assert akte["glaeubiger_name"] == "Muster Inkasso"
-    assert akte["aktenzeichen_glaeubiger"] == "AZ-7"
+    assert [(z["stelle"], z["aktenzeichen"], z["vertreter"]) for z in akte["aktenzeichen"]] == [
+        ("glaeubiger", "AZ-7", None)
+    ]
+    assert akte["vertreter"] is None
     assert akte["parameter"]["anrechnung"] == "bgb_367"
     assert akte["bestandteile"][0]["betrag"] == "1000.00"
     berechnung = akte["berechnung"]

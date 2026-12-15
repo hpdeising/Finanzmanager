@@ -138,6 +138,7 @@ def test_befehle_des_kerns_laden_die_module() -> None:
     ).stdout.splitlines()
     assert ausgabe == [
         "()",
-        "('verbindlichkeiten.absender', 'verbindlichkeiten.akte', 'verbindlichkeiten.glaeubiger')",
+        "('verbindlichkeiten.absender', 'verbindlichkeiten.akte', 'verbindlichkeiten.glaeubiger', "
+        "'verbindlichkeiten.vertreter')",
     ]
     assert GRUPPE == "finanzmanager.module"

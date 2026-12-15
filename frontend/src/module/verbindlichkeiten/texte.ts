@@ -71,6 +71,26 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   sofortige_beschwerde: "Sofortige Beschwerde (gegen Kostenfestsetzung)",
   erinnerung: "Erinnerung (gegen Kostenfestsetzung)",
   akte_irrtuemlich: "Als irrtümlich angelegt geschlossen",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  vertreterwechsel: "Vertreterwechsel",
+};
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Arten der Vertreter (E-59).
+export const VERTRETERART: Record<Schemas["Vertreterart"], string> = {
+  inkasso: "Inkassounternehmen",
+  rechtsanwalt: "Rechtsanwalt",
+  sonstige: "Sonstige",
+};
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Stellen, die ein Aktenzeichen
+// vergeben (E-59).
+export const STELLE: Record<Schemas["Stelle"], string> = {
+  glaeubiger: "Gläubiger",
+  vertreter: "Vertreter",
+  gericht: "Gericht",
+  gerichtsvollzieher: "Gerichtsvollzieher",
+  behoerde: "Behörde",
+  sonstige: "Sonstige Stelle",
 };
 
 export const FRISTART: Record<Schemas["Fristart"], string> = {

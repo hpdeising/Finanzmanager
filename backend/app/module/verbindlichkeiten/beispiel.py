@@ -32,7 +32,7 @@ from app.module.verbindlichkeiten.akten import (
     lege_bestandteil_an,
     lege_glaeubiger_an,
 )
-from app.module.verbindlichkeiten.db import Akte, Glaeubiger
+from app.module.verbindlichkeiten.db import Akte, AkteAktenzeichen, Glaeubiger
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Anrechnungsregel,
@@ -40,6 +40,7 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteilart,
     Ereignis,
     Ereignistyp,
+    Stelle,
     Tageszaehlung,
     Teilung,
     Zahltag,
@@ -92,9 +93,11 @@ def vorhandene_beispielakte(session: Session, haushalt_id: uuid.UUID) -> uuid.UU
     return session.scalars(
         select(Akte.id)
         .join(Glaeubiger, Glaeubiger.id == Akte.glaeubiger_id)
+        .join(AkteAktenzeichen, AkteAktenzeichen.akte_id == Akte.id)
         .where(
             Akte.haushalt_id == haushalt_id,
-            Akte.aktenzeichen_glaeubiger == AKTENZEICHEN,
+            AkteAktenzeichen.stelle == Stelle.GLAEUBIGER.value,
+            AkteAktenzeichen.aktenzeichen == AKTENZEICHEN,
             Glaeubiger.name == GLAEUBIGER,
         )
     ).first()

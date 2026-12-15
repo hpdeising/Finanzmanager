@@ -24,12 +24,24 @@ Wer keine Stufe hat, sieht die Akte nicht; sie antwortet wie eine nicht vorhande
 import uuid
 from typing import Final, Literal
 
-from sqlalchemy import ColumnElement, and_, case, exists, literal, or_, select
+from sqlalchemy import ColumnElement, String, and_, case, cast, exists, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.kern.sicherheit import Benutzer, Person
-from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError, GlaeubigerUnbekanntError
-from app.module.verbindlichkeiten.db import Akte, AkteFreigabe, Glaeubiger
+from app.module.verbindlichkeiten.akten.fehler import (
+    AkteUnbekanntError,
+    GlaeubigerUnbekanntError,
+    VertreterUnbekanntError,
+)
+from app.module.verbindlichkeiten.db import (
+    Akte,
+    AkteAktenzeichen,
+    AkteFreigabe,
+    EreignisZeile,
+    Glaeubiger,
+    Vertreter,
+)
+from app.module.verbindlichkeiten.domain import Ereignistyp
 
 Stufe = Literal["lesen", "bearbeiten", "eigentuemer"]
 _RANG: Final[dict[str, int]] = {"lesen": 1, "bearbeiten": 2, "eigentuemer": 3}
@@ -135,6 +147,83 @@ def pruefe_glaeubiger(
         raise GlaeubigerUnbekanntError(str(glaeubiger_id))
     if aendern and not bearbeitbar:
         raise KeinRechtError(GLAEUBIGER_NUR_LESEN)
+    return bearbeitbar
+
+
+def _vertreter_angelegt_von_aktiv() -> ColumnElement[bool]:
+    return exists().where(Benutzer.id == Vertreter.angelegt_von, Benutzer.deaktiviert_am.is_(None))
+
+
+def vertreter_der_akte() -> ColumnElement[bool]:
+    """Bedingung für ``Vertreter`` und ``Akte``: Die Akte nennt den Vertreter (E-59).
+
+    Sie nennt ihn mit einem Aktenzeichen der Stelle ``vertreter`` oder in einem Ereignis
+    ``vertreterwechsel``.
+    """
+    return or_(
+        exists().where(
+            AkteAktenzeichen.akte_id == Akte.id, AkteAktenzeichen.vertreter_id == Vertreter.id
+        ),
+        exists().where(
+            EreignisZeile.akte_id == Akte.id,
+            EreignisZeile.typ == Ereignistyp.VERTRETERWECHSEL.value,
+            EreignisZeile.details["vertreter"].astext == cast(Vertreter.id, String),
+        ),
+    )
+
+
+def vertreter_sichtbar(person: Person) -> ColumnElement[bool]:
+    """Bedingung für ``Vertreter``: sichtbar wie ein Gläubiger (Kap. 4.5, 11.1; E-59).
+
+    Einen Vertreter sieht, wer ihn angelegt hat; außerhalb von ``haushalt_getrennt`` jeder im
+    Haushalt, solange der Benutzer aktiv ist, der ihn angelegt hat; sonst nur, wer eine Akte
+    sieht, die ihn nennt (``vertreter_der_akte``).
+    """
+    bedingungen: list[ColumnElement[bool]] = [
+        Vertreter.angelegt_von == person.benutzer_id,
+        exists().where(vertreter_der_akte(), sichtbar(person)),
+    ]
+    if not person.getrennt:
+        bedingungen.append(_vertreter_angelegt_von_aktiv())
+    return and_(Vertreter.haushalt_id == person.haushalt_id, or_(*bedingungen))
+
+
+def vertreter_bearbeitbar(person: Person) -> ColumnElement[bool]:
+    """Bedingung für ``Vertreter``: Die Person darf seine Angaben ändern (M9b, E-59).
+
+    Wie beim Gläubiger (``glaeubiger_bearbeitbar``, Annahme bis zur Entscheidung): wer ihn
+    angelegt hat, und außerhalb von ``haushalt_getrennt`` jeder, solange dieser Benutzer aktiv
+    ist. Wer ihn nur über eine Akte sieht, liest ihn nur.
+    """
+    bedingungen: list[ColumnElement[bool]] = [Vertreter.angelegt_von == person.benutzer_id]
+    if not person.getrennt:
+        bedingungen.append(_vertreter_angelegt_von_aktiv())
+    return and_(Vertreter.haushalt_id == person.haushalt_id, or_(*bedingungen))
+
+
+# Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Meldung, wenn jemand einen
+# Vertreter ändern will, den er nur sieht.
+VERTRETER_NUR_LESEN: Final = "Diesen Vertreter kann nur ändern, wer ihn angelegt hat."
+
+
+def pruefe_vertreter(
+    session: Session, person: Person, vertreter_id: uuid.UUID, *, aendern: bool = False
+) -> bool:
+    """Ob die Person den Vertreter ändern darf; er muss für sie sichtbar sein.
+
+    Raises:
+        VertreterUnbekanntError: wenn sie ihn nicht sieht (404, wie ein nicht vorhandener).
+        KeinRechtError: wenn ``aendern`` verlangt ist und sie ihn nur sieht.
+    """
+    bearbeitbar = session.execute(
+        select(vertreter_bearbeitbar(person)).where(
+            Vertreter.id == vertreter_id, vertreter_sichtbar(person)
+        )
+    ).scalar_one_or_none()
+    if bearbeitbar is None:
+        raise VertreterUnbekanntError(str(vertreter_id))
+    if aendern and not bearbeitbar:
+        raise KeinRechtError(VERTRETER_NUR_LESEN)
     return bearbeitbar
 
 

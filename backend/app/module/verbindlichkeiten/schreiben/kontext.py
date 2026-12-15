@@ -43,7 +43,11 @@ class Postanschrift:
 
 @dataclass(frozen=True, slots=True)
 class Aktenangaben:
-    """Was ein Schreiben aus der Akte übernimmt."""
+    """Was ein Schreiben aus der Akte übernimmt.
+
+    ``zeichen`` ist das Aktenzeichen des Empfängers („Ihr Zeichen“, E-59); der Nutzer kann es
+    ändern.
+    """
 
     glaeubiger: str
     zeichen: str | None
@@ -147,7 +151,7 @@ def kontext(
         "ort": absender.ort,
         "datum": datum_text(heute),
         "glaeubiger": akte.glaeubiger,
-        "zeichen": akte.zeichen or "",
+        "zeichen": _pruefe_text(akte.zeichen or "", "Ihr Zeichen"),
     }
     for feld in art.felder:
         werte[feld.name] = _feldwert(feld, felder.get(feld.name))
