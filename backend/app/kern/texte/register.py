@@ -16,6 +16,10 @@ Regeln für eine angemeldete Tabelle:
 - ``altes_format`` nennt, nur für Bestand aus der Zeit vor E-62, den Zweck der Zusatzdaten, mit
   dem diese Zeilen verschlüsselt sind (beim gemerkten Absender). Gelesen wird beides;
   geschrieben wird nur das neue Format.
+- ``nachtrag`` verschlüsselt Altbestand, den eine Migration nicht verschlüsseln konnte, weil sie
+  den DEK nicht kennt. Der Kern ruft ihn bei jedem Zugang mit dem DEK auf (Anmeldung,
+  Einrichtung, Passwort vergessen, Einladung), in derselben Transaktion und für den Benutzer,
+  der sich anmeldet. Ohne Altbestand tut er nichts.
 """
 
 import re
@@ -25,7 +29,9 @@ from dataclasses import dataclass
 from typing import Final, cast
 
 from sqlalchemy import ColumnElement, LargeBinary, Table, inspect
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Session
+
+from app.kern.sicherheit.schluesselbund import Schluesselbund
 
 KENNUNG: Final = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 
@@ -34,6 +40,9 @@ Haushaltsbedingung = Callable[[uuid.UUID], ColumnElement[bool]]
 
 AltesFormat = Callable[[str, int], str]
 """(Zeile, Schlüsselversion) → Zweck der Zusatzdaten im Format vor E-62."""
+
+Nachtrag = Callable[[Session, uuid.UUID, Schluesselbund], None]
+"""(Sitzung, Haushalt, Schlüsselbund) → Altbestand des Haushalts verschlüsseln, ohne Commit."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +55,7 @@ class Texttabelle:
     haushalt: Haushaltsbedingung
     schluesselversion: str = "schluesselversion"
     altes_format: AltesFormat | None = None
+    nachtrag: Nachtrag | None = None
 
     def __post_init__(self) -> None:
         if KENNUNG.fullmatch(self.kennung) is None:

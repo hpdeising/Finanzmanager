@@ -1925,6 +1925,105 @@
         "title": "Fristart",
         "type": "string"
       },
+      "GlaeubigerAenderung": {
+        "additionalProperties": false,
+        "description": "Alle Angaben eines Gläubigers; ersetzt die bisherigen (E-57, E-62).\n\nEine leere Angabe heißt „keine Angabe“. Die Notiz wird mit dem DEK verschlüsselt.",
+        "properties": {
+          "anschrift": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anschrift"
+          },
+          "ansprechpartner": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ansprechpartner"
+          },
+          "art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Glaeubigerart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "iban": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iban"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "telefon": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefon"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GlaeubigerAenderung",
+        "type": "object"
+      },
       "GlaeubigerAusgabe": {
         "properties": {
           "id": {
@@ -1944,8 +2043,8 @@
         "title": "GlaeubigerAusgabe",
         "type": "object"
       },
-      "GlaeubigerEingabe": {
-        "additionalProperties": false,
+      "GlaeubigerDetail": {
+        "description": "Ein Gläubiger mit entschlüsselter Notiz (E-57, E-62); ``null`` ist keine Angabe.",
         "properties": {
           "anschrift": {
             "anyOf": [
@@ -1958,6 +2057,43 @@
             ],
             "title": "Anschrift"
           },
+          "ansprechpartner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ansprechpartner"
+          },
+          "art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Glaeubigerart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bearbeiten": {
+            "description": "Der angemeldete Benutzer darf die Angaben ändern.",
+            "title": "Bearbeiten",
+            "type": "boolean"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "iban": {
             "anyOf": [
               {
@@ -1969,7 +2105,16 @@
             ],
             "title": "Iban"
           },
-          "kontakt": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notiz": {
             "anyOf": [
               {
                 "type": "string"
@@ -1978,23 +2123,120 @@
                 "type": "null"
               }
             ],
-            "title": "Kontakt"
+            "title": "Notiz"
+          },
+          "notiz_nicht_lesbar": {
+            "description": "Die Notiz lässt sich nicht öffnen; ``notiz`` ist dann null (E-62).",
+            "title": "Notiz Nicht Lesbar",
+            "type": "boolean"
+          },
+          "telefon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telefon"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "art",
+          "anschrift",
+          "iban",
+          "ansprechpartner",
+          "telefon",
+          "email",
+          "notiz",
+          "notiz_nicht_lesbar",
+          "bearbeiten"
+        ],
+        "title": "GlaeubigerDetail",
+        "type": "object"
+      },
+      "GlaeubigerEingabe": {
+        "additionalProperties": false,
+        "description": "Neuer Gläubiger (Kap. 4.5, E-57); die Notiz kommt mit der Änderung dazu.",
+        "properties": {
+          "anschrift": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anschrift"
+          },
+          "ansprechpartner": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ansprechpartner"
+          },
+          "art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Glaeubigerart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "iban": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iban"
           },
           "name": {
             "minLength": 1,
             "title": "Name",
             "type": "string"
           },
-          "vertreter": {
+          "telefon": {
             "anyOf": [
               {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Vertreter"
+            "title": "Telefon"
           }
         },
         "required": [
@@ -2002,6 +2244,18 @@
         ],
         "title": "GlaeubigerEingabe",
         "type": "object"
+      },
+      "Glaeubigerart": {
+        "description": "Art eines Gläubigers (Kap. 4.5, E-57); eine Angabe des Nutzers, keine Rechengröße.",
+        "enum": [
+          "originaerglaeubiger",
+          "inkasso",
+          "erwerber",
+          "rechtsanwalt",
+          "sonstige"
+        ],
+        "title": "Glaeubigerart",
+        "type": "string"
       },
       "Grund": {
         "description": "Warum eine Akte zur Zeile passt (Kap. 8, Zuordnungsregeln).",
@@ -6605,6 +6859,95 @@
           }
         },
         "summary": "Neuer Glaeubiger",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}": {
+      "get": {
+        "description": "Ein Gläubiger mit entschlüsselter Notiz (Kap. 4.5, 11.1; E-57, E-62).\n\nFür jeden, der ihn sieht; ``bearbeiten`` sagt, ob er ihn auch ändern darf. Stehen noch\nfreie Felder aus der Zeit vor M9b im Klartext, kommen sie vorher in die Notiz. Die Antwort\nlandet in keinem Zwischenspeicher.",
+        "operationId": "lies_einen_glaeubiger_api_verbindlichkeiten_glaeubiger__glaeubiger_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlaeubigerDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Einen Glaeubiger",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben eines Gläubigers ersetzen; die Notiz verschlüsselt mit dem DEK (E-57, E-62).\n\nÄndern darf, wer ihn angelegt hat, und außerhalb von ``haushalt_getrennt`` jeder, solange\ndieser Benutzer aktiv ist; wer ihn nur über eine Akte sieht, bekommt 403.",
+        "operationId": "aendere_einen_glaeubiger_api_verbindlichkeiten_glaeubiger__glaeubiger_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlaeubigerAenderung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Glaeubiger",
         "tags": [
           "verbindlichkeiten"
         ]

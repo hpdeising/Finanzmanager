@@ -45,10 +45,12 @@ from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
     EreignisUnbekanntError,
     FreigabeUngueltigError,
+    Glaeubigerangaben,
     GlaeubigerUnbekanntError,
     IrrtuemlichNichtMoeglichError,
     KeinRechtError,
     Stufe,
+    aendere_glaeubiger,
     akten,
     akten_entfernter,
     entziehe,
@@ -63,9 +65,11 @@ from app.module.verbindlichkeiten.akten import (
     lege_bestandteil_an,
     lege_glaeubiger_an,
     lies_aktentexte,
+    lies_glaeubiger,
     loesche_akte,
     loesche_ereignis,
     loeschung,
+    pruefe_glaeubiger,
     pruefe_recht,
     schliesse_irrtuemlich,
     schreibe_aktentexte,
@@ -96,7 +100,9 @@ from app.module.verbindlichkeiten.api.schemas import (
     FreigabeAusgabe,
     FreigabeEingabe,
     FristAusgabe,
+    GlaeubigerAenderung,
     GlaeubigerAusgabe,
+    GlaeubigerDetail,
     GlaeubigerEingabe,
     IrrtuemlichAusgabe,
     LoeschungAusgabe,
@@ -201,6 +207,69 @@ def neuer_glaeubiger(
                 angelegt_von=anmeldung.benutzer_id,
                 **eingabe.model_dump(),
             )
+        )
+
+
+@router.get("/glaeubiger/{glaeubiger_id}")
+def lies_einen_glaeubiger(
+    glaeubiger_id: uuid.UUID,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+    antwort: Response,
+) -> GlaeubigerDetail:
+    """Ein Gläubiger mit entschlüsselter Notiz (Kap. 4.5, 11.1; E-57, E-62).
+
+    Für jeden, der ihn sieht; ``bearbeiten`` sagt, ob er ihn auch ändern darf. Stehen noch
+    freie Felder aus der Zeit vor M9b im Klartext, kommen sie vorher in die Notiz. Die Antwort
+    landet in keinem Zwischenspeicher.
+    """
+    antwort.headers["Cache-Control"] = "no-store"
+    with _fachfehler():
+        bearbeiten = pruefe_glaeubiger(session, person, glaeubiger_id)
+        daten = lies_glaeubiger(
+            session,
+            haushalt_id=person.haushalt_id,
+            glaeubiger_id=glaeubiger_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        )
+    angaben = daten.angaben
+    return GlaeubigerDetail(
+        id=daten.id,
+        name=angaben.name,
+        art=angaben.art,
+        anschrift=angaben.anschrift,
+        iban=angaben.iban,
+        ansprechpartner=angaben.ansprechpartner,
+        telefon=angaben.telefon,
+        email=angaben.email,
+        notiz=angaben.notiz,
+        notiz_nicht_lesbar=daten.notiz_nicht_lesbar,
+        bearbeiten=bearbeiten,
+    )
+
+
+@router.put("/glaeubiger/{glaeubiger_id}", status_code=status.HTTP_204_NO_CONTENT)
+def aendere_einen_glaeubiger(
+    glaeubiger_id: uuid.UUID,
+    eingabe: GlaeubigerAenderung,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> None:
+    """Alle Angaben eines Gläubigers ersetzen; die Notiz verschlüsselt mit dem DEK (E-57, E-62).
+
+    Ändern darf, wer ihn angelegt hat, und außerhalb von ``haushalt_getrennt`` jeder, solange
+    dieser Benutzer aktiv ist; wer ihn nur über eine Akte sieht, bekommt 403.
+    """
+    with _fachfehler():
+        pruefe_glaeubiger(session, person, glaeubiger_id, aendern=True)
+        aendere_glaeubiger(
+            session,
+            haushalt_id=person.haushalt_id,
+            glaeubiger_id=glaeubiger_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            angaben=Glaeubigerangaben(**eingabe.model_dump()),
         )
 
 

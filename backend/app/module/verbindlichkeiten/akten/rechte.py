@@ -28,7 +28,7 @@ from sqlalchemy import ColumnElement, and_, case, exists, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.kern.sicherheit import Benutzer, Person
-from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError
+from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError, GlaeubigerUnbekanntError
 from app.module.verbindlichkeiten.db import Akte, AkteFreigabe, Glaeubiger
 
 Stufe = Literal["lesen", "bearbeiten", "eigentuemer"]
@@ -92,6 +92,50 @@ def glaeubiger_sichtbar(person: Person) -> ColumnElement[bool]:
             )
         )
     return and_(Glaeubiger.haushalt_id == person.haushalt_id, or_(*bedingungen))
+
+
+def glaeubiger_bearbeitbar(person: Person) -> ColumnElement[bool]:
+    """Bedingung für ``Glaeubiger``: Die Person darf seine Angaben ändern (M9b, E-57).
+
+    Das Fachkonzept regelt nur, wer einen Gläubiger sieht. Annahme bis zur Entscheidung: Ändern
+    darf, wer ihn angelegt hat, und außerhalb von ``haushalt_getrennt`` jeder im Haushalt,
+    solange der Benutzer aktiv ist, der ihn angelegt hat. Wer ihn nur über eine Akte sieht,
+    liest ihn nur.
+    """
+    bedingungen: list[ColumnElement[bool]] = [Glaeubiger.angelegt_von == person.benutzer_id]
+    if not person.getrennt:
+        bedingungen.append(
+            exists().where(
+                Benutzer.id == Glaeubiger.angelegt_von, Benutzer.deaktiviert_am.is_(None)
+            )
+        )
+    return and_(Glaeubiger.haushalt_id == person.haushalt_id, or_(*bedingungen))
+
+
+# Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Meldung, wenn jemand einen
+# Gläubiger ändern will, den er nur sieht.
+GLAEUBIGER_NUR_LESEN: Final = "Diesen Gläubiger kann nur ändern, wer ihn angelegt hat."
+
+
+def pruefe_glaeubiger(
+    session: Session, person: Person, glaeubiger_id: uuid.UUID, *, aendern: bool = False
+) -> bool:
+    """Ob die Person den Gläubiger ändern darf; er muss für sie sichtbar sein.
+
+    Raises:
+        GlaeubigerUnbekanntError: wenn sie ihn nicht sieht (404, wie ein nicht vorhandener).
+        KeinRechtError: wenn ``aendern`` verlangt ist und sie ihn nur sieht.
+    """
+    bearbeitbar = session.execute(
+        select(glaeubiger_bearbeitbar(person)).where(
+            Glaeubiger.id == glaeubiger_id, glaeubiger_sichtbar(person)
+        )
+    ).scalar_one_or_none()
+    if bearbeitbar is None:
+        raise GlaeubigerUnbekanntError(str(glaeubiger_id))
+    if aendern and not bearbeitbar:
+        raise KeinRechtError(GLAEUBIGER_NUR_LESEN)
+    return bearbeitbar
 
 
 def stufe(session: Session, person: Person, akte_id: uuid.UUID) -> Stufe | None:

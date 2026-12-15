@@ -11,6 +11,8 @@ Beide gehen das Register durch (``register.REGISTER``), nicht einzelne Tabellen.
   dabei ins neue Format geschrieben.
 - ``stichprobe``: Bis zu ``STICHPROBE`` zufällig gewählte Texte der Prüfdatenbank einer
   Wiederherstellung müssen sich öffnen lassen.
+- ``trage_nach``: die Nachträge der angemeldeten Tabellen beim Zugang mit dem DEK, für
+  Altbestand, den eine Migration nicht verschlüsseln konnte.
 
 Befunde und Protokolle nennen nur Tabelle, Spalte und Zeile, nie Texte (CLAUDE.md, Logs).
 Alle Funktionen committen nicht.
@@ -180,3 +182,10 @@ def stichprobe(
                 " lässt sich nicht entschlüsseln."
             )
     return befunde
+
+
+def trage_nach(session: Session, haushalt_id: uuid.UUID, bund: Schluesselbund) -> None:
+    """Nachträge aller angemeldeten Tabellen für den Haushalt (E-62), ohne Commit."""
+    for tabelle in REGISTER.tabellen():
+        if tabelle.nachtrag is not None:
+            tabelle.nachtrag(session, haushalt_id, bund)

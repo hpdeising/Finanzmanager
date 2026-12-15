@@ -46,6 +46,7 @@ from app.kern.zeit import ZEITZONE
 from app.module.verbindlichkeiten.domain import (
     Anrechnungsregel,
     Bestandteilart,
+    Glaeubigerart,
     Tageszaehlung,
     Teilung,
     Zahltag,
@@ -56,6 +57,11 @@ from app.module.verbindlichkeiten.domain import (
 RICHTUNGEN: Final = ("verbindlichkeit", "forderung")
 # Verschlüsselte Texte der Akte mit ihrer Länge in Zeichen (E-57, E-62).
 AKTENTEXTE: Final = {"rechtsgrund": 1_000, "notiz": 20_000, "einschaetzung": 20_000}
+# Verschlüsselte Notiz am Gläubiger mit ihrer Länge in Zeichen (E-57, E-62).
+GLAEUBIGERTEXTE: Final = {"notiz": 20_000}
+# Kontaktangaben am Gläubiger: je eine Zeile ohne Steuerzeichen (E-57).
+KONTAKTANGABEN: Final = ("ansprechpartner", "telefon", "email")
+ZEILE: Final = 300
 # Nonce (12 Byte) und Tag (16 Byte) von AES-256-GCM.
 _UEBERHANG: Final = 28
 QUELLEN_ZINSREGEL: Final = ("titel", "vertrag")
@@ -79,8 +85,22 @@ def _uuid_pk() -> Mapped[uuid.UUID]:
     )
 
 
+def zeile_ohne_steuerzeichen(spalte: str, zeichen: int) -> str:
+    """CHECK-Ausdruck: eine Zeile mit 1 bis ``zeichen`` Zeichen, ohne Steuerzeichen."""
+    return rf"char_length({spalte}) BETWEEN 1 AND {zeichen} AND {spalte} !~ '[\x01-\x1f]'"
+
+
 class Glaeubiger(Basis):
-    """Gläubiger einer Akte (Kap. 4.5); vorerst nur Name und Kontaktangaben als Text."""
+    """Gläubiger einer Akte (Kap. 4.5, E-57).
+
+    Art und Kontaktangaben (Ansprechpartner, Telefon, E-Mail) sind lesbar; die Notiz ist mit
+    dem DEK verschlüsselt (E-62; angemeldet in ``db.texte``). ``schluesselversion`` ist ``NULL``
+    genau dann, wenn der Gläubiger keine Notiz hat.
+
+    ``vertreter`` und ``kontakt`` sind die freien Felder aus der Zeit vor M9b, im Klartext. Die
+    Migration lässt sie stehen; beim nächsten Zugang mit dem DEK kommen sie in die Notiz und
+    werden geleert (``glaeubiger.uebertrage_altangaben``). Neu geschrieben werden sie nie.
+    """
 
     __tablename__ = "glaeubiger"
     __table_args__ = (
@@ -88,6 +108,20 @@ class Glaeubiger(Basis):
         ForeignKeyConstraint(
             ["angelegt_von", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
         ),
+        CheckConstraint(_aufzaehlung("art", Glaeubigerart), name="art"),
+        *(
+            CheckConstraint(zeile_ohne_steuerzeichen(spalte, ZEILE), name=spalte)
+            for spalte in KONTAKTANGABEN
+        ),
+        *(
+            CheckConstraint(
+                f"octet_length({spalte}) BETWEEN {_UEBERHANG + 1} AND {_UEBERHANG + 4 * zeichen}",
+                name=f"{spalte}_laenge",
+            )
+            for spalte, zeichen in GLAEUBIGERTEXTE.items()
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("(schluesselversion IS NULL) = (notiz IS NULL)", name="texte_version"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -99,6 +133,13 @@ class Glaeubiger(Basis):
     iban: Mapped[str | None] = mapped_column(Text)
     vertreter: Mapped[str | None] = mapped_column(Text)
     kontakt: Mapped[str | None] = mapped_column(Text)
+    # Ab M9b (E-57); ``NULL`` heißt: nicht angegeben.
+    art: Mapped[str | None] = mapped_column(Text)
+    ansprechpartner: Mapped[str | None] = mapped_column(Text)
+    telefon: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(Text)
+    notiz: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int | None] = mapped_column(Integer)
 
 
 class Akte(Basis):

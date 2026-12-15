@@ -5,6 +5,8 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
 
 - ``akte``: Rechtsgrund, Notiz und Einschätzung der Akte (E-57), eine Schlüsselversion für
   alle drei.
+- ``glaeubiger``: die Notiz am Gläubiger (E-57). Ihr Nachtrag überträgt beim Zugang mit dem
+  DEK die freien Felder aus der Zeit vor M9b in die Notiz (``db.altangaben``).
 - ``absender``: der gemerkte Absender der Schreiben (Kap. 9, E-47), eine Zeile je Benutzer.
   Bestand aus der Zeit vor E-62 ist mit dem Zweck
   ``verbindlichkeiten/absender/<Benutzer>/<Version>`` verschlüsselt, ohne Spalte in den
@@ -16,10 +18,18 @@ import uuid
 from typing import Final
 
 from sqlalchemy import ColumnElement, select
+from sqlalchemy.orm import Session
 
-from app.kern.sicherheit import Benutzer
+from app.kern.sicherheit import Benutzer, Schluesselbund
 from app.kern.texte import REGISTER, Texttabelle
-from app.module.verbindlichkeiten.db.modelle import AKTENTEXTE, Absender, Akte
+from app.module.verbindlichkeiten.db.altangaben import uebertrage_altangaben
+from app.module.verbindlichkeiten.db.modelle import (
+    AKTENTEXTE,
+    GLAEUBIGERTEXTE,
+    Absender,
+    Akte,
+    Glaeubiger,
+)
 
 
 def _absender_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
@@ -28,6 +38,14 @@ def _absender_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
 
 def _akte_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
     return Akte.haushalt_id == haushalt_id
+
+
+def _glaeubiger_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return Glaeubiger.haushalt_id == haushalt_id
+
+
+def _glaeubiger_nachtrag(session: Session, haushalt_id: uuid.UUID, bund: Schluesselbund) -> None:
+    uebertrage_altangaben(session, haushalt_id, bund, tabelle=GLAEUBIGER)
 
 
 def _absender_altes_format(zeile: str, version: int) -> str:
@@ -41,6 +59,14 @@ AKTE: Final = Texttabelle(
     haushalt=_akte_im_haushalt,
 )
 
+GLAEUBIGER: Final = Texttabelle(
+    kennung="verbindlichkeiten.glaeubiger",
+    modell=Glaeubiger,
+    spalten=tuple(GLAEUBIGERTEXTE),
+    haushalt=_glaeubiger_im_haushalt,
+    nachtrag=_glaeubiger_nachtrag,
+)
+
 ABSENDER: Final = Texttabelle(
     kennung="verbindlichkeiten.absender",
     modell=Absender,
@@ -50,4 +76,5 @@ ABSENDER: Final = Texttabelle(
 )
 
 REGISTER.melde_an(AKTE)
+REGISTER.melde_an(GLAEUBIGER)
 REGISTER.melde_an(ABSENDER)

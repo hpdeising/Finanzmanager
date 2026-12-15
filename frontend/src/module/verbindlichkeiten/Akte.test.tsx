@@ -247,6 +247,13 @@ describe("Akte", () => {
     ).toBeTruthy();
   });
 
+  it("verlinkt die Angaben zum Gläubiger", async () => {
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
+    render(<Akte id={ID} />);
+    const link = await screen.findByRole("link", { name: "Angaben zum Gläubiger" });
+    expect(link.getAttribute("href")).toBe(`#/glaeubiger/${DETAIL.glaeubiger_id}`);
+  });
+
   it("verlinkt die Schreiben zur Akte", async () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
     render(<Akte id={ID} />);

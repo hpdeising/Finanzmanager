@@ -47,7 +47,7 @@ from app.kern.sicherheit import (
 from app.kern.sicherung import Sicherungsauftrag, Sicherungsschluessel
 from app.kern.texte import REGISTER as TEXTE
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
-from app.module.verbindlichkeiten.db import Absender, Akte
+from app.module.verbindlichkeiten.db import Absender, Akte, Glaeubiger
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
 from tests.api.test_schreiben_api import ABSENDER
 from tests.kern.dokumente.beispiele import JPEG, PDF
@@ -449,6 +449,21 @@ def test_texte_der_akte_laufen_mit(umgebung: Umgebung) -> None:
         assert session.get_one(Akte, uuid.UUID(akte_id)).schluesselversion == 2
     lesen = client.get(f"{V}/akten/{akte_id}/texte").json()
     assert lesen == {**texte, "nicht_lesbar": []}
+
+
+def test_notiz_am_glaeubiger_laeuft_mit(umgebung: Umgebung) -> None:
+    """Die Notiz am Gläubiger kommt mit dem neuen DEK und bleibt lesbar (E-57, E-62)."""
+    client = umgebung.client
+    zu_dritt(umgebung)
+    glaeubiger_id = client.post(f"{V}/glaeubiger", json={"name": "Muster"}).json()["id"]
+    angaben = {"name": "Muster", "notiz": "erfundene Notiz"}
+    assert client.put(f"{V}/glaeubiger/{glaeubiger_id}", json=angaben).status_code == 204
+    assert entferne(client, "jonas").status_code == 200
+    assert client.get("/api/schluesselwechsel").json()["offene_texte"] >= 1
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    with umgebung.fabrik() as session:
+        assert session.get_one(Glaeubiger, uuid.UUID(glaeubiger_id)).schluesselversion == 2
+    assert client.get(f"{V}/glaeubiger/{glaeubiger_id}").json()["notiz"] == "erfundene Notiz"
 
 
 def test_offene_texte_halten_den_wechsel_offen(

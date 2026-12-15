@@ -2,7 +2,8 @@
 """Stichprobe verschlüsselter Texte bei der Wiederherstellung (Fachkonzept 11.1, E-44, E-62).
 
 Der Prüflauf öffnet neben den Dokumenten bis zu fünf zufällig gewählte Texte aus den Tabellen,
-die Module beim Kern angemeldet haben; hier der gemerkte Absender und die Texte einer Akte. Alle
+die Module beim Kern angemeldet haben; hier der gemerkte Absender, die Texte einer Akte und die
+Notiz am Gläubiger. Dazu die freien Felder am Gläubiger aus der Zeit vor M9b (Ergänzung B). Alle
 Daten sind erfunden.
 """
 
@@ -15,14 +16,18 @@ from sqlalchemy import update
 from app.kern.sicherheit import schluesselbund_des_benutzers
 from app.kern.sicherheit.daten import verschluessele_daten
 from app.kern.sicherung import PruefungFehlgeschlagenError, erstelle_sicherung
+from app.kern.texte import trage_nach
 from app.module.verbindlichkeiten.akten import (
     Aktentexte,
+    Glaeubigerangaben,
+    aendere_glaeubiger,
     lege_akte_an,
     lege_glaeubiger_an,
     lies_aktentexte,
+    lies_glaeubiger,
     schreibe_aktentexte,
 )
-from app.module.verbindlichkeiten.db import Absender, Akte
+from app.module.verbindlichkeiten.db import Absender, Akte, Glaeubiger
 from app.module.verbindlichkeiten.schreiben import Postanschrift, lies_absender, merke_absender
 from tests.kern.sicherung.instanz import T0, Instanz, stelle_her
 
@@ -134,3 +139,68 @@ def test_altbestand_vor_e62_besteht_die_stichprobe(instanz: Instanz) -> None:
     datei = sichere(instanz)
     stelle_her(instanz, datei)
     assert absender(instanz) == ERIKA
+
+
+def glaeubiger(instanz: Instanz) -> uuid.UUID:
+    with instanz.sitzung() as session:
+        glaeubiger_id = lege_glaeubiger_an(
+            session, haushalt_id=instanz.haushalt_id, angelegt_von=instanz.benutzer_id, name="M"
+        )
+        session.commit()
+    return glaeubiger_id
+
+
+def notiz(instanz: Instanz, glaeubiger_id: uuid.UUID) -> str | None:
+    with instanz.sitzung() as session:
+        daten = lies_glaeubiger(
+            session,
+            haushalt_id=instanz.haushalt_id,
+            glaeubiger_id=glaeubiger_id,
+            bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
+        )
+        session.commit()
+    return daten.angaben.notiz
+
+
+def test_notiz_am_glaeubiger_kommt_mit_zurueck(instanz: Instanz) -> None:
+    glaeubiger_id = glaeubiger(instanz)
+    with instanz.sitzung() as session:
+        aendere_glaeubiger(
+            session,
+            haushalt_id=instanz.haushalt_id,
+            glaeubiger_id=glaeubiger_id,
+            bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
+            angaben=Glaeubigerangaben(name="M", notiz="erfundene Notiz"),
+        )
+        session.commit()
+    stelle_her(instanz, sichere(instanz))
+    assert notiz(instanz, glaeubiger_id) == "erfundene Notiz"
+
+
+def test_freie_felder_vor_der_ersten_anmeldung_gehen_nicht_verloren(instanz: Instanz) -> None:
+    """Ergänzung B, Test b: Sicherung und Wiederherstellung zwischen Update und erster Anmeldung
+    tragen die freien Felder im Klartext mit; erst der Zugang mit dem DEK überträgt sie."""
+    glaeubiger_id = glaeubiger(instanz)
+    with instanz.sitzung() as session:
+        session.execute(
+            update(Glaeubiger).values(vertreter="Muster Recht", kontakt="Herr Beispiel")
+        )
+        session.commit()
+    stelle_her(instanz, sichere(instanz))
+    with instanz.sitzung() as session:
+        zeile = session.get_one(Glaeubiger, glaeubiger_id)
+        assert (zeile.vertreter, zeile.kontakt, zeile.notiz) == (
+            "Muster Recht",
+            "Herr Beispiel",
+            None,
+        )
+        trage_nach(
+            session,
+            instanz.haushalt_id,
+            schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
+        )
+        session.commit()
+    assert notiz(instanz, glaeubiger_id) == "Vertreter: Muster Recht\nKontakt: Herr Beispiel"
+    with instanz.sitzung() as session:
+        zeile = session.get_one(Glaeubiger, glaeubiger_id)
+        assert (zeile.vertreter, zeile.kontakt) == (None, None)
