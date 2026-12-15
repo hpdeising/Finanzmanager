@@ -10,7 +10,7 @@ Schlüsselwechsel verbunden, ohne Wahl.
 2. Dann entsteht ein neuer DEK mit der nächsten Schlüsselversion, zugestellt an alle
    verbleibenden Benutzer, und ein neues Schlüsselpaar der Sicherung. Der alte DEK bleibt mit
    dem neuen umschlossen in ``schluesselwechsel``, bis alles neu verschlüsselt ist.
-3. Dokumente und alle angemeldeten Datensätze werden in Abschnitten neu verschlüsselt
+3. Dokumente und alle beim Kern angemeldeten Texte (E-62) werden in Abschnitten neu verschlüsselt
    (``setze_fort``). Weil der DEK nur in der Anfrage eines angemeldeten Benutzers zur Verfügung
    steht, treibt die Oberfläche die Abschnitte an; bricht der Wechsel ab, setzt ihn die nächste
    Anmeldung eines verbleibenden Benutzers fort.
@@ -40,7 +40,6 @@ from app.kern.dokumente.ablage import Ablage
 from app.kern.dokumente.modelle import Dokument
 from app.kern.dokumente.verschluesselung import entschluessele, verschluessele
 from app.kern.haushalt import Haushalt
-from app.kern.schluesselwechsel.register import REGISTER
 from app.kern.sicherheit.anmeldung import token_hash
 from app.kern.sicherheit.modelle import (
     Benutzer,
@@ -68,6 +67,7 @@ from app.kern.sicherung.schluessel import (
     oeffne_privat,
     sicherungsschluessel,
 )
+from app.kern.texte import offene_texte, verschluessele_neu
 
 ABSCHNITT: Final = 20
 """Dokumente je Abschnitt; ein Vorschlag aus dem Entwurf zu M9a, keine Rechtsregel."""
@@ -101,6 +101,8 @@ class Stand:
 
     laeuft: bool
     offene_dokumente: int = 0
+    offene_texte: int = 0
+    """Zeilen mit verschlüsselten Texten (E-62), die noch die alte Schlüsselversion tragen."""
     sicherungsauftrag: uuid.UUID | None = None
     """Auftrag an den Sicherungsdienst, wenn dieser Abschnitt den Wechsel beendet hat."""
 
@@ -123,7 +125,11 @@ def stand(session: Session, haushalt_id: uuid.UUID) -> Stand:
     wechsel = laufender_wechsel(session, haushalt_id)
     if wechsel is None:
         return Stand(laeuft=False)
-    return Stand(laeuft=True, offene_dokumente=_offene_dokumente(session, haushalt_id, wechsel))
+    return Stand(
+        laeuft=True,
+        offene_dokumente=_offene_dokumente(session, haushalt_id, wechsel),
+        offene_texte=offene_texte(session, haushalt_id, wechsel.alte_version),
+    )
 
 
 def _sperre_zugang(session: Session, benutzer: Benutzer, zeitpunkt: datetime) -> None:
@@ -315,8 +321,9 @@ def setze_fort(
     zeitpunkt: datetime,
     anzahl: int = ABSCHNITT,
 ) -> Stand:
-    """Einen Abschnitt des Schlüsselwechsels: angemeldete Datensätze und bis zu ``anzahl``
-    Dokumente neu verschlüsseln; ist nichts mehr offen, den Wechsel beenden (E-52).
+    """Einen Abschnitt des Schlüsselwechsels: einen Abschnitt der angemeldeten Texte (E-62) und
+    bis zu ``anzahl`` Dokumente neu verschlüsseln; ist nichts mehr offen, den Wechsel beenden
+    (E-52).
 
     Gleichzeitige Abschnitte warten aufeinander (Sperre auf dem Wechsel). Ein Dokument, dessen
     Datei fehlt oder sich mit keinem der beiden Schlüssel öffnen lässt, war schon vorher
@@ -344,8 +351,7 @@ def setze_fort(
     ):
         msg = "Die Ablage der Dokumente fehlt oder ist leer."
         raise AblageNichtBereitError(msg)
-    for funktion in REGISTER.funktionen():
-        funktion(session, haushalt_id, bund)
+    verschluessele_neu(session, haushalt_id, bund)
     if ablage is not None:  # sonst ist kein Dokument offen (oben geprüft)
         dokumente = session.scalars(
             select(Dokument)
@@ -364,8 +370,9 @@ def setze_fort(
             dokument.schluesselversion = wechsel.neue_version
         session.flush()
     offen = _offene_dokumente(session, haushalt_id, wechsel)
-    if offen:
-        return Stand(laeuft=True, offene_dokumente=offen)
+    texte = offene_texte(session, haushalt_id, wechsel.alte_version)
+    if offen or texte:
+        return Stand(laeuft=True, offene_dokumente=offen, offene_texte=texte)
     wechsel.alter_dek = None
     wechsel.beendet_am = zeitpunkt
     benutzer = select(Benutzer.id).where(Benutzer.haushalt_id == haushalt_id)

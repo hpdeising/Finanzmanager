@@ -322,13 +322,37 @@ async function mehrerePersonen(browser, akte) {
   await foto(seite, groesse, "akte-fremd-bearbeiten");
 
   // Entfernen: Schlüsselwechsel, neue Sicherung, Akten der entfernten Person.
+  // Der echte Wechsel ist zu schnell für ein Foto. Deshalb beantwortet das Skript den ersten
+  // Abschnitt selbst mit gestellten Zahlen und hält den zweiten an, bis das Foto der Anzeige
+  // gemacht ist; danach laufen alle Abschnitte unverändert zum Server (E-52, E-62).
+  const ABSCHNITT = "**/api/schluesselwechsel/abschnitt";
+  let gestellt = false;
+  let freigeben = () => {};
+  const freigegeben = new Promise((weiter) => {
+    freigeben = weiter;
+  });
+  await seite.route(ABSCHNITT, async (route) => {
+    if (!gestellt) {
+      gestellt = true;
+      await route.fulfill({
+        json: { laeuft: true, offene_dokumente: 2, offene_texte: 3, sicherungsauftrag: null },
+      });
+      return;
+    }
+    await freigegeben;
+    await route.continue();
+  });
   await oeffne(seite, `${ADRESSE}/#/haushalt`, "Haushalt");
   await seite.getByRole("button", { name: `${ZWEITE} entfernen` }).click();
   await seite.getByRole("button", { name: "Endgültig entfernen" }).click();
+  await seite.getByText("Noch 2 Dokumente und 3 Texte.").waitFor();
+  await foto(seite, groesse, "schluesselwechsel-laeuft");
+  freigeben();
   await seite.getByRole("heading", { name: "Akten entfernter Personen" }).waitFor();
   await seite
     .getByRole("region", { name: "Schlüsselwechsel" })
     .waitFor({ state: "detached", timeout: 60_000 });
+  await seite.unroute(ABSCHNITT);
   await foto(seite, groesse, "haushalt-nach-dem-entfernen");
   await seite.getByLabel(`Akten von ${ZWEITE} (1) übertragen an`).selectOption({ index: 1 });
   await seite.getByRole("button", { name: "Übertragen", exact: true }).click();

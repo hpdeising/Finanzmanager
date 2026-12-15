@@ -47,6 +47,7 @@ from sqlalchemy import URL
 from app.kern.db import erzeuge_engine
 from app.kern.db.bootstrap import psycopg_verbindung, richte_datenbank_ein
 from app.kern.db.engine import lies_adresse
+from app.kern.module import lade_module
 from app.kern.sicherheit.schluessel import (
     KdfParameter,
     dek_info,
@@ -318,6 +319,9 @@ def stelle_wieder_her(
             dann ist nichts umgeschaltet.
         WerkzeugError: wenn ``pg_restore`` fehlt, zu alt ist oder scheitert.
     """
+    # Die Stichprobe geht die verschlüsselten Texte der Module durch (E-62); im Dienst
+    # ``werkzeug`` läuft nur der Kern, deshalb meldet er die Module hier an.
+    lade_module()
     owner = lies_adresse(owner_url)
     if not owner.database:
         msg = "Die Adresse der Eigentümerrolle nennt keine Datenbank."

@@ -167,7 +167,7 @@ describe("Haushalt", () => {
   });
 
   it("entfernt eine Person erst nach der Rückfrage und meldet den Schlüsselwechsel", async () => {
-    const wechsel = { laeuft: true, offene_dokumente: 4, sicherungsauftrag: null };
+    const wechsel = { laeuft: true, offene_dokumente: 4, offene_texte: 0, sicherungsauftrag: null };
     const attrappe = bildeApiNach({
       "/api/haushalt": haushalt("haushalt_getrennt"),
       "/api/benutzer": [ERIKA, JONAS],
@@ -367,6 +367,7 @@ describe("Haushalt", () => {
       [`POST /api/benutzer/${JONAS.id}/entfernung`]: {
         laeuft: false,
         offene_dokumente: 0,
+        offene_texte: 0,
         sicherungsauftrag: null,
       },
     });

@@ -228,6 +228,7 @@ describe("App", () => {
       "POST /api/schluesselwechsel/abschnitt": {
         laeuft: false,
         offene_dokumente: 0,
+        offene_texte: 0,
         sicherungsauftrag: AUFTRAG,
       },
       [STAND]: { id: AUFTRAG, status: "fertig", datei: DATEI, fehler: null },
@@ -259,11 +260,13 @@ describe("App", () => {
       [`POST /api/benutzer/${jonas.id}/entfernung`]: {
         laeuft: true,
         offene_dokumente: 2,
+        offene_texte: 0,
         sicherungsauftrag: null,
       },
       "POST /api/schluesselwechsel/abschnitt": {
         laeuft: true,
         offene_dokumente: 2,
+        offene_texte: 0,
         sicherungsauftrag: null,
       },
     });

@@ -10,7 +10,9 @@ Geprüft wird die eingespielte Prüfdatenbank zusammen mit den ausgepackten Doku
 4. Stichprobe: Bis zu ``STICHPROBE`` zufällig gewählte Dokumente werden mit dem DEK
    entschlüsselt; Tag, Größe und SHA-256 müssen stimmen. Entstand die Sicherung während eines
    Schlüsselwechsels (E-52), öffnet der alte DEK aus ``schluesselwechsel`` die Dokumente, die
-   noch nicht neu verschlüsselt sind.
+   noch nicht neu verschlüsselt sind. Dazu kommen bis zu ``texte.STICHPROBE`` zufällig gewählte
+   Texte aus den Tabellen, die Module beim Kern angemeldet haben (E-62); jeder muss sich öffnen
+   lassen. Dafür müssen die Module geladen sein (``app.kern.module``).
 5. Umschläge aller aktiven Benutzer (E-56): Der Kopf trägt genau die Umschläge aus der
    Datenbank, jeder aktive Benutzer hat einen für sein Passwort, und wer seinen privaten
    Schlüssel umschlossen hat, hat einen HPKE-Umschlag des DEK der neuesten Schlüsselversion.
@@ -42,6 +44,7 @@ from app.kern.sicherheit.modelle import (
 from app.kern.sicherheit.schluesselbund import oeffne_alten_dek
 from app.kern.sicherung.format import Kopf, UmschlagKopf
 from app.kern.sicherung.modelle import Sicherungsschluessel
+from app.kern.texte import stichprobe as stichprobe_texte
 
 STICHPROBE: Final = 5
 _ZUSCHLAG: Final = NONCE_LAENGE + TAG_LAENGE
@@ -184,5 +187,8 @@ def pruefe_wiederherstellung(
             or hashlib.sha256(klartext).digest() != zeile.sha256
         ):
             befunde.append(f"Das Dokument {dokument_id} lässt sich nicht richtig entschlüsseln.")
+    befunde.extend(
+        stichprobe_texte(verbindung, kopf.haushalt_id, lambda version: schluessel.get(version, dek))
+    )
     befunde.extend(pruefe_umschlaege(verbindung, kopf))
     return befunde
