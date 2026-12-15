@@ -34,7 +34,6 @@ from app.kern.ledger import (
     lege_konto_an,
     storniere,
 )
-from app.kern.zeit import tag_von
 from app.module.verbindlichkeiten.akten.fehler import (
     AkteUnbekanntError,
     EreignisUnbekanntError,
@@ -132,10 +131,14 @@ def lege_akte_an(
     verbraucherdarlehen: bool = False,
     aktenzeichen_glaeubiger: str | None = None,
     richtung: str = "verbindlichkeit",
+    eroeffnet_am: date | None = None,
 ) -> uuid.UUID:
     """Akte mit Zahlungskonto anlegen; Voreinstellungen der Parameter wie in Kap. 5.1.
 
     ``eigentuemer_id`` ist die Person, der die Akte gehört (Kap. 4.5, ab M9a).
+    ``eroeffnet_am`` ist der Tag der Eröffnung (Kap. 4.3); ohne Angabe der Tag der Anlage in
+    der Zeitzone der Installation. Einen anderen Tag bringt nur eine übernommene Akte mit
+    (E-63).
 
     Raises:
         GlaeubigerUnbekanntError: wenn der Gläubiger nicht zum Haushalt gehört.
@@ -162,6 +165,8 @@ def lege_akte_an(
         zahltag=parameter.zahltag.value,
         teilung=parameter.teilung.value,
     )
+    if eroeffnet_am is not None:
+        akte.eroeffnet_am = eroeffnet_am
     session.add(akte)
     session.flush()
     session.add_all(AkteTeilungstag(akte_id=akte.id, tag=tag) for tag in parameter.teilungstage)
@@ -189,7 +194,7 @@ def lege_bestandteil_an(
         EingabeUngueltigError: bei doppelter Kennung.
     """
     akte = _offene_akte(session, akte_id)
-    eroeffnet = tag_von(akte.angelegt_am)
+    eroeffnet = akte.eroeffnet_am
     vorhanden = session.scalar(
         select(BestandteilZeile.id).where(
             BestandteilZeile.akte_id == akte_id, BestandteilZeile.kennung == bestandteil.kennung

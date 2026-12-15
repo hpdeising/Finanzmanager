@@ -125,7 +125,7 @@ def test_jedes_modul_hat_einen_eintrag_fuer_den_kern() -> None:
 
 def test_befehle_des_kerns_laden_die_module() -> None:
     """In einem frischen Interpreter, wie im Dienst ``werkzeug``: Ohne ``lade_module`` ist das
-    Register leer, danach steht der Absender darin."""
+    Register leer, danach stehen Absender und Akte darin."""
     skript = (
         "from app.kern.texte import REGISTER\n"
         "from app.kern.module import lade_module\n"
@@ -136,5 +136,5 @@ def test_befehle_des_kerns_laden_die_module() -> None:
     ausgabe = subprocess.run(  # noqa: S603 - fester Code aus diesem Test, kein Fremdinhalt
         [sys.executable, "-c", skript], capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    assert ausgabe == ["()", "('verbindlichkeiten.absender',)"]
+    assert ausgabe == ["()", "('verbindlichkeiten.absender', 'verbindlichkeiten.akte')"]
     assert GRUPPE == "finanzmanager.module"

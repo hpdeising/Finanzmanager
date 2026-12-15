@@ -47,7 +47,7 @@ from app.kern.sicherheit import (
 from app.kern.sicherung import Sicherungsauftrag, Sicherungsschluessel
 from app.kern.texte import REGISTER as TEXTE
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
-from app.module.verbindlichkeiten.db import Absender
+from app.module.verbindlichkeiten.db import Absender, Akte
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
 from tests.api.test_schreiben_api import ABSENDER
 from tests.kern.dokumente.beispiele import JPEG, PDF
@@ -433,6 +433,22 @@ def test_angemeldete_texte_laufen_mit(umgebung: Umgebung) -> None:
     fertig = client.post("/api/schluesselwechsel/abschnitt").json()
     assert fertig["laeuft"] is False
     assert fertig["offene_texte"] == 0
+
+
+def test_texte_der_akte_laufen_mit(umgebung: Umgebung) -> None:
+    """Rechtsgrund, Notiz und Einschätzung kommen mit dem neuen DEK und bleiben lesbar."""
+    client = umgebung.client
+    zu_dritt(umgebung)
+    akte_id = neue_akte(client)
+    texte = {"rechtsgrund": "Werkvertrag", "notiz": "erfunden", "einschaetzung": None}
+    assert client.put(f"{V}/akten/{akte_id}/texte", json=texte).status_code == 204
+    assert entferne(client, "jonas").status_code == 200
+    assert client.get("/api/schluesselwechsel").json()["offene_texte"] == 3
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    with umgebung.fabrik() as session:
+        assert session.get_one(Akte, uuid.UUID(akte_id)).schluesselversion == 2
+    lesen = client.get(f"{V}/akten/{akte_id}/texte").json()
+    assert lesen == {**texte, "nicht_lesbar": []}
 
 
 def test_offene_texte_halten_den_wechsel_offen(

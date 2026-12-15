@@ -241,6 +241,35 @@ def test_ohne_entstehungstag_gegen_eroeffnung_am_eroeffnungstag(session: Session
     assert inhalt.bestandteile == (ohne,)
 
 
+def test_tag_der_eroeffnung_ist_als_vorgabe_der_tag_der_anlage(session: Session) -> None:
+    """Kap. 4.3: der Kalendertag der Anlage in der Zeitzone der Installation, gespeichert."""
+    _, akte_id = neue_akte(session)
+    assert session.get_one(Akte, akte_id).eroeffnet_am == eroeffnungstag(session, akte_id)
+
+
+@pytest.mark.parametrize(
+    ("entstanden_am", "art", "wertstellung"),
+    [
+        (T(2024, 3, 2), "verbindlichkeiten.kosten", T(2024, 3, 2)),
+        (T(2024, 3, 1), "verbindlichkeiten.entstehung", T(2024, 3, 1)),
+        (None, "verbindlichkeiten.entstehung", T(2024, 3, 1)),
+    ],
+)
+def test_genannter_tag_der_eroeffnung_entscheidet(
+    session: Session, entstanden_am: date | None, art: str, wertstellung: date
+) -> None:
+    """Eine übernommene Akte bringt ihren Tag der Eröffnung mit (E-63); nach ihm, nicht nach
+    dem Tag der Anlage, sind Kosten neu oder Altlast (Kap. 4.3)."""
+    haushalt_id, akte_id = neue_akte(session, eroeffnet_am=T(2024, 3, 1))
+    assert session.get_one(Akte, akte_id).eroeffnet_am == T(2024, 3, 1)
+    kosten = Bestandteil(
+        "gv_kosten", Bestandteilart.KOSTEN_VOLLSTRECKUNG, D("12.00"), (), entstanden_am
+    )
+    lege_bestandteil_an(session, akte_id=akte_id, bestandteil=kosten)
+    buchung = gegenbuchung(session, haushalt_id, "verbindlichkeiten.kosten_vollstreckung")
+    assert (buchung.art, buchung.wertstellung) == (art, wertstellung)
+
+
 def test_hauptforderung_nach_eroeffnung_bleibt_altlast(session: Session) -> None:
     """Die Entscheidung betrifft Kosten; Hauptforderung und Zinsen bucht die Erfassung."""
     haushalt_id, akte_id = neue_akte(session)

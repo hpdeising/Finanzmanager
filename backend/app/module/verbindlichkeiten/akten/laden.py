@@ -57,6 +57,8 @@ class AktenKopf:
     richtung: str
     verbraucherdarlehen: bool
     angelegt_am: datetime
+    eroeffnet_am: date
+    """Tag der Eröffnung (Kap. 4.3, E-63)."""
     irrtuemlich: bool = False
     """Als irrtümlich angelegt geschlossen (E-46)."""
 
@@ -167,6 +169,7 @@ def _kopf(akte: Akte, name: str, *, irrtuemlich: bool) -> AktenKopf:
         richtung=akte.richtung,
         verbraucherdarlehen=akte.verbraucherdarlehen,
         angelegt_am=akte.angelegt_am,
+        eroeffnet_am=akte.eroeffnet_am,
         irrtuemlich=irrtuemlich,
     )
 

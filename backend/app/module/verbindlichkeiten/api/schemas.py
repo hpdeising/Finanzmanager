@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.kern.web import Betragstext, Dezimaltext
+from app.module.verbindlichkeiten.akten.texte import LAENGE, Aktentext
 from app.module.verbindlichkeiten.domain import (
     Anrechnungsregel,
     Bestandteilart,
@@ -71,6 +72,17 @@ class AkteEingabe(_Eingabe):
     aktenzeichen_glaeubiger: str | None = None
     verbraucherdarlehen: bool = False
     parameter: Parameter = Field(default_factory=Parameter)
+
+
+class AktentexteEingabe(_Eingabe):
+    """Rechtsgrund, Notiz und Einschätzung (E-57); ersetzt alle drei.
+
+    Ein leerer Text oder einer nur aus Leerraum heißt „keine Angabe“.
+    """
+
+    rechtsgrund: str | None = Field(default=None, max_length=LAENGE["rechtsgrund"])
+    notiz: str | None = Field(default=None, max_length=LAENGE["notiz"])
+    einschaetzung: str | None = Field(default=None, max_length=LAENGE["einschaetzung"])
 
 
 class ZinsregelSchema(_Eingabe):
@@ -148,6 +160,17 @@ class AktenZeile(BaseModel):
     restschuld: Betragstext | None
     irrtuemlich: bool = Field(description="Als irrtümlich angelegt geschlossen (E-46).")
     stufe: Stufe = Field(description="Was der angemeldete Benutzer an der Akte darf (E-54).")
+
+
+class AktentexteAusgabe(BaseModel):
+    """Rechtsgrund, Notiz und Einschätzung (E-57), entschlüsselt; ``null`` ist leer."""
+
+    rechtsgrund: str | None
+    notiz: str | None
+    einschaetzung: str | None
+    nicht_lesbar: list[Aktentext] = Field(
+        description="Texte, die sich nicht öffnen lassen; ihr Wert ist null (E-62)."
+    )
 
 
 class BestandteilAusgabe(BaseModel):
@@ -297,6 +320,7 @@ class AkteDetail(BaseModel):
     glaeubiger_id: uuid.UUID
     glaeubiger_name: str
     aktenzeichen_glaeubiger: str | None
+    eroeffnet_am: date = Field(description="Tag der Eröffnung (Kap. 4.3, E-63).")
     verbraucherdarlehen: bool
     parameter: Parameter
     bestandteile: list[BestandteilAusgabe]

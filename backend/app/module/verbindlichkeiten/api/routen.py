@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from datetime import date
 from typing import Annotated, Final
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 
@@ -25,6 +25,7 @@ from app.kern.import_ import (
 )
 from app.kern.ledger import EingabeUngueltigError as LedgerEingabeError
 from app.kern.ledger import KontoBelegtError, StornoNichtMoeglichError
+from app.kern.sicherheit import schluesselbund_des_benutzers
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import (
     AngemeldetAbh,
@@ -40,6 +41,7 @@ from app.module.verbindlichkeiten.akten import (
     AkteGesperrtError,
     AkteHatBuchungenError,
     Akteninhalt,
+    Aktentexte,
     AkteUnbekanntError,
     EreignisUnbekanntError,
     FreigabeUngueltigError,
@@ -60,11 +62,13 @@ from app.module.verbindlichkeiten.akten import (
     lege_akte_an,
     lege_bestandteil_an,
     lege_glaeubiger_an,
+    lies_aktentexte,
     loesche_akte,
     loesche_ereignis,
     loeschung,
     pruefe_recht,
     schliesse_irrtuemlich,
+    schreibe_aktentexte,
     storniere_zahlung,
     stufen,
     uebertrage,
@@ -77,6 +81,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     AkteDetail,
     AkteEingabe,
     AktenEntfernterAusgabe,
+    AktentexteAusgabe,
+    AktentexteEingabe,
     AktenZeile,
     Angelegt,
     AufgabeAusgabe,
@@ -317,6 +323,65 @@ def lies_akte(
         ),
         meine,
     )
+
+
+@router.get("/akten/{akte_id}/texte")
+def lies_texte(
+    akte_id: uuid.UUID,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+    antwort: Response,
+) -> AktentexteAusgabe:
+    """Rechtsgrund, Notiz und Einschätzung, entschlüsselt (E-57, E-62); ab Stufe ``lesen``.
+
+    Ein Text, der sich nicht öffnen lässt, ist ``null`` und steht in ``nicht_lesbar``. Die
+    Antwort landet in keinem Zwischenspeicher.
+    """
+    antwort.headers["Cache-Control"] = "no-store"
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "lesen")
+        texte = lies_aktentexte(
+            session,
+            haushalt_id=person.haushalt_id,
+            akte_id=akte_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        )
+    return AktentexteAusgabe(
+        rechtsgrund=texte.rechtsgrund,
+        notiz=texte.notiz,
+        einschaetzung=texte.einschaetzung,
+        nicht_lesbar=list(texte.nicht_lesbar),
+    )
+
+
+@router.put("/akten/{akte_id}/texte", status_code=status.HTTP_204_NO_CONTENT)
+def schreibe_texte(
+    akte_id: uuid.UUID,
+    eingabe: AktentexteEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> None:
+    """Rechtsgrund, Notiz und Einschätzung ersetzen, verschlüsselt mit dem DEK (E-57, E-62).
+
+    Ab Stufe ``bearbeiten``. Die Texte sind Angaben des Nutzers; das Programm wertet sie nicht
+    aus (Kap. 1.2). Auch eine als irrtümlich angelegt geschlossene Akte nimmt sie an; E-46
+    sperrt nur Ereignisse, Zahlungen und Bestandteile.
+    """
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        schreibe_aktentexte(
+            session,
+            haushalt_id=person.haushalt_id,
+            akte_id=akte_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            texte=Aktentexte(
+                rechtsgrund=eingabe.rechtsgrund,
+                notiz=eingabe.notiz,
+                einschaetzung=eingabe.einschaetzung,
+            ),
+        )
 
 
 @router.delete("/akten/{akte_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -704,6 +769,7 @@ def _detail(
         glaeubiger_id=inhalt.kopf.glaeubiger_id,
         glaeubiger_name=inhalt.kopf.glaeubiger_name,
         aktenzeichen_glaeubiger=inhalt.kopf.aktenzeichen_glaeubiger,
+        eroeffnet_am=inhalt.kopf.eroeffnet_am,
         verbraucherdarlehen=inhalt.verbraucherdarlehen,
         parameter=Parameter(
             anrechnung=p.anrechnung,

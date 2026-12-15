@@ -65,6 +65,11 @@ from app.module.verbindlichkeiten.akten.rechte import (
     stufe,
     stufen,
 )
+from app.module.verbindlichkeiten.akten.texte import (
+    Aktentexte,
+    lies_aktentexte,
+    schreibe_aktentexte,
+)
 
 __all__ = [
     "AblageFehltError",
@@ -75,6 +80,7 @@ __all__ = [
     "AktenKopf",
     "Aktendokument",
     "Akteninhalt",
+    "Aktentexte",
     "EigeneStufe",
     "EreignisUnbekanntError",
     "ErfasstesEreignis",
@@ -106,12 +112,14 @@ __all__ = [
     "lege_bestandteil_an",
     "lege_glaeubiger_an",
     "lies_aktendokument",
+    "lies_aktentexte",
     "loesche_akte",
     "loesche_aktendokument",
     "loesche_ereignis",
     "loeschung",
     "pruefe_recht",
     "schliesse_irrtuemlich",
+    "schreibe_aktentexte",
     "sichtbar",
     "storniere_zahlung",
     "stufe",

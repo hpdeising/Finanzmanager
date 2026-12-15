@@ -42,6 +42,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.kern.db import Basis, BetragTyp
+from app.kern.zeit import ZEITZONE
 from app.module.verbindlichkeiten.domain import (
     Anrechnungsregel,
     Bestandteilart,
@@ -53,6 +54,10 @@ from app.module.verbindlichkeiten.domain import (
 )
 
 RICHTUNGEN: Final = ("verbindlichkeit", "forderung")
+# Verschlüsselte Texte der Akte mit ihrer Länge in Zeichen (E-57, E-62).
+AKTENTEXTE: Final = {"rechtsgrund": 1_000, "notiz": 20_000, "einschaetzung": 20_000}
+# Nonce (12 Byte) und Tag (16 Byte) von AES-256-GCM.
+_UEBERHANG: Final = 28
 QUELLEN_ZINSREGEL: Final = ("titel", "vertrag")
 # Stufen einer Freigabe (E-54).
 STUFEN: Final = ("lesen", "bearbeiten")
@@ -97,7 +102,12 @@ class Glaeubiger(Basis):
 
 
 class Akte(Basis):
-    """Akte mit ihren Rechenvorgaben (Kap. 4.5, 5.1); Voreinstellungen wie in Kap. 5.1."""
+    """Akte mit ihren Rechenvorgaben (Kap. 4.5, 5.1); Voreinstellungen wie in Kap. 5.1.
+
+    Rechtsgrund, Notiz und Einschätzung sind mit dem DEK verschlüsselt (E-57, E-62; angemeldet
+    in ``db.texte``); ``schluesselversion`` gilt für alle Texte der Zeile und ist ``NULL``
+    genau dann, wenn die Akte keinen Text hat. In UTF-8 hat ein Zeichen höchstens 4 Byte.
+    """
 
     __tablename__ = "akte"
     __table_args__ = (
@@ -118,6 +128,19 @@ class Akte(Basis):
         ),
         ForeignKeyConstraint(
             ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        *(
+            CheckConstraint(
+                f"octet_length({spalte}) BETWEEN {_UEBERHANG + 1} AND {_UEBERHANG + 4 * zeichen}",
+                name=f"{spalte}_laenge",
+            )
+            for spalte, zeichen in AKTENTEXTE.items()
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint(
+            "(schluesselversion IS NULL)"
+            " = (rechtsgrund IS NULL AND notiz IS NULL AND einschaetzung IS NULL)",
+            name="texte_version",
         ),
     )
 
@@ -150,6 +173,15 @@ class Akte(Basis):
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Tag der Eröffnung (Kap. 4.3, E-63); Vorgabe: der Tag von ``angelegt_am`` in der
+    # Zeitzone der Installation.
+    eroeffnet_am: Mapped[date] = mapped_column(
+        Date, server_default=sql_text(f"(now() AT TIME ZONE '{ZEITZONE.key}')::date")
+    )
+    rechtsgrund: Mapped[bytes | None] = mapped_column(LargeBinary)
+    notiz: Mapped[bytes | None] = mapped_column(LargeBinary)
+    einschaetzung: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int | None] = mapped_column(Integer)
 
 
 class AkteKonto(Basis):
