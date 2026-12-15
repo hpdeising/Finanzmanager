@@ -10,6 +10,14 @@ class GlaeubigerUnbekanntError(LookupError):
     """Den Gläubiger gibt es nicht, oder er gehört zu einem anderen Haushalt."""
 
 
+class VertreterUnbekanntError(LookupError):
+    """Der Vertreter gehört nicht zum Haushalt oder ist für die Person nicht sichtbar (404)."""
+
+
+class AktenzeichenUnbekanntError(LookupError):
+    """Das Aktenzeichen gehört nicht zur Akte (404)."""
+
+
 class EreignisUnbekanntError(LookupError):
     """Das Ereignis gibt es nicht, oder es gehört zu einer anderen Akte."""
 

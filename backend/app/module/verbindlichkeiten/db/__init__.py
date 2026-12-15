@@ -10,9 +10,11 @@ from app.module.verbindlichkeiten.db.modelle import (
     QUELLEN_ZINSREGEL,
     RICHTUNGEN,
     STUFEN,
+    VERTRETERTEXTE,
     ZEILE,
     Absender,
     Akte,
+    AkteAktenzeichen,
     AkteDokument,
     AkteFreigabe,
     AkteKonto,
@@ -21,6 +23,7 @@ from app.module.verbindlichkeiten.db.modelle import (
     EreignisBeleg,
     EreignisZeile,
     Glaeubiger,
+    Vertreter,
     ZinsregelZeile,
 )
 
@@ -31,9 +34,11 @@ __all__ = [
     "QUELLEN_ZINSREGEL",
     "RICHTUNGEN",
     "STUFEN",
+    "VERTRETERTEXTE",
     "ZEILE",
     "Absender",
     "Akte",
+    "AkteAktenzeichen",
     "AkteDokument",
     "AkteFreigabe",
     "AkteKonto",
@@ -42,5 +47,6 @@ __all__ = [
     "EreignisBeleg",
     "EreignisZeile",
     "Glaeubiger",
+    "Vertreter",
     "ZinsregelZeile",
 ]

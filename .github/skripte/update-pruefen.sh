@@ -131,8 +131,12 @@ schnappschuss() {
     dokument="$(cat "$ARBEIT/dokument")"
     lies /api/verbindlichkeiten/akten \
         | jq -S '[.[] | {id, aktenzeichen_glaeubiger, glaeubiger_name}]' > "$ziel/akten.json"
+    # Das Aktenzeichen des Gläubigers steht ab Migration 0027 in der Liste „aktenzeichen“ (E-59);
+    # gelesen wird es aus beiden Fassungen, damit der Vergleich den Übertrag prüft.
     lies "/api/verbindlichkeiten/akten/$akte?stichtag=$STICHTAG" | jq -S '{
-        id, glaeubiger_name, aktenzeichen_glaeubiger,
+        id, glaeubiger_name,
+        aktenzeichen_glaeubiger: (.aktenzeichen_glaeubiger
+            // ([.aktenzeichen[]? | select(.stelle == "glaeubiger") | .aktenzeichen] | first)),
         ereignisse: [.ereignisse[] | {id, typ, datum, betrag, storniert}],
         berechnung: (.berechnung | {hauptforderung, zinsen, kosten, restschuld, ueberzahlung})
     }' > "$ziel/akte.json"

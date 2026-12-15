@@ -113,6 +113,25 @@ class Glaeubigerart(StrEnum):
     SONSTIGE = "sonstige"
 
 
+class Vertreterart(StrEnum):
+    """Art eines Vertreters (Kap. 4.5, E-59); eine Angabe des Nutzers, keine Rechengröße."""
+
+    INKASSO = "inkasso"
+    RECHTSANWALT = "rechtsanwalt"
+    SONSTIGE = "sonstige"
+
+
+class Stelle(StrEnum):
+    """Wer ein Aktenzeichen einer Akte vergeben hat (Kap. 4.5, E-59)."""
+
+    GLAEUBIGER = "glaeubiger"
+    VERTRETER = "vertreter"
+    GERICHT = "gericht"
+    GERICHTSVOLLZIEHER = "gerichtsvollzieher"
+    BEHOERDE = "behoerde"
+    SONSTIGE = "sonstige"
+
+
 class Ereignistyp(StrEnum):
     """Ereignistypen in Release 1 (Kap. 4.5)."""
 
@@ -154,6 +173,8 @@ class Ereignistyp(StrEnum):
     ERINNERUNG = "erinnerung"
     # Ergänzt am 08.12.2026: Akte als irrtümlich angelegt schließen (Kap. 6, E-46)
     AKTE_IRRTUEMLICH = "akte_irrtuemlich"
+    # Ergänzt mit M9b: der Vertreter der Akte ab diesem Tag, auch „kein Vertreter“ (E-59)
+    VERTRETERWECHSEL = "vertreterwechsel"
 
     @property
     def ist_zustellung(self) -> bool:

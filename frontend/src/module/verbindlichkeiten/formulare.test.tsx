@@ -12,6 +12,20 @@ afterEach(() => {
 
 const AKTE = "0b6c1e9e-8a8f-4c55-9a55-1f0d6f3c2b11";
 const PFAD = `/api/verbindlichkeiten/akten/${AKTE}/ereignisse`;
+const VERTRETER = "/api/verbindlichkeiten/vertreter";
+const INKASSO = {
+  id: "3e4f5a6b-7c8d-4e9f-a0b1-c2d3e4f5a6b7",
+  name: "Beispiel Forderungsdienst",
+  art: "inkasso",
+};
+const NEU = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
+
+function waehleWechsel(datum = "2025-04-01") {
+  fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+    target: { value: "vertreterwechsel" },
+  });
+  fireEvent.change(screen.getByLabelText("Datum"), { target: { value: datum } });
+}
 
 describe("EreignisFormular", () => {
   it("fragt die Rate nur beim vereinbarten Ratenplan ab und sendet sie als Text", async () => {
@@ -104,6 +118,98 @@ describe("EreignisFormular", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
       target: { value: "eintragungsanordnung" },
     });
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("wählt beim Vertreterwechsel einen bestehenden Vertreter", async () => {
+    const attrappe = bildeApiNach({ [VERTRETER]: [INKASSO], [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    expect(screen.queryByLabelText("Vertreter")).toBeNull();
+    // Die Liste kommt erst mit der Auswahl, damit ein eben angelegter Vertreter darin steht.
+    expect(anfragen(attrappe).some((a) => a.url.endsWith(VERTRETER))).toBe(false);
+    waehleWechsel();
+    expect((screen.getByLabelText("Datum") as HTMLInputElement).required).toBe(true);
+    await screen.findByRole("option", { name: "Beispiel Forderungsdienst (Inkassounternehmen)" });
+    fireEvent.change(screen.getByLabelText("Vertreter"), { target: { value: INKASSO.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "vertreterwechsel",
+      datum: "2025-04-01",
+      vertreter_id: INKASSO.id,
+    });
+  });
+
+  it("trägt ohne gewählten Vertreter das Ende der Vertretung ein", async () => {
+    const attrappe = bildeApiNach({ [VERTRETER]: [INKASSO], [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    waehleWechsel();
+    expect(
+      screen.getByRole("option", { name: "kein Vertreter – der Gläubiger schreibt selbst" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "vertreterwechsel",
+      datum: "2025-04-01",
+      vertreter_id: null,
+    });
+  });
+
+  it("legt einen neuen Vertreter einmal an, auch wenn das Ereignis erst beim zweiten Mal geht", async () => {
+    const attrappe = bildeApiNach({
+      [VERTRETER]: [],
+      [`POST ${VERTRETER}`]: { id: NEU },
+      [`POST ${PFAD}`]: new Response(JSON.stringify({ detail: "Gerade nicht." }), {
+        status: 409,
+        headers: { "Content-Type": "application/json" },
+      }),
+    });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    waehleWechsel();
+    fireEvent.change(screen.getByLabelText("Vertreter"), { target: { value: "neu" } });
+    fireEvent.change(screen.getByLabelText("Name des Vertreters"), {
+      target: { value: "Kanzlei Beispiel" },
+    });
+    fireEvent.change(screen.getByLabelText("Art des Vertreters"), {
+      target: { value: "rechtsanwalt" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    expect(await screen.findByText("Gerade nicht.")).toBeTruthy();
+    const [neu] = anfragen(attrappe).filter(
+      (a) => a.method === "POST" && a.url.endsWith(VERTRETER),
+    );
+    expect(JSON.parse(await neu!.text())).toEqual({
+      name: "Kanzlei Beispiel",
+      art: "rechtsanwalt",
+    });
+    const [ereignis] = anfragen(attrappe).filter(
+      (a) => a.method === "POST" && a.url.endsWith(PFAD),
+    );
+    expect(JSON.parse(await ereignis!.text())).toMatchObject({ vertreter_id: NEU });
+    // Der neue Vertreter steht danach als gewählt im Formular; nochmals Absenden legt keinen an.
+    expect(screen.queryByLabelText("Name des Vertreters")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() =>
+      expect(
+        anfragen(attrappe).filter((a) => a.method === "POST" && a.url.endsWith(PFAD)),
+      ).toHaveLength(2),
+    );
+    expect(
+      anfragen(attrappe).filter((a) => a.method === "POST" && a.url.endsWith(VERTRETER)),
+    ).toHaveLength(1);
+  });
+
+  it("hat beim Vertreterwechsel mit neuem Vertreter keine automatisch erkennbaren Barrieren", async () => {
+    bildeApiNach({ [VERTRETER]: [INKASSO] });
+    const { container } = render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);
+    waehleWechsel();
+    fireEvent.change(screen.getByLabelText("Vertreter"), { target: { value: "neu" } });
     expect(await barrieren(container)).toEqual([]);
   });
 

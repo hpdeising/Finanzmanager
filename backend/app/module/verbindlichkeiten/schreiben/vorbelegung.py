@@ -2,9 +2,9 @@
 """Vorschläge für Empfänger und Felder eines Schreibens (Fachkonzept Kap. 9).
 
 Alles hier ist ein Vorschlag, den der Nutzer ändern kann. Empfänger kommen aus der Akte
-(Gläubiger) oder aus den Stammdaten (Kap. 7): das zentrale Vollstreckungsgericht des Landes
-des Haushalts ist vorausgewählt (Entscheidung vom 06.12.2026). Ein freier Empfänger ist immer
-möglich.
+(Gläubiger, ab M9b auch der Vertreter, E-59) oder aus den Stammdaten (Kap. 7): das zentrale
+Vollstreckungsgericht des Landes des Haushalts ist vorausgewählt (Entscheidung vom
+06.12.2026). Ein freier Empfänger ist immer möglich.
 """
 
 import re
@@ -35,9 +35,12 @@ _TITEL: Final = {
 
 @dataclass(frozen=True, slots=True)
 class Empfaengervorschlag:
+    """Ein Empfänger zur Auswahl; ``zeichen`` ist das Aktenzeichen dieses Empfängers (E-59)."""
+
     kennung: str
     anschrift: Postanschrift
     vorausgewaehlt: bool = False
+    zeichen: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +84,9 @@ def vorbelegung(
     art: Schreibenart,
     *,
     glaeubiger: Postanschrift,
+    glaeubiger_zeichen: str | None = None,
+    vertreter: Postanschrift | None = None,
+    vertreter_zeichen: str | None = None,
     ereignisse: Sequence[Ereignis],
     ausgeglichen_am: date | None,
     laufende_rate: Decimal | None,
@@ -88,9 +94,26 @@ def vorbelegung(
     gerichte: Vollstreckungsgerichte,
     auskunfteien: Auskunfteien,
 ) -> Vorbelegung:
-    """Empfänger zur Auswahl und vorbelegte Felder des Schreibens ``art``."""
+    """Empfänger zur Auswahl und vorbelegte Felder des Schreibens ``art``.
+
+    Ein Schreiben an den Gläubiger schlägt den ``vertreter`` der Akte am Tag des Schreibens
+    vor, wenn es einen gibt, sonst den Gläubiger; jeden mit seinem eigenen Aktenzeichen
+    (Kap. 9, E-59). Der Gläubiger bleibt zur Auswahl.
+    """
     if art.empfaenger is Empfaengerart.GLAEUBIGER:
-        empfaenger = (Empfaengervorschlag("glaeubiger", glaeubiger, vorausgewaehlt=True),)
+        an_glaeubiger = Empfaengervorschlag(
+            "glaeubiger", glaeubiger, vorausgewaehlt=vertreter is None, zeichen=glaeubiger_zeichen
+        )
+        empfaenger = (
+            (an_glaeubiger,)
+            if vertreter is None
+            else (
+                Empfaengervorschlag(
+                    "vertreter", vertreter, vorausgewaehlt=True, zeichen=vertreter_zeichen
+                ),
+                an_glaeubiger,
+            )
+        )
     elif art.empfaenger is Empfaengerart.VOLLSTRECKUNGSGERICHT:
         empfaenger = tuple(
             Empfaengervorschlag(

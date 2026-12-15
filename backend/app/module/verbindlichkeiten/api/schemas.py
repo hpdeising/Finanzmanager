@@ -21,8 +21,10 @@ from app.module.verbindlichkeiten.domain import (
     Ereignistyp,
     Glaeubigerart,
     Gruppe,
+    Stelle,
     Tageszaehlung,
     Teilung,
+    Vertreterart,
     Zahltag,
     Zinsbeginn,
     Zinsregeltyp,
@@ -50,7 +52,8 @@ Kontaktzeile = Annotated[
     Annotated[str, Field(max_length=ZEILE, pattern=r"^[^\x00-\x1f]*$")] | None,
     BeforeValidator(_ohne_rand),
 ]
-"""Kontaktangabe am Gläubiger (E-57): eine Zeile bis 300 Zeichen ohne Steuerzeichen."""
+"""Kontaktangabe am Gläubiger oder Vertreter (E-57, E-59): eine Zeile bis 300 Zeichen ohne
+Steuerzeichen; auch das Aktenzeichen."""
 
 
 # --- Eingaben ---------------------------------------------------------------------------------
@@ -77,6 +80,37 @@ class GlaeubigerAenderung(GlaeubigerEingabe):
     notiz: str | None = Field(default=None, max_length=NOTIZ)
 
 
+class VertreterEingabe(_Eingabe):
+    """Neuer Vertreter (Kap. 4.5, E-59); die Notiz kommt mit der Änderung dazu."""
+
+    name: str = Field(min_length=1)
+    art: Vertreterart
+    anschrift: Textangabe = None
+    ansprechpartner: Kontaktzeile = None
+    telefon: Kontaktzeile = None
+    email: Kontaktzeile = None
+
+
+class VertreterAenderung(VertreterEingabe):
+    """Alle Angaben eines Vertreters; ersetzt die bisherigen (E-59, E-62).
+
+    Eine leere Angabe heißt „keine Angabe“. Die Notiz wird mit dem DEK verschlüsselt.
+    """
+
+    notiz: str | None = Field(default=None, max_length=NOTIZ)
+
+
+class AktenzeichenEingabe(_Eingabe):
+    """Ein weiteres Aktenzeichen der Akte mit der Stelle, die es vergeben hat (E-59).
+
+    ``vertreter_id`` nennt den Vertreter, nur und immer bei der Stelle ``vertreter``.
+    """
+
+    stelle: Stelle
+    aktenzeichen: str = Field(min_length=1)
+    vertreter_id: uuid.UUID | None = None
+
+
 class Parameter(_Eingabe):
     """Aktenparameter (Kap. 5.1) mit den Voreinstellungen des Fachkonzepts."""
 
@@ -91,7 +125,9 @@ class Parameter(_Eingabe):
 
 class AkteEingabe(_Eingabe):
     glaeubiger_id: uuid.UUID
-    aktenzeichen_glaeubiger: str | None = None
+    aktenzeichen_glaeubiger: Kontaktzeile = Field(
+        default=None, description="Wird das erste Aktenzeichen der Akte, Stelle Gläubiger (E-59)."
+    )
     verbraucherdarlehen: bool = False
     parameter: Parameter = Field(default_factory=Parameter)
 
@@ -138,6 +174,8 @@ class EreignisEingabe(_Eingabe):
     # Nur bei eintragungsanordnung, optional; belegt V-04 vor (Kap. 4.5, 9, 08.12.2026).
     dr_aktenzeichen: Textangabe = None
     gerichtsvollzieher: Textangabe = None
+    # Nur bei vertreterwechsel: der Vertreter ab diesem Tag; null heißt „kein Vertreter“ (E-59).
+    vertreter_id: uuid.UUID | None = None
 
 
 class ZahlungEingabe(_Eingabe):
@@ -191,10 +229,44 @@ class GlaeubigerDetail(BaseModel):
     bearbeiten: bool = Field(description="Der angemeldete Benutzer darf die Angaben ändern.")
 
 
+class VertreterAusgabe(BaseModel):
+    id: uuid.UUID
+    name: str
+    art: Vertreterart
+
+
+class VertreterDetail(BaseModel):
+    """Ein Vertreter mit entschlüsselter Notiz (E-59, E-62); ``null`` ist keine Angabe."""
+
+    id: uuid.UUID
+    name: str
+    art: Vertreterart
+    anschrift: str | None
+    ansprechpartner: str | None
+    telefon: str | None
+    email: str | None
+    notiz: str | None
+    notiz_nicht_lesbar: bool = Field(
+        description="Die Notiz lässt sich nicht öffnen; ``notiz`` ist dann null (E-62)."
+    )
+    bearbeiten: bool = Field(description="Der angemeldete Benutzer darf die Angaben ändern.")
+
+
+class AktenzeichenAusgabe(BaseModel):
+    """Ein Aktenzeichen der Akte; ``vertreter`` nur bei der Stelle ``vertreter`` (E-59)."""
+
+    id: uuid.UUID
+    stelle: Stelle
+    aktenzeichen: str
+    vertreter: VertreterAusgabe | None
+
+
 class AktenZeile(BaseModel):
     id: uuid.UUID
     glaeubiger_name: str
-    aktenzeichen_glaeubiger: str | None
+    aktenzeichen_glaeubiger: str | None = Field(
+        description="Das zuerst erfasste Aktenzeichen des Gläubigers (E-59)."
+    )
     angelegt_am: datetime
     status: Status | None
     restschuld: Betragstext | None
@@ -234,6 +306,10 @@ class EreignisAusgabe(BaseModel):
     rate: Betragstext | None
     dr_aktenzeichen: str | None
     gerichtsvollzieher: str | None
+    vertreter: VertreterAusgabe | None = Field(
+        description="Nur bei vertreterwechsel: der Vertreter ab diesem Tag; null heißt "
+        "„kein Vertreter“ (E-59)."
+    )
     storniert: bool
 
 
@@ -359,7 +435,12 @@ class AkteDetail(BaseModel):
     stichtag: date
     glaeubiger_id: uuid.UUID
     glaeubiger_name: str
-    aktenzeichen_glaeubiger: str | None
+    aktenzeichen: list[AktenzeichenAusgabe] = Field(
+        description="Alle Aktenzeichen der Akte in der Reihenfolge der Erfassung (E-59)."
+    )
+    vertreter: VertreterAusgabe | None = Field(
+        description="Vertreter der Akte am Stichtag; null heißt, der Gläubiger schreibt selbst."
+    )
     eroeffnet_am: date = Field(description="Tag der Eröffnung (Kap. 4.3, E-63).")
     verbraucherdarlehen: bool
     parameter: Parameter

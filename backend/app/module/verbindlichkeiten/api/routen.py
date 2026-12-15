@@ -42,6 +42,8 @@ from app.module.verbindlichkeiten.akten import (
     AkteHatBuchungenError,
     Akteninhalt,
     Aktentexte,
+    Aktenzeichen,
+    AktenzeichenUnbekanntError,
     AkteUnbekanntError,
     EreignisUnbekanntError,
     FreigabeUngueltigError,
@@ -50,7 +52,10 @@ from app.module.verbindlichkeiten.akten import (
     IrrtuemlichNichtMoeglichError,
     KeinRechtError,
     Stufe,
+    Vertreterangaben,
+    VertreterUnbekanntError,
     aendere_glaeubiger,
+    aendere_vertreter,
     akten,
     akten_entfernter,
     entziehe,
@@ -62,21 +67,27 @@ from app.module.verbindlichkeiten.akten import (
     irrtuemlich,
     lade_akte,
     lege_akte_an,
+    lege_aktenzeichen_an,
     lege_bestandteil_an,
     lege_glaeubiger_an,
+    lege_vertreter_an,
     lies_aktentexte,
     lies_glaeubiger,
+    lies_vertreter,
     loesche_akte,
+    loesche_aktenzeichen,
     loesche_ereignis,
     loeschung,
     pruefe_glaeubiger,
     pruefe_recht,
+    pruefe_vertreter,
     schliesse_irrtuemlich,
     schreibe_aktentexte,
     storniere_zahlung,
     stufen,
     uebertrage,
     uebertrage_akten_entfernter,
+    vertreter_sichtbar,
     von_der_datenbank_gesperrt,
 )
 from app.module.verbindlichkeiten.akten.irrtuemlich import GESPERRT
@@ -87,6 +98,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     AktenEntfernterAusgabe,
     AktentexteAusgabe,
     AktentexteEingabe,
+    AktenzeichenAusgabe,
+    AktenzeichenEingabe,
     AktenZeile,
     Angelegt,
     AufgabeAusgabe,
@@ -113,19 +126,25 @@ from app.module.verbindlichkeiten.api.schemas import (
     UebertragungEntfernterAusgabe,
     UebertragungEntfernterEingabe,
     VerjaehrungAusgabe,
+    VertreterAenderung,
+    VertreterAusgabe,
+    VertreterDetail,
+    VertreterEingabe,
     VorschlagAusgabe,
     ZahlungEingabe,
     ZinsregelSchema,
 )
 from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
-from app.module.verbindlichkeiten.db import Glaeubiger
+from app.module.verbindlichkeiten.db import Glaeubiger, Vertreter
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Bestandteil,
     EingabeUngueltigError,
     Ereignis,
+    Vertreterart,
     Zahlung,
     Zinsregel,
+    vertreter_am,
 )
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
 from app.module.verbindlichkeiten.status import (
@@ -153,9 +172,11 @@ def _fachfehler() -> Generator[None]:
         yield
     except (
         AkteUnbekanntError,
+        AktenzeichenUnbekanntError,
         EreignisUnbekanntError,
         GlaeubigerUnbekanntError,
         LaufUnbekanntError,
+        VertreterUnbekanntError,
         ZeileUnbekanntError,
     ) as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
@@ -273,6 +294,99 @@ def aendere_einen_glaeubiger(
         )
 
 
+# --- Vertreter (Kap. 4.5, E-59) -----------------------------------------------------------------
+
+
+@router.get("/vertreter")
+def liste_vertreter(session: Sitzung, person: PersonAbh) -> list[VertreterAusgabe]:
+    """Vertreter des Haushalts, die der Benutzer sieht; sichtbar wie ein Gläubiger (E-59)."""
+    zeilen = session.scalars(
+        select(Vertreter).where(vertreter_sichtbar(person)).order_by(Vertreter.name)
+    )
+    return [_vertreter(v) for v in zeilen]
+
+
+@router.post("/vertreter", status_code=status.HTTP_201_CREATED)
+def neuer_vertreter(
+    eingabe: VertreterEingabe, session: Sitzung, anmeldung: AngemeldetAbh
+) -> Angelegt:
+    with _fachfehler():
+        return Angelegt(
+            id=lege_vertreter_an(
+                session,
+                haushalt_id=anmeldung.haushalt_id,
+                angelegt_von=anmeldung.benutzer_id,
+                bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+                angaben=Vertreterangaben(**eingabe.model_dump()),
+            )
+        )
+
+
+@router.get("/vertreter/{vertreter_id}")
+def lies_einen_vertreter(
+    vertreter_id: uuid.UUID,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+    antwort: Response,
+) -> VertreterDetail:
+    """Ein Vertreter mit entschlüsselter Notiz (Kap. 4.5, 11.1; E-59, E-62).
+
+    Für jeden, der ihn sieht; ``bearbeiten`` sagt, ob er ihn auch ändern darf. Die Antwort
+    landet in keinem Zwischenspeicher.
+    """
+    antwort.headers["Cache-Control"] = "no-store"
+    with _fachfehler():
+        bearbeiten = pruefe_vertreter(session, person, vertreter_id)
+        daten = lies_vertreter(
+            session,
+            haushalt_id=person.haushalt_id,
+            vertreter_id=vertreter_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        )
+    angaben = daten.angaben
+    return VertreterDetail(
+        id=daten.id,
+        name=angaben.name,
+        art=angaben.art,
+        anschrift=angaben.anschrift,
+        ansprechpartner=angaben.ansprechpartner,
+        telefon=angaben.telefon,
+        email=angaben.email,
+        notiz=angaben.notiz,
+        notiz_nicht_lesbar=daten.notiz_nicht_lesbar,
+        bearbeiten=bearbeiten,
+    )
+
+
+@router.put("/vertreter/{vertreter_id}", status_code=status.HTTP_204_NO_CONTENT)
+def aendere_einen_vertreter(
+    vertreter_id: uuid.UUID,
+    eingabe: VertreterAenderung,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> None:
+    """Alle Angaben eines Vertreters ersetzen; die Notiz verschlüsselt mit dem DEK (E-59, E-62).
+
+    Ändern darf, wer ihn angelegt hat, und außerhalb von ``haushalt_getrennt`` jeder, solange
+    dieser Benutzer aktiv ist; wer ihn nur über eine Akte sieht, bekommt 403.
+    """
+    with _fachfehler():
+        pruefe_vertreter(session, person, vertreter_id, aendern=True)
+        aendere_vertreter(
+            session,
+            haushalt_id=person.haushalt_id,
+            vertreter_id=vertreter_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            angaben=Vertreterangaben(**eingabe.model_dump()),
+        )
+
+
+def _vertreter(v: Vertreter) -> VertreterAusgabe:
+    return VertreterAusgabe(id=v.id, name=v.name, art=Vertreterart(v.art))
+
+
 # --- Akten --------------------------------------------------------------------------------------
 
 
@@ -374,6 +488,7 @@ def lies_akte(
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
         was = loeschung(session, haushalt_id=haushalt_id, akte_id=akte_id)
         irrtum = irrtuemlich(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        genannt = _genannte_vertreter(session, haushalt_id, inhalt)
     return _detail(
         inhalt,
         stichtag or heute(),
@@ -391,6 +506,7 @@ def lies_akte(
             grund=irrtum.grund,
         ),
         meine,
+        genannt,
     )
 
 
@@ -511,6 +627,8 @@ def neues_ereignis(
 ) -> Angelegt:
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
+        if eingabe.vertreter_id is not None:
+            pruefe_vertreter(session, person, eingabe.vertreter_id)
         ereignis = Ereignis(
             eingabe.typ,
             eingabe.datum,
@@ -520,6 +638,7 @@ def neues_ereignis(
             rate=eingabe.rate,
             dr_aktenzeichen=eingabe.dr_aktenzeichen,
             gerichtsvollzieher=eingabe.gerichtsvollzieher,
+            vertreter_id=eingabe.vertreter_id,
         )
         return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=ereignis))
 
@@ -551,6 +670,43 @@ def storno(akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, person:
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         storniere_zahlung(session, akte_id=akte_id, ereignis_id=ereignis_id)
+
+
+@router.post("/akten/{akte_id}/aktenzeichen", status_code=status.HTTP_201_CREATED)
+def neues_aktenzeichen(
+    akte_id: uuid.UUID, eingabe: AktenzeichenEingabe, session: Sitzung, person: PersonAbh
+) -> Angelegt:
+    """Ein weiteres Aktenzeichen an der Akte (E-59); ab Stufe ``bearbeiten``.
+
+    Den Vertreter muss der Benutzer sehen. Auch eine als irrtümlich angelegt geschlossene Akte
+    nimmt es an.
+    """
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        if eingabe.vertreter_id is not None:
+            pruefe_vertreter(session, person, eingabe.vertreter_id)
+        return Angelegt(
+            id=lege_aktenzeichen_an(
+                session,
+                haushalt_id=person.haushalt_id,
+                akte_id=akte_id,
+                stelle=eingabe.stelle,
+                aktenzeichen=eingabe.aktenzeichen,
+                vertreter_id=eingabe.vertreter_id,
+            )
+        )
+
+
+@router.delete(
+    "/akten/{akte_id}/aktenzeichen/{aktenzeichen_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def entferne_aktenzeichen(
+    akte_id: uuid.UUID, aktenzeichen_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> None:
+    """Ein Aktenzeichen der Akte löschen (E-59); ab Stufe ``bearbeiten``."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        loesche_aktenzeichen(session, akte_id=akte_id, aktenzeichen_id=aktenzeichen_id)
 
 
 # --- Freigaben und Übertragung (Kap. 11.1, Rechte; E-54) ----------------------------------------
@@ -692,6 +848,34 @@ def bestaetige_zeile(
 # --- Auswertung ---------------------------------------------------------------------------------
 
 
+def _genannte_vertreter(
+    session: Sitzung, haushalt_id: uuid.UUID, inhalt: Akteninhalt
+) -> dict[uuid.UUID, VertreterAusgabe]:
+    """Die Vertreter, die die Akte nennt (Aktenzeichen, ``vertreterwechsel``).
+
+    Wer die Akte sieht, sieht auch sie (``vertreter_sichtbar``).
+    """
+    ids = {z.vertreter_id for z in inhalt.kopf.aktenzeichen if z.vertreter_id is not None}
+    ids |= {e.ereignis.vertreter_id for e in inhalt.erfasst if e.ereignis.vertreter_id is not None}
+    if not ids:
+        return {}
+    zeilen = session.scalars(
+        select(Vertreter).where(Vertreter.id.in_(ids), Vertreter.haushalt_id == haushalt_id)
+    )
+    return {v.id: _vertreter(v) for v in zeilen}
+
+
+def _aktenzeichen(
+    z: Aktenzeichen, genannt: dict[uuid.UUID, VertreterAusgabe]
+) -> AktenzeichenAusgabe:
+    return AktenzeichenAusgabe(
+        id=z.id,
+        stelle=z.stelle,
+        aktenzeichen=z.aktenzeichen,
+        vertreter=genannt.get(z.vertreter_id) if z.vertreter_id is not None else None,
+    )
+
+
 def _berechne(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> Ergebnis:
     return berechne(
         inhalt.parameter, inhalt.bestandteile, inhalt.zahlungen, stichtag, stammdaten.basiszinsreihe
@@ -705,6 +889,7 @@ def _detail(
     loeschung: LoeschungAusgabe,
     irrtum: IrrtuemlichAusgabe,
     stufe: Stufe,
+    genannt: dict[uuid.UUID, VertreterAusgabe],
 ) -> AkteDetail:
     """Inhalt mit Berechnung, Fristen, Verjährung und Status zum ``stichtag``.
 
@@ -831,13 +1016,15 @@ def _detail(
         )
 
     p = inhalt.parameter
+    vertreter_id = vertreter_am(inhalt.ereignisse, stichtag)
     return AkteDetail(
         stufe=stufe,
         id=inhalt.kopf.id,
         stichtag=stichtag,
         glaeubiger_id=inhalt.kopf.glaeubiger_id,
         glaeubiger_name=inhalt.kopf.glaeubiger_name,
-        aktenzeichen_glaeubiger=inhalt.kopf.aktenzeichen_glaeubiger,
+        aktenzeichen=[_aktenzeichen(z, genannt) for z in inhalt.kopf.aktenzeichen],
+        vertreter=genannt.get(vertreter_id) if vertreter_id is not None else None,
         eroeffnet_am=inhalt.kopf.eroeffnet_am,
         verbraucherdarlehen=inhalt.verbraucherdarlehen,
         parameter=Parameter(
@@ -878,6 +1065,11 @@ def _detail(
                 rate=e.ereignis.rate,
                 dr_aktenzeichen=e.ereignis.dr_aktenzeichen,
                 gerichtsvollzieher=e.ereignis.gerichtsvollzieher,
+                vertreter=(
+                    genannt.get(e.ereignis.vertreter_id)
+                    if e.ereignis.vertreter_id is not None
+                    else None
+                ),
                 storniert=e.storniert,
             )
             for e in inhalt.erfasst

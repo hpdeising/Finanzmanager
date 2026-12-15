@@ -16,7 +16,15 @@ const DETAIL = {
   stichtag: "2025-06-30",
   glaeubiger_id: "5d0f4a3e-1c2b-4a9d-8e7f-6a5b4c3d2e1f",
   glaeubiger_name: "Muster Inkasso",
-  aktenzeichen_glaeubiger: "AZ-7",
+  aktenzeichen: [
+    {
+      id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      stelle: "glaeubiger",
+      aktenzeichen: "AZ-7",
+      vertreter: null,
+    },
+  ],
+  vertreter: null,
   eroeffnet_am: "2024-03-01",
   verbraucherdarlehen: false,
   parameter: {
@@ -313,6 +321,101 @@ describe("Akte", () => {
     ).toBeTruthy();
   });
 
+  it("zeigt Vertreter und Aktenzeichen; Aktenzeichen lassen sich löschen", async () => {
+    const inkasso = {
+      id: "3e4f5a6b-7c8d-4e9f-a0b1-c2d3e4f5a6b7",
+      name: "Beispiel Forderungsdienst",
+      art: "inkasso",
+    };
+    const zeichenId = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+    const mitVertreter = {
+      ...DETAIL,
+      aktenzeichen: [
+        ...DETAIL.aktenzeichen,
+        { id: zeichenId, stelle: "vertreter", aktenzeichen: "INK-99/25", vertreter: inkasso },
+      ],
+      vertreter: inkasso,
+      ereignisse: [
+        ...DETAIL.ereignisse,
+        {
+          id: "8d7c6b5a-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+          typ: "vertreterwechsel",
+          datum: "2025-01-10",
+          versaeumnisurteil: false,
+          bekanntgabe_am: null,
+          gericht_land: null,
+          betrag: null,
+          rate: null,
+          dr_aktenzeichen: null,
+          gerichtsvollzieher: null,
+          storniert: false,
+          vertreter: inkasso,
+        },
+      ],
+    };
+    const attrappe = bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: mitVertreter,
+      [`DELETE /api/verbindlichkeiten/akten/${ID}/aktenzeichen/${zeichenId}`]: new Response(null, {
+        status: 204,
+      }),
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByRole("heading", { name: "Vertreter und Aktenzeichen" })).toBeTruthy();
+    expect(screen.getByText(/Aktenzeichen AZ-7/)).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Beispiel Forderungsdienst" });
+    expect(link.getAttribute("href")).toBe(`#/vertreter/${inkasso.id}`);
+    expect(screen.getByText("INK-99/25")).toBeTruthy();
+    expect(screen.getByText(/Vertreter: Beispiel Forderungsdienst/)).toBeTruthy();
+    // Der Vertreterwechsel nennt den neuen Vertreter in der Ereignisliste.
+    expect(screen.getAllByText("Beispiel Forderungsdienst").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Aktenzeichen INK-99/25 löschen" }));
+    await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(true));
+  });
+
+  it("nennt ohne Vertreter den Gläubiger als Schreibenden", async () => {
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
+    render(<Akte id={ID} />);
+    expect(
+      await screen.findByText("Kein Vertreter am Stichtag – der Gläubiger schreibt selbst."),
+    ).toBeTruthy();
+  });
+
+  it("fügt ein Aktenzeichen eines Vertreters hinzu", async () => {
+    const inkasso = {
+      id: "3e4f5a6b-7c8d-4e9f-a0b1-c2d3e4f5a6b7",
+      name: "Beispiel Forderungsdienst",
+      art: "inkasso",
+    };
+    const attrappe = bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      "/api/verbindlichkeiten/vertreter": [inkasso],
+      [`POST /api/verbindlichkeiten/akten/${ID}/aktenzeichen`]: { id: "z1" },
+    });
+    render(<Akte id={ID} />);
+    const formular = await screen.findByRole("form", { name: "Aktenzeichen hinzufügen" });
+    expect(formular).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Stelle"), { target: { value: "vertreter" } });
+    // Ohne Wahl des Vertreters geht nichts hinaus.
+    fireEvent.change(screen.getByLabelText("Aktenzeichen"), { target: { value: "INK-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aktenzeichen hinzufügen" }));
+    expect(await screen.findByText(/Wähle den Vertreter/)).toBeTruthy();
+    await screen.findByRole("option", { name: "Beispiel Forderungsdienst (Inkassounternehmen)" });
+    const auswahl = screen
+      .getAllByLabelText("Vertreter")
+      .find((e) => e.id === "az-vertreter") as HTMLSelectElement;
+    fireEvent.change(auswahl, { target: { value: inkasso.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Aktenzeichen hinzufügen" }));
+    await waitFor(() =>
+      expect(anfragen(attrappe).some((a) => a.url.endsWith("/aktenzeichen"))).toBe(true),
+    );
+    const post = anfragen(attrappe).find((a) => a.url.endsWith("/aktenzeichen"));
+    expect(JSON.parse(await post!.text())).toEqual({
+      stelle: "vertreter",
+      aktenzeichen: "INK-1",
+      vertreter_id: inkasso.id,
+    });
+  });
+
   it("zeigt die Dokumente der Akte", async () => {
     bildeApiNach({
       [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
@@ -430,6 +533,9 @@ describe("Akte", () => {
     expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
+    // Aktenzeichen bleiben pflegbar, damit Post sich der Akte weiter zuordnen lässt (E-59).
+    expect(screen.getByRole("form", { name: "Aktenzeichen hinzufügen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Aktenzeichen AZ-7 löschen" })).toBeTruthy();
     // Dokumente bleiben les- und löschbar (P-10). Gewartet wird, bis die Liste geladen ist;
     // sonst fragt sie erst nach dem Test an, wenn fetch schon nicht mehr nachgebildet ist.
     expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
@@ -448,9 +554,16 @@ describe("Akte", () => {
     render(<Akte id={ID} />);
     expect(await screen.findByText(/Du darfst sie nur lesen/)).toBeTruthy();
     expect(screen.getByText("862,34 €")).toBeTruthy();
-    for (const formular of ["Bestandteil", "Zahlung", "Ereignis", "Dokument hochladen"]) {
+    for (const formular of [
+      "Bestandteil",
+      "Zahlung",
+      "Ereignis",
+      "Dokument hochladen",
+      "Aktenzeichen hinzufügen",
+    ]) {
       expect(screen.queryByRole("form", { name: formular })).toBeNull();
     }
+    expect(screen.queryByRole("button", { name: "Aktenzeichen AZ-7 löschen" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Akte löschen" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();

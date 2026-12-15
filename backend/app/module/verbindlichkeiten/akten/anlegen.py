@@ -34,10 +34,12 @@ from app.kern.ledger import (
     lege_konto_an,
     storniere,
 )
+from app.module.verbindlichkeiten.akten.aktenzeichen import lege_aktenzeichen_an
 from app.module.verbindlichkeiten.akten.fehler import (
     AkteUnbekanntError,
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
+    VertreterUnbekanntError,
 )
 from app.module.verbindlichkeiten.akten.glaeubiger import bereinigte_zeile, bereinigter_name
 from app.module.verbindlichkeiten.akten.irrtuemlich import pruefe_offen
@@ -49,6 +51,7 @@ from app.module.verbindlichkeiten.db import (
     BestandteilZeile,
     EreignisZeile,
     Glaeubiger,
+    Vertreter,
     ZinsregelZeile,
 )
 from app.module.verbindlichkeiten.domain import (
@@ -59,6 +62,7 @@ from app.module.verbindlichkeiten.domain import (
     Ereignistyp,
     Glaeubigerart,
     Gruppe,
+    Stelle,
     Zahlung,
 )
 
@@ -140,12 +144,15 @@ def lege_akte_an(
     """Akte mit Zahlungskonto anlegen; Voreinstellungen der Parameter wie in Kap. 5.1.
 
     ``eigentuemer_id`` ist die Person, der die Akte gehört (Kap. 4.5, ab M9a).
+    ``aktenzeichen_glaeubiger`` wird das erste Aktenzeichen der Akte, mit der Stelle
+    ``glaeubiger`` (E-59); leer ergibt keines.
     ``eroeffnet_am`` ist der Tag der Eröffnung (Kap. 4.3); ohne Angabe der Tag der Anlage in
     der Zeitzone der Installation. Einen anderen Tag bringt nur eine übernommene Akte mit
     (E-63).
 
     Raises:
         GlaeubigerUnbekanntError: wenn der Gläubiger nicht zum Haushalt gehört.
+        EingabeUngueltigError: wenn das Aktenzeichen mehrzeilig oder zu lang ist.
     """
     parameter = parameter or Aktenparameter()
     if richtung not in RICHTUNGEN:
@@ -159,7 +166,6 @@ def lege_akte_an(
         haushalt_id=haushalt_id,
         eigentuemer_id=eigentuemer_id,
         glaeubiger_id=glaeubiger_id,
-        aktenzeichen_glaeubiger=aktenzeichen_glaeubiger,
         richtung=richtung,
         verbraucherdarlehen=verbraucherdarlehen,
         anrechnung=parameter.anrechnung.value,
@@ -174,6 +180,14 @@ def lege_akte_an(
     session.add(akte)
     session.flush()
     session.add_all(AkteTeilungstag(akte_id=akte.id, tag=tag) for tag in parameter.teilungstage)
+    if aktenzeichen_glaeubiger is not None and aktenzeichen_glaeubiger.strip():
+        lege_aktenzeichen_an(
+            session,
+            haushalt_id=haushalt_id,
+            akte_id=akte.id,
+            stelle=Stelle.GLAEUBIGER,
+            aktenzeichen=aktenzeichen_glaeubiger,
+        )
     _verknuepfe(session, akte, ROLLE_ZAHLUNGEN, "passiv", "Zahlungen")
     return akte.id
 
@@ -268,14 +282,20 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         AkteUnbekanntError: bei unbekannter Akte.
         AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
         EingabeUngueltigError: bei einem Ereignis ``zahlung`` oder ``akte_irrtuemlich``.
+        VertreterUnbekanntError: wenn der Vertreter eines ``vertreterwechsel`` nicht zum
+            Haushalt gehört; ob die Person ihn sieht, prüft der Aufrufer.
     """
-    _offene_akte(session, akte_id)
+    akte = _offene_akte(session, akte_id)
     if ereignis.typ is Ereignistyp.ZAHLUNG:
         msg = "Eine Zahlung entsteht mit ihrer Buchung über erfasse_zahlung."
         raise EingabeUngueltigError(msg)
     if ereignis.typ is Ereignistyp.AKTE_IRRTUEMLICH:
         msg = "Als irrtümlich angelegt wird eine Akte über die eigene Aktion geschlossen."
         raise EingabeUngueltigError(msg)
+    if ereignis.vertreter_id is not None:
+        vertreter = session.get(Vertreter, ereignis.vertreter_id)
+        if vertreter is None or vertreter.haushalt_id != akte.haushalt_id:
+            raise VertreterUnbekanntError(str(ereignis.vertreter_id))
     zeile = EreignisZeile(
         akte_id=akte_id, typ=ereignis.typ.value, datum=ereignis.datum, details=details(ereignis)
     )
@@ -369,6 +389,9 @@ def details(ereignis: Ereignis) -> dict[str, Any]:
         werte["dr_aktenzeichen"] = ereignis.dr_aktenzeichen
     if ereignis.gerichtsvollzieher is not None:
         werte["gerichtsvollzieher"] = ereignis.gerichtsvollzieher
+    if ereignis.typ is Ereignistyp.VERTRETERWECHSEL:
+        # Ohne Vertreter steht ``null`` da: „kein Vertreter“, der Gläubiger schreibt selbst.
+        werte["vertreter"] = None if ereignis.vertreter_id is None else str(ereignis.vertreter_id)
     return werte
 
 
@@ -379,6 +402,7 @@ def ereignis_aus(typ: str, datum: date | None, werte: dict[str, Any]) -> Ereigni
         ValueError: bei einem unbekannten Typ oder ungültigen Details.
     """
     bekanntgabe = werte.get("bekanntgabe_am")
+    vertreter = werte.get("vertreter")
     return Ereignis(
         Ereignistyp(typ),
         datum,
@@ -389,6 +413,7 @@ def ereignis_aus(typ: str, datum: date | None, werte: dict[str, Any]) -> Ereigni
         rate=betrag(werte["rate"]) if "rate" in werte else None,
         dr_aktenzeichen=werte.get("dr_aktenzeichen"),
         gerichtsvollzieher=werte.get("gerichtsvollzieher"),
+        vertreter_id=uuid.UUID(vertreter) if vertreter else None,
     )
 
 

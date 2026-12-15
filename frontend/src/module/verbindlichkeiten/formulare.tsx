@@ -6,6 +6,13 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { betragAusEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { BESTANDTEILART, EREIGNISTYP, ZINSREGELTYP } from "./texte";
+import {
+  KEINE_WAHL,
+  VertreterFelder,
+  vertreterIdAus,
+  useVertreterliste,
+  type VertreterWahl,
+} from "./Vertreter";
 
 type Fertig = () => void;
 
@@ -206,9 +213,12 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
   const [bekanntgabe, setBekanntgabe] = useState("");
   const [drAktenzeichen, setDrAktenzeichen] = useState("");
   const [gerichtsvollzieher, setGerichtsvollzieher] = useState("");
+  const [vertreter, setVertreter] = useState<VertreterWahl>(KEINE_WAHL);
   const [fehler, setFehler] = useState<string | null>(null);
   const mitRate = typ === "ratenplan_vereinbart";
   const anordnung = typ === "eintragungsanordnung";
+  const wechsel = typ === "vertreterwechsel";
+  const [vertreterliste, nachladen] = useVertreterliste(wechsel);
 
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -226,6 +236,16 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
           ...(gerichtsvollzieher.trim() ? { gerichtsvollzieher: gerichtsvollzieher.trim() } : {}),
         }
       : {};
+    // Vertreterwechsel (E-59): leer heißt, der Gläubiger schreibt ab dem Datum selbst.
+    let zumWechsel = {};
+    if (wechsel) {
+      const gewaehlt = await vertreterIdAus(vertreter, setVertreter, nachladen);
+      if ("fehler" in gewaehlt) {
+        setFehler(gewaehlt.fehler);
+        return;
+      }
+      zumWechsel = { vertreter_id: gewaehlt.id };
+    }
     const { error } = await api.POST("/api/verbindlichkeiten/akten/{akte_id}/ereignisse", {
       params: { path: { akte_id: akteId } },
       body: {
@@ -233,6 +253,7 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
         datum: datum || null,
         ...(rateText ? { rate: rateText } : {}),
         ...zurAnordnung,
+        ...zumWechsel,
       },
     });
     if (error) {
@@ -244,6 +265,7 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
     setBekanntgabe("");
     setDrAktenzeichen("");
     setGerichtsvollzieher("");
+    setVertreter(KEINE_WAHL);
     fertig();
   }
 
@@ -254,11 +276,12 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
         <Feld id="e-typ" label="Ereignis">
           <Auswahl id="e-typ" werte={ERFASSBAR} wert={typ} setWert={setTyp} />
         </Feld>
-        <Feld id="e-datum" label={<>Datum {OPTIONAL}</>}>
+        <Feld id="e-datum" label={wechsel ? "Datum" : <>Datum {OPTIONAL}</>}>
           <input
             id="e-datum"
             type="date"
             className="kern-form-input__input"
+            required={wechsel}
             value={datum}
             onChange={(e) => setDatum(e.target.value)}
           />
@@ -304,6 +327,16 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
               />
             </Feld>
           </>
+        )}
+        {wechsel && (
+          <VertreterFelder
+            id="e-vertreter"
+            // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+            leer="kein Vertreter – der Gläubiger schreibt selbst"
+            liste={vertreterliste}
+            wert={vertreter}
+            setWert={setVertreter}
+          />
         )}
         <Absenden>Ereignis erfassen</Absenden>
       </div>

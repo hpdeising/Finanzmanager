@@ -87,6 +87,30 @@ def test_vorschlag_und_bestaetigung(client: TestClient) -> None:
     assert client.get(f"{V}/import/laeufe/{neu['id']}/vorschlaege").json() == []
 
 
+def test_vorschlag_ueber_das_aktenzeichen_des_vertreters(client: TestClient) -> None:
+    """Die Zuordnung sucht in allen Aktenzeichen einer Akte, nicht nur in dem des Gläubigers
+    (E-59)."""
+    gesucht = akte(client, "AZ-0815")
+    andere = akte(client, "AZ-9999")
+    vertreter = client.post(f"{V}/vertreter", json={"name": "Beispiel Inkasso", "art": "inkasso"})
+    zeichen = client.post(
+        f"{V}/akten/{gesucht}/aktenzeichen",
+        json={
+            "stelle": "vertreter",
+            "aktenzeichen": "AZ4711",
+            "vertreter_id": vertreter.json()["id"],
+        },
+    )
+    assert zeichen.status_code == 201, zeichen.text
+    neu = lauf(client, eintrag())  # Verwendungszweck „AZ 4711 Rate 2“
+    [vorschlag] = client.get(f"{V}/import/laeufe/{neu['id']}/vorschlaege").json()
+    assert vorschlag["vorgeschlagene_akte_id"] == gesucht
+    assert {t["akte_id"]: t["gruende"] for t in vorschlag["treffer"]} == {
+        gesucht: ["gegen_iban", "aktenzeichen"],
+        andere: ["gegen_iban"],
+    }
+
+
 def test_betrag_als_text(client: TestClient) -> None:
     akte_id = akte(client, "AZ-4711")
     zeile_id = lauf(client, eintrag())["zeilen"][0]["id"]

@@ -15,7 +15,10 @@
 // das Skript Rechtsgrund, Notiz und Einschätzung an der Beispielakte ein und fotografiert
 // Formular und Anzeige bei 1366 und 390 px; die zweite Person sieht sie danach nur lesend.
 // Ebenso die Angaben zum Gläubiger der Beispielakte; die zweite Person sieht ihn über die Akte
-// und kann ihn nicht ändern.
+// und kann ihn nicht ändern. Danach erfasst es einen Vertreterwechsel mit neuem Vertreter und
+// dessen Aktenzeichen und fotografiert den Abschnitt an der Akte, die Seite des Vertreters und
+// ein Schreiben, das den Vertreter als Empfänger vorschlägt; die zweite Person sieht den
+// Vertreter über die Akte nur lesend.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -343,6 +346,81 @@ async function glaeubigerSeite(browser, akte) {
   }
 }
 
+/** Erfundener Vertreter der Beispielakte und sein Aktenzeichen. */
+const VERTRETER = {
+  name: "Beispiel Forderungsdienst GmbH",
+  aktenzeichen: "INK-2026/0815",
+  anschrift: "Hauptstraße 9\n11111 Musterhausen",
+};
+
+/**
+ * Vertreterwechsel und Aktenzeichen des Vertreters erfassen, dann Abschnitt an der Akte, Seite
+ * des Vertreters und Empfänger eines Schreibens ansehen (Fachkonzept Kap. 4.5, 9; E-59). Die
+ * Daten legt nur der erste Durchgang an.
+ */
+async function vertreterAblauf(browser, akte) {
+  let angelegt = false;
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const abschnitt = seite.getByRole("region", { name: "Vertreter und Aktenzeichen" });
+    if (!angelegt) {
+      const ereignis = seite.getByRole("form", { name: "Ereignis" });
+      await ereignis.getByRole("combobox", { name: "Ereignis" }).selectOption("vertreterwechsel");
+      await ereignis.getByLabel("Datum").fill("2025-02-01");
+      await ereignis.getByLabel("Vertreter", { exact: true }).selectOption("neu");
+      await ereignis.getByLabel("Name des Vertreters").fill(VERTRETER.name);
+      await ereignis.getByLabel("Art des Vertreters").selectOption("inkasso");
+      await ereignis.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "vertreterwechsel-erfassen");
+      await ereignis.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await abschnitt.getByRole("link", { name: VERTRETER.name }).waitFor();
+
+      const neu = seite.getByRole("form", { name: "Aktenzeichen hinzufügen" });
+      await neu.getByLabel("Stelle").selectOption("vertreter");
+      await neu.getByRole("option", { name: new RegExp(VERTRETER.name) }).waitFor({
+        state: "attached",
+      });
+      await neu.getByLabel("Vertreter", { exact: true }).selectOption({
+        label: `${VERTRETER.name} (Inkassounternehmen)`,
+      });
+      await neu.getByLabel("Aktenzeichen").fill(VERTRETER.aktenzeichen);
+      await neu.getByRole("button", { name: "Aktenzeichen hinzufügen" }).click();
+      await abschnitt.getByText(VERTRETER.aktenzeichen).waitFor();
+      angelegt = true;
+    }
+    await abschnitt.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-vertreter");
+
+    await abschnitt.getByRole("link", { name: VERTRETER.name }).click();
+    await seite.getByRole("button", { name: "Bearbeiten" }).waitFor();
+    await ruhig(seite);
+    if (groesse.name === "1366x768") {
+      await seite.getByRole("button", { name: "Bearbeiten" }).click();
+      await seite.getByRole("textbox", { name: /^Anschrift/ }).fill(VERTRETER.anschrift);
+      await foto(seite, groesse, "vertreter-bearbeiten");
+      await seite.getByRole("button", { name: "Speichern" }).click();
+      await seite.getByRole("button", { name: "Bearbeiten" }).waitFor();
+    }
+    await foto(seite, groesse, "vertreter");
+
+    await oeffne(seite, `${akte}/schreiben`, null);
+    await seite.getByLabel("Schreiben", { exact: true }).selectOption("V-01");
+    await seite.getByRole("button", { name: "Entwurf herunterladen" }).waitFor();
+    await ruhig(seite);
+    const zeichen = await seite.getByLabel(/^Ihr Zeichen/).inputValue();
+    if (zeichen !== VERTRETER.aktenzeichen) {
+      melde(`Schreiben bei ${groesse.name}: „Ihr Zeichen“ ist „${zeichen}“`);
+    }
+    await foto(seite, groesse, "schreiben-vertreter");
+    for (const text of konsole) {
+      melde(`Konsole beim Vertreter (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Ablauf mit zwei Personen (Fachkonzept 11.1, Rechte und Schlüsselwechsel); endgültig. */
 async function mehrerePersonen(browser, akte) {
   const groesse = GROESSEN.find((g) => g.name === "1366x768");
@@ -397,6 +475,14 @@ async function mehrerePersonen(browser, akte) {
     melde("Gläubiger über eine Akte: bearbeitbar");
   }
   await foto(zweite.seite, groesse, "glaeubiger-nur-lesen");
+  // Ebenso den Vertreter.
+  await zweite.seite.goBack();
+  await zweite.seite.getByRole("link", { name: VERTRETER.name }).click();
+  await zweite.seite.getByText(/Ändern kann ihn nur, wer ihn angelegt hat/).waitFor();
+  if ((await zweite.seite.getByRole("button", { name: "Bearbeiten" }).count()) > 0) {
+    melde("Vertreter über eine Akte: bearbeitbar");
+  }
+  await foto(zweite.seite, groesse, "vertreter-nur-lesen");
   for (const text of zweite.konsole) {
     melde(`Konsole der zweiten Person: ${text}`);
   }
@@ -586,6 +672,7 @@ async function alleSeiten(browser) {
 
   await aktentexte(browser, akte);
   await glaeubigerSeite(browser, akte);
+  await vertreterAblauf(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [

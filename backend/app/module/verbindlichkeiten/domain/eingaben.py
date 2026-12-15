@@ -6,7 +6,8 @@ werden bei jeder Abfrage neu berechnet (E-21). Stornierte Zahlungen gibt der Auf
 """
 
 import re
-from collections.abc import Iterable
+import uuid
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -186,6 +187,8 @@ class Ereignis:
     der Zuordnung importierter Zahlungen (Kap. 8, Entscheidung vom 29.11.2026).
     ``dr_aktenzeichen`` und ``gerichtsvollzieher`` sind bei ``eintragungsanordnung`` optionale
     Angaben, mit denen V-04 vorbelegt wird (Kap. 4.5, 9, Entscheidung vom 08.12.2026).
+    ``vertreter_id`` ist bei ``vertreterwechsel`` der Vertreter ab ``datum``; ``None`` heißt
+    dort „kein Vertreter“, der Gläubiger schreibt selbst (E-59).
     """
 
     typ: Ereignistyp
@@ -197,8 +200,13 @@ class Ereignis:
     rate: Decimal | None = None
     dr_aktenzeichen: str | None = None
     gerichtsvollzieher: str | None = None
+    vertreter_id: uuid.UUID | None = None
 
     def __post_init__(self) -> None:
+        if self.typ is Ereignistyp.VERTRETERWECHSEL and self.datum is None:
+            _fehler("Ein Vertreterwechsel braucht ein Datum.")
+        if self.vertreter_id is not None and self.typ is not Ereignistyp.VERTRETERWECHSEL:
+            _fehler("vertreter gibt es nur bei vertreterwechsel.")
         anordnung = self.typ is Ereignistyp.EINTRAGUNGSANORDNUNG
         for name, wert in (
             ("dr_aktenzeichen", self.dr_aktenzeichen),
@@ -225,6 +233,24 @@ class Ereignis:
             _fehler("versaeumnisurteil gibt es nur bei zustellung_urteil.")
         if self.bekanntgabe_am is not None and self.typ is not Ereignistyp.EINTRAGUNGSANORDNUNG:
             _fehler("bekanntgabe_am gibt es nur bei eintragungsanordnung.")
+
+
+def vertreter_am(ereignisse: Sequence[Ereignis], tag: date) -> uuid.UUID | None:
+    """Der Vertreter der Akte am ``tag``; ``None``: kein Vertreter, der Gläubiger schreibt selbst.
+
+    Es gilt das letzte Ereignis ``vertreterwechsel`` bis einschließlich ``tag`` (Kap. 4.5,
+    E-59). ``ereignisse`` steht in der Reihenfolge der Akte: nach Datum, an einem Tag nach
+    Erfassung; so gilt von zwei Wechseln am selben Tag der später erfasste.
+    """
+    vertreter: uuid.UUID | None = None
+    for ereignis in ereignisse:
+        if (
+            ereignis.typ is Ereignistyp.VERTRETERWECHSEL
+            and ereignis.datum is not None
+            and ereignis.datum <= tag
+        ):
+            vertreter = ereignis.vertreter_id
+    return vertreter
 
 
 def _pruefe_angabe(wert: str, name: str) -> None:

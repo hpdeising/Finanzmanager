@@ -126,7 +126,10 @@ function AnschriftFelder({
 }
 
 function empfaengerName(kennung: string, anschrift: Schemas["PostanschriftDaten"]): string {
-  return kennung === "glaeubiger" ? `Gläubiger: ${anschrift.name}` : anschrift.name;
+  if (kennung === "glaeubiger") return `Gläubiger: ${anschrift.name}`;
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Vertreter in der Auswahl.
+  if (kennung === "vertreter") return `Vertreter: ${anschrift.name}`;
+  return anschrift.name;
 }
 
 /** Vorbelegte Werte für die Eingabefelder; Beträge in deutscher Schreibweise. */
@@ -155,6 +158,8 @@ export function Schreiben({ akteId }: { akteId: string }) {
   const [gemerkt, setGemerkt] = useState(false);
   const [wahl, setWahl] = useState(FREI);
   const [empfaenger, setEmpfaenger] = useState<Anschrift>(LEER);
+  // „Ihr Zeichen“: das Aktenzeichen des gewählten Empfängers, änderbar (Fachkonzept Kap. 9, E-59).
+  const [zeichen, setZeichen] = useState("");
   const [felder, setFelder] = useState<Record<string, string | boolean>>({});
   const [format, setFormat] = useState<Format>("pdf");
   const [ablegen, setAblegen] = useState(false);
@@ -218,6 +223,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
         const vorschlag = data.empfaenger.find((v) => v.vorausgewaehlt);
         setWahl(vorschlag?.kennung ?? FREI);
         setEmpfaenger(vorschlag ? ausDaten(vorschlag.anschrift) : LEER);
+        setZeichen(vorschlag?.zeichen ?? "");
       });
   }, [akteId, art]);
 
@@ -246,6 +252,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
     setWahl(kennung);
     const vorschlag = vorbelegung?.empfaenger.find((v) => v.kennung === kennung);
     setEmpfaenger(vorschlag ? ausDaten(vorschlag.anschrift) : LEER);
+    setZeichen(vorschlag?.zeichen ?? "");
   }
 
   /** Eingaben für die Schnittstelle; null bei einem ungültigen Betrag. */
@@ -290,6 +297,8 @@ export function Schreiben({ akteId }: { akteId: string }) {
           empfaenger: alsDaten(empfaenger),
           felder: werte,
           bestaetigt,
+          // Nur Schreiben an den Gläubiger nennen „Ihr Zeichen“; leer heißt keines.
+          zeichen: art.empfaenger === "glaeubiger" ? zeichen.trim() : "",
         },
         parseAs: "blob",
       },
@@ -467,6 +476,18 @@ export function Schreiben({ akteId }: { akteId: string }) {
             setWert={setEmpfaenger}
             ortPflicht={false}
           />
+          {art.empfaenger === "glaeubiger" && (
+            // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Beschriftung.
+            <Feld id="s-zeichen" label={<>Ihr Zeichen (Aktenzeichen des Empfängers) {OPTIONAL}</>}>
+              <input
+                id="s-zeichen"
+                className="kern-form-input__input"
+                maxLength={300}
+                value={zeichen}
+                onChange={(e) => setZeichen(e.target.value)}
+              />
+            </Feld>
+          )}
 
           {art.felder.length > 0 && (
             <fieldset className="kern-fieldset">

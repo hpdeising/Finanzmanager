@@ -167,3 +167,67 @@ def test_ohne_land_kein_gericht_vorausgewaehlt(
     )
     assert not any(v.vorausgewaehlt for v in belegung.empfaenger)
     assert belegung.felder == {"glaeubiger": "G"}
+
+
+@pytest.mark.parametrize("nummer", ["V-01", "V-02", "V-03", "V-06"])
+def test_vertreter_vor_dem_glaeubiger(
+    gerichte: Vollstreckungsgerichte, auskunfteien: Auskunfteien, nummer: str
+) -> None:
+    """Kap. 9, E-59: An den Gläubiger gerichtete Schreiben schlagen den Vertreter vor, je mit
+    seinem eigenen Aktenzeichen; der Gläubiger bleibt zur Auswahl."""
+    belegung = vorbelegung(
+        schreibenart(nummer),
+        glaeubiger=Postanschrift("Muster Bank AG", ()),
+        glaeubiger_zeichen="AZ-7",
+        vertreter=Postanschrift("Kanzlei Beispiel", ("Weg 2",), "11111", "Beispielburg"),
+        vertreter_zeichen="K-99",
+        ereignisse=(),
+        ausgeglichen_am=None,
+        laufende_rate=None,
+        haushalt_land="BY",
+        gerichte=gerichte,
+        auskunfteien=auskunfteien,
+    )
+    assert [
+        (v.kennung, v.anschrift.name, v.vorausgewaehlt, v.zeichen) for v in belegung.empfaenger
+    ] == [
+        ("vertreter", "Kanzlei Beispiel", True, "K-99"),
+        ("glaeubiger", "Muster Bank AG", False, "AZ-7"),
+    ]
+
+
+def test_ohne_vertreter_der_glaeubiger_mit_seinem_zeichen(
+    gerichte: Vollstreckungsgerichte, auskunfteien: Auskunfteien
+) -> None:
+    belegung = vorbelegung(
+        schreibenart("V-01"),
+        glaeubiger=Postanschrift("Muster Bank AG", ()),
+        glaeubiger_zeichen="AZ-7",
+        ereignisse=(),
+        ausgeglichen_am=None,
+        laufende_rate=None,
+        haushalt_land="BY",
+        gerichte=gerichte,
+        auskunfteien=auskunfteien,
+    )
+    assert [(v.kennung, v.vorausgewaehlt, v.zeichen) for v in belegung.empfaenger] == [
+        ("glaeubiger", True, "AZ-7")
+    ]
+
+
+@pytest.mark.parametrize("nummer", ["V-04", "V-05"])
+def test_vertreter_nicht_bei_gericht_und_auskunftei(
+    gerichte: Vollstreckungsgerichte, auskunfteien: Auskunfteien, nummer: str
+) -> None:
+    belegung = vorbelegung(
+        schreibenart(nummer),
+        glaeubiger=Postanschrift("Muster Bank AG", ()),
+        vertreter=Postanschrift("Kanzlei Beispiel", ()),
+        ereignisse=(),
+        ausgeglichen_am=None,
+        laufende_rate=None,
+        haushalt_land="BY",
+        gerichte=gerichte,
+        auskunfteien=auskunfteien,
+    )
+    assert all(v.kennung != "vertreter" and v.zeichen is None for v in belegung.empfaenger)

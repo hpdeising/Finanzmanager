@@ -47,8 +47,10 @@ from app.module.verbindlichkeiten.domain import (
     Anrechnungsregel,
     Bestandteilart,
     Glaeubigerart,
+    Stelle,
     Tageszaehlung,
     Teilung,
+    Vertreterart,
     Zahltag,
     Zinsbeginn,
     Zinsregeltyp,
@@ -59,7 +61,9 @@ RICHTUNGEN: Final = ("verbindlichkeit", "forderung")
 AKTENTEXTE: Final = {"rechtsgrund": 1_000, "notiz": 20_000, "einschaetzung": 20_000}
 # Verschlüsselte Notiz am Gläubiger mit ihrer Länge in Zeichen (E-57, E-62).
 GLAEUBIGERTEXTE: Final = {"notiz": 20_000}
-# Kontaktangaben am Gläubiger: je eine Zeile ohne Steuerzeichen (E-57).
+# Verschlüsselte Notiz am Vertreter mit ihrer Länge in Zeichen (E-59, E-62).
+VERTRETERTEXTE: Final = {"notiz": 20_000}
+# Kontaktangaben an Gläubiger und Vertreter: je eine Zeile ohne Steuerzeichen (E-57, E-59).
 KONTAKTANGABEN: Final = ("ansprechpartner", "telefon", "email")
 ZEILE: Final = 300
 # Nonce (12 Byte) und Tag (16 Byte) von AES-256-GCM.
@@ -142,6 +146,56 @@ class Glaeubiger(Basis):
     schluesselversion: Mapped[int | None] = mapped_column(Integer)
 
 
+class Vertreter(Basis):
+    """Wer für einen Gläubiger schreibt, etwa Inkasso oder Rechtsanwalt (Kap. 4.5, E-59).
+
+    Name, Art, Anschrift und Kontaktangaben sind lesbar, damit Listen und Auswahl ohne Umweg
+    funktionieren; die Notiz ist mit dem DEK verschlüsselt (E-62; angemeldet in
+    ``db.texte``). ``schluesselversion`` ist ``NULL`` genau dann, wenn es keine Notiz gibt.
+    Sichtbar ist ein Vertreter wie ein Gläubiger (``rechte.vertreter_sichtbar``). Der
+    Vertreter einer Akte zu einem Tag folgt aus den Ereignissen ``vertreterwechsel``.
+    """
+
+    __tablename__ = "vertreter"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["angelegt_von", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(_aufzaehlung("art", Vertreterart), name="art"),
+        CheckConstraint(zeile_ohne_steuerzeichen("name", ZEILE), name="name"),
+        *(
+            CheckConstraint(zeile_ohne_steuerzeichen(spalte, ZEILE), name=spalte)
+            for spalte in KONTAKTANGABEN
+        ),
+        *(
+            CheckConstraint(
+                f"octet_length({spalte}) BETWEEN {_UEBERHANG + 1} AND {_UEBERHANG + 4 * zeichen}",
+                name=f"{spalte}_laenge",
+            )
+            for spalte, zeichen in VERTRETERTEXTE.items()
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("(schluesselversion IS NULL) = (notiz IS NULL)", name="texte_version"),
+        UniqueConstraint("haushalt_id", "id"),  # Ziel von akte_aktenzeichen
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    # Wer den Vertreter angelegt hat; bestimmt seine Sichtbarkeit wie beim Gläubiger (E-54).
+    angelegt_von: Mapped[uuid.UUID] = mapped_column(index=True)
+    art: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    anschrift: Mapped[str | None] = mapped_column(Text)
+    ansprechpartner: Mapped[str | None] = mapped_column(Text)
+    telefon: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(Text)
+    notiz: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int | None] = mapped_column(Integer)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class Akte(Basis):
     """Akte mit ihren Rechenvorgaben (Kap. 4.5, 5.1); Voreinstellungen wie in Kap. 5.1.
 
@@ -183,6 +237,7 @@ class Akte(Basis):
             " = (rechtsgrund IS NULL AND notiz IS NULL AND einschaetzung IS NULL)",
             name="texte_version",
         ),
+        UniqueConstraint("haushalt_id", "id"),  # Ziel von akte_aktenzeichen
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -190,7 +245,6 @@ class Akte(Basis):
     # Wer die Akte angelegt hat, in jeder Betriebsart (E-54).
     eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
     glaeubiger_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("glaeubiger.id"), index=True)
-    aktenzeichen_glaeubiger: Mapped[str | None] = mapped_column(Text)
     # Bis zur Entscheidung über P-11 (Kap. 4.5).
     richtung: Mapped[str] = mapped_column(Text, server_default=sql_text("'verbindlichkeit'"))
     verbraucherdarlehen: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
@@ -223,6 +277,42 @@ class Akte(Basis):
     notiz: Mapped[bytes | None] = mapped_column(LargeBinary)
     einschaetzung: Mapped[bytes | None] = mapped_column(LargeBinary)
     schluesselversion: Mapped[int | None] = mapped_column(Integer)
+
+
+class AkteAktenzeichen(Basis):
+    """Ein Aktenzeichen einer Akte mit der Stelle, die es vergeben hat (Kap. 4.5, E-59).
+
+    Beliebig viele je Akte. Bei der Stelle ``vertreter`` verweist es auf den Vertreter, sonst
+    nicht; Akte und Vertreter gehören zum selben Haushalt (zusammengesetzte Fremdschlüssel).
+    Mit der Akte verschwinden ihre Aktenzeichen. Die Reihenfolge ist die der Erfassung.
+    """
+
+    __tablename__ = "akte_aktenzeichen"
+    __table_args__ = (
+        CheckConstraint(_aufzaehlung("stelle", Stelle), name="stelle"),
+        CheckConstraint(
+            "(stelle = 'vertreter') = (vertreter_id IS NOT NULL)", name="vertreter_bei_stelle"
+        ),
+        CheckConstraint(zeile_ohne_steuerzeichen("aktenzeichen", ZEILE), name="aktenzeichen"),
+        ForeignKeyConstraint(
+            ["haushalt_id", "akte_id"], ["akte.haushalt_id", "akte.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["haushalt_id", "vertreter_id"], ["vertreter.haushalt_id", "vertreter.id"]
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    haushalt_id: Mapped[uuid.UUID] = mapped_column()
+    akte_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    stelle: Mapped[str] = mapped_column(Text)
+    vertreter_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    aktenzeichen: Mapped[str] = mapped_column(Text)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # Reihenfolge der Erfassung, auch innerhalb einer Transaktion; vergibt die Datenbank.
+    laufnummer: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
 
 
 class AkteKonto(Basis):

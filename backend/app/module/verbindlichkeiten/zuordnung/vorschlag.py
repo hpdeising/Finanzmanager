@@ -31,13 +31,14 @@ class Grund(StrEnum):
 class AktenMerkmal:
     """Was von einer Akte für die Zuordnung zählt.
 
+    ``aktenzeichen`` sind alle Aktenzeichen der Akte, gleich welcher Stelle (E-59).
     ``ratenplan`` sind die Ereignisse ``ratenplan_vereinbart`` und ``ratenplan_beendet`` der Akte
     in der Reihenfolge, in der die Akte sie führt.
     """
 
     akte_id: uuid.UUID
     glaeubiger_iban: str | None
-    aktenzeichen: str | None
+    aktenzeichen: tuple[str, ...]
     ratenplan: tuple[Ereignis, ...] = ()
 
 
@@ -92,8 +93,8 @@ def schlage_vor(
 
     1. § 366 Abs. 1 BGB (Kap. 5.3): Bestimmt der Schuldner die Akte, etwa mit dem Aktenzeichen
        im Verwendungszweck, gilt sie, auch wenn die Gegen-IBAN zu einer anderen Akte passt.
-       Enthält ein gefundenes Aktenzeichen ein anderes gefundenes („AZ-12“ enthält „AZ-1“),
-       zählt nur das längere.
+       Gesucht wird in allen Aktenzeichen jeder Akte (E-59). Enthält ein gefundenes
+       Aktenzeichen ein anderes gefundenes („AZ-12“ enthält „AZ-1“), zählt nur das längere.
     2. Sonst die Akte, deren Gläubiger als einziger die Gegen-IBAN hat.
     3. Sonst unter mehreren Akten mit der Gegen-IBAN die einzige, deren laufende Rate dem
        Betrag der Zeile entspricht. Die Rate zählt nur zusammen mit der IBAN, nie allein.
@@ -105,15 +106,17 @@ def schlage_vor(
     """
     zweck = kompakt(verwendungszweck)
     iban = iban_normiert(gegen_iban)
-    zeichen = {
-        a.akte_id: kompakt(a.aktenzeichen)
-        for a in akten
-        if a.aktenzeichen and kompakt(a.aktenzeichen) and kompakt(a.aktenzeichen) in zweck
-    }
+    gefunden: dict[uuid.UUID, set[str]] = {}
+    for a in akten:
+        for roh in a.aktenzeichen:
+            z = kompakt(roh)
+            if z and z in zweck:
+                gefunden.setdefault(a.akte_id, set()).add(z)
+    alle = {z for zeichen in gefunden.values() for z in zeichen}
     bestimmt = {
         akte_id
-        for akte_id, z in zeichen.items()
-        if not any(z != anderes and z in anderes for anderes in zeichen.values())
+        for akte_id, zeichen in gefunden.items()
+        if any(not any(z != anderes and z in anderes for anderes in alle) for z in zeichen)
     }
     treffer: list[Treffer] = []
     per_iban: list[uuid.UUID] = []
