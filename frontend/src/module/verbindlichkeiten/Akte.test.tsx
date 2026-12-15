@@ -17,6 +17,7 @@ const DETAIL = {
   glaeubiger_id: "5d0f4a3e-1c2b-4a9d-8e7f-6a5b4c3d2e1f",
   glaeubiger_name: "Muster Inkasso",
   aktenzeichen_glaeubiger: "AZ-7",
+  eroeffnet_am: "2024-03-01",
   verbraucherdarlehen: false,
   parameter: {
     anrechnung: "bgb_367",
@@ -142,9 +143,7 @@ describe("Akte", () => {
           entstanden_am: null,
           faellig_am: "2024-03-01",
           kenntnis_am: null,
-          zinsregeln: [
-            { typ: "fest", satz: "4.5", aufschlag: null, ab: "2024-03-02", bis: null },
-          ],
+          zinsregeln: [{ typ: "fest", satz: "4.5", aufschlag: null, ab: "2024-03-02", bis: null }],
         },
       ],
     };
@@ -228,6 +227,24 @@ describe("Akte", () => {
     expect(zeilen[1]?.[3]).toBe("Neubeginn am 03.02.2025 (§ 212 Abs. 1 BGB).");
     expect(tabelle?.textContent).not.toContain("kosten_vorgerichtlich");
     expect(await barrieren(tabelle as HTMLElement)).toEqual([]);
+  });
+
+  it("nennt den Tag der Eröffnung und zeigt Rechtsgrund, Notiz und Einschätzung", async () => {
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      [`/api/verbindlichkeiten/akten/${ID}/texte`]: {
+        rechtsgrund: "Werkvertrag",
+        notiz: null,
+        einschaetzung: null,
+        nicht_lesbar: [],
+      },
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText(/eröffnet am 01\.03\.2024/)).toBeTruthy();
+    expect(await screen.findByText("Werkvertrag")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Rechtsgrund, Notiz und Einschätzung" }),
+    ).toBeTruthy();
   });
 
   it("verlinkt die Schreiben zur Akte", async () => {

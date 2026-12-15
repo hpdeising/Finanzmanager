@@ -144,6 +144,12 @@
             "title": "Ereignisse",
             "type": "array"
           },
+          "eroeffnet_am": {
+            "description": "Tag der Eröffnung (Kap. 4.3, E-63).",
+            "format": "date",
+            "title": "Eroeffnet Am",
+            "type": "string"
+          },
           "fristen": {
             "anyOf": [
               {
@@ -242,6 +248,7 @@
           "glaeubiger_id",
           "glaeubiger_name",
           "aktenzeichen_glaeubiger",
+          "eroeffnet_am",
           "verbraucherdarlehen",
           "parameter",
           "bestandteile",
@@ -428,6 +435,109 @@
           "stufe"
         ],
         "title": "AktenZeile",
+        "type": "object"
+      },
+      "AktentexteAusgabe": {
+        "description": "Rechtsgrund, Notiz und Einschätzung (E-57), entschlüsselt; ``null`` ist leer.",
+        "properties": {
+          "einschaetzung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einschaetzung"
+          },
+          "nicht_lesbar": {
+            "description": "Texte, die sich nicht öffnen lassen; ihr Wert ist null (E-62).",
+            "items": {
+              "enum": [
+                "rechtsgrund",
+                "notiz",
+                "einschaetzung"
+              ],
+              "type": "string"
+            },
+            "title": "Nicht Lesbar",
+            "type": "array"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "rechtsgrund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rechtsgrund"
+          }
+        },
+        "required": [
+          "rechtsgrund",
+          "notiz",
+          "einschaetzung",
+          "nicht_lesbar"
+        ],
+        "title": "AktentexteAusgabe",
+        "type": "object"
+      },
+      "AktentexteEingabe": {
+        "additionalProperties": false,
+        "description": "Rechtsgrund, Notiz und Einschätzung (E-57); ersetzt alle drei.\n\nEin leerer Text oder einer nur aus Leerraum heißt „keine Angabe“.",
+        "properties": {
+          "einschaetzung": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einschaetzung"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "rechtsgrund": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rechtsgrund"
+          }
+        },
+        "title": "AktentexteEingabe",
         "type": "object"
       },
       "Ampel": {
@@ -5784,6 +5894,95 @@
         "tags": [
           "verbindlichkeiten",
           "schreiben"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/texte": {
+      "get": {
+        "description": "Rechtsgrund, Notiz und Einschätzung, entschlüsselt (E-57, E-62); ab Stufe ``lesen``.\n\nEin Text, der sich nicht öffnen lässt, ist ``null`` und steht in ``nicht_lesbar``. Die\nAntwort landet in keinem Zwischenspeicher.",
+        "operationId": "lies_texte_api_verbindlichkeiten_akten__akte_id__texte_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AktentexteAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Texte",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "put": {
+        "description": "Rechtsgrund, Notiz und Einschätzung ersetzen, verschlüsselt mit dem DEK (E-57, E-62).\n\nAb Stufe ``bearbeiten``. Die Texte sind Angaben des Nutzers; das Programm wertet sie nicht\naus (Kap. 1.2). Auch eine als irrtümlich angelegt geschlossene Akte nimmt sie an; E-46\nsperrt nur Ereignisse, Zahlungen und Bestandteile.",
+        "operationId": "schreibe_texte_api_verbindlichkeiten_akten__akte_id__texte_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AktentexteEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schreibe Texte",
+        "tags": [
+          "verbindlichkeiten"
         ]
       }
     },

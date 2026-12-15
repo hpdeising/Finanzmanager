@@ -12,6 +12,7 @@ import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { AkteIrrtuemlich } from "./AkteIrrtuemlich";
 import { AkteLoeschen } from "./AkteLoeschen";
+import { Aktentexte } from "./Aktentexte";
 import { Dokumente } from "./Dokumente";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
@@ -206,6 +207,8 @@ export function Akte({ id }: { id: string }) {
         <h1 className="kern-heading-large">{akte.glaeubiger_name}</h1>
         <p className="kern-subline">
           Aktenzeichen {akte.aktenzeichen_glaeubiger ?? "–"}
+          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): „eröffnet am“. */}
+          {` · eröffnet am ${formatiereDatum(akte.eroeffnet_am)}`}
           {akte.verbraucherdarlehen ? " · Verbraucherdarlehen" : ""}
         </p>
       </hgroup>
@@ -276,6 +279,8 @@ export function Akte({ id }: { id: string }) {
               </Meldung>
             ))}
           </section>
+
+          <Aktentexte akteId={id} bearbeiten={akte.stufe !== "lesen"} />
 
           {s && s.aufgaben.length > 0 && (
             <section aria-labelledby="aufgaben" className="kern-stack">

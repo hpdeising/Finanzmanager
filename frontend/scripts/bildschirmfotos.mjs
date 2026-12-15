@@ -11,7 +11,9 @@
 // der Ablauf mit mehreren Personen bei 1366 × 768: Rückfragen zu Entfernen und Umstellen,
 // Umstellen auf „getrennt“, Freigabe „lesen“, die Akte aus Sicht der zweiten Person, Übertragen,
 // Entfernen mit Schlüsselwechsel und die Akten entfernter Personen. Dieser Teil ändert den
-// Haushalt endgültig und läuft deshalb nur einmal, nach allen anderen Prüfungen.
+// Haushalt endgültig und läuft deshalb nur einmal, nach allen anderen Prüfungen. Vorher trägt
+// das Skript Rechtsgrund, Notiz und Einschätzung an der Beispielakte ein und fotografiert
+// Formular und Anzeige bei 1366 und 390 px; die zweite Person sieht sie danach nur lesend.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -265,6 +267,40 @@ async function neuerKontext(browser, groesse) {
   return { kontext, seite, konsole };
 }
 
+/** Erfundene Texte der Beispielakte; die Notiz mit Absätzen und einem langen Wort. */
+const AKTENTEXTE = {
+  Rechtsgrund: "Kaufvertrag über ein Testgerät vom 02.01.2023, Rechnung Nr. 4711",
+  Notiz:
+    "Telefonat mit der Sachbearbeitung am 05.11.2026: Ratenzahlung grundsätzlich möglich.\n\n" +
+    "Unterlagen nachgereicht; Zinsberechnung angefordert. " +
+    "Forderungsaufstellungsnachforderungsschreiben noch offen.",
+  Einschätzung: "Hauptforderung unstreitig, Inkassokosten überhöht.",
+};
+
+/** Rechtsgrund, Notiz und Einschätzung bearbeiten und ansehen (Fachkonzept E-57). */
+async function aktentexte(browser, akte) {
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const bereich = seite.getByRole("region", { name: "Rechtsgrund, Notiz und Einschätzung" });
+    await bereich.getByRole("button", { name: "Bearbeiten" }).click();
+    for (const [feld, text] of Object.entries(AKTENTEXTE)) {
+      await bereich.getByRole("textbox", { name: new RegExp(`^${feld}`) }).fill(text);
+    }
+    await bereich.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-texte-bearbeiten");
+    await bereich.getByRole("button", { name: "Speichern" }).click();
+    await bereich.getByRole("button", { name: "Bearbeiten" }).waitFor();
+    await bereich.getByText(AKTENTEXTE.Rechtsgrund).waitFor();
+    await foto(seite, groesse, "akte-texte");
+    for (const text of konsole) {
+      melde(`Konsole bei den Texten der Akte (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Ablauf mit zwei Personen (Fachkonzept 11.1, Rechte und Schlüsselwechsel); endgültig. */
 async function mehrerePersonen(browser, akte) {
   const groesse = GROESSEN.find((g) => g.name === "1366x768");
@@ -304,6 +340,11 @@ async function mehrerePersonen(browser, akte) {
   }
   if ((await zweite.seite.getByRole("button", { name: "Stornieren" }).count()) > 0) {
     melde("Akte mit „lesen“: „Stornieren“ sichtbar");
+  }
+  const texte = zweite.seite.getByRole("region", { name: "Rechtsgrund, Notiz und Einschätzung" });
+  await texte.getByText(AKTENTEXTE.Rechtsgrund).waitFor();
+  if ((await texte.getByRole("button", { name: "Bearbeiten" }).count()) > 0) {
+    melde("Akte mit „lesen“: Texte der Akte bearbeitbar");
   }
   await foto(zweite.seite, groesse, "akte-nur-lesen");
   for (const text of zweite.konsole) {
@@ -492,6 +533,8 @@ async function alleSeiten(browser) {
     await kontext.close();
     process.stdout.write(`Fotos bei ${groesse.name} aufgenommen.\n`);
   }
+
+  await aktentexte(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [

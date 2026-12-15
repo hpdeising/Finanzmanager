@@ -2,23 +2,34 @@
 """Stichprobe verschlüsselter Texte bei der Wiederherstellung (Fachkonzept 11.1, E-44, E-62).
 
 Der Prüflauf öffnet neben den Dokumenten bis zu fünf zufällig gewählte Texte aus den Tabellen,
-die Module beim Kern angemeldet haben; hier der gemerkte Absender. Alle Daten sind erfunden.
+die Module beim Kern angemeldet haben; hier der gemerkte Absender und die Texte einer Akte. Alle
+Daten sind erfunden.
 """
 
+import uuid
 from pathlib import Path
 
 import pytest
 from sqlalchemy import update
 
+from app.kern.sicherheit import schluesselbund_des_benutzers
 from app.kern.sicherheit.daten import verschluessele_daten
 from app.kern.sicherung import PruefungFehlgeschlagenError, erstelle_sicherung
-from app.module.verbindlichkeiten.db import Absender
+from app.module.verbindlichkeiten.akten import (
+    Aktentexte,
+    lege_akte_an,
+    lege_glaeubiger_an,
+    lies_aktentexte,
+    schreibe_aktentexte,
+)
+from app.module.verbindlichkeiten.db import Absender, Akte
 from app.module.verbindlichkeiten.schreiben import Postanschrift, lies_absender, merke_absender
 from tests.kern.sicherung.instanz import T0, Instanz, stelle_her
 
 pytestmark = pytest.mark.usefixtures("pg_bin")
 
 ERIKA = Postanschrift("Erika Beispiel", ("Testweg 1",), "12345", "Beispielstadt")
+TEXTE = Aktentexte(rechtsgrund="Mietvertrag", notiz="erfundene Notiz", einschaetzung="offen")
 
 
 def sichere(instanz: Instanz) -> Path:
@@ -41,11 +52,57 @@ def absender(instanz: Instanz) -> Postanschrift | None:
         return lies_absender(session, benutzer_id=instanz.benutzer_id, dek=instanz.dek)
 
 
+def akte_mit_texten(instanz: Instanz) -> uuid.UUID:
+    with instanz.sitzung() as session:
+        glaeubiger_id = lege_glaeubiger_an(
+            session, haushalt_id=instanz.haushalt_id, angelegt_von=instanz.benutzer_id, name="M"
+        )
+        akte_id = lege_akte_an(
+            session,
+            haushalt_id=instanz.haushalt_id,
+            eigentuemer_id=instanz.benutzer_id,
+            glaeubiger_id=glaeubiger_id,
+        )
+        schreibe_aktentexte(
+            session,
+            haushalt_id=instanz.haushalt_id,
+            akte_id=akte_id,
+            bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
+            texte=TEXTE,
+        )
+        session.commit()
+    return akte_id
+
+
+def aktentexte(instanz: Instanz, akte_id: uuid.UUID) -> Aktentexte:
+    with instanz.sitzung() as session:
+        return lies_aktentexte(
+            session,
+            haushalt_id=instanz.haushalt_id,
+            akte_id=akte_id,
+            bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
+        )
+
+
 def test_texte_kommen_mit_zurueck(instanz: Instanz) -> None:
     merke(instanz)
+    akte_id = akte_mit_texten(instanz)
     datei = sichere(instanz)
     stelle_her(instanz, datei)
     assert absender(instanz) == ERIKA
+    assert aktentexte(instanz, akte_id) == TEXTE
+
+
+def test_unlesbarer_text_einer_akte_haelt_die_wiederherstellung_an(instanz: Instanz) -> None:
+    akte_id = akte_mit_texten(instanz)
+    with instanz.sitzung() as session:
+        session.execute(update(Akte).values(rechtsgrund=b"\x00" * 40))
+        session.commit()
+    datei = sichere(instanz)
+    with pytest.raises(PruefungFehlgeschlagenError) as fehler:
+        stelle_her(instanz, datei, nur_pruefen=True)
+    befund = f"Der Text akte.rechtsgrund der Zeile {akte_id} lässt sich nicht entschlüsseln."
+    assert befund in fehler.value.befunde
 
 
 def test_unlesbarer_text_haelt_die_wiederherstellung_an(instanz: Instanz) -> None:
