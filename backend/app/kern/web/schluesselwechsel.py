@@ -4,7 +4,8 @@
 - ``POST /api/benutzer/{id}/entfernung``: Ein Verwalter entfernt einen Benutzer. Der Zugang ist
   sofort gesperrt, der Schlüsselwechsel beginnt. Die anfragende Sitzung behält ihren Zugang
   mit dem neuen Schlüssel; alle anderen Sitzungen des Haushalts enden.
-- ``GET /api/schluesselwechsel``: Stand des Wechsels für jeden angemeldeten Benutzer.
+- ``GET /api/schluesselwechsel``: Stand des Wechsels für jeden angemeldeten Benutzer: offene
+  Dokumente und offene Zeilen mit verschlüsselten Texten (E-62).
 - ``POST /api/schluesselwechsel/abschnitt``: einen Abschnitt neu verschlüsseln. Die Oberfläche
   ruft das wiederholt, bis der Wechsel endet; nach einem Abbruch setzt die nächste Anmeldung
   fort. Jeder verbleibende Benutzer darf das, weil jeder den neuen DEK hat.
@@ -43,6 +44,8 @@ KEINE_ABLAGE: Final = (
 class SchluesselwechselAusgabe(BaseModel):
     laeuft: bool
     offene_dokumente: int
+    offene_texte: int
+    """Zeilen mit verschlüsselten Texten, die noch neu zu verschlüsseln sind (E-62)."""
     sicherungsauftrag: uuid.UUID | None = None
     """Auftrag an den Sicherungsdienst, wenn diese Anfrage den Wechsel beendet hat (E-52)."""
 
@@ -51,6 +54,7 @@ def _ausgabe(stand_: Stand) -> SchluesselwechselAusgabe:
     return SchluesselwechselAusgabe(
         laeuft=stand_.laeuft,
         offene_dokumente=stand_.offene_dokumente,
+        offene_texte=stand_.offene_texte,
         sicherungsauftrag=stand_.sicherungsauftrag,
     )
 

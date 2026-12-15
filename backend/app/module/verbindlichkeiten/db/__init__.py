@@ -2,6 +2,7 @@
 """Tabellen des Moduls Verbindlichkeiten."""
 
 from app.module.verbindlichkeiten.db import protokoll as protokoll
+from app.module.verbindlichkeiten.db import texte as texte
 from app.module.verbindlichkeiten.db.modelle import (
     QUELLEN_ZINSREGEL,
     RICHTUNGEN,

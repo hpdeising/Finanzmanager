@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Gemerkter Absender der Schreiben (Fachkonzept Kap. 9, E-47).
 
-Auf Wunsch merkt sich das Programm den Absender am Benutzer, verschlüsselt mit dessen DEK
-(Kap. 11.1). Die Zusatzdaten der Verschlüsselung nennen Benutzer und Schlüsselversion; ein
-Chiffrat, das in die Zeile eines anderen Benutzers kopiert wird, öffnet sich dort nicht.
-Lässt sich ein gemerkter Absender nicht öffnen, gilt er als nicht gemerkt: Der Benutzer gibt
-ihn neu ein, und das nächste Merken überschreibt ihn. Protokolliert wird nichts vom Inhalt.
+Auf Wunsch merkt sich das Programm den Absender am Benutzer, verschlüsselt mit dem DEK des
+Haushalts als angemeldeter Text des Kerns (Kap. 11.1, E-62; ``db.texte``). Die Zusatzdaten
+nennen Tabelle, Spalte, Benutzer und Schlüsselversion; ein Chiffrat, das in die Zeile eines
+anderen Benutzers kopiert wird, öffnet sich dort nicht. Lässt sich ein gemerkter Absender nicht
+öffnen, gilt er als nicht gemerkt: Der Benutzer gibt ihn neu ein, und das nächste Merken
+überschreibt ihn. Protokolliert wird nichts vom Inhalt.
 
-Geschrieben wird mit der aktuellen Schlüsselversion des Haushalts. Beim Schlüsselwechsel (E-52)
-verschlüsselt ``verschluessele_neu`` alle Absender des Haushalts neu; das Modul meldet die
-Funktion dafür beim Kern an.
+Geschrieben wird mit der aktuellen Schlüsselversion des Haushalts. Neu verschlüsselt beim
+Schlüsselwechsel (E-52) der Kern, weil die Tabelle bei ihm angemeldet ist.
 """
 
 import json
@@ -20,28 +20,24 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.kern.schluesselwechsel import REGISTER
-from app.kern.sicherheit import Benutzer, Schluesselbund, schluesselbund_des_benutzers
-from app.kern.sicherheit.daten import entschluessele_daten, verschluessele_daten
+from app.kern.sicherheit import schluesselbund_des_benutzers
+from app.kern.texte import lies_text, verschluessele_text
 from app.module.verbindlichkeiten.db import Absender
+from app.module.verbindlichkeiten.db.texte import ABSENDER
 from app.module.verbindlichkeiten.schreiben.kontext import Postanschrift
 
 
-def _zweck(benutzer_id: uuid.UUID, version: int) -> str:
-    return f"verbindlichkeiten/absender/{benutzer_id}/{version}"
-
-
-def _als_text(absender: Postanschrift) -> bytes:
+def _als_text(absender: Postanschrift) -> str:
     daten = {
         "name": absender.name,
         "zeilen": list(absender.zeilen),
         "plz": absender.plz,
         "ort": absender.ort,
     }
-    return json.dumps(daten, ensure_ascii=False, separators=(",", ":")).encode()
+    return json.dumps(daten, ensure_ascii=False, separators=(",", ":"))
 
 
-def _als_anschrift(klartext: bytes) -> Postanschrift | None:
+def _als_anschrift(klartext: str) -> Postanschrift | None:
     try:
         daten: object = json.loads(klartext)
     except ValueError:
@@ -70,15 +66,15 @@ def lies_absender(session: Session, *, benutzer_id: uuid.UUID, dek: bytes) -> Po
     ).one_or_none()
     if zeile is None:
         return None
-    schluessel = schluesselbund_des_benutzers(session, benutzer_id, dek).dek_fuer(
-        zeile.schluesselversion
+    text = lies_text(
+        schluesselbund_des_benutzers(session, benutzer_id, dek),
+        ABSENDER,
+        "inhalt",
+        benutzer_id,
+        zeile.schluesselversion,
+        zeile.inhalt,
     )
-    if schluessel is None:
-        return None
-    klartext = entschluessele_daten(
-        schluessel, _zweck(benutzer_id, zeile.schluesselversion), zeile.inhalt
-    )
-    return None if klartext is None else _als_anschrift(klartext)
+    return _als_anschrift(text) if isinstance(text, str) else None
 
 
 def merke_absender(
@@ -86,7 +82,7 @@ def merke_absender(
 ) -> None:
     """Absender merken; ein schon gemerkter wird ersetzt (ohne Commit)."""
     version = schluesselbund_des_benutzers(session, benutzer_id, dek).version
-    inhalt = verschluessele_daten(dek, _zweck(benutzer_id, version), _als_text(absender))
+    inhalt = verschluessele_text(dek, ABSENDER, "inhalt", benutzer_id, version, _als_text(absender))
     anweisung = insert(Absender).values(
         benutzer_id=benutzer_id, inhalt=inhalt, schluesselversion=version
     )
@@ -108,30 +104,3 @@ def vergiss_absender(session: Session, *, benutzer_id: uuid.UUID) -> bool:
         delete(Absender).where(Absender.benutzer_id == benutzer_id).returning(Absender.benutzer_id)
     ).all()
     return bool(geloescht)
-
-
-def verschluessele_neu(session: Session, haushalt_id: uuid.UUID, bund: Schluesselbund) -> None:
-    """Absender des Haushalts mit der alten Schlüsselversion mit dem neuen DEK verschlüsseln
-    (E-52). Einer, der sich nicht öffnen lässt, bleibt, wie er ist: Er gilt ohnehin als nicht
-    gemerkt."""
-    if bund.alte_version is None or bund.alter_dek is None:
-        return
-    zeilen = session.scalars(
-        select(Absender)
-        .join(Benutzer, Benutzer.id == Absender.benutzer_id)
-        .where(Benutzer.haushalt_id == haushalt_id, Absender.schluesselversion == bund.alte_version)
-    ).all()
-    for zeile in zeilen:
-        klartext = entschluessele_daten(
-            bund.alter_dek, _zweck(zeile.benutzer_id, bund.alte_version), zeile.inhalt
-        )
-        if klartext is None:
-            continue
-        zeile.inhalt = verschluessele_daten(
-            bund.dek, _zweck(zeile.benutzer_id, bund.version), klartext
-        )
-        zeile.schluesselversion = bund.version
-    session.flush()
-
-
-REGISTER.melde_an("verbindlichkeiten.absender", verschluessele_neu)

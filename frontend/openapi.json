@@ -2597,6 +2597,10 @@
             "title": "Offene Dokumente",
             "type": "integer"
           },
+          "offene_texte": {
+            "title": "Offene Texte",
+            "type": "integer"
+          },
           "sicherungsauftrag": {
             "anyOf": [
               {
@@ -2612,7 +2616,8 @@
         },
         "required": [
           "laeuft",
-          "offene_dokumente"
+          "offene_dokumente",
+          "offene_texte"
         ],
         "title": "SchluesselwechselAusgabe",
         "type": "object"

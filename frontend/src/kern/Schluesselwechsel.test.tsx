@@ -7,6 +7,7 @@ import {
   DOKUMENTE_NICHT_ERREICHBAR,
   SERVER_NICHT_ERREICHBAR,
   Schluesselwechsel,
+  offenText,
 } from "./Schluesselwechsel";
 
 afterEach(() => {
@@ -23,8 +24,13 @@ function json(status: number, koerper: unknown) {
   });
 }
 
-function stand(offen: number, laeuft = true, auftrag: string | null = null) {
-  return json(200, { laeuft, offene_dokumente: offen, sicherungsauftrag: auftrag });
+function stand(offen: number, laeuft = true, auftrag: string | null = null, texte = 0) {
+  return json(200, {
+    laeuft,
+    offene_dokumente: offen,
+    offene_texte: texte,
+    sicherungsauftrag: auftrag,
+  });
 }
 
 /** Antwortet der Reihe nach; danach bleibt die letzte Antwort stehen. */
@@ -56,6 +62,20 @@ describe("Schlüsselwechsel", () => {
     expect((await screen.findByRole("region", { name: "Schlüsselwechsel" })).textContent).toContain(
       "Noch 1 Dokument.",
     );
+  });
+
+  it("nennt offene Texte, solange welche offen sind", async () => {
+    folge([stand(0, true, null, 3), stand(0, true, null, 3)]);
+    render(<Schluesselwechsel fertig={() => {}} pause={60_000} />);
+    const anzeige = await screen.findByRole("region", { name: "Schlüsselwechsel" });
+    await waitFor(() => expect(anzeige.textContent).toContain("Noch 0 Dokumente und 3 Texte."));
+    expect(anzeige.textContent).toContain("alle Dokumente und Texte");
+  });
+
+  it("zählt Dokumente und Texte in Einzahl und Mehrzahl", () => {
+    expect(offenText({ dokumente: 1, texte: 0 })).toBe("Noch 1 Dokument.");
+    expect(offenText({ dokumente: 2, texte: 1 })).toBe("Noch 2 Dokumente und 1 Text.");
+    expect(offenText({ dokumente: 0, texte: 0 })).toBe("Noch 0 Dokumente.");
   });
 
   it("wartet, wenn die Dokumente fehlen, und versucht es auf Wunsch erneut", async () => {

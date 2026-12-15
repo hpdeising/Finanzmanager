@@ -41,6 +41,11 @@ dev = [
     "types-pyyaml>=6.0.12.20261113",
 ]
 
+# Module nennen hier das Python-Modul mit ihren Anmeldungen beim Kern. Befehle des Kerns, die
+# ohne die Anwendung laufen (Wiederherstellung), laden sie darüber (app/kern/module.py, E-62).
+[project.entry-points."finanzmanager.module"]
+verbindlichkeiten = "app.module.verbindlichkeiten.db"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

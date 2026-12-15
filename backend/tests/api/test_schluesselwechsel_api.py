@@ -24,9 +24,7 @@ from app.kern.dokumente import Ablage, Dokument
 from app.kern.dokumente.verschluesselung import entschluessele, verschluessele
 from app.kern.haushalt import Haushalt
 from app.kern.schluesselwechsel import (
-    REGISTER,
     AblageNichtBereitError,
-    Datensatzregister,
     SchluesselPasstNichtError,
     entferne_benutzer,
     setze_fort,
@@ -47,6 +45,7 @@ from app.kern.sicherheit import (
     starte_sitzung,
 )
 from app.kern.sicherung import Sicherungsauftrag, Sicherungsschluessel
+from app.kern.texte import REGISTER as TEXTE
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.module.verbindlichkeiten.db import Absender
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
@@ -191,7 +190,12 @@ def test_entfernen_und_schluesselwechsel(umgebung: Umgebung) -> None:
 
     antwort = entferne(client, "jonas")
     assert antwort.status_code == 200, antwort.text
-    assert antwort.json() == {"laeuft": True, "offene_dokumente": 2, "sicherungsauftrag": None}
+    assert antwort.json() == {
+        "laeuft": True,
+        "offene_dokumente": 2,
+        "offene_texte": 2,
+        "sicherungsauftrag": None,
+    }
 
     # Sofort gesperrt: Jonas fehlt in der Liste, kann sich nicht anmelden, seine Sitzung endet.
     assert [b["anmeldename"] for b in client.get("/api/benutzer").json()] == [ANMELDENAME, "lena"]
@@ -345,7 +349,12 @@ def test_ohne_wechsel_ist_ein_abschnitt_nichts(umgebung: Umgebung) -> None:
     client = umgebung.client
     richte_ein(client)
     antwort = client.post("/api/schluesselwechsel/abschnitt")
-    assert antwort.json() == {"laeuft": False, "offene_dokumente": 0, "sicherungsauftrag": None}
+    assert antwort.json() == {
+        "laeuft": False,
+        "offene_dokumente": 0,
+        "offene_texte": 0,
+        "sicherungsauftrag": None,
+    }
     assert client.get("/api/sitzung").json()["schluesselwechsel_laeuft"] is False
 
 
@@ -384,6 +393,7 @@ def test_leere_ablage_haelt_den_wechsel_an(umgebung: Umgebung) -> None:
     assert client.get("/api/schluesselwechsel").json() == {
         "laeuft": True,
         "offene_dokumente": 2,
+        "offene_texte": 2,
         "sicherungsauftrag": None,
     }
 
@@ -410,20 +420,39 @@ def test_ohne_ablage_aendert_ein_abschnitt_nichts(umgebung: Umgebung) -> None:
     assert schnappschuss(umgebung) == vorher
 
 
-def test_angemeldete_datensaetze_laufen_mit(
-    umgebung: Umgebung, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Module melden ihre verschlüsselten Datensätze beim Kern an; jeder Abschnitt ruft sie."""
-    assert REGISTER.kennungen() == ("verbindlichkeiten.absender",)
-    aufrufe: list[Schluesselbund] = []
-    register = Datensatzregister()
-    register.melde_an("test.beobachter", lambda _s, _h, bund: aufrufe.append(bund))
-    monkeypatch.setattr(wechsel_modul, "REGISTER", register)
+def test_angemeldete_texte_laufen_mit(umgebung: Umgebung) -> None:
+    """Der Kern geht die angemeldeten Texte durch (E-62): Der Stand nennt die offenen Zeilen,
+    und der Wechsel endet erst, wenn auch sie neu verschlüsselt sind."""
+    assert "verbindlichkeiten.absender" in TEXTE.kennungen()
     client = umgebung.client
     zu_dritt(umgebung)
     assert entferne(client, "jonas").status_code == 200
-    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
-    assert [(b.alte_version, b.version) for b in aufrufe] == [(1, 2)]
+    stand = client.get("/api/schluesselwechsel").json()
+    assert stand["laeuft"] is True
+    assert stand["offene_texte"] == 2  # die Absender von Erika und Jonas
+    fertig = client.post("/api/schluesselwechsel/abschnitt").json()
+    assert fertig["laeuft"] is False
+    assert fertig["offene_texte"] == 0
+
+
+def test_offene_texte_halten_den_wechsel_offen(
+    umgebung: Umgebung, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bleiben Texte offen, läuft der Wechsel weiter, auch ohne offene Dokumente."""
+    client = umgebung.client
+    zu_dritt(umgebung)
+    assert entferne(client, "jonas").status_code == 200
+    echte = wechsel_modul.verschluessele_neu
+
+    def einzeln(session: Session, haushalt_id: uuid.UUID, bund: Schluesselbund) -> None:
+        echte(session, haushalt_id, bund, anzahl=1)
+
+    monkeypatch.setattr(wechsel_modul, "verschluessele_neu", einzeln)
+    erster = client.post("/api/schluesselwechsel/abschnitt").json()
+    assert (erster["laeuft"], erster["offene_dokumente"], erster["offene_texte"]) == (True, 0, 1)
+    zweiter = client.post("/api/schluesselwechsel/abschnitt").json()
+    assert (zweiter["laeuft"], zweiter["offene_texte"]) == (False, 0)
+    assert zweiter["sicherungsauftrag"] is not None
 
 
 @pytest.mark.parametrize(
