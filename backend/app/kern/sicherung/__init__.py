@@ -12,7 +12,14 @@ from app.kern.sicherung.erstellen import (
 )
 from app.kern.sicherung.format import SicherungUngueltigError
 from app.kern.sicherung.modelle import Anlass, Sicherungsauftrag, Sicherungsschluessel
-from app.kern.sicherung.rueckkehr import Rueckkehr, zurueckgekehrte
+from app.kern.sicherung.rueckkehr import (
+    BehaltenNichtErlaubtError,
+    NichtZurueckgekehrtError,
+    PersonUnbekanntError,
+    Rueckkehr,
+    behalte,
+    zurueckgekehrte,
+)
 from app.kern.sicherung.schluessel import (
     ersetze_sicherungsschluessel,
     stelle_sicherungsschluessel_sicher,
@@ -33,9 +40,12 @@ __all__ = [
     "VOR_UPDATE",
     "Anlass",
     "Auftragsstand",
+    "BehaltenNichtErlaubtError",
     "Bericht",
     "Ergebnis",
     "GeheimnisFalschError",
+    "NichtZurueckgekehrtError",
+    "PersonUnbekanntError",
     "PruefungFehlgeschlagenError",
     "Rueckkehr",
     "RueckkehrAbgelehntError",
@@ -44,6 +54,7 @@ __all__ = [
     "Sicherungsauftrag",
     "Sicherungsschluessel",
     "WerkzeugError",
+    "behalte",
     "ersetze_sicherungsschluessel",
     "erstelle_sicherung",
     "lege_auftrag_an",

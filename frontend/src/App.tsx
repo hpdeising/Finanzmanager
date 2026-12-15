@@ -72,6 +72,9 @@ export function App() {
   const [umgestellt, setUmgestellt] = useState(false);
   // Ein Schlüsselwechsel ist offen; die App setzt ihn fort (E-52).
   const [wechsel, setWechsel] = useState(false);
+  // Zählt, wie oft der Verwalter eine zurückgekehrte Person behalten hat; das Banner fragt dann
+  // sofort neu, statt bis zur nächsten Minute zu warten (E-56).
+  const [behalten, setBehalten] = useState(0);
 
   const uebernimm = useCallback((neu: Schemas["SitzungAusgabe"]) => {
     setzeCsrfToken(neu.csrf_token ?? null);
@@ -207,6 +210,7 @@ export function App() {
         entfernt={(stand) =>
           stand.laeuft ? setWechsel(true) : wechselFertig(stand.sicherungsauftrag ?? null)
         }
+        behalten={() => setBehalten((n) => n + 1)}
         verwaltung={<AktenEntfernter />}
       />
     );
@@ -249,7 +253,7 @@ export function App() {
     angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? <SicherungsWarnung /> : null;
   const zurueckgekehrt =
     angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
-      <ZurueckgekehrtWarnung />
+      <ZurueckgekehrtWarnung key={behalten} />
     ) : null;
   const schluesselwechsel =
     wechsel && angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (

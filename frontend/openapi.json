@@ -3789,6 +3789,43 @@
         ]
       }
     },
+    "/api/benutzer/{benutzer_id}/behalten": {
+      "post": {
+        "description": "Eine Person, die eine Wiederherstellung zurückgebracht hat, bewusst behalten (E-56,\nEntscheidung vom 15.12.2026). Nur für Verwalter (sonst 403) und nur für eine zurückgekehrte\nPerson (sonst 409).",
+        "operationId": "behalte_person_api_benutzer__benutzer_id__behalten_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "benutzer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Benutzer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Behalte Person",
+        "tags": [
+          "benutzer"
+        ]
+      }
+    },
     "/api/benutzer/{benutzer_id}/entfernung": {
       "post": {
         "description": "Benutzer entfernen; immer mit Schlüsselwechsel (E-52). Nur für Verwalter.",

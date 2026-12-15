@@ -25,6 +25,7 @@ SCHRITTE = (
     "sichern",
     "entfernen",
     "wiederherstellen",
+    "behalten",
     "protokolle",
 )
 # Konstanten des Skripts, die keine Personendaten sind: Pfade, Adresse, Präfix der Schnittstelle.

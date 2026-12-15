@@ -64,7 +64,7 @@ describe("aufzaehlung", () => {
 });
 
 describe("Hinweis auf zurückgekehrte Personen", () => {
-  it("fordert den Verwalter auf, die Person erneut zu entfernen", async () => {
+  it("fordert den Verwalter auf, die Person erneut zu entfernen oder zu behalten", async () => {
     listen([ERIKA, JONAS]);
     render(<ZurueckgekehrtWarnung />);
     await waitFor(() => expect(banner()).not.toBeNull());
@@ -72,7 +72,10 @@ describe("Hinweis auf zurückgekehrte Personen", () => {
     expect(text).toContain("Achtung");
     expect(text).toContain("hat jonas zurückgebracht, obwohl die Person schon entfernt war");
     expect(text).toContain("Ihr Passwort öffnet wieder den Finanzmanager");
-    expect(text).toContain("Bitte entferne sie auf der Seite Haushalt erneut.");
+    // Wortlaut entschieden am 15.12.2026.
+    expect(text).toContain(
+      "Bitte entferne sie auf der Seite Haushalt erneut oder behalte sie dort ausdrücklich.",
+    );
     expect(screen.getByRole("link", { name: "Haushalt" }).getAttribute("href")).toBe("#/haushalt");
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -106,6 +109,13 @@ describe("Hinweis auf zurückgekehrte Personen", () => {
 
   it("verschwindet, sobald die Person erneut entfernt ist", async () => {
     listen([ERIKA, JONAS], [ERIKA]);
+    render(<ZurueckgekehrtWarnung abstand={5} />);
+    await waitFor(() => expect(banner()).not.toBeNull());
+    await waitFor(() => expect(banner()).toBeNull());
+  });
+
+  it("verschwindet, sobald der Verwalter die Person behält", async () => {
+    listen([ERIKA, JONAS], [ERIKA, { ...JONAS, zurueckgekehrt: false }]);
     render(<ZurueckgekehrtWarnung abstand={5} />);
     await waitFor(() => expect(banner()).not.toBeNull());
     await waitFor(() => expect(banner()).toBeNull());

@@ -13,6 +13,11 @@
 // Entfernen mit Schlüsselwechsel und die Akten entfernter Personen. Dieser Teil ändert den
 // Haushalt endgültig und läuft deshalb nur einmal, nach allen anderen Prüfungen.
 //
+// Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
+// zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
+// Rückfrage zum Behalten und die Seite danach, ohne Hinweis (E-56, Entscheidung vom 15.12.2026).
+// Die CI ruft es so nach der Wiederherstellung auf.
+//
 // Geprüft wird, unabhängig von den Fotos:
 // - Die Wurzel hat 75 % der Schriftgröße des Browsers (bei der Vorgabe 16 px also 12 px).
 // - Bei 320 CSS-Pixeln Breite scrollen Übersicht und Akte nicht waagerecht (WCAG 2.2, 1.4.10);
@@ -41,6 +46,7 @@ const PASSWORT = process.env.FM_PASSWORT ?? "";
 const AUSGABE = process.env.FM_AUSGABE ?? "bildschirmfotos";
 const ZWEITE = process.env.FM_ZWEITE_PERSON ?? "";
 const ZWEITES_PASSWORT = process.env.FM_ZWEITES_PASSWORT ?? "";
+const NUR_RUECKKEHR = process.env.FM_RUECKKEHR === "1";
 
 /** Breiten der Fotos: großer Bildschirm, Notebook, Handy. */
 export const GROESSEN = [
@@ -308,9 +314,38 @@ async function mehrerePersonen(browser, akte) {
   process.stdout.write("Ablauf mit mehreren Personen aufgenommen.\n");
 }
 
+/** Rückkehr nach einer Wiederherstellung und Behalten (Fachkonzept 11.1, E-56). */
+async function rueckkehr(browser) {
+  const groesse = GROESSEN.find((g) => g.name === "1366x768");
+  const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+  await anmelden(seite);
+  await oeffne(seite, `${ADRESSE}/#/haushalt`, "Haushalt");
+  const hinweis = seite.getByRole("region", { name: "Zurückgekehrte Personen" });
+  await hinweis.waitFor();
+  await seite
+    .getByText(`${ZWEITE} – nach einer Wiederherstellung zurück, bitte entfernen oder behalten`)
+    .waitFor();
+  await foto(seite, groesse, "haushalt-zurueckgekehrt");
+  await seite.getByRole("button", { name: `${ZWEITE} behalten` }).click();
+  await seite.getByRole("group", { name: `${ZWEITE} behalten?` }).waitFor();
+  await foto(seite, groesse, "haushalt-behalten-rueckfrage");
+  await seite.getByRole("button", { name: "Behalten", exact: true }).click();
+  await hinweis.waitFor({ state: "detached" });
+  await seite.getByRole("button", { name: `${ZWEITE} behalten` }).waitFor({ state: "detached" });
+  await foto(seite, groesse, "haushalt-nach-dem-behalten");
+  for (const text of konsole) {
+    melde(`Konsole bei der Rückkehr: ${text}`);
+  }
+  await kontext.close();
+  process.stdout.write("Rückkehr und Behalten aufgenommen.\n");
+}
+
 async function main() {
   if (!PASSWORT) {
     throw new Error("FM_PASSWORT fehlt.");
+  }
+  if (NUR_RUECKKEHR && !ZWEITE) {
+    throw new Error("FM_ZWEITE_PERSON fehlt.");
   }
   mkdirSync(AUSGABE, { recursive: true });
   const browser = await chromium.launch({
@@ -319,82 +354,10 @@ async function main() {
     env: { ...process.env, LANG: "de_DE.UTF-8", LANGUAGE: "de" },
   });
   try {
-    let akte = null;
-    let zustand = null;
-    for (const groesse of GROESSEN) {
-      const kontext = await browser.newContext({
-        viewport: { width: groesse.width, height: groesse.height },
-        ...DEUTSCH,
-      });
-      const seite = await kontext.newPage();
-      const konsole = [];
-      seite.on("console", (m) => {
-        // /favicon.ico fragt das volle Chromium von sich aus ab; die Oberfläche hat keins.
-        if (m.type() === "error" && !m.location().url?.endsWith("/favicon.ico")) {
-          konsole.push(`${m.text()} (${m.location().url || "ohne Adresse"})`);
-        }
-      });
-
-      await seite.goto(`${ADRESSE}/#/`);
-      await seite.getByRole("heading", { name: "Anmelden" }).waitFor();
-      await seite.screenshot({
-        path: join(AUSGABE, `${groesse.name}-anmeldung.png`),
-        fullPage: true,
-      });
-      const schrift = await seite.evaluate(() => getComputedStyle(document.documentElement).fontSize);
-      if (schrift !== "12px") {
-        melde(`Schriftgröße der Wurzel ${schrift} statt 12px (75 % von 16 px)`);
-      }
-      await anmelden(seite);
-      akte ??= await adresseDerAkte(seite);
-      zustand ??= await kontext.storageState();
-
-      for (const s of SEITEN) {
-        await oeffne(seite, s.hash ? `${ADRESSE}/${s.hash}` : akte, s.ueberschrift);
-        if (s.datei) {
-          await seite.locator(s.datei).setInputFiles({
-            name: DATEINAME,
-            mimeType: "application/octet-stream",
-            buffer: Buffer.from("Beispiel"),
-          });
-        }
-        if (s.name === "uebersicht" && KACHELN_OHNE_SCROLLEN.includes(groesse.name)) {
-          for (const fund of await kachelBefunde(seite)) {
-            melde(`Übersicht bei ${groesse.name}: ${fund}`);
-          }
-        }
-        await seite.screenshot({
-          path: join(AUSGABE, `${groesse.name}-${s.name}.png`),
-          fullPage: true,
-        });
-        for (const fund of await zuKleineZiele(seite)) {
-          melde(`${s.name} bei ${groesse.name}: Ziel zu klein: ${fund}`);
-        }
-        const mehr = await ueberstand(seite);
-        if (mehr > 0) {
-          melde(`${s.name} bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
-        }
-      }
-      for (const text of konsole) {
-        melde(`Konsole bei ${groesse.name}: ${text}`);
-      }
-      await kontext.close();
-      process.stdout.write(`Fotos bei ${groesse.name} aufgenommen.\n`);
-    }
-
-    // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
-    const pruefungen = [
-      { width: 320, height: 640, beschreibung: "320 px Breite" },
-      { width: 960, height: 540, dichte: 2, beschreibung: "200 % Zoom (1920 × 1080)" },
-    ];
-    for (const groesse of pruefungen) {
-      groesse.zustand = zustand;
-      await pruefeUmbruch(browser, `${ADRESSE}/#/`, "Übersicht", "Übersicht", groesse);
-      await pruefeUmbruch(browser, akte, "Akte", null, groesse);
-    }
-
-    if (ZWEITE && ZWEITES_PASSWORT) {
-      await mehrerePersonen(browser, akte);
+    if (NUR_RUECKKEHR) {
+      await rueckkehr(browser);
+    } else {
+      await alleSeiten(browser);
     }
   } finally {
     await browser.close();
@@ -404,6 +367,87 @@ async function main() {
     process.exit(1);
   }
   process.stdout.write("Darstellung geprüft, keine Befunde.\n");
+}
+
+/** Alle Seiten in allen Größen, Umbruch, danach der Ablauf mit mehreren Personen. */
+async function alleSeiten(browser) {
+  let akte = null;
+  let zustand = null;
+  for (const groesse of GROESSEN) {
+    const kontext = await browser.newContext({
+      viewport: { width: groesse.width, height: groesse.height },
+      ...DEUTSCH,
+    });
+    const seite = await kontext.newPage();
+    const konsole = [];
+    seite.on("console", (m) => {
+      // /favicon.ico fragt das volle Chromium von sich aus ab; die Oberfläche hat keins.
+      if (m.type() === "error" && !m.location().url?.endsWith("/favicon.ico")) {
+        konsole.push(`${m.text()} (${m.location().url || "ohne Adresse"})`);
+      }
+    });
+
+    await seite.goto(`${ADRESSE}/#/`);
+    await seite.getByRole("heading", { name: "Anmelden" }).waitFor();
+    await seite.screenshot({
+      path: join(AUSGABE, `${groesse.name}-anmeldung.png`),
+      fullPage: true,
+    });
+    const schrift = await seite.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+    if (schrift !== "12px") {
+      melde(`Schriftgröße der Wurzel ${schrift} statt 12px (75 % von 16 px)`);
+    }
+    await anmelden(seite);
+    akte ??= await adresseDerAkte(seite);
+    zustand ??= await kontext.storageState();
+
+    for (const s of SEITEN) {
+      await oeffne(seite, s.hash ? `${ADRESSE}/${s.hash}` : akte, s.ueberschrift);
+      if (s.datei) {
+        await seite.locator(s.datei).setInputFiles({
+          name: DATEINAME,
+          mimeType: "application/octet-stream",
+          buffer: Buffer.from("Beispiel"),
+        });
+      }
+      if (s.name === "uebersicht" && KACHELN_OHNE_SCROLLEN.includes(groesse.name)) {
+        for (const fund of await kachelBefunde(seite)) {
+          melde(`Übersicht bei ${groesse.name}: ${fund}`);
+        }
+      }
+      await seite.screenshot({
+        path: join(AUSGABE, `${groesse.name}-${s.name}.png`),
+        fullPage: true,
+      });
+      for (const fund of await zuKleineZiele(seite)) {
+        melde(`${s.name} bei ${groesse.name}: Ziel zu klein: ${fund}`);
+      }
+      const mehr = await ueberstand(seite);
+      if (mehr > 0) {
+        melde(`${s.name} bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+      }
+    }
+    for (const text of konsole) {
+      melde(`Konsole bei ${groesse.name}: ${text}`);
+    }
+    await kontext.close();
+    process.stdout.write(`Fotos bei ${groesse.name} aufgenommen.\n`);
+  }
+
+  // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
+  const pruefungen = [
+    { width: 320, height: 640, beschreibung: "320 px Breite" },
+    { width: 960, height: 540, dichte: 2, beschreibung: "200 % Zoom (1920 × 1080)" },
+  ];
+  for (const groesse of pruefungen) {
+    groesse.zustand = zustand;
+    await pruefeUmbruch(browser, `${ADRESSE}/#/`, "Übersicht", "Übersicht", groesse);
+    await pruefeUmbruch(browser, akte, "Akte", null, groesse);
+  }
+
+  if (ZWEITE && ZWEITES_PASSWORT) {
+    await mehrerePersonen(browser, akte);
+  }
 }
 
 await main();

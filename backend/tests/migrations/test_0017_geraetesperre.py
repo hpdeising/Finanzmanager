@@ -73,9 +73,16 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, erlaubt: s
     [
         ("geraetesperre", [("fehlversuche",), ("gesperrt_bis",)]),
         ("fehlversuch", []),
+        # behalten_am kommt mit Migration 0024.
         (
             "benutzer",
-            [("deaktiviert_am",), ("heimnetz_gesperrt_bis",), ("passwort_hash",), ("verwalter",)],
+            [
+                ("behalten_am",),
+                ("deaktiviert_am",),
+                ("heimnetz_gesperrt_bis",),
+                ("passwort_hash",),
+                ("verwalter",),
+            ],
         ),
     ],
 )
