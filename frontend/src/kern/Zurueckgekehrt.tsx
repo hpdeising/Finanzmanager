@@ -2,9 +2,10 @@
 // Personen, die eine Wiederherstellung zurückgebracht hat (Fachkonzept 11.1, E-56): Holt eine
 // Sicherung eine inzwischen entfernte Person zurück, öffnet ihr Passwort wieder den
 // Finanzmanager. Das Banner über allen Seiten fordert den Verwalter auf, sie auf der Seite
-// „Haushalt“ erneut zu entfernen. Es zeigt sich nur dem Verwalter, denn nur er erfährt es vom
-// Server, und lässt sich nicht schließen; es verschwindet erst, wenn die Person erneut entfernt
-// ist oder der Verwalter sie behält (Entscheidung vom 15.12.2026). Dafür fragt es die Personen
+// „Haushalt“ erneut zu entfernen oder ausdrücklich zu behalten (Wortlaut entschieden am
+// 15.12.2026). Es zeigt sich nur dem Verwalter, denn nur er erfährt es vom Server, und lässt
+// sich nicht schließen; es verschwindet erst, wenn die Person erneut entfernt ist oder der
+// Verwalter sie behält (Entscheidung vom 15.12.2026). Dafür fragt es die Personen
 // beim Seitenwechsel und jede Minute neu ab; nach dem Behalten setzt die App es neu auf.
 import { useEffect, useState } from "react";
 
@@ -62,7 +63,7 @@ export function ZurueckgekehrtWarnung({ abstand = ABSTAND }: { abstand?: number 
         <a className="kern-link" href="#/haushalt">
           Haushalt
         </a>{" "}
-        erneut.
+        erneut oder behalte sie dort ausdrücklich.
       </Meldung>
     </section>
   );

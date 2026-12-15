@@ -224,6 +224,10 @@ describe("Haushalt", () => {
     });
     const { container } = render(<Haushalt />);
     expect(await screen.findByText(`jonas${ZURUECKGEKEHRT}`)).toBeTruthy();
+    // Wortlaut entschieden am 15.12.2026.
+    expect(ZURUECKGEKEHRT).toBe(
+      " – nach einer Wiederherstellung zurück, bitte entfernen oder behalten",
+    );
     expect(screen.getByText("erika (du) – Verwalter")).toBeTruthy();
     expect(screen.getByRole("button", { name: "jonas entfernen" })).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);

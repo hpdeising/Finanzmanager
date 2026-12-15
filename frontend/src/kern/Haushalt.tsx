@@ -79,8 +79,9 @@ type Neu = Schemas["NeueEinladungAusgabe"];
 type Person = Schemas["BenutzerAusgabe"];
 
 /** Markiert eine Person, die eine Wiederherstellung zurückgebracht hat (E-56); nur der Verwalter
- * erfährt es vom Server. */
-export const ZURUECKGEKEHRT = " – nach einer Wiederherstellung zurück, bitte erneut entfernen";
+ * erfährt es vom Server. Wortlaut entschieden am 15.12.2026. */
+export const ZURUECKGEKEHRT =
+  " – nach einer Wiederherstellung zurück, bitte entfernen oder behalten";
 
 /**
  * Rückfrage vor dem Behalten, Wortlaut entschieden am 15.12.2026 (Fachkonzept 11.1, Benutzer nach

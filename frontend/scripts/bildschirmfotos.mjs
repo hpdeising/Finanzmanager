@@ -322,7 +322,9 @@ async function rueckkehr(browser) {
   await oeffne(seite, `${ADRESSE}/#/haushalt`, "Haushalt");
   const hinweis = seite.getByRole("region", { name: "Zurückgekehrte Personen" });
   await hinweis.waitFor();
-  await seite.getByText(`${ZWEITE} – nach einer Wiederherstellung zurück`).waitFor();
+  await seite
+    .getByText(`${ZWEITE} – nach einer Wiederherstellung zurück, bitte entfernen oder behalten`)
+    .waitFor();
   await foto(seite, groesse, "haushalt-zurueckgekehrt");
   await seite.getByRole("button", { name: `${ZWEITE} behalten` }).click();
   await seite.getByRole("group", { name: `${ZWEITE} behalten?` }).waitFor();
