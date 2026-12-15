@@ -39,6 +39,7 @@ from app.module.verbindlichkeiten.akten.fehler import (
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
 )
+from app.module.verbindlichkeiten.akten.glaeubiger import bereinigte_zeile, bereinigter_name
 from app.module.verbindlichkeiten.akten.irrtuemlich import pruefe_offen
 from app.module.verbindlichkeiten.db import (
     RICHTUNGEN,
@@ -56,6 +57,7 @@ from app.module.verbindlichkeiten.domain import (
     EingabeUngueltigError,
     Ereignis,
     Ereignistyp,
+    Glaeubigerart,
     Gruppe,
     Zahlung,
 )
@@ -94,27 +96,29 @@ def lege_glaeubiger_an(
     haushalt_id: uuid.UUID,
     angelegt_von: uuid.UUID,
     name: str,
+    art: Glaeubigerart | None = None,
     anschrift: str | None = None,
     iban: str | None = None,
-    vertreter: str | None = None,
-    kontakt: str | None = None,
+    ansprechpartner: str | None = None,
+    telefon: str | None = None,
+    email: str | None = None,
 ) -> uuid.UUID:
-    """Gläubiger anlegen (Kap. 4.5).
+    """Gläubiger anlegen (Kap. 4.5, E-57).
 
     ``angelegt_von`` ist die Person, die den Gläubiger anlegt; in ``haushalt_getrennt``
-    sieht ihn nur sie (ab M9a).
+    sieht ihn nur sie (ab M9a). Die verschlüsselte Notiz kommt mit ``aendere_glaeubiger``
+    dazu, weil sie den Schlüsselbund braucht.
     """
-    if not name.strip():
-        msg = "Ein Gläubiger braucht einen Namen."
-        raise EingabeUngueltigError(msg)
     glaeubiger = Glaeubiger(
         haushalt_id=haushalt_id,
         angelegt_von=angelegt_von,
-        name=name,
+        name=bereinigter_name(name),
+        art=None if art is None else art.value,
         anschrift=anschrift,
         iban=iban,
-        vertreter=vertreter,
-        kontakt=kontakt,
+        ansprechpartner=bereinigte_zeile("ansprechpartner", ansprechpartner),
+        telefon=bereinigte_zeile("telefon", telefon),
+        email=bereinigte_zeile("email", email),
     )
     session.add(glaeubiger)
     session.flush()

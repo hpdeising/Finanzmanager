@@ -6,9 +6,10 @@ from app.kern.texte.bestand import (
     STICHPROBE,
     offene_texte,
     stichprobe,
+    trage_nach,
     verschluessele_neu,
 )
-from app.kern.texte.register import REGISTER, Textregister, Texttabelle
+from app.kern.texte.register import REGISTER, Nachtrag, Textregister, Texttabelle
 from app.kern.texte.verschluesselung import (
     NICHT_LESBAR,
     Gelesen,
@@ -23,12 +24,14 @@ __all__ = [
     "REGISTER",
     "STICHPROBE",
     "Gelesen",
+    "Nachtrag",
     "Textregister",
     "Texttabelle",
     "lies_text",
     "oeffne_text",
     "offene_texte",
     "stichprobe",
+    "trage_nach",
     "verschluessele_neu",
     "verschluessele_text",
 ]

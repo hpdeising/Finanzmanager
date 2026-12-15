@@ -42,6 +42,7 @@ import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
 import { Akte } from "./module/verbindlichkeiten/Akte";
+import { Glaeubiger } from "./module/verbindlichkeiten/Glaeubiger";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
 import { Schreiben, vergissAbsenderImBrowser } from "./module/verbindlichkeiten/Schreiben";
@@ -176,6 +177,7 @@ export function App() {
   const akte = /^#\/akten\/([0-9a-f-]{36})$/.exec(hash);
   const schreiben = /^#\/akten\/([0-9a-f-]{36})\/schreiben$/.exec(hash);
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
+  const glaeubiger = /^#\/glaeubiger\/([0-9a-f-]{36})$/.exec(hash);
   let seite = <Dashboard />;
   if (hash === "#/lizenzen") {
     seite = <Lizenzen />;
@@ -220,6 +222,8 @@ export function App() {
     seite = <Akte id={akte[1]} />;
   } else if (schreiben?.[1]) {
     seite = <Schreiben akteId={schreiben[1]} />;
+  } else if (glaeubiger?.[1]) {
+    seite = <Glaeubiger id={glaeubiger[1]} />;
   } else if (hash === "#/importe") {
     seite = <Importe />;
   } else if (lauf?.[1]) {

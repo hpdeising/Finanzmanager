@@ -12,11 +12,14 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.kern.web import Betragstext, Dezimaltext
+from app.module.verbindlichkeiten.akten.glaeubiger import NOTIZ
 from app.module.verbindlichkeiten.akten.texte import LAENGE, Aktentext
+from app.module.verbindlichkeiten.db import ZEILE
 from app.module.verbindlichkeiten.domain import (
     Anrechnungsregel,
     Bestandteilart,
     Ereignistyp,
+    Glaeubigerart,
     Gruppe,
     Tageszaehlung,
     Teilung,
@@ -43,16 +46,35 @@ def _ohne_rand(wert: object) -> object:
 
 Textangabe = Annotated[str | None, BeforeValidator(_ohne_rand)]
 
+Kontaktzeile = Annotated[
+    Annotated[str, Field(max_length=ZEILE, pattern=r"^[^\x00-\x1f]*$")] | None,
+    BeforeValidator(_ohne_rand),
+]
+"""Kontaktangabe am Gläubiger (E-57): eine Zeile bis 300 Zeichen ohne Steuerzeichen."""
+
 
 # --- Eingaben ---------------------------------------------------------------------------------
 
 
 class GlaeubigerEingabe(_Eingabe):
+    """Neuer Gläubiger (Kap. 4.5, E-57); die Notiz kommt mit der Änderung dazu."""
+
     name: str = Field(min_length=1)
-    anschrift: str | None = None
-    iban: str | None = None
-    vertreter: str | None = None
-    kontakt: str | None = None
+    art: Glaeubigerart | None = None
+    anschrift: Textangabe = None
+    iban: Textangabe = None
+    ansprechpartner: Kontaktzeile = None
+    telefon: Kontaktzeile = None
+    email: Kontaktzeile = None
+
+
+class GlaeubigerAenderung(GlaeubigerEingabe):
+    """Alle Angaben eines Gläubigers; ersetzt die bisherigen (E-57, E-62).
+
+    Eine leere Angabe heißt „keine Angabe“. Die Notiz wird mit dem DEK verschlüsselt.
+    """
+
+    notiz: str | None = Field(default=None, max_length=NOTIZ)
 
 
 class Parameter(_Eingabe):
@@ -149,6 +171,24 @@ Stufe = Literal["lesen", "bearbeiten", "eigentuemer"]
 class GlaeubigerAusgabe(BaseModel):
     id: uuid.UUID
     name: str
+
+
+class GlaeubigerDetail(BaseModel):
+    """Ein Gläubiger mit entschlüsselter Notiz (E-57, E-62); ``null`` ist keine Angabe."""
+
+    id: uuid.UUID
+    name: str
+    art: Glaeubigerart | None
+    anschrift: str | None
+    iban: str | None
+    ansprechpartner: str | None
+    telefon: str | None
+    email: str | None
+    notiz: str | None
+    notiz_nicht_lesbar: bool = Field(
+        description="Die Notiz lässt sich nicht öffnen; ``notiz`` ist dann null (E-62)."
+    )
+    bearbeiten: bool = Field(description="Der angemeldete Benutzer darf die Angaben ändern.")
 
 
 class AktenZeile(BaseModel):

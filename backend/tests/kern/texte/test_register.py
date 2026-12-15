@@ -136,5 +136,8 @@ def test_befehle_des_kerns_laden_die_module() -> None:
     ausgabe = subprocess.run(  # noqa: S603 - fester Code aus diesem Test, kein Fremdinhalt
         [sys.executable, "-c", skript], capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    assert ausgabe == ["()", "('verbindlichkeiten.absender', 'verbindlichkeiten.akte')"]
+    assert ausgabe == [
+        "()",
+        "('verbindlichkeiten.absender', 'verbindlichkeiten.akte', 'verbindlichkeiten.glaeubiger')",
+    ]
     assert GRUPPE == "finanzmanager.module"

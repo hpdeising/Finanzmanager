@@ -23,17 +23,20 @@ from app.kern.sicherheit import (
     Benutzer,
     PasswortUngueltigError,
     Zugang,
+    aktuelle_schluesselversion,
     beende_sitzung,
     jetzt,
     laufender_wechsel,
     melde_an,
     pruefe_sitzung,
+    schluesselbund,
     setze_passwort_zurueck,
     starte_sitzung,
     wiederherstellung_bestaetigt,
     zugang_nach_anmeldung,
 )
 from app.kern.sicherung import lege_auftrag_an, stelle_sicherungsschluessel_sicher
+from app.kern.texte import trage_nach
 from app.kern.web.abhaengigkeiten import (
     SITZUNG_COOKIE,
     AngemeldetAbh,
@@ -110,13 +113,21 @@ def melde_an_mit_zugang(
     """Neue Sitzung mit dem DEK, Cookie setzen und den Stand für die Oberfläche liefern.
 
     Hat der Haushalt noch keinen Sicherungsschlüssel, entsteht er hier, solange der DEK in der
-    Hand ist (E-44).
+    Hand ist (E-44). Ebenso verschlüsseln die angemeldeten Tabellen hier Altbestand, den eine
+    Migration ohne DEK nicht verschlüsseln konnte (E-62, ``trage_nach``); trägt der Zugang
+    nicht die aktuelle Schlüsselversion, bleibt das für den nächsten Zugang.
 
     Ab hier handelt der Benutzer: Änderungen dieser Transaktion, etwa ein neues Passwort oder
     bei der Einrichtung der Haushalt selbst, trägt das Audit-Log auf ihn ein (E-55).
     """
     handle_als(session, benutzer.id)
     stelle_sicherungsschluessel_sicher(session, haushalt_id=benutzer.haushalt_id, dek=zugang.dek)
+    if zugang.schluesselversion == aktuelle_schluesselversion(session, benutzer.haushalt_id):
+        trage_nach(
+            session,
+            benutzer.haushalt_id,
+            schluesselbund(session, benutzer.haushalt_id, zugang.dek),
+        )
     neu = starte_sitzung(
         session,
         benutzer_id=benutzer.id,

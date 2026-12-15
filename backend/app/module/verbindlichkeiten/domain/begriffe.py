@@ -103,6 +103,16 @@ class Teilung(StrEnum):
     SATZWECHSEL = "satzwechsel"
 
 
+class Glaeubigerart(StrEnum):
+    """Art eines Gläubigers (Kap. 4.5, E-57); eine Angabe des Nutzers, keine Rechengröße."""
+
+    ORIGINAERGLAEUBIGER = "originaerglaeubiger"
+    INKASSO = "inkasso"
+    ERWERBER = "erwerber"
+    RECHTSANWALT = "rechtsanwalt"
+    SONSTIGE = "sonstige"
+
+
 class Ereignistyp(StrEnum):
     """Ereignistypen in Release 1 (Kap. 4.5)."""
 

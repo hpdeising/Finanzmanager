@@ -213,6 +213,12 @@ export function Akte({ id }: { id: string }) {
         </p>
       </hgroup>
       <p className="kern-body">
+        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Verweis auf den Gläubiger. */}
+        <a className="kern-link" href={`#/glaeubiger/${akte.glaeubiger_id}`}>
+          Angaben zum Gläubiger
+        </a>
+      </p>
+      <p className="kern-body">
         <a className="kern-link" href={`#/akten/${id}/schreiben`}>
           Schreiben entwerfen
         </a>{" "}

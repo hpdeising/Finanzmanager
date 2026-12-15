@@ -14,6 +14,8 @@
 // Haushalt endgültig und läuft deshalb nur einmal, nach allen anderen Prüfungen. Vorher trägt
 // das Skript Rechtsgrund, Notiz und Einschätzung an der Beispielakte ein und fotografiert
 // Formular und Anzeige bei 1366 und 390 px; die zweite Person sieht sie danach nur lesend.
+// Ebenso die Angaben zum Gläubiger der Beispielakte; die zweite Person sieht ihn über die Akte
+// und kann ihn nicht ändern.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -301,6 +303,46 @@ async function aktentexte(browser, akte) {
   }
 }
 
+/** Erfundene Angaben zum Gläubiger der Beispielakte; die Notiz mit Absätzen. */
+const GLAEUBIGER = {
+  Ansprechpartner: "Frau Beispiel, Forderungsmanagement",
+  Telefon: "0123 4567890",
+  "E-Mail": "forderungen@inkasso.example",
+  Notiz:
+    "Antwortet nur schriftlich.\n\n" +
+    "Ratenangebot vom 05.11.2026 liegt dort vor; Rückmeldung zugesagt bis Monatsende.",
+};
+
+/** Angaben zum Gläubiger bearbeiten und ansehen (Fachkonzept Kap. 4.5, E-57). */
+async function glaeubigerSeite(browser, akte) {
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    await seite.getByRole("link", { name: "Angaben zum Gläubiger" }).click();
+    await seite.getByRole("button", { name: "Bearbeiten" }).waitFor();
+    await ruhig(seite);
+    await seite.getByRole("button", { name: "Bearbeiten" }).click();
+    await seite.getByLabel(/^Art/).selectOption({ label: "Inkassounternehmen" });
+    for (const [feld, text] of Object.entries(GLAEUBIGER)) {
+      await seite.getByRole("textbox", { name: new RegExp(`^${feld}`) }).fill(text);
+    }
+    await foto(seite, groesse, "glaeubiger-bearbeiten");
+    await seite.getByRole("button", { name: "Speichern" }).click();
+    await seite.getByRole("button", { name: "Bearbeiten" }).waitFor();
+    await seite.getByText(GLAEUBIGER.Ansprechpartner).waitFor();
+    await foto(seite, groesse, "glaeubiger");
+    const mehr = await ueberstand(seite);
+    if (mehr > 0) {
+      melde(`Gläubiger bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+    }
+    for (const text of konsole) {
+      melde(`Konsole beim Gläubiger (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Ablauf mit zwei Personen (Fachkonzept 11.1, Rechte und Schlüsselwechsel); endgültig. */
 async function mehrerePersonen(browser, akte) {
   const groesse = GROESSEN.find((g) => g.name === "1366x768");
@@ -347,6 +389,14 @@ async function mehrerePersonen(browser, akte) {
     melde("Akte mit „lesen“: Texte der Akte bearbeitbar");
   }
   await foto(zweite.seite, groesse, "akte-nur-lesen");
+  // Den Gläubiger sieht sie über die Akte, ändern kann sie ihn nicht.
+  await zweite.seite.getByRole("link", { name: "Angaben zum Gläubiger" }).click();
+  await zweite.seite.getByText(/Ändern kann ihn nur, wer ihn angelegt hat/).waitFor();
+  await zweite.seite.getByText(GLAEUBIGER.Ansprechpartner).waitFor();
+  if ((await zweite.seite.getByRole("button", { name: "Bearbeiten" }).count()) > 0) {
+    melde("Gläubiger über eine Akte: bearbeitbar");
+  }
+  await foto(zweite.seite, groesse, "glaeubiger-nur-lesen");
   for (const text of zweite.konsole) {
     melde(`Konsole der zweiten Person: ${text}`);
   }
@@ -535,6 +585,7 @@ async function alleSeiten(browser) {
   }
 
   await aktentexte(browser, akte);
+  await glaeubigerSeite(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [
