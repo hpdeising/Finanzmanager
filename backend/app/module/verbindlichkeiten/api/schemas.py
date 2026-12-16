@@ -227,7 +227,8 @@ class EreignisEingabe(_Eingabe):
 
 
 class SchriftverkehrEingabe(_Eingabe):
-    """Schriftverkehr an der Akte (E-57); der Text wird mit dem DEK verschlüsselt (E-62)."""
+    """Schriftverkehr an der Akte oder am Gläubiger (E-57); der Text wird mit dem DEK
+    verschlüsselt (E-62)."""
 
     datum: date
     uhrzeit: Uhrzeittext | None = None

@@ -112,6 +112,8 @@ def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
             EreignisZeile.datum.asc().nulls_last(), EreignisZeile.erfasst_am, EreignisZeile.id
         )
     ):
+        if zeile.akte_id is None:  # durch den Join ausgeschlossen; Einträge am Gläubiger (E-57)
+            continue
         plaene[zeile.akte_id].append(
             ereignis_aus(zeile.typ, zeile.datum, zeile.details, zeile.titel_id)
         )

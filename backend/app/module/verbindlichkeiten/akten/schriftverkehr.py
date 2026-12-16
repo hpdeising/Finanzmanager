@@ -43,6 +43,49 @@ def _pruefe_akte(session: Session, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
         raise AkteUnbekanntError(str(akte_id))
 
 
+def neuer_schriftverkehr(
+    bund: Schluesselbund, eintrag: Schriftverkehr, **zuordnung: uuid.UUID
+) -> EreignisZeile:
+    """Neue Zeile eines Schriftverkehrs, an einer Akte oder am Gläubiger (``zuordnung``)."""
+    zeile = EreignisZeile(
+        id=uuid.uuid4(),  # steht in den Zusatzdaten des Textes, deshalb vor dem Speichern
+        typ=Ereignistyp.SCHRIFTVERKEHR.value,
+        **zuordnung,
+    )
+    schreibe_angaben(zeile, bund, eintrag)
+    return zeile
+
+
+def schreibe_angaben(zeile: EreignisZeile, bund: Schluesselbund, eintrag: Schriftverkehr) -> None:
+    """Datum, Uhrzeit, Details und Text eines Schriftverkehrs in die Zeile schreiben.
+
+    Ein unveränderter Text, der schon die aktuelle Schlüsselversion trägt, behält sein
+    Chiffrat; ein Text, der sich nicht öffnen lässt, wird durch den neuen ersetzt.
+    """
+    ereignis = eintrag.ereignis
+    zeile.datum = ereignis.datum
+    zeile.uhrzeit = ereignis.uhrzeit
+    zeile.details = details(ereignis)
+    unveraendert = (
+        zeile.schluesselversion == bund.version
+        and zeile.text is not None
+        and lies_text(bund, EREIGNIS, SPALTE, zeile.id, bund.version, zeile.text) == eintrag.text
+    )
+    if not unveraendert:
+        zeile.text = verschluessele_text(
+            bund.dek, EREIGNIS, SPALTE, zeile.id, bund.version, eintrag.text
+        )
+        zeile.schluesselversion = bund.version
+
+
+def lies_schriftverkehr(
+    bund: Schluesselbund, ereignis_id: uuid.UUID, version: int, chiffrat: bytes
+) -> str | None:
+    """Text eines Schriftverkehrs, entschlüsselt; ``None``: nicht lesbar (E-62)."""
+    text = lies_text(bund, EREIGNIS, SPALTE, ereignis_id, version, chiffrat)
+    return None if text is NICHT_LESBAR or text is None else text
+
+
 def erfasse_schriftverkehr(
     session: Session,
     *,
@@ -59,24 +102,10 @@ def erfasse_schriftverkehr(
     """
     _pruefe_akte(session, haushalt_id, akte_id)
     pruefe_offen(session, akte_id)
-    ereignis_id = uuid.uuid4()  # steht in den Zusatzdaten des Textes, deshalb vor dem Speichern
-    ereignis = eintrag.ereignis
-    session.add(
-        EreignisZeile(
-            id=ereignis_id,
-            akte_id=akte_id,
-            typ=ereignis.typ.value,
-            datum=ereignis.datum,
-            uhrzeit=ereignis.uhrzeit,
-            details=details(ereignis),
-            text=verschluessele_text(
-                bund.dek, EREIGNIS, SPALTE, ereignis_id, bund.version, eintrag.text
-            ),
-            schluesselversion=bund.version,
-        )
-    )
+    zeile = neuer_schriftverkehr(bund, eintrag, akte_id=akte_id)
+    session.add(zeile)
     session.flush()
-    return ereignis_id
+    return zeile.id
 
 
 def aendere_schriftverkehr(
@@ -110,20 +139,7 @@ def aendere_schriftverkehr(
     if zeile.typ != Ereignistyp.SCHRIFTVERKEHR.value:
         msg = "Ändern lässt sich nur ein Schriftverkehr; andere Ereignisse werden gelöscht."
         raise EingabeUngueltigError(msg)
-    ereignis = eintrag.ereignis
-    zeile.datum = ereignis.datum
-    zeile.uhrzeit = ereignis.uhrzeit
-    zeile.details = details(ereignis)
-    unveraendert = (
-        zeile.schluesselversion == bund.version
-        and zeile.text is not None
-        and lies_text(bund, EREIGNIS, SPALTE, ereignis_id, bund.version, zeile.text) == eintrag.text
-    )
-    if not unveraendert:
-        zeile.text = verschluessele_text(
-            bund.dek, EREIGNIS, SPALTE, ereignis_id, bund.version, eintrag.text
-        )
-        zeile.schluesselversion = bund.version
+    schreibe_angaben(zeile, bund, eintrag)
     session.flush()
 
 
@@ -141,10 +157,8 @@ def texte_der_akte(
             EreignisZeile.akte_id == akte_id, EreignisZeile.text.is_not(None)
         )
     ).all()
-    texte: dict[uuid.UUID, str | None] = {}
-    for ereignis_id, chiffrat, version in zeilen:
-        if version is None:  # durch ck_ereignis_text_version ausgeschlossen
-            continue
-        text = lies_text(bund, EREIGNIS, SPALTE, ereignis_id, version, chiffrat)
-        texte[ereignis_id] = None if text is NICHT_LESBAR or text is None else text
-    return texte
+    return {
+        ereignis_id: lies_schriftverkehr(bund, ereignis_id, version, chiffrat)
+        for ereignis_id, chiffrat, version in zeilen
+        if version is not None and chiffrat is not None  # durch ck_ereignis_text_version sicher
+    }

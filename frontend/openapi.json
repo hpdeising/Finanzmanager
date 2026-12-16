@@ -3514,7 +3514,7 @@
       },
       "SchriftverkehrEingabe": {
         "additionalProperties": false,
-        "description": "Schriftverkehr an der Akte (E-57); der Text wird mit dem DEK verschlüsselt (E-62).",
+        "description": "Schriftverkehr an der Akte oder am Gläubiger (E-57); der Text wird mit dem DEK\nverschlüsselt (E-62).",
         "properties": {
           "art": {
             "anyOf": [
@@ -8326,6 +8326,571 @@
         "summary": "Aendere Einen Glaeubiger",
         "tags": [
           "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/chronik": {
+      "post": {
+        "description": "Schriftverkehr am Gläubiger nach Datum und Uhrzeit, filterbar nach Richtung, mit Suche\nin Text und Art (E-57); nur die Einträge, die die Person sieht, nicht die der Akten.\n\nDie Texte werden nur im Speicher entschlüsselt und durchsucht, ohne Suchindex; die\nSuchbegriffe stehen im Rumpf der Anfrage (E-62). Die Antwort landet in keinem\nZwischenspeicher.",
+        "operationId": "chronik_am_glaeubiger_api_verbindlichkeiten_glaeubiger__glaeubiger_id__chronik_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChronikAbfrage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChronikEintrag"
+                  },
+                  "title": "Response Chronik Am Glaeubiger Api Verbindlichkeiten Glaeubiger  Glaeubiger Id  Chronik Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chronik Am Glaeubiger",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/dokumente": {
+      "get": {
+        "description": "Dokumente am Gläubiger, die die Person sieht; sichtbar wie Einträge am Gläubiger.",
+        "operationId": "liste_glaeubigerdokumente_api_verbindlichkeiten_glaeubiger__glaeubiger_id__dokumente_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DokumentAusgabe"
+                  },
+                  "title": "Response Liste Glaeubigerdokumente Api Verbindlichkeiten Glaeubiger  Glaeubiger Id  Dokumente Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Glaeubigerdokumente",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      },
+      "post": {
+        "description": "Datei als Dokument am Gläubiger ablegen, optional als Beleg eines Schriftverkehrs am\nGläubiger (E-57). Das Dokument gehört dem, der es anlegt. Den Dateinamen trägt der Header\n``X-Dateiname``, nie die URL.",
+        "operationId": "lade_glaeubigerdokument_hoch_api_verbindlichkeiten_glaeubiger__glaeubiger_id__dokumente_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional: Beleg dieses Eintrags am Gläubiger",
+            "in": "query",
+            "name": "ereignis_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional: Beleg dieses Eintrags am Gläubiger",
+              "title": "Ereignis Id"
+            }
+          },
+          {
+            "description": "Dateiname nach RFC 8187, etwa UTF-8''%C3%9Cberweisung.pdf",
+            "in": "header",
+            "name": "X-Dateiname",
+            "required": true,
+            "schema": {
+              "description": "Dateiname nach RFC 8187, etwa UTF-8''%C3%9Cberweisung.pdf",
+              "title": "X-Dateiname",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "title": "Daten",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DokumentAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lade Glaeubigerdokument Hoch",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/dokumente/{dokument_id}": {
+      "delete": {
+        "description": "Dokument am Gläubiger endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem\nAblauf.",
+        "operationId": "loesche_glaeubigerdokument_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__dokumente__dokument_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Glaeubigerdokument Route",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/dokumente/{dokument_id}/inhalt": {
+      "get": {
+        "description": "Entschlüsselter Inhalt zum Herunterladen, nie zum Anzeigen im Browserfenster.",
+        "operationId": "lade_glaeubigerdokument_herunter_api_verbindlichkeiten_glaeubiger__glaeubiger_id__dokumente__dokument_id__inhalt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lade Glaeubigerdokument Herunter",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/schriftverkehr": {
+      "post": {
+        "description": "Schriftverkehr am Gläubiger erfassen, ohne Akte (E-57); für jeden, der den Gläubiger\nsieht. Der Eintrag gehört dem, der ihn anlegt; in ``haushalt_getrennt`` sieht nur er ihn.\nDer Text wird mit dem DEK verschlüsselt (E-62). Er wirkt auf keine Akte.",
+        "operationId": "neuer_schriftverkehr_am_glaeubiger_api_verbindlichkeiten_glaeubiger__glaeubiger_id__schriftverkehr_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchriftverkehrEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Schriftverkehr Am Glaeubiger",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/schriftverkehr/{ereignis_id}": {
+      "delete": {
+        "description": "Schriftverkehr am Gläubiger löschen (E-57); seine Dokumente bleiben am Gläubiger.",
+        "operationId": "loesche_schriftverkehr_am_glaeubiger_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__schriftverkehr__ereignis_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Schriftverkehr Am Glaeubiger Route",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben eines Schriftverkehrs am Gläubiger ersetzen (E-57); wer ihn sieht, darf\nihn ändern.",
+        "operationId": "aendere_schriftverkehr_am_glaeubiger_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__schriftverkehr__ereignis_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchriftverkehrEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Schriftverkehr Am Glaeubiger Route",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/schriftverkehr/{ereignis_id}/belege": {
+      "post": {
+        "description": "Dokument am Gläubiger als weiteren Beleg eines Schriftverkehrs am Gläubiger.",
+        "operationId": "fuege_glaeubigerbeleg_hinzu_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__schriftverkehr__ereignis_id__belege_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BelegEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fuege Glaeubigerbeleg Hinzu Route",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/schriftverkehr/{ereignis_id}/belege/{dokument_id}": {
+      "delete": {
+        "description": "Dokument als Beleg vom Eintrag lösen; das Dokument bleibt am Gläubiger.",
+        "operationId": "entferne_glaeubigerbeleg_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__schriftverkehr__ereignis_id__belege__dokument_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entferne Glaeubigerbeleg Route",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
         ]
       }
     },

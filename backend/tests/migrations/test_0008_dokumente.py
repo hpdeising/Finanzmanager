@@ -168,6 +168,7 @@ def test_dokument_gehoert_zu_hoechstens_einer_akte(session: Session) -> None:
 
 
 def test_beleg_nur_aus_derselben_akte(session: Session) -> None:
+    """Ab Migration 0031 prüft das ein Trigger statt der zusammengesetzten Fremdschlüssel."""
     haushalt_id = roh_haushalt(session)
     akte, andere = roh_akte(session, haushalt_id), roh_akte(session, haushalt_id)
     dokument_id = roh_dokument(session, haushalt_id)
@@ -175,10 +176,10 @@ def test_beleg_nur_aus_derselben_akte(session: Session) -> None:
     ereignis_id = roh_ereignis(session, akte)
     with pytest.raises(DBAPIError) as fehler, session.begin_nested():
         belegen(session, akte, ereignis_id, dokument_id)
-    assert constraint_name(fehler.value) == "fk_ereignis_beleg_akte_id_akte_dokument"
+    assert constraint_name(fehler.value) == "ereignis_beleg_zuordnung"
     with pytest.raises(DBAPIError) as fehler:
         belegen(session, andere, ereignis_id, dokument_id)
-    assert constraint_name(fehler.value) == "fk_ereignis_beleg_akte_id_ereignis"
+    assert constraint_name(fehler.value) == "ereignis_beleg_zuordnung"
 
 
 def test_loeschen_entfernt_zuordnung_und_beleg(session: Session) -> None:

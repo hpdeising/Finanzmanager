@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Dokumente einer Akte und Belege von Ereignissen unter ``/api/verbindlichkeiten``.
+"""Dokumente einer Akte oder eines Gläubigers und Belege von Ereignissen unter
+``/api/verbindlichkeiten``.
 
 Fachkonzept 4.5 und 11.1, Entscheidung vom 08.12.2026: PDF, JPEG und PNG bis 20 MiB, geprüft
 am Inhalt; verschlüsselt mit dem DEK der Sitzung; endgültig löschbar. Die Antworten nennen
-keine Dateinamen in Fehlermeldungen.
+keine Dateinamen in Fehlermeldungen. Dokumente am Gläubiger belegen Schriftverkehr am Gläubiger
+und sind sichtbar wie diese Einträge (E-57).
 """
 
 import uuid
@@ -36,13 +38,20 @@ from app.kern.web import (
 from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
     EreignisUnbekanntError,
+    GlaeubigerUnbekanntError,
     KeinRechtError,
+    dokumente_am_glaeubiger,
     dokumente_der_akte,
     entferne_beleg,
+    entferne_glaeubigerbeleg,
     fuege_beleg_hinzu,
+    fuege_glaeubigerbeleg_hinzu,
     lege_aktendokument_an,
+    lege_glaeubigerdokument_an,
     lies_aktendokument,
+    lies_glaeubigerdokument,
     loesche_aktendokument,
+    loesche_glaeubigerdokument,
     pruefe_recht,
 )
 
@@ -56,7 +65,7 @@ class DokumentAusgabe(BaseModel):
     groesse: int
     angelegt_am: datetime
     belegt: list[uuid.UUID]
-    """Ereignisse der Akte, die dieses Dokument belegt."""
+    """Ereignisse der Akte oder Einträge am Gläubiger, die dieses Dokument belegt."""
     entwurf: bool
     """Ein abgelegtes Schreiben (Kap. 9), kein hochgeladenes Dokument."""
 
@@ -81,7 +90,12 @@ def _ausgabe(dokument: Dokument, belegt: tuple[uuid.UUID, ...], entwurf: bool) -
 def _fehler() -> Generator[None]:
     try:
         yield
-    except (AkteUnbekanntError, EreignisUnbekanntError, DokumentUnbekanntError) as fehler:
+    except (
+        AkteUnbekanntError,
+        EreignisUnbekanntError,
+        DokumentUnbekanntError,
+        GlaeubigerUnbekanntError,
+    ) as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
     except KeinRechtError as fehler:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from fehler
@@ -89,6 +103,18 @@ def _fehler() -> Generator[None]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
     except DokumentBeschaedigtError as fehler:
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(fehler)) from fehler
+
+
+def _herunterladen(dokument: Dokument, inhalt: bytes) -> Response:
+    return Response(
+        content=inhalt,
+        media_type=MEDIENTYP[Dateiart(dokument.art)],
+        headers={
+            "Content-Disposition": _content_disposition(dokument.dateiname),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 def _content_disposition(dateiname: str) -> str:
@@ -174,15 +200,7 @@ def lade_dokument_herunter(
             dek=anmeldung.dek,
             dokument_id=dokument_id,
         )
-    return Response(
-        content=inhalt,
-        media_type=MEDIENTYP[Dateiart(dokument.art)],
-        headers={
-            "Content-Disposition": _content_disposition(dokument.dateiname),
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return _herunterladen(dokument, inhalt)
 
 
 @router.delete("/akten/{akte_id}/dokumente/{dokument_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -247,6 +265,141 @@ def entferne_ereignisbeleg(
             session,
             haushalt_id=haushalt_id,
             akte_id=akte_id,
+            ereignis_id=ereignis_id,
+            dokument_id=dokument_id,
+        )
+
+
+# --- Dokumente am Gläubiger (Kap. 4.5, 11.1; E-57) ---------------------------------------------
+
+
+@router.get("/glaeubiger/{glaeubiger_id}/dokumente")
+def liste_glaeubigerdokumente(
+    glaeubiger_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> list[DokumentAusgabe]:
+    """Dokumente am Gläubiger, die die Person sieht; sichtbar wie Einträge am Gläubiger."""
+    with _fehler():
+        return [
+            _ausgabe(a.dokument, a.ereignisse, a.entwurf)
+            for a in dokumente_am_glaeubiger(session, person=person, glaeubiger_id=glaeubiger_id)
+        ]
+
+
+@router.post("/glaeubiger/{glaeubiger_id}/dokumente", status_code=status.HTTP_201_CREATED)
+def lade_glaeubigerdokument_hoch(
+    glaeubiger_id: uuid.UUID,
+    daten: Annotated[bytes, Body(media_type="application/octet-stream")],
+    dateiname: DateinameAbh,
+    session: Sitzung,
+    anmeldung: AngemeldetAbh,
+    person: PersonAbh,
+    ablage: DokumentAblage,
+    ereignis_id: Annotated[
+        uuid.UUID | None, Query(description="Optional: Beleg dieses Eintrags am Gläubiger")
+    ] = None,
+) -> DokumentAusgabe:
+    """Datei als Dokument am Gläubiger ablegen, optional als Beleg eines Schriftverkehrs am
+    Gläubiger (E-57). Das Dokument gehört dem, der es anlegt. Den Dateinamen trägt der Header
+    ``X-Dateiname``, nie die URL."""
+    if len(daten) > HOECHSTGROESSE:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 20 MiB.")
+    with _fehler():
+        neu = lege_glaeubigerdokument_an(
+            session,
+            ablage,
+            person=person,
+            glaeubiger_id=glaeubiger_id,
+            dek=anmeldung.dek,
+            dateiname=dateiname,
+            daten=daten,
+            ereignis_id=ereignis_id,
+        )
+    return _ausgabe(neu.dokument, neu.ereignisse, neu.entwurf)
+
+
+@router.get(
+    "/glaeubiger/{glaeubiger_id}/dokumente/{dokument_id}/inhalt",
+    response_class=Response,
+    responses={200: {"content": {typ: {} for typ in MEDIENTYP.values()}}},
+)
+def lade_glaeubigerdokument_herunter(
+    glaeubiger_id: uuid.UUID,
+    dokument_id: uuid.UUID,
+    session: Sitzung,
+    anmeldung: AngemeldetAbh,
+    person: PersonAbh,
+    ablage: DokumentAblage,
+) -> Response:
+    """Entschlüsselter Inhalt zum Herunterladen, nie zum Anzeigen im Browserfenster."""
+    with _fehler():
+        dokument, inhalt = lies_glaeubigerdokument(
+            session,
+            ablage,
+            person=person,
+            glaeubiger_id=glaeubiger_id,
+            dek=anmeldung.dek,
+            dokument_id=dokument_id,
+        )
+    return _herunterladen(dokument, inhalt)
+
+
+@router.delete(
+    "/glaeubiger/{glaeubiger_id}/dokumente/{dokument_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def loesche_glaeubigerdokument_route(
+    glaeubiger_id: uuid.UUID,
+    dokument_id: uuid.UUID,
+    session: Sitzung,
+    person: PersonAbh,
+    ablage: DokumentAblage,
+) -> None:
+    """Dokument am Gläubiger endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem
+    Ablauf."""
+    with _fehler():
+        loesche_glaeubigerdokument(
+            session, ablage, person=person, glaeubiger_id=glaeubiger_id, dokument_id=dokument_id
+        )
+
+
+@router.post(
+    "/glaeubiger/{glaeubiger_id}/schriftverkehr/{ereignis_id}/belege",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def fuege_glaeubigerbeleg_hinzu_route(
+    glaeubiger_id: uuid.UUID,
+    ereignis_id: uuid.UUID,
+    eingabe: BelegEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+) -> None:
+    """Dokument am Gläubiger als weiteren Beleg eines Schriftverkehrs am Gläubiger."""
+    with _fehler():
+        fuege_glaeubigerbeleg_hinzu(
+            session,
+            person=person,
+            glaeubiger_id=glaeubiger_id,
+            ereignis_id=ereignis_id,
+            dokument_id=eingabe.dokument_id,
+        )
+
+
+@router.delete(
+    "/glaeubiger/{glaeubiger_id}/schriftverkehr/{ereignis_id}/belege/{dokument_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def entferne_glaeubigerbeleg_route(
+    glaeubiger_id: uuid.UUID,
+    ereignis_id: uuid.UUID,
+    dokument_id: uuid.UUID,
+    session: Sitzung,
+    person: PersonAbh,
+) -> None:
+    """Dokument als Beleg vom Eintrag lösen; das Dokument bleibt am Gläubiger."""
+    with _fehler():
+        entferne_glaeubigerbeleg(
+            session,
+            person=person,
+            glaeubiger_id=glaeubiger_id,
             ereignis_id=ereignis_id,
             dokument_id=dokument_id,
         )
