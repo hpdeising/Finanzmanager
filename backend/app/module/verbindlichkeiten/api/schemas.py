@@ -21,9 +21,11 @@ from app.module.verbindlichkeiten.domain import (
     Ereignistyp,
     Glaeubigerart,
     Gruppe,
+    Nachweis,
     Stelle,
     Tageszaehlung,
     Teilung,
+    Titelart,
     Vertreterart,
     Zahltag,
     Zinsbeginn,
@@ -111,6 +113,21 @@ class AktenzeichenEingabe(_Eingabe):
     vertreter_id: uuid.UUID | None = None
 
 
+class TitelEingabe(_Eingabe):
+    """Alle Angaben eines Titels der Akte; beim Ändern ersetzen sie die bisherigen (E-59).
+
+    ``land`` ist das Kürzel eines Landes wie ``gericht_land`` eines Ereignisses. Ob der Titel
+    vorliegt oder der Gläubiger ihn nur behauptet, sagt ``nachweis``.
+    """
+
+    art: Titelart
+    stelle: str = Field(min_length=1, description="Gericht oder Behörde, eine Zeile.")
+    land: str | None = None
+    aktenzeichen: str = Field(min_length=1)
+    erlassen_am: date | None = None
+    nachweis: Nachweis
+
+
 class Parameter(_Eingabe):
     """Aktenparameter (Kap. 5.1) mit den Voreinstellungen des Fachkonzepts."""
 
@@ -176,6 +193,9 @@ class EreignisEingabe(_Eingabe):
     gerichtsvollzieher: Textangabe = None
     # Nur bei vertreterwechsel: der Vertreter ab diesem Tag; null heißt „kein Vertreter“ (E-59).
     vertreter_id: uuid.UUID | None = None
+    # Nur bei Zustellung, Rechtskraft oder Errichtung eines Titels, optional: der Titel der
+    # Akte, zu dem das Ereignis gehört (E-59).
+    titel_id: uuid.UUID | None = None
 
 
 class ZahlungEingabe(_Eingabe):
@@ -261,6 +281,18 @@ class AktenzeichenAusgabe(BaseModel):
     vertreter: VertreterAusgabe | None
 
 
+class TitelAusgabe(BaseModel):
+    """Ein Titel der Akte (E-59)."""
+
+    id: uuid.UUID
+    art: Titelart
+    stelle: str
+    land: str | None
+    aktenzeichen: str
+    erlassen_am: date | None
+    nachweis: Nachweis
+
+
 class AktenZeile(BaseModel):
     id: uuid.UUID
     glaeubiger_name: str
@@ -309,6 +341,10 @@ class EreignisAusgabe(BaseModel):
     vertreter: VertreterAusgabe | None = Field(
         description="Nur bei vertreterwechsel: der Vertreter ab diesem Tag; null heißt "
         "„kein Vertreter“ (E-59)."
+    )
+    titel_id: uuid.UUID | None = Field(
+        description="Der Titel der Akte, zu dem eine Zustellung, Rechtskraft oder Errichtung "
+        "gehört; null heißt, das Ereignis nennt keinen (E-59)."
     )
     storniert: bool
 
@@ -440,6 +476,9 @@ class AkteDetail(BaseModel):
     )
     vertreter: VertreterAusgabe | None = Field(
         description="Vertreter der Akte am Stichtag; null heißt, der Gläubiger schreibt selbst."
+    )
+    titel: list[TitelAusgabe] = Field(
+        description="Alle Titel der Akte in der Reihenfolge der Erfassung (E-59)."
     )
     eroeffnet_am: date = Field(description="Tag der Eröffnung (Kap. 4.3, E-63).")
     verbraucherdarlehen: bool

@@ -25,6 +25,7 @@ from app.module.verbindlichkeiten.akten.aktenzeichen import (
 from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus, zahlungskonto_id
 from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError
 from app.module.verbindlichkeiten.akten.rechte import sichtbar
+from app.module.verbindlichkeiten.akten.titel import Titel, titel_der_akten
 from app.module.verbindlichkeiten.db import (
     Akte,
     AkteTeilungstag,
@@ -98,6 +99,8 @@ class Akteninhalt:
     zahlungen: tuple[Zahlung, ...]
     ereignisse: tuple[Ereignis, ...]
     erfasst: tuple[ErfasstesEreignis, ...]
+    titel: tuple[Titel, ...] = ()
+    """Die Titel der Akte in der Reihenfolge der Erfassung (E-59)."""
 
 
 def akten(
@@ -178,6 +181,7 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
         ),
         ereignisse=tuple(e.ereignis for e in gueltig),
         erfasst=erfasst,
+        titel=titel_der_akten(session, [akte_id]).get(akte_id, ()),
     )
 
 
@@ -259,7 +263,7 @@ def _erfasst(session: Session, akte_id: uuid.UUID) -> tuple[ErfasstesEreignis, .
     erfasst = [
         ErfasstesEreignis(
             id=zeile.id,
-            ereignis=ereignis_aus(zeile.typ, zeile.datum, zeile.details),
+            ereignis=ereignis_aus(zeile.typ, zeile.datum, zeile.details, zeile.titel_id),
             erfasst_am=zeile.erfasst_am,
             betrag=betrag,
             storniert=bool(storniert),

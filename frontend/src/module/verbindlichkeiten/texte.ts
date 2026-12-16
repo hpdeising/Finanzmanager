@@ -93,6 +93,25 @@ export const STELLE: Record<Schemas["Stelle"], string> = {
   sonstige: "Sonstige Stelle",
 };
 
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Arten der Titel (E-59).
+export const TITELART: Record<Schemas["Titelart"], string> = {
+  vollstreckungsbescheid: "Vollstreckungsbescheid",
+  urteil: "Urteil",
+  versaeumnisurteil: "Versäumnisurteil",
+  kostenfestsetzungsbeschluss: "Kostenfestsetzungsbeschluss",
+  vergleich_gerichtlich: "Gerichtlicher Vergleich",
+  vollstreckbare_urkunde: "Vollstreckbare Urkunde",
+  verwaltungsakt: "Verwaltungsakt (Bescheid)",
+  sonstiger: "Sonstiger Titel",
+  unbekannt: "Art unbekannt",
+};
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Nachweis eines Titels (E-59).
+export const NACHWEIS: Record<Schemas["Nachweis"], string> = {
+  liegt_vor: "liegt vor",
+  behauptet: "nur behauptet",
+};
+
 export const FRISTART: Record<Schemas["Fristart"], string> = {
   notfrist: "Notfrist",
   prozessual: "Prozessuale Frist",

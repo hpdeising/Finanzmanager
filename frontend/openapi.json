@@ -216,6 +216,14 @@
             "title": "Stufe",
             "type": "string"
           },
+          "titel": {
+            "description": "Alle Titel der Akte in der Reihenfolge der Erfassung (E-59).",
+            "items": {
+              "$ref": "#/components/schemas/TitelAusgabe"
+            },
+            "title": "Titel",
+            "type": "array"
+          },
           "verbraucherdarlehen": {
             "title": "Verbraucherdarlehen",
             "type": "boolean"
@@ -257,6 +265,7 @@
           "glaeubiger_name",
           "aktenzeichen",
           "vertreter",
+          "titel",
           "eroeffnet_am",
           "verbraucherdarlehen",
           "parameter",
@@ -1640,6 +1649,19 @@
             "title": "Storniert",
             "type": "boolean"
           },
+          "titel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der Titel der Akte, zu dem eine Zustellung, Rechtskraft oder Errichtung gehört; null heißt, das Ereignis nennt keinen (E-59).",
+            "title": "Titel Id"
+          },
           "typ": {
             "$ref": "#/components/schemas/Ereignistyp"
           },
@@ -1671,6 +1693,7 @@
           "dr_aktenzeichen",
           "gerichtsvollzieher",
           "vertreter",
+          "titel_id",
           "storniert"
         ],
         "title": "EreignisAusgabe",
@@ -1751,6 +1774,18 @@
               }
             ],
             "title": "Rate"
+          },
+          "titel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titel Id"
           },
           "typ": {
             "$ref": "#/components/schemas/Ereignistyp"
@@ -2745,6 +2780,15 @@
         "title": "Merkmal",
         "type": "string"
       },
+      "Nachweis": {
+        "description": "Ob ein Titel vorliegt oder der Gläubiger ihn nur behauptet (Kap. 4.5, E-59, P-28).",
+        "enum": [
+          "liegt_vor",
+          "behauptet"
+        ],
+        "title": "Nachweis",
+        "type": "string"
+      },
       "NachwirkungWidget": {
         "properties": {
           "aufgaben": {
@@ -3572,6 +3616,134 @@
           "satzwechsel"
         ],
         "title": "Teilung",
+        "type": "string"
+      },
+      "TitelAusgabe": {
+        "description": "Ein Titel der Akte (E-59).",
+        "properties": {
+          "aktenzeichen": {
+            "title": "Aktenzeichen",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Titelart"
+          },
+          "erlassen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erlassen Am"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "land": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Land"
+          },
+          "nachweis": {
+            "$ref": "#/components/schemas/Nachweis"
+          },
+          "stelle": {
+            "title": "Stelle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "stelle",
+          "land",
+          "aktenzeichen",
+          "erlassen_am",
+          "nachweis"
+        ],
+        "title": "TitelAusgabe",
+        "type": "object"
+      },
+      "TitelEingabe": {
+        "additionalProperties": false,
+        "description": "Alle Angaben eines Titels der Akte; beim Ändern ersetzen sie die bisherigen (E-59).\n\n``land`` ist das Kürzel eines Landes wie ``gericht_land`` eines Ereignisses. Ob der Titel\nvorliegt oder der Gläubiger ihn nur behauptet, sagt ``nachweis``.",
+        "properties": {
+          "aktenzeichen": {
+            "minLength": 1,
+            "title": "Aktenzeichen",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Titelart"
+          },
+          "erlassen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erlassen Am"
+          },
+          "land": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Land"
+          },
+          "nachweis": {
+            "$ref": "#/components/schemas/Nachweis"
+          },
+          "stelle": {
+            "description": "Gericht oder Behörde, eine Zeile.",
+            "minLength": 1,
+            "title": "Stelle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "stelle",
+          "aktenzeichen",
+          "nachweis"
+        ],
+        "title": "TitelEingabe",
+        "type": "object"
+      },
+      "Titelart": {
+        "description": "Art eines Titels der Akte (Kap. 4.5, E-59); eine Angabe des Nutzers.",
+        "enum": [
+          "vollstreckungsbescheid",
+          "urteil",
+          "versaeumnisurteil",
+          "kostenfestsetzungsbeschluss",
+          "vergleich_gerichtlich",
+          "vollstreckbare_urkunde",
+          "verwaltungsakt",
+          "sonstiger",
+          "unbekannt"
+        ],
+        "title": "Titelart",
         "type": "string"
       },
       "TrefferAusgabe": {
@@ -6761,6 +6933,162 @@
           }
         },
         "summary": "Schreibe Texte",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/titel": {
+      "post": {
+        "description": "Ein Titel an der Akte (E-59); ab Stufe ``bearbeiten``.\n\nAuch eine als irrtümlich angelegt geschlossene Akte nimmt ihn an, wie ein Aktenzeichen.",
+        "operationId": "neuer_titel_api_verbindlichkeiten_akten__akte_id__titel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitelEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Titel",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/titel/{titel_id}": {
+      "delete": {
+        "description": "Einen Titel der Akte löschen (E-59); ab Stufe ``bearbeiten``.\n\nVerweist noch ein Ereignis auf ihn, lehnt die Schnittstelle mit 409 ab.",
+        "operationId": "entferne_titel_api_verbindlichkeiten_akten__akte_id__titel__titel_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "titel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Titel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entferne Titel",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben eines Titels ersetzen (E-59); ab Stufe ``bearbeiten``.",
+        "operationId": "aendere_einen_titel_api_verbindlichkeiten_akten__akte_id__titel__titel_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "titel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Titel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitelEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Titel",
         "tags": [
           "verbindlichkeiten"
         ]

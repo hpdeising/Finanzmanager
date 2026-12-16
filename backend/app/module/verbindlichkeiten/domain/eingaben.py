@@ -173,6 +173,19 @@ def _fehler(meldung: str) -> NoReturn:
     raise EingabeUngueltigError(meldung)
 
 
+# Ereignisse, die sich auf einen Titel der Akte beziehen können: Zustellung, Rechtskraft und
+# Errichtung (Kap. 4.5, 5.5, E-59).
+TITEL_EREIGNISSE: Final = frozenset(
+    {
+        Ereignistyp.ZUSTELLUNG_VOLLSTRECKUNGSBESCHEID,
+        Ereignistyp.ZUSTELLUNG_URTEIL,
+        Ereignistyp.ZUSTELLUNG_KOSTENFESTSETZUNGSBESCHLUSS,
+        Ereignistyp.RECHTSKRAFT,
+        Ereignistyp.ERRICHTUNG_TITEL,
+    }
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Ereignis:
     """Datiertes, rechtlich relevantes Geschehen (Kap. 3, 4.5); Fristen folgen daraus (Kap. 5.4).
@@ -188,7 +201,9 @@ class Ereignis:
     ``dr_aktenzeichen`` und ``gerichtsvollzieher`` sind bei ``eintragungsanordnung`` optionale
     Angaben, mit denen V-04 vorbelegt wird (Kap. 4.5, 9, Entscheidung vom 08.12.2026).
     ``vertreter_id`` ist bei ``vertreterwechsel`` der Vertreter ab ``datum``; ``None`` heißt
-    dort „kein Vertreter“, der Gläubiger schreibt selbst (E-59).
+    dort „kein Vertreter“, der Gläubiger schreibt selbst (E-59). ``titel_id`` nennt bei
+    Zustellung, Rechtskraft und Errichtung optional den Titel der Akte, auf den sich das Ereignis
+    bezieht (``TITEL_EREIGNISSE``, E-59).
     """
 
     typ: Ereignistyp
@@ -201,12 +216,15 @@ class Ereignis:
     dr_aktenzeichen: str | None = None
     gerichtsvollzieher: str | None = None
     vertreter_id: uuid.UUID | None = None
+    titel_id: uuid.UUID | None = None
 
     def __post_init__(self) -> None:
         if self.typ is Ereignistyp.VERTRETERWECHSEL and self.datum is None:
             _fehler("Ein Vertreterwechsel braucht ein Datum.")
         if self.vertreter_id is not None and self.typ is not Ereignistyp.VERTRETERWECHSEL:
             _fehler("vertreter gibt es nur bei vertreterwechsel.")
+        if self.titel_id is not None and self.typ not in TITEL_EREIGNISSE:
+            _fehler("titel gibt es nur bei Zustellung, Rechtskraft oder Errichtung eines Titels.")
         anordnung = self.typ is Ereignistyp.EINTRAGUNGSANORDNUNG
         for name, wert in (
             ("dr_aktenzeichen", self.dr_aktenzeichen),

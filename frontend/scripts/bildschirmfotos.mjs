@@ -18,7 +18,8 @@
 // und kann ihn nicht ändern. Danach erfasst es einen Vertreterwechsel mit neuem Vertreter und
 // dessen Aktenzeichen und fotografiert den Abschnitt an der Akte, die Seite des Vertreters und
 // ein Schreiben, das den Vertreter als Empfänger vorschlägt; die zweite Person sieht den
-// Vertreter über die Akte nur lesend.
+// Vertreter über die Akte nur lesend. Zuletzt legt es einen behaupteten Titel an, ändert ihn
+// auf „liegt vor“ und erfasst eine Zustellung, die auf ihn verweist.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -421,6 +422,78 @@ async function vertreterAblauf(browser, akte) {
   }
 }
 
+const TITEL = {
+  stelle: "Amtsgericht Beispielstadt",
+  aktenzeichen: "26-0000042-0-7",
+};
+
+/**
+ * Titel anlegen, ändern und von einer Zustellung aus nennen (Fachkonzept Kap. 4.5, E-59). Die
+ * Daten legt nur der erste Durchgang an; das Formular zum Ändern fotografiert nur 1366 × 768.
+ */
+async function titelAblauf(browser, akte) {
+  let angelegt = false;
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const abschnitt = seite.getByRole("region", { name: "Titel", exact: true });
+    if (!angelegt) {
+      const neu = seite.getByRole("form", { name: "Titel hinzufügen" });
+      await neu.getByLabel("Art").selectOption("vollstreckungsbescheid");
+      await neu.getByLabel("Gericht oder Behörde").fill(TITEL.stelle);
+      await neu.getByLabel(/^Land/).selectOption("BY");
+      await neu.getByLabel("Aktenzeichen des Titels").fill(TITEL.aktenzeichen);
+      await neu.getByLabel(/^Erlassen am/).fill("2026-03-02");
+      await neu.getByLabel("Nachweis").selectOption("behauptet");
+      await neu.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "titel-erfassen");
+      await neu.getByRole("button", { name: "Titel hinzufügen" }).click();
+      await abschnitt.getByText("nur behauptet").waitFor();
+      await abschnitt.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "akte-titel-behauptet");
+      angelegt = true;
+    }
+    if (groesse.name === "1366x768") {
+      await abschnitt
+        .getByRole("button", { name: `Titel ${TITEL.aktenzeichen} ändern` })
+        .click();
+      const aendern = seite.getByRole("form", { name: "Titel speichern" });
+      await aendern.getByLabel("Nachweis").selectOption("liegt_vor");
+      await aendern.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "titel-aendern");
+      await aendern.getByRole("button", { name: "Titel speichern" }).click();
+      await abschnitt.getByText("liegt vor").waitFor();
+
+      const ereignis = seite.getByRole("form", { name: "Ereignis" });
+      await ereignis
+        .getByRole("combobox", { name: "Ereignis" })
+        .selectOption("zustellung_vollstreckungsbescheid");
+      await ereignis.getByLabel(/^Datum/).fill("2026-03-05");
+      await ereignis.getByLabel(/^Titel/).selectOption({ index: 1 });
+      await ereignis.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "ereignis-mit-titel-erfassen");
+      await ereignis.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await seite
+        .getByRole("region", { name: "Ereignisse und Zahlungen" })
+        .getByRole("table")
+        .getByText(new RegExp(TITEL.aktenzeichen))
+        .waitFor();
+    }
+    await abschnitt.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-titel");
+    if (groesse.name !== "390x844") {
+      const ereignisse = seite.getByRole("region", { name: "Ereignisse und Zahlungen" });
+      await ereignisse.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "ereignisse-mit-titel");
+    }
+    for (const text of konsole) {
+      melde(`Konsole beim Titel (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Ablauf mit zwei Personen (Fachkonzept 11.1, Rechte und Schlüsselwechsel); endgültig. */
 async function mehrerePersonen(browser, akte) {
   const groesse = GROESSEN.find((g) => g.name === "1366x768");
@@ -673,6 +746,7 @@ async function alleSeiten(browser) {
   await aktentexte(browser, akte);
   await glaeubigerSeite(browser, akte);
   await vertreterAblauf(browser, akte);
+  await titelAblauf(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [

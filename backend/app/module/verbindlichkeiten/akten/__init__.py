@@ -35,6 +35,8 @@ from app.module.verbindlichkeiten.akten.fehler import (
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
     IrrtuemlichNichtMoeglichError,
+    TitelUnbekanntError,
+    TitelVerwendetError,
     VertreterUnbekanntError,
 )
 from app.module.verbindlichkeiten.akten.freigaben import (
@@ -90,6 +92,14 @@ from app.module.verbindlichkeiten.akten.texte import (
     lies_aktentexte,
     schreibe_aktentexte,
 )
+from app.module.verbindlichkeiten.akten.titel import (
+    Titel,
+    Titelangaben,
+    aendere_titel,
+    lege_titel_an,
+    loesche_titel,
+    titel_der_akten,
+)
 from app.module.verbindlichkeiten.akten.vertreter import (
     Vertreterangaben,
     Vertreterdaten,
@@ -124,10 +134,15 @@ __all__ = [
     "KeinRechtError",
     "Loeschung",
     "Stufe",
+    "Titel",
+    "TitelUnbekanntError",
+    "TitelVerwendetError",
+    "Titelangaben",
     "VertreterUnbekanntError",
     "Vertreterangaben",
     "Vertreterdaten",
     "aendere_glaeubiger",
+    "aendere_titel",
     "aendere_vertreter",
     "akten",
     "akten_entfernter",
@@ -151,6 +166,7 @@ __all__ = [
     "lege_aktenzeichen_an",
     "lege_bestandteil_an",
     "lege_glaeubiger_an",
+    "lege_titel_an",
     "lege_vertreter_an",
     "lies_aktendokument",
     "lies_aktentexte",
@@ -160,6 +176,7 @@ __all__ = [
     "loesche_aktendokument",
     "loesche_aktenzeichen",
     "loesche_ereignis",
+    "loesche_titel",
     "loeschung",
     "pruefe_glaeubiger",
     "pruefe_recht",
@@ -170,6 +187,7 @@ __all__ = [
     "storniere_zahlung",
     "stufe",
     "stufen",
+    "titel_der_akten",
     "uebertrage",
     "uebertrage_akten_entfernter",
     "vertreter_bearbeitbar",

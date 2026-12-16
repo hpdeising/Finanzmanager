@@ -9,6 +9,7 @@ from decimal import Decimal
 import pytest
 
 from app.module.verbindlichkeiten.domain import (
+    TITEL_EREIGNISSE,
     Aktenparameter,
     Anrechnungsregel,
     Bestandteil,
@@ -269,3 +270,30 @@ def test_vertreterwechsel_braucht_ein_datum() -> None:
 def test_vertreter_nur_beim_vertreterwechsel() -> None:
     with pytest.raises(EingabeUngueltigError, match="nur bei vertreterwechsel"):
         Ereignis(Ereignistyp.ANERKENNTNIS, T(2025, 3, 1), vertreter_id=KANZLEI)
+
+
+# --- Verweis auf einen Titel (Kap. 4.5, E-59) ---------------------------------------------------
+
+BESCHEID = uuid.UUID(int=3)
+
+
+@pytest.mark.parametrize("typ", sorted(TITEL_EREIGNISSE))
+def test_titel_bei_zustellung_rechtskraft_und_errichtung(typ: Ereignistyp) -> None:
+    assert Ereignis(typ, T(2025, 3, 1), titel_id=BESCHEID).titel_id == BESCHEID
+
+
+@pytest.mark.parametrize("typ", sorted(set(Ereignistyp) - TITEL_EREIGNISSE - {Ereignistyp.ZAHLUNG}))
+def test_titel_nur_bei_titelereignissen(typ: Ereignistyp) -> None:
+    with pytest.raises(EingabeUngueltigError, match="titel gibt es nur"):
+        Ereignis(typ, T(2025, 3, 1), titel_id=BESCHEID)
+
+
+def test_titelereignisse() -> None:
+    """Die Ereignisse, die einen Titel zustellen, rechtskräftig machen oder errichten."""
+    assert {
+        Ereignistyp.ZUSTELLUNG_VOLLSTRECKUNGSBESCHEID,
+        Ereignistyp.ZUSTELLUNG_URTEIL,
+        Ereignistyp.ZUSTELLUNG_KOSTENFESTSETZUNGSBESCHLUSS,
+        Ereignistyp.RECHTSKRAFT,
+        Ereignistyp.ERRICHTUNG_TITEL,
+    } == TITEL_EREIGNISSE

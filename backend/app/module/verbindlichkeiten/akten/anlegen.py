@@ -39,10 +39,12 @@ from app.module.verbindlichkeiten.akten.fehler import (
     AkteUnbekanntError,
     EreignisUnbekanntError,
     GlaeubigerUnbekanntError,
+    TitelUnbekanntError,
     VertreterUnbekanntError,
 )
 from app.module.verbindlichkeiten.akten.glaeubiger import bereinigte_zeile, bereinigter_name
 from app.module.verbindlichkeiten.akten.irrtuemlich import pruefe_offen
+from app.module.verbindlichkeiten.akten.titel import ist_titel_der_akte
 from app.module.verbindlichkeiten.db import (
     RICHTUNGEN,
     Akte,
@@ -284,6 +286,8 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         EingabeUngueltigError: bei einem Ereignis ``zahlung`` oder ``akte_irrtuemlich``.
         VertreterUnbekanntError: wenn der Vertreter eines ``vertreterwechsel`` nicht zum
             Haushalt gehört; ob die Person ihn sieht, prüft der Aufrufer.
+        TitelUnbekanntError: wenn der Titel, auf den das Ereignis verweist, nicht zur Akte
+            gehört (E-59).
     """
     akte = _offene_akte(session, akte_id)
     if ereignis.typ is Ereignistyp.ZAHLUNG:
@@ -296,8 +300,16 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         vertreter = session.get(Vertreter, ereignis.vertreter_id)
         if vertreter is None or vertreter.haushalt_id != akte.haushalt_id:
             raise VertreterUnbekanntError(str(ereignis.vertreter_id))
+    if ereignis.titel_id is not None and not ist_titel_der_akte(
+        session, akte_id=akte_id, titel_id=ereignis.titel_id
+    ):
+        raise TitelUnbekanntError(str(ereignis.titel_id))
     zeile = EreignisZeile(
-        akte_id=akte_id, typ=ereignis.typ.value, datum=ereignis.datum, details=details(ereignis)
+        akte_id=akte_id,
+        typ=ereignis.typ.value,
+        datum=ereignis.datum,
+        details=details(ereignis),
+        titel_id=ereignis.titel_id,
     )
     session.add(zeile)
     session.flush()
@@ -395,8 +407,10 @@ def details(ereignis: Ereignis) -> dict[str, Any]:
     return werte
 
 
-def ereignis_aus(typ: str, datum: date | None, werte: dict[str, Any]) -> Ereignis:
-    """Ereignis aus Typ, Datum und Details.
+def ereignis_aus(
+    typ: str, datum: date | None, werte: dict[str, Any], titel_id: uuid.UUID | None = None
+) -> Ereignis:
+    """Ereignis aus Typ, Datum, Details und dem Titel, auf den es verweist.
 
     Raises:
         ValueError: bei einem unbekannten Typ oder ungültigen Details.
@@ -414,6 +428,7 @@ def ereignis_aus(typ: str, datum: date | None, werte: dict[str, Any]) -> Ereigni
         dr_aktenzeichen=werte.get("dr_aktenzeichen"),
         gerichtsvollzieher=werte.get("gerichtsvollzieher"),
         vertreter_id=uuid.UUID(vertreter) if vertreter else None,
+        titel_id=titel_id,
     )
 
 

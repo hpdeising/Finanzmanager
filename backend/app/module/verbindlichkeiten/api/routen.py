@@ -52,9 +52,13 @@ from app.module.verbindlichkeiten.akten import (
     IrrtuemlichNichtMoeglichError,
     KeinRechtError,
     Stufe,
+    Titelangaben,
+    TitelUnbekanntError,
+    TitelVerwendetError,
     Vertreterangaben,
     VertreterUnbekanntError,
     aendere_glaeubiger,
+    aendere_titel,
     aendere_vertreter,
     akten,
     akten_entfernter,
@@ -70,6 +74,7 @@ from app.module.verbindlichkeiten.akten import (
     lege_aktenzeichen_an,
     lege_bestandteil_an,
     lege_glaeubiger_an,
+    lege_titel_an,
     lege_vertreter_an,
     lies_aktentexte,
     lies_glaeubiger,
@@ -77,6 +82,7 @@ from app.module.verbindlichkeiten.akten import (
     loesche_akte,
     loesche_aktenzeichen,
     loesche_ereignis,
+    loesche_titel,
     loeschung,
     pruefe_glaeubiger,
     pruefe_recht,
@@ -121,6 +127,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     LoeschungAusgabe,
     Parameter,
     StatusAusgabe,
+    TitelAusgabe,
+    TitelEingabe,
     TrefferAusgabe,
     UebertragungEingabe,
     UebertragungEntfernterAusgabe,
@@ -176,6 +184,7 @@ def _fachfehler() -> Generator[None]:
         EreignisUnbekanntError,
         GlaeubigerUnbekanntError,
         LaufUnbekanntError,
+        TitelUnbekanntError,
         VertreterUnbekanntError,
         ZeileUnbekanntError,
     ) as fehler:
@@ -186,6 +195,7 @@ def _fachfehler() -> Generator[None]:
         IrrtuemlichNichtMoeglichError,
         StornoNichtMoeglichError,
         KontoBelegtError,
+        TitelVerwendetError,
         LaufAbgeschlossenError,
         ZeileNichtBuchbarError,
     ) as fehler:
@@ -639,6 +649,7 @@ def neues_ereignis(
             dr_aktenzeichen=eingabe.dr_aktenzeichen,
             gerichtsvollzieher=eingabe.gerichtsvollzieher,
             vertreter_id=eingabe.vertreter_id,
+            titel_id=eingabe.titel_id,
         )
         return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=ereignis))
 
@@ -707,6 +718,64 @@ def entferne_aktenzeichen(
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_aktenzeichen(session, akte_id=akte_id, aktenzeichen_id=aktenzeichen_id)
+
+
+def _titelangaben(eingabe: TitelEingabe) -> Titelangaben:
+    return Titelangaben(
+        art=eingabe.art,
+        stelle=eingabe.stelle,
+        aktenzeichen=eingabe.aktenzeichen,
+        nachweis=eingabe.nachweis,
+        land=eingabe.land,
+        erlassen_am=eingabe.erlassen_am,
+    )
+
+
+@router.post("/akten/{akte_id}/titel", status_code=status.HTTP_201_CREATED)
+def neuer_titel(
+    akte_id: uuid.UUID, eingabe: TitelEingabe, session: Sitzung, person: PersonAbh
+) -> Angelegt:
+    """Ein Titel an der Akte (E-59); ab Stufe ``bearbeiten``.
+
+    Auch eine als irrtümlich angelegt geschlossene Akte nimmt ihn an, wie ein Aktenzeichen.
+    """
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        return Angelegt(
+            id=lege_titel_an(
+                session,
+                haushalt_id=person.haushalt_id,
+                akte_id=akte_id,
+                angaben=_titelangaben(eingabe),
+            )
+        )
+
+
+@router.put("/akten/{akte_id}/titel/{titel_id}", status_code=status.HTTP_204_NO_CONTENT)
+def aendere_einen_titel(
+    akte_id: uuid.UUID,
+    titel_id: uuid.UUID,
+    eingabe: TitelEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+) -> None:
+    """Alle Angaben eines Titels ersetzen (E-59); ab Stufe ``bearbeiten``."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        aendere_titel(session, akte_id=akte_id, titel_id=titel_id, angaben=_titelangaben(eingabe))
+
+
+@router.delete("/akten/{akte_id}/titel/{titel_id}", status_code=status.HTTP_204_NO_CONTENT)
+def entferne_titel(
+    akte_id: uuid.UUID, titel_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> None:
+    """Einen Titel der Akte löschen (E-59); ab Stufe ``bearbeiten``.
+
+    Verweist noch ein Ereignis auf ihn, lehnt die Schnittstelle mit 409 ab.
+    """
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        loesche_titel(session, akte_id=akte_id, titel_id=titel_id)
 
 
 # --- Freigaben und Übertragung (Kap. 11.1, Rechte; E-54) ----------------------------------------
@@ -1024,6 +1093,18 @@ def _detail(
         glaeubiger_id=inhalt.kopf.glaeubiger_id,
         glaeubiger_name=inhalt.kopf.glaeubiger_name,
         aktenzeichen=[_aktenzeichen(z, genannt) for z in inhalt.kopf.aktenzeichen],
+        titel=[
+            TitelAusgabe(
+                id=t.id,
+                art=t.art,
+                stelle=t.stelle,
+                land=t.land,
+                aktenzeichen=t.aktenzeichen,
+                erlassen_am=t.erlassen_am,
+                nachweis=t.nachweis,
+            )
+            for t in inhalt.titel
+        ],
         vertreter=genannt.get(vertreter_id) if vertreter_id is not None else None,
         eroeffnet_am=inhalt.kopf.eroeffnet_am,
         verbraucherdarlehen=inhalt.verbraucherdarlehen,
@@ -1070,6 +1151,7 @@ def _detail(
                     if e.ereignis.vertreter_id is not None
                     else None
                 ),
+                titel_id=e.ereignis.titel_id,
                 storniert=e.storniert,
             )
             for e in inhalt.erfasst

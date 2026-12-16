@@ -25,6 +25,7 @@ const DETAIL = {
     },
   ],
   vertreter: null,
+  titel: [],
   eroeffnet_am: "2024-03-01",
   verbraucherdarlehen: false,
   parameter: {
@@ -372,6 +373,47 @@ describe("Akte", () => {
     await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(true));
   });
 
+  it("zeigt die Titel und an der Zustellung den Titel, auf den sie verweist", async () => {
+    const bescheid = {
+      id: "6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+      art: "vollstreckungsbescheid",
+      stelle: "Amtsgericht Beispielstadt",
+      land: "BY",
+      aktenzeichen: "25-0000001-0-1",
+      erlassen_am: "2025-02-03",
+      nachweis: "liegt_vor",
+    };
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: {
+        ...DETAIL,
+        titel: [bescheid],
+        ereignisse: [
+          {
+            id: "5e4d3c2b-1a0f-4e9d-8c7b-6a5f4e3d2c1b",
+            typ: "zustellung_vollstreckungsbescheid",
+            datum: "2025-02-10",
+            versaeumnisurteil: false,
+            bekanntgabe_am: null,
+            gericht_land: null,
+            betrag: null,
+            rate: null,
+            dr_aktenzeichen: null,
+            gerichtsvollzieher: null,
+            storniert: false,
+            vertreter: null,
+            titel_id: bescheid.id,
+          },
+        ],
+      },
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByRole("heading", { name: "Titel" })).toBeTruthy();
+    // Einmal im Abschnitt „Titel“, einmal an der Zustellung.
+    expect(
+      screen.getAllByText("Vollstreckungsbescheid · Amtsgericht Beispielstadt · 25-0000001-0-1"),
+    ).toHaveLength(2);
+  });
+
   it("nennt ohne Vertreter den Gläubiger als Schreibenden", async () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
     render(<Akte id={ID} />);
@@ -536,6 +578,8 @@ describe("Akte", () => {
     // Aktenzeichen bleiben pflegbar, damit Post sich der Akte weiter zuordnen lässt (E-59).
     expect(screen.getByRole("form", { name: "Aktenzeichen hinzufügen" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Aktenzeichen AZ-7 löschen" })).toBeTruthy();
+    // Titel ebenso: Sie sind Angaben des Nutzers wie die Aktenzeichen.
+    expect(screen.getByRole("form", { name: "Titel hinzufügen" })).toBeTruthy();
     // Dokumente bleiben les- und löschbar (P-10). Gewartet wird, bis die Liste geladen ist;
     // sonst fragt sie erst nach dem Test an, wenn fetch schon nicht mehr nachgebildet ist.
     expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
@@ -560,6 +604,7 @@ describe("Akte", () => {
       "Ereignis",
       "Dokument hochladen",
       "Aktenzeichen hinzufügen",
+      "Titel hinzufügen",
     ]) {
       expect(screen.queryByRole("form", { name: formular })).toBeNull();
     }
