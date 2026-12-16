@@ -5,7 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { betragAusEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import { BESTANDTEILART, EREIGNISTYP, ZINSREGELTYP } from "./texte";
+import { BESTANDTEILART, BESTREITENSUMFANG, EREIGNISTYP, ZINSREGELTYP } from "./texte";
 import { TITEL_EREIGNISSE, titelText } from "./Titel";
 import {
   KEINE_WAHL,
@@ -212,6 +212,15 @@ const ERFASSBAR = Object.fromEntries(
 
 const KEINE_TITEL: Schemas["TitelAusgabe"][] = [];
 
+// Diese Ereignisse wirken erst mit ihrem Tag: auf Merkmale (Kap. 6, E-57) oder den Vertreter
+// (E-59). Ohne Datum blieben sie ohne Wirkung, darum ist es hier Pflicht.
+const MIT_DATUM = new Set<Erfassbar>([
+  "vertreterwechsel",
+  "akte_ruht",
+  "akte_wieder_aufgenommen",
+  "forderung_bestritten",
+]);
+
 export function EreignisFormular({
   akteId,
   titel = KEINE_TITEL,
@@ -229,8 +238,12 @@ export function EreignisFormular({
   const [gerichtsvollzieher, setGerichtsvollzieher] = useState("");
   const [vertreter, setVertreter] = useState<VertreterWahl>(KEINE_WAHL);
   const [titelId, setTitelId] = useState("");
+  const [umfang, setUmfang] = useState<Schemas["Bestreitensumfang"] | "">("");
+  const [bestritten, setBestritten] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
   const mitRate = typ === "ratenplan_vereinbart";
+  const bestreiten = typ === "forderung_bestritten";
+  const mitDatum = MIT_DATUM.has(typ);
   const anordnung = typ === "eintragungsanordnung";
   const wechsel = typ === "vertreterwechsel";
   const [vertreterliste, nachladen] = useVertreterliste(wechsel);
@@ -243,6 +256,14 @@ export function EreignisFormular({
     const rateText = mitRate && rate ? betragAusEingabe(rate) : null;
     if (mitRate && rate && rateText === null) {
       setFehler("Die Rate ist ungültig, etwa 50,00.");
+      return;
+    }
+    // Umfang des Bestreitens, bei „teilweise“ optional der Betrag; beides ist Angabe (E-57).
+    const teilweise = bestreiten && umfang === "teilweise";
+    const bestrittenText = teilweise && bestritten ? betragAusEingabe(bestritten) : null;
+    if (teilweise && bestritten && bestrittenText === null) {
+      // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+      setFehler("Der bestrittene Betrag ist ungültig, etwa 250,00.");
       return;
     }
     // Angaben zur Eintragungsanordnung (Fachkonzept Kap. 4.5, 9); leere Felder entfallen.
@@ -272,6 +293,8 @@ export function EreignisFormular({
         ...zurAnordnung,
         ...zumWechsel,
         ...(mitTitel && titelId ? { titel_id: titelId } : {}),
+        ...(bestreiten && umfang ? { umfang } : {}),
+        ...(bestrittenText ? { bestritten_betrag: bestrittenText } : {}),
       },
     });
     if (error) {
@@ -285,6 +308,8 @@ export function EreignisFormular({
     setGerichtsvollzieher("");
     setVertreter(KEINE_WAHL);
     setTitelId("");
+    setUmfang("");
+    setBestritten("");
     fertig();
   }
 
@@ -295,12 +320,12 @@ export function EreignisFormular({
         <Feld id="e-typ" label="Ereignis">
           <Auswahl id="e-typ" werte={ERFASSBAR} wert={typ} setWert={setTyp} />
         </Feld>
-        <Feld id="e-datum" label={wechsel ? "Datum" : <>Datum {OPTIONAL}</>}>
+        <Feld id="e-datum" label={mitDatum ? "Datum" : <>Datum {OPTIONAL}</>}>
           <input
             id="e-datum"
             type="date"
             className="kern-form-input__input"
-            required={wechsel}
+            required={mitDatum}
             value={datum}
             onChange={(e) => setDatum(e.target.value)}
           />
@@ -313,6 +338,41 @@ export function EreignisFormular({
               inputMode="decimal"
               value={rate}
               onChange={(e) => setRate(e.target.value)}
+            />
+          </Feld>
+        )}
+        {bestreiten && (
+          <Feld id="e-umfang" label="Umfang">
+            <div className="kern-form-input__select-wrapper">
+              <select
+                id="e-umfang"
+                className="kern-form-input__select"
+                required
+                value={umfang}
+                onChange={(e) => setUmfang(e.target.value as Schemas["Bestreitensumfang"] | "")}
+              >
+                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                <option value="">bitte wählen</option>
+                {(
+                  Object.entries(BESTREITENSUMFANG) as [Schemas["Bestreitensumfang"], string][]
+                ).map(([wert, name]) => (
+                  <option key={wert} value={wert}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </Feld>
+        )}
+        {bestreiten && umfang === "teilweise" && (
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+          <Feld id="e-bestritten" label={<>Bestrittener Betrag in Euro {OPTIONAL}</>}>
+            <input
+              id="e-bestritten"
+              className="kern-form-input__input"
+              inputMode="decimal"
+              value={bestritten}
+              onChange={(e) => setBestritten(e.target.value)}
             />
           </Feld>
         )}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Liste der Akten des Haushalts mit Status und Restschuld zum heutigen Tag. Als irrtümlich
 // angelegt geschlossene Akten zeigt sie nur mit dem Filter (E-46); normal geschlossene immer.
+// Ruhende Akten stehen am Ende; die Reihenfolge kommt von der Schnittstelle (E-57).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -81,6 +82,15 @@ export function Aktenliste() {
                         {" "}
                         <span className="kern-badge kern-badge--info">
                           <span className="kern-label">irrtümlich angelegt</span>
+                        </span>
+                      </>
+                    )}
+                    {akte.ruhend && (
+                      <>
+                        {" "}
+                        <span className="kern-badge kern-badge--info">
+                          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                          <span className="kern-label">ruht</span>
                         </span>
                       </>
                     )}

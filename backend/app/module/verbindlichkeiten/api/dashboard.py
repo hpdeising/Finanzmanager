@@ -34,7 +34,7 @@ from app.module.verbindlichkeiten.dashboard import (
 )
 from app.module.verbindlichkeiten.domain import Ereignistyp, fristen_berechnen
 from app.module.verbindlichkeiten.fristen import Fristart, fristen_aus_ereignissen
-from app.module.verbindlichkeiten.status import Aufgabentyp, Status, status_berechnen
+from app.module.verbindlichkeiten.status import Aufgabentyp, Status, ruht_am, status_berechnen
 from app.module.verbindlichkeiten.zuordnung import laufende_rate
 
 PFAD: Final = "/api/verbindlichkeiten/dashboard"
@@ -66,9 +66,11 @@ def staende(
 ) -> list[Aktenstand]:
     """Stand jeder Akte, die die Person sieht, zum Stichtag; ohne Stammdaten ohne Berechnung.
 
-    Das Dashboard zeigt nur sichtbare Akten (Kap. 11.1, Rechte).
+    Das Dashboard zeigt nur sichtbare Akten (Kap. 11.1, Rechte). Ruhende Akten stehen am Ende,
+    sonst bleibt die Reihenfolge der Aktenliste (E-57); Widgets, die nach Datum oder Betrag
+    ordnen, ordnen weiter so.
     """
-    ergebnisse: list[Aktenstand] = []
+    ergebnisse: list[tuple[bool, Aktenstand]] = []
     haushalt_id = person.haushalt_id
     for kopf in akten(session, haushalt_id=haushalt_id, person=person):
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=kopf.id)
@@ -95,24 +97,28 @@ def staende(
             except StammdatenError:
                 fristen = ()
         ergebnisse.append(
-            Aktenstand(
-                stichtag=stichtag,
-                akte=Akteninfo(kopf.id, kopf.glaeubiger_name, kopf.aktenzeichen_glaeubiger),
-                parameter=inhalt.parameter,
-                zahlungen=inhalt.zahlungen,
-                ergebnis=ergebnis,
-                fristen=fristen,
-                status=(
-                    status_berechnen(inhalt.ereignisse, stichtag, ergebnis)
-                    if ergebnis is not None
-                    else None
-                ),
-                laufende_rate=laufende_rate(
-                    [e for e in inhalt.ereignisse if e.typ in _RATENPLAN], stichtag
+            (
+                ruht_am(inhalt.ereignisse, stichtag),
+                Aktenstand(
+                    stichtag=stichtag,
+                    akte=Akteninfo(kopf.id, kopf.glaeubiger_name, kopf.aktenzeichen_glaeubiger),
+                    parameter=inhalt.parameter,
+                    zahlungen=inhalt.zahlungen,
+                    ergebnis=ergebnis,
+                    fristen=fristen,
+                    status=(
+                        status_berechnen(inhalt.ereignisse, stichtag, ergebnis)
+                        if ergebnis is not None
+                        else None
+                    ),
+                    laufende_rate=laufende_rate(
+                        [e for e in inhalt.ereignisse if e.typ in _RATENPLAN], stichtag
+                    ),
                 ),
             )
         )
-    return ergebnisse
+    # ``sorted`` ist stabil: Innerhalb beider Gruppen bleibt die Reihenfolge.
+    return [stand for _, stand in sorted(ergebnisse, key=lambda paar: paar[0])]
 
 
 # --- Ausgaben ---------------------------------------------------------------------------------

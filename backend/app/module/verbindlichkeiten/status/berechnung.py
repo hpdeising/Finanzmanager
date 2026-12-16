@@ -72,6 +72,8 @@ class Merkmal(StrEnum):
     BESTRITTEN = "bestritten"
     SCHULDNERVERZEICHNIS_EINGETRAGEN = "schuldnerverzeichnis_eingetragen"
     VERJAEHRUNG_EINGEWANDT = "verjaehrung_eingewandt"
+    # Ab M9b (E-57): Fristen und Verjährung laufen weiter, Warnungen bleiben.
+    RUHEND = "ruhend"
 
 
 class Aufgabentyp(StrEnum):
@@ -147,10 +149,7 @@ def status_berechnen(
     """
     if irrtuemlich_am(ereignisse, stichtag) is not None:
         return status_irrtuemlich()
-    erfasst = sorted(
-        (e for e in ereignisse if e.datum is not None and e.datum <= stichtag),
-        key=lambda e: e.datum or date.min,
-    )
+    erfasst = _bis(ereignisse, stichtag)
     grundstatus = _grundstatus(erfasst)
     merkmale = _merkmale(erfasst, stichtag)
     warnungen: list[str] = []
@@ -237,7 +236,52 @@ def _merkmale(erfasst: Sequence[Ereignis], stichtag: date) -> frozenset[Merkmal]
         merkmale.add(Merkmal.SCHULDNERVERZEICHNIS_EINGETRAGEN)
     if any(e.typ is Ereignistyp.VERJAEHRUNG_EINGEWANDT for e in erfasst):
         merkmale.add(Merkmal.VERJAEHRUNG_EINGEWANDT)
+    if _ruht(erfasst):
+        merkmale.add(Merkmal.RUHEND)
     return frozenset(merkmale)
+
+
+def ruht_am(ereignisse: Sequence[Ereignis], stichtag: date) -> bool:
+    """Ruht die Akte am ``stichtag``? Maßgeblich ist das letzte von ``akte_ruht`` und
+    ``akte_wieder_aufgenommen`` bis zum Stichtag (Kap. 6, E-57).
+
+    Das Merkmal ``ruhend`` hängt nur an den Ereignissen; Listen brauchen es auch dort, wo die
+    Berechnung fehlt.
+    """
+    return _ruht(_bis(ereignisse, stichtag))
+
+
+def _ruht(erfasst: Sequence[Ereignis]) -> bool:
+    return _zuletzt(erfasst, Ereignistyp.AKTE_RUHT, Ereignistyp.AKTE_WIEDER_AUFGENOMMEN)
+
+
+def _bis(ereignisse: Sequence[Ereignis], stichtag: date) -> list[Ereignis]:
+    """Ereignisse mit Datum bis zum ``stichtag``, nach Datum; an einem Tag bleibt die
+    Reihenfolge der Akte."""
+    return sorted(
+        (e for e in ereignisse if e.datum is not None and e.datum <= stichtag),
+        key=lambda e: e.datum or date.min,
+    )
+
+
+def laufendes_bestreiten(ereignisse: Sequence[Ereignis], stichtag: date) -> Ereignis | None:
+    """Das ``forderung_bestritten``, das am ``stichtag`` das Merkmal ``bestritten`` setzt; sonst
+    ``None`` (Kap. 6). Die Oberfläche zeigt seinen Umfang und Betrag am Merkmal (E-57).
+
+    ``ereignisse`` steht in der Reihenfolge der Akte; maßgeblich ist das letzte von
+    ``forderung_bestritten`` und ``bestreiten_beendet`` bis zum Stichtag.
+    """
+    letztes = next(
+        (
+            e
+            for e in reversed(_bis(ereignisse, stichtag))
+            if e.typ in (Ereignistyp.FORDERUNG_BESTRITTEN, Ereignistyp.BESTREITEN_BEENDET)
+        ),
+        None,
+    )
+    if letztes is None or letztes.typ is not Ereignistyp.FORDERUNG_BESTRITTEN:
+        return None
+    return letztes
 
 
 def _zuletzt(erfasst: Sequence[Ereignis], beginn: Ereignistyp, ende: Ereignistyp) -> bool:

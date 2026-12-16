@@ -59,6 +59,7 @@ from app.module.verbindlichkeiten.db import (
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Bestandteil,
+    Bestreitensumfang,
     EingabeUngueltigError,
     Ereignis,
     Ereignistyp,
@@ -417,6 +418,10 @@ def details(ereignis: Ereignis) -> dict[str, Any]:
         werte["richtung"] = ereignis.richtung.value
     if ereignis.art is not None:
         werte["art"] = ereignis.art  # lesbar, damit Listen und Filter ohne Umweg gehen (E-62)
+    if ereignis.umfang is not None:
+        werte["umfang"] = ereignis.umfang.value
+    if ereignis.bestritten_betrag is not None:
+        werte["bestritten_betrag"] = als_text(ereignis.bestritten_betrag)  # Betrag als Text
     return werte
 
 
@@ -435,6 +440,7 @@ def ereignis_aus(
     bekanntgabe = werte.get("bekanntgabe_am")
     vertreter = werte.get("vertreter")
     richtung = werte.get("richtung")
+    umfang = werte.get("umfang")
     return Ereignis(
         Ereignistyp(typ),
         datum,
@@ -450,6 +456,10 @@ def ereignis_aus(
         uhrzeit=uhrzeit,
         richtung=Schriftrichtung(richtung) if richtung else None,
         art=werte.get("art"),
+        umfang=Bestreitensumfang(umfang) if umfang else None,
+        bestritten_betrag=(
+            betrag(werte["bestritten_betrag"]) if "bestritten_betrag" in werte else None
+        ),
     )
 
 

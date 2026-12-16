@@ -198,10 +198,21 @@ class Ereignistyp(StrEnum):
     VERTRETERWECHSEL = "vertreterwechsel"
     # Ergänzt mit M9b: Schriftverkehr; er wirkt auf nichts, was das Programm berechnet (E-57)
     SCHRIFTVERKEHR = "schriftverkehr"
+    # Ergänzt mit M9b: Ruhen setzt und beendet das Merkmal ``ruhend``; Fristen und Verjährung
+    # laufen weiter (Kap. 6, E-57)
+    AKTE_RUHT = "akte_ruht"
+    AKTE_WIEDER_AUFGENOMMEN = "akte_wieder_aufgenommen"
 
     @property
     def ist_zustellung(self) -> bool:
         return self.value.startswith("zustellung_")
+
+
+class Bestreitensumfang(StrEnum):
+    """Umfang eines Bestreitens (Kap. 4.5, E-57); Angabe, keine Rechengröße."""
+
+    GANZ = "ganz"
+    TEILWEISE = "teilweise"
 
 
 class Schriftrichtung(StrEnum):

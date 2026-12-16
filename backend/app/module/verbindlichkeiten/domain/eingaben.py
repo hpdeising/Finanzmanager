@@ -18,6 +18,7 @@ from app.kern.stammdaten import LAENDER
 from app.module.verbindlichkeiten.domain.begriffe import (
     Anrechnungsregel,
     Bestandteilart,
+    Bestreitensumfang,
     Ereignistyp,
     Gruppe,
     Schriftrichtung,
@@ -207,7 +208,10 @@ class Ereignis:
     bezieht (``TITEL_EREIGNISSE``, E-59). ``uhrzeit`` ist optional, ohne Zeitzone, so wie
     eingegeben, auf die Minute genau; sie ordnet Ereignisse eines Tages in der Chronik und wirkt
     auf nichts sonst (Kap. 4.5, E-57). ``richtung`` und ``art`` gibt es nur bei
-    ``schriftverkehr``; dessen Pflichtangaben und Text prüft ``Schriftverkehr``.
+    ``schriftverkehr``; dessen Pflichtangaben und Text prüft ``Schriftverkehr``. ``umfang`` ist
+    bei ``forderung_bestritten`` der Umfang des Bestreitens, ``bestritten_betrag`` bei
+    ``teilweise`` optional der bestrittene Betrag; beides ist Angabe, keine Rechengröße (E-57).
+    Ein Bestreiten aus der Zeit vor E-57 hat keinen Umfang.
     """
 
     typ: Ereignistyp
@@ -224,6 +228,8 @@ class Ereignis:
     uhrzeit: time | None = None
     richtung: Schriftrichtung | None = None
     art: str | None = None
+    umfang: Bestreitensumfang | None = None
+    bestritten_betrag: Decimal | None = None
 
     def __post_init__(self) -> None:
         if self.uhrzeit is not None and (
@@ -241,6 +247,14 @@ class Ereignis:
             _pruefe_angabe(self.art, "art")
         if self.typ is Ereignistyp.VERTRETERWECHSEL and self.datum is None:
             _fehler("Ein Vertreterwechsel braucht ein Datum.")
+        if (
+            self.typ in (Ereignistyp.AKTE_RUHT, Ereignistyp.AKTE_WIEDER_AUFGENOMMEN)
+            and self.datum is None
+        ):
+            # Ohne Datum zählte das Ereignis für das Merkmal ``ruhend`` nie (Kap. 6, E-57).
+            # Vorschlag für den Wortlaut, den Henry entscheidet (M9b), wie die drei Meldungen
+            # zum bestrittenen Betrag unten.
+            _fehler("Ruhen und Wiederaufnahme brauchen ein Datum.")
         if self.vertreter_id is not None and self.typ is not Ereignistyp.VERTRETERWECHSEL:
             _fehler("vertreter gibt es nur bei vertreterwechsel.")
         if self.titel_id is not None and self.typ not in TITEL_EREIGNISSE:
@@ -263,6 +277,17 @@ class Ereignis:
                 speicherbar(self.rate)
             except (TypeError, ValueError):
                 _fehler("Die Rate hat höchstens vier Nachkommastellen.")
+        if self.umfang is not None and self.typ is not Ereignistyp.FORDERUNG_BESTRITTEN:
+            _fehler("umfang gibt es nur bei forderung_bestritten.")
+        if self.bestritten_betrag is not None:
+            if self.umfang is not Bestreitensumfang.TEILWEISE:
+                _fehler("bestritten_betrag gibt es nur bei umfang teilweise.")
+            if self.bestritten_betrag <= 0:
+                _fehler("Der bestrittene Betrag muss positiv sein.")
+            try:
+                speicherbar(self.bestritten_betrag)
+            except (TypeError, ValueError):
+                _fehler("Der bestrittene Betrag hat höchstens vier Nachkommastellen.")
         if self.zurueckgegeben and self.typ is not Ereignistyp.ZAHLUNG:
             _fehler("zurueckgegeben gibt es nur bei zahlung.")
         if self.gericht_land is not None and self.gericht_land not in LAENDER:

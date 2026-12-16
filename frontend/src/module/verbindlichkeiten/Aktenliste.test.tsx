@@ -18,6 +18,7 @@ const AKTE = {
   status: "tituliert",
   restschuld: "1234.5",
   irrtuemlich: false,
+  ruhend: false,
 };
 const IRRTUM = {
   ...AKTE,
@@ -36,6 +37,26 @@ describe("Aktenliste", () => {
     expect(link.getAttribute("href")).toBe(`#/akten/${AKTE.id}`);
     expect(screen.getByText("Tituliert")).toBeTruthy();
     expect(screen.getByText("1.234,50 €")).toBeTruthy();
+  });
+
+  it("kennzeichnet ruhende Akten und lässt die Reihenfolge der Schnittstelle (E-57)", async () => {
+    const ruhend = {
+      ...AKTE,
+      id: "2a3b4c5d-6e7f-4801-9a2b-3c4d5e6f7a8b",
+      glaeubiger_name: "Beispiel Versand",
+      ruhend: true,
+    };
+    bildeApiNach({
+      "/api/verbindlichkeiten/akten": [AKTE, ruhend],
+      "/api/verbindlichkeiten/glaeubiger": [],
+    });
+    render(<Aktenliste />);
+    await screen.findByRole("link", { name: "Beispiel Versand" });
+    const links = screen.getAllByRole("link").map((l) => l.textContent);
+    expect(links.indexOf("Muster Inkasso")).toBeLessThan(links.indexOf("Beispiel Versand"));
+    expect(screen.getAllByText("ruht")).toHaveLength(1);
+    const zeile = screen.getByText("ruht").closest("tr")!;
+    expect(zeile.textContent).toContain("Beispiel Versand");
   });
 
   it("zeigt irrtümlich angelegte Akten nur auf Wunsch und kennzeichnet sie", async () => {
