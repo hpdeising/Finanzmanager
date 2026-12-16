@@ -1636,12 +1636,43 @@
             "title": "Belegt",
             "type": "array"
           },
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "bezeichnung_nicht_lesbar": {
+            "title": "Bezeichnung Nicht Lesbar",
+            "type": "boolean"
+          },
           "dateiname": {
             "title": "Dateiname",
             "type": "string"
           },
+          "datum_schreiben": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datum Schreiben"
+          },
           "entwurf": {
             "title": "Entwurf",
+            "type": "boolean"
+          },
+          "gegenstandslos": {
+            "title": "Gegenstandslos",
             "type": "boolean"
           },
           "groesse": {
@@ -1652,6 +1683,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "versendet_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versendet Am"
           }
         },
         "required": [
@@ -1661,7 +1704,12 @@
           "groesse",
           "angelegt_am",
           "belegt",
-          "entwurf"
+          "entwurf",
+          "bezeichnung",
+          "bezeichnung_nicht_lesbar",
+          "datum_schreiben",
+          "versendet_am",
+          "gegenstandslos"
         ],
         "title": "DokumentAusgabe",
         "type": "object"
@@ -3652,6 +3700,54 @@
         ],
         "title": "Schriftrichtung",
         "type": "string"
+      },
+      "SchriftstueckEingabe": {
+        "description": "Stand eines Schriftstücks (E-60); alle Angaben werden ersetzt.",
+        "properties": {
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "datum_schreiben": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datum Schreiben"
+          },
+          "gegenstandslos": {
+            "default": false,
+            "title": "Gegenstandslos",
+            "type": "boolean"
+          },
+          "versendet_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versendet Am"
+          }
+        },
+        "title": "SchriftstueckEingabe",
+        "type": "object"
       },
       "SchriftverkehrEingabe": {
         "additionalProperties": false,
@@ -6775,7 +6871,7 @@
     },
     "/api/verbindlichkeiten/akten/{akte_id}/dokumente": {
       "get": {
-        "description": "Dokumente der Akte; ab Stufe ``lesen`` (Kap. 11.1, Rechte).",
+        "description": "Dokumente der Akte mit dem Stand des Schriftstücks (E-60); ab Stufe ``lesen`` (Kap.\n11.1, Rechte). Die Antwort landet in keinem Zwischenspeicher.",
         "operationId": "liste_dokumente_api_verbindlichkeiten_akten__akte_id__dokumente_get",
         "parameters": [
           {
@@ -7002,6 +7098,64 @@
           }
         },
         "summary": "Lade Dokument Herunter",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}/schriftstueck": {
+      "put": {
+        "description": "Stand des Schriftstücks ersetzen (E-60); Datei und Inhalt bleiben, wie sie sind. Ab\nStufe ``bearbeiten``, auch an einer als irrtümlich angelegt geschlossenen Akte.",
+        "operationId": "aendere_schriftstueck_der_akte_route_api_verbindlichkeiten_akten__akte_id__dokumente__dokument_id__schriftstueck_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchriftstueckEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Schriftstueck Der Akte Route",
         "tags": [
           "verbindlichkeiten",
           "dokumente"
@@ -9002,7 +9156,7 @@
     },
     "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/dokumente": {
       "get": {
-        "description": "Dokumente am Gläubiger, die die Person sieht; sichtbar wie Einträge am Gläubiger.",
+        "description": "Dokumente am Gläubiger, die die Person sieht, mit dem Stand des Schriftstücks (E-60);\nsichtbar wie Einträge am Gläubiger. Die Antwort landet in keinem Zwischenspeicher.",
         "operationId": "liste_glaeubigerdokumente_api_verbindlichkeiten_glaeubiger__glaeubiger_id__dokumente_get",
         "parameters": [
           {
@@ -9229,6 +9383,64 @@
           }
         },
         "summary": "Lade Glaeubigerdokument Herunter",
+        "tags": [
+          "verbindlichkeiten",
+          "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/dokumente/{dokument_id}/schriftstueck": {
+      "put": {
+        "description": "Stand eines Schriftstücks am Gläubiger ersetzen (E-60); wer das Dokument sieht, darf es,\nwie die übrigen Einträge am Gläubiger.",
+        "operationId": "aendere_schriftstueck_am_glaeubiger_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__dokumente__dokument_id__schriftstueck_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchriftstueckEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Schriftstueck Am Glaeubiger Route",
         "tags": [
           "verbindlichkeiten",
           "dokumente"

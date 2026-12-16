@@ -50,6 +50,7 @@ from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.module.verbindlichkeiten.db import (
     Absender,
     Akte,
+    AkteDokument,
     EreignisZeile,
     Glaeubiger,
     Vertreter,
@@ -494,6 +495,33 @@ def test_notiz_der_wiedervorlage_laeuft_mit(umgebung: Umgebung) -> None:
         assert session.get_one(WiedervorlageZeile, uuid.UUID(wid)).schluesselversion == 2
     liste = client.get(f"{V}/glaeubiger/{glaeubiger_id}/wiedervorlagen").json()
     assert [w["notiz"] for w in liste] == ["erfundene Notiz"]
+
+
+def test_bezeichnung_eines_schriftstuecks_laeuft_mit(umgebung: Umgebung) -> None:
+    """Die Bezeichnung eines Schriftstücks kommt mit dem neuen DEK und bleibt lesbar (E-60,
+    E-62); die Zeile ist das Dokument, nicht die Akte."""
+    client = umgebung.client
+    zu_dritt(umgebung)
+    akte_id = neue_akte(client)
+    antwort = client.post(
+        f"{V}/akten/{akte_id}/dokumente",
+        content=PDF,
+        headers={"Content-Type": "application/octet-stream", "X-Dateiname": "UTF-8''Brief.pdf"},
+    )
+    assert antwort.status_code == 201, antwort.text
+    dokument_id = antwort.json()["id"]
+    pfad = f"{V}/akten/{akte_id}/dokumente/{dokument_id}/schriftstueck"
+    assert client.put(pfad, json={"bezeichnung": "erfundene Bezeichnung"}).status_code == 204
+    assert entferne(client, "jonas").status_code == 200
+    assert client.get("/api/schluesselwechsel").json()["offene_texte"] >= 1
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    with umgebung.fabrik() as session:
+        zeile = session.scalars(
+            select(AkteDokument).where(AkteDokument.dokument_id == uuid.UUID(dokument_id))
+        ).one()
+        assert zeile.schluesselversion == 2
+    liste = client.get(f"{V}/akten/{akte_id}/dokumente").json()
+    assert [d["bezeichnung"] for d in liste] == ["erfundene Bezeichnung"]
 
 
 def test_notiz_am_vertreter_laeuft_mit(umgebung: Umgebung) -> None:

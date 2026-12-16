@@ -44,6 +44,11 @@ const DOKUMENT = {
   angelegt_am: "2026-12-08T12:00:00Z",
   belegt: [BRIEF.id],
   entwurf: false,
+  bezeichnung: null,
+  bezeichnung_nicht_lesbar: false,
+  datum_schreiben: null,
+  versendet_am: null,
+  gegenstandslos: false,
 };
 const LEER = () => new Response(null, { status: 204 });
 
@@ -206,6 +211,45 @@ describe("GlaeubigerEintraege", () => {
       (a) => a.method === "POST" && new URL(a.url).pathname === `${BASIS}/dokumente`,
     );
     expect(new URL(hoch!.url).searchParams.get("ereignis_id")).toBe(BRIEF.id);
+  });
+
+  it("belegt nach dem Versand eines Dokuments einen Schriftverkehr vor, ohne ihn zu erfassen", async () => {
+    const attrappe = bildeApiNach({
+      [`POST ${BASIS}/chronik`]: [],
+      [`GET ${BASIS}/dokumente`]: [DOKUMENT],
+      [`PUT ${BASIS}/dokumente/${DOKUMENT.id}/schriftstueck`]: LEER(),
+    });
+    render(<GlaeubigerEintraege glaeubigerId={ID} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Angaben ändern: Antwortschreiben.pdf" }),
+    );
+    fireEvent.change(screen.getByLabelText(/^Versendet am/), { target: { value: "2024-03-06" } });
+    fireEvent.click(screen.getByRole("button", { name: "Angaben speichern" }));
+    const erfassen = await screen.findByRole("button", { name: "Schriftverkehr erfassen" });
+    expect(
+      await koerper(attrappe, "PUT", `${BASIS}/dokumente/${DOKUMENT.id}/schriftstueck`),
+    ).toEqual([
+      {
+        bezeichnung: null,
+        datum_schreiben: null,
+        versendet_am: "2024-03-06",
+        gegenstandslos: false,
+      },
+    ]);
+    fireEvent.click(erfassen);
+
+    const datum = within(abschnitt()).getByLabelText("Datum") as HTMLInputElement;
+    expect(datum.value).toBe("2024-03-06");
+    expect(document.activeElement).toBe(datum);
+    expect((within(abschnitt()).getByLabelText("Richtung") as HTMLSelectElement).value).toBe(
+      "ausgehend",
+    );
+    expect(screen.queryByRole("group", { name: /Versendet am/ })).toBeNull();
+    await waitFor(() =>
+      expect(
+        anfragen(attrappe).some((a) => new URL(a.url).pathname.endsWith("/schriftverkehr")),
+      ).toBe(false),
+    );
   });
 
   it("meldet einen Fehler des Servers", async () => {

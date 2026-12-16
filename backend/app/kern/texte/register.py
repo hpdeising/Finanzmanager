@@ -11,7 +11,8 @@ Regeln für eine angemeldete Tabelle:
   schreibt alle Texte der Zeile mit der aktuellen Version neu; so passt die Version immer zu
   jedem Text der Zeile.
 - Die Zeile hat einen Primärschlüssel aus einer Spalte; er steht in den Zusatzdaten und ändert
-  sich nie.
+  sich nie. Hat die Tabelle einen zusammengesetzten Primärschlüssel, nennt ``zeilenspalte``
+  eine Spalte, die für sich eindeutig ist und sich nie ändert; sie tritt an seine Stelle.
 - ``haushalt`` liefert die Bedingung, unter der eine Zeile zu einem Haushalt gehört.
 - ``altes_format`` nennt, nur für Bestand aus der Zeit vor E-62, den Zweck der Zusatzdaten, mit
   dem diese Zeilen verschlüsselt sind (beim gemerkten Absender). Gelesen wird beides;
@@ -28,7 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final, cast
 
-from sqlalchemy import ColumnElement, LargeBinary, Table, inspect
+from sqlalchemy import ColumnElement, LargeBinary, Table, UniqueConstraint, inspect
 from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.kern.sicherheit.schluesselbund import Schluesselbund
@@ -45,6 +46,20 @@ Nachtrag = Callable[[Session, uuid.UUID, Schluesselbund], None]
 """(Sitzung, Haushalt, Schlüsselbund) → Altbestand des Haushalts verschlüsseln, ohne Commit."""
 
 
+def _eindeutig(tabelle: Table, name: str) -> bool:
+    """Die Spalte ist für sich eindeutig: einziger Primärschlüssel, ``unique`` oder einzige
+    Spalte einer Eindeutigkeitsbedingung."""
+    if name not in tabelle.c:
+        return False
+    spalte = tabelle.c[name]
+    if spalte.unique or [c.name for c in tabelle.primary_key.columns] == [name]:
+        return True
+    return any(
+        isinstance(bedingung, UniqueConstraint) and [c.name for c in bedingung.columns] == [name]
+        for bedingung in tabelle.constraints
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Texttabelle:
     """Eine Tabelle mit verschlüsselten Texten; ``kennung`` hat die Form ``<modul>.<name>``."""
@@ -56,6 +71,8 @@ class Texttabelle:
     schluesselversion: str = "schluesselversion"
     altes_format: AltesFormat | None = None
     nachtrag: Nachtrag | None = None
+    zeilenspalte: str | None = None
+    """Statt des Primärschlüssels: eine eindeutige Spalte, die die Zeile kennzeichnet."""
 
     def __post_init__(self) -> None:
         if KENNUNG.fullmatch(self.kennung) is None:
@@ -63,7 +80,11 @@ class Texttabelle:
             raise ValueError(msg)
         tabelle = self.tabelle
         schluessel = list(tabelle.primary_key.columns)
-        if len(schluessel) != 1:
+        if self.zeilenspalte is not None:
+            if not _eindeutig(tabelle, self.zeilenspalte):
+                msg = f"{tabelle.name}.{self.zeilenspalte} ist keine eindeutige Spalte."
+                raise ValueError(msg)
+        elif len(schluessel) != 1:
             msg = f"Die Tabelle {tabelle.name} braucht einen Primärschlüssel aus einer Spalte."
             raise ValueError(msg)
         if not self.spalten:
@@ -87,7 +108,10 @@ class Texttabelle:
 
     @property
     def zeile(self) -> str:
-        """Name der Spalte des Primärschlüssels."""
+        """Name der Spalte, die die Zeile kennzeichnet: ``zeilenspalte`` oder der
+        Primärschlüssel."""
+        if self.zeilenspalte is not None:
+            return self.zeilenspalte
         return next(iter(self.tabelle.primary_key.columns)).name
 
 

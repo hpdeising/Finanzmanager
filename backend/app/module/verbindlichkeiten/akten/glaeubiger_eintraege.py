@@ -9,7 +9,8 @@ Person nicht sieht, behandeln alle Funktionen wie einen nicht vorhandenen.
 
 Dokumente dürfen für Belege solcher Einträge statt zu einer Akte zu einem Gläubiger gehören
 (``glaeubiger_dokument``). Sie gehören wie die Einträge dem, der sie anlegt, und sind sichtbar
-wie diese. Ablage, Verschlüsselung und Prüfung der Datei macht der Kern
+wie diese; an der Zuordnung steht der Stand des Schriftstücks (E-60,
+``akten.schriftstuecke``). Ablage, Verschlüsselung und Prüfung der Datei macht der Kern
 (``app.kern.dokumente``).
 
 Texte und Dateinamen stehen nie in Protokollen, Fehlermeldungen oder im Audit-Log. Wer
@@ -37,6 +38,7 @@ from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus
 from app.module.verbindlichkeiten.akten.dokumente import Aktendokument
 from app.module.verbindlichkeiten.akten.fehler import EreignisUnbekanntError
 from app.module.verbindlichkeiten.akten.rechte import eintrag_sichtbar, pruefe_glaeubiger
+from app.module.verbindlichkeiten.akten.schriftstuecke import lies_schriftstueck
 from app.module.verbindlichkeiten.akten.schriftverkehr import (
     lies_schriftverkehr,
     neuer_schriftverkehr,
@@ -180,17 +182,17 @@ def _reihenfolge(e: Glaeubigereintrag) -> tuple[date, time, datetime, str]:
 
 
 def dokumente_am_glaeubiger(
-    session: Session, *, person: Person, glaeubiger_id: uuid.UUID
+    session: Session, *, person: Person, glaeubiger_id: uuid.UUID, bund: Schluesselbund
 ) -> list[Aktendokument]:
     """Dokumente am Gläubiger, die die Person sieht, das zuletzt angelegte zuerst, mit den
-    sichtbaren Einträgen, die sie belegen.
+    sichtbaren Einträgen, die sie belegen, und dem Stand des Schriftstücks (E-60).
 
     Raises:
         GlaeubigerUnbekanntError: wenn die Person den Gläubiger nicht sieht.
     """
     pruefe_glaeubiger(session, person, glaeubiger_id)
-    dokumente = session.scalars(
-        select(Dokument)
+    zeilen = session.execute(
+        select(Dokument, GlaeubigerDokument)
         .join(GlaeubigerDokument, GlaeubigerDokument.dokument_id == Dokument.id)
         .where(
             GlaeubigerDokument.glaeubiger_id == glaeubiger_id,
@@ -198,6 +200,7 @@ def dokumente_am_glaeubiger(
         )
         .order_by(Dokument.angelegt_am.desc(), Dokument.id)
     ).all()
+    dokumente = [dokument for dokument, _ in zeilen]
     belege: dict[uuid.UUID, list[uuid.UUID]] = {}
     for dokument_id, ereignis_id in session.execute(
         select(EreignisBeleg.dokument_id, EreignisBeleg.ereignis_id)
@@ -209,7 +212,18 @@ def dokumente_am_glaeubiger(
         .order_by(EreignisBeleg.ereignis_id)
     ):
         belege.setdefault(dokument_id, []).append(ereignis_id)
-    return [Aktendokument(d, tuple(belege.get(d.id, ()))) for d in dokumente]
+    ergebnis: list[Aktendokument] = []
+    for dokument, zuordnung in zeilen:
+        schriftstueck, nicht_lesbar = lies_schriftstueck(zuordnung, bund)
+        ergebnis.append(
+            Aktendokument(
+                dokument,
+                tuple(belege.get(dokument.id, ())),
+                schriftstueck=schriftstueck,
+                bezeichnung_nicht_lesbar=nicht_lesbar,
+            )
+        )
+    return ergebnis
 
 
 def _belege(session: Session, ereignis_id: uuid.UUID, dokument_id: uuid.UUID) -> None:
