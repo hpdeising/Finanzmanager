@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Seitenwahl über den Hash der Adresse: #/ ist die Übersicht (Dashboard), #/akten die
-// Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben, #/importe der
+// Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben,
+// #/akten/<id>/chronik ihre Chronik mit dem Schriftverkehr, #/importe der
 // Import, #/importe/<id> ein Importlauf, #/zugang Passwort und Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
@@ -45,6 +46,7 @@ import { Akte } from "./module/verbindlichkeiten/Akte";
 import { Glaeubiger } from "./module/verbindlichkeiten/Glaeubiger";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
+import { Chronik } from "./module/verbindlichkeiten/Chronik";
 import { Schreiben, vergissAbsenderImBrowser } from "./module/verbindlichkeiten/Schreiben";
 import { Vertreter } from "./module/verbindlichkeiten/Vertreter";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
@@ -177,6 +179,7 @@ export function App() {
 
   const akte = /^#\/akten\/([0-9a-f-]{36})$/.exec(hash);
   const schreiben = /^#\/akten\/([0-9a-f-]{36})\/schreiben$/.exec(hash);
+  const chronik = /^#\/akten\/([0-9a-f-]{36})\/chronik$/.exec(hash);
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
   const glaeubiger = /^#\/glaeubiger\/([0-9a-f-]{36})$/.exec(hash);
   const vertreter = /^#\/vertreter\/([0-9a-f-]{36})$/.exec(hash);
@@ -224,6 +227,8 @@ export function App() {
     seite = <Akte id={akte[1]} />;
   } else if (schreiben?.[1]) {
     seite = <Schreiben akteId={schreiben[1]} />;
+  } else if (chronik?.[1]) {
+    seite = <Chronik akteId={chronik[1]} />;
   } else if (glaeubiger?.[1]) {
     seite = <Glaeubiger id={glaeubiger[1]} />;
   } else if (vertreter?.[1]) {

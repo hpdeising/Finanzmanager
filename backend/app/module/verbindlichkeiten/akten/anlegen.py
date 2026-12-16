@@ -17,7 +17,7 @@ Alle Funktionen schreiben ohne Commit.
 """
 
 import uuid
-from datetime import date
+from datetime import date, time
 from typing import Any, Final
 
 from sqlalchemy import func, select
@@ -64,6 +64,7 @@ from app.module.verbindlichkeiten.domain import (
     Ereignistyp,
     Glaeubigerart,
     Gruppe,
+    Schriftrichtung,
     Stelle,
     Zahlung,
 )
@@ -286,7 +287,8 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
     Raises:
         AkteUnbekanntError: bei unbekannter Akte.
         AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
-        EingabeUngueltigError: bei einem Ereignis ``zahlung`` oder ``akte_irrtuemlich``.
+        EingabeUngueltigError: bei einem Ereignis ``zahlung``, ``akte_irrtuemlich`` oder
+            ``schriftverkehr``.
         VertreterUnbekanntError: wenn der Vertreter eines ``vertreterwechsel`` nicht zum
             Haushalt gehört; ob die Person ihn sieht, prüft der Aufrufer.
         TitelUnbekanntError: wenn der Titel, auf den das Ereignis verweist, nicht zur Akte
@@ -298,6 +300,9 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         raise EingabeUngueltigError(msg)
     if ereignis.typ is Ereignistyp.AKTE_IRRTUEMLICH:
         msg = "Als irrtümlich angelegt wird eine Akte über die eigene Aktion geschlossen."
+        raise EingabeUngueltigError(msg)
+    if ereignis.typ is Ereignistyp.SCHRIFTVERKEHR:
+        msg = "Ein Schriftverkehr wird mit seinem Text in der Chronik der Akte erfasst."
         raise EingabeUngueltigError(msg)
     if ereignis.vertreter_id is not None:
         vertreter = session.get(Vertreter, ereignis.vertreter_id)
@@ -313,6 +318,7 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         datum=ereignis.datum,
         details=details(ereignis),
         titel_id=ereignis.titel_id,
+        uhrzeit=ereignis.uhrzeit,
     )
     session.add(zeile)
     session.flush()
@@ -407,19 +413,28 @@ def details(ereignis: Ereignis) -> dict[str, Any]:
     if ereignis.typ is Ereignistyp.VERTRETERWECHSEL:
         # Ohne Vertreter steht ``null`` da: „kein Vertreter“, der Gläubiger schreibt selbst.
         werte["vertreter"] = None if ereignis.vertreter_id is None else str(ereignis.vertreter_id)
+    if ereignis.richtung is not None:
+        werte["richtung"] = ereignis.richtung.value
+    if ereignis.art is not None:
+        werte["art"] = ereignis.art  # lesbar, damit Listen und Filter ohne Umweg gehen (E-62)
     return werte
 
 
 def ereignis_aus(
-    typ: str, datum: date | None, werte: dict[str, Any], titel_id: uuid.UUID | None = None
+    typ: str,
+    datum: date | None,
+    werte: dict[str, Any],
+    titel_id: uuid.UUID | None = None,
+    uhrzeit: time | None = None,
 ) -> Ereignis:
-    """Ereignis aus Typ, Datum, Details und dem Titel, auf den es verweist.
+    """Ereignis aus Typ, Datum, Details, dem Titel, auf den es verweist, und der Uhrzeit.
 
     Raises:
         ValueError: bei einem unbekannten Typ oder ungültigen Details.
     """
     bekanntgabe = werte.get("bekanntgabe_am")
     vertreter = werte.get("vertreter")
+    richtung = werte.get("richtung")
     return Ereignis(
         Ereignistyp(typ),
         datum,
@@ -432,6 +447,9 @@ def ereignis_aus(
         gerichtsvollzieher=werte.get("gerichtsvollzieher"),
         vertreter_id=uuid.UUID(vertreter) if vertreter else None,
         titel_id=titel_id,
+        uhrzeit=uhrzeit,
+        richtung=Schriftrichtung(richtung) if richtung else None,
+        art=werte.get("art"),
     )
 
 

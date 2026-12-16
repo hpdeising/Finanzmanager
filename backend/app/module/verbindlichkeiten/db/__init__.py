@@ -5,6 +5,7 @@ from app.module.verbindlichkeiten.db import protokoll as protokoll
 from app.module.verbindlichkeiten.db import texte as texte
 from app.module.verbindlichkeiten.db.modelle import (
     AKTENTEXTE,
+    EREIGNISTEXTE,
     GLAEUBIGERTEXTE,
     KONTAKTANGABEN,
     QUELLEN_ZINSREGEL,
@@ -30,6 +31,7 @@ from app.module.verbindlichkeiten.db.modelle import (
 
 __all__ = [
     "AKTENTEXTE",
+    "EREIGNISTEXTE",
     "GLAEUBIGERTEXTE",
     "KONTAKTANGABEN",
     "QUELLEN_ZINSREGEL",

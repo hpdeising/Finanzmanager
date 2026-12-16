@@ -16,12 +16,15 @@ from app.module.verbindlichkeiten.akten.glaeubiger import NOTIZ
 from app.module.verbindlichkeiten.akten.texte import LAENGE, Aktentext
 from app.module.verbindlichkeiten.db import ZEILE
 from app.module.verbindlichkeiten.domain import (
+    SUCHE_LAENGE,
+    TEXT_SCHRIFTVERKEHR,
     Anrechnungsregel,
     Bestandteilart,
     Ereignistyp,
     Glaeubigerart,
     Gruppe,
     Nachweis,
+    Schriftrichtung,
     Stelle,
     Tageszaehlung,
     Teilung,
@@ -191,11 +194,23 @@ class BestandteilEingabe(_Eingabe):
     zinsregeln: list[ZinsregelSchema] = Field(default_factory=list[ZinsregelSchema])
 
 
+Uhrzeittext = Annotated[
+    str,
+    Field(
+        pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$",
+        description="Uhrzeit ohne Zeitzone, so wie eingegeben, als HH:MM (Kap. 4.5, E-57).",
+        examples=["10:15"],
+    ),
+]
+
+
 class EreignisEingabe(_Eingabe):
-    """Ereignis ohne Buchung; Zahlungen über ``/zahlungen``."""
+    """Ereignis ohne Buchung; Zahlungen über ``/zahlungen``, Schriftverkehr über
+    ``/schriftverkehr``."""
 
     typ: Ereignistyp
     datum: date | None
+    uhrzeit: Uhrzeittext | None = None
     versaeumnisurteil: bool = False
     bekanntgabe_am: date | None = None
     gericht_land: str | None = None
@@ -209,6 +224,34 @@ class EreignisEingabe(_Eingabe):
     # Nur bei Zustellung, Rechtskraft oder Errichtung eines Titels, optional: der Titel der
     # Akte, zu dem das Ereignis gehört (E-59).
     titel_id: uuid.UUID | None = None
+
+
+class SchriftverkehrEingabe(_Eingabe):
+    """Schriftverkehr an der Akte (E-57); der Text wird mit dem DEK verschlüsselt (E-62)."""
+
+    datum: date
+    uhrzeit: Uhrzeittext | None = None
+    richtung: Schriftrichtung
+    art: Textangabe = Field(
+        default=None, description="Eine Zeile bis 300 Zeichen, etwa „Brief“ oder „Telefonat“."
+    )
+    text: str = Field(max_length=TEXT_SCHRIFTVERKEHR)
+
+
+class ChronikAbfrage(_Eingabe):
+    """Filter und Suche der Chronik (E-57); die Suchbegriffe stehen im Rumpf, nie in der URL
+    (E-62)."""
+
+    richtungen: list[Schriftrichtung] = Field(
+        default_factory=list[Schriftrichtung],
+        description="Leer: alle Ereignisse; sonst nur Schriftverkehr dieser Richtungen.",
+    )
+    suche: str = Field(
+        default="",
+        max_length=SUCHE_LAENGE,
+        description="Jedes Wort muss in Text oder Art eines Schriftverkehrs stehen, ohne "
+        "Rücksicht auf Groß- und Kleinschreibung; leer: keine Suche.",
+    )
 
 
 class ZahlungEingabe(_Eingabe):
@@ -344,6 +387,9 @@ class EreignisAusgabe(BaseModel):
     id: uuid.UUID
     typ: Ereignistyp
     datum: date | None
+    uhrzeit: str | None = Field(description="HH:MM ohne Zeitzone, so wie eingegeben.")
+    richtung: Schriftrichtung | None = Field(description="Nur bei schriftverkehr.")
+    art: str | None = Field(description="Nur bei schriftverkehr, optional.")
     versaeumnisurteil: bool
     bekanntgabe_am: date | None
     gericht_land: str | None
@@ -359,6 +405,21 @@ class EreignisAusgabe(BaseModel):
         description="Der Titel der Akte, zu dem eine Zustellung, Rechtskraft oder Errichtung "
         "gehört; null heißt, das Ereignis nennt keinen (E-59)."
     )
+    storniert: bool
+
+
+class ChronikEintrag(BaseModel):
+    """Ein Ereignis der Chronik (E-57); bei ``schriftverkehr`` mit dem entschlüsselten Text."""
+
+    id: uuid.UUID
+    typ: Ereignistyp
+    datum: date | None
+    uhrzeit: str | None
+    richtung: Schriftrichtung | None
+    art: str | None
+    text: str | None = Field(description="Nur bei schriftverkehr; null, wenn nicht lesbar.")
+    nicht_lesbar: bool = Field(description="Der Text lässt sich nicht öffnen (E-62).")
+    betrag: Betragstext | None = Field(description="Nur bei zahlung.")
     storniert: bool
 
 

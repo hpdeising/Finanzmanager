@@ -8,6 +8,7 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
 - ``glaeubiger``: die Notiz am Gläubiger (E-57). Ihr Nachtrag überträgt beim Zugang mit dem
   DEK die freien Felder aus der Zeit vor M9b in die Notiz (``db.altangaben``).
 - ``vertreter``: die Notiz am Vertreter (E-59).
+- ``ereignis``: der Text eines Schriftverkehrs (E-57). Er gehört zum Haushalt seiner Akte.
 - ``absender``: der gemerkte Absender der Schreiben (Kap. 9, E-47), eine Zeile je Benutzer.
   Bestand aus der Zeit vor E-62 ist mit dem Zweck
   ``verbindlichkeiten/absender/<Benutzer>/<Version>`` verschlüsselt, ohne Spalte in den
@@ -26,10 +27,12 @@ from app.kern.texte import REGISTER, Texttabelle
 from app.module.verbindlichkeiten.db.altangaben import uebertrage_altangaben
 from app.module.verbindlichkeiten.db.modelle import (
     AKTENTEXTE,
+    EREIGNISTEXTE,
     GLAEUBIGERTEXTE,
     VERTRETERTEXTE,
     Absender,
     Akte,
+    EreignisZeile,
     Glaeubiger,
     Vertreter,
 )
@@ -41,6 +44,10 @@ def _absender_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
 
 def _akte_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
     return Akte.haushalt_id == haushalt_id
+
+
+def _ereignis_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return EreignisZeile.akte_id.in_(select(Akte.id).where(Akte.haushalt_id == haushalt_id))
 
 
 def _glaeubiger_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
@@ -81,6 +88,13 @@ VERTRETER: Final = Texttabelle(
     haushalt=_vertreter_im_haushalt,
 )
 
+EREIGNIS: Final = Texttabelle(
+    kennung="verbindlichkeiten.ereignis",
+    modell=EreignisZeile,
+    spalten=tuple(EREIGNISTEXTE),
+    haushalt=_ereignis_im_haushalt,
+)
+
 ABSENDER: Final = Texttabelle(
     kennung="verbindlichkeiten.absender",
     modell=Absender,
@@ -92,4 +106,5 @@ ABSENDER: Final = Texttabelle(
 REGISTER.melde_an(AKTE)
 REGISTER.melde_an(GLAEUBIGER)
 REGISTER.melde_an(VERTRETER)
+REGISTER.melde_an(EREIGNIS)
 REGISTER.melde_an(ABSENDER)

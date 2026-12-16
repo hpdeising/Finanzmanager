@@ -88,6 +88,11 @@ from app.module.verbindlichkeiten.akten.rechte import (
     vertreter_bearbeitbar,
     vertreter_sichtbar,
 )
+from app.module.verbindlichkeiten.akten.schriftverkehr import (
+    aendere_schriftverkehr,
+    erfasse_schriftverkehr,
+    texte_der_akte,
+)
 from app.module.verbindlichkeiten.akten.texte import (
     Aktentexte,
     lies_aktentexte,
@@ -143,6 +148,7 @@ __all__ = [
     "Vertreterangaben",
     "Vertreterdaten",
     "aendere_glaeubiger",
+    "aendere_schriftverkehr",
     "aendere_titel",
     "aendere_vertreter",
     "akten",
@@ -152,6 +158,7 @@ __all__ = [
     "entferne_beleg",
     "entziehe",
     "erfasse_ereignis",
+    "erfasse_schriftverkehr",
     "erfasse_zahlung",
     "erstes_zeichen",
     "freigaben",
@@ -189,6 +196,7 @@ __all__ = [
     "storniere_zahlung",
     "stufe",
     "stufen",
+    "texte_der_akte",
     "titel_der_akten",
     "uebertrage",
     "uebertrage_akten_entfernter",

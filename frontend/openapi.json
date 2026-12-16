@@ -1189,6 +1189,137 @@
         "title": "BetriebsartEingabe",
         "type": "object"
       },
+      "ChronikAbfrage": {
+        "additionalProperties": false,
+        "description": "Filter und Suche der Chronik (E-57); die Suchbegriffe stehen im Rumpf, nie in der URL\n(E-62).",
+        "properties": {
+          "richtungen": {
+            "description": "Leer: alle Ereignisse; sonst nur Schriftverkehr dieser Richtungen.",
+            "items": {
+              "$ref": "#/components/schemas/Schriftrichtung"
+            },
+            "title": "Richtungen",
+            "type": "array"
+          },
+          "suche": {
+            "default": "",
+            "description": "Jedes Wort muss in Text oder Art eines Schriftverkehrs stehen, ohne Rücksicht auf Groß- und Kleinschreibung; leer: keine Suche.",
+            "maxLength": 200,
+            "title": "Suche",
+            "type": "string"
+          }
+        },
+        "title": "ChronikAbfrage",
+        "type": "object"
+      },
+      "ChronikEintrag": {
+        "description": "Ein Ereignis der Chronik (E-57); bei ``schriftverkehr`` mit dem entschlüsselten Text.",
+        "properties": {
+          "art": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Art"
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei zahlung.",
+            "title": "Betrag"
+          },
+          "datum": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datum"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nicht_lesbar": {
+            "description": "Der Text lässt sich nicht öffnen (E-62).",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "richtung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schriftrichtung"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "storniert": {
+            "title": "Storniert",
+            "type": "boolean"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei schriftverkehr; null, wenn nicht lesbar.",
+            "title": "Text"
+          },
+          "typ": {
+            "$ref": "#/components/schemas/Ereignistyp"
+          },
+          "uhrzeit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uhrzeit"
+          }
+        },
+        "required": [
+          "id",
+          "typ",
+          "datum",
+          "uhrzeit",
+          "richtung",
+          "art",
+          "text",
+          "nicht_lesbar",
+          "betrag",
+          "storniert"
+        ],
+        "title": "ChronikEintrag",
+        "type": "object"
+      },
       "CsvProfilAusgabe": {
         "properties": {
           "datumsformat": {
@@ -1594,6 +1725,18 @@
       },
       "EreignisAusgabe": {
         "properties": {
+          "art": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei schriftverkehr, optional.",
+            "title": "Art"
+          },
           "bekanntgabe_am": {
             "anyOf": [
               {
@@ -1686,6 +1829,17 @@
             ],
             "title": "Rate"
           },
+          "richtung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schriftrichtung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei schriftverkehr."
+          },
           "storniert": {
             "title": "Storniert",
             "type": "boolean"
@@ -1705,6 +1859,18 @@
           },
           "typ": {
             "$ref": "#/components/schemas/Ereignistyp"
+          },
+          "uhrzeit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HH:MM ohne Zeitzone, so wie eingegeben.",
+            "title": "Uhrzeit"
           },
           "versaeumnisurteil": {
             "title": "Versaeumnisurteil",
@@ -1726,6 +1892,9 @@
           "id",
           "typ",
           "datum",
+          "uhrzeit",
+          "richtung",
+          "art",
           "versaeumnisurteil",
           "bekanntgabe_am",
           "gericht_land",
@@ -1742,7 +1911,7 @@
       },
       "EreignisEingabe": {
         "additionalProperties": false,
-        "description": "Ereignis ohne Buchung; Zahlungen über ``/zahlungen``.",
+        "description": "Ereignis ohne Buchung; Zahlungen über ``/zahlungen``, Schriftverkehr über\n``/schriftverkehr``.",
         "properties": {
           "bekanntgabe_am": {
             "anyOf": [
@@ -1831,6 +2000,22 @@
           "typ": {
             "$ref": "#/components/schemas/Ereignistyp"
           },
+          "uhrzeit": {
+            "anyOf": [
+              {
+                "description": "Uhrzeit ohne Zeitzone, so wie eingegeben, als HH:MM (Kap. 4.5, E-57).",
+                "examples": [
+                  "10:15"
+                ],
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uhrzeit"
+          },
           "versaeumnisurteil": {
             "default": false,
             "title": "Versaeumnisurteil",
@@ -1892,7 +2077,8 @@
           "sofortige_beschwerde",
           "erinnerung",
           "akte_irrtuemlich",
-          "vertreterwechsel"
+          "vertreterwechsel",
+          "schriftverkehr"
         ],
         "title": "Ereignistyp",
         "type": "string"
@@ -3314,6 +3500,70 @@
           "empfaenger"
         ],
         "title": "SchreibenEingabe",
+        "type": "object"
+      },
+      "Schriftrichtung": {
+        "description": "Richtung eines Schriftverkehrs (Kap. 4.5, E-57); ``intern`` ist eine eigene Notiz.",
+        "enum": [
+          "eingehend",
+          "ausgehend",
+          "intern"
+        ],
+        "title": "Schriftrichtung",
+        "type": "string"
+      },
+      "SchriftverkehrEingabe": {
+        "additionalProperties": false,
+        "description": "Schriftverkehr an der Akte (E-57); der Text wird mit dem DEK verschlüsselt (E-62).",
+        "properties": {
+          "art": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Eine Zeile bis 300 Zeichen, etwa „Brief“ oder „Telefonat“.",
+            "title": "Art"
+          },
+          "datum": {
+            "format": "date",
+            "title": "Datum",
+            "type": "string"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Schriftrichtung"
+          },
+          "text": {
+            "maxLength": 10000,
+            "title": "Text",
+            "type": "string"
+          },
+          "uhrzeit": {
+            "anyOf": [
+              {
+                "description": "Uhrzeit ohne Zeitzone, so wie eingegeben, als HH:MM (Kap. 4.5, E-57).",
+                "examples": [
+                  "10:15"
+                ],
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uhrzeit"
+          }
+        },
+        "required": [
+          "datum",
+          "richtung",
+          "text"
+        ],
+        "title": "SchriftverkehrEingabe",
         "type": "object"
       },
       "SicherungsauftragAusgabe": {
@@ -6112,6 +6362,64 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/chronik": {
+      "post": {
+        "description": "Alle Ereignisse der Akte nach Datum und Uhrzeit, filterbar nach Richtung (E-57); ab\nStufe ``lesen``.\n\nDie Texte des Schriftverkehrs werden nur im Speicher entschlüsselt und durchsucht, ohne\nSuchindex; die Suchbegriffe stehen im Rumpf der Anfrage (E-62). Die Antwort landet in\nkeinem Zwischenspeicher.",
+        "operationId": "chronik_api_verbindlichkeiten_akten__akte_id__chronik_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChronikAbfrage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChronikEintrag"
+                  },
+                  "title": "Response Chronik Api Verbindlichkeiten Akten  Akte Id  Chronik Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chronik",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/dokumente": {
       "get": {
         "description": "Dokumente der Akte; ab Stufe ``lesen`` (Kap. 11.1, Rechte).",
@@ -6949,6 +7257,117 @@
         "tags": [
           "verbindlichkeiten",
           "schreiben"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/schriftverkehr": {
+      "post": {
+        "description": "Schriftverkehr erfassen (E-57); ab Stufe ``bearbeiten``. Der Text wird mit dem DEK\nverschlüsselt (E-62). Er wirkt auf nichts, was das Programm berechnet.",
+        "operationId": "neuer_schriftverkehr_api_verbindlichkeiten_akten__akte_id__schriftverkehr_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchriftverkehrEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Schriftverkehr",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/schriftverkehr/{ereignis_id}": {
+      "put": {
+        "description": "Alle Angaben eines Schriftverkehrs ersetzen (E-57); ab Stufe ``bearbeiten``. Gelöscht\nwird er wie jedes Ereignis ohne Buchung.",
+        "operationId": "aendere_schriftverkehr_route_api_verbindlichkeiten_akten__akte_id__schriftverkehr__ereignis_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchriftverkehrEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Schriftverkehr Route",
+        "tags": [
+          "verbindlichkeiten"
         ]
       }
     },

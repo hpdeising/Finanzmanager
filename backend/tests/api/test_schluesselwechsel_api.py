@@ -47,7 +47,7 @@ from app.kern.sicherheit import (
 from app.kern.sicherung import Sicherungsauftrag, Sicherungsschluessel
 from app.kern.texte import REGISTER as TEXTE
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
-from app.module.verbindlichkeiten.db import Absender, Akte, Glaeubiger, Vertreter
+from app.module.verbindlichkeiten.db import Absender, Akte, EreignisZeile, Glaeubiger, Vertreter
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
 from tests.api.test_schreiben_api import ABSENDER
 from tests.kern.dokumente.beispiele import JPEG, PDF
@@ -480,6 +480,24 @@ def test_notiz_am_vertreter_laeuft_mit(umgebung: Umgebung) -> None:
     with umgebung.fabrik() as session:
         assert session.get_one(Vertreter, uuid.UUID(vertreter_id)).schluesselversion == 2
     assert client.get(f"{V}/vertreter/{vertreter_id}").json()["notiz"] == "erfundene Notiz"
+
+
+def test_schriftverkehr_laeuft_mit(umgebung: Umgebung) -> None:
+    """Der Text eines Schriftverkehrs kommt mit dem neuen DEK und bleibt lesbar (E-57, E-62)."""
+    client = umgebung.client
+    zu_dritt(umgebung)
+    akte_id = neue_akte(client)
+    eintrag = {"datum": "2024-03-05", "richtung": "intern", "text": "erfundener Vermerk"}
+    antwort = client.post(f"{V}/akten/{akte_id}/schriftverkehr", json=eintrag)
+    assert antwort.status_code == 201, antwort.text
+    ereignis_id = antwort.json()["id"]
+    assert entferne(client, "jonas").status_code == 200
+    assert client.get("/api/schluesselwechsel").json()["offene_texte"] >= 1
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    with umgebung.fabrik() as session:
+        assert session.get_one(EreignisZeile, uuid.UUID(ereignis_id)).schluesselversion == 2
+    chronik = client.post(f"{V}/akten/{akte_id}/chronik", json={}).json()
+    assert [e["text"] for e in chronik] == ["erfundener Vermerk"]
 
 
 def test_offene_texte_halten_den_wechsel_offen(
