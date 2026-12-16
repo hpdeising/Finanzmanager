@@ -15,10 +15,14 @@ Ablauf je Gegenstand (ein Bestandteil oder die Zinsen eines Bestandteils für ei
    Verbraucherdarlehen ab Verzug (§ 497 Abs. 3 BGB).
 4. § 193 BGB (P-01, Voreinstellung nach E-36): Fällt das Ende auf einen Samstag, Sonntag oder
    Feiertag, endet die Verjährung am nächsten Werktag.
+
+Verweist ein Titel-Ereignis auf einen Titel, den der Gläubiger nur behauptet, rechnet das Programm
+die Verjährung ein zweites Mal ohne diesen Titel (Kap. 5.5, E-59, P-28).
 """
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+import uuid
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from enum import StrEnum
 
@@ -103,6 +107,19 @@ class NeubeginnUmfang(StrEnum):
     ANGERECHNETE = "angerechnete"
 
 
+class BehaupteterTitel(StrEnum):
+    """P-28: Wie zählt ein Titel, den der Gläubiger nur behauptet, für die Verjährung?
+
+    ``beide`` (Voreinstellung bis zur Klärung, Kap. 5.5): die Verjährung mit dem Titel und eine
+    zweite ohne ihn. ``mit_titel`` rechnet ihn wie einen vorliegenden, ``ohne_titel`` lässt ihn
+    und die auf ihn verweisenden Ereignisse weg; beide zeigen nur eine Variante.
+    """
+
+    BEIDE = "beide"
+    MIT_TITEL = "mit_titel"
+    OHNE_TITEL = "ohne_titel"
+
+
 @dataclass(frozen=True, slots=True)
 class Verjaehrungseinstellungen:
     """Einstellbare Prüfpunkte; Voreinstellungen nach Kap. 5.5 und E-36."""
@@ -110,6 +127,7 @@ class Verjaehrungseinstellungen:
     p01_193_bgb: bool = True
     p17_ruecklastschrift_neubeginn: bool = True
     p02_neubeginn: NeubeginnUmfang = NeubeginnUmfang.ALLE
+    p28_behaupteter_titel: BehaupteterTitel = BehaupteterTitel.BEIDE
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,8 +160,17 @@ class Verjaehrung:
 
 @dataclass(frozen=True, slots=True)
 class Verjaehrungsergebnis:
+    """Verjährung aller Gegenstände einer Akte.
+
+    ``ohne_behauptete_titel`` ist die zweite Variante bei einem nur behaupteten Titel (P-28):
+    so, als gäbe es ihn und die Ereignisse, die auf ihn verweisen, nicht. Beide Varianten sind
+    ungeklärt, bis der Titel vorliegt. Sie fehlt, wenn kein erfasstes Ereignis auf einen
+    behaupteten Titel verweist.
+    """
+
     eintraege: tuple[Verjaehrung, ...]
     warnungen: tuple[str, ...] = ()
+    ohne_behauptete_titel: "Verjaehrungsergebnis | None" = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,11 +208,16 @@ def verjaehrung_berechnen(
     einstellungen: Verjaehrungseinstellungen | None = None,
     abschnitte: Sequence[Abschnitt] = (),
     anrechnungen: Sequence[Anrechnungszeile] | None = None,
+    behauptete_titel: Collection[uuid.UUID] = frozenset(),
 ) -> Verjaehrungsergebnis:
     """Verjährung aller Bestandteile und ihrer Zinsen zum ``stichtag`` (Kap. 5.5).
 
     ``abschnitte`` (aus ``berechne``) bestimmen, in welchen Jahren Zinsen entstanden sind;
-    ``anrechnungen`` braucht es nur bei P-02 = ``angerechnete``.
+    ``anrechnungen`` braucht es nur bei P-02 = ``angerechnete``. ``behauptete_titel`` sind die
+    Titel der Akte mit Nachweis ``behauptet``. Verweist ein bis zum Stichtag erfasstes Ereignis
+    auf einen von ihnen, rechnet die Verjährung nach P-28 mit dem Titel und ein zweites Mal ohne
+    ihn und ohne die Ereignisse, die auf ihn verweisen; beide Male nach den Regeln aus Kap. 5.5,
+    eine eigene Norm gibt es nicht (E-59). Ein Titel-Ereignis ohne Verweis gilt als vorliegend.
 
     Raises:
         ValueError: bei P-02 = ``angerechnete`` ohne ``anrechnungen``.
@@ -196,6 +228,48 @@ def verjaehrung_berechnen(
     if einstellungen.p02_neubeginn is NeubeginnUmfang.ANGERECHNETE and anrechnungen is None:
         msg = "Der Neubeginn nur für angerechnete Bestandteile braucht die Anrechnungen."
         raise ValueError(msg)
+
+    def rechne(auswahl: Sequence[Ereignis]) -> Verjaehrungsergebnis:
+        return _berechne(
+            bestandteile,
+            auswahl,
+            stichtag,
+            kalender,
+            haushalt_land,
+            verbraucherdarlehen,
+            einstellungen,
+            abschnitte,
+            anrechnungen,
+        )
+
+    betroffen = any(
+        e.titel_id is not None
+        and e.titel_id in behauptete_titel
+        and e.datum is not None
+        and e.datum <= stichtag
+        for e in ereignisse
+    )
+    variante = einstellungen.p28_behaupteter_titel
+    if not betroffen or variante is BehaupteterTitel.MIT_TITEL:
+        return rechne(ereignisse)
+    ohne = [e for e in ereignisse if e.titel_id is None or e.titel_id not in behauptete_titel]
+    if variante is BehaupteterTitel.OHNE_TITEL:
+        return rechne(ohne)
+    return replace(rechne(ereignisse), ohne_behauptete_titel=rechne(ohne))
+
+
+def _berechne(
+    bestandteile: Sequence[Bestandteil],
+    ereignisse: Sequence[Ereignis],
+    stichtag: date,
+    kalender: Feiertagskalender,
+    haushalt_land: str,
+    verbraucherdarlehen: bool,
+    einstellungen: Verjaehrungseinstellungen,
+    abschnitte: Sequence[Abschnitt],
+    anrechnungen: Sequence[Anrechnungszeile] | None,
+) -> Verjaehrungsergebnis:
+    """Eine Variante der Verjährung aus genau diesen Ereignissen (Kap. 5.5)."""
     erfasst = sorted(
         (e for e in ereignisse if e.datum is not None and e.datum <= stichtag),
         key=lambda e: e.datum or date.min,

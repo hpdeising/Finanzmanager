@@ -428,6 +428,40 @@ describe("Schreiben", () => {
     expect(screen.queryByText(/Verjährung schon eingetreten/)).toBeNull();
   });
 
+  it("warnt bei V-02 nach dem früheren Ende, wenn ein Titel nur behauptet ist", async () => {
+    const gegenstand = (name: string, ende: string) => ({
+      gegenstand: name,
+      bestandteil: "hauptforderung",
+      fall: "nicht_tituliert",
+      norm: "§§ 195, 199 Abs. 1 BGB",
+      beginn: null,
+      ende,
+      hemmungstage: 0,
+      neubeginn: null,
+      warnstufen: [],
+      hinweise: [],
+    });
+    nachbilden({
+      [`${V}/akten/${ID}/schreiben/V-02`]: { empfaenger: [GLAEUBIGER], felder: {} },
+      [`${V}/akten/${ID}`]: {
+        stichtag: "2026-12-08",
+        verjaehrung: [
+          gegenstand("Hauptforderung", "2052-05-17"),
+          gegenstand("Kosten", "2025-12-31"),
+        ],
+        verjaehrung_ohne_behauptete_titel: [
+          gegenstand("Hauptforderung", "2024-12-31"),
+          gegenstand("Kosten", "2025-12-31"),
+        ],
+      },
+    });
+    render(<Schreiben akteId={ID} />);
+    await waehle("V-02");
+    expect(
+      await screen.findByText(/Verjährung schon eingetreten für: Kosten, Hauptforderung\. Ein/),
+    ).toBeTruthy();
+  });
+
   it("warnt bei V-02 nicht, solange nichts verjährt ist", async () => {
     const attrappe = nachbilden({
       [`${V}/akten/${ID}/schreiben/V-02`]: { empfaenger: [GLAEUBIGER], felder: {} },

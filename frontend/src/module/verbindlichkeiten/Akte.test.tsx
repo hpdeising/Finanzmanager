@@ -80,6 +80,7 @@ const DETAIL = {
     },
   ],
   verjaehrung: [],
+  verjaehrung_ohne_behauptete_titel: null,
   verjaehrung_pflichthinweis: "Verjährung tritt nicht von selbst ein.",
   status: {
     status: "mahnverfahren",
@@ -175,6 +176,55 @@ describe("Akte", () => {
         "Fester Jahreszins laut Titel oder Vertrag: 4,5 % ab 02.03.2024",
       ],
     ]);
+  });
+
+  it("zeigt bei einem behaupteten Titel beide Varianten als ungeklärt", async () => {
+    const zeile = {
+      gegenstand: "hauptforderung",
+      bestandteil: "hauptforderung",
+      beginn: "2022-05-18",
+      hemmungstage: 0,
+      neubeginn: null,
+      warnstufen: [],
+      hinweise: [],
+    };
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: {
+        ...DETAIL,
+        verjaehrung: [
+          {
+            ...zeile,
+            fall: "rechtskraeftig_festgestellt",
+            ende: "2052-05-17",
+            norm: "§ 197 Abs. 1 Nr. 3, § 201 BGB; § 700 Abs. 1 ZPO",
+          },
+        ],
+        verjaehrung_ohne_behauptete_titel: [
+          { ...zeile, fall: "nicht_tituliert", ende: "2024-12-31", norm: "§§ 195, 199 Abs. 1 BGB" },
+        ],
+      },
+    });
+    render(<Akte id={ID} />);
+    const mit = (await screen.findByText("Verjährung mit dem behaupteten Titel")).closest("table");
+    const ohne = screen.getByText("Verjährung ohne den behaupteten Titel").closest("table");
+    expect(mit?.textContent).toContain("17.05.2052");
+    expect(ohne?.textContent).toContain("31.12.2024");
+    expect(ohne?.textContent).not.toContain("17.05.2052");
+    expect(screen.queryByText("Verjährung je Gegenstand")).toBeNull();
+    expect(screen.getByText(/Die Verjährung ist ungeklärt\./).textContent).toContain(
+      "Kopie des Titels",
+    );
+    expect(screen.getAllByText("ungeklärt")).toHaveLength(2);
+    expect(
+      screen.getByRole("heading", { name: "Ohne den behaupteten Titel ungeklärt" }),
+    ).toBeTruthy();
+    const verweise = screen.getAllByRole("link", { name: "Schreiben entwerfen" });
+    expect(verweise.map((a) => a.getAttribute("href"))).toEqual([
+      `#/akten/${ID}/schreiben`,
+      `#/akten/${ID}/schreiben`,
+    ]);
+    const abschnitt = document.querySelector('section[aria-labelledby="verjaehrung"]');
+    expect(await barrieren(abschnitt as HTMLElement)).toEqual([]);
   });
 
   it("benennt den Gegenstand der Verjährung wie die Bestandteile", async () => {

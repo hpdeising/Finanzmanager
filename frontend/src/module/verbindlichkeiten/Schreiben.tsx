@@ -229,6 +229,8 @@ export function Schreiben({ akteId }: { akteId: string }) {
 
   // V-02: Ist nach der Berechnung schon etwas verjährt, warnt die Seite vor dem Erzeugen
   // (Vorgabe vom 08.12.2026). Verjährt ist ein Gegenstand nach dem letzten Tag seiner Frist.
+  // Bei einem nur behaupteten Titel zählt auch die Variante ohne ihn: Gewarnt wird nach dem
+  // früheren Ende.
   useEffect(() => {
     setVerjaehrt([]);
     if (art?.nummer !== "V-02") {
@@ -240,11 +242,17 @@ export function Schreiben({ akteId }: { akteId: string }) {
       })
       .then(({ data }) => {
         const stichtag = data?.stichtag;
-        setVerjaehrt(
-          (data?.verjaehrung ?? [])
-            .filter((v) => v.ende !== null && stichtag !== undefined && v.ende < stichtag)
-            .map((v) => v.gegenstand),
-        );
+        const eintraege = [
+          ...(data?.verjaehrung ?? []),
+          ...(data?.verjaehrung_ohne_behauptete_titel ?? []),
+        ];
+        setVerjaehrt([
+          ...new Set(
+            eintraege
+              .filter((v) => v.ende !== null && stichtag !== undefined && v.ende < stichtag)
+              .map((v) => v.gegenstand),
+          ),
+        ]);
       });
   }, [akteId, art]);
 

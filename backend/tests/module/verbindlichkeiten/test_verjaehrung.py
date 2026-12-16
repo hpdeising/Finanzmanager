@@ -5,6 +5,7 @@ Feiertage aus ``stammdaten/feiertage.yaml``, Land des Haushalts SH. Wochentage d
 an den Erwartungen, wo sie zählen.
 """
 
+import uuid
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -29,6 +30,7 @@ from app.module.verbindlichkeiten.domain import (
 )
 from app.module.verbindlichkeiten.fristen import Fristart
 from app.module.verbindlichkeiten.verjaehrung import (
+    BehaupteterTitel,
     NeubeginnUmfang,
     Verjaehrung,
     Verjaehrungseinstellungen,
@@ -397,3 +399,122 @@ def test_ohne_feiertage_fehler_statt_schaetzung() -> None:
 def test_verjaehrung_ist_eine_information() -> None:
     """Kap. 5.4 (Entscheidung vom 20.11.2026): Fristart information, Warnung 30 Tage vorher."""
     assert eintrag(rechne([hf()])).art is Fristart.INFORMATION
+
+
+# --- Behaupteter Titel (Kap. 5.5, E-59, P-28) ----------------------------------------------------
+
+BEHAUPTET = uuid.UUID("00000000-0000-4000-8000-000000000001")
+LIEGT_VOR = uuid.UUID("00000000-0000-4000-8000-000000000002")
+ZUSTELLUNG_VB = T(2022, 5, 2)
+
+
+def vb_behauptet(datum: date = ZUSTELLUNG_VB) -> Ereignis:
+    return Ereignis(E.ZUSTELLUNG_VOLLSTRECKUNGSBESCHEID, datum, titel_id=BEHAUPTET)
+
+
+def test_behaupteter_titel_verjaehrung_in_zwei_varianten() -> None:
+    """Mit dem Titel: rechtskräftig mit dem Tag nach der Einspruchsfrist (Di 17.05.2022), Ende
+    nach 30 Jahren am Fr 17.05.2052. Ohne ihn: nicht tituliert, fällig 10.05.2021, Ende am
+    Di 31.12.2024."""
+    ergebnis = rechne([hf()], vb_behauptet(), behauptete_titel={BEHAUPTET})
+    mit = eintrag(ergebnis)
+    assert (mit.fall, mit.ende) == (Verjaehrungsfall.RECHTSKRAEFTIG_FESTGESTELLT, T(2052, 5, 17))
+    assert ergebnis.ohne_behauptete_titel is not None
+    ohne = eintrag(ergebnis.ohne_behauptete_titel)
+    assert (ohne.fall, ohne.norm, ohne.ende) == (
+        Verjaehrungsfall.NICHT_TITULIERT,
+        "§§ 195, 199 Abs. 1 BGB",
+        T(2024, 12, 31),
+    )
+    assert ergebnis.ohne_behauptete_titel.ohne_behauptete_titel is None
+
+
+def test_ohne_den_behaupteten_titel_bleiben_die_anderen_ereignisse() -> None:
+    """Nur die Ereignisse, die auf den behaupteten Titel verweisen, entfallen. Der Mahnbescheid
+    bleibt; ohne Vollstreckungsbescheid und ohne Ende des Mahnverfahrens dauert seine Hemmung an
+    (§ 204 Abs. 2 BGB), die Verjährung bleibt offen."""
+    ergebnis = rechne(
+        [hf()],
+        Ereignis(E.ZUSTELLUNG_MAHNBESCHEID, T(2022, 3, 1)),
+        vb_behauptet(),
+        behauptete_titel={BEHAUPTET},
+    )
+    assert eintrag(ergebnis).ende == T(2052, 5, 17)
+    assert ergebnis.ohne_behauptete_titel is not None
+    ohne = eintrag(ergebnis.ohne_behauptete_titel)
+    assert ohne.ende is None
+    assert any("noch nicht beendet" in h for h in ohne.hinweise)
+
+
+def test_ohne_den_behaupteten_titel_zaehlt_ein_vorliegender() -> None:
+    """Der Vollstreckungsbescheid ist behauptet, die Urkunde vom Mi 15.06.2022 liegt vor. Mit
+    beiden zählt der Vollstreckungsbescheid; ohne ihn die Urkunde: Ende Sa 15.06.2052, nach § 193
+    BGB am Mo 17.06.2052."""
+    ergebnis = rechne(
+        [hf()],
+        vb_behauptet(),
+        Ereignis(E.ERRICHTUNG_TITEL, T(2022, 6, 15), titel_id=LIEGT_VOR),
+        behauptete_titel={BEHAUPTET},
+    )
+    assert eintrag(ergebnis).fall is Verjaehrungsfall.RECHTSKRAEFTIG_FESTGESTELLT
+    assert ergebnis.ohne_behauptete_titel is not None
+    ohne = eintrag(ergebnis.ohne_behauptete_titel)
+    assert (ohne.fall, ohne.ende) == (Verjaehrungsfall.VERGLEICH_URKUNDE, T(2052, 6, 17))
+
+
+def test_titel_ereignis_ohne_verweis_gilt_als_vorliegend() -> None:
+    ergebnis = rechne(
+        [hf()],
+        Ereignis(E.ZUSTELLUNG_VOLLSTRECKUNGSBESCHEID, T(2022, 5, 2)),
+        behauptete_titel={BEHAUPTET},
+    )
+    assert eintrag(ergebnis).ende == T(2052, 5, 17)
+    assert ergebnis.ohne_behauptete_titel is None
+
+
+def test_vorliegender_titel_nur_eine_variante() -> None:
+    ergebnis = rechne(
+        [hf()],
+        Ereignis(E.ZUSTELLUNG_VOLLSTRECKUNGSBESCHEID, T(2022, 5, 2), titel_id=LIEGT_VOR),
+        behauptete_titel={BEHAUPTET},
+    )
+    assert ergebnis.ohne_behauptete_titel is None
+
+
+def test_behaupteter_titel_nach_dem_stichtag_zaehlt_noch_nicht() -> None:
+    ergebnis = rechne([hf()], vb_behauptet(T(2025, 3, 3)), behauptete_titel={BEHAUPTET})
+    assert eintrag(ergebnis).fall is Verjaehrungsfall.NICHT_TITULIERT
+    assert ergebnis.ohne_behauptete_titel is None
+
+
+def test_warnungen_ohne_den_behaupteten_titel_stehen_bei_ihrer_variante() -> None:
+    """Mit dem Titel braucht es keine Fälligkeit; ohne ihn fehlt sie."""
+    ergebnis = rechne([hf(faellig_am=None)], vb_behauptet(), behauptete_titel={BEHAUPTET})
+    assert not any("Fälligkeit" in w for w in ergebnis.warnungen)
+    assert ergebnis.ohne_behauptete_titel is not None
+    assert eintrag(ergebnis.ohne_behauptete_titel).ende is None
+    assert any("Fälligkeit" in w for w in ergebnis.ohne_behauptete_titel.warnungen)
+
+
+@pytest.mark.parametrize(
+    ("einstellung", "fall"),
+    [
+        (BehaupteterTitel.MIT_TITEL, Verjaehrungsfall.RECHTSKRAEFTIG_FESTGESTELLT),
+        (BehaupteterTitel.OHNE_TITEL, Verjaehrungsfall.NICHT_TITULIERT),
+    ],
+)
+def test_p28_einstellbar_eine_variante(
+    einstellung: BehaupteterTitel, fall: Verjaehrungsfall
+) -> None:
+    ergebnis = rechne(
+        [hf()],
+        vb_behauptet(),
+        behauptete_titel={BEHAUPTET},
+        einstellungen=Verjaehrungseinstellungen(p28_behaupteter_titel=einstellung),
+    )
+    assert eintrag(ergebnis).fall is fall
+    assert ergebnis.ohne_behauptete_titel is None
+
+
+def test_p28_voreinstellung_beide_varianten() -> None:
+    assert Verjaehrungseinstellungen().p28_behaupteter_titel is BehaupteterTitel.BEIDE
