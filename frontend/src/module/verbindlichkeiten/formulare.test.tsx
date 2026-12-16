@@ -131,6 +131,103 @@ describe("EreignisFormular", () => {
     expect(await barrieren(container)).toEqual([]);
   });
 
+  it("fragt beim Bestreiten den Umfang ab, den Betrag nur bei „teilweise“ (E-57)", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    expect(screen.queryByLabelText("Umfang")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "forderung_bestritten" },
+    });
+    // Ohne Datum und Umfang bliebe das Bestreiten ohne Wirkung; beides ist Pflicht.
+    expect((screen.getByLabelText("Datum") as HTMLInputElement).required).toBe(true);
+    const umfang = screen.getByLabelText("Umfang") as HTMLSelectElement;
+    expect(umfang.required).toBe(true);
+    expect(umfang.value).toBe("");
+    fireEvent.change(umfang, { target: { value: "ganz" } });
+    expect(screen.queryByLabelText(/Bestrittener Betrag/)).toBeNull();
+    fireEvent.change(umfang, { target: { value: "teilweise" } });
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-03-01" } });
+    fireEvent.change(screen.getByLabelText(/Bestrittener Betrag/), {
+      target: { value: "250,50" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "forderung_bestritten",
+      datum: "2025-03-01",
+      umfang: "teilweise",
+      bestritten_betrag: "250.50",
+    });
+  });
+
+  it("sendet beim Bestreiten im Ganzen keinen Betrag", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "forderung_bestritten" },
+    });
+    fireEvent.change(screen.getByLabelText("Umfang"), { target: { value: "teilweise" } });
+    fireEvent.change(screen.getByLabelText(/Bestrittener Betrag/), { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText("Umfang"), { target: { value: "ganz" } });
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-03-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "forderung_bestritten",
+      datum: "2025-03-01",
+      umfang: "ganz",
+    });
+  });
+
+  it("lehnt einen ungültigen bestrittenen Betrag ab, ohne zu senden", async () => {
+    const attrappe = bildeApiNach({});
+    render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "forderung_bestritten" },
+    });
+    fireEvent.change(screen.getByLabelText("Umfang"), { target: { value: "teilweise" } });
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-03-01" } });
+    fireEvent.change(screen.getByLabelText(/Bestrittener Betrag/), { target: { value: "viel" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    expect(
+      await screen.findByText("Der bestrittene Betrag ist ungültig, etwa 250,00."),
+    ).toBeTruthy();
+    expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
+  });
+
+  it.each(["akte_ruht", "akte_wieder_aufgenommen"])(
+    "verlangt bei „%s“ ein Datum und sendet nur Typ und Datum",
+    async (typ) => {
+      const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+      const fertig = vi.fn();
+      render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+      fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+        target: { value: typ },
+      });
+      const datum = screen.getByLabelText("Datum") as HTMLInputElement;
+      expect(datum.required).toBe(true);
+      fireEvent.change(datum, { target: { value: "2025-03-01" } });
+      fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+      await waitFor(() => expect(fertig).toHaveBeenCalled());
+      const post = anfragen(attrappe).find((a) => a.method === "POST");
+      expect(JSON.parse(await post!.text())).toEqual({ typ, datum: "2025-03-01" });
+    },
+  );
+
+  it("hat beim Bestreiten keine automatisch erkennbaren Barrieren", async () => {
+    bildeApiNach({});
+    const { container } = render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "forderung_bestritten" },
+    });
+    fireEvent.change(screen.getByLabelText("Umfang"), { target: { value: "teilweise" } });
+    expect(await barrieren(container)).toEqual([]);
+  });
+
   it("wählt beim Vertreterwechsel einen bestehenden Vertreter", async () => {
     const attrappe = bildeApiNach({ [VERTRETER]: [INKASSO], [`POST ${PFAD}`]: { id: "e1" } });
     const fertig = vi.fn();

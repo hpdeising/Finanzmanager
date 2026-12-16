@@ -622,6 +622,56 @@ async function chronikAblauf(browser, akte) {
   }
 }
 
+/**
+ * Bestreiten mit Umfang und Ruhen an der Beispielakte (Fachkonzept Kap. 6, E-57). Der erste
+ * Durchgang erfasst beides, der letzte löscht es wieder, damit die Fotos danach die Akte wie
+ * vorher zeigen.
+ */
+async function ruhenBestreitenAblauf(browser, akte) {
+  const groessen = GROESSEN.filter((g) => g.name !== "1920x1080");
+  for (const [i, groesse] of groessen.entries()) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const formular = seite.getByRole("form", { name: "Ereignis" });
+    if (i === 0) {
+      await formular.getByLabel("Ereignis").selectOption("forderung_bestritten");
+      await formular.getByLabel("Datum", { exact: true }).fill("2026-11-02");
+      await formular.getByLabel("Umfang").selectOption("teilweise");
+      await formular.getByLabel(/^Bestrittener Betrag/).fill("120,00");
+      await formular.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "ereignis-bestreiten");
+      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await seite.getByRole("row").filter({ hasText: "teilweise bestritten" }).waitFor();
+      await formular.getByLabel("Ereignis").selectOption("akte_ruht");
+      await formular.getByLabel("Datum", { exact: true }).fill("2026-11-10");
+      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+    }
+    await seite.getByText(/Die Akte ruht/).waitFor();
+    await seite.getByText(/Bestritten \(teilweise bestritten: 120,00/).waitFor();
+    await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-ruht-bestritten");
+    await oeffne(seite, `${ADRESSE}/#/akten`, "Akten");
+    await seite.locator("table .kern-badge").filter({ hasText: "ruht" }).waitFor();
+    await foto(seite, groesse, "aktenliste-ruht");
+    if (i === groessen.length - 1) {
+      await oeffne(seite, akte, null);
+      for (const text of ["Akte ruht", "teilweise bestritten"]) {
+        const zeile = seite.getByRole("row").filter({ hasText: text });
+        await zeile.getByRole("button", { name: "Löschen" }).click();
+        await zeile.waitFor({ state: "detached" });
+      }
+      if ((await seite.getByText(/Die Akte ruht/).count()) > 0) {
+        melde("Ruhen: Nach dem Löschen ruht die Akte noch");
+      }
+    }
+    for (const text of konsole) {
+      melde(`Konsole bei Ruhen und Bestreiten (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Erfundener Schriftverkehr am Gläubiger, der keine einzelne Akte betrifft. */
 const AM_GLAEUBIGER = {
   datum: "2026-11-20",
@@ -969,6 +1019,7 @@ async function alleSeiten(browser) {
   await oeffentlichAblauf(browser, akte);
   await chronikAblauf(browser, akte);
   await glaeubigerEintraegeAblauf(browser, akte);
+  await ruhenBestreitenAblauf(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [

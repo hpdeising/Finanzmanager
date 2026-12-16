@@ -6,6 +6,8 @@
 // freigeben, übertragen, löschen und als irrtümlich schließen nur der Eigentümer.
 // Schriftverkehr wirkt auf nichts (E-57); er steht mit seinem Text in der Chronik der Akte, nicht
 // in der Tabelle der Ereignisse. Für Belege bleibt er in der Liste der Ereignisse.
+// Umfang und Betrag eines Bestreitens sind Angaben am Merkmal, keine Rechengröße; eine ruhende
+// Akte rechnet weiter, Fristen und Verjährung laufen (E-57).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -23,6 +25,7 @@ import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formul
 import {
   AUFGABE,
   BESTANDTEILART,
+  BESTREITENSUMFANG,
   EREIGNISTYP,
   FRISTART,
   MERKMAL,
@@ -42,6 +45,9 @@ function angabenText(e: Schemas["EreignisAusgabe"], titel: Schemas["TitelAusgabe
     const genannt = titel.find((t) => t.id === e.titel_id);
     return genannt ? titelText(genannt) : "";
   }
+  if (e.typ === "forderung_bestritten") {
+    return bestreitenText(e.umfang, e.bestritten_betrag);
+  }
   if (e.typ === "vertreterwechsel") {
     // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
     return e.vertreter ? e.vertreter.name : "kein Vertreter";
@@ -54,6 +60,29 @@ function angabenText(e: Schemas["EreignisAusgabe"], titel: Schemas["TitelAusgabe
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Umfang und bestrittener Betrag in Worten, etwa „teilweise bestritten: 250,00 €“ (E-57). */
+function bestreitenText(
+  umfang: Schemas["Bestreitensumfang"] | null,
+  betrag: string | null,
+): string {
+  if (!umfang) return "";
+  return BESTREITENSUMFANG[umfang] + (betrag ? `: ${formatiereBetrag(betrag)}` : "");
+}
+
+/** Merkmale in Worten; am Merkmal „bestritten“ Umfang, Betrag und Beginn (Kap. 6, E-57). */
+function merkmaleText(s: Schemas["StatusAusgabe"]): string {
+  return s.merkmale
+    .map((m) => {
+      if (m !== "bestritten" || !s.bestreiten) return MERKMAL[m];
+      const angaben = [
+        bestreitenText(s.bestreiten.umfang, s.bestreiten.betrag),
+        `seit ${formatiereDatum(s.bestreiten.seit)}`,
+      ].filter(Boolean);
+      return `${MERKMAL[m]} (${angaben.join(", ")})`;
+    })
+    .join(", ");
 }
 
 function Zeile({ name, wert }: { name: string; wert: string }) {
@@ -408,10 +437,15 @@ export function Akte({ id }: { id: string }) {
                   <Zeile name="Überzahlung" wert={formatiereBetrag(b.ueberzahlung)} />
                 </>
               )}
-              {s && s.merkmale.length > 0 && (
-                <Zeile name="Merkmale" wert={s.merkmale.map((m) => MERKMAL[m]).join(", ")} />
-              )}
+              {s && s.merkmale.length > 0 && <Zeile name="Merkmale" wert={merkmaleText(s)} />}
             </dl>
+            {s?.merkmale.includes("ruhend") && (
+              <Meldung art="info">
+                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                Die Akte ruht. Fristen und Verjährung laufen weiter, Warnungen bleiben; in Listen
+                steht sie am Ende.
+              </Meldung>
+            )}
             {s?.hinweise.map((h) => (
               <Meldung art="warning" key={h}>
                 {h}

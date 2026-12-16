@@ -466,6 +466,11 @@
             ],
             "title": "Restschuld"
           },
+          "ruhend": {
+            "description": "Die Akte ruht zum Stichtag; sie steht am Ende der Liste (Kap. 6, E-57).",
+            "title": "Ruhend",
+            "type": "boolean"
+          },
           "status": {
             "anyOf": [
               {
@@ -495,7 +500,8 @@
           "status",
           "restschuld",
           "irrtuemlich",
-          "stufe"
+          "stufe",
+          "ruhend"
         ],
         "title": "AktenZeile",
         "type": "object"
@@ -1171,6 +1177,58 @@
         "title": "Bestandteilart",
         "type": "string"
       },
+      "BestreitenAusgabe": {
+        "description": "Das Bestreiten, das das Merkmal ``bestritten`` setzt; Angabe, keine Rechengröße (E-57).",
+        "properties": {
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betrag"
+          },
+          "seit": {
+            "format": "date",
+            "title": "Seit",
+            "type": "string"
+          },
+          "umfang": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bestreitensumfang"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null bei einem Bestreiten ohne Angabe des Umfangs aus der Zeit vor M9b."
+          }
+        },
+        "required": [
+          "seit",
+          "umfang",
+          "betrag"
+        ],
+        "title": "BestreitenAusgabe",
+        "type": "object"
+      },
+      "Bestreitensumfang": {
+        "description": "Umfang eines Bestreitens (Kap. 4.5, E-57); Angabe, keine Rechengröße.",
+        "enum": [
+          "ganz",
+          "teilweise"
+        ],
+        "title": "Bestreitensumfang",
+        "type": "string"
+      },
       "BetriebsartEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -1749,6 +1807,22 @@
             ],
             "title": "Bekanntgabe Am"
           },
+          "bestritten_betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei forderung_bestritten mit Umfang teilweise, optional (E-57).",
+            "title": "Bestritten Betrag"
+          },
           "betrag": {
             "anyOf": [
               {
@@ -1872,6 +1946,17 @@
             "description": "HH:MM ohne Zeitzone, so wie eingegeben.",
             "title": "Uhrzeit"
           },
+          "umfang": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bestreitensumfang"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei forderung_bestritten; null bei einem Bestreiten ohne Angabe des Umfangs aus der Zeit vor M9b (E-57)."
+          },
           "versaeumnisurteil": {
             "title": "Versaeumnisurteil",
             "type": "boolean"
@@ -1904,6 +1989,8 @@
           "gerichtsvollzieher",
           "vertreter",
           "titel_id",
+          "umfang",
+          "bestritten_betrag",
           "storniert"
         ],
         "title": "EreignisAusgabe",
@@ -1924,6 +2011,22 @@
               }
             ],
             "title": "Bekanntgabe Am"
+          },
+          "bestritten_betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei forderung_bestritten mit Umfang teilweise, optional: der bestrittene Betrag; er ändert die Restschuld nicht (E-57).",
+            "title": "Bestritten Betrag"
           },
           "datum": {
             "anyOf": [
@@ -2016,6 +2119,17 @@
             ],
             "title": "Uhrzeit"
           },
+          "umfang": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bestreitensumfang"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei forderung_bestritten und dort Pflicht: Umfang des Bestreitens; Angabe, keine Rechengröße (E-57)."
+          },
           "versaeumnisurteil": {
             "default": false,
             "title": "Versaeumnisurteil",
@@ -2078,7 +2192,9 @@
           "erinnerung",
           "akte_irrtuemlich",
           "vertreterwechsel",
-          "schriftverkehr"
+          "schriftverkehr",
+          "akte_ruht",
+          "akte_wieder_aufgenommen"
         ],
         "title": "Ereignistyp",
         "type": "string"
@@ -3002,7 +3118,8 @@
           "vollstreckung_aktiv",
           "bestritten",
           "schuldnerverzeichnis_eingetragen",
-          "verjaehrung_eingewandt"
+          "verjaehrung_eingewandt",
+          "ruhend"
         ],
         "title": "Merkmal",
         "type": "string"
@@ -3834,6 +3951,17 @@
             ],
             "title": "Ausgeglichen Am"
           },
+          "bestreiten": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BestreitenAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Umfang und Betrag am Merkmal bestritten (Kap. 6, E-57); null ohne das Merkmal."
+          },
           "hinweise": {
             "items": {
               "type": "string"
@@ -3862,6 +3990,7 @@
         "required": [
           "status",
           "merkmale",
+          "bestreiten",
           "aufgaben",
           "ausgeglichen_am",
           "hinweise",
@@ -6003,7 +6132,7 @@
     },
     "/api/verbindlichkeiten/akten": {
       "get": {
-        "description": "Akten, die der Benutzer sieht, mit Status und Restschuld zum Stichtag (Kap. 11.1, Rechte).\n\nAls irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``; sie\nhaben keine Restschuld (E-46).",
+        "description": "Akten, die der Benutzer sieht, mit Status und Restschuld zum Stichtag (Kap. 11.1, Rechte).\n\nAls irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``; sie\nhaben keine Restschuld (E-46). Ruhende Akten stehen am Ende, sonst bleibt die Reihenfolge\n(E-57).",
         "operationId": "liste_akten_api_verbindlichkeiten_akten_get",
         "parameters": [
           {

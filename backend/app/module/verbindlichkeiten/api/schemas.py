@@ -20,6 +20,7 @@ from app.module.verbindlichkeiten.domain import (
     TEXT_SCHRIFTVERKEHR,
     Anrechnungsregel,
     Bestandteilart,
+    Bestreitensumfang,
     Ereignistyp,
     Glaeubigerart,
     Gruppe,
@@ -224,6 +225,16 @@ class EreignisEingabe(_Eingabe):
     # Nur bei Zustellung, Rechtskraft oder Errichtung eines Titels, optional: der Titel der
     # Akte, zu dem das Ereignis gehört (E-59).
     titel_id: uuid.UUID | None = None
+    umfang: Bestreitensumfang | None = Field(
+        default=None,
+        description="Nur bei forderung_bestritten und dort Pflicht: Umfang des Bestreitens; "
+        "Angabe, keine Rechengröße (E-57).",
+    )
+    bestritten_betrag: Betragstext | None = Field(
+        default=None,
+        description="Nur bei forderung_bestritten mit Umfang teilweise, optional: der "
+        "bestrittene Betrag; er ändert die Restschuld nicht (E-57).",
+    )
 
 
 class SchriftverkehrEingabe(_Eingabe):
@@ -361,6 +372,9 @@ class AktenZeile(BaseModel):
     restschuld: Betragstext | None
     irrtuemlich: bool = Field(description="Als irrtümlich angelegt geschlossen (E-46).")
     stufe: Stufe = Field(description="Was der angemeldete Benutzer an der Akte darf (E-54).")
+    ruhend: bool = Field(
+        description="Die Akte ruht zum Stichtag; sie steht am Ende der Liste (Kap. 6, E-57)."
+    )
 
 
 class AktentexteAusgabe(BaseModel):
@@ -405,6 +419,13 @@ class EreignisAusgabe(BaseModel):
     titel_id: uuid.UUID | None = Field(
         description="Der Titel der Akte, zu dem eine Zustellung, Rechtskraft oder Errichtung "
         "gehört; null heißt, das Ereignis nennt keinen (E-59)."
+    )
+    umfang: Bestreitensumfang | None = Field(
+        description="Nur bei forderung_bestritten; null bei einem Bestreiten ohne Angabe des "
+        "Umfangs aus der Zeit vor M9b (E-57)."
+    )
+    bestritten_betrag: Betragstext | None = Field(
+        description="Nur bei forderung_bestritten mit Umfang teilweise, optional (E-57)."
     )
     storniert: bool
 
@@ -479,9 +500,22 @@ class AufgabeAusgabe(BaseModel):
     information: bool
 
 
+class BestreitenAusgabe(BaseModel):
+    """Das Bestreiten, das das Merkmal ``bestritten`` setzt; Angabe, keine Rechengröße (E-57)."""
+
+    seit: date
+    umfang: Bestreitensumfang | None = Field(
+        description="null bei einem Bestreiten ohne Angabe des Umfangs aus der Zeit vor M9b."
+    )
+    betrag: Betragstext | None
+
+
 class StatusAusgabe(BaseModel):
     status: Status
     merkmale: list[Merkmal]
+    bestreiten: BestreitenAusgabe | None = Field(
+        description="Umfang und Betrag am Merkmal bestritten (Kap. 6, E-57); null ohne das Merkmal."
+    )
     aufgaben: list[AufgabeAusgabe]
     ausgeglichen_am: date | None
     hinweise: list[str]

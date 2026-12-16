@@ -18,6 +18,14 @@ export const MERKMAL: Record<Schemas["Merkmal"], string> = {
   bestritten: "Bestritten",
   schuldnerverzeichnis_eingetragen: "Im Schuldnerverzeichnis eingetragen",
   verjaehrung_eingewandt: "Verjährung eingewandt",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  ruhend: "Ruht",
+};
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Umfang eines Bestreitens (E-57).
+export const BESTREITENSUMFANG: Record<Schemas["Bestreitensumfang"], string> = {
+  ganz: "ganz bestritten",
+  teilweise: "teilweise bestritten",
 };
 
 export const BESTANDTEILART: Record<Schemas["Bestandteilart"], string> = {
@@ -75,6 +83,10 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   vertreterwechsel: "Vertreterwechsel",
   // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   schriftverkehr: "Schriftverkehr",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  akte_ruht: "Akte ruht",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  akte_wieder_aufgenommen: "Akte wieder aufgenommen",
 };
 
 // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Richtungen des Schriftverkehrs (E-57).

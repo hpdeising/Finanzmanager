@@ -122,6 +122,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     BestaetigungEingabe,
     BestandteilAusgabe,
     BestandteilEingabe,
+    BestreitenAusgabe,
     ChronikAbfrage,
     ChronikEintrag,
     EreignisAusgabe,
@@ -174,8 +175,11 @@ from app.module.verbindlichkeiten.domain import (
 )
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
 from app.module.verbindlichkeiten.status import (
+    Merkmal,
     Statusergebnis,
     irrtuemlich_am,
+    laufendes_bestreiten,
+    ruht_am,
     status_berechnen,
     status_irrtuemlich,
 )
@@ -544,7 +548,8 @@ def liste_akten(
     """Akten, die der Benutzer sieht, mit Status und Restschuld zum Stichtag (Kap. 11.1, Rechte).
 
     Als irrtümlich angelegt geschlossene Akten fehlen, außer mit ``auch_irrtuemliche``; sie
-    haben keine Restschuld (E-46).
+    haben keine Restschuld (E-46). Ruhende Akten stehen am Ende, sonst bleibt die Reihenfolge
+    (E-57).
     """
     tag = stichtag or heute()
     zeilen: list[AktenZeile] = []
@@ -554,8 +559,9 @@ def liste_akten(
         session, haushalt_id=haushalt_id, auch_irrtuemliche=auch_irrtuemliche, person=person
     ):
         inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=kopf.id)
+        irrtuemlich = irrtuemlich_am(inhalt.ereignisse, tag) is not None
         try:
-            if irrtuemlich_am(inhalt.ereignisse, tag) is not None:
+            if irrtuemlich:
                 akte_status, restschuld = status_irrtuemlich().status, None
             else:
                 ergebnis = _berechne(inhalt, tag, stammdaten)
@@ -573,9 +579,12 @@ def liste_akten(
                 restschuld=restschuld,
                 irrtuemlich=kopf.irrtuemlich,
                 stufe=meine[kopf.id],
+                # Das Ruhen hängt nur an den Ereignissen, auch ohne Berechnung (E-57).
+                ruhend=not irrtuemlich and ruht_am(inhalt.ereignisse, tag),
             )
         )
-    return zeilen
+    # Ruhende Akten rücken ans Ende; ``sorted`` ist stabil, sonst bleibt die Reihenfolge.
+    return sorted(zeilen, key=lambda zeile: zeile.ruhend)
 
 
 @router.post("/akten", status_code=status.HTTP_201_CREATED)
@@ -782,6 +791,11 @@ def neues_ereignis(
         pruefe_recht(session, person, akte_id, "bearbeiten")
         if eingabe.vertreter_id is not None:
             pruefe_vertreter(session, person, eingabe.vertreter_id)
+        if eingabe.typ is Ereignistyp.FORDERUNG_BESTRITTEN and eingabe.umfang is None:
+            # Ein neues Bestreiten nennt seinen Umfang (E-57); ältere ohne Umfang bleiben gültig.
+            # Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+            msg = "Beim Bestreiten fehlt der Umfang: ganz oder teilweise."
+            raise EingabeUngueltigError(msg)
         ereignis = Ereignis(
             eingabe.typ,
             eingabe.datum,
@@ -794,6 +808,8 @@ def neues_ereignis(
             vertreter_id=eingabe.vertreter_id,
             titel_id=eingabe.titel_id,
             uhrzeit=_uhrzeit(eingabe.uhrzeit),
+            umfang=eingabe.umfang,
+            bestritten_betrag=eingabe.bestritten_betrag,
         )
         return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=ereignis))
 
@@ -1323,9 +1339,23 @@ def _detail(
     elif ergebnis is not None:
         s = status_berechnen(inhalt.ereignisse, stichtag, ergebnis)
     if s is not None:
+        bestreiten = (
+            laufendes_bestreiten(inhalt.ereignisse, stichtag)
+            if Merkmal.BESTRITTEN in s.merkmale
+            else None
+        )
         akte_status = StatusAusgabe(
             status=s.status,
             merkmale=sorted(s.merkmale),
+            bestreiten=(
+                None
+                if bestreiten is None or bestreiten.datum is None
+                else BestreitenAusgabe(
+                    seit=bestreiten.datum,
+                    umfang=bestreiten.umfang,
+                    betrag=bestreiten.bestritten_betrag,
+                )
+            ),
             aufgaben=[
                 AufgabeAusgabe(
                     typ=a.typ,
@@ -1436,6 +1466,8 @@ def _detail(
                     else None
                 ),
                 titel_id=e.ereignis.titel_id,
+                umfang=e.ereignis.umfang,
+                bestritten_betrag=e.ereignis.bestritten_betrag,
                 storniert=e.storniert,
             )
             for e in inhalt.erfasst

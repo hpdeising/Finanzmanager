@@ -442,6 +442,65 @@ describe("Akte", () => {
     expect(await screen.findByText("Rate 50,00 €")).toBeTruthy();
   });
 
+  it("zeigt Umfang und Betrag am Merkmal und am Ereignis des Bestreitens (E-57)", async () => {
+    const bestritten = {
+      ...DETAIL,
+      ereignisse: [
+        ...DETAIL.ereignisse,
+        {
+          id: "6c5b4a39-2817-4f06-9e5d-4c3b2a190807",
+          typ: "forderung_bestritten",
+          datum: "2025-03-01",
+          versaeumnisurteil: false,
+          bekanntgabe_am: null,
+          gericht_land: null,
+          betrag: null,
+          rate: null,
+          umfang: "teilweise",
+          bestritten_betrag: "250.50",
+          storniert: false,
+        },
+      ],
+      status: {
+        ...DETAIL.status,
+        merkmale: ["bestritten"],
+        bestreiten: { seit: "2025-03-01", umfang: "teilweise", betrag: "250.50" },
+      },
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: bestritten });
+    render(<Akte id={ID} />);
+    expect(
+      await screen.findByText("Bestritten (teilweise bestritten: 250,50 €, seit 01.03.2025)"),
+    ).toBeTruthy();
+    // Angabe, keine Rechengröße: in der Spalte Betrag steht nichts.
+    const zeile = screen.getByText("teilweise bestritten: 250,50 €").closest("tr")!;
+    expect(zeile.querySelector(".kern-table__cell--numeric")!.textContent).toBe("–");
+  });
+
+  it("nennt ein Bestreiten ohne Umfang nur mit seinem Beginn", async () => {
+    const alt = {
+      ...DETAIL,
+      status: {
+        ...DETAIL.status,
+        merkmale: ["bestritten"],
+        bestreiten: { seit: "2025-03-01", umfang: null, betrag: null },
+      },
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: alt });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText("Bestritten (seit 01.03.2025)")).toBeTruthy();
+  });
+
+  it("zeigt am Merkmal „ruht“, dass Fristen und Verjährung weiterlaufen", async () => {
+    const ruhend = { ...DETAIL, status: { ...DETAIL.status, merkmale: ["ruhend"] } };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: ruhend });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText("Ruht")).toBeTruthy();
+    expect(screen.getByText(/Fristen und Verjährung laufen weiter/)).toBeTruthy();
+    // Die Fristen stehen weiter da.
+    expect(screen.getByText("17.03.2025")).toBeTruthy();
+  });
+
   it("zeigt die Angaben zur Eintragungsanordnung", async () => {
     const mitEintragung = {
       ...DETAIL,

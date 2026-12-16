@@ -4,6 +4,7 @@
 from app.module.verbindlichkeiten.domain.begriffe import (
     Anrechnungsregel,
     Bestandteilart,
+    Bestreitensumfang,
     Ereignistyp,
     Glaeubigerart,
     Grund,
@@ -56,6 +57,7 @@ __all__ = [
     "Anrechnungsregel",
     "Bestandteil",
     "Bestandteilart",
+    "Bestreitensumfang",
     "EingabeUngueltigError",
     "Ereignis",
     "Ereignistyp",

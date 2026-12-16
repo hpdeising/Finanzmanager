@@ -294,10 +294,11 @@ def test_beleg_hochladen_lesen_und_loesen(client: TestClient) -> None:
     dokument_id = antwort.json()["id"]
     assert antwort.json()["belegt"] == [ereignis_id]
     zweites = hochladen(client, glaeubiger_id, PNG).json()["id"]
-    assert [(d["id"], d["belegt"]) for d in dokumente(client, glaeubiger_id)] == [
-        (zweites, []),
-        (dokument_id, [ereignis_id]),
-    ]
+    # Beide entstehen in derselben Transaktion zur selben Zeit; ihre Reihenfolge ist offen.
+    assert {d["id"]: d["belegt"] for d in dokumente(client, glaeubiger_id)} == {
+        zweites: [],
+        dokument_id: [ereignis_id],
+    }
     inhalt = client.get(f"{V}/glaeubiger/{glaeubiger_id}/dokumente/{dokument_id}/inhalt")
     assert (inhalt.status_code, inhalt.content) == (200, PDF)
     assert inhalt.headers["Cache-Control"] == "no-store"

@@ -10,6 +10,8 @@ from app.module.verbindlichkeiten.status.berechnung import (
     Status,
     Statusergebnis,
     irrtuemlich_am,
+    laufendes_bestreiten,
+    ruht_am,
     status_berechnen,
     status_irrtuemlich,
 )
@@ -23,6 +25,8 @@ __all__ = [
     "Status",
     "Statusergebnis",
     "irrtuemlich_am",
+    "laufendes_bestreiten",
+    "ruht_am",
     "status_berechnen",
     "status_irrtuemlich",
 ]
