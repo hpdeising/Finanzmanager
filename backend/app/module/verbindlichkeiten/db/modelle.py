@@ -69,6 +69,8 @@ GLAEUBIGERTEXTE: Final = {"notiz": 20_000}
 VERTRETERTEXTE: Final = {"notiz": 20_000}
 # Verschlüsselte Notiz einer Wiedervorlage mit ihrer Länge in Zeichen (E-57, E-62).
 WIEDERVORLAGETEXTE: Final = {"notiz": 20_000}
+# Verschlüsselte Bezeichnung eines Schriftstücks an seiner Zuordnung (E-60, E-62).
+SCHRIFTSTUECKTEXTE: Final = {"bezeichnung": 2_000}
 # Text eines Schriftverkehrs (E-57), verschlüsselt (E-62).
 EREIGNISTEXTE: Final = {"text": 10_000}
 SCHRIFTRICHTUNGEN: Final = ("eingehend", "ausgehend", "intern")
@@ -525,7 +527,38 @@ class AkteFreigabe(Basis):
     )
 
 
-class AkteDokument(Basis):
+def _schriftstueck_bedingungen() -> tuple[CheckConstraint, ...]:
+    """Bedingungen für den Stand eines Schriftstücks (E-60, Migration 0033)."""
+    return (
+        *(
+            CheckConstraint(
+                f"octet_length({spalte}) BETWEEN {_UEBERHANG + 1} AND {_UEBERHANG + 4 * zeichen}",
+                name=f"{spalte}_laenge",
+            )
+            for spalte, zeichen in SCHRIFTSTUECKTEXTE.items()
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint(
+            "(schluesselversion IS NULL) = (bezeichnung IS NULL)", name="texte_version"
+        ),
+    )
+
+
+class _Schriftstueck:
+    """Stand eines Schriftstücks an seiner Zuordnung (E-60): Bezeichnung (mit dem DEK
+    verschlüsselt, E-62; angemeldet in ``db.texte`` mit ``dokument_id`` als Zeile), Datum des
+    Schreibens, versendet am, gegenstandslos. Die Laufzeitrolle ändert nur diese Spalten und die
+    Schlüsselversion (Migration 0033); Datei und Inhalt bleiben unveränderlich (E-43).
+    """
+
+    bezeichnung: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int | None] = mapped_column(Integer)
+    datum_schreiben: Mapped[date | None] = mapped_column(Date)
+    versendet_am: Mapped[date | None] = mapped_column(Date)
+    gegenstandslos: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+
+
+class AkteDokument(_Schriftstueck, Basis):
     """Dokument einer Akte (Kap. 4.5); jedes Dokument gehört zu höchstens einer Akte.
 
     Wird das Dokument gelöscht, verschwindet die Zuordnung mit (Entscheidung vom 08.12.2026).
@@ -533,6 +566,7 @@ class AkteDokument(Basis):
     """
 
     __tablename__ = "akte_dokument"
+    __table_args__ = _schriftstueck_bedingungen()
 
     akte_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("akte.id"), primary_key=True)
     dokument_id: Mapped[uuid.UUID] = mapped_column(
@@ -541,7 +575,7 @@ class AkteDokument(Basis):
     entwurf: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
 
 
-class GlaeubigerDokument(Basis):
+class GlaeubigerDokument(_Schriftstueck, Basis):
     """Dokument am Gläubiger (Kap. 4.5, E-57), für Belege von Schriftverkehr am Gläubiger.
 
     Es gehört wie ein Eintrag am Gläubiger dem, der es anlegt. Ein Dokument steht in
@@ -551,6 +585,7 @@ class GlaeubigerDokument(Basis):
     """
 
     __tablename__ = "glaeubiger_dokument"
+    __table_args__ = _schriftstueck_bedingungen()
 
     glaeubiger_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("glaeubiger.id"), primary_key=True)
     dokument_id: Mapped[uuid.UUID] = mapped_column(

@@ -20,6 +20,7 @@ from app.module.verbindlichkeiten.akten.anlegen import (
 )
 from app.module.verbindlichkeiten.akten.dokumente import (
     Aktendokument,
+    aktendokument,
     dokumente_der_akte,
     entferne_beleg,
     fuege_beleg_hinzu,
@@ -102,6 +103,11 @@ from app.module.verbindlichkeiten.akten.rechte import (
     vertreter_bearbeitbar,
     vertreter_sichtbar,
 )
+from app.module.verbindlichkeiten.akten.schriftstuecke import (
+    aendere_schriftstueck_am_glaeubiger,
+    aendere_schriftstueck_der_akte,
+    lies_schriftstueck,
+)
 from app.module.verbindlichkeiten.akten.schriftverkehr import (
     aendere_schriftverkehr,
     erfasse_schriftverkehr,
@@ -179,6 +185,8 @@ __all__ = [
     "WiedervorlageUnbekanntError",
     "Wiedervorlagedaten",
     "aendere_glaeubiger",
+    "aendere_schriftstueck_am_glaeubiger",
+    "aendere_schriftstueck_der_akte",
     "aendere_schriftverkehr",
     "aendere_schriftverkehr_am_glaeubiger",
     "aendere_titel",
@@ -187,6 +195,7 @@ __all__ = [
     "aendere_wiedervorlage_der_akte",
     "akten",
     "akten_entfernter",
+    "aktendokument",
     "aktenzeichen_der_akten",
     "dokumente_am_glaeubiger",
     "dokumente_der_akte",
@@ -222,6 +231,7 @@ __all__ = [
     "lies_aktentexte",
     "lies_glaeubiger",
     "lies_glaeubigerdokument",
+    "lies_schriftstueck",
     "lies_vertreter",
     "loesche_akte",
     "loesche_aktendokument",

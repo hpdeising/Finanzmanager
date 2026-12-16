@@ -38,6 +38,11 @@ const DOKUMENT = {
   angelegt_am: "2026-12-08T12:00:00Z",
   belegt: [ZAHLUNG.id],
   entwurf: false,
+  bezeichnung: null,
+  bezeichnung_nicht_lesbar: false,
+  datum_schreiben: null,
+  versendet_am: null,
+  gegenstandslos: false,
 };
 const ENTWURF = {
   ...DOKUMENT,
@@ -231,10 +236,139 @@ describe("Dokumente", () => {
     expect(await screen.findByRole("link", { name: "Kontoauszug Februar.pdf" })).toBeTruthy();
     expect(screen.getByText("Belege nach Ereignis")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Löschen/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Angaben/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Beleg entfernen/ })).toBeNull();
     expect(screen.queryByRole("form", { name: "Dokument hochladen" })).toBeNull();
     expect(screen.queryByRole("form", { name: "Beleg hinzufügen" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Aktion" })).toBeNull();
+  });
+
+  it("zeigt Bezeichnung, Stand und „gegenstandslos“ eines Schriftstücks (E-60)", async () => {
+    bildeApiNach({
+      [`${BASIS}/dokumente`]: [
+        {
+          ...ENTWURF,
+          bezeichnung: "Antwort auf die Mahnung\nzweite Zeile",
+          datum_schreiben: "2026-12-01",
+          versendet_am: "2026-12-03",
+          gegenstandslos: true,
+        },
+      ],
+    });
+    render(<Dokumente akteId={AKTE} ereignisse={[]} />);
+    const zelle = await screen.findByRole("cell", { name: /V-01 Entwurf/ });
+    expect(zelle.textContent).toContain("Entwurf");
+    expect(zelle.textContent).toContain("Gegenstandslos");
+    expect(zelle.textContent).toContain("Antwort auf die Mahnung\nzweite Zeile");
+    expect(zelle.textContent).toContain("Schreiben vom 01.12.2026 · versendet am 03.12.2026");
+  });
+
+  it("sagt, wenn sich die Bezeichnung nicht öffnen lässt", async () => {
+    bildeApiNach({
+      [`GET ${BASIS}/dokumente`]: [{ ...DOKUMENT, bezeichnung_nicht_lesbar: true }],
+      [`PUT ${BASIS}/dokumente/${DOKUMENT.id}/schriftstueck`]: LEER(),
+    });
+    render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    expect(await screen.findByText("Bezeichnung nicht lesbar")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Angaben ändern: Kontoauszug Februar.pdf" }),
+    );
+    expect(screen.getByText(/Die bisherige Bezeichnung lässt sich nicht öffnen/)).toBeTruthy();
+    expect((screen.getByLabelText(/^Bezeichnung/) as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("ändert die Angaben und bietet den Versand als Schriftverkehr an", async () => {
+    const pfad = `${BASIS}/dokumente/${DOKUMENT.id}/schriftstueck`;
+    const attrappe = bildeApiNach({
+      [`GET ${BASIS}/dokumente`]: [DOKUMENT],
+      [`PUT ${pfad}`]: LEER(),
+    });
+    render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Angaben ändern: Kontoauszug Februar.pdf" }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Angaben zu „Kontoauszug Februar.pdf“" }),
+    ).toBeTruthy();
+    const bezeichnung = screen.getByLabelText(/^Bezeichnung/);
+    expect(document.activeElement).toBe(bezeichnung);
+    expect(bezeichnung.getAttribute("maxlength")).toBe("2000");
+    fireEvent.change(bezeichnung, { target: { value: "  Widerspruch  " } });
+    fireEvent.change(screen.getByLabelText(/^Datum des Schreibens/), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Versendet am/), { target: { value: "2026-12-03" } });
+    fireEvent.click(screen.getByLabelText("Gegenstandslos"));
+    fireEvent.click(screen.getByRole("button", { name: "Angaben speichern" }));
+
+    expect(await screen.findByText("Die Angaben sind gespeichert.")).toBeTruthy();
+    const gesendet = anfragen(attrappe).find((a) => a.method === "PUT");
+    expect(new URL(gesendet!.url).pathname).toBe(pfad);
+    expect(await gesendet!.json()).toEqual({
+      bezeichnung: "Widerspruch",
+      datum_schreiben: "2026-12-01",
+      versendet_am: "2026-12-03",
+      gegenstandslos: true,
+    });
+    expect(screen.queryByRole("button", { name: "Angaben speichern" })).toBeNull();
+
+    // Angeboten, nicht erfasst (Kap. 9): Es geht keine Anfrage an Chronik oder Schriftverkehr.
+    const angebot = screen.getByRole("group", { name: /Versendet am 03\.12\.2026/ });
+    expect(angebot.textContent).toContain("als ausgehenden Schriftverkehr erfassen");
+    const link = screen.getByRole("link", { name: "Zur Chronik" });
+    expect(link.getAttribute("href")).toBe(`#/akten/${AKTE}/chronik`);
+    expect(anfragen(attrappe).every((a) => ["GET", "PUT"].includes(a.method))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Nicht erfassen" }));
+    expect(screen.queryByRole("group", { name: /Versendet am/ })).toBeNull();
+  });
+
+  it("sendet leere Felder als null und bietet ohne neuen Versand nichts an", async () => {
+    const pfad = `${BASIS}/dokumente/${DOKUMENT.id}/schriftstueck`;
+    const vorher = { ...DOKUMENT, bezeichnung: "Alt", versendet_am: "2026-12-03" };
+    const attrappe = bildeApiNach({
+      [`GET ${BASIS}/dokumente`]: [vorher],
+      [`PUT ${pfad}`]: LEER(),
+    });
+    render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Angaben ändern: Kontoauszug Februar.pdf" }),
+    );
+    expect((screen.getByLabelText(/^Versendet am/) as HTMLInputElement).value).toBe("2026-12-03");
+    fireEvent.change(screen.getByLabelText(/^Bezeichnung/), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Angaben speichern" }));
+    expect(await screen.findByText("Die Angaben sind gespeichert.")).toBeTruthy();
+    const gesendet = anfragen(attrappe).find((a) => a.method === "PUT");
+    expect(await gesendet!.json()).toEqual({
+      bezeichnung: null,
+      datum_schreiben: null,
+      versendet_am: "2026-12-03",
+      gegenstandslos: false,
+    });
+    expect(screen.queryByRole("group", { name: /Versendet am/ })).toBeNull();
+  });
+
+  it("verwirft die Angaben mit „Abbrechen“ und zeigt Fehler des Servers", async () => {
+    const pfad = `${BASIS}/dokumente/${DOKUMENT.id}/schriftstueck`;
+    const attrappe = bildeApiNach({
+      [`GET ${BASIS}/dokumente`]: [DOKUMENT],
+      [`PUT ${pfad}`]: new Response(
+        JSON.stringify({ detail: "Die Bezeichnung hat höchstens 2.000 Zeichen." }),
+        { status: 422, headers: { "Content-Type": "application/json" } },
+      ),
+    });
+    render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    const knopf = await screen.findByRole("button", {
+      name: "Angaben ändern: Kontoauszug Februar.pdf",
+    });
+    fireEvent.click(knopf);
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("button", { name: "Angaben speichern" })).toBeNull();
+    expect(anfragen(attrappe).some((a) => a.method === "PUT")).toBe(false);
+
+    fireEvent.click(knopf);
+    fireEvent.click(screen.getByRole("button", { name: "Angaben speichern" }));
+    expect(await screen.findByText("Die Bezeichnung hat höchstens 2.000 Zeichen.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Angaben speichern" })).toBeTruthy();
   });
 
   it("formatiert Größen mit Basis 1024", () => {
@@ -248,6 +382,15 @@ describe("Dokumente", () => {
     const { container } = render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Löschen: Kontoauszug Februar.pdf" }),
+    );
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("hat mit offenem Formular für die Angaben keine erkennbaren Barrieren", async () => {
+    bildeApiNach({ [`${BASIS}/dokumente`]: [DOKUMENT] });
+    const { container } = render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Angaben ändern: Kontoauszug Februar.pdf" }),
     );
     expect(await barrieren(container)).toEqual([]);
   });

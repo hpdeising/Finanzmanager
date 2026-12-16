@@ -38,6 +38,7 @@ from app.module.verbindlichkeiten.domain.oeffentlich import (
     OeffentlichRechtlich,
     fristen_berechnen,
 )
+from app.module.verbindlichkeiten.domain.schriftstueck import BEZEICHNUNG_LAENGE, Schriftstueck
 from app.module.verbindlichkeiten.domain.schriftverkehr import (
     OHNE_WIRKUNG,
     SUCHE_LAENGE,
@@ -56,6 +57,7 @@ from app.module.verbindlichkeiten.domain.wiedervorlage import (
 
 __all__ = [
     "BETREFF_LAENGE",
+    "BEZEICHNUNG_LAENGE",
     "HINWEIS_OEFFENTLICH_RECHTLICH",
     "NOTIZ_WIEDERVORLAGE",
     "OHNE_WIRKUNG",
@@ -79,6 +81,7 @@ __all__ = [
     "Nachweis",
     "OeffentlichRechtlich",
     "Schriftrichtung",
+    "Schriftstueck",
     "Schriftverkehr",
     "Stelle",
     "Tageszaehlung",

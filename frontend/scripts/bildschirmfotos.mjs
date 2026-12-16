@@ -742,6 +742,62 @@ async function glaeubigerEintraegeAblauf(browser, akte) {
   }
 }
 
+/** Erfundenes Schreiben an der Akte mit den Angaben zu seinem Stand (E-60). */
+const SCHRIFTSTUECK = {
+  datei: "Antwort an den Gläubiger.pdf",
+  bezeichnung: "Widerspruch gegen die Kostenaufstellung, Bitte um Belege",
+};
+
+/**
+ * Angaben zum Stand eines Schriftstücks an der Akte (Fachkonzept E-60, Kap. 9): Bezeichnung,
+ * Daten und das Angebot, den Versand als Schriftverkehr zu erfassen. Das Dokument und seine
+ * Angaben legt nur der erste Durchgang an.
+ */
+async function schriftstueckAblauf(browser, akte) {
+  let angelegt = false;
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const dokumente = seite.getByRole("region", { name: "Dokumente", exact: true });
+    await dokumente.waitFor();
+    if (!angelegt) {
+      await dokumente.getByLabel("Datei").setInputFiles({
+        name: SCHRIFTSTUECK.datei,
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.7\n% Beispiel\n"),
+      });
+      await dokumente.getByRole("button", { name: "Hochladen" }).click();
+      await dokumente.getByText("Das Dokument ist gespeichert.").waitFor();
+      await dokumente
+        .getByRole("button", { name: `Angaben ändern: ${SCHRIFTSTUECK.datei}` })
+        .click();
+      await dokumente.getByLabel(/^Bezeichnung/).fill(SCHRIFTSTUECK.bezeichnung);
+      await dokumente.getByLabel(/^Datum des Schreibens/).fill(tagAb(-3));
+      await dokumente.getByLabel(/^Versendet am/).fill(tagAb(-2));
+      await ruhig(seite);
+      await dokumente.getByRole("heading", { name: /^Angaben zu/ }).scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "schriftstueck-angaben");
+      await dokumente.getByRole("button", { name: "Angaben speichern" }).click();
+      await dokumente.getByText("Die Angaben sind gespeichert.").waitFor();
+      await dokumente.getByRole("link", { name: "Zur Chronik" }).waitFor();
+      await ruhig(seite);
+      await dokumente.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "schriftstueck-versand-angebot");
+      await dokumente.getByRole("button", { name: "Nicht erfassen" }).click();
+      angelegt = true;
+    }
+    await dokumente.getByText(SCHRIFTSTUECK.bezeichnung).waitFor();
+    await ruhig(seite);
+    await dokumente.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-dokumente-stand");
+    for (const text of konsole) {
+      melde(`Konsole bei den Angaben zum Schriftstück (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Tag relativ zu heute als JJJJ-MM-TT, in der Zeitzone des Browsers wie die Oberfläche. */
 function tagAb(tage) {
   const tag = new Date();
@@ -864,6 +920,10 @@ async function mehrerePersonen(browser, akte) {
   }
   if ((await zweite.seite.getByRole("button", { name: "Stornieren" }).count()) > 0) {
     melde("Akte mit „lesen“: „Stornieren“ sichtbar");
+  }
+  await zweite.seite.getByText(SCHRIFTSTUECK.bezeichnung).waitFor();
+  if ((await zweite.seite.getByRole("button", { name: /^Angaben ändern/ }).count()) > 0) {
+    melde("Akte mit „lesen“: Angaben eines Schriftstücks änderbar");
   }
   const texte = zweite.seite.getByRole("region", { name: "Rechtsgrund, Notiz und Einschätzung" });
   await texte.getByText(AKTENTEXTE.Rechtsgrund).waitFor();
@@ -1102,6 +1162,7 @@ async function alleSeiten(browser) {
   await oeffentlichAblauf(browser, akte);
   await chronikAblauf(browser, akte);
   await glaeubigerEintraegeAblauf(browser, akte);
+  await schriftstueckAblauf(browser, akte);
   await ruhenBestreitenAblauf(browser, akte);
   await wiedervorlagenAblauf(browser, akte);
 

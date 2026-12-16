@@ -11,6 +11,9 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
 - ``ereignis``: der Text eines Schriftverkehrs (E-57). Er gehört zum Haushalt seiner Akte oder,
   am Gläubiger, zu dem des Gläubigers.
 - ``wiedervorlage``: die Notiz einer Wiedervorlage (E-57); der Betreff bleibt lesbar.
+- ``akte_dokument`` und ``glaeubiger_dokument``: die Bezeichnung eines Schriftstücks (E-60).
+  Beide Tabellen haben einen zusammengesetzten Primärschlüssel; die Zeile kennzeichnet das
+  Dokument, das je Tabelle höchstens einmal vorkommt und sich nie ändert.
 - ``absender``: der gemerkte Absender der Schreiben (Kap. 9, E-47), eine Zeile je Benutzer.
   Bestand aus der Zeit vor E-62 ist mit dem Zweck
   ``verbindlichkeiten/absender/<Benutzer>/<Version>`` verschlüsselt, ohne Spalte in den
@@ -31,12 +34,15 @@ from app.module.verbindlichkeiten.db.modelle import (
     AKTENTEXTE,
     EREIGNISTEXTE,
     GLAEUBIGERTEXTE,
+    SCHRIFTSTUECKTEXTE,
     VERTRETERTEXTE,
     WIEDERVORLAGETEXTE,
     Absender,
     Akte,
+    AkteDokument,
     EreignisZeile,
     Glaeubiger,
+    GlaeubigerDokument,
     Vertreter,
     WiedervorlageZeile,
 )
@@ -56,6 +62,16 @@ def _ereignis_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
         EreignisZeile.glaeubiger_id.in_(
             select(Glaeubiger.id).where(Glaeubiger.haushalt_id == haushalt_id)
         ),
+    )
+
+
+def _aktendokument_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return AkteDokument.akte_id.in_(select(Akte.id).where(Akte.haushalt_id == haushalt_id))
+
+
+def _glaeubigerdokument_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return GlaeubigerDokument.glaeubiger_id.in_(
+        select(Glaeubiger.id).where(Glaeubiger.haushalt_id == haushalt_id)
     )
 
 
@@ -115,6 +131,22 @@ WIEDERVORLAGE: Final = Texttabelle(
     haushalt=_wiedervorlage_im_haushalt,
 )
 
+AKTENDOKUMENT: Final = Texttabelle(
+    kennung="verbindlichkeiten.akte_dokument",
+    modell=AkteDokument,
+    spalten=tuple(SCHRIFTSTUECKTEXTE),
+    haushalt=_aktendokument_im_haushalt,
+    zeilenspalte="dokument_id",
+)
+
+GLAEUBIGERDOKUMENT: Final = Texttabelle(
+    kennung="verbindlichkeiten.glaeubiger_dokument",
+    modell=GlaeubigerDokument,
+    spalten=tuple(SCHRIFTSTUECKTEXTE),
+    haushalt=_glaeubigerdokument_im_haushalt,
+    zeilenspalte="dokument_id",
+)
+
 ABSENDER: Final = Texttabelle(
     kennung="verbindlichkeiten.absender",
     modell=Absender,
@@ -128,4 +160,6 @@ REGISTER.melde_an(GLAEUBIGER)
 REGISTER.melde_an(VERTRETER)
 REGISTER.melde_an(EREIGNIS)
 REGISTER.melde_an(WIEDERVORLAGE)
+REGISTER.melde_an(AKTENDOKUMENT)
+REGISTER.melde_an(GLAEUBIGERDOKUMENT)
 REGISTER.melde_an(ABSENDER)

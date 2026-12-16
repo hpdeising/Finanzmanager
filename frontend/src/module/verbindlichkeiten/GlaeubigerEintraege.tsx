@@ -201,7 +201,20 @@ export function GlaeubigerEintraege({ glaeubigerId }: { glaeubigerId: string }) 
           erstesFeld={erstesFeld}
         />
       </section>
-      <Dokumente glaeubigerId={glaeubigerId} ereignisse={alle} />
+      <Dokumente
+        glaeubigerId={glaeubigerId}
+        ereignisse={alle}
+        onVersand={(datum) => {
+          // Nur vorbelegt, nicht gespeichert: Erfasst wird der Versand erst mit „Speichern“.
+          setGespeichert(false);
+          setBearbeitung({
+            id: null,
+            entwurf: { ...leererEntwurf(), datum, richtung: "ausgehend" },
+            nichtLesbar: false,
+          });
+          erstesFeld.current?.focus();
+        }}
+      />
     </>
   );
 }

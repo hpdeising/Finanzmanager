@@ -6,15 +6,29 @@
 // verschlüsselt; der Browser hält die Datei nur für das Senden, nie in seinem Speicher.
 // Gelöschte Dokumente bleiben in älteren Sicherungen enthalten; das sagt die Oberfläche vor
 // dem Löschen. Wer die Akte nur lesen darf, sieht und lädt die Dokumente nur herunter.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+// Jedes Dokument trägt Angaben zum Stand des Schriftstücks (E-60): Bezeichnung, Datum des
+// Schreibens, versendet am und gegenstandslos. Datei und Inhalt bleiben unverändert. Wer
+// „versendet am“ setzt, bekommt angeboten, den Versand als ausgehenden Schriftverkehr zu
+// erfassen; erfasst wird er nur, wenn der Nutzer es selbst tut (Kap. 9).
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
 import { DATEINAME_KOPF, kodiereDateiname } from "../../kern/dateiname";
 import { Meldung } from "../../kern/Meldung";
+import { NICHT_LESBAR } from "./Aktentexte";
 import { EREIGNISTYP } from "./texte";
 
 type Dokument = Schemas["DokumentAusgabe"];
+type Angaben = Schemas["SchriftstueckEingabe"];
 /** Was die Liste von einem Ereignis braucht; am Gläubiger kommt es aus dessen Chronik. */
 type Ereignis = { id: string; typ: Schemas["EreignisAusgabe"]["typ"]; datum: string | null };
 type Antwort<T> = Promise<{ data?: T; error?: unknown }>;
@@ -26,6 +40,7 @@ type Ablage = {
   zuordnen: (ereignisId: string, dokumentId: string) => Antwort<unknown>;
   entferne: (ereignisId: string, dokumentId: string) => Antwort<unknown>;
   loesche: (dokumentId: string) => Antwort<unknown>;
+  angaben: (dokumentId: string, angaben: Angaben) => Antwort<unknown>;
   inhaltPfad: (dokumentId: string) => string;
 };
 
@@ -64,6 +79,11 @@ function aktenablage(akte_id: string): Ablage {
       api.DELETE(`${basis}/{akte_id}/dokumente/{dokument_id}`, {
         params: { path: { akte_id, dokument_id } },
       }),
+    angaben: (dokument_id, body) =>
+      api.PUT(`${basis}/{akte_id}/dokumente/{dokument_id}/schriftstueck`, {
+        params: { path: { akte_id, dokument_id } },
+        body,
+      }),
     inhaltPfad: (dokumentId) => `${basis}/${akte_id}/dokumente/${dokumentId}/inhalt`,
   };
 }
@@ -93,6 +113,11 @@ function glaeubigerablage(glaeubiger_id: string): Ablage {
       api.DELETE(`${basis}/{glaeubiger_id}/dokumente/{dokument_id}`, {
         params: { path: { glaeubiger_id, dokument_id } },
       }),
+    angaben: (dokument_id, body) =>
+      api.PUT(`${basis}/{glaeubiger_id}/dokumente/{dokument_id}/schriftstueck`, {
+        params: { path: { glaeubiger_id, dokument_id } },
+        body,
+      }),
     inhaltPfad: (dokumentId) => `${basis}/${glaeubiger_id}/dokumente/${dokumentId}/inhalt`,
   };
 }
@@ -108,6 +133,46 @@ const DATEIART: Record<Schemas["Dateiart"], string> = {
 
 export const LOESCHHINWEIS =
   "Das Dokument wird endgültig gelöscht. In älteren Sicherungen bleibt es bis zu deren Ablauf enthalten.";
+
+/** Höchstlänge der Bezeichnung in Zeichen wie im Backend (E-60). */
+export const BEZEICHNUNG_LAENGE = 2000;
+
+/** Angaben zum Stand eines Schriftstücks, wie das Formular sie hält; leere Felder als "". */
+type Entwurf = {
+  bezeichnung: string;
+  datumSchreiben: string;
+  versendetAm: string;
+  gegenstandslos: boolean;
+};
+type Bearbeitung = { dokument: Dokument; entwurf: Entwurf };
+
+function entwurfAus(d: Dokument): Entwurf {
+  return {
+    bezeichnung: d.bezeichnung ?? "",
+    datumSchreiben: d.datum_schreiben ?? "",
+    versendetAm: d.versendet_am ?? "",
+    gegenstandslos: d.gegenstandslos,
+  };
+}
+
+function angabenAus(entwurf: Entwurf): Angaben {
+  return {
+    bezeichnung: entwurf.bezeichnung.trim() || null,
+    datum_schreiben: entwurf.datumSchreiben || null,
+    versendet_am: entwurf.versendetAm || null,
+    gegenstandslos: entwurf.gegenstandslos,
+  };
+}
+
+/** Datum des Schreibens und Versand als eine Zeile, etwa „Schreiben vom … · versendet am …“. */
+function stand(d: Dokument): string {
+  return [
+    d.datum_schreiben ? `Schreiben vom ${formatiereDatum(d.datum_schreiben)}` : null,
+    d.versendet_am ? `versendet am ${formatiereDatum(d.versendet_am)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 const ZAHL = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
@@ -135,11 +200,17 @@ type Ort = { akteId: string; glaeubigerId?: never } | { glaeubigerId: string; ak
 export function Dokumente({
   ereignisse,
   bearbeiten = true,
+  onVersand,
   ...ort
 }: Ort & {
   ereignisse: Ereignis[];
-  /** Hochladen, Löschen und Belege zuordnen; ohne nur Ansehen (Stufe „lesen“). */
+  /** Hochladen, Löschen, Angaben ändern und Belege zuordnen; ohne nur Ansehen (Stufe „lesen“). */
   bearbeiten?: boolean;
+  /**
+   * Öffnet das Formular für einen ausgehenden Schriftverkehr mit dem Tag des Versands. Ohne
+   * verweist die Oberfläche an der Akte auf die Chronik.
+   */
+  onVersand?: (datum: string) => void;
 }) {
   const { akteId, glaeubigerId } = ort;
   const ablage = useMemo(
@@ -158,6 +229,10 @@ export function Dokumente({
   const [zuordnungEreignis, setZuordnungEreignis] = useState("");
   const [zuLoeschen, setZuLoeschen] = useState<Dokument | null>(null);
   const rueckfrage = useRef<HTMLDivElement>(null);
+  const [bearbeitung, setBearbeitung] = useState<Bearbeitung | null>(null);
+  // Tag des Versands, zu dem die Oberfläche anbietet, einen Schriftverkehr zu erfassen.
+  const [versand, setVersand] = useState<string | null>(null);
+  const erstesAngabenfeld = useRef<HTMLTextAreaElement>(null);
 
   const lade = useCallback(() => {
     void ablage.liste().then(({ data, error }) => {
@@ -175,6 +250,11 @@ export function Dokumente({
   useEffect(() => {
     if (zuLoeschen) rueckfrage.current?.focus();
   }, [zuLoeschen]);
+
+  const bearbeiteteId = bearbeitung?.dokument.id;
+  useEffect(() => {
+    if (bearbeiteteId) erstesAngabenfeld.current?.focus();
+  }, [bearbeiteteId]);
 
   const ereignisNach = new Map(ereignisse.map((e) => [e.id, e]));
   const ereignisBezeichnung = (ereignisId: string) => {
@@ -234,10 +314,33 @@ export function Dokumente({
     lade();
   }
 
+  async function speichereAngaben(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    if (bearbeitung === null) return;
+    const { dokument, entwurf } = bearbeitung;
+    setErledigt(null);
+    setVersand(null);
+    const { error } = await ablage.angaben(dokument.id, angabenAus(entwurf));
+    if (error) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    setFehler(null);
+    setErledigt("Die Angaben sind gespeichert.");
+    setBearbeitung(null);
+    // Angeboten wird der Schriftverkehr nur, wenn der Tag des Versands neu ist.
+    if (entwurf.versendetAm && entwurf.versendetAm !== (dokument.versendet_am ?? "")) {
+      setVersand(entwurf.versendetAm);
+    }
+    lade();
+  }
+
   async function loesche(dokument: Dokument) {
     setErledigt(null);
+    setVersand(null);
     const { error } = await ablage.loesche(dokument.id);
     setZuLoeschen(null);
+    if (bearbeitung?.dokument.id === dokument.id) setBearbeitung(null);
     if (error) {
       setFehler(fehlertext(error));
     } else {
@@ -274,6 +377,44 @@ export function Dokumente({
       )}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {erledigt && <Meldung art="success">{erledigt}</Meldung>}
+      {versand && (
+        <div className="kern-stack" role="group" aria-labelledby="versand-angebot">
+          <Meldung art="info">
+            {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+            <span id="versand-angebot">
+              Versendet am {formatiereDatum(versand)}. Den Versand kannst du als ausgehenden
+              Schriftverkehr erfassen; von selbst erfasst das Programm ihn nicht.
+            </span>
+          </Meldung>
+          <div className="fm-aktionen">
+            {onVersand ? (
+              <button
+                type="button"
+                className="kern-btn kern-btn--secondary"
+                onClick={() => {
+                  onVersand(versand);
+                  setVersand(null);
+                }}
+              >
+                <span className="kern-label">Schriftverkehr erfassen</span>
+              </button>
+            ) : (
+              akteId !== undefined && (
+                <a className="kern-link" href={`#/akten/${akteId}/chronik`}>
+                  Zur Chronik
+                </a>
+              )
+            )}
+            <button
+              type="button"
+              className="kern-btn kern-btn--tertiary"
+              onClick={() => setVersand(null)}
+            >
+              <span className="kern-label">Nicht erfassen</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {zuLoeschen && (
         <div
@@ -341,6 +482,25 @@ export function Dokumente({
                         </span>
                       </>
                     )}
+                    {d.gegenstandslos && (
+                      <>
+                        {" "}
+                        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                        <span className="kern-badge kern-badge--success">
+                          <span className="kern-label">Gegenstandslos</span>
+                        </span>
+                      </>
+                    )}
+                    {d.bezeichnung_nicht_lesbar ? (
+                      <span className="fm-zeile">
+                        <em>Bezeichnung {NICHT_LESBAR}</em>
+                      </span>
+                    ) : (
+                      d.bezeichnung && (
+                        <span className="fm-zeile fm-mehrzeilig">{d.bezeichnung}</span>
+                      )
+                    )}
+                    {stand(d) && <span className="fm-zeile">{stand(d)}</span>}
                   </td>
                   <td className="kern-table__cell">{DATEIART[d.art]}</td>
                   <td className="kern-table__cell kern-table__cell--numeric">
@@ -356,6 +516,18 @@ export function Dokumente({
                   </td>
                   {bearbeiten && (
                     <td className="kern-table__cell kern-table__cell--action">
+                      <button
+                        type="button"
+                        className="kern-btn kern-btn--tertiary kern-btn--small"
+                        aria-label={`Angaben ändern: ${d.dateiname}`}
+                        onClick={() => {
+                          setErledigt(null);
+                          setVersand(null);
+                          setBearbeitung({ dokument: d, entwurf: entwurfAus(d) });
+                        }}
+                      >
+                        <span className="kern-label">Angaben</span>
+                      </button>
                       <button
                         type="button"
                         className="kern-btn kern-btn--tertiary kern-btn--small"
@@ -381,6 +553,16 @@ export function Dokumente({
             : // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
               "Am Gläubiger liegen noch keine Dokumente."}
         </p>
+      )}
+
+      {bearbeiten && bearbeitung && (
+        <AngabenFormular
+          bearbeitung={bearbeitung}
+          onEntwurf={(entwurf) => setBearbeitung({ ...bearbeitung, entwurf })}
+          onSpeichern={(e) => void speichereAngaben(e)}
+          onAbbrechen={() => setBearbeitung(null)}
+          erstesFeld={erstesAngabenfeld}
+        />
       )}
 
       {belegeNachEreignis.length > 0 && (
@@ -536,5 +718,113 @@ export function Dokumente({
         </>
       )}
     </section>
+  );
+}
+
+/** Formular für die Angaben zum Stand eines Schriftstücks (E-60). */
+function AngabenFormular({
+  bearbeitung,
+  onEntwurf,
+  onSpeichern,
+  onAbbrechen,
+  erstesFeld,
+}: {
+  bearbeitung: Bearbeitung;
+  onEntwurf: (entwurf: Entwurf) => void;
+  onSpeichern: (ereignis: FormEvent) => void;
+  onAbbrechen: () => void;
+  erstesFeld: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const { dokument, entwurf } = bearbeitung;
+  const setze = (teil: Partial<Entwurf>) => onEntwurf({ ...entwurf, ...teil });
+  return (
+    <>
+      {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift, Hinweise,
+          Beschriftungen und Meldungen des Formulars. */}
+      <h3 className="kern-heading-small" id="angaben-titel">
+        Angaben zu „{dokument.dateiname}“
+      </h3>
+      <p className="kern-body">
+        Datei und Inhalt bleiben unverändert; geändert werden nur diese Angaben.
+      </p>
+      {dokument.bezeichnung_nicht_lesbar && (
+        <Meldung art="warning">
+          Die bisherige Bezeichnung lässt sich nicht öffnen; ihr Feld ist leer. Speichern ersetzt
+          sie durch das, was im Feld steht.
+        </Meldung>
+      )}
+      <form className="kern-stack" onSubmit={onSpeichern} aria-labelledby="angaben-titel">
+        <div className="kern-form-input">
+          <label className="kern-label" htmlFor="a-bezeichnung">
+            Bezeichnung <span className="kern-label__optional">(optional)</span>
+          </label>
+          <div className="kern-hint" id="a-bezeichnung-hinweis">
+            Bis 2.000 Zeichen, etwa worum es in dem Schreiben geht. Sie wird verschlüsselt
+            gespeichert.
+          </div>
+          <textarea
+            id="a-bezeichnung"
+            ref={erstesFeld}
+            className="kern-form-input__input"
+            rows={3}
+            maxLength={BEZEICHNUNG_LAENGE}
+            aria-describedby="a-bezeichnung-hinweis"
+            value={entwurf.bezeichnung}
+            onChange={(e) => setze({ bezeichnung: e.target.value })}
+          />
+        </div>
+        <div className="fm-formular">
+          <div className="kern-form-input">
+            <label className="kern-label" htmlFor="a-datum">
+              Datum des Schreibens <span className="kern-label__optional">(optional)</span>
+            </label>
+            <input
+              id="a-datum"
+              type="date"
+              className="kern-form-input__input"
+              value={entwurf.datumSchreiben}
+              onChange={(e) => setze({ datumSchreiben: e.target.value })}
+            />
+          </div>
+          <div className="kern-form-input">
+            <label className="kern-label" htmlFor="a-versendet">
+              Versendet am <span className="kern-label__optional">(optional)</span>
+            </label>
+            <input
+              id="a-versendet"
+              type="date"
+              className="kern-form-input__input"
+              value={entwurf.versendetAm}
+              onChange={(e) => setze({ versendetAm: e.target.value })}
+            />
+          </div>
+        </div>
+        <div className="kern-form-check">
+          <input
+            id="a-gegenstandslos"
+            type="checkbox"
+            className="kern-form-check__checkbox"
+            aria-describedby="a-gegenstandslos-hinweis"
+            checked={entwurf.gegenstandslos}
+            onChange={(e) => setze({ gegenstandslos: e.target.checked })}
+          />
+          <label className="kern-label" htmlFor="a-gegenstandslos">
+            Gegenstandslos
+          </label>
+        </div>
+        <div className="kern-hint" id="a-gegenstandslos-hinweis">
+          Das Schriftstück ist erledigt und wird nicht mehr gebraucht. Ein Entwurf dagegen kann noch
+          versendet werden.
+        </div>
+        <div className="fm-aktionen">
+          <button type="submit" className="kern-btn kern-btn--primary">
+            <span className="kern-label">Angaben speichern</span>
+          </button>
+          <button type="button" className="kern-btn kern-btn--secondary" onClick={onAbbrechen}>
+            <span className="kern-label">Abbrechen</span>
+          </button>
+        </div>
+      </form>
+    </>
   );
 }

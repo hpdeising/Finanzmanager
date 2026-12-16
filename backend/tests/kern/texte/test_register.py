@@ -27,6 +27,16 @@ class _ZweiSchluessel(_Basis):
     schluesselversion: Mapped[int] = mapped_column(Integer)
 
 
+class _ZweiSchluesselEindeutig(_Basis):
+    """Wie ``akte_dokument``: zusammengesetzter Schlüssel, eine Spalte davon eindeutig."""
+
+    __tablename__ = "zwei_schluessel_eindeutig"
+    a: Mapped[int] = mapped_column(Integer, primary_key=True)
+    b: Mapped[int] = mapped_column(Integer, primary_key=True, unique=True)
+    notiz: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+
+
 class _TextAlsText(_Basis):
     __tablename__ = "text_als_text"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -58,6 +68,32 @@ def test_primaerschluessel_aus_einer_spalte() -> None:
             modell=_ZweiSchluessel,
             spalten=("notiz",),
             haushalt=_im_haushalt,
+        )
+
+
+def test_eindeutige_spalte_statt_zusammengesetztem_schluessel() -> None:
+    eintrag = Texttabelle(
+        kennung="test.zwei",
+        modell=_ZweiSchluesselEindeutig,
+        spalten=("notiz",),
+        haushalt=_im_haushalt,
+        zeilenspalte="b",
+    )
+    assert eintrag.zeile == "b"
+
+
+@pytest.mark.parametrize(
+    ("modell", "spalte"),
+    [(_ZweiSchluessel, "b"), (_ZweiSchluesselEindeutig, "a"), (_ZweiSchluessel, "gibt_es_nicht")],
+)
+def test_zeilenspalte_muss_eindeutig_sein(modell: type[DeclarativeBase], spalte: str) -> None:
+    with pytest.raises(ValueError, match="keine eindeutige Spalte"):
+        Texttabelle(
+            kennung="test.zwei",
+            modell=modell,
+            spalten=("notiz",),
+            haushalt=_im_haushalt,
+            zeilenspalte=spalte,
         )
 
 
@@ -138,8 +174,9 @@ def test_befehle_des_kerns_laden_die_module() -> None:
     ).stdout.splitlines()
     assert ausgabe == [
         "()",
-        "('verbindlichkeiten.absender', 'verbindlichkeiten.akte', 'verbindlichkeiten.ereignis', "
-        "'verbindlichkeiten.glaeubiger', 'verbindlichkeiten.vertreter', "
-        "'verbindlichkeiten.wiedervorlage')",
+        "('verbindlichkeiten.absender', 'verbindlichkeiten.akte', "
+        "'verbindlichkeiten.akte_dokument', 'verbindlichkeiten.ereignis', "
+        "'verbindlichkeiten.glaeubiger', 'verbindlichkeiten.glaeubiger_dokument', "
+        "'verbindlichkeiten.vertreter', 'verbindlichkeiten.wiedervorlage')",
     ]
     assert GRUPPE == "finanzmanager.module"

@@ -3,11 +3,12 @@
 
 Entscheidung vom 08.12.2026: Ein Dokument hängt an einer Akte und kann zusätzlich Beleg eines
 ihrer Ereignisse sein, auch einer Zahlung. Ablage, Verschlüsselung und Prüfung der Datei macht
-der Kern (``app.kern.dokumente``); das Modul hält nur die Zuordnungen fest.
+der Kern (``app.kern.dokumente``); das Modul hält nur die Zuordnungen fest und an ihnen den
+Stand des Schriftstücks (E-60, ``akten.schriftstuecke``).
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -20,8 +21,11 @@ from app.kern.dokumente import (
     lies_dokument,
     loesche_dokument,
 )
+from app.kern.sicherheit import Schluesselbund
 from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError, EreignisUnbekanntError
+from app.module.verbindlichkeiten.akten.schriftstuecke import lies_schriftstueck
 from app.module.verbindlichkeiten.db import Akte, AkteDokument, EreignisBeleg, EreignisZeile
+from app.module.verbindlichkeiten.domain import Schriftstueck
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +36,10 @@ class Aktendokument:
     ereignisse: tuple[uuid.UUID, ...]
     entwurf: bool = False
     """Ein abgelegtes Schreiben (Kap. 9), kein hochgeladenes Dokument."""
+    schriftstueck: Schriftstueck = field(default_factory=Schriftstueck)
+    """Stand des Schriftstücks (E-60)."""
+    bezeichnung_nicht_lesbar: bool = False
+    """Die Bezeichnung lässt sich nicht öffnen (E-62); sie ist dann ``None``."""
 
 
 def _pruefe_akte(session: Session, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -> None:
@@ -72,21 +80,35 @@ def _fuege_beleg_hinzu(
 
 
 def dokumente_der_akte(
-    session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID
+    session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID, bund: Schluesselbund
 ) -> list[Aktendokument]:
-    """Dokumente der Akte, das zuletzt angelegte zuerst.
+    """Dokumente der Akte mit dem Stand des Schriftstücks, das zuletzt angelegte zuerst.
 
     Raises:
         AkteUnbekanntError: wenn die Akte nicht zum Haushalt gehört.
     """
     _pruefe_akte(session, haushalt_id, akte_id)
     zeilen = session.execute(
-        select(Dokument, AkteDokument.entwurf)
+        select(Dokument, AkteDokument)
         .join(AkteDokument, AkteDokument.dokument_id == Dokument.id)
         .where(AkteDokument.akte_id == akte_id)
         .order_by(Dokument.angelegt_am.desc(), Dokument.id)
     ).all()
-    return [Aktendokument(d, _belegte_ereignisse(session, d.id), entwurf) for d, entwurf in zeilen]
+    return [
+        aktendokument(dokument, zuordnung, _belegte_ereignisse(session, dokument.id), bund)
+        for dokument, zuordnung in zeilen
+    ]
+
+
+def aktendokument(
+    dokument: Dokument,
+    zuordnung: AkteDokument,
+    ereignisse: tuple[uuid.UUID, ...],
+    bund: Schluesselbund,
+) -> Aktendokument:
+    """Dokument der Akte mit entschlüsseltem Stand des Schriftstücks (E-60)."""
+    schriftstueck, nicht_lesbar = lies_schriftstueck(zuordnung, bund)
+    return Aktendokument(dokument, ereignisse, zuordnung.entwurf, schriftstueck, nicht_lesbar)
 
 
 def lege_aktendokument_an(

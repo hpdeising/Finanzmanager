@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.kern.dokumente import Ablage, Dokument
 from app.kern.haushalt import lege_haushalt_an
+from app.kern.sicherheit import Schluesselbund
 from app.module.verbindlichkeiten.akten import (
     EreignisUnbekanntError,
     dokumente_der_akte,
@@ -21,6 +22,7 @@ from tests.datenbank import person
 from tests.kern.dokumente.beispiele import PDF
 
 DEK = bytes(range(32))
+BUND = Schluesselbund(version=1, dek=DEK)
 
 
 @pytest.fixture
@@ -78,7 +80,7 @@ def test_fremdes_ereignis_vor_dem_ablegen_abgelehnt(
         )
     assert list(tmp_path.iterdir()) == []
     assert session.scalars(select(Dokument)).all() == []
-    assert dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id) == []
+    assert dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id, bund=BUND) == []
 
 
 def test_entwurf_bleibt_gekennzeichnet(
@@ -98,7 +100,7 @@ def test_entwurf_bleibt_gekennzeichnet(
             daten=PDF,
             entwurf=entwurf,
         )
-    gefunden = dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    gefunden = dokumente_der_akte(session, haushalt_id=haushalt_id, akte_id=akte_id, bund=BUND)
     assert sorted((d.dokument.dateiname, d.entwurf) for d in gefunden) == [
         ("Titel.pdf", False),
         ("V-01 Entwurf 2026-12-08.pdf", True),
