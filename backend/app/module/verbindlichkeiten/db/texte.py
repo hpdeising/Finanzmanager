@@ -10,6 +10,7 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
 - ``vertreter``: die Notiz am Vertreter (E-59).
 - ``ereignis``: der Text eines Schriftverkehrs (E-57). Er gehört zum Haushalt seiner Akte oder,
   am Gläubiger, zu dem des Gläubigers.
+- ``wiedervorlage``: die Notiz einer Wiedervorlage (E-57); der Betreff bleibt lesbar.
 - ``absender``: der gemerkte Absender der Schreiben (Kap. 9, E-47), eine Zeile je Benutzer.
   Bestand aus der Zeit vor E-62 ist mit dem Zweck
   ``verbindlichkeiten/absender/<Benutzer>/<Version>`` verschlüsselt, ohne Spalte in den
@@ -31,11 +32,13 @@ from app.module.verbindlichkeiten.db.modelle import (
     EREIGNISTEXTE,
     GLAEUBIGERTEXTE,
     VERTRETERTEXTE,
+    WIEDERVORLAGETEXTE,
     Absender,
     Akte,
     EreignisZeile,
     Glaeubiger,
     Vertreter,
+    WiedervorlageZeile,
 )
 
 
@@ -62,6 +65,10 @@ def _glaeubiger_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
 
 def _vertreter_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
     return Vertreter.haushalt_id == haushalt_id
+
+
+def _wiedervorlage_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return WiedervorlageZeile.haushalt_id == haushalt_id
 
 
 def _glaeubiger_nachtrag(session: Session, haushalt_id: uuid.UUID, bund: Schluesselbund) -> None:
@@ -101,6 +108,13 @@ EREIGNIS: Final = Texttabelle(
     haushalt=_ereignis_im_haushalt,
 )
 
+WIEDERVORLAGE: Final = Texttabelle(
+    kennung="verbindlichkeiten.wiedervorlage",
+    modell=WiedervorlageZeile,
+    spalten=tuple(WIEDERVORLAGETEXTE),
+    haushalt=_wiedervorlage_im_haushalt,
+)
+
 ABSENDER: Final = Texttabelle(
     kennung="verbindlichkeiten.absender",
     modell=Absender,
@@ -113,4 +127,5 @@ REGISTER.melde_an(AKTE)
 REGISTER.melde_an(GLAEUBIGER)
 REGISTER.melde_an(VERTRETER)
 REGISTER.melde_an(EREIGNIS)
+REGISTER.melde_an(WIEDERVORLAGE)
 REGISTER.melde_an(ABSENDER)

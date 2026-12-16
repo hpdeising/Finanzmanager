@@ -16,6 +16,7 @@ from app.module.verbindlichkeiten.akten.glaeubiger import NOTIZ
 from app.module.verbindlichkeiten.akten.texte import LAENGE, Aktentext
 from app.module.verbindlichkeiten.db import ZEILE
 from app.module.verbindlichkeiten.domain import (
+    NOTIZ_WIEDERVORLAGE,
     SUCHE_LAENGE,
     TEXT_SCHRIFTVERKEHR,
     Anrechnungsregel,
@@ -31,6 +32,8 @@ from app.module.verbindlichkeiten.domain import (
     Teilung,
     Titelart,
     Vertreterart,
+    Wiedervorlagekategorie,
+    Wiedervorlagestand,
     Zahltag,
     Zinsbeginn,
     Zinsregeltyp,
@@ -250,6 +253,20 @@ class SchriftverkehrEingabe(_Eingabe):
     text: str = Field(max_length=TEXT_SCHRIFTVERKEHR)
 
 
+class WiedervorlageEingabe(_Eingabe):
+    """Wiedervorlage an der Akte oder am Gläubiger (E-57): ein eingetragener Termin ohne Norm.
+
+    Die Notiz wird mit dem DEK verschlüsselt (E-62); der Betreff bleibt lesbar. Erledigt wird
+    sie mit ``erledigt_am``, nicht durch Löschen.
+    """
+
+    betreff: str = Field(description="Eine Zeile bis 300 Zeichen.")
+    kategorie: Wiedervorlagekategorie
+    faellig_am: date
+    erledigt_am: date | None = None
+    notiz: str | None = Field(default=None, max_length=NOTIZ_WIEDERVORLAGE)
+
+
 class ChronikAbfrage(_Eingabe):
     """Filter und Suche der Chronik (E-57); die Suchbegriffe stehen im Rumpf, nie in der URL
     (E-62)."""
@@ -338,6 +355,25 @@ class VertreterDetail(BaseModel):
         description="Die Notiz lässt sich nicht öffnen; ``notiz`` ist dann null (E-62)."
     )
     bearbeiten: bool = Field(description="Der angemeldete Benutzer darf die Angaben ändern.")
+
+
+class WiedervorlageAusgabe(BaseModel):
+    """Eine Wiedervorlage mit entschlüsselter Notiz (E-57, E-62) und ihrem Stand heute."""
+
+    id: uuid.UUID
+    betreff: str
+    kategorie: Wiedervorlagekategorie
+    faellig_am: date
+    erledigt_am: date | None
+    notiz: str | None
+    notiz_nicht_lesbar: bool = Field(
+        description="Die Notiz lässt sich nicht öffnen; ``notiz`` ist dann null (E-62)."
+    )
+    stand: Wiedervorlagestand = Field(
+        description="Warnt 7 Tage vorher (``bald``), am Tag selbst (``heute``) und danach "
+        "(``ueberfaellig``), bis sie erledigt ist."
+    )
+    angelegt_am: datetime
 
 
 class AktenzeichenAusgabe(BaseModel):
@@ -551,6 +587,7 @@ class LoeschungAusgabe(BaseModel):
     moeglich: bool
     ereignisse: int
     dokumente: int
+    wiedervorlagen: int
     glaeubiger: bool = Field(
         description="Der Gläubiger verschwindet mit, weil keine andere Akte ihn nutzt."
     )

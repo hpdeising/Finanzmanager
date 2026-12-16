@@ -19,7 +19,7 @@ from app.kern.sicherheit import Person
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import Betragstext, PersonAbh, Sitzung, Stammdaten, StammdatenAbh
 from app.kern.zeit import heute
-from app.module.verbindlichkeiten.akten import akten, lade_akte
+from app.module.verbindlichkeiten.akten import akten, lade_akte, offene_wiedervorlagen
 from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.dashboard import (
     Akteninfo,
@@ -32,7 +32,13 @@ from app.module.verbindlichkeiten.dashboard import (
     verteilung_nach_status,
     zinszuwachs,
 )
-from app.module.verbindlichkeiten.domain import Ereignistyp, fristen_berechnen
+from app.module.verbindlichkeiten.domain import (
+    Ereignistyp,
+    Wiedervorlagekategorie,
+    Wiedervorlagestand,
+    fristen_berechnen,
+    stand_der_wiedervorlage,
+)
 from app.module.verbindlichkeiten.fristen import Fristart, fristen_aus_ereignissen
 from app.module.verbindlichkeiten.status import Aufgabentyp, Status, ruht_am, status_berechnen
 from app.module.verbindlichkeiten.zuordnung import laufende_rate
@@ -49,6 +55,8 @@ for _reihenfolge, (_name, _titel) in enumerate(
         ("zinszuwachs", "Zinszuwachs"),
         ("status", "Status"),
         ("nachwirkung", "Nachwirkung"),
+        # Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Titel des Widgets.
+        ("wiedervorlagen", "Wiedervorlagen"),
     ),
     start=1,
 ):
@@ -209,6 +217,24 @@ class NachwirkungWidget(BaseModel):
     loeschdaten: list[LoeschdatumZeile]
 
 
+class GlaeubigerVerweis(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class WiedervorlageWidgetZeile(BaseModel):
+    """Eine offene Wiedervorlage; ``akte`` fehlt bei einer Wiedervorlage am Gläubiger."""
+
+    id: uuid.UUID
+    betreff: str
+    kategorie: Wiedervorlagekategorie
+    faellig_am: date
+    stand: Wiedervorlagestand
+    tage_bis: int
+    akte: AkteVerweis | None
+    glaeubiger: GlaeubigerVerweis
+
+
 # --- Routen -----------------------------------------------------------------------------------
 
 
@@ -314,3 +340,31 @@ def nachwirkung_widget(
             LoeschdatumZeile(akte=_verweis(x.akte), tag=x.tag, norm=x.norm) for x in n.loeschdaten
         ],
     )
+
+
+@router.get("/wiedervorlagen")
+def wiedervorlagen_widget(
+    session: Sitzung, person: PersonAbh, stichtag: Stichtag = None
+) -> list[WiedervorlageWidgetZeile]:
+    """Offene Wiedervorlagen an Akten und Gläubigern, überfällige oben; getrennt von den
+    berechneten Fristen (Kap. 10, E-57). Ohne Notiz."""
+    tag = stichtag or heute()
+    return [
+        WiedervorlageWidgetZeile(
+            id=w.id,
+            betreff=w.betreff,
+            kategorie=w.kategorie,
+            faellig_am=w.faellig_am,
+            stand=stand_der_wiedervorlage(w.faellig_am, None, tag),
+            tage_bis=(w.faellig_am - tag).days,
+            akte=(
+                AkteVerweis(
+                    id=w.akte_id, glaeubiger_name=w.glaeubiger_name, aktenzeichen=w.aktenzeichen
+                )
+                if w.akte_id is not None
+                else None
+            ),
+            glaeubiger=GlaeubigerVerweis(id=w.glaeubiger_id, name=w.glaeubiger_name),
+        )
+        for w in offene_wiedervorlagen(session, person)
+    ]

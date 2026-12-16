@@ -17,7 +17,15 @@ from app.api import erzeuge_app
 from tests.anmeldung import GUENSTIG, richte_ein
 
 V = "/api/verbindlichkeiten"
-WIDGETS = ["restschuld", "fristen", "raten", "zinszuwachs", "status", "nachwirkung"]
+WIDGETS = [
+    "restschuld",
+    "fristen",
+    "raten",
+    "zinszuwachs",
+    "status",
+    "nachwirkung",
+    "wiedervorlagen",
+]
 
 
 @pytest.fixture

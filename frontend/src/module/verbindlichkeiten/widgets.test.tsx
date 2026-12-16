@@ -63,6 +63,28 @@ const ANTWORTEN = {
     ],
     loeschdaten: [{ akte: AKTE, tag: "2027-07-01", norm: "§ 882e Abs. 1 ZPO" }],
   },
+  [`${D}/wiedervorlagen`]: [
+    {
+      id: "6e5d4c3b-2a19-4807-b6f5-e4d3c2b1a098",
+      betreff: "Antwort zum Vergleichsangebot",
+      kategorie: "frist_gegenseite",
+      faellig_am: "2025-06-28",
+      stand: "ueberfaellig",
+      tage_bis: -3,
+      akte: AKTE,
+      glaeubiger: { id: "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", name: "Muster Inkasso" },
+    },
+    {
+      id: "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+      betreff: "Auskunft angefordert",
+      kategorie: "wiedervorlage",
+      faellig_am: "2025-07-05",
+      stand: "bald",
+      tage_bis: 4,
+      akte: null,
+      glaeubiger: { id: "2a3b4c5d-6e7f-4809-9a1b-2c3d4e5f6a7b", name: "Beispiel Bank" },
+    },
+  ],
 };
 
 function zeige(name: string) {
@@ -126,13 +148,45 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     expect(screen.getByText(/01\.07\.2027/)).toBeTruthy();
   });
 
-  it.each(["restschuld", "fristen", "raten", "zinszuwachs", "status", "nachwirkung"])(
-    "%s hat keine automatisch erkennbaren Barrieren",
-    async (name) => {
-      const { container } = zeige(name);
-      await screen.findAllByText(/./);
-      await new Promise((r) => setTimeout(r, 20));
-      expect(await barrieren(container)).toEqual([]);
-    },
-  );
+  it("Wiedervorlagen: eingetragen, überfällige oben, an Akte oder Gläubiger", async () => {
+    zeige("wiedervorlagen");
+    expect(await screen.findByText("Überfällig")).toBeTruthy();
+    const zeilen = [...document.querySelectorAll("tbody tr")].map((tr) =>
+      [...tr.querySelectorAll("td")].map((td) => td.textContent),
+    );
+    expect(zeilen).toEqual([
+      [
+        "Überfällig",
+        "Antwort zum VergleichsangebotEingetragene Frist der Gegenseite",
+        "Muster Inkasso (AZ-7)",
+        "28.06.2025, seit 3 Tagen",
+      ],
+      [
+        "Bald fällig",
+        "Auskunft angefordertWiedervorlage",
+        "Beispiel Bank (am Gläubiger)",
+        "05.07.2025, noch 4 Tage",
+      ],
+    ]);
+    expect(screen.getByRole("link", { name: /Beispiel Bank/ }).getAttribute("href")).toBe(
+      "#/glaeubiger/2a3b4c5d-6e7f-4809-9a1b-2c3d4e5f6a7b",
+    );
+    // Eine Wiedervorlage heißt nie „Frist“ ohne „eingetragen“ (E-57).
+    expect(screen.getByText(/eingetragen, keine berechneten Fristen/)).toBeTruthy();
+  });
+
+  it.each([
+    "restschuld",
+    "fristen",
+    "raten",
+    "zinszuwachs",
+    "status",
+    "nachwirkung",
+    "wiedervorlagen",
+  ])("%s hat keine automatisch erkennbaren Barrieren", async (name) => {
+    const { container } = zeige(name);
+    await screen.findAllByText(/./);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await barrieren(container)).toEqual([]);
+  });
 });

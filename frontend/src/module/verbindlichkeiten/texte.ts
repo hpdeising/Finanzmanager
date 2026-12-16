@@ -133,6 +133,26 @@ export const NACHWEIS: Record<Schemas["Nachweis"], string> = {
   behauptet: "nur behauptet",
 };
 
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Kategorien der Wiedervorlagen (E-57).
+// Eine Wiedervorlage heißt nie „Frist“ ohne den Zusatz „eingetragen“.
+export const WIEDERVORLAGEKATEGORIE: Record<Schemas["Wiedervorlagekategorie"], string> = {
+  wiedervorlage: "Wiedervorlage",
+  frist_gegenseite: "Eingetragene Frist der Gegenseite",
+  eigene_frist: "Eingetragene eigene Frist",
+  rechtsbehelf_ausserhalb_katalog:
+    "Eingetragene Frist für einen Rechtsbehelf außerhalb des Katalogs",
+  kontrolle: "Kontrolle",
+};
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Stand einer Wiedervorlage (E-57).
+export const WIEDERVORLAGESTAND: Record<Schemas["Wiedervorlagestand"], string> = {
+  offen: "Offen",
+  bald: "Bald fällig",
+  heute: "Heute fällig",
+  ueberfaellig: "Überfällig",
+  erledigt: "Erledigt",
+};
+
 export const FRISTART: Record<Schemas["Fristart"], string> = {
   notfrist: "Notfrist",
   prozessual: "Prozessuale Frist",

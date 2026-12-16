@@ -11,6 +11,7 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Meldung } from "../../kern/Meldung";
 import { NICHT_LESBAR } from "./Aktentexte";
 import { GlaeubigerEintraege } from "./GlaeubigerEintraege";
+import { Wiedervorlagen } from "./Wiedervorlagen";
 
 type Detail = Schemas["GlaeubigerDetail"];
 type Art = Schemas["Glaeubigerart"];
@@ -260,6 +261,7 @@ export function Glaeubiger({ id }: { id: string }) {
           </div>
         </form>
       )}
+      {entwurf === null && <Wiedervorlagen glaeubigerId={id} />}
       {entwurf === null && <GlaeubigerEintraege glaeubigerId={id} />}
     </article>
   );

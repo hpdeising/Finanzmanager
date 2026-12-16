@@ -2,8 +2,9 @@
 """Akte endgültig löschen (Fachkonzept 4.5, E-45; P-10, Entscheidung vom 08.12.2026).
 
 Eine Akte ohne Buchungen ist endgültig löschbar. Mit ihr verschwinden ihre Ereignisse, ihre
-Aktenzeichen, ihre Dokumente samt Dateien in der Ablage, ihre Konten und ihr Gläubiger, wenn
-keine andere Akte ihn nutzt und keine Einträge oder Dokumente an ihm stehen (E-57). Vertreter
+Aktenzeichen, ihre Wiedervorlagen, ihre Dokumente samt Dateien in der Ablage, ihre Konten und
+ihr Gläubiger, wenn keine andere Akte ihn nutzt und keine Einträge, Dokumente oder
+Wiedervorlagen an ihm stehen (E-57). Vertreter
 bleiben; sie gehören zum Haushalt, nicht zur Akte. In älteren Sicherungen bleibt alles bis zu
 deren Ablauf (E-44).
 
@@ -38,6 +39,7 @@ from app.module.verbindlichkeiten.db import (
     Glaeubiger,
     GlaeubigerDokument,
     TitelZeile,
+    WiedervorlageZeile,
 )
 
 NUR_SCHLIESSEN = "Die Akte hat Buchungen. Sie lässt sich nicht löschen, nur schließen."
@@ -50,6 +52,7 @@ class Loeschung:
     moeglich: bool
     ereignisse: int
     dokumente: int
+    wiedervorlagen: int
     glaeubiger: bool
     """Der Gläubiger verschwindet mit, weil keine andere Akte ihn nutzt."""
 
@@ -79,14 +82,15 @@ def _dokumente(session: Session, akte_id: uuid.UUID) -> list[uuid.UUID]:
 
 
 def _glaeubiger_allein(session: Session, akte: Akte) -> bool:
-    """Keine andere Akte nutzt den Gläubiger, und an ihm stehen keine Einträge oder Dokumente
-    (E-57), auch keine, die die löschende Person nicht sieht."""
+    """Keine andere Akte nutzt den Gläubiger, und an ihm stehen keine Einträge, Dokumente oder
+    Wiedervorlagen (E-57), auch keine, die die löschende Person nicht sieht."""
     g = akte.glaeubiger_id
     return not session.scalar(
         select(
             exists().where(Akte.glaeubiger_id == g, Akte.id != akte.id)
             | exists().where(EreignisZeile.glaeubiger_id == g)
             | exists().where(GlaeubigerDokument.glaeubiger_id == g)
+            | exists().where(WiedervorlageZeile.glaeubiger_id == g)
         )
     )
 
@@ -101,10 +105,16 @@ def loeschung(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
     ereignisse = session.scalar(
         select(func.count()).select_from(EreignisZeile).where(EreignisZeile.akte_id == akte_id)
     )
+    wiedervorlagen = session.scalar(
+        select(func.count())
+        .select_from(WiedervorlageZeile)
+        .where(WiedervorlageZeile.akte_id == akte_id)
+    )
     return Loeschung(
         moeglich=not _gebucht(session, akte_id, _konten(session, akte_id)),
         ereignisse=ereignisse or 0,
         dokumente=len(_dokumente(session, akte_id)),
+        wiedervorlagen=wiedervorlagen or 0,
         glaeubiger=_glaeubiger_allein(session, akte),
     )
 
@@ -140,6 +150,7 @@ def loesche_akte(
         )
         session.execute(delete(AkteTeilungstag).where(AkteTeilungstag.akte_id == akte_id))
         session.execute(delete(AkteAktenzeichen).where(AkteAktenzeichen.akte_id == akte_id))
+        session.execute(delete(WiedervorlageZeile).where(WiedervorlageZeile.akte_id == akte_id))
         session.execute(delete(AkteKonto).where(AkteKonto.akte_id == akte_id))
         loesche_konten(session, konten)
         session.execute(delete(Akte).where(Akte.id == akte_id))

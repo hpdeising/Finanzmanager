@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Akte löschen (Fachkonzept 4.5, E-45): Eine Akte ohne Buchungen ist endgültig löschbar, mit
-// ihren Ereignissen und Dokumenten. Eine Akte mit Buchungen wird nur geschlossen. Vor dem
-// Löschen fragt die Oberfläche nach und nennt, was verschwindet.
+// ihren Ereignissen, Wiedervorlagen und Dokumenten. Eine Akte mit Buchungen wird nur
+// geschlossen. Vor dem Löschen fragt die Oberfläche nach und nennt, was verschwindet.
 import { useEffect, useRef, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -23,6 +23,14 @@ export function wasVerschwindet(loeschung: Loeschung, glaeubigerName: string): s
       loeschung.dokumente === 1
         ? "1 Dokument mit seiner Datei"
         : `${String(loeschung.dokumente)} Dokumente mit ihren Dateien`,
+    );
+  }
+  if (loeschung.wiedervorlagen > 0) {
+    // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+    teile.push(
+      loeschung.wiedervorlagen === 1
+        ? "1 Wiedervorlage"
+        : `${String(loeschung.wiedervorlagen)} Wiedervorlagen`,
     );
   }
   if (loeschung.glaeubiger) {

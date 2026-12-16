@@ -742,6 +742,89 @@ async function glaeubigerEintraegeAblauf(browser, akte) {
   }
 }
 
+/** Tag relativ zu heute als JJJJ-MM-TT, in der Zeitzone des Browsers wie die Oberfläche. */
+function tagAb(tage) {
+  const tag = new Date();
+  tag.setDate(tag.getDate() + tage);
+  const monat = String(tag.getMonth() + 1).padStart(2, "0");
+  return `${tag.getFullYear()}-${monat}-${String(tag.getDate()).padStart(2, "0")}`;
+}
+
+/** Erfundene Wiedervorlagen; die Fälligkeiten relativ zu heute, damit der Stand passt. */
+const WIEDERVORLAGEN = [
+  {
+    ort: "akte",
+    betreff: "Antwort auf das Ratenangebot",
+    kategorie: "frist_gegenseite",
+    tage: -2,
+    notiz: "Zusage kam telefonisch; schriftliche Bestätigung fehlt noch.",
+  },
+  { ort: "akte", betreff: "Unterlagen nachreichen", kategorie: "eigene_frist", tage: 3 },
+  {
+    ort: "glaeubiger",
+    betreff: "Auskunft über gespeicherte Daten abwarten",
+    kategorie: "wiedervorlage",
+    tage: 20,
+  },
+];
+
+async function trageEin(bereich, w) {
+  await bereich.getByLabel("Betreff").fill(w.betreff);
+  await bereich.getByLabel("Kategorie").selectOption(w.kategorie);
+  await bereich.getByLabel("Fällig am").fill(tagAb(w.tage));
+  await bereich.getByLabel(/^Notiz/).fill(w.notiz ?? "");
+  await bereich.getByRole("button", { name: "Speichern" }).click();
+  await bereich.getByText("Gespeichert.").waitFor();
+  await bereich.getByRole("cell").filter({ hasText: w.betreff }).waitFor();
+}
+
+/**
+ * Wiedervorlagen an Akte und Gläubiger und ihr Widget in der Übersicht (Fachkonzept Kap. 4.5,
+ * 10; E-57). Der erste Durchgang trägt sie ein; die Kacheln dürfen nicht scrollen.
+ */
+async function wiedervorlagenAblauf(browser, akte) {
+  for (const [i, groesse] of GROESSEN.entries()) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const anAkte = seite.getByRole("region", { name: "Wiedervorlagen", exact: true });
+    if (i === 0) {
+      for (const w of WIEDERVORLAGEN.filter((w) => w.ort === "akte")) {
+        await trageEin(anAkte, w);
+      }
+    }
+    await anAkte.getByText("Überfällig", { exact: true }).waitFor();
+    await anAkte.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-wiedervorlagen");
+
+    await seite.getByRole("link", { name: "Angaben zum Gläubiger" }).click();
+    const amGlaeubiger = seite.getByRole("region", { name: "Wiedervorlagen am Gläubiger" });
+    await amGlaeubiger.waitFor();
+    if (i === 0) {
+      for (const w of WIEDERVORLAGEN.filter((w) => w.ort === "glaeubiger")) {
+        await trageEin(amGlaeubiger, w);
+      }
+    }
+    await ruhig(seite);
+    await amGlaeubiger.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "glaeubiger-wiedervorlagen");
+
+    await oeffne(seite, `${ADRESSE}/#/`, "Übersicht");
+    const kachel = seite.getByRole("region", { name: "Wiedervorlagen", exact: true });
+    await kachel.getByText("Überfällig", { exact: true }).waitFor();
+    if (KACHELN_OHNE_SCROLLEN.includes(groesse.name)) {
+      for (const fund of await kachelBefunde(seite)) {
+        melde(`Übersicht mit Wiedervorlagen bei ${groesse.name}: ${fund}`);
+      }
+    }
+    await foto(seite, groesse, "uebersicht-wiedervorlagen");
+    for (const text of konsole) {
+      melde(`Konsole bei Wiedervorlagen (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Ablauf mit zwei Personen (Fachkonzept 11.1, Rechte und Schlüsselwechsel); endgültig. */
 async function mehrerePersonen(browser, akte) {
   const groesse = GROESSEN.find((g) => g.name === "1366x768");
@@ -1020,6 +1103,7 @@ async function alleSeiten(browser) {
   await chronikAblauf(browser, akte);
   await glaeubigerEintraegeAblauf(browser, akte);
   await ruhenBestreitenAblauf(browser, akte);
+  await wiedervorlagenAblauf(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [
