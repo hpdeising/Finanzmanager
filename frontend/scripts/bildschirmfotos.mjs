@@ -672,6 +672,66 @@ async function ruhenBestreitenAblauf(browser, akte) {
   }
 }
 
+/**
+ * Angebot und Vereinbarung eines außergerichtlichen Vergleichs an der Beispielakte (Fachkonzept
+ * Kap. 6, E-58). Der erste Durchgang erfasst beides, der letzte löscht es wieder, damit die Fotos
+ * danach die Akte wie vorher zeigen.
+ */
+async function vergleichAblauf(browser, akte) {
+  const groessen = GROESSEN.filter((g) => g.name !== "1920x1080");
+  for (const [i, groesse] of groessen.entries()) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const formular = seite.getByRole("form", { name: "Ereignis" });
+    if (i === 0) {
+      await formular.getByLabel("Ereignis").selectOption("vergleich_angeboten");
+      await formular.getByLabel("Datum", { exact: true }).fill(tagAb(-10));
+      await formular.getByLabel("Angeboten von").selectOption("schuldner");
+      await formular.getByLabel("Betrag des Vergleichs in Euro").fill("450,00");
+      await formular.getByLabel(/^Gültig bis/).fill(tagAb(20));
+      await formular.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "ereignis-vergleich-angeboten");
+      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await seite.getByText(/Vergleich angeboten \(450,00 €, vom Schuldner/).waitFor();
+      await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "akte-vergleich-angeboten");
+      await formular.getByLabel("Ereignis").selectOption("vergleich_vereinbart");
+      await formular.getByLabel("Datum", { exact: true }).fill(tagAb(-3));
+      await formular.getByLabel("Betrag des Vergleichs in Euro").fill("500,00");
+      await formular.getByLabel("Zahlbar bis").fill(tagAb(180));
+      await formular.getByLabel(/^Rate in Euro/).fill("25,00");
+      await formular.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "ereignis-vergleich-vereinbart");
+      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+    }
+    await seite.getByText(/Vergleich vereinbart \(500,00 €, zahlbar bis/).waitFor();
+    if ((await seite.getByText(/Vergleich angeboten \(/).count()) > 0) {
+      melde("Vergleich: Nach der Vereinbarung steht das Angebot noch als Merkmal da");
+    }
+    await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-vergleich-vereinbart");
+    await oeffne(seite, `${ADRESSE}/#/`, "Übersicht");
+    await seite.getByText("Vergleich: 25,00 €").waitFor();
+    await foto(seite, groesse, "uebersicht-vergleichsrate");
+    if (i === groessen.length - 1) {
+      await oeffne(seite, akte, null);
+      for (const text of ["Vergleich vereinbart", "Vergleich angeboten"]) {
+        const zeile = seite.getByRole("row").filter({ hasText: text });
+        await zeile.getByRole("button", { name: "Löschen" }).click();
+        await zeile.waitFor({ state: "detached" });
+      }
+      if ((await seite.getByText(/Vergleich (angeboten|vereinbart) \(/).count()) > 0) {
+        melde("Vergleich: Nach dem Löschen steht noch ein Merkmal des Vergleichs da");
+      }
+    }
+    for (const text of konsole) {
+      melde(`Konsole beim Vergleich (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Erfundener Schriftverkehr am Gläubiger, der keine einzelne Akte betrifft. */
 const AM_GLAEUBIGER = {
   datum: "2026-11-20",
@@ -1164,6 +1224,7 @@ async function alleSeiten(browser) {
   await glaeubigerEintraegeAblauf(browser, akte);
   await schriftstueckAblauf(browser, akte);
   await ruhenBestreitenAblauf(browser, akte);
+  await vergleichAblauf(browser, akte);
   await wiedervorlagenAblauf(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.

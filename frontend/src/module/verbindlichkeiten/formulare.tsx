@@ -5,7 +5,13 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { betragAusEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import { BESTANDTEILART, BESTREITENSUMFANG, EREIGNISTYP, ZINSREGELTYP } from "./texte";
+import {
+  BESTANDTEILART,
+  BESTREITENSUMFANG,
+  EREIGNISTYP,
+  VERGLEICHSPARTEI,
+  ZINSREGELTYP,
+} from "./texte";
 import { TITEL_EREIGNISSE, titelText } from "./Titel";
 import {
   KEINE_WAHL,
@@ -212,13 +218,16 @@ const ERFASSBAR = Object.fromEntries(
 
 const KEINE_TITEL: Schemas["TitelAusgabe"][] = [];
 
-// Diese Ereignisse wirken erst mit ihrem Tag: auf Merkmale (Kap. 6, E-57) oder den Vertreter
-// (E-59). Ohne Datum blieben sie ohne Wirkung, darum ist es hier Pflicht.
+// Diese Ereignisse wirken erst mit ihrem Tag: auf Merkmale (Kap. 6, E-57, E-58) oder den
+// Vertreter (E-59). Ohne Datum blieben sie ohne Wirkung, darum ist es hier Pflicht.
 const MIT_DATUM = new Set<Erfassbar>([
   "vertreterwechsel",
   "akte_ruht",
   "akte_wieder_aufgenommen",
   "forderung_bestritten",
+  "vergleich_angeboten",
+  "vergleich_vereinbart",
+  "vergleich_gescheitert",
 ]);
 
 export function EreignisFormular({
@@ -240,8 +249,14 @@ export function EreignisFormular({
   const [titelId, setTitelId] = useState("");
   const [umfang, setUmfang] = useState<Schemas["Bestreitensumfang"] | "">("");
   const [bestritten, setBestritten] = useState("");
+  const [von, setVon] = useState<Schemas["Vergleichspartei"] | "">("");
+  const [vergleichsbetrag, setVergleichsbetrag] = useState("");
+  const [gueltigBis, setGueltigBis] = useState("");
+  const [zahlbarBis, setZahlbarBis] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
-  const mitRate = typ === "ratenplan_vereinbart";
+  const angebot = typ === "vergleich_angeboten";
+  const vereinbart = typ === "vergleich_vereinbart";
+  const mitRate = typ === "ratenplan_vereinbart" || vereinbart;
   const bestreiten = typ === "forderung_bestritten";
   const mitDatum = MIT_DATUM.has(typ);
   const anordnung = typ === "eintragungsanordnung";
@@ -252,7 +267,8 @@ export function EreignisFormular({
 
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
-    // Die Rate dient der Zuordnung importierter Zahlungen (Fachkonzept Kap. 8).
+    // Die Rate eines Ratenplans dient der Zuordnung importierter Zahlungen (Fachkonzept Kap. 8),
+    // die eines Vergleichs der Anzeige im Raten-Widget (Kap. 10, E-58).
     const rateText = mitRate && rate ? betragAusEingabe(rate) : null;
     if (mitRate && rate && rateText === null) {
       setFehler("Die Rate ist ungültig, etwa 50,00.");
@@ -266,6 +282,19 @@ export function EreignisFormular({
       setFehler("Der bestrittene Betrag ist ungültig, etwa 250,00.");
       return;
     }
+    // Angebot und Vereinbarung eines Vergleichs nennen ihren Betrag (E-58).
+    const vergleichsText = angebot || vereinbart ? betragAusEingabe(vergleichsbetrag) : null;
+    if ((angebot || vereinbart) && vergleichsText === null) {
+      // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+      setFehler("Der Betrag des Vergleichs ist ungültig, etwa 500,00.");
+      return;
+    }
+    const zumVergleich = {
+      ...(angebot && von ? { von } : {}),
+      ...(vergleichsText ? { betrag: vergleichsText } : {}),
+      ...(angebot && gueltigBis ? { gueltig_bis: gueltigBis } : {}),
+      ...(vereinbart && zahlbarBis ? { zahlbar_bis: zahlbarBis } : {}),
+    };
     // Angaben zur Eintragungsanordnung (Fachkonzept Kap. 4.5, 9); leere Felder entfallen.
     const zurAnordnung = anordnung
       ? {
@@ -295,6 +324,7 @@ export function EreignisFormular({
         ...(mitTitel && titelId ? { titel_id: titelId } : {}),
         ...(bestreiten && umfang ? { umfang } : {}),
         ...(bestrittenText ? { bestritten_betrag: bestrittenText } : {}),
+        ...zumVergleich,
       },
     });
     if (error) {
@@ -310,6 +340,10 @@ export function EreignisFormular({
     setTitelId("");
     setUmfang("");
     setBestritten("");
+    setVon("");
+    setVergleichsbetrag("");
+    setGueltigBis("");
+    setZahlbarBis("");
     fertig();
   }
 
@@ -330,6 +364,68 @@ export function EreignisFormular({
             onChange={(e) => setDatum(e.target.value)}
           />
         </Feld>
+        {angebot && (
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+          <Feld id="e-von" label="Angeboten von">
+            <div className="kern-form-input__select-wrapper">
+              <select
+                id="e-von"
+                className="kern-form-input__select"
+                required
+                value={von}
+                onChange={(e) => setVon(e.target.value as Schemas["Vergleichspartei"] | "")}
+              >
+                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                <option value="">bitte wählen</option>
+                {(Object.entries(VERGLEICHSPARTEI) as [Schemas["Vergleichspartei"], string][]).map(
+                  ([wert, name]) => (
+                    <option key={wert} value={wert}>
+                      {name}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
+          </Feld>
+        )}
+        {(angebot || vereinbart) && (
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+          <Feld id="e-vergleichsbetrag" label="Betrag des Vergleichs in Euro">
+            <input
+              id="e-vergleichsbetrag"
+              className="kern-form-input__input"
+              inputMode="decimal"
+              required
+              value={vergleichsbetrag}
+              onChange={(e) => setVergleichsbetrag(e.target.value)}
+            />
+          </Feld>
+        )}
+        {angebot && (
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+          <Feld id="e-gueltig-bis" label={<>Gültig bis {OPTIONAL}</>}>
+            <input
+              id="e-gueltig-bis"
+              type="date"
+              className="kern-form-input__input"
+              value={gueltigBis}
+              onChange={(e) => setGueltigBis(e.target.value)}
+            />
+          </Feld>
+        )}
+        {vereinbart && (
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+          <Feld id="e-zahlbar-bis" label="Zahlbar bis">
+            <input
+              id="e-zahlbar-bis"
+              type="date"
+              className="kern-form-input__input"
+              required
+              value={zahlbarBis}
+              onChange={(e) => setZahlbarBis(e.target.value)}
+            />
+          </Feld>
+        )}
         {mitRate && (
           <Feld id="e-rate" label={<>Rate in Euro {OPTIONAL}</>}>
             <input

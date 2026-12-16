@@ -20,6 +20,16 @@ export const MERKMAL: Record<Schemas["Merkmal"], string> = {
   verjaehrung_eingewandt: "Verjährung eingewandt",
   // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   ruhend: "Ruht",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  vergleich_offen: "Vergleich angeboten",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  vergleich_vereinbart: "Vergleich vereinbart",
+};
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): wer einen Vergleich anbietet (E-58).
+export const VERGLEICHSPARTEI: Record<Schemas["Vergleichspartei"], string> = {
+  glaeubiger: "Gläubiger",
+  schuldner: "Schuldner",
 };
 
 // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Umfang eines Bestreitens (E-57).
@@ -87,6 +97,12 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   akte_ruht: "Akte ruht",
   // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   akte_wieder_aufgenommen: "Akte wieder aufgenommen",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  vergleich_angeboten: "Vergleich angeboten",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  vergleich_vereinbart: "Vergleich vereinbart",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  vergleich_gescheitert: "Vergleich gescheitert",
 };
 
 // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Richtungen des Schriftverkehrs (E-57).

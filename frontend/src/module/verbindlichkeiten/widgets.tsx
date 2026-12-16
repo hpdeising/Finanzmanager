@@ -199,7 +199,10 @@ function Raten() {
     <Zustand fehler={fehler}>
       {daten &&
         (daten.length === 0 ? (
-          <p className="kern-body">Keine Akte mit Zahlungen oder laufendem Ratenplan.</p>
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+          <p className="kern-body">
+            Keine Akte mit Zahlungen, laufendem Ratenplan oder vereinbartem Vergleich mit Rate.
+          </p>
         ) : (
           <Tabelle
             titel="Fortschritt je Akte: Anteil des Gezahlten an Gezahltem und Restschuld"
@@ -232,7 +235,14 @@ function Raten() {
                 </td>
                 <td className={ZAHL}>{formatiereBetrag(r.restschuld)}</td>
                 <td className={ZAHL}>
-                  {r.laufende_rate ? formatiereBetrag(r.laufende_rate) : "–"}
+                  {r.laufende_rate && formatiereBetrag(r.laufende_rate)}
+                  {!r.laufende_rate && !r.vergleichsrate && "–"}
+                  {r.vergleichsrate && (
+                    // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+                    <span className="fm-zeile">
+                      Vergleich: {formatiereBetrag(r.vergleichsrate)}
+                    </span>
+                  )}
                   {r.deckt_zinszuwachs_nicht && (
                     <span className="fm-zeile">
                       <span className="kern-badge kern-badge--warning fm-badge-umbruch">

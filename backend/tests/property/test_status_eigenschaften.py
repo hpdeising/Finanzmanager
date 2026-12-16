@@ -23,6 +23,7 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteilart,
     Ereignis,
     Ereignistyp,
+    Vergleichspartei,
     Zahlung,
 )
 from app.module.verbindlichkeiten.status import Status, status_berechnen
@@ -33,8 +34,20 @@ HF = Bestandteil("hauptforderung", Bestandteilart.HAUPTFORDERUNG, Decimal("1000.
 TAGE = st.dates(min_value=date(2024, 1, 1), max_value=date(2026, 12, 31))
 BETRAEGE = st.integers(min_value=1, max_value=60000).map(lambda c: Decimal(c) / 100)
 OHNE_IRRTUM = [t for t in Ereignistyp if t is not Ereignistyp.AKTE_IRRTUEMLICH]
+
+
+def ereignis(typ: Ereignistyp, tag: date) -> Ereignis:
+    """Ereignis mit den Pflichtangaben, die Angebot und Vereinbarung eines Vergleichs brauchen
+    (E-58); alle übrigen Typen kommen ohne Angaben aus."""
+    if typ is Ereignistyp.VERGLEICH_ANGEBOTEN:
+        return Ereignis(typ, tag, von=Vergleichspartei.SCHULDNER, betrag=Decimal("500.00"))
+    if typ is Ereignistyp.VERGLEICH_VEREINBART:
+        return Ereignis(typ, tag, betrag=Decimal("500.00"), zahlbar_bis=tag)
+    return Ereignis(typ, tag)
+
+
 EREIGNISSE = st.lists(
-    st.tuples(st.sampled_from(OHNE_IRRTUM), TAGE).map(lambda t: Ereignis(t[0], t[1])),
+    st.tuples(st.sampled_from(OHNE_IRRTUM), TAGE).map(lambda t: ereignis(t[0], t[1])),
     max_size=6,
 )
 

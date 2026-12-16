@@ -7,7 +7,8 @@
 // Schriftverkehr wirkt auf nichts (E-57); er steht mit seinem Text in der Chronik der Akte, nicht
 // in der Tabelle der Ereignisse. Für Belege bleibt er in der Liste der Ereignisse.
 // Umfang und Betrag eines Bestreitens sind Angaben am Merkmal, keine Rechengröße; eine ruhende
-// Akte rechnet weiter, Fristen und Verjährung laufen (E-57).
+// Akte rechnet weiter, Fristen und Verjährung laufen (E-57). Ebenso ändern Angebot und
+// Vereinbarung eines Vergleichs weder Restschuld noch Status (E-58).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -30,6 +31,7 @@ import {
   FRISTART,
   MERKMAL,
   STATUS,
+  VERGLEICHSPARTEI,
   ZINSREGELTYP,
 } from "./texte";
 import { Titel, titelText } from "./Titel";
@@ -38,8 +40,8 @@ import { Wiedervorlagen } from "./Wiedervorlagen";
 type Detail = Schemas["AkteDetail"];
 
 /**
- * Angaben zur Eintragungsanordnung, zum Vertreterwechsel oder der Titel, auf den das Ereignis
- * verweist, in einer Zeile (Fachkonzept Kap. 4.5, E-59); sonst leer.
+ * Angaben zur Eintragungsanordnung, zum Vertreterwechsel, zum Vergleich oder der Titel, auf den
+ * das Ereignis verweist, in einer Zeile (Fachkonzept Kap. 4.5, E-58, E-59); sonst leer.
  */
 function angabenText(e: Schemas["EreignisAusgabe"], titel: Schemas["TitelAusgabe"][]): string {
   if (e.titel_id) {
@@ -48,6 +50,12 @@ function angabenText(e: Schemas["EreignisAusgabe"], titel: Schemas["TitelAusgabe
   }
   if (e.typ === "forderung_bestritten") {
     return bestreitenText(e.umfang, e.bestritten_betrag);
+  }
+  if (e.typ === "vergleich_angeboten") {
+    return angebotText(e.von, e.gueltig_bis);
+  }
+  if (e.typ === "vergleich_vereinbart") {
+    return vereinbarungText(e.zahlbar_bis, e.rate);
   }
   if (e.typ === "vertreterwechsel") {
     // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
@@ -72,16 +80,63 @@ function bestreitenText(
   return BESTREITENSUMFANG[umfang] + (betrag ? `: ${formatiereBetrag(betrag)}` : "");
 }
 
-/** Merkmale in Worten; am Merkmal „bestritten“ Umfang, Betrag und Beginn (Kap. 6, E-57). */
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Angaben zum Vergleich (E-58).
+/** Wer den Vergleich anbietet und bis wann, etwa „vom Schuldner, gültig bis 31.01.2026“. */
+function angebotText(von: Schemas["Vergleichspartei"] | null, gueltigBis: string | null): string {
+  return [
+    von ? `vom ${VERGLEICHSPARTEI[von]}` : null,
+    gueltigBis ? `gültig bis ${formatiereDatum(gueltigBis)}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Frist und Rate eines vereinbarten Vergleichs, etwa „zahlbar bis 31.12.2026, Rate 25,00 €“. */
+function vereinbarungText(zahlbarBis: string | null, rate: string | null): string {
+  return [
+    zahlbarBis ? `zahlbar bis ${formatiereDatum(zahlbarBis)}` : null,
+    rate ? `Rate ${formatiereBetrag(rate)}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * Angaben, die die Oberfläche am Merkmal zeigt: Umfang, Betrag und Beginn des Bestreitens
+ * (E-57), Angebot oder Vereinbarung eines Vergleichs (E-58); sonst keine.
+ */
+function merkmalsangaben(m: Schemas["Merkmal"], s: Schemas["StatusAusgabe"]): string[] {
+  if (m === "bestritten" && s.bestreiten) {
+    return [
+      bestreitenText(s.bestreiten.umfang, s.bestreiten.betrag),
+      `seit ${formatiereDatum(s.bestreiten.seit)}`,
+    ];
+  }
+  if (m === "vergleich_offen" && s.vergleichsangebot) {
+    const a = s.vergleichsangebot;
+    return [
+      formatiereBetrag(a.betrag),
+      angebotText(a.von, a.gueltig_bis),
+      `seit ${formatiereDatum(a.seit)}`,
+    ];
+  }
+  if (m === "vergleich_vereinbart" && s.vergleich) {
+    const v = s.vergleich;
+    return [
+      formatiereBetrag(v.betrag),
+      vereinbarungText(v.zahlbar_bis, v.rate),
+      `seit ${formatiereDatum(v.seit)}`,
+    ];
+  }
+  return [];
+}
+
+/** Merkmale in Worten, mit ihren Angaben in Klammern (Kap. 6, E-57, E-58). */
 function merkmaleText(s: Schemas["StatusAusgabe"]): string {
   return s.merkmale
     .map((m) => {
-      if (m !== "bestritten" || !s.bestreiten) return MERKMAL[m];
-      const angaben = [
-        bestreitenText(s.bestreiten.umfang, s.bestreiten.betrag),
-        `seit ${formatiereDatum(s.bestreiten.seit)}`,
-      ].filter(Boolean);
-      return `${MERKMAL[m]} (${angaben.join(", ")})`;
+      const angaben = merkmalsangaben(m, s).filter(Boolean);
+      return angaben.length > 0 ? `${MERKMAL[m]} (${angaben.join(", ")})` : MERKMAL[m];
     })
     .join(", ");
 }
