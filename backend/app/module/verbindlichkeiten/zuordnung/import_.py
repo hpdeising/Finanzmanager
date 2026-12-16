@@ -112,7 +112,9 @@ def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
             EreignisZeile.datum.asc().nulls_last(), EreignisZeile.erfasst_am, EreignisZeile.id
         )
     ):
-        plaene[zeile.akte_id].append(ereignis_aus(zeile.typ, zeile.datum, zeile.details))
+        plaene[zeile.akte_id].append(
+            ereignis_aus(zeile.typ, zeile.datum, zeile.details, zeile.titel_id)
+        )
     zeichen = aktenzeichen_der_akten(session, (akte_id for akte_id, _ in zeilen))
     return [
         AktenMerkmal(

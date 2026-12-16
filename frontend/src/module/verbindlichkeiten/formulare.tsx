@@ -6,6 +6,7 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { betragAusEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { BESTANDTEILART, EREIGNISTYP, ZINSREGELTYP } from "./texte";
+import { TITEL_EREIGNISSE, titelText } from "./Titel";
 import {
   KEINE_WAHL,
   VertreterFelder,
@@ -206,7 +207,17 @@ const ERFASSBAR = Object.fromEntries(
   Object.entries(EREIGNISTYP).filter(([typ]) => typ !== "zahlung" && typ !== "akte_irrtuemlich"),
 ) as Record<Erfassbar, string>;
 
-export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: Fertig }) {
+const KEINE_TITEL: Schemas["TitelAusgabe"][] = [];
+
+export function EreignisFormular({
+  akteId,
+  titel = KEINE_TITEL,
+  fertig,
+}: {
+  akteId: string;
+  titel?: Schemas["TitelAusgabe"][];
+  fertig: Fertig;
+}) {
   const [typ, setTyp] = useState<Erfassbar>("zustellung_mahnbescheid");
   const [datum, setDatum] = useState("");
   const [rate, setRate] = useState("");
@@ -214,11 +225,14 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
   const [drAktenzeichen, setDrAktenzeichen] = useState("");
   const [gerichtsvollzieher, setGerichtsvollzieher] = useState("");
   const [vertreter, setVertreter] = useState<VertreterWahl>(KEINE_WAHL);
+  const [titelId, setTitelId] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
   const mitRate = typ === "ratenplan_vereinbart";
   const anordnung = typ === "eintragungsanordnung";
   const wechsel = typ === "vertreterwechsel";
   const [vertreterliste, nachladen] = useVertreterliste(wechsel);
+  // Zustellung, Rechtskraft oder Errichtung nennen optional ihren Titel (E-59).
+  const mitTitel = TITEL_EREIGNISSE.has(typ) && titel.length > 0;
 
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -254,6 +268,7 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
         ...(rateText ? { rate: rateText } : {}),
         ...zurAnordnung,
         ...zumWechsel,
+        ...(mitTitel && titelId ? { titel_id: titelId } : {}),
       },
     });
     if (error) {
@@ -266,6 +281,7 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
     setDrAktenzeichen("");
     setGerichtsvollzieher("");
     setVertreter(KEINE_WAHL);
+    setTitelId("");
     fertig();
   }
 
@@ -337,6 +353,26 @@ export function EreignisFormular({ akteId, fertig }: { akteId: string; fertig: F
             wert={vertreter}
             setWert={setVertreter}
           />
+        )}
+        {mitTitel && (
+          <Feld id="e-titel" label={<>Titel {OPTIONAL}</>}>
+            <div className="kern-form-input__select-wrapper">
+              <select
+                id="e-titel"
+                className="kern-form-input__select"
+                value={titelId}
+                onChange={(e) => setTitelId(e.target.value)}
+              >
+                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                <option value="">kein bestimmter Titel</option>
+                {titel.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {titelText(t)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </Feld>
         )}
         <Absenden>Ereignis erfassen</Absenden>
       </div>

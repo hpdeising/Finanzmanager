@@ -18,6 +18,14 @@ class AktenzeichenUnbekanntError(LookupError):
     """Das Aktenzeichen gehört nicht zur Akte (404)."""
 
 
+class TitelUnbekanntError(LookupError):
+    """Der Titel gehört nicht zur Akte (404)."""
+
+
+class TitelVerwendetError(Exception):
+    """Auf den Titel verweisen noch Ereignisse; er wird nicht gelöscht (409)."""
+
+
 class EreignisUnbekanntError(LookupError):
     """Das Ereignis gibt es nicht, oder es gehört zu einer anderen Akte."""
 

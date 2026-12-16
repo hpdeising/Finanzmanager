@@ -23,6 +23,7 @@ from app.module.verbindlichkeiten.db.modelle import (
     EreignisBeleg,
     EreignisZeile,
     Glaeubiger,
+    TitelZeile,
     Vertreter,
     ZinsregelZeile,
 )
@@ -47,6 +48,7 @@ __all__ = [
     "EreignisBeleg",
     "EreignisZeile",
     "Glaeubiger",
+    "TitelZeile",
     "Vertreter",
     "ZinsregelZeile",
 ]

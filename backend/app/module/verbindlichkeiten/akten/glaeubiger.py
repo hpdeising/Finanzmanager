@@ -34,6 +34,7 @@ _STEUERZEICHEN: Final = re.compile(r"[\x00-\x1f]")
 _NAME: Final[dict[str, str]] = {
     "name": "Der Name",
     "aktenzeichen": "Das Aktenzeichen",
+    "stelle": "Die Stelle",
     "ansprechpartner": "Der Ansprechpartner",
     "telefon": "Die Telefonnummer",
     "email": "Die E-Mail-Adresse",

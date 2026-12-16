@@ -16,6 +16,7 @@ for _eintrag in (
     Protokolliert("akte_freigabe", entitaet="akte_id"),
     Protokolliert("akte_dokument", entitaet="akte_id"),
     Protokolliert("akte_aktenzeichen", entitaet="akte_id"),
+    Protokolliert("titel", entitaet="akte_id"),
     Protokolliert("vertreter"),
     Protokolliert("bestandteil"),
     Protokolliert("zinsregel"),

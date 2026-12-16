@@ -35,6 +35,7 @@ from app.module.verbindlichkeiten.db import (
     BestandteilZeile,
     EreignisZeile,
     Glaeubiger,
+    TitelZeile,
 )
 
 NUR_SCHLIESSEN = "Die Akte hat Buchungen. Sie lässt sich nicht löschen, nur schließen."
@@ -124,6 +125,7 @@ def loesche_akte(
     try:
         # Belege und Zuordnungen der Dokumente entfernt die Datenbank mit (ON DELETE CASCADE).
         session.execute(delete(EreignisZeile).where(EreignisZeile.akte_id == akte_id))
+        session.execute(delete(TitelZeile).where(TitelZeile.akte_id == akte_id))
         session.execute(
             delete(Dokument).where(Dokument.id.in_(dokumente), Dokument.haushalt_id == haushalt_id)
         )

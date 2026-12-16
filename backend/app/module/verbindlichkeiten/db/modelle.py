@@ -47,9 +47,11 @@ from app.module.verbindlichkeiten.domain import (
     Anrechnungsregel,
     Bestandteilart,
     Glaeubigerart,
+    Nachweis,
     Stelle,
     Tageszaehlung,
     Teilung,
+    Titelart,
     Vertreterart,
     Zahltag,
     Zinsbeginn,
@@ -315,6 +317,42 @@ class AkteAktenzeichen(Basis):
     laufnummer: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
 
 
+class TitelZeile(Basis):
+    """Ein Titel der Akte (Kap. 4.5, E-59); mehrere je Akte, in der Reihenfolge der Erfassung.
+
+    Zustellung und Rechtskraft bleiben Ereignisse und verweisen optional auf ihren Titel
+    (``ereignis.titel_id``). Mit der Akte verschwinden ihre Titel. Das Land prüft die Anwendung
+    gegen die Länder der Stammdaten wie beim Land des Gerichts eines Ereignisses; die Datenbank
+    prüft nur die Form, damit keine Stammdaten in einer Migration stehen.
+    """
+
+    __tablename__ = "titel"
+    __table_args__ = (
+        CheckConstraint(_aufzaehlung("art", Titelart), name="art"),
+        CheckConstraint(_aufzaehlung("nachweis", Nachweis), name="nachweis"),
+        CheckConstraint(zeile_ohne_steuerzeichen("stelle", ZEILE), name="stelle"),
+        CheckConstraint(zeile_ohne_steuerzeichen("aktenzeichen", ZEILE), name="aktenzeichen"),
+        CheckConstraint("land ~ '^[A-Z]{2}$'", name="land"),
+        UniqueConstraint("akte_id", "id"),  # Ziel des Verweises aus ereignis
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    akte_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("akte.id", ondelete="CASCADE"), index=True
+    )
+    art: Mapped[str] = mapped_column(Text)
+    stelle: Mapped[str] = mapped_column(Text)
+    land: Mapped[str | None] = mapped_column(Text)
+    aktenzeichen: Mapped[str] = mapped_column(Text)
+    erlassen_am: Mapped[date | None] = mapped_column(Date)
+    nachweis: Mapped[str] = mapped_column(Text)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # Reihenfolge der Erfassung, auch innerhalb einer Transaktion; vergibt die Datenbank.
+    laufnummer: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
+
+
 class AkteKonto(Basis):
     """Konten einer Akte (Kap. 4.2); die Buchungen einer Akte ergeben sich aus ihren Postings."""
 
@@ -399,6 +437,8 @@ class EreignisZeile(Basis):
         CheckConstraint("(typ = 'zahlung') = (buchung_id IS NOT NULL)", name="buchung_bei_zahlung"),
         CheckConstraint("jsonb_typeof(details) = 'object'", name="details_objekt"),
         UniqueConstraint("akte_id", "id"),  # Ziel des Belegs (ereignis_beleg)
+        # Ein Titel derselben Akte (E-59); ohne Titel prüft der Schlüssel nichts.
+        ForeignKeyConstraint(["akte_id", "titel_id"], ["titel.akte_id", "titel.id"]),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -408,6 +448,8 @@ class EreignisZeile(Basis):
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
     buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"), unique=True)
     erfasst_am: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Bei Zustellung, Rechtskraft und Errichtung optional der Titel (E-59).
+    titel_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
 
 
 class AkteFreigabe(Basis):

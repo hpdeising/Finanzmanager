@@ -26,14 +26,19 @@ import {
   STATUS,
   ZINSREGELTYP,
 } from "./texte";
+import { Titel, titelText } from "./Titel";
 
 type Detail = Schemas["AkteDetail"];
 
 /**
- * Angaben zur Eintragungsanordnung oder zum Vertreterwechsel in einer Zeile (Fachkonzept
- * Kap. 4.5, E-59); sonst leer.
+ * Angaben zur Eintragungsanordnung, zum Vertreterwechsel oder der Titel, auf den das Ereignis
+ * verweist, in einer Zeile (Fachkonzept Kap. 4.5, E-59); sonst leer.
  */
-function angabenText(e: Schemas["EreignisAusgabe"]): string {
+function angabenText(e: Schemas["EreignisAusgabe"], titel: Schemas["TitelAusgabe"][]): string {
+  if (e.titel_id) {
+    const genannt = titel.find((t) => t.id === e.titel_id);
+    return genannt ? titelText(genannt) : "";
+  }
   if (e.typ === "vertreterwechsel") {
     // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
     return e.vertreter ? e.vertreter.name : "kein Vertreter";
@@ -299,6 +304,8 @@ export function Akte({ id }: { id: string }) {
 
           <VertreterUndAktenzeichen akte={akte} fertig={lade} />
 
+          <Titel akte={akte} fertig={lade} />
+
           {s && s.aufgaben.length > 0 && (
             <section aria-labelledby="aufgaben" className="kern-stack">
               <h2 className="kern-heading-medium" id="aufgaben">
@@ -356,10 +363,12 @@ export function Akte({ id }: { id: string }) {
                         <td className="kern-table__cell">
                           {EREIGNISTYP[e.typ]}
                           {e.storniert ? " (storniert)" : ""}
-                          {angabenText(e) && (
+                          {angabenText(e, akte.titel) && (
                             <>
                               <br />
-                              <span className="kern-body kern-body--small">{angabenText(e)}</span>
+                              <span className="kern-body kern-body--small">
+                                {angabenText(e, akte.titel)}
+                              </span>
                             </>
                           )}
                         </td>
@@ -403,7 +412,7 @@ export function Akte({ id }: { id: string }) {
                 <h3 className="kern-heading-small">Zahlung erfassen</h3>
                 <ZahlungFormular akteId={id} fertig={lade} />
                 <h3 className="kern-heading-small">Ereignis erfassen</h3>
-                <EreignisFormular akteId={id} fertig={lade} />
+                <EreignisFormular akteId={id} titel={akte.titel} fertig={lade} />
               </>
             )}
           </section>

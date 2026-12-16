@@ -8,9 +8,11 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Glaeubigerart,
     Grund,
     Gruppe,
+    Nachweis,
     Stelle,
     Tageszaehlung,
     Teilung,
+    Titelart,
     Vertreterart,
     Zahltag,
     Zinsbeginn,
@@ -18,6 +20,7 @@ from app.module.verbindlichkeiten.domain.begriffe import (
 )
 from app.module.verbindlichkeiten.domain.eingaben import (
     TEXT_LAENGE,
+    TITEL_EREIGNISSE,
     Aktenparameter,
     Bestandteil,
     Ereignis,
@@ -29,6 +32,7 @@ from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
 
 __all__ = [
     "TEXT_LAENGE",
+    "TITEL_EREIGNISSE",
     "Aktenparameter",
     "Anrechnungsregel",
     "Bestandteil",
@@ -39,9 +43,11 @@ __all__ = [
     "Glaeubigerart",
     "Grund",
     "Gruppe",
+    "Nachweis",
     "Stelle",
     "Tageszaehlung",
     "Teilung",
+    "Titelart",
     "Vertreterart",
     "Zahltag",
     "Zahlung",
