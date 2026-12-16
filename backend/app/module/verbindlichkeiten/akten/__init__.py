@@ -15,6 +15,7 @@ from app.module.verbindlichkeiten.akten.anlegen import (
     lege_bestandteil_an,
     lege_glaeubiger_an,
     loesche_ereignis,
+    setze_oeffentlich_rechtlich,
     storniere_zahlung,
 )
 from app.module.verbindlichkeiten.akten.dokumente import (
@@ -183,6 +184,7 @@ __all__ = [
     "pruefe_vertreter",
     "schliesse_irrtuemlich",
     "schreibe_aktentexte",
+    "setze_oeffentlich_rechtlich",
     "sichtbar",
     "storniere_zahlung",
     "stufe",

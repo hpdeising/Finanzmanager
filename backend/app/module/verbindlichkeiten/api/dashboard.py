@@ -32,7 +32,7 @@ from app.module.verbindlichkeiten.dashboard import (
     verteilung_nach_status,
     zinszuwachs,
 )
-from app.module.verbindlichkeiten.domain import Ereignistyp
+from app.module.verbindlichkeiten.domain import Ereignistyp, fristen_berechnen
 from app.module.verbindlichkeiten.fristen import Fristart, fristen_aus_ereignissen
 from app.module.verbindlichkeiten.status import Aufgabentyp, Status, status_berechnen
 from app.module.verbindlichkeiten.zuordnung import laufende_rate
@@ -83,7 +83,10 @@ def staende(
         except StammdatenError:
             ergebnis = None
         fristen = ()
-        if inhalt.haushalt_land is not None:
+        # Öffentlich-rechtliche Forderungen: keine Fristen bis zur Klärung von P-26 (E-59).
+        if inhalt.haushalt_land is not None and fristen_berechnen(
+            oeffentlich_rechtlich=inhalt.kopf.oeffentlich_rechtlich
+        ):
             try:
                 gefunden, _ = fristen_aus_ereignissen(
                     inhalt.ereignisse, stammdaten.feiertage, inhalt.haushalt_land

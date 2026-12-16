@@ -16,6 +16,7 @@ import { Aktentexte } from "./Aktentexte";
 import { VertreterUndAktenzeichen } from "./Aktenzeichen";
 import { Dokumente } from "./Dokumente";
 import { Freigaben, FremdeAkte } from "./Freigaben";
+import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
 import {
   AUFGABE,
@@ -328,6 +329,8 @@ export function Akte({ id }: { id: string }) {
           {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): „eröffnet am“. */}
           {` · eröffnet am ${formatiereDatum(akte.eroeffnet_am)}`}
           {akte.verbraucherdarlehen ? " · Verbraucherdarlehen" : ""}
+          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Kennzeichen im Kopf. */}
+          {akte.oeffentlich_rechtlich ? " · öffentlich-rechtlich" : ""}
         </p>
       </hgroup>
       <p className="kern-body">
@@ -342,6 +345,12 @@ export function Akte({ id }: { id: string }) {
         </a>{" "}
         (Forderungsaufstellung, Ratenangebot, Quittung, Löschung, Datenkopie, Verjährung)
       </p>
+      <OeffentlichRechtlich
+        akteId={id}
+        wert={akte.oeffentlich_rechtlich}
+        bearbeiten={akte.stufe !== "lesen"}
+        fertig={lade}
+      />
       {akte.stufe !== "eigentuemer" && <FremdeAkte stufe={akte.stufe} />}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {gesperrt && (
@@ -527,7 +536,9 @@ export function Akte({ id }: { id: string }) {
         <h2 className="kern-heading-medium" id="fristen">
           Fristen
         </h2>
-        {akte.fristen && akte.fristen.length > 0 ? (
+        {akte.hinweis_oeffentlich_rechtlich ? (
+          <Meldung art="info">{akte.hinweis_oeffentlich_rechtlich}</Meldung>
+        ) : akte.fristen && akte.fristen.length > 0 ? (
           <div className="kern-table-responsive">
             <table className="kern-table">
               <thead className="kern-table__header">
@@ -561,7 +572,9 @@ export function Akte({ id }: { id: string }) {
         <h2 className="kern-heading-medium" id="verjaehrung">
           Verjährung
         </h2>
-        <Meldung art="info">{akte.verjaehrung_pflichthinweis}</Meldung>
+        <Meldung art="info">
+          {akte.hinweis_oeffentlich_rechtlich ?? akte.verjaehrung_pflichthinweis}
+        </Meldung>
         {akte.verjaehrung_ohne_behauptete_titel ? (
           <UngeklaerteVerjaehrung
             akteId={id}

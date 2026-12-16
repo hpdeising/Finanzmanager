@@ -28,6 +28,7 @@ const DETAIL = {
   titel: [],
   eroeffnet_am: "2024-03-01",
   verbraucherdarlehen: false,
+  oeffentlich_rechtlich: false,
   parameter: {
     anrechnung: "bgb_367",
     reihenfolge: null,
@@ -82,6 +83,7 @@ const DETAIL = {
   verjaehrung: [],
   verjaehrung_ohne_behauptete_titel: null,
   verjaehrung_pflichthinweis: "Verjährung tritt nicht von selbst ein.",
+  hinweis_oeffentlich_rechtlich: null,
   status: {
     status: "mahnverfahren",
     merkmale: [],
@@ -225,6 +227,67 @@ describe("Akte", () => {
     ]);
     const abschnitt = document.querySelector('section[aria-labelledby="verjaehrung"]');
     expect(await barrieren(abschnitt as HTMLElement)).toEqual([]);
+  });
+
+  it("zeigt bei einer öffentlich-rechtlichen Forderung den Hinweis statt Fristen und Verjährung", async () => {
+    const hinweis =
+      "Für öffentlich-rechtliche Forderungen berechnet der Finanzmanager weder Verjährung noch" +
+      " Rechtsbehelfsfristen. Trag Fristen als Wiedervorlage ein.";
+    const attrappe = bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: {
+        ...DETAIL,
+        oeffentlich_rechtlich: true,
+        fristen: null,
+        verjaehrung: null,
+        hinweis_oeffentlich_rechtlich: hinweis,
+      },
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+      [`PUT /api/verbindlichkeiten/akten/${ID}/oeffentlich-rechtlich`]: new Response(null, {
+        status: 204,
+      }),
+    });
+    const { container } = render(<Akte id={ID} />);
+    expect(await screen.findAllByText(hinweis)).toHaveLength(2);
+    expect(screen.getByText(/· öffentlich-rechtlich/)).toBeTruthy();
+    expect(screen.queryByText("17.03.2025")).toBeNull();
+    expect(screen.queryByText("Keine Fristen.")).toBeNull();
+    expect(screen.queryByText("Verjährung tritt nicht von selbst ein.")).toBeNull();
+    // Restschuld und Status wie bei jeder Akte.
+    expect(screen.getByText("862,34 €")).toBeTruthy();
+    expect(screen.getByText("Mahnverfahren")).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Kennzeichen „öffentlich-rechtlich“ entfernen" }),
+    );
+    await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "PUT")).toBe(true));
+    const put = anfragen(attrappe).find((a) => a.method === "PUT");
+    expect(put!.url).toMatch(/\/oeffentlich-rechtlich$/);
+    expect(JSON.parse(await put!.text())).toEqual({ oeffentlich_rechtlich: false });
+  });
+
+  it("kennzeichnet eine Akte als öffentlich-rechtlich, aber nicht mit der Stufe „lesen“", async () => {
+    const attrappe = bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+      [`PUT /api/verbindlichkeiten/akten/${ID}/oeffentlich-rechtlich`]: new Response(null, {
+        status: 204,
+      }),
+    });
+    render(<Akte id={ID} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Als öffentlich-rechtlich kennzeichnen" }),
+    );
+    await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "PUT")).toBe(true));
+    const put = anfragen(attrappe).find((a) => a.method === "PUT");
+    expect(JSON.parse(await put!.text())).toEqual({ oeffentlich_rechtlich: true });
+    cleanup();
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: { ...DETAIL, stufe: "lesen" },
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText(/Du darfst sie nur lesen/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /öffentlich-rechtlich/ })).toBeNull();
   });
 
   it("benennt den Gegenstand der Verjährung wie die Bestandteile", async () => {
