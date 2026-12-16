@@ -34,7 +34,7 @@ function werte(): (string | null)[] {
 
 describe("Glaeubiger", () => {
   it("zeigt die Angaben, eine leere als Strich", async () => {
-    bildeApiNach({ [PFAD]: DETAIL });
+    bildeApiNach({ [PFAD]: DETAIL, [`POST ${PFAD}/chronik`]: [], [`${PFAD}/dokumente`]: [] });
     render(<Glaeubiger id={ID} />);
     expect(await screen.findByRole("heading", { name: "Muster Inkasso GmbH" })).toBeTruthy();
     expect(screen.getByText("Gläubiger · Inkassounternehmen")).toBeTruthy();
@@ -119,7 +119,9 @@ describe("Glaeubiger", () => {
       email: "post@inkasso.example",
       notiz: "Schreibt nur per Brief.",
     });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Speichern" })).toBeNull());
+    // Nach dem Speichern ist das Formular der Angaben fort; „Speichern“ gibt es dann nur noch
+    // für den Schriftverkehr am Gläubiger.
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: /^Notiz/ })).toBeNull());
   });
 
   it("Abbrechen verwirft den Entwurf", async () => {

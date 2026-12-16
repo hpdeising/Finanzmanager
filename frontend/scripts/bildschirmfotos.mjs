@@ -22,7 +22,8 @@
 // auf „liegt vor“ und erfasst eine Zustellung, die auf ihn verweist. In der Chronik der Akte
 // erfasst es zwei Einträge Schriftverkehr, fotografiert Formular, Angebot nach dem Speichern,
 // Liste und Suche und prüft dort Breite und Zielgrößen; die zweite Person sieht die Chronik nur
-// lesend.
+// lesend. Auf der Seite des Gläubigers erfasst es einen Schriftverkehr am Gläubiger mit einem
+// Dokument als Beleg; im getrennten Haushalt sieht die zweite Person diesen Eintrag nicht.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -621,6 +622,76 @@ async function chronikAblauf(browser, akte) {
   }
 }
 
+/** Erfundener Schriftverkehr am Gläubiger, der keine einzelne Akte betrifft. */
+const AM_GLAEUBIGER = {
+  datum: "2026-11-20",
+  richtung: "ausgehend",
+  art: "Brief",
+  text: "Bitte um Auskunft über gespeicherte Daten und eine Aufstellung aller Forderungen.",
+  datei: "Auskunftsersuchen.pdf",
+};
+
+/**
+ * Schriftverkehr und Dokumente am Gläubiger (Fachkonzept Kap. 4.5, E-57). Den Eintrag und sein
+ * Dokument legt nur der erste Durchgang an.
+ */
+async function glaeubigerEintraegeAblauf(browser, akte) {
+  let angelegt = false;
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    await seite.getByRole("link", { name: "Angaben zum Gläubiger" }).click();
+    const bereich = seite.getByRole("region", { name: "Schriftverkehr am Gläubiger" });
+    await bereich.waitFor();
+    if (!angelegt) {
+      await bereich.getByLabel("Datum").fill(AM_GLAEUBIGER.datum);
+      await bereich.getByLabel("Richtung").selectOption(AM_GLAEUBIGER.richtung);
+      await bereich.getByLabel(/^Art/).fill(AM_GLAEUBIGER.art);
+      await bereich.getByLabel(/^Text/).fill(AM_GLAEUBIGER.text);
+      await bereich
+        .getByRole("heading", { name: "Schriftverkehr erfassen" })
+        .scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "glaeubiger-schriftverkehr-erfassen");
+      await bereich.getByRole("button", { name: "Speichern" }).click();
+      await bereich.getByText("Gespeichert.").waitFor();
+      const dokumente = seite.getByRole("region", { name: "Dokumente am Gläubiger" });
+      await dokumente.getByLabel("Datei").setInputFiles({
+        name: AM_GLAEUBIGER.datei,
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.7\n% Beispiel\n"),
+      });
+      await dokumente.getByLabel(/^Beleg zu Ereignis/).selectOption({ index: 1 });
+      await dokumente.getByRole("button", { name: "Hochladen" }).click();
+      await dokumente.getByText("Das Dokument ist gespeichert.").waitFor();
+      angelegt = true;
+    }
+    await bereich.getByText(AM_GLAEUBIGER.text).waitFor();
+    await seite.getByRole("link", { name: AM_GLAEUBIGER.datei }).waitFor();
+    await ruhig(seite);
+    await bereich.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "glaeubiger-schriftverkehr");
+    for (const fund of await zuKleineZiele(seite)) {
+      melde(`Gläubiger bei ${groesse.name}: Ziel zu klein: ${fund}`);
+    }
+    const mehr = await ueberstand(seite);
+    if (mehr > 0) {
+      melde(`Schriftverkehr am Gläubiger bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+    }
+    if (groesse.name === "1366x768") {
+      await bereich.getByLabel("Eingehend").check();
+      await bereich.getByRole("button", { name: "Anzeigen" }).click();
+      await bereich.getByText("Keine Einträge zu dieser Auswahl.").waitFor();
+      await bereich.getByRole("button", { name: "Alle zeigen" }).click();
+      await bereich.getByText(AM_GLAEUBIGER.text).waitFor();
+    }
+    for (const text of konsole) {
+      melde(`Konsole beim Schriftverkehr am Gläubiger (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Ablauf mit zwei Personen (Fachkonzept 11.1, Rechte und Schlüsselwechsel); endgültig. */
 async function mehrerePersonen(browser, akte) {
   const groesse = GROESSEN.find((g) => g.name === "1366x768");
@@ -683,6 +754,17 @@ async function mehrerePersonen(browser, akte) {
   await zweite.seite.getByText(GLAEUBIGER.Ansprechpartner).waitFor();
   if ((await zweite.seite.getByRole("button", { name: "Bearbeiten" }).count()) > 0) {
     melde("Gläubiger über eine Akte: bearbeitbar");
+  }
+  // Im getrennten Haushalt sieht nur, wer ihn angelegt hat, den Schriftverkehr am Gläubiger.
+  await zweite.seite
+    .getByRole("region", { name: "Schriftverkehr am Gläubiger" })
+    .getByText("Am Gläubiger steht noch kein Schriftverkehr.")
+    .waitFor();
+  if ((await zweite.seite.getByText(AM_GLAEUBIGER.text).count()) > 0) {
+    melde("Getrennter Haushalt: Schriftverkehr am Gläubiger einer anderen Person sichtbar");
+  }
+  if ((await zweite.seite.getByRole("link", { name: AM_GLAEUBIGER.datei }).count()) > 0) {
+    melde("Getrennter Haushalt: Dokument am Gläubiger einer anderen Person sichtbar");
   }
   await foto(zweite.seite, groesse, "glaeubiger-nur-lesen");
   // Ebenso den Vertreter.
@@ -886,6 +968,7 @@ async function alleSeiten(browser) {
   await titelAblauf(browser, akte);
   await oeffentlichAblauf(browser, akte);
   await chronikAblauf(browser, akte);
+  await glaeubigerEintraegeAblauf(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [

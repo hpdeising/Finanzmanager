@@ -2,12 +2,15 @@
 // Angaben zu einem Gläubiger (Fachkonzept Kap. 4.5, E-57): Art, Anschrift, IBAN, Ansprechpartner,
 // Telefon, E-Mail und Notiz. Die Notiz steht verschlüsselt in der Datenbank (E-62); lässt sie
 // sich nicht öffnen, erscheint sie als „nicht lesbar“, und die Seite bricht nicht ab. Speichern
-// ersetzt alle Angaben. Wer den Gläubiger nur über eine Akte sieht, liest ihn nur.
+// ersetzt alle Angaben. Wer den Gläubiger nur über eine Akte sieht, liest ihn nur. Darunter
+// stehen Schriftverkehr und Dokumente am Gläubiger, die keine Akte betreffen; beim Bearbeiten
+// der Angaben treten sie zurück.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Meldung } from "../../kern/Meldung";
 import { NICHT_LESBAR } from "./Aktentexte";
+import { GlaeubigerEintraege } from "./GlaeubigerEintraege";
 
 type Detail = Schemas["GlaeubigerDetail"];
 type Art = Schemas["Glaeubigerart"];
@@ -257,6 +260,7 @@ export function Glaeubiger({ id }: { id: string }) {
           </div>
         </form>
       )}
+      {entwurf === null && <GlaeubigerEintraege glaeubigerId={id} />}
     </article>
   );
 }

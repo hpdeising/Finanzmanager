@@ -59,13 +59,16 @@ from app.module.verbindlichkeiten.akten import (
     VertreterUnbekanntError,
     aendere_glaeubiger,
     aendere_schriftverkehr,
+    aendere_schriftverkehr_am_glaeubiger,
     aendere_titel,
     aendere_vertreter,
     akten,
     akten_entfernter,
+    eintraege_am_glaeubiger,
     entziehe,
     erfasse_ereignis,
     erfasse_schriftverkehr,
+    erfasse_schriftverkehr_am_glaeubiger,
     erfasse_zahlung,
     freigaben,
     gib_frei,
@@ -84,6 +87,7 @@ from app.module.verbindlichkeiten.akten import (
     loesche_akte,
     loesche_aktenzeichen,
     loesche_ereignis,
+    loesche_schriftverkehr_am_glaeubiger,
     loesche_titel,
     loeschung,
     pruefe_glaeubiger,
@@ -320,6 +324,115 @@ def aendere_einen_glaeubiger(
             bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
             angaben=Glaeubigerangaben(**eingabe.model_dump()),
         )
+
+
+# --- Schriftverkehr am Gläubiger (Kap. 4.5, 11.1; E-57) -----------------------------------------
+
+
+@router.post("/glaeubiger/{glaeubiger_id}/schriftverkehr", status_code=status.HTTP_201_CREATED)
+def neuer_schriftverkehr_am_glaeubiger(
+    glaeubiger_id: uuid.UUID,
+    eingabe: SchriftverkehrEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> Angelegt:
+    """Schriftverkehr am Gläubiger erfassen, ohne Akte (E-57); für jeden, der den Gläubiger
+    sieht. Der Eintrag gehört dem, der ihn anlegt; in ``haushalt_getrennt`` sieht nur er ihn.
+    Der Text wird mit dem DEK verschlüsselt (E-62). Er wirkt auf keine Akte."""
+    with _fachfehler():
+        return Angelegt(
+            id=erfasse_schriftverkehr_am_glaeubiger(
+                session,
+                person=person,
+                glaeubiger_id=glaeubiger_id,
+                bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+                eintrag=_schriftverkehr(eingabe),
+            )
+        )
+
+
+@router.put(
+    "/glaeubiger/{glaeubiger_id}/schriftverkehr/{ereignis_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def aendere_schriftverkehr_am_glaeubiger_route(
+    glaeubiger_id: uuid.UUID,
+    ereignis_id: uuid.UUID,
+    eingabe: SchriftverkehrEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> None:
+    """Alle Angaben eines Schriftverkehrs am Gläubiger ersetzen (E-57); wer ihn sieht, darf
+    ihn ändern."""
+    with _fachfehler():
+        aendere_schriftverkehr_am_glaeubiger(
+            session,
+            person=person,
+            glaeubiger_id=glaeubiger_id,
+            ereignis_id=ereignis_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            eintrag=_schriftverkehr(eingabe),
+        )
+
+
+@router.delete(
+    "/glaeubiger/{glaeubiger_id}/schriftverkehr/{ereignis_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def loesche_schriftverkehr_am_glaeubiger_route(
+    glaeubiger_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> None:
+    """Schriftverkehr am Gläubiger löschen (E-57); seine Dokumente bleiben am Gläubiger."""
+    with _fachfehler():
+        loesche_schriftverkehr_am_glaeubiger(
+            session, person=person, glaeubiger_id=glaeubiger_id, ereignis_id=ereignis_id
+        )
+
+
+@router.post("/glaeubiger/{glaeubiger_id}/chronik")
+def chronik_am_glaeubiger(
+    glaeubiger_id: uuid.UUID,
+    abfrage: ChronikAbfrage,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+    antwort: Response,
+) -> list[ChronikEintrag]:
+    """Schriftverkehr am Gläubiger nach Datum und Uhrzeit, filterbar nach Richtung, mit Suche
+    in Text und Art (E-57); nur die Einträge, die die Person sieht, nicht die der Akten.
+
+    Die Texte werden nur im Speicher entschlüsselt und durchsucht, ohne Suchindex; die
+    Suchbegriffe stehen im Rumpf der Anfrage (E-62). Die Antwort landet in keinem
+    Zwischenspeicher.
+    """
+    antwort.headers["Cache-Control"] = "no-store"
+    with _fachfehler():
+        eintraege = eintraege_am_glaeubiger(
+            session,
+            person=person,
+            glaeubiger_id=glaeubiger_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        )
+    richtungen = set(abfrage.richtungen)
+    return [
+        ChronikEintrag(
+            id=e.id,
+            typ=e.ereignis.typ,
+            datum=e.ereignis.datum,
+            uhrzeit=_uhrzeit_text(e.ereignis.uhrzeit),
+            richtung=e.ereignis.richtung,
+            art=e.ereignis.art,
+            text=e.text,
+            nicht_lesbar=e.text is None,
+            betrag=None,
+            storniert=False,
+        )
+        for e in eintraege
+        if (not richtungen or e.ereignis.richtung in richtungen)
+        and (not abfrage.suche.strip() or passt_zur_suche(abfrage.suche, e.text, e.ereignis.art))
+    ]
 
 
 # --- Vertreter (Kap. 4.5, E-59) -----------------------------------------------------------------

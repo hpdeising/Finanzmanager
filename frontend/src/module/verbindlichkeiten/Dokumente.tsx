@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Dokumente einer Akte (Fachkonzept 11.1, E-43): hochladen, herunterladen, löschen und einem
-// Ereignis als Beleg zuordnen; ein Ereignis kann mehrere Belege haben. Erlaubt sind PDF, JPEG
+// Dokumente einer Akte oder eines Gläubigers (Fachkonzept 11.1, E-43, E-57): hochladen,
+// herunterladen, löschen und einem Ereignis als Beleg zuordnen; ein Ereignis kann mehrere Belege
+// haben. Am Gläubiger sind das die Einträge des Schriftverkehrs am Gläubiger. Erlaubt sind PDF, JPEG
 // und PNG bis 20 MiB; die Art prüft der Server am Inhalt. Der Server speichert jedes Dokument
 // verschlüsselt; der Browser hält die Datei nur für das Senden, nie in seinem Speicher.
 // Gelöschte Dokumente bleiben in älteren Sicherungen enthalten; das sagt die Oberfläche vor
 // dem Löschen. Wer die Akte nur lesen darf, sieht und lädt die Dokumente nur herunter.
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
@@ -14,7 +15,87 @@ import { Meldung } from "../../kern/Meldung";
 import { EREIGNISTYP } from "./texte";
 
 type Dokument = Schemas["DokumentAusgabe"];
-type Ereignis = Schemas["EreignisAusgabe"];
+/** Was die Liste von einem Ereignis braucht; am Gläubiger kommt es aus dessen Chronik. */
+type Ereignis = { id: string; typ: Schemas["EreignisAusgabe"]["typ"]; datum: string | null };
+type Antwort<T> = Promise<{ data?: T; error?: unknown }>;
+
+/** Wo die Dokumente liegen: an einer Akte oder an einem Gläubiger (E-57, nie an beiden). */
+type Ablage = {
+  liste: () => Antwort<Dokument[]>;
+  hochladen: (datei: File, ereignisId: string) => Antwort<unknown>;
+  zuordnen: (ereignisId: string, dokumentId: string) => Antwort<unknown>;
+  entferne: (ereignisId: string, dokumentId: string) => Antwort<unknown>;
+  loesche: (dokumentId: string) => Antwort<unknown>;
+  inhaltPfad: (dokumentId: string) => string;
+};
+
+// Der Dateiname steht im Header, nie in der URL (Protokolle ohne personenbezogene Daten).
+// openapi-typescript beschreibt binäre Inhalte als string; gesendet wird die Datei selbst.
+function sendung(datei: File) {
+  return {
+    header: { [DATEINAME_KOPF]: kodiereDateiname(datei.name) },
+    body: datei as unknown as string,
+    bodySerializer: (inhalt: string) => inhalt as unknown as Blob,
+    headers: { "Content-Type": "application/octet-stream" },
+  };
+}
+
+function aktenablage(akte_id: string): Ablage {
+  const basis = "/api/verbindlichkeiten/akten";
+  return {
+    liste: () => api.GET(`${basis}/{akte_id}/dokumente`, { params: { path: { akte_id } } }),
+    hochladen: (datei, ereignis_id) => {
+      const { header, ...rest } = sendung(datei);
+      return api.POST(`${basis}/{akte_id}/dokumente`, {
+        params: { path: { akte_id }, query: ereignis_id ? { ereignis_id } : {}, header },
+        ...rest,
+      });
+    },
+    zuordnen: (ereignis_id, dokument_id) =>
+      api.POST(`${basis}/{akte_id}/ereignisse/{ereignis_id}/belege`, {
+        params: { path: { akte_id, ereignis_id } },
+        body: { dokument_id },
+      }),
+    entferne: (ereignis_id, dokument_id) =>
+      api.DELETE(`${basis}/{akte_id}/ereignisse/{ereignis_id}/belege/{dokument_id}`, {
+        params: { path: { akte_id, ereignis_id, dokument_id } },
+      }),
+    loesche: (dokument_id) =>
+      api.DELETE(`${basis}/{akte_id}/dokumente/{dokument_id}`, {
+        params: { path: { akte_id, dokument_id } },
+      }),
+    inhaltPfad: (dokumentId) => `${basis}/${akte_id}/dokumente/${dokumentId}/inhalt`,
+  };
+}
+
+function glaeubigerablage(glaeubiger_id: string): Ablage {
+  const basis = "/api/verbindlichkeiten/glaeubiger";
+  return {
+    liste: () =>
+      api.GET(`${basis}/{glaeubiger_id}/dokumente`, { params: { path: { glaeubiger_id } } }),
+    hochladen: (datei, ereignis_id) => {
+      const { header, ...rest } = sendung(datei);
+      return api.POST(`${basis}/{glaeubiger_id}/dokumente`, {
+        params: { path: { glaeubiger_id }, query: ereignis_id ? { ereignis_id } : {}, header },
+        ...rest,
+      });
+    },
+    zuordnen: (ereignis_id, dokument_id) =>
+      api.POST(`${basis}/{glaeubiger_id}/schriftverkehr/{ereignis_id}/belege`, {
+        params: { path: { glaeubiger_id, ereignis_id } },
+        body: { dokument_id },
+      }),
+    entferne: (ereignis_id, dokument_id) =>
+      api.DELETE(`${basis}/{glaeubiger_id}/schriftverkehr/{ereignis_id}/belege/{dokument_id}`, {
+        params: { path: { glaeubiger_id, ereignis_id, dokument_id } },
+      }),
+    loesche: (dokument_id) =>
+      api.DELETE(`${basis}/{glaeubiger_id}/dokumente/{dokument_id}`, {
+        params: { path: { glaeubiger_id, dokument_id } },
+      }),
+    inhaltPfad: (dokumentId) => `${basis}/${glaeubiger_id}/dokumente/${dokumentId}/inhalt`,
+  };
+}
 
 /** Obergrenze des Servers (20 MiB); größere Dateien sendet die Oberfläche gar nicht erst. */
 export const HOECHSTGROESSE = 20 * 1024 * 1024;
@@ -49,20 +130,22 @@ function ereignisText(e: Ereignis): string {
   return `${EREIGNISTYP[e.typ]} vom ${formatiereDatum(e.datum)}`;
 }
 
-function inhaltPfad(akteId: string, dokumentId: string): string {
-  return `/api/verbindlichkeiten/akten/${akteId}/dokumente/${dokumentId}/inhalt`;
-}
+type Ort = { akteId: string; glaeubigerId?: never } | { glaeubigerId: string; akteId?: never };
 
 export function Dokumente({
-  akteId,
   ereignisse,
   bearbeiten = true,
-}: {
-  akteId: string;
+  ...ort
+}: Ort & {
   ereignisse: Ereignis[];
   /** Hochladen, Löschen und Belege zuordnen; ohne nur Ansehen (Stufe „lesen“). */
   bearbeiten?: boolean;
 }) {
+  const { akteId, glaeubigerId } = ort;
+  const ablage = useMemo(
+    () => (akteId !== undefined ? aktenablage(akteId) : glaeubigerablage(glaeubigerId)),
+    [akteId, glaeubigerId],
+  );
   const [dokumente, setDokumente] = useState<Dokument[]>([]);
   const [fehler, setFehler] = useState<string | null>(null);
   const [erledigt, setErledigt] = useState<string | null>(null);
@@ -77,18 +160,14 @@ export function Dokumente({
   const rueckfrage = useRef<HTMLDivElement>(null);
 
   const lade = useCallback(() => {
-    void api
-      .GET("/api/verbindlichkeiten/akten/{akte_id}/dokumente", {
-        params: { path: { akte_id: akteId } },
-      })
-      .then(({ data, error }) => {
-        if (error || !data) {
-          setFehler(fehlertext(error));
-        } else {
-          setDokumente(data);
-        }
-      });
-  }, [akteId]);
+    void ablage.liste().then(({ data, error }) => {
+      if (error || !data) {
+        setFehler(fehlertext(error));
+      } else {
+        setDokumente(data);
+      }
+    });
+  }, [ablage]);
   // Auch neu laden, wenn sich die Ereignisse ändern: Ein gelöschtes Ereignis nimmt seinen
   // Beleg mit.
   useEffect(lade, [lade, ereignisse]);
@@ -119,18 +198,7 @@ export function Dokumente({
       return;
     }
     setSendet(true);
-    const { error } = await api.POST("/api/verbindlichkeiten/akten/{akte_id}/dokumente", {
-      params: {
-        path: { akte_id: akteId },
-        query: belegZu ? { ereignis_id: belegZu } : {},
-        // Der Dateiname steht im Header, nie in der URL (Protokolle ohne personenbezogene Daten).
-        header: { [DATEINAME_KOPF]: kodiereDateiname(datei.name) },
-      },
-      // openapi-typescript beschreibt binäre Inhalte als string; gesendet wird die Datei selbst.
-      body: datei as unknown as string,
-      bodySerializer: (inhalt) => inhalt as unknown as Blob,
-      headers: { "Content-Type": "application/octet-stream" },
-    });
+    const { error } = await ablage.hochladen(datei, belegZu);
     setSendet(false);
     if (error) {
       setFehler(fehlertext(error));
@@ -147,13 +215,7 @@ export function Dokumente({
   async function zuordnen(ereignis: FormEvent) {
     ereignis.preventDefault();
     setErledigt(null);
-    const { error } = await api.POST(
-      "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/belege",
-      {
-        params: { path: { akte_id: akteId, ereignis_id: zuordnungEreignis } },
-        body: { dokument_id: zuordnungDokument },
-      },
-    );
+    const { error } = await ablage.zuordnen(zuordnungEreignis, zuordnungDokument);
     if (error) {
       setFehler(fehlertext(error));
     } else {
@@ -167,20 +229,14 @@ export function Dokumente({
 
   async function entferneBeleg(ereignisId: string, dokumentId: string) {
     setErledigt(null);
-    const { error } = await api.DELETE(
-      "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}/belege/{dokument_id}",
-      { params: { path: { akte_id: akteId, ereignis_id: ereignisId, dokument_id: dokumentId } } },
-    );
+    const { error } = await ablage.entferne(ereignisId, dokumentId);
     setFehler(error ? fehlertext(error) : null);
     lade();
   }
 
   async function loesche(dokument: Dokument) {
     setErledigt(null);
-    const { error } = await api.DELETE(
-      "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}",
-      { params: { path: { akte_id: akteId, dokument_id: dokument.id } } },
-    );
+    const { error } = await ablage.loesche(dokument.id);
     setZuLoeschen(null);
     if (error) {
       setFehler(fehlertext(error));
@@ -193,13 +249,29 @@ export function Dokumente({
 
   return (
     <section aria-labelledby="dokumente" className="kern-stack">
-      <h2 className="kern-heading-medium" id="dokumente">
-        Dokumente
-      </h2>
-      <p className="kern-body">
-        PDF, JPEG oder PNG bis 20 MiB. Jedes Dokument wird verschlüsselt gespeichert und kann einem
-        Ereignis als Beleg dienen, etwa der Kontoauszug zu einer Zahlung.
-      </p>
+      {akteId !== undefined ? (
+        <>
+          <h2 className="kern-heading-medium" id="dokumente">
+            Dokumente
+          </h2>
+          <p className="kern-body">
+            PDF, JPEG oder PNG bis 20 MiB. Jedes Dokument wird verschlüsselt gespeichert und kann
+            einem Ereignis als Beleg dienen, etwa der Kontoauszug zu einer Zahlung.
+          </p>
+        </>
+      ) : (
+        <>
+          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift und Hinweis. */}
+          <h2 className="kern-heading-medium" id="dokumente">
+            Dokumente am Gläubiger
+          </h2>
+          <p className="kern-body">
+            PDF, JPEG oder PNG bis 20 MiB. Jedes Dokument wird verschlüsselt gespeichert und kann
+            einem Schriftverkehr am Gläubiger als Beleg dienen. Dokumente zu einer Akte gehören in
+            die Akte.
+          </p>
+        </>
+      )}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {erledigt && <Meldung art="success">{erledigt}</Meldung>}
 
@@ -258,7 +330,7 @@ export function Dokumente({
               {dokumente.map((d) => (
                 <tr key={d.id}>
                   <td className="kern-table__cell">
-                    <a className="kern-link" href={inhaltPfad(akteId, d.id)} download={d.dateiname}>
+                    <a className="kern-link" href={ablage.inhaltPfad(d.id)} download={d.dateiname}>
                       {d.dateiname}
                     </a>
                     {d.entwurf && (
@@ -303,7 +375,12 @@ export function Dokumente({
           </table>
         </div>
       ) : (
-        <p className="kern-body">Zu dieser Akte gibt es noch keine Dokumente.</p>
+        <p className="kern-body">
+          {akteId !== undefined
+            ? "Zu dieser Akte gibt es noch keine Dokumente."
+            : // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+              "Am Gläubiger liegen noch keine Dokumente."}
+        </p>
       )}
 
       {belegeNachEreignis.length > 0 && (

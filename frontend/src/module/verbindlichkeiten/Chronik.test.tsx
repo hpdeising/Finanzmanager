@@ -5,7 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
-import { Chronik, zeitpunkt } from "./Chronik";
+import { Chronik } from "./Chronik";
+import { zeitpunkt } from "./Schriftverkehr";
 
 afterEach(() => {
   cleanup();

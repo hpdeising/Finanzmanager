@@ -8,7 +8,8 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
 - ``glaeubiger``: die Notiz am Gläubiger (E-57). Ihr Nachtrag überträgt beim Zugang mit dem
   DEK die freien Felder aus der Zeit vor M9b in die Notiz (``db.altangaben``).
 - ``vertreter``: die Notiz am Vertreter (E-59).
-- ``ereignis``: der Text eines Schriftverkehrs (E-57). Er gehört zum Haushalt seiner Akte.
+- ``ereignis``: der Text eines Schriftverkehrs (E-57). Er gehört zum Haushalt seiner Akte oder,
+  am Gläubiger, zu dem des Gläubigers.
 - ``absender``: der gemerkte Absender der Schreiben (Kap. 9, E-47), eine Zeile je Benutzer.
   Bestand aus der Zeit vor E-62 ist mit dem Zweck
   ``verbindlichkeiten/absender/<Benutzer>/<Version>`` verschlüsselt, ohne Spalte in den
@@ -19,7 +20,7 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
 import uuid
 from typing import Final
 
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session
 
 from app.kern.sicherheit import Benutzer, Schluesselbund
@@ -47,7 +48,12 @@ def _akte_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
 
 
 def _ereignis_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
-    return EreignisZeile.akte_id.in_(select(Akte.id).where(Akte.haushalt_id == haushalt_id))
+    return or_(
+        EreignisZeile.akte_id.in_(select(Akte.id).where(Akte.haushalt_id == haushalt_id)),
+        EreignisZeile.glaeubiger_id.in_(
+            select(Glaeubiger.id).where(Glaeubiger.haushalt_id == haushalt_id)
+        ),
+    )
 
 
 def _glaeubiger_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:

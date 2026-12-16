@@ -3,8 +3,9 @@
 
 Eine Akte ohne Buchungen ist endgültig löschbar. Mit ihr verschwinden ihre Ereignisse, ihre
 Aktenzeichen, ihre Dokumente samt Dateien in der Ablage, ihre Konten und ihr Gläubiger, wenn
-keine andere Akte ihn nutzt. Vertreter bleiben; sie gehören zum Haushalt, nicht zur Akte. In
-älteren Sicherungen bleibt alles bis zu deren Ablauf (E-44).
+keine andere Akte ihn nutzt und keine Einträge oder Dokumente an ihm stehen (E-57). Vertreter
+bleiben; sie gehören zum Haushalt, nicht zur Akte. In älteren Sicherungen bleibt alles bis zu
+deren Ablauf (E-44).
 
 Eine Akte mit Buchungen ist nicht löschbar, nur schließbar (Ereignis ``akte_geschlossen``,
 Kap. 6). Auch eine stornierte Zahlung ist eine Buchung: Ursprung und Storno bleiben im Ledger
@@ -35,6 +36,7 @@ from app.module.verbindlichkeiten.db import (
     BestandteilZeile,
     EreignisZeile,
     Glaeubiger,
+    GlaeubigerDokument,
     TitelZeile,
 )
 
@@ -77,8 +79,15 @@ def _dokumente(session: Session, akte_id: uuid.UUID) -> list[uuid.UUID]:
 
 
 def _glaeubiger_allein(session: Session, akte: Akte) -> bool:
+    """Keine andere Akte nutzt den Gläubiger, und an ihm stehen keine Einträge oder Dokumente
+    (E-57), auch keine, die die löschende Person nicht sieht."""
+    g = akte.glaeubiger_id
     return not session.scalar(
-        select(exists().where(Akte.glaeubiger_id == akte.glaeubiger_id, Akte.id != akte.id))
+        select(
+            exists().where(Akte.glaeubiger_id == g, Akte.id != akte.id)
+            | exists().where(EreignisZeile.glaeubiger_id == g)
+            | exists().where(GlaeubigerDokument.glaeubiger_id == g)
+        )
     )
 
 

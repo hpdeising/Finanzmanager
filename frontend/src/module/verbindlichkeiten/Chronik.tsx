@@ -10,46 +10,29 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
-import { formatiereDatum, heute } from "../../kern/datum";
+import { formatiereDatum } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { NICHT_LESBAR } from "./Aktentexte";
+import {
+  eingabe,
+  entwurfAus,
+  Formular,
+  istGefiltert,
+  Korrektur,
+  leererEntwurf,
+  OHNE_FILTER,
+  Suche,
+  zeitpunkt,
+  type Abfrage,
+  type Eintrag,
+  type Entwurf,
+} from "./Schriftverkehr";
 import { EREIGNISTYP, SCHRIFTRICHTUNG } from "./texte";
 
-type Eintrag = Schemas["ChronikEintrag"];
-type Richtung = Schemas["Schriftrichtung"];
-type Abfrage = { richtungen: Richtung[]; suche: string };
-type Entwurf = { datum: string; uhrzeit: string; richtung: Richtung; art: string; text: string };
 type Bearbeitung = { id: string | null; entwurf: Entwurf; nichtLesbar: boolean };
 /** Ereignisse, die ein Schriftverkehr zusätzlich sein kann (E-57). */
 type Zusatz = "anerkenntnis" | "letzte_verfahrenshandlung";
-
-/** Grenzen in Zeichen wie im Backend (E-57, E-62). */
-export const TEXT_LAENGE = 10000;
-export const ART_LAENGE = 300;
-export const SUCHE_LAENGE = 200;
-
-const RICHTUNGEN = Object.keys(SCHRIFTRICHTUNG) as Richtung[];
-const OHNE_FILTER: Abfrage = { richtungen: [], suche: "" };
-
-function leererEntwurf(): Entwurf {
-  return { datum: heute(), uhrzeit: "", richtung: "eingehend", art: "", text: "" };
-}
-
-function entwurfAus(e: Eintrag): Entwurf {
-  return {
-    datum: e.datum ?? heute(),
-    uhrzeit: e.uhrzeit ?? "",
-    richtung: e.richtung ?? "eingehend",
-    art: e.art ?? "",
-    text: e.text ?? "",
-  };
-}
-
-/** Datum, mit Uhrzeit, wenn eine erfasst ist; ohne Zeitzone, wie eingegeben. */
-export function zeitpunkt(datum: string | null, uhrzeit: string | null): string {
-  return formatiereDatum(datum) + (uhrzeit ? `, ${uhrzeit} Uhr` : "");
-}
 
 function beschreibung(e: Eintrag): string {
   return [
@@ -64,7 +47,6 @@ function beschreibung(e: Eintrag): string {
 export function Chronik({ akteId }: { akteId: string }) {
   const [akte, setAkte] = useState<Schemas["AkteDetail"] | null>(null);
   const [eintraege, setEintraege] = useState<Eintrag[] | null>(null);
-  const [filter, setFilter] = useState<Abfrage>(OHNE_FILTER);
   const [abfrage, setAbfrage] = useState<Abfrage>(OHNE_FILTER);
   const [fehler, setFehler] = useState<string | null>(null);
   const [bearbeitung, setBearbeitung] = useState<Bearbeitung>({
@@ -106,23 +88,6 @@ export function Chronik({ akteId }: { akteId: string }) {
   }, [akteId, abfrage]);
   useEffect(lade, [lade]);
 
-  function suche(ereignis: FormEvent) {
-    ereignis.preventDefault();
-    setAbfrage({ richtungen: filter.richtungen, suche: filter.suche.trim() });
-  }
-
-  function setzeZurueck() {
-    setFilter(OHNE_FILTER);
-    setAbfrage(OHNE_FILTER);
-  }
-
-  function waehleRichtung(richtung: Richtung, an: boolean) {
-    const richtungen = an
-      ? RICHTUNGEN.filter((r) => r === richtung || filter.richtungen.includes(r))
-      : filter.richtungen.filter((r) => r !== richtung);
-    setFilter({ ...filter, richtungen });
-  }
-
   function aendere(e: Eintrag) {
     setAngebot(null);
     setErfasst(null);
@@ -137,13 +102,7 @@ export function Chronik({ akteId }: { akteId: string }) {
   async function speichere(ereignis: FormEvent) {
     ereignis.preventDefault();
     const { id, entwurf } = bearbeitung;
-    const body = {
-      datum: entwurf.datum,
-      uhrzeit: entwurf.uhrzeit || null,
-      richtung: entwurf.richtung,
-      art: entwurf.art.trim() || null,
-      text: entwurf.text,
-    };
+    const body = eingabe(entwurf);
     const { error } =
       id === null
         ? await api.POST("/api/verbindlichkeiten/akten/{akte_id}/schriftverkehr", {
@@ -196,10 +155,7 @@ export function Chronik({ akteId }: { akteId: string }) {
   }
 
   const bearbeitbar = akte !== null && akte.stufe !== "lesen" && !akte.irrtuemlich.geschlossen;
-  const gefiltert = abfrage.richtungen.length > 0 || abfrage.suche !== "";
-  const { entwurf } = bearbeitung;
-  const setze = (teil: Partial<Entwurf>) =>
-    setBearbeitung({ ...bearbeitung, entwurf: { ...entwurf, ...teil } });
+  const gefiltert = istGefiltert(abfrage);
 
   return (
     <article className="kern-stack">
@@ -224,65 +180,12 @@ export function Chronik({ akteId }: { akteId: string }) {
         <h2 className="kern-heading-medium" id="chronik-eintraege">
           Einträge
         </h2>
-        <form
-          role="search"
-          aria-label="Chronik filtern"
-          className="kern-stack"
-          onSubmit={(e) => suche(e)}
-        >
-          <fieldset className="kern-fieldset">
-            {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Filter und Suche. */}
-            <legend className="kern-label">Nur Schriftverkehr dieser Richtung</legend>
-            <div className="kern-hint" id="chronik-richtung-hinweis">
-              Ohne Auswahl erscheinen alle Ereignisse.
-            </div>
-            <div className="kern-fieldset__body fm-aktionen">
-              {RICHTUNGEN.map((r) => (
-                <div className="kern-form-check" key={r}>
-                  <input
-                    id={`chronik-richtung-${r}`}
-                    type="checkbox"
-                    className="kern-form-check__checkbox"
-                    checked={filter.richtungen.includes(r)}
-                    onChange={(e) => waehleRichtung(r, e.target.checked)}
-                    aria-describedby="chronik-richtung-hinweis"
-                  />
-                  <label className="kern-label" htmlFor={`chronik-richtung-${r}`}>
-                    {SCHRIFTRICHTUNG[r]}
-                  </label>
-                </div>
-              ))}
-            </div>
-          </fieldset>
-          <div className="kern-form-input">
-            <label className="kern-label" htmlFor="chronik-suche">
-              Suche im Schriftverkehr <span className="kern-label__optional">(optional)</span>
-            </label>
-            <div className="kern-hint" id="chronik-suche-hinweis">
-              Jedes Wort muss im Text oder in der Art stehen; Groß- und Kleinschreibung zählen
-              nicht.
-            </div>
-            <input
-              id="chronik-suche"
-              type="search"
-              className="kern-form-input__input"
-              maxLength={SUCHE_LAENGE}
-              aria-describedby="chronik-suche-hinweis"
-              value={filter.suche}
-              onChange={(e) => setFilter({ ...filter, suche: e.target.value })}
-            />
-          </div>
-          <div className="fm-aktionen">
-            <button type="submit" className="kern-btn kern-btn--secondary">
-              <span className="kern-label">Anzeigen</span>
-            </button>
-            {gefiltert && (
-              <button type="button" className="kern-btn kern-btn--tertiary" onClick={setzeZurueck}>
-                <span className="kern-label">Alle zeigen</span>
-              </button>
-            )}
-          </div>
-        </form>
+        <Suche
+          abfrage={abfrage}
+          onAbfrage={setAbfrage}
+          legende="Nur Schriftverkehr dieser Richtung"
+          ohneAuswahl="Ohne Auswahl erscheinen alle Ereignisse."
+        />
 
         {eintraege === null ? (
           !fehler && <p className="kern-body">Lädt …</p>
@@ -319,42 +222,14 @@ export function Chronik({ akteId }: { akteId: string }) {
                     </td>
                     {bearbeitbar && (
                       <td className="kern-table__cell kern-table__cell--action">
-                        {e.typ === "schriftverkehr" &&
-                          (loeschen === e.id ? (
-                            <div className="fm-aktionen">
-                              <button
-                                type="button"
-                                className="kern-btn kern-btn--secondary kern-btn--small"
-                                onClick={() => void loesche(e.id)}
-                              >
-                                <span className="kern-label">Endgültig löschen</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="kern-btn kern-btn--tertiary kern-btn--small"
-                                onClick={() => setLoeschen(null)}
-                              >
-                                <span className="kern-label">Behalten</span>
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="fm-aktionen">
-                              <button
-                                type="button"
-                                className="kern-btn kern-btn--tertiary kern-btn--small"
-                                onClick={() => aendere(e)}
-                              >
-                                <span className="kern-label">Ändern</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="kern-btn kern-btn--tertiary kern-btn--small"
-                                onClick={() => setLoeschen(e.id)}
-                              >
-                                <span className="kern-label">Löschen</span>
-                              </button>
-                            </div>
-                          ))}
+                        {e.typ === "schriftverkehr" && (
+                          <Korrektur
+                            rueckfrage={loeschen === e.id}
+                            onAendern={() => aendere(e)}
+                            onLoeschen={() => void loesche(e.id)}
+                            onRueckfrage={(offen) => setLoeschen(offen ? e.id : null)}
+                          />
+                        )}
                       </td>
                     )}
                   </tr>
@@ -403,100 +278,13 @@ export function Chronik({ akteId }: { akteId: string }) {
               durch das, was im Feld steht.
             </Meldung>
           )}
-          <form className="kern-stack" onSubmit={(e) => void speichere(e)}>
-            <div className="fm-formular">
-              {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Beschriftungen. */}
-              <div className="kern-form-input">
-                <label className="kern-label" htmlFor="sv-datum">
-                  Datum
-                </label>
-                <input
-                  id="sv-datum"
-                  ref={erstesFeld}
-                  type="date"
-                  className="kern-form-input__input"
-                  required
-                  value={entwurf.datum}
-                  onChange={(e) => setze({ datum: e.target.value })}
-                />
-              </div>
-              <div className="kern-form-input">
-                <label className="kern-label" htmlFor="sv-uhrzeit">
-                  Uhrzeit <span className="kern-label__optional">(optional)</span>
-                </label>
-                <input
-                  id="sv-uhrzeit"
-                  type="time"
-                  className="kern-form-input__input"
-                  value={entwurf.uhrzeit}
-                  onChange={(e) => setze({ uhrzeit: e.target.value })}
-                />
-              </div>
-              <div className="kern-form-input">
-                <label className="kern-label" htmlFor="sv-richtung">
-                  Richtung
-                </label>
-                <div className="kern-form-input__select-wrapper">
-                  <select
-                    id="sv-richtung"
-                    className="kern-form-input__select"
-                    value={entwurf.richtung}
-                    onChange={(e) => setze({ richtung: e.target.value as Richtung })}
-                  >
-                    {RICHTUNGEN.map((r) => (
-                      <option key={r} value={r}>
-                        {SCHRIFTRICHTUNG[r]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="kern-form-input">
-                <label className="kern-label" htmlFor="sv-art">
-                  Art <span className="kern-label__optional">(optional)</span>
-                </label>
-                <div className="kern-hint" id="sv-art-hinweis">
-                  Etwa Brief, E-Mail, Telefonat oder Gespräch.
-                </div>
-                <input
-                  id="sv-art"
-                  className="kern-form-input__input"
-                  maxLength={ART_LAENGE}
-                  aria-describedby="sv-art-hinweis"
-                  value={entwurf.art}
-                  onChange={(e) => setze({ art: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="kern-form-input">
-              <label className="kern-label" htmlFor="sv-text">
-                Text
-              </label>
-              <div className="kern-hint" id="sv-text-hinweis">
-                Inhalt oder Zusammenfassung, bis 10.000 Zeichen. Er wird verschlüsselt gespeichert.
-              </div>
-              <textarea
-                id="sv-text"
-                className="kern-form-input__input"
-                rows={8}
-                required
-                maxLength={TEXT_LAENGE}
-                aria-describedby="sv-text-hinweis"
-                value={entwurf.text}
-                onChange={(e) => setze({ text: e.target.value })}
-              />
-            </div>
-            <div className="fm-aktionen">
-              <button type="submit" className="kern-btn kern-btn--primary">
-                <span className="kern-label">Speichern</span>
-              </button>
-              {bearbeitung.id !== null && (
-                <button type="button" className="kern-btn kern-btn--tertiary" onClick={brichAb}>
-                  <span className="kern-label">Abbrechen</span>
-                </button>
-              )}
-            </div>
-          </form>
+          <Formular
+            entwurf={bearbeitung.entwurf}
+            onEntwurf={(entwurf) => setBearbeitung({ ...bearbeitung, entwurf })}
+            onSpeichern={(e) => void speichere(e)}
+            onAbbrechen={bearbeitung.id === null ? undefined : brichAb}
+            erstesFeld={erstesFeld}
+          />
         </section>
       )}
     </article>

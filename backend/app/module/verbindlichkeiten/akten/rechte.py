@@ -22,10 +22,10 @@ Wer keine Stufe hat, sieht die Akte nicht; sie antwortet wie eine nicht vorhande
 """
 
 import uuid
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from sqlalchemy import ColumnElement, String, and_, case, cast, exists, literal, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import QueryableAttribute, Session
 
 from app.kern.sicherheit import Benutzer, Person
 from app.module.verbindlichkeiten.akten.fehler import (
@@ -148,6 +148,24 @@ def pruefe_glaeubiger(
     if aendern and not bearbeitbar:
         raise KeinRechtError(GLAEUBIGER_NUR_LESEN)
     return bearbeitbar
+
+
+def eintrag_sichtbar(person: Person, eigentuemer: QueryableAttribute[Any]) -> ColumnElement[bool]:
+    """Bedingung für einen Eintrag am Gläubiger: Die Person sieht ihn (Kap. 11.1; E-54, E-57).
+
+    Ein Eintrag am Gläubiger gehört dem, der ihn anlegt; in ``haushalt_getrennt`` sieht nur er
+    ihn. Sonst sieht ihn jeder im Haushalt, der den Gläubiger sieht, solange der Eigentümer
+    aktiv ist; Einträge einer entfernten Person werden behandelt wie ihre Akten. Den Gläubiger
+    prüft der Aufrufer (``pruefe_glaeubiger``). Annahme bis zur Entscheidung, wie beim
+    Gläubiger (``glaeubiger_bearbeitbar``): Wer einen Eintrag sieht, darf ihn auch ändern und
+    löschen. ``eigentuemer`` ist die Spalte des Eigentümers, am Ereignis oder am Dokument.
+    """
+    bedingungen: list[ColumnElement[bool]] = [eigentuemer == person.benutzer_id]
+    if not person.getrennt:
+        bedingungen.append(
+            exists().where(Benutzer.id == eigentuemer, Benutzer.deaktiviert_am.is_(None))
+        )
+    return or_(*bedingungen)
 
 
 def _vertreter_angelegt_von_aktiv() -> ColumnElement[bool]:

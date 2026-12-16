@@ -438,6 +438,11 @@ class EreignisZeile(Basis):
     in den Details und einen Text, verschlüsselt mit dem DEK (E-57, E-62; angemeldet in
     ``db.texte``); ``schluesselversion`` ist ``NULL`` genau dann, wenn es keinen Text gibt. Die
     Uhrzeit ist optional, ohne Zeitzone, so wie eingegeben (Migration 0030).
+
+    Statt der Akte kann ein Gläubiger stehen, genau eines von beiden (E-57, Migration 0031):
+    Ein Schriftverkehr am Gläubiger ist ein Ereignis ohne Akte und gehört dem, der ihn anlegt
+    (``eigentuemer_id``, nur am Gläubiger). Akte, Gläubiger und Eigentümer ändern sich nie;
+    das und den Haushalt des Eigentümers prüft ein Trigger.
     """
 
     __tablename__ = "ereignis"
@@ -445,7 +450,7 @@ class EreignisZeile(Basis):
         CheckConstraint("typ ~ '^[a-z_]+$'", name="typ_format"),
         CheckConstraint("(typ = 'zahlung') = (buchung_id IS NOT NULL)", name="buchung_bei_zahlung"),
         CheckConstraint("jsonb_typeof(details) = 'object'", name="details_objekt"),
-        UniqueConstraint("akte_id", "id"),  # Ziel des Belegs (ereignis_beleg)
+        UniqueConstraint("akte_id", "id"),  # Ziel des Belegs bis Migration 0031
         # Ein Titel derselben Akte (E-59); ohne Titel prüft der Schlüssel nichts.
         ForeignKeyConstraint(["akte_id", "titel_id"], ["titel.akte_id", "titel.id"]),
         CheckConstraint("extract(second FROM uhrzeit) = 0", name="uhrzeit_minute"),
@@ -465,10 +470,23 @@ class EreignisZeile(Basis):
             f" ({', '.join(repr(r) for r in SCHRIFTRICHTUNGEN)}), false))",
             name="schriftverkehr_angaben",
         ),
+        CheckConstraint(
+            "(akte_id IS NULL) <> (glaeubiger_id IS NULL)", name="akte_oder_glaeubiger"
+        ),
+        CheckConstraint(
+            "(glaeubiger_id IS NULL) = (eigentuemer_id IS NULL)", name="eigentuemer_am_glaeubiger"
+        ),
+        CheckConstraint(
+            "akte_id IS NOT NULL OR (typ = 'schriftverkehr' AND titel_id IS NULL)",
+            name="ohne_akte_nur_schriftverkehr",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
-    akte_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("akte.id"), index=True)
+    akte_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("akte.id"), index=True)
+    # Ab M9b statt der Akte (E-57): der Gläubiger und wem der Eintrag gehört.
+    glaeubiger_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("glaeubiger.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("benutzer.id"), index=True)
     typ: Mapped[str] = mapped_column(Text)
     datum: Mapped[date | None] = mapped_column(Date)
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
@@ -519,31 +537,44 @@ class AkteDokument(Basis):
     entwurf: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
 
 
+class GlaeubigerDokument(Basis):
+    """Dokument am Gläubiger (Kap. 4.5, E-57), für Belege von Schriftverkehr am Gläubiger.
+
+    Es gehört wie ein Eintrag am Gläubiger dem, der es anlegt. Ein Dokument steht in
+    ``akte_dokument`` oder hier, nie in beiden; das und den gemeinsamen Haushalt von Dokument,
+    Gläubiger und Eigentümer prüfen Trigger (Migration 0031). Wird das Dokument gelöscht,
+    verschwindet die Zeile mit; die Laufzeitrolle legt Zeilen nur an.
+    """
+
+    __tablename__ = "glaeubiger_dokument"
+
+    glaeubiger_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("glaeubiger.id"), primary_key=True)
+    dokument_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("dokument.id", ondelete="CASCADE"), primary_key=True, unique=True
+    )
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), index=True)
+
+
 class EreignisBeleg(Basis):
-    """Beleg eines Ereignisses (Kap. 4.5): ein Dokument derselben Akte.
+    """Beleg eines Ereignisses (Kap. 4.5): ein Dokument derselben Akte oder desselben Gläubigers.
 
     Eine eigene Tabelle statt einer Spalte am Ereignis, weil ein Ereignis mit Buchung
     unveränderlich ist (Kap. 4.1); der Beleg einer Zahlung lässt sich trotzdem nachreichen.
     Ein Ereignis kann mehrere Belege haben, etwa die Seiten eines Briefs als einzelne Fotos;
-    dasselbe Dokument belegt es höchstens einmal (E-43, Migration 0009). Die zusammengesetzten
-    Fremdschlüssel sichern, dass Ereignis und Dokument zur selben Akte gehören.
+    dasselbe Dokument belegt es höchstens einmal (E-43, Migration 0009). Dass Ereignis und
+    Dokument zur selben Akte oder zum selben Gläubiger gehören, prüft ab Migration 0031 ein
+    Trigger (E-57); bei einem Beleg am Gläubiger ist ``akte_id`` leer.
     """
 
     __tablename__ = "ereignis_beleg"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["akte_id", "ereignis_id"], ["ereignis.akte_id", "ereignis.id"], ondelete="CASCADE"
-        ),
-        ForeignKeyConstraint(
-            ["akte_id", "dokument_id"],
-            ["akte_dokument.akte_id", "akte_dokument.dokument_id"],
-            ondelete="CASCADE",
-        ),
-    )
 
-    ereignis_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    akte_id: Mapped[uuid.UUID] = mapped_column()
-    dokument_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, index=True)
+    ereignis_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ereignis.id", ondelete="CASCADE"), primary_key=True
+    )
+    akte_id: Mapped[uuid.UUID | None] = mapped_column()
+    dokument_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("dokument.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
 
 
 class Absender(Basis):
