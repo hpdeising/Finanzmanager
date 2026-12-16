@@ -250,6 +250,8 @@ class Akte(Basis):
     # Bis zur Entscheidung über P-11 (Kap. 4.5).
     richtung: Mapped[str] = mapped_column(Text, server_default=sql_text("'verbindlichkeit'"))
     verbraucherdarlehen: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    # Öffentlich-rechtliche Forderung: keine Fristen und keine Verjährung (E-59, P-26).
+    oeffentlich_rechtlich: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     anrechnung: Mapped[str] = mapped_column(
         Text, server_default=sql_text(f"'{Anrechnungsregel.BGB_367.value}'")
     )

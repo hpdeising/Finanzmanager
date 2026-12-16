@@ -89,6 +89,7 @@ from app.module.verbindlichkeiten.akten import (
     pruefe_vertreter,
     schliesse_irrtuemlich,
     schreibe_aktentexte,
+    setze_oeffentlich_rechtlich,
     storniere_zahlung,
     stufen,
     uebertrage,
@@ -125,6 +126,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     GlaeubigerEingabe,
     IrrtuemlichAusgabe,
     LoeschungAusgabe,
+    OeffentlichRechtlichEingabe,
     Parameter,
     StatusAusgabe,
     TitelAusgabe,
@@ -145,6 +147,7 @@ from app.module.verbindlichkeiten.api.schemas import (
 from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.db import Glaeubiger, Vertreter
 from app.module.verbindlichkeiten.domain import (
+    HINWEIS_OEFFENTLICH_RECHTLICH,
     Aktenparameter,
     Bestandteil,
     EingabeUngueltigError,
@@ -153,6 +156,7 @@ from app.module.verbindlichkeiten.domain import (
     Vertreterart,
     Zahlung,
     Zinsregel,
+    fristen_berechnen,
     vertreter_am,
 )
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
@@ -483,6 +487,7 @@ def neue_akte(eingabe: AkteEingabe, session: Sitzung, person: PersonAbh) -> Ange
             glaeubiger_id=eingabe.glaeubiger_id,
             parameter=parameter,
             verbraucherdarlehen=eingabe.verbraucherdarlehen,
+            oeffentlich_rechtlich=eingabe.oeffentlich_rechtlich,
             aktenzeichen_glaeubiger=eingabe.aktenzeichen_glaeubiger,
         )
     return Angelegt(id=akte_id)
@@ -582,6 +587,17 @@ def schreibe_texte(
                 einschaetzung=eingabe.einschaetzung,
             ),
         )
+
+
+@router.put("/akten/{akte_id}/oeffentlich-rechtlich", status_code=status.HTTP_204_NO_CONTENT)
+def kennzeichne_oeffentlich_rechtlich(
+    akte_id: uuid.UUID, eingabe: OeffentlichRechtlichEingabe, session: Sitzung, person: PersonAbh
+) -> None:
+    """Kennzeichen öffentlich-rechtlich setzen oder entfernen (E-59, P-26); ab Stufe
+    ``bearbeiten``. Auch eine als irrtümlich angelegt geschlossene Akte nimmt es an."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        setze_oeffentlich_rechtlich(session, akte_id=akte_id, wert=eingabe.oeffentlich_rechtlich)
 
 
 @router.delete("/akten/{akte_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1004,8 +1020,11 @@ def _detail(
             hinweise.append(f"Keine Berechnung: {fehler}")
 
     land = inhalt.haushalt_land
+    hinweis_oeffentlich: str | None = None
     if irrtuemlich_geschlossen:
         pass
+    elif not fristen_berechnen(oeffentlich_rechtlich=inhalt.kopf.oeffentlich_rechtlich):
+        hinweis_oeffentlich = HINWEIS_OEFFENTLICH_RECHTLICH
     elif land is None:
         hinweise.append(OHNE_BUNDESLAND)
     else:
@@ -1126,6 +1145,7 @@ def _detail(
         vertreter=genannt.get(vertreter_id) if vertreter_id is not None else None,
         eroeffnet_am=inhalt.kopf.eroeffnet_am,
         verbraucherdarlehen=inhalt.verbraucherdarlehen,
+        oeffentlich_rechtlich=inhalt.kopf.oeffentlich_rechtlich,
         parameter=Parameter(
             anrechnung=p.anrechnung,
             reihenfolge=list(p.reihenfolge) if p.reihenfolge is not None else None,
@@ -1179,6 +1199,7 @@ def _detail(
         verjaehrung=verjaehrung,
         verjaehrung_ohne_behauptete_titel=verjaehrung_ohne,
         verjaehrung_pflichthinweis=PFLICHTHINWEIS,
+        hinweis_oeffentlich_rechtlich=hinweis_oeffentlich,
         status=akte_status,
         hinweise=hinweise,
         loeschung=loeschung,

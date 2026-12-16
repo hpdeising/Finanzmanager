@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Neue Akte anlegen: Gläubiger wählen oder neu anlegen, Aktenzeichen, Verbraucherdarlehen.
+// Neue Akte anlegen: Gläubiger wählen oder neu anlegen, Aktenzeichen, Verbraucherdarlehen,
+// öffentlich-rechtliche Forderung (E-59).
 // Die Aktenparameter gelten mit den Voreinstellungen des Fachkonzepts (Kap. 5.1).
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -14,6 +15,7 @@ export function NeueAkte({ angelegt }: { angelegt: (id: string) => void }) {
   const [name, setName] = useState("");
   const [aktenzeichen, setAktenzeichen] = useState("");
   const [verbraucherdarlehen, setVerbraucherdarlehen] = useState(false);
+  const [oeffentlichRechtlich, setOeffentlichRechtlich] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,6 +43,7 @@ export function NeueAkte({ angelegt }: { angelegt: (id: string) => void }) {
         glaeubiger_id: glaeubigerId,
         aktenzeichen_glaeubiger: aktenzeichen || null,
         verbraucherdarlehen,
+        oeffentlich_rechtlich: oeffentlichRechtlich,
       },
     });
     if (error || !data) {
@@ -112,6 +115,19 @@ export function NeueAkte({ angelegt }: { angelegt: (id: string) => void }) {
           />
           <label className="kern-label" htmlFor="verbraucherdarlehen">
             Verbraucherdarlehen
+          </label>
+        </div>
+        <div className="kern-form-check">
+          <input
+            id="oeffentlich-rechtlich"
+            type="checkbox"
+            className="kern-form-check__checkbox"
+            checked={oeffentlichRechtlich}
+            onChange={(e) => setOeffentlichRechtlich(e.target.checked)}
+          />
+          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Kennzeichen. */}
+          <label className="kern-label" htmlFor="oeffentlich-rechtlich">
+            Öffentlich-rechtliche Forderung, etwa aus einem Bescheid einer Behörde
           </label>
         </div>
         <div className="fm-formular__absenden">

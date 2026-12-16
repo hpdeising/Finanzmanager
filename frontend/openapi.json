@@ -170,6 +170,18 @@
             "title": "Glaeubiger Name",
             "type": "string"
           },
+          "hinweis_oeffentlich_rechtlich": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hinweis statt Fristen und Verjährung bei einer öffentlich-rechtlichen Forderung (Kap. 5.4, 5.5, P-26); dann sind ``fristen`` und ``verjaehrung`` null. Sonst null.",
+            "title": "Hinweis Oeffentlich Rechtlich"
+          },
           "hinweise": {
             "items": {
               "type": "string"
@@ -187,6 +199,11 @@
           },
           "loeschung": {
             "$ref": "#/components/schemas/LoeschungAusgabe"
+          },
+          "oeffentlich_rechtlich": {
+            "description": "Öffentlich-rechtliche Forderung (E-59).",
+            "title": "Oeffentlich Rechtlich",
+            "type": "boolean"
           },
           "parameter": {
             "$ref": "#/components/schemas/Parameter"
@@ -283,6 +300,7 @@
           "titel",
           "eroeffnet_am",
           "verbraucherdarlehen",
+          "oeffentlich_rechtlich",
           "parameter",
           "bestandteile",
           "ereignisse",
@@ -291,6 +309,7 @@
           "verjaehrung",
           "verjaehrung_ohne_behauptete_titel",
           "verjaehrung_pflichthinweis",
+          "hinweis_oeffentlich_rechtlich",
           "status",
           "hinweise",
           "loeschung",
@@ -321,6 +340,12 @@
             "format": "uuid",
             "title": "Glaeubiger Id",
             "type": "string"
+          },
+          "oeffentlich_rechtlich": {
+            "default": false,
+            "description": "Öffentlich-rechtliche Forderung: keine Fristen und keine Verjährung, nur ein Hinweis (E-59, P-26).",
+            "title": "Oeffentlich Rechtlich",
+            "type": "boolean"
           },
           "parameter": {
             "$ref": "#/components/schemas/Parameter"
@@ -2880,6 +2905,21 @@
           "einladungscode"
         ],
         "title": "NeueEinladungAusgabe",
+        "type": "object"
+      },
+      "OeffentlichRechtlichEingabe": {
+        "additionalProperties": false,
+        "description": "Kennzeichen öffentlich-rechtlich setzen oder entfernen (E-59).",
+        "properties": {
+          "oeffentlich_rechtlich": {
+            "title": "Oeffentlich Rechtlich",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "oeffentlich_rechtlich"
+        ],
+        "title": "OeffentlichRechtlichEingabe",
         "type": "object"
       },
       "Parameter": {
@@ -6704,6 +6744,53 @@
           }
         },
         "summary": "Schliesse Als Irrtuemlich",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/oeffentlich-rechtlich": {
+      "put": {
+        "description": "Kennzeichen öffentlich-rechtlich setzen oder entfernen (E-59, P-26); ab Stufe\n``bearbeiten``. Auch eine als irrtümlich angelegt geschlossene Akte nimmt es an.",
+        "operationId": "kennzeichne_oeffentlich_rechtlich_api_verbindlichkeiten_akten__akte_id__oeffentlich_rechtlich_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OeffentlichRechtlichEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Kennzeichne Oeffentlich Rechtlich",
         "tags": [
           "verbindlichkeiten"
         ]

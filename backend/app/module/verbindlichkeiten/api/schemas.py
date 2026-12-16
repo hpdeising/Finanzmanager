@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool
 
 from app.kern.web import Betragstext, Dezimaltext
 from app.module.verbindlichkeiten.akten.glaeubiger import NOTIZ
@@ -146,7 +146,20 @@ class AkteEingabe(_Eingabe):
         default=None, description="Wird das erste Aktenzeichen der Akte, Stelle Gläubiger (E-59)."
     )
     verbraucherdarlehen: bool = False
+    oeffentlich_rechtlich: bool = Field(
+        default=False,
+        description=(
+            "Öffentlich-rechtliche Forderung: keine Fristen und keine Verjährung, nur ein Hinweis"
+            " (E-59, P-26)."
+        ),
+    )
     parameter: Parameter = Field(default_factory=Parameter)
+
+
+class OeffentlichRechtlichEingabe(_Eingabe):
+    """Kennzeichen öffentlich-rechtlich setzen oder entfernen (E-59)."""
+
+    oeffentlich_rechtlich: StrictBool
 
 
 class AktentexteEingabe(_Eingabe):
@@ -482,6 +495,7 @@ class AkteDetail(BaseModel):
     )
     eroeffnet_am: date = Field(description="Tag der Eröffnung (Kap. 4.3, E-63).")
     verbraucherdarlehen: bool
+    oeffentlich_rechtlich: bool = Field(description="Öffentlich-rechtliche Forderung (E-59).")
     parameter: Parameter
     bestandteile: list[BestandteilAusgabe]
     ereignisse: list[EreignisAusgabe]
@@ -497,6 +511,12 @@ class AkteDetail(BaseModel):
         )
     )
     verjaehrung_pflichthinweis: str
+    hinweis_oeffentlich_rechtlich: str | None = Field(
+        description=(
+            "Hinweis statt Fristen und Verjährung bei einer öffentlich-rechtlichen Forderung"
+            " (Kap. 5.4, 5.5, P-26); dann sind ``fristen`` und ``verjaehrung`` null. Sonst null."
+        )
+    )
     status: StatusAusgabe | None
     hinweise: list[str]
     loeschung: LoeschungAusgabe

@@ -139,6 +139,7 @@ def lege_akte_an(
     glaeubiger_id: uuid.UUID,
     parameter: Aktenparameter | None = None,
     verbraucherdarlehen: bool = False,
+    oeffentlich_rechtlich: bool = False,
     aktenzeichen_glaeubiger: str | None = None,
     richtung: str = "verbindlichkeit",
     eroeffnet_am: date | None = None,
@@ -146,6 +147,7 @@ def lege_akte_an(
     """Akte mit Zahlungskonto anlegen; Voreinstellungen der Parameter wie in Kap. 5.1.
 
     ``eigentuemer_id`` ist die Person, der die Akte gehört (Kap. 4.5, ab M9a).
+    ``oeffentlich_rechtlich`` kennzeichnet eine öffentlich-rechtliche Forderung (E-59).
     ``aktenzeichen_glaeubiger`` wird das erste Aktenzeichen der Akte, mit der Stelle
     ``glaeubiger`` (E-59); leer ergibt keines.
     ``eroeffnet_am`` ist der Tag der Eröffnung (Kap. 4.3); ohne Angabe der Tag der Anlage in
@@ -170,6 +172,7 @@ def lege_akte_an(
         glaeubiger_id=glaeubiger_id,
         richtung=richtung,
         verbraucherdarlehen=verbraucherdarlehen,
+        oeffentlich_rechtlich=oeffentlich_rechtlich,
         anrechnung=parameter.anrechnung.value,
         reihenfolge=[g.value for g in parameter.reihenfolge] if parameter.reihenfolge else None,
         tageszaehlung=parameter.tageszaehlung.value,
@@ -433,6 +436,22 @@ def ereignis_aus(
 
 
 # --- Hilfen -------------------------------------------------------------------------------------
+
+
+def setze_oeffentlich_rechtlich(session: Session, *, akte_id: uuid.UUID, wert: bool) -> None:
+    """Kennzeichen öffentlich-rechtlich setzen oder entfernen (E-59, P-26).
+
+    Das Kennzeichen ist eine Angabe des Nutzers; Fristen und Verjährung folgen daraus und werden
+    nie gespeichert. Auch eine als irrtümlich angelegt geschlossene Akte nimmt es an; E-46 sperrt
+    nur Ereignisse, Zahlungen und Bestandteile.
+
+    Raises:
+        AkteUnbekanntError: wenn es die Akte nicht gibt.
+    """
+    akte = _akte(session, akte_id)
+    if akte.oeffentlich_rechtlich != wert:
+        akte.oeffentlich_rechtlich = wert
+        session.flush()
 
 
 def _akte(session: Session, akte_id: uuid.UUID) -> Akte:

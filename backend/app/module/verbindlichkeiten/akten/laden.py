@@ -67,6 +67,8 @@ class AktenKopf:
     """Tag der Eröffnung (Kap. 4.3, E-63)."""
     irrtuemlich: bool = False
     """Als irrtümlich angelegt geschlossen (E-46)."""
+    oeffentlich_rechtlich: bool = False
+    """Öffentlich-rechtliche Forderung (E-59, P-26)."""
     aktenzeichen: tuple[Aktenzeichen, ...] = ()
     """Alle Aktenzeichen der Akte in der Reihenfolge der Erfassung (E-59)."""
 
@@ -197,6 +199,7 @@ def _kopf(
         angelegt_am=akte.angelegt_am,
         eroeffnet_am=akte.eroeffnet_am,
         irrtuemlich=irrtuemlich,
+        oeffentlich_rechtlich=akte.oeffentlich_rechtlich,
         aktenzeichen=aktenzeichen,
     )
 

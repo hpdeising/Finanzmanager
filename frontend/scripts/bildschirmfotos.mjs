@@ -514,6 +514,31 @@ async function titelAblauf(browser, akte) {
   }
 }
 
+/**
+ * Kennzeichen „öffentlich-rechtlich“ setzen und wieder entfernen (Fachkonzept Kap. 5.4, E-59): Statt
+ * Fristen und Verjährung steht der Hinweis da. Danach ist die Akte wie vorher.
+ */
+async function oeffentlichAblauf(browser, akte) {
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    await seite.getByRole("button", { name: "Als öffentlich-rechtlich kennzeichnen" }).click();
+    const fristen = seite.getByRole("region", { name: "Fristen", exact: true });
+    await fristen.getByText(/weder Verjährung noch Rechtsbehelfsfristen/).waitFor();
+    await fristen.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-oeffentlich-rechtlich");
+    await seite
+      .getByRole("button", { name: "Kennzeichen „öffentlich-rechtlich“ entfernen" })
+      .click();
+    await seite.getByRole("button", { name: "Als öffentlich-rechtlich kennzeichnen" }).waitFor();
+    for (const text of konsole) {
+      melde(`Konsole beim Kennzeichen öffentlich-rechtlich (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Ablauf mit zwei Personen (Fachkonzept 11.1, Rechte und Schlüsselwechsel); endgültig. */
 async function mehrerePersonen(browser, akte) {
   const groesse = GROESSEN.find((g) => g.name === "1366x768");
@@ -767,6 +792,7 @@ async function alleSeiten(browser) {
   await glaeubigerSeite(browser, akte);
   await vertreterAblauf(browser, akte);
   await titelAblauf(browser, akte);
+  await oeffentlichAblauf(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [
