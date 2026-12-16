@@ -4,7 +4,8 @@
 Protokolliert werden Akten und alles, was zu ihnen gehört, Gläubiger, Vertreter, Freigaben
 und der Absender. Bei Verknüpfungstabellen ist die Entität die Seite, zu der die Verknüpfung
 gehört: die Akte, auch beim Aktenzeichen; beim Beleg das Ereignis; beim Dokument am Gläubiger
-der Gläubiger.
+der Gläubiger. Eine Wiedervorlage hängt an einer Akte oder an einem Gläubiger und steht unter
+ihrer eigenen ID.
 """
 
 from app.kern.audit import REGISTER, Protokolliert
@@ -24,6 +25,7 @@ for _eintrag in (
     Protokolliert("ereignis"),
     Protokolliert("ereignis_beleg", entitaet="ereignis_id"),
     Protokolliert("glaeubiger_dokument", entitaet="glaeubiger_id"),
+    Protokolliert("wiedervorlage"),
     Protokolliert("absender", entitaet="benutzer_id"),
 ):
     REGISTER.melde_an(_eintrag)

@@ -93,7 +93,7 @@ const DETAIL = {
     warnungen: [],
   },
   hinweise: [],
-  loeschung: { moeglich: false, ereignisse: 1, dokumente: 0, glaeubiger: true },
+  loeschung: { moeglich: false, ereignisse: 1, dokumente: 0, wiedervorlagen: 0, glaeubiger: true },
   irrtuemlich: { geschlossen: false, moeglich: true, stornos: 3, grund: null },
   stufe: "eigentuemer",
 };
@@ -102,7 +102,7 @@ const OHNE_BUCHUNGEN = {
   bestandteile: [],
   ereignisse: [],
   berechnung: null,
-  loeschung: { moeglich: true, ereignisse: 1, dokumente: 2, glaeubiger: true },
+  loeschung: { moeglich: true, ereignisse: 1, dokumente: 2, wiedervorlagen: 3, glaeubiger: true },
   irrtuemlich: {
     geschlossen: false,
     moeglich: false,
@@ -701,6 +701,7 @@ describe("Akte", () => {
     const frage = screen.getByRole("group", { name: /endgültig löschen\?/ });
     expect(frage.textContent).toContain("1 Ereignis");
     expect(frage.textContent).toContain("2 Dokumente mit ihren Dateien");
+    expect(frage.textContent).toContain("3 Wiedervorlagen");
     expect(frage.textContent).toContain("der Gläubiger „Muster Inkasso“");
     expect(frage.textContent).toContain("In älteren Sicherungen bleibt sie bis zu deren Ablauf");
     expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(false);

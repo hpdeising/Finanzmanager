@@ -2741,6 +2741,25 @@
         "title": "GlaeubigerEingabe",
         "type": "object"
       },
+      "GlaeubigerVerweis": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "GlaeubigerVerweis",
+        "type": "object"
+      },
       "Glaeubigerart": {
         "description": "Art eines Gläubigers (Kap. 4.5, E-57); eine Angabe des Nutzers, keine Rechengröße.",
         "enum": [
@@ -3100,12 +3119,17 @@
           "moeglich": {
             "title": "Moeglich",
             "type": "boolean"
+          },
+          "wiedervorlagen": {
+            "title": "Wiedervorlagen",
+            "type": "integer"
           }
         },
         "required": [
           "moeglich",
           "ereignisse",
           "dokumente",
+          "wiedervorlagen",
           "glaeubiger"
         ],
         "title": "LoeschungAusgabe",
@@ -4807,6 +4831,206 @@
         ],
         "title": "WiederherstellungsschluesselEingabe",
         "type": "object"
+      },
+      "WiedervorlageAusgabe": {
+        "description": "Eine Wiedervorlage mit entschlüsselter Notiz (E-57, E-62) und ihrem Stand heute.",
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "betreff": {
+            "title": "Betreff",
+            "type": "string"
+          },
+          "erledigt_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erledigt Am"
+          },
+          "faellig_am": {
+            "format": "date",
+            "title": "Faellig Am",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kategorie": {
+            "$ref": "#/components/schemas/Wiedervorlagekategorie"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "notiz_nicht_lesbar": {
+            "description": "Die Notiz lässt sich nicht öffnen; ``notiz`` ist dann null (E-62).",
+            "title": "Notiz Nicht Lesbar",
+            "type": "boolean"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Wiedervorlagestand",
+            "description": "Warnt 7 Tage vorher (``bald``), am Tag selbst (``heute``) und danach (``ueberfaellig``), bis sie erledigt ist."
+          }
+        },
+        "required": [
+          "id",
+          "betreff",
+          "kategorie",
+          "faellig_am",
+          "erledigt_am",
+          "notiz",
+          "notiz_nicht_lesbar",
+          "stand",
+          "angelegt_am"
+        ],
+        "title": "WiedervorlageAusgabe",
+        "type": "object"
+      },
+      "WiedervorlageEingabe": {
+        "additionalProperties": false,
+        "description": "Wiedervorlage an der Akte oder am Gläubiger (E-57): ein eingetragener Termin ohne Norm.\n\nDie Notiz wird mit dem DEK verschlüsselt (E-62); der Betreff bleibt lesbar. Erledigt wird\nsie mit ``erledigt_am``, nicht durch Löschen.",
+        "properties": {
+          "betreff": {
+            "description": "Eine Zeile bis 300 Zeichen.",
+            "title": "Betreff",
+            "type": "string"
+          },
+          "erledigt_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erledigt Am"
+          },
+          "faellig_am": {
+            "format": "date",
+            "title": "Faellig Am",
+            "type": "string"
+          },
+          "kategorie": {
+            "$ref": "#/components/schemas/Wiedervorlagekategorie"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          }
+        },
+        "required": [
+          "betreff",
+          "kategorie",
+          "faellig_am"
+        ],
+        "title": "WiedervorlageEingabe",
+        "type": "object"
+      },
+      "WiedervorlageWidgetZeile": {
+        "description": "Eine offene Wiedervorlage; ``akte`` fehlt bei einer Wiedervorlage am Gläubiger.",
+        "properties": {
+          "akte": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AkteVerweis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "betreff": {
+            "title": "Betreff",
+            "type": "string"
+          },
+          "faellig_am": {
+            "format": "date",
+            "title": "Faellig Am",
+            "type": "string"
+          },
+          "glaeubiger": {
+            "$ref": "#/components/schemas/GlaeubigerVerweis"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kategorie": {
+            "$ref": "#/components/schemas/Wiedervorlagekategorie"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Wiedervorlagestand"
+          },
+          "tage_bis": {
+            "title": "Tage Bis",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "betreff",
+          "kategorie",
+          "faellig_am",
+          "stand",
+          "tage_bis",
+          "akte",
+          "glaeubiger"
+        ],
+        "title": "WiedervorlageWidgetZeile",
+        "type": "object"
+      },
+      "Wiedervorlagekategorie": {
+        "description": "Kategorie einer Wiedervorlage (Kap. 4.5, E-57). Eine Frist aus einem Verfahren, das der\nKatalog in Kap. 5.4 nicht kennt, trägt der Nutzer als ``rechtsbehelf_ausserhalb_katalog``\nein.",
+        "enum": [
+          "wiedervorlage",
+          "frist_gegenseite",
+          "eigene_frist",
+          "rechtsbehelf_ausserhalb_katalog",
+          "kontrolle"
+        ],
+        "title": "Wiedervorlagekategorie",
+        "type": "string"
+      },
+      "Wiedervorlagestand": {
+        "description": "Stand einer Wiedervorlage an einem Tag (E-57).\n\n``bald``: fällig in höchstens ``VORLAUF_WIEDERVORLAGE`` Tagen; ``heute``: am Fälligkeitstag;\n``ueberfaellig``: danach, solange sie nicht erledigt ist. ``bald``, ``heute`` und\n``ueberfaellig`` warnen.",
+        "enum": [
+          "offen",
+          "bald",
+          "heute",
+          "ueberfaellig",
+          "erledigt"
+        ],
+        "title": "Wiedervorlagestand",
+        "type": "string"
       },
       "Zahltag": {
         "description": "Aktenparameter ``zahltag`` (Kap. 5.1, E-30).",
@@ -7792,6 +8016,208 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/wiedervorlagen": {
+      "get": {
+        "description": "Wiedervorlagen der Akte mit entschlüsselter Notiz (E-57, E-62); ab Stufe ``lesen``.\n\nOffene nach Fälligkeit zuerst, danach die erledigten. Die Antwort landet in keinem\nZwischenspeicher.",
+        "operationId": "wiedervorlagen_der_akte_route_api_verbindlichkeiten_akten__akte_id__wiedervorlagen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WiedervorlageAusgabe"
+                  },
+                  "title": "Response Wiedervorlagen Der Akte Route Api Verbindlichkeiten Akten  Akte Id  Wiedervorlagen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Wiedervorlagen Der Akte Route",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "post": {
+        "description": "Wiedervorlage an der Akte anlegen (E-57); ab Stufe ``bearbeiten``. Sie wirkt auf nichts,\nwas das Programm berechnet, und ist keine Frist mit Norm.",
+        "operationId": "neue_wiedervorlage_der_akte_api_verbindlichkeiten_akten__akte_id__wiedervorlagen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WiedervorlageEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neue Wiedervorlage Der Akte",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/wiedervorlagen/{wiedervorlage_id}": {
+      "delete": {
+        "description": "Eine falsch angelegte Wiedervorlage löschen (E-57); ab Stufe ``bearbeiten``. Sonst wird\nsie erledigt.",
+        "operationId": "loesche_wiedervorlage_der_akte_route_api_verbindlichkeiten_akten__akte_id__wiedervorlagen__wiedervorlage_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wiedervorlage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wiedervorlage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Wiedervorlage Der Akte Route",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben einer Wiedervorlage ersetzen, auch erledigen (E-57); ab Stufe\n``bearbeiten``.",
+        "operationId": "aendere_wiedervorlage_der_akte_route_api_verbindlichkeiten_akten__akte_id__wiedervorlagen__wiedervorlage_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wiedervorlage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wiedervorlage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WiedervorlageEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Wiedervorlage Der Akte Route",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/zahlungen": {
       "post": {
         "operationId": "neue_zahlung_api_verbindlichkeiten_akten__akte_id__zahlungen_post",
@@ -8164,6 +8590,64 @@
           }
         },
         "summary": "Status Widget",
+        "tags": [
+          "verbindlichkeiten",
+          "dashboard"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/dashboard/wiedervorlagen": {
+      "get": {
+        "description": "Offene Wiedervorlagen an Akten und Gläubigern, überfällige oben; getrennt von den\nberechneten Fristen (Kap. 10, E-57). Ohne Notiz.",
+        "operationId": "wiedervorlagen_widget_api_verbindlichkeiten_dashboard_wiedervorlagen_get",
+        "parameters": [
+          {
+            "description": "Stichtag; ohne Angabe heute",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stichtag; ohne Angabe heute",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WiedervorlageWidgetZeile"
+                  },
+                  "title": "Response Wiedervorlagen Widget Api Verbindlichkeiten Dashboard Wiedervorlagen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Wiedervorlagen Widget",
         "tags": [
           "verbindlichkeiten",
           "dashboard"
@@ -9020,6 +9504,208 @@
         "tags": [
           "verbindlichkeiten",
           "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/wiedervorlagen": {
+      "get": {
+        "description": "Wiedervorlagen am Gläubiger, die die Person sieht, nicht die seiner Akten (E-57).\n\nIn ``haushalt_getrennt`` sieht jeder nur seine eigenen. Die Antwort landet in keinem\nZwischenspeicher.",
+        "operationId": "wiedervorlagen_am_glaeubiger_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__wiedervorlagen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WiedervorlageAusgabe"
+                  },
+                  "title": "Response Wiedervorlagen Am Glaeubiger Route Api Verbindlichkeiten Glaeubiger  Glaeubiger Id  Wiedervorlagen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Wiedervorlagen Am Glaeubiger Route",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "post": {
+        "description": "Wiedervorlage am Gläubiger anlegen (E-57); für jeden, der den Gläubiger sieht. Sie\ngehört dem, der sie anlegt.",
+        "operationId": "neue_wiedervorlage_am_glaeubiger_api_verbindlichkeiten_glaeubiger__glaeubiger_id__wiedervorlagen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WiedervorlageEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neue Wiedervorlage Am Glaeubiger",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/glaeubiger/{glaeubiger_id}/wiedervorlagen/{wiedervorlage_id}": {
+      "delete": {
+        "description": "Eine falsch angelegte Wiedervorlage am Gläubiger löschen (E-57).",
+        "operationId": "loesche_wiedervorlage_am_glaeubiger_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__wiedervorlagen__wiedervorlage_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wiedervorlage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wiedervorlage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Wiedervorlage Am Glaeubiger Route",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben einer Wiedervorlage am Gläubiger ersetzen, auch erledigen (E-57); wer sie\nsieht, darf sie ändern.",
+        "operationId": "aendere_wiedervorlage_am_glaeubiger_route_api_verbindlichkeiten_glaeubiger__glaeubiger_id__wiedervorlagen__wiedervorlage_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "glaeubiger_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Glaeubiger Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wiedervorlage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wiedervorlage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WiedervorlageEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Wiedervorlage Am Glaeubiger Route",
+        "tags": [
+          "verbindlichkeiten"
         ]
       }
     },

@@ -9,7 +9,8 @@ import { registriereWidget } from "../../kern/dashboard/register";
 import { formatiereDatum } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import { AUFGABE, FRISTART, STATUS } from "./texte";
+import { AUFGABE, FRISTART, STATUS, WIEDERVORLAGEKATEGORIE } from "./texte";
+import { StandBadge } from "./Wiedervorlagen";
 
 type Antwort<T> = Promise<{ data?: T; error?: unknown }>;
 
@@ -395,9 +396,73 @@ function Nachwirkung() {
   );
 }
 
+// --- Wiedervorlagen ----------------------------------------------------------------------------
+
+/** Tage bis zur Fälligkeit als Text; nach dem Tag als „seit … Tagen“. */
+function bisFaellig(tage: number): string {
+  if (tage === 0) return "heute";
+  if (tage === 1) return "noch 1 Tag";
+  if (tage > 1) return `noch ${tage} Tage`;
+  return tage === -1 ? "seit 1 Tag" : `seit ${-tage} Tagen`;
+}
+
+function Wiedervorlagen() {
+  const { daten, fehler } = useDaten(() =>
+    api.GET("/api/verbindlichkeiten/dashboard/wiedervorlagen"),
+  );
+  return (
+    <Zustand fehler={fehler}>
+      {daten &&
+        (daten.length === 0 ? (
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Texte dieses Widgets.
+          <p className="kern-body">Keine offenen Wiedervorlagen.</p>
+        ) : (
+          <Tabelle
+            titel="Offene Wiedervorlagen, überfällige oben; eingetragen, keine berechneten Fristen"
+            kopf={
+              <>
+                <th scope="col">Stand</th>
+                <th scope="col">Wiedervorlage</th>
+                <th scope="col">Akte oder Gläubiger</th>
+                <th scope="col">Fällig am</th>
+              </>
+            }
+          >
+            {daten.map((w) => (
+              <tr key={w.id}>
+                <td className={ZELLE}>
+                  <StandBadge stand={w.stand} />
+                </td>
+                <td className={ZELLE}>
+                  {w.betreff}
+                  <span className="fm-zeile kern-body kern-body--small">
+                    {WIEDERVORLAGEKATEGORIE[w.kategorie]}
+                  </span>
+                </td>
+                <td className={ZELLE}>
+                  {w.akte ? (
+                    <AkteLink akte={w.akte} />
+                  ) : (
+                    <a className="kern-link" href={`#/glaeubiger/${w.glaeubiger.id}`}>
+                      <span>{w.glaeubiger.name} (am Gläubiger)</span>
+                    </a>
+                  )}
+                </td>
+                <td className={ZELLE}>
+                  {formatiereDatum(w.faellig_am)}, {bisFaellig(w.tage_bis)}
+                </td>
+              </tr>
+            ))}
+          </Tabelle>
+        ))}
+    </Zustand>
+  );
+}
+
 registriereWidget("verbindlichkeiten.restschuld", Restschuld);
 registriereWidget("verbindlichkeiten.fristen", Fristen);
 registriereWidget("verbindlichkeiten.raten", Raten);
 registriereWidget("verbindlichkeiten.zinszuwachs", Zinszuwachs);
 registriereWidget("verbindlichkeiten.status", StatusVerteilung);
 registriereWidget("verbindlichkeiten.nachwirkung", Nachwirkung);
+registriereWidget("verbindlichkeiten.wiedervorlagen", Wiedervorlagen);

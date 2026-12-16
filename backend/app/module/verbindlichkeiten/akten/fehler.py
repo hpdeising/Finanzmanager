@@ -30,6 +30,11 @@ class EreignisUnbekanntError(LookupError):
     """Das Ereignis gibt es nicht, oder es gehört zu einer anderen Akte."""
 
 
+class WiedervorlageUnbekanntError(LookupError):
+    """Die Wiedervorlage gehört nicht zur Akte oder zum Gläubiger oder ist für die Person nicht
+    sichtbar (404)."""
+
+
 class AkteHatBuchungenError(Exception):
     """Die Akte hat Buchungen; sie wird nicht gelöscht, nur geschlossen (E-45)."""
 

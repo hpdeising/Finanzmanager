@@ -57,11 +57,15 @@ from app.module.verbindlichkeiten.akten import (
     TitelVerwendetError,
     Vertreterangaben,
     VertreterUnbekanntError,
+    Wiedervorlagedaten,
+    WiedervorlageUnbekanntError,
     aendere_glaeubiger,
     aendere_schriftverkehr,
     aendere_schriftverkehr_am_glaeubiger,
     aendere_titel,
     aendere_vertreter,
+    aendere_wiedervorlage_am_glaeubiger,
+    aendere_wiedervorlage_der_akte,
     akten,
     akten_entfernter,
     eintraege_am_glaeubiger,
@@ -81,6 +85,8 @@ from app.module.verbindlichkeiten.akten import (
     lege_glaeubiger_an,
     lege_titel_an,
     lege_vertreter_an,
+    lege_wiedervorlage_am_glaeubiger_an,
+    lege_wiedervorlage_an_der_akte_an,
     lies_aktentexte,
     lies_glaeubiger,
     lies_vertreter,
@@ -89,6 +95,8 @@ from app.module.verbindlichkeiten.akten import (
     loesche_ereignis,
     loesche_schriftverkehr_am_glaeubiger,
     loesche_titel,
+    loesche_wiedervorlage_am_glaeubiger,
+    loesche_wiedervorlage_der_akte,
     loeschung,
     pruefe_glaeubiger,
     pruefe_recht,
@@ -103,6 +111,8 @@ from app.module.verbindlichkeiten.akten import (
     uebertrage_akten_entfernter,
     vertreter_sichtbar,
     von_der_datenbank_gesperrt,
+    wiedervorlagen_am_glaeubiger,
+    wiedervorlagen_der_akte,
 )
 from app.module.verbindlichkeiten.akten.irrtuemlich import GESPERRT
 from app.module.verbindlichkeiten.api.schemas import (
@@ -152,6 +162,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     VertreterDetail,
     VertreterEingabe,
     VorschlagAusgabe,
+    WiedervorlageAusgabe,
+    WiedervorlageEingabe,
     ZahlungEingabe,
     ZinsregelSchema,
 )
@@ -167,10 +179,12 @@ from app.module.verbindlichkeiten.domain import (
     Nachweis,
     Schriftverkehr,
     Vertreterart,
+    Wiedervorlage,
     Zahlung,
     Zinsregel,
     fristen_berechnen,
     passt_zur_suche,
+    stand_der_wiedervorlage,
     vertreter_am,
 )
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
@@ -212,6 +226,7 @@ def _fachfehler() -> Generator[None]:
         LaufUnbekanntError,
         TitelUnbekanntError,
         VertreterUnbekanntError,
+        WiedervorlageUnbekanntError,
         ZeileUnbekanntError,
     ) as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
@@ -439,6 +454,215 @@ def chronik_am_glaeubiger(
     ]
 
 
+# --- Wiedervorlagen (Kap. 4.5, 5.4, 11.1; E-57) -------------------------------------------------
+
+
+def _wiedervorlage(eingabe: WiedervorlageEingabe) -> Wiedervorlage:
+    return Wiedervorlage(
+        betreff=eingabe.betreff,
+        kategorie=eingabe.kategorie,
+        faellig_am=eingabe.faellig_am,
+        erledigt_am=eingabe.erledigt_am,
+        notiz=eingabe.notiz,
+    )
+
+
+def _wiedervorlagen_ausgabe(daten: list[Wiedervorlagedaten]) -> list[WiedervorlageAusgabe]:
+    tag = heute()
+    return [
+        WiedervorlageAusgabe(
+            id=d.id,
+            betreff=d.wiedervorlage.betreff,
+            kategorie=d.wiedervorlage.kategorie,
+            faellig_am=d.wiedervorlage.faellig_am,
+            erledigt_am=d.wiedervorlage.erledigt_am,
+            notiz=d.wiedervorlage.notiz,
+            notiz_nicht_lesbar=d.notiz_nicht_lesbar,
+            stand=stand_der_wiedervorlage(
+                d.wiedervorlage.faellig_am, d.wiedervorlage.erledigt_am, tag
+            ),
+            angelegt_am=d.angelegt_am,
+        )
+        for d in daten
+    ]
+
+
+@router.get("/akten/{akte_id}/wiedervorlagen")
+def wiedervorlagen_der_akte_route(
+    akte_id: uuid.UUID,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+    antwort: Response,
+) -> list[WiedervorlageAusgabe]:
+    """Wiedervorlagen der Akte mit entschlüsselter Notiz (E-57, E-62); ab Stufe ``lesen``.
+
+    Offene nach Fälligkeit zuerst, danach die erledigten. Die Antwort landet in keinem
+    Zwischenspeicher.
+    """
+    antwort.headers["Cache-Control"] = "no-store"
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "lesen")
+        daten = wiedervorlagen_der_akte(
+            session,
+            haushalt_id=person.haushalt_id,
+            akte_id=akte_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        )
+    return _wiedervorlagen_ausgabe(daten)
+
+
+@router.post("/akten/{akte_id}/wiedervorlagen", status_code=status.HTTP_201_CREATED)
+def neue_wiedervorlage_der_akte(
+    akte_id: uuid.UUID,
+    eingabe: WiedervorlageEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> Angelegt:
+    """Wiedervorlage an der Akte anlegen (E-57); ab Stufe ``bearbeiten``. Sie wirkt auf nichts,
+    was das Programm berechnet, und ist keine Frist mit Norm."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        return Angelegt(
+            id=lege_wiedervorlage_an_der_akte_an(
+                session,
+                person=person,
+                akte_id=akte_id,
+                bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+                angaben=_wiedervorlage(eingabe),
+            )
+        )
+
+
+@router.put(
+    "/akten/{akte_id}/wiedervorlagen/{wiedervorlage_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def aendere_wiedervorlage_der_akte_route(
+    akte_id: uuid.UUID,
+    wiedervorlage_id: uuid.UUID,
+    eingabe: WiedervorlageEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> None:
+    """Alle Angaben einer Wiedervorlage ersetzen, auch erledigen (E-57); ab Stufe
+    ``bearbeiten``."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        aendere_wiedervorlage_der_akte(
+            session,
+            haushalt_id=person.haushalt_id,
+            akte_id=akte_id,
+            wiedervorlage_id=wiedervorlage_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            angaben=_wiedervorlage(eingabe),
+        )
+
+
+@router.delete(
+    "/akten/{akte_id}/wiedervorlagen/{wiedervorlage_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def loesche_wiedervorlage_der_akte_route(
+    akte_id: uuid.UUID, wiedervorlage_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> None:
+    """Eine falsch angelegte Wiedervorlage löschen (E-57); ab Stufe ``bearbeiten``. Sonst wird
+    sie erledigt."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        loesche_wiedervorlage_der_akte(
+            session,
+            haushalt_id=person.haushalt_id,
+            akte_id=akte_id,
+            wiedervorlage_id=wiedervorlage_id,
+        )
+
+
+@router.get("/glaeubiger/{glaeubiger_id}/wiedervorlagen")
+def wiedervorlagen_am_glaeubiger_route(
+    glaeubiger_id: uuid.UUID,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+    antwort: Response,
+) -> list[WiedervorlageAusgabe]:
+    """Wiedervorlagen am Gläubiger, die die Person sieht, nicht die seiner Akten (E-57).
+
+    In ``haushalt_getrennt`` sieht jeder nur seine eigenen. Die Antwort landet in keinem
+    Zwischenspeicher.
+    """
+    antwort.headers["Cache-Control"] = "no-store"
+    with _fachfehler():
+        daten = wiedervorlagen_am_glaeubiger(
+            session,
+            person=person,
+            glaeubiger_id=glaeubiger_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        )
+    return _wiedervorlagen_ausgabe(daten)
+
+
+@router.post("/glaeubiger/{glaeubiger_id}/wiedervorlagen", status_code=status.HTTP_201_CREATED)
+def neue_wiedervorlage_am_glaeubiger(
+    glaeubiger_id: uuid.UUID,
+    eingabe: WiedervorlageEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> Angelegt:
+    """Wiedervorlage am Gläubiger anlegen (E-57); für jeden, der den Gläubiger sieht. Sie
+    gehört dem, der sie anlegt."""
+    with _fachfehler():
+        return Angelegt(
+            id=lege_wiedervorlage_am_glaeubiger_an(
+                session,
+                person=person,
+                glaeubiger_id=glaeubiger_id,
+                bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+                angaben=_wiedervorlage(eingabe),
+            )
+        )
+
+
+@router.put(
+    "/glaeubiger/{glaeubiger_id}/wiedervorlagen/{wiedervorlage_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def aendere_wiedervorlage_am_glaeubiger_route(
+    glaeubiger_id: uuid.UUID,
+    wiedervorlage_id: uuid.UUID,
+    eingabe: WiedervorlageEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> None:
+    """Alle Angaben einer Wiedervorlage am Gläubiger ersetzen, auch erledigen (E-57); wer sie
+    sieht, darf sie ändern."""
+    with _fachfehler():
+        aendere_wiedervorlage_am_glaeubiger(
+            session,
+            person=person,
+            glaeubiger_id=glaeubiger_id,
+            wiedervorlage_id=wiedervorlage_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            angaben=_wiedervorlage(eingabe),
+        )
+
+
+@router.delete(
+    "/glaeubiger/{glaeubiger_id}/wiedervorlagen/{wiedervorlage_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def loesche_wiedervorlage_am_glaeubiger_route(
+    glaeubiger_id: uuid.UUID, wiedervorlage_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> None:
+    """Eine falsch angelegte Wiedervorlage am Gläubiger löschen (E-57)."""
+    with _fachfehler():
+        loesche_wiedervorlage_am_glaeubiger(
+            session, person=person, glaeubiger_id=glaeubiger_id, wiedervorlage_id=wiedervorlage_id
+        )
+
+
 # --- Vertreter (Kap. 4.5, E-59) -----------------------------------------------------------------
 
 
@@ -648,6 +872,7 @@ def lies_akte(
             moeglich=was.moeglich,
             ereignisse=was.ereignisse,
             dokumente=was.dokumente,
+            wiedervorlagen=was.wiedervorlagen,
             glaeubiger=was.glaeubiger,
         ),
         IrrtuemlichAusgabe(

@@ -12,6 +12,7 @@ from app.module.verbindlichkeiten.db.modelle import (
     RICHTUNGEN,
     STUFEN,
     VERTRETERTEXTE,
+    WIEDERVORLAGETEXTE,
     ZEILE,
     Absender,
     Akte,
@@ -27,6 +28,7 @@ from app.module.verbindlichkeiten.db.modelle import (
     GlaeubigerDokument,
     TitelZeile,
     Vertreter,
+    WiedervorlageZeile,
     ZinsregelZeile,
 )
 
@@ -39,6 +41,7 @@ __all__ = [
     "RICHTUNGEN",
     "STUFEN",
     "VERTRETERTEXTE",
+    "WIEDERVORLAGETEXTE",
     "ZEILE",
     "Absender",
     "Akte",
@@ -54,5 +57,6 @@ __all__ = [
     "GlaeubigerDokument",
     "TitelZeile",
     "Vertreter",
+    "WiedervorlageZeile",
     "ZinsregelZeile",
 ]

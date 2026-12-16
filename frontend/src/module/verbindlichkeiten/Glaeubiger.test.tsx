@@ -120,8 +120,8 @@ describe("Glaeubiger", () => {
       notiz: "Schreibt nur per Brief.",
     });
     // Nach dem Speichern ist das Formular der Angaben fort; „Speichern“ gibt es dann nur noch
-    // für den Schriftverkehr am Gläubiger.
-    await waitFor(() => expect(screen.queryByRole("textbox", { name: /^Notiz/ })).toBeNull());
+    // für Wiedervorlagen und Schriftverkehr am Gläubiger.
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: /^E-Mail/ })).toBeNull());
   });
 
   it("Abbrechen verwirft den Entwurf", async () => {

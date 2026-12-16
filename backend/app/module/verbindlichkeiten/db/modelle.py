@@ -54,6 +54,7 @@ from app.module.verbindlichkeiten.domain import (
     Teilung,
     Titelart,
     Vertreterart,
+    Wiedervorlagekategorie,
     Zahltag,
     Zinsbeginn,
     Zinsregeltyp,
@@ -66,6 +67,8 @@ AKTENTEXTE: Final = {"rechtsgrund": 1_000, "notiz": 20_000, "einschaetzung": 20_
 GLAEUBIGERTEXTE: Final = {"notiz": 20_000}
 # Verschlüsselte Notiz am Vertreter mit ihrer Länge in Zeichen (E-59, E-62).
 VERTRETERTEXTE: Final = {"notiz": 20_000}
+# Verschlüsselte Notiz einer Wiedervorlage mit ihrer Länge in Zeichen (E-57, E-62).
+WIEDERVORLAGETEXTE: Final = {"notiz": 20_000}
 # Text eines Schriftverkehrs (E-57), verschlüsselt (E-62).
 EREIGNISTEXTE: Final = {"text": 10_000}
 SCHRIFTRICHTUNGEN: Final = ("eingehend", "ausgehend", "intern")
@@ -132,6 +135,7 @@ class Glaeubiger(Basis):
         ),
         CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
         CheckConstraint("(schluesselversion IS NULL) = (notiz IS NULL)", name="texte_version"),
+        UniqueConstraint("haushalt_id", "id"),  # Ziel von wiedervorlage
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -553,6 +557,61 @@ class GlaeubigerDokument(Basis):
         ForeignKey("dokument.id", ondelete="CASCADE"), primary_key=True, unique=True
     )
     eigentuemer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), index=True)
+
+
+class WiedervorlageZeile(Basis):
+    """Eingetragener Termin ohne Norm an einer Akte oder einem Gläubiger (Kap. 4.5, E-57).
+
+    Genau eines von Akte und Gläubiger; beide gehören zum Haushalt der Zeile (zusammengesetzte
+    Fremdschlüssel), ebenso der Eigentümer, der sie angelegt hat. Der Betreff ist eine Zeile bis
+    300 Zeichen und lesbar; die Notiz ist mit dem DEK verschlüsselt (E-62; angemeldet in
+    ``db.texte``), ``schluesselversion`` ist ``NULL`` genau dann, wenn es keine Notiz gibt.
+    Eine Wiedervorlage wird erledigt statt gelöscht; die Zuordnung ändert die Laufzeitrolle
+    nie (Migration 0032). Mit der Akte verschwinden ihre Wiedervorlagen.
+    """
+
+    __tablename__ = "wiedervorlage"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["haushalt_id", "akte_id"], ["akte.haushalt_id", "akte.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["haushalt_id", "glaeubiger_id"], ["glaeubiger.haushalt_id", "glaeubiger.id"]
+        ),
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(
+            "(akte_id IS NULL) <> (glaeubiger_id IS NULL)", name="akte_oder_glaeubiger"
+        ),
+        CheckConstraint(zeile_ohne_steuerzeichen("betreff", ZEILE), name="betreff"),
+        CheckConstraint(_aufzaehlung("kategorie", Wiedervorlagekategorie), name="kategorie"),
+        *(
+            CheckConstraint(
+                f"octet_length({spalte}) BETWEEN {_UEBERHANG + 1} AND {_UEBERHANG + 4 * zeichen}",
+                name=f"{spalte}_laenge",
+            )
+            for spalte, zeichen in WIEDERVORLAGETEXTE.items()
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("(schluesselversion IS NULL) = (notiz IS NULL)", name="texte_version"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    akte_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    glaeubiger_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    # Wer sie angelegt hat; am Gläubiger bestimmt das ihre Sichtbarkeit (E-57, E-54).
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    betreff: Mapped[str] = mapped_column(Text)
+    kategorie: Mapped[str] = mapped_column(Text)
+    faellig_am: Mapped[date] = mapped_column(Date)
+    erledigt_am: Mapped[date | None] = mapped_column(Date)
+    notiz: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int | None] = mapped_column(Integer)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class EreignisBeleg(Basis):

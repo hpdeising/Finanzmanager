@@ -47,7 +47,14 @@ from app.kern.sicherheit import (
 from app.kern.sicherung import Sicherungsauftrag, Sicherungsschluessel
 from app.kern.texte import REGISTER as TEXTE
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
-from app.module.verbindlichkeiten.db import Absender, Akte, EreignisZeile, Glaeubiger, Vertreter
+from app.module.verbindlichkeiten.db import (
+    Absender,
+    Akte,
+    EreignisZeile,
+    Glaeubiger,
+    Vertreter,
+    WiedervorlageZeile,
+)
 from tests.anmeldung import ANMELDENAME, GUENSTIG, PASSWORT, melde_an, richte_ein
 from tests.api.test_schreiben_api import ABSENDER
 from tests.kern.dokumente.beispiele import JPEG, PDF
@@ -464,6 +471,29 @@ def test_notiz_am_glaeubiger_laeuft_mit(umgebung: Umgebung) -> None:
     with umgebung.fabrik() as session:
         assert session.get_one(Glaeubiger, uuid.UUID(glaeubiger_id)).schluesselversion == 2
     assert client.get(f"{V}/glaeubiger/{glaeubiger_id}").json()["notiz"] == "erfundene Notiz"
+
+
+def test_notiz_der_wiedervorlage_laeuft_mit(umgebung: Umgebung) -> None:
+    """Die Notiz einer Wiedervorlage kommt mit dem neuen DEK und bleibt lesbar (E-57, E-62)."""
+    client = umgebung.client
+    zu_dritt(umgebung)
+    glaeubiger_id = client.post(f"{V}/glaeubiger", json={"name": "Muster"}).json()["id"]
+    angaben = {
+        "betreff": "Rückruf abwarten",
+        "kategorie": "wiedervorlage",
+        "faellig_am": "2027-01-04",
+        "notiz": "erfundene Notiz",
+    }
+    antwort = client.post(f"{V}/glaeubiger/{glaeubiger_id}/wiedervorlagen", json=angaben)
+    assert antwort.status_code == 201, antwort.text
+    wid = antwort.json()["id"]
+    assert entferne(client, "jonas").status_code == 200
+    assert client.get("/api/schluesselwechsel").json()["offene_texte"] >= 1
+    assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
+    with umgebung.fabrik() as session:
+        assert session.get_one(WiedervorlageZeile, uuid.UUID(wid)).schluesselversion == 2
+    liste = client.get(f"{V}/glaeubiger/{glaeubiger_id}/wiedervorlagen").json()
+    assert [w["notiz"] for w in liste] == ["erfundene Notiz"]
 
 
 def test_notiz_am_vertreter_laeuft_mit(umgebung: Umgebung) -> None:

@@ -33,6 +33,7 @@ import {
   ZINSREGELTYP,
 } from "./texte";
 import { Titel, titelText } from "./Titel";
+import { Wiedervorlagen } from "./Wiedervorlagen";
 
 type Detail = Schemas["AkteDetail"];
 
@@ -628,6 +629,8 @@ export function Akte({ id }: { id: string }) {
           <p className="kern-body">Keine Fristen.</p>
         )}
       </section>
+
+      <Wiedervorlagen akteId={id} bearbeiten={bearbeitbar} />
 
       <section aria-labelledby="verjaehrung" className="kern-stack">
         <h2 className="kern-heading-medium" id="verjaehrung">

@@ -103,6 +103,7 @@ def test_akte_ohne_buchungen_verschwindet_ganz(
         "moeglich": True,
         "ereignisse": 1,
         "dokumente": 2,
+        "wiedervorlagen": 0,
         "glaeubiger": True,
     }
 
@@ -142,6 +143,7 @@ def test_akte_mit_buchungen_bleibt(
         "moeglich": False,
         "ereignisse": 0,
         "dokumente": 1,
+        "wiedervorlagen": 0,
         "glaeubiger": True,
     }
 

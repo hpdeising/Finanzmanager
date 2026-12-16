@@ -221,3 +221,15 @@ class Schriftrichtung(StrEnum):
     EINGEHEND = "eingehend"
     AUSGEHEND = "ausgehend"
     INTERN = "intern"
+
+
+class Wiedervorlagekategorie(StrEnum):
+    """Kategorie einer Wiedervorlage (Kap. 4.5, E-57). Eine Frist aus einem Verfahren, das der
+    Katalog in Kap. 5.4 nicht kennt, trägt der Nutzer als ``rechtsbehelf_ausserhalb_katalog``
+    ein."""
+
+    WIEDERVORLAGE = "wiedervorlage"
+    FRIST_GEGENSEITE = "frist_gegenseite"
+    EIGENE_FRIST = "eigene_frist"
+    RECHTSBEHELF_AUSSERHALB_KATALOG = "rechtsbehelf_ausserhalb_katalog"
+    KONTROLLE = "kontrolle"
