@@ -488,6 +488,14 @@ class AkteDetail(BaseModel):
     berechnung: Berechnung | None
     fristen: list[FristAusgabe] | None
     verjaehrung: list[VerjaehrungAusgabe] | None
+    verjaehrung_ohne_behauptete_titel: list[VerjaehrungAusgabe] | None = Field(
+        description=(
+            "Zweite Variante der Verjährung, wenn ein Ereignis auf einen nur behaupteten Titel"
+            " verweist: so, als gäbe es ihn und die auf ihn verweisenden Ereignisse nicht."
+            " Beide Varianten sind ungeklärt, bis der Titel vorliegt (Kap. 5.5, P-28). null,"
+            " wenn es keine zweite Variante gibt."
+        )
+    )
     verjaehrung_pflichthinweis: str
     status: StatusAusgabe | None
     hinweise: list[str]

@@ -6,7 +6,7 @@ Zinsen und Anrechnung, Fristen, Verjährung und Status. Gespeichert wird davon n
 """
 
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from datetime import date
 from typing import Annotated, Final
@@ -149,6 +149,7 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteil,
     EingabeUngueltigError,
     Ereignis,
+    Nachweis,
     Vertreterart,
     Zahlung,
     Zinsregel,
@@ -161,7 +162,11 @@ from app.module.verbindlichkeiten.status import (
     status_berechnen,
     status_irrtuemlich,
 )
-from app.module.verbindlichkeiten.verjaehrung import PFLICHTHINWEIS, verjaehrung_berechnen
+from app.module.verbindlichkeiten.verjaehrung import (
+    PFLICHTHINWEIS,
+    Verjaehrung,
+    verjaehrung_berechnen,
+)
 from app.module.verbindlichkeiten.zuordnung import Zuordnung, bestaetige, vorschlaege
 
 OHNE_BUNDESLAND: Final = (
@@ -951,6 +956,24 @@ def _berechne(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> Er
     )
 
 
+def _verjaehrung_ausgabe(eintraege: Iterable[Verjaehrung]) -> list[VerjaehrungAusgabe]:
+    return [
+        VerjaehrungAusgabe(
+            gegenstand=e.gegenstand,
+            bestandteil=e.bestandteil,
+            fall=e.fall,
+            norm=e.norm,
+            beginn=e.beginn,
+            ende=e.ende,
+            hemmungstage=e.hemmungstage,
+            neubeginn=e.neubeginn,
+            warnstufen=list(e.warnstufen),
+            hinweise=list(e.hinweise),
+        )
+        for e in eintraege
+    ]
+
+
 def _detail(
     inhalt: Akteninhalt,
     stichtag: date,
@@ -970,6 +993,7 @@ def _detail(
     ergebnis: Ergebnis | None = None
     fristen: list[FristAusgabe] | None = None
     verjaehrung: list[VerjaehrungAusgabe] | None = None
+    verjaehrung_ohne: list[VerjaehrungAusgabe] | None = None
     irrtuemlich_geschlossen = irrtuemlich_am(inhalt.ereignisse, stichtag) is not None
     if irrtuemlich_geschlossen:
         fristen, verjaehrung = [], []
@@ -1015,23 +1039,17 @@ def _detail(
                     verbraucherdarlehen=inhalt.verbraucherdarlehen,
                     abschnitte=ergebnis.abschnitte,
                     anrechnungen=ergebnis.anrechnungen,
+                    behauptete_titel={
+                        t.id for t in inhalt.titel if t.nachweis is Nachweis.BEHAUPTET
+                    },
                 )
-                verjaehrung = [
-                    VerjaehrungAusgabe(
-                        gegenstand=e.gegenstand,
-                        bestandteil=e.bestandteil,
-                        fall=e.fall,
-                        norm=e.norm,
-                        beginn=e.beginn,
-                        ende=e.ende,
-                        hemmungstage=e.hemmungstage,
-                        neubeginn=e.neubeginn,
-                        warnstufen=list(e.warnstufen),
-                        hinweise=list(e.hinweise),
-                    )
-                    for e in v.eintraege
-                ]
+                verjaehrung = _verjaehrung_ausgabe(v.eintraege)
                 hinweise.extend(v.warnungen)
+                if (ohne := v.ohne_behauptete_titel) is not None:
+                    verjaehrung_ohne = _verjaehrung_ausgabe(ohne.eintraege)
+                    # Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Kennzeichen der
+                    # Warnungen aus der Variante ohne den behaupteten Titel.
+                    hinweise.extend(f"Ohne den behaupteten Titel: {w}" for w in ohne.warnungen)
             except StammdatenError as fehler:
                 hinweise.append(f"Keine Verjährung: {fehler}")
 
@@ -1159,6 +1177,7 @@ def _detail(
         berechnung=berechnung,
         fristen=fristen,
         verjaehrung=verjaehrung,
+        verjaehrung_ohne_behauptete_titel=verjaehrung_ohne,
         verjaehrung_pflichthinweis=PFLICHTHINWEIS,
         status=akte_status,
         hinweise=hinweise,

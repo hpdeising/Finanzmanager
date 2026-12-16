@@ -114,6 +114,110 @@ function gegenstandAnzeige(
   };
 }
 
+function VerjaehrungTabelle({
+  eintraege,
+  bestandteile,
+  beschriftung,
+}: {
+  eintraege: Schemas["VerjaehrungAusgabe"][];
+  bestandteile: Schemas["BestandteilAusgabe"][];
+  beschriftung: string;
+}) {
+  return (
+    <div className="kern-table-responsive">
+      <table className="kern-table">
+        <caption className="kern-sr-only">{beschriftung}</caption>
+        <thead className="kern-table__header">
+          <tr>
+            <th scope="col">Gegenstand</th>
+            <th scope="col">Ende</th>
+            <th scope="col">Norm</th>
+            <th scope="col">Hinweise</th>
+          </tr>
+        </thead>
+        <tbody className="kern-table__body">
+          {eintraege.map((v) => (
+            <tr key={v.gegenstand}>
+              <th scope="row" className="kern-table__cell">
+                <Bezeichnung {...gegenstandAnzeige(v, bestandteile)} />
+              </th>
+              <td className="kern-table__cell">{v.ende ? formatiereDatum(v.ende) : "offen"}</td>
+              <td className="kern-table__cell">{v.norm}</td>
+              <td className="kern-table__cell">{v.hinweise.join(" ") || "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * Verjährung bei einem Titel, den der Gläubiger nur behauptet: beide Varianten nebeneinander,
+ * als ungeklärt markiert, mit dem Vorschlag, eine Kopie des Titels anzufordern.
+ */
+function UngeklaerteVerjaehrung({
+  akteId,
+  mit,
+  ohne,
+  bestandteile,
+}: {
+  akteId: string;
+  mit: Schemas["VerjaehrungAusgabe"][];
+  ohne: Schemas["VerjaehrungAusgabe"][];
+  bestandteile: Schemas["BestandteilAusgabe"][];
+}) {
+  const varianten = [
+    {
+      id: "verjaehrung-mit-titel",
+      titel: "Mit dem behaupteten Titel",
+      beschriftung: "Verjährung mit dem behaupteten Titel",
+      eintraege: mit,
+    },
+    {
+      id: "verjaehrung-ohne-titel",
+      titel: "Ohne den behaupteten Titel",
+      beschriftung: "Verjährung ohne den behaupteten Titel",
+      eintraege: ohne,
+    },
+  ];
+  return (
+    <>
+      {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Hinweis, Überschriften und
+          Markierung der beiden Varianten. */}
+      <Meldung art="warning">
+        Die Verjährung ist ungeklärt. Mindestens ein Titel ist nur vom Gläubiger behauptet. Deshalb
+        stehen hier zwei Varianten: mit dem Titel und so, als gäbe es ihn nicht. Welche gilt, klärt
+        erst eine Kopie des Titels. Fordere sie beim Gläubiger an, etwa mit dem Schreiben V-01
+        (Anforderung einer Forderungsaufstellung), und bitte darin ausdrücklich um eine Kopie des
+        Titels. Bis dahin rechne mit dem früheren Ende.{" "}
+        <a className="kern-link" href={`#/akten/${akteId}/schreiben`}>
+          Schreiben entwerfen
+        </a>
+      </Meldung>
+      {varianten.map((v) => (
+        <div key={v.id} className="kern-stack">
+          <h3 className="kern-heading-small" id={v.id}>
+            {v.titel}{" "}
+            <span className="kern-badge kern-badge--warning">
+              <span className="kern-label">ungeklärt</span>
+            </span>
+          </h3>
+          {v.eintraege.length > 0 ? (
+            <VerjaehrungTabelle
+              eintraege={v.eintraege}
+              bestandteile={bestandteile}
+              beschriftung={v.beschriftung}
+            />
+          ) : (
+            <p className="kern-body">Keine Verjährung berechnet.</p>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
 function Bestandteile({ bestandteile }: { bestandteile: Schemas["BestandteilAusgabe"][] }) {
   return (
     <div className="kern-table-responsive">
@@ -458,34 +562,22 @@ export function Akte({ id }: { id: string }) {
           Verjährung
         </h2>
         <Meldung art="info">{akte.verjaehrung_pflichthinweis}</Meldung>
-        {akte.verjaehrung && akte.verjaehrung.length > 0 && (
-          <div className="kern-table-responsive">
-            <table className="kern-table">
-              <caption className="kern-sr-only">Verjährung je Gegenstand</caption>
-              <thead className="kern-table__header">
-                <tr>
-                  <th scope="col">Gegenstand</th>
-                  <th scope="col">Ende</th>
-                  <th scope="col">Norm</th>
-                  <th scope="col">Hinweise</th>
-                </tr>
-              </thead>
-              <tbody className="kern-table__body">
-                {akte.verjaehrung.map((v) => (
-                  <tr key={v.gegenstand}>
-                    <th scope="row" className="kern-table__cell">
-                      <Bezeichnung {...gegenstandAnzeige(v, akte.bestandteile)} />
-                    </th>
-                    <td className="kern-table__cell">
-                      {v.ende ? formatiereDatum(v.ende) : "offen"}
-                    </td>
-                    <td className="kern-table__cell">{v.norm}</td>
-                    <td className="kern-table__cell">{v.hinweise.join(" ") || "–"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {akte.verjaehrung_ohne_behauptete_titel ? (
+          <UngeklaerteVerjaehrung
+            akteId={id}
+            mit={akte.verjaehrung ?? []}
+            ohne={akte.verjaehrung_ohne_behauptete_titel}
+            bestandteile={akte.bestandteile}
+          />
+        ) : (
+          akte.verjaehrung &&
+          akte.verjaehrung.length > 0 && (
+            <VerjaehrungTabelle
+              eintraege={akte.verjaehrung}
+              bestandteile={akte.bestandteile}
+              beschriftung="Verjährung je Gegenstand"
+            />
+          )
         )}
       </section>
 

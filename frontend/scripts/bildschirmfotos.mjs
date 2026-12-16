@@ -487,6 +487,26 @@ async function titelAblauf(browser, akte) {
       await ereignisse.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignisse-mit-titel");
     }
+    // Ist der Titel, auf den die Zustellung verweist, nur behauptet, steht die Verjährung in zwei
+    // Varianten da (Kap. 5.5). Danach liegt er wieder vor, damit die übrigen Fotos gleich bleiben.
+    for (const [nachweis, marke] of [
+      ["behauptet", "nur behauptet"],
+      ["liegt_vor", "liegt vor"],
+    ]) {
+      await abschnitt
+        .getByRole("button", { name: `Titel ${TITEL.aktenzeichen} ändern` })
+        .click();
+      const aendern = seite.getByRole("form", { name: "Titel speichern" });
+      await aendern.getByLabel("Nachweis").selectOption(nachweis);
+      await aendern.getByRole("button", { name: "Titel speichern" }).click();
+      await abschnitt.getByText(marke).waitFor();
+      if (nachweis === "behauptet") {
+        const verjaehrung = seite.getByRole("region", { name: "Verjährung", exact: true });
+        await verjaehrung.getByText("Verjährung ohne den behaupteten Titel").waitFor();
+        await verjaehrung.scrollIntoViewIfNeeded();
+        await foto(seite, groesse, "verjaehrung-ungeklaert");
+      }
+    }
     for (const text of konsole) {
       melde(`Konsole beim Titel (${groesse.name}): ${text}`);
     }

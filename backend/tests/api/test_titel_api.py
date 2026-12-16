@@ -269,3 +269,86 @@ def test_titel_mit_verweis_wird_nicht_geloescht(client: TestClient) -> None:
     )
     assert client.delete(f"{V}/akten/{akte_id}/ereignisse/{ereignis_id}").status_code == 204
     assert client.delete(pfad).status_code == 204
+
+
+# --- Behaupteter Titel (Kap. 5.5, P-28) ---------------------------------------------------------
+
+
+def akte_mit_behauptetem_bescheid(client: TestClient) -> tuple[str, str]:
+    """Hauptforderung fällig am 10.05.2021, Vollstreckungsbescheid zugestellt am 02.05.2022."""
+    akte_id = neue_akte(client)
+    antwort = client.post(
+        f"{V}/akten/{akte_id}/bestandteile",
+        json={
+            "kennung": "hauptforderung",
+            "art": "hauptforderung",
+            "betrag": "1000.00",
+            "entstanden_am": "2021-05-10",
+            "faellig_am": "2021-05-10",
+        },
+    )
+    assert antwort.status_code == 201, antwort.text
+    titel_id = neuer_titel(client, akte_id, nachweis="behauptet", erlassen_am="2022-04-20")
+    antwort = client.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={
+            "typ": "zustellung_vollstreckungsbescheid",
+            "datum": "2022-05-02",
+            "titel_id": titel_id,
+        },
+    )
+    assert antwort.status_code == 201, antwort.text
+    return akte_id, titel_id
+
+
+def test_behaupteter_titel_verjaehrung_in_zwei_varianten(client: TestClient) -> None:
+    """Mit dem Titel endet die Verjährung am 17.05.2052, ohne ihn am 31.12.2024."""
+    akte_id, _ = akte_mit_behauptetem_bescheid(client)
+    akte = detail(client, akte_id, "2025-01-01")
+    assert [(v["gegenstand"], v["ende"]) for v in akte["verjaehrung"]] == [
+        ("hauptforderung", "2052-05-17")
+    ]
+    ohne = akte["verjaehrung_ohne_behauptete_titel"]
+    assert [(v["gegenstand"], v["fall"], v["ende"]) for v in ohne] == [
+        ("hauptforderung", "nicht_tituliert", "2024-12-31")
+    ]
+
+
+def test_restschuld_und_status_rechnen_mit_dem_behaupteten_titel(client: TestClient) -> None:
+    akte_id, titel_id = akte_mit_behauptetem_bescheid(client)
+    behauptet = detail(client, akte_id, "2025-01-01")
+    antwort = client.put(
+        f"{V}/akten/{akte_id}/titel/{titel_id}",
+        json={**BESCHEID, "erlassen_am": "2022-04-20", "nachweis": "liegt_vor"},
+    )
+    assert antwort.status_code == 204, antwort.text
+    liegt_vor = detail(client, akte_id, "2025-01-01")
+    assert liegt_vor["verjaehrung_ohne_behauptete_titel"] is None
+    for feld in ("berechnung", "status", "fristen", "verjaehrung"):
+        assert behauptet[feld] == liegt_vor[feld], feld
+
+
+def test_ohne_behaupteten_titel_keine_zweite_variante(client: TestClient) -> None:
+    akte_id = neue_akte(client)
+    neuer_titel(client, akte_id, nachweis="behauptet")
+    assert detail(client, akte_id)["verjaehrung_ohne_behauptete_titel"] is None
+
+
+def test_warnungen_der_zweiten_variante_sind_gekennzeichnet(client: TestClient) -> None:
+    """Ohne Fälligkeit rechnet nur die Variante ohne den Titel keine Verjährung."""
+    akte_id = neue_akte(client)
+    antwort = client.post(
+        f"{V}/akten/{akte_id}/bestandteile",
+        json={"kennung": "hauptforderung", "art": "hauptforderung", "betrag": "1000.00"},
+    )
+    assert antwort.status_code == 201, antwort.text
+    titel_id = neuer_titel(client, akte_id, nachweis="behauptet")
+    antwort = client.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={"typ": "errichtung_titel", "datum": "2022-06-15", "titel_id": titel_id},
+    )
+    assert antwort.status_code == 201, antwort.text
+    hinweise = detail(client, akte_id, "2025-01-01")["hinweise"]
+    meldung = "hauptforderung: Fälligkeit fehlt; keine Verjährung berechnet."
+    assert f"Ohne den behaupteten Titel: {meldung}" in hinweise
+    assert meldung not in hinweise

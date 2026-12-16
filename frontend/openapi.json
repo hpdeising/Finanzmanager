@@ -242,6 +242,21 @@
             ],
             "title": "Verjaehrung"
           },
+          "verjaehrung_ohne_behauptete_titel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/VerjaehrungAusgabe"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zweite Variante der Verjährung, wenn ein Ereignis auf einen nur behaupteten Titel verweist: so, als gäbe es ihn und die auf ihn verweisenden Ereignisse nicht. Beide Varianten sind ungeklärt, bis der Titel vorliegt (Kap. 5.5, P-28). null, wenn es keine zweite Variante gibt.",
+            "title": "Verjaehrung Ohne Behauptete Titel"
+          },
           "verjaehrung_pflichthinweis": {
             "title": "Verjaehrung Pflichthinweis",
             "type": "string"
@@ -274,6 +289,7 @@
           "berechnung",
           "fristen",
           "verjaehrung",
+          "verjaehrung_ohne_behauptete_titel",
           "verjaehrung_pflichthinweis",
           "status",
           "hinweise",
