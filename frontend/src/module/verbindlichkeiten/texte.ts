@@ -73,6 +73,15 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   akte_irrtuemlich: "Als irrtümlich angelegt geschlossen",
   // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   vertreterwechsel: "Vertreterwechsel",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  schriftverkehr: "Schriftverkehr",
+};
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Richtungen des Schriftverkehrs (E-57).
+export const SCHRIFTRICHTUNG: Record<Schemas["Schriftrichtung"], string> = {
+  eingehend: "Eingehend",
+  ausgehend: "Ausgehend",
+  intern: "Intern (eigener Vermerk)",
 };
 
 // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Arten der Vertreter (E-59).

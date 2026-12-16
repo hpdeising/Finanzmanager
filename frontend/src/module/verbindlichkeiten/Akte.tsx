@@ -4,6 +4,8 @@
 // Die Seite bietet nur an, was die eigene Stufe erlaubt (Fachkonzept 11.1, Rechte; E-54): Mit
 // „lesen“ nur Ansehen und Schreiben als Entwurf, mit „bearbeiten“ auch Erfassen und Entfernen;
 // freigeben, übertragen, löschen und als irrtümlich schließen nur der Eigentümer.
+// Schriftverkehr wirkt auf nichts (E-57); er steht mit seinem Text in der Chronik der Akte, nicht
+// in der Tabelle der Ereignisse. Für Belege bleibt er in der Liste der Ereignisse.
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -318,6 +320,8 @@ export function Akte({ id }: { id: string }) {
   const gesperrt = akte.irrtuemlich.geschlossen;
   const eigentuemer = akte.stufe === "eigentuemer";
   const bearbeitbar = !gesperrt && akte.stufe !== "lesen";
+  const wirksam = akte.ereignisse.filter((e) => e.typ !== "schriftverkehr");
+  const schriftverkehr = akte.ereignisse.length - wirksam.length;
 
   return (
     <article className="kern-stack">
@@ -344,6 +348,13 @@ export function Akte({ id }: { id: string }) {
           Schreiben entwerfen
         </a>{" "}
         (Forderungsaufstellung, Ratenangebot, Quittung, Löschung, Datenkopie, Verjährung)
+      </p>
+      <p className="kern-body">
+        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Verweis auf die Chronik. */}
+        <a className="kern-link" href={`#/akten/${id}/chronik`}>
+          Chronik und Schriftverkehr
+        </a>{" "}
+        (alle Ereignisse nach Datum, Briefe, Anrufe und Vermerke)
       </p>
       <OeffentlichRechtlich
         akteId={id}
@@ -452,7 +463,20 @@ export function Akte({ id }: { id: string }) {
             <h2 className="kern-heading-medium" id="ereignisse">
               Ereignisse und Zahlungen
             </h2>
-            {akte.ereignisse.length > 0 && (
+            {schriftverkehr > 0 && (
+              <p className="kern-body">
+                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                {schriftverkehr === 1
+                  ? "Ein Schriftverkehr steht"
+                  : `${schriftverkehr} Einträge Schriftverkehr stehen`}{" "}
+                in der{" "}
+                <a className="kern-link" href={`#/akten/${id}/chronik`}>
+                  Chronik
+                </a>
+                .
+              </p>
+            )}
+            {wirksam.length > 0 && (
               <div className="kern-table-responsive">
                 <table className="kern-table">
                   <thead className="kern-table__header">
@@ -470,9 +494,12 @@ export function Akte({ id }: { id: string }) {
                     </tr>
                   </thead>
                   <tbody className="kern-table__body">
-                    {akte.ereignisse.map((e) => (
+                    {wirksam.map((e) => (
                       <tr key={e.id}>
-                        <td className="kern-table__cell">{formatiereDatum(e.datum)}</td>
+                        <td className="kern-table__cell">
+                          {formatiereDatum(e.datum)}
+                          {e.uhrzeit ? `, ${e.uhrzeit} Uhr` : ""}
+                        </td>
                         <td className="kern-table__cell">
                           {EREIGNISTYP[e.typ]}
                           {e.storniert ? " (storniert)" : ""}

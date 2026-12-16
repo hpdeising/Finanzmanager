@@ -8,7 +8,7 @@ Zinsen und Anrechnung, Fristen, Verjährung und Status. Gespeichert wird davon n
 import uuid
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, time
 from typing import Annotated, Final
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
@@ -58,12 +58,14 @@ from app.module.verbindlichkeiten.akten import (
     Vertreterangaben,
     VertreterUnbekanntError,
     aendere_glaeubiger,
+    aendere_schriftverkehr,
     aendere_titel,
     aendere_vertreter,
     akten,
     akten_entfernter,
     entziehe,
     erfasse_ereignis,
+    erfasse_schriftverkehr,
     erfasse_zahlung,
     freigaben,
     gib_frei,
@@ -92,6 +94,7 @@ from app.module.verbindlichkeiten.akten import (
     setze_oeffentlich_rechtlich,
     storniere_zahlung,
     stufen,
+    texte_der_akte,
     uebertrage,
     uebertrage_akten_entfernter,
     vertreter_sichtbar,
@@ -115,6 +118,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     BestaetigungEingabe,
     BestandteilAusgabe,
     BestandteilEingabe,
+    ChronikAbfrage,
+    ChronikEintrag,
     EreignisAusgabe,
     EreignisEingabe,
     FreigabeAusgabe,
@@ -128,6 +133,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     LoeschungAusgabe,
     OeffentlichRechtlichEingabe,
     Parameter,
+    SchriftverkehrEingabe,
     StatusAusgabe,
     TitelAusgabe,
     TitelEingabe,
@@ -152,11 +158,14 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteil,
     EingabeUngueltigError,
     Ereignis,
+    Ereignistyp,
     Nachweis,
+    Schriftverkehr,
     Vertreterart,
     Zahlung,
     Zinsregel,
     fristen_berechnen,
+    passt_zur_suche,
     vertreter_am,
 )
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
@@ -671,6 +680,7 @@ def neues_ereignis(
             gerichtsvollzieher=eingabe.gerichtsvollzieher,
             vertreter_id=eingabe.vertreter_id,
             titel_id=eingabe.titel_id,
+            uhrzeit=_uhrzeit(eingabe.uhrzeit),
         )
         return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=ereignis))
 
@@ -682,6 +692,126 @@ def entferne_ereignis(
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_ereignis(session, akte_id=akte_id, ereignis_id=ereignis_id)
+
+
+def _uhrzeit(text: str | None) -> time | None:
+    """Uhrzeit aus HH:MM, ohne Zeitzone (Kap. 4.5, Freigabe vom 15.12.2026)."""
+    return None if text is None else time.fromisoformat(text)
+
+
+def _uhrzeit_text(uhrzeit: time | None) -> str | None:
+    return None if uhrzeit is None else uhrzeit.strftime("%H:%M")
+
+
+def _schriftverkehr(eingabe: SchriftverkehrEingabe) -> Schriftverkehr:
+    return Schriftverkehr(
+        eingabe.datum,
+        eingabe.richtung,
+        eingabe.text,
+        art=eingabe.art,
+        uhrzeit=_uhrzeit(eingabe.uhrzeit),
+    )
+
+
+@router.post("/akten/{akte_id}/schriftverkehr", status_code=status.HTTP_201_CREATED)
+def neuer_schriftverkehr(
+    akte_id: uuid.UUID,
+    eingabe: SchriftverkehrEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> Angelegt:
+    """Schriftverkehr erfassen (E-57); ab Stufe ``bearbeiten``. Der Text wird mit dem DEK
+    verschlüsselt (E-62). Er wirkt auf nichts, was das Programm berechnet."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        return Angelegt(
+            id=erfasse_schriftverkehr(
+                session,
+                haushalt_id=person.haushalt_id,
+                akte_id=akte_id,
+                bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+                eintrag=_schriftverkehr(eingabe),
+            )
+        )
+
+
+@router.put("/akten/{akte_id}/schriftverkehr/{ereignis_id}", status_code=status.HTTP_204_NO_CONTENT)
+def aendere_schriftverkehr_route(
+    akte_id: uuid.UUID,
+    ereignis_id: uuid.UUID,
+    eingabe: SchriftverkehrEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+) -> None:
+    """Alle Angaben eines Schriftverkehrs ersetzen (E-57); ab Stufe ``bearbeiten``. Gelöscht
+    wird er wie jedes Ereignis ohne Buchung."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        aendere_schriftverkehr(
+            session,
+            haushalt_id=person.haushalt_id,
+            akte_id=akte_id,
+            ereignis_id=ereignis_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            eintrag=_schriftverkehr(eingabe),
+        )
+
+
+@router.post("/akten/{akte_id}/chronik")
+def chronik(
+    akte_id: uuid.UUID,
+    abfrage: ChronikAbfrage,
+    session: Sitzung,
+    person: PersonAbh,
+    anmeldung: AngemeldetAbh,
+    antwort: Response,
+) -> list[ChronikEintrag]:
+    """Alle Ereignisse der Akte nach Datum und Uhrzeit, filterbar nach Richtung (E-57); ab
+    Stufe ``lesen``.
+
+    Die Texte des Schriftverkehrs werden nur im Speicher entschlüsselt und durchsucht, ohne
+    Suchindex; die Suchbegriffe stehen im Rumpf der Anfrage (E-62). Die Antwort landet in
+    keinem Zwischenspeicher.
+    """
+    antwort.headers["Cache-Control"] = "no-store"
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "lesen")
+        inhalt = lade_akte(session, haushalt_id=person.haushalt_id, akte_id=akte_id)
+        texte = texte_der_akte(
+            session,
+            haushalt_id=person.haushalt_id,
+            akte_id=akte_id,
+            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        )
+    richtungen = set(abfrage.richtungen)
+    eintraege: list[ChronikEintrag] = []
+    for e in inhalt.erfasst:
+        ereignis = e.ereignis
+        if richtungen and ereignis.richtung not in richtungen:
+            continue
+        text = texte.get(e.id)
+        if abfrage.suche.strip() and (
+            ereignis.typ is not Ereignistyp.SCHRIFTVERKEHR
+            or not passt_zur_suche(abfrage.suche, text, ereignis.art)
+        ):
+            continue
+        eintraege.append(
+            ChronikEintrag(
+                id=e.id,
+                typ=ereignis.typ,
+                datum=ereignis.datum,
+                uhrzeit=_uhrzeit_text(ereignis.uhrzeit),
+                richtung=ereignis.richtung,
+                art=ereignis.art,
+                text=text,
+                nicht_lesbar=ereignis.typ is Ereignistyp.SCHRIFTVERKEHR and text is None,
+                betrag=e.betrag,
+                storniert=e.storniert,
+            )
+        )
+    return eintraege
 
 
 @router.post("/akten/{akte_id}/zahlungen", status_code=status.HTTP_201_CREATED)
@@ -1177,6 +1307,9 @@ def _detail(
                 id=e.id,
                 typ=e.ereignis.typ,
                 datum=e.ereignis.datum,
+                uhrzeit=_uhrzeit_text(e.ereignis.uhrzeit),
+                richtung=e.ereignis.richtung,
+                art=e.ereignis.art,
                 versaeumnisurteil=e.ereignis.versaeumnisurteil,
                 bekanntgabe_am=e.ereignis.bekanntgabe_am,
                 gericht_land=e.ereignis.gericht_land,

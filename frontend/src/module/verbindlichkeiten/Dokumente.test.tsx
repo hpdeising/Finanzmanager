@@ -26,6 +26,9 @@ const ZAHLUNG = {
   storniert: false,
   vertreter: null,
   titel_id: null,
+  uhrzeit: null,
+  richtung: null,
+  art: null,
 };
 const DOKUMENT = {
   id: "4f3e2d1c-0b9a-4876-9543-210fedcba987",

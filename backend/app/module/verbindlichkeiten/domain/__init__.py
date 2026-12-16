@@ -9,6 +9,7 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Grund,
     Gruppe,
     Nachweis,
+    Schriftrichtung,
     Stelle,
     Tageszaehlung,
     Teilung,
@@ -35,11 +36,21 @@ from app.module.verbindlichkeiten.domain.oeffentlich import (
     OeffentlichRechtlich,
     fristen_berechnen,
 )
+from app.module.verbindlichkeiten.domain.schriftverkehr import (
+    OHNE_WIRKUNG,
+    SUCHE_LAENGE,
+    TEXT_SCHRIFTVERKEHR,
+    Schriftverkehr,
+    passt_zur_suche,
+)
 
 __all__ = [
     "HINWEIS_OEFFENTLICH_RECHTLICH",
+    "OHNE_WIRKUNG",
     "P26",
+    "SUCHE_LAENGE",
     "TEXT_LAENGE",
+    "TEXT_SCHRIFTVERKEHR",
     "TITEL_EREIGNISSE",
     "Aktenparameter",
     "Anrechnungsregel",
@@ -53,6 +64,8 @@ __all__ = [
     "Gruppe",
     "Nachweis",
     "OeffentlichRechtlich",
+    "Schriftrichtung",
+    "Schriftverkehr",
     "Stelle",
     "Tageszaehlung",
     "Teilung",
@@ -64,5 +77,6 @@ __all__ = [
     "Zinsregel",
     "Zinsregeltyp",
     "fristen_berechnen",
+    "passt_zur_suche",
     "vertreter_am",
 ]

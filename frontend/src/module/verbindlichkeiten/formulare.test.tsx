@@ -60,6 +60,16 @@ describe("EreignisFormular", () => {
     expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
   });
 
+  it("bietet Zahlung, Schriftverkehr und das irrtümliche Schließen nicht an", () => {
+    bildeApiNach({});
+    render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);
+    const typen = [...document.querySelectorAll("#e-typ option")].map((o) => o.textContent);
+    expect(typen).toContain("Anerkenntnis");
+    expect(typen).not.toContain("Zahlung");
+    expect(typen).not.toContain("Schriftverkehr");
+    expect(typen).not.toContain("Als irrtümlich angelegt geschlossen");
+  });
+
   it("sendet bei anderen Ereignissen keine Rate", async () => {
     const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
     const fertig = vi.fn();

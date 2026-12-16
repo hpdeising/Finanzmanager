@@ -196,7 +196,17 @@ class Ereignistyp(StrEnum):
     AKTE_IRRTUEMLICH = "akte_irrtuemlich"
     # Ergänzt mit M9b: der Vertreter der Akte ab diesem Tag, auch „kein Vertreter“ (E-59)
     VERTRETERWECHSEL = "vertreterwechsel"
+    # Ergänzt mit M9b: Schriftverkehr; er wirkt auf nichts, was das Programm berechnet (E-57)
+    SCHRIFTVERKEHR = "schriftverkehr"
 
     @property
     def ist_zustellung(self) -> bool:
         return self.value.startswith("zustellung_")
+
+
+class Schriftrichtung(StrEnum):
+    """Richtung eines Schriftverkehrs (Kap. 4.5, E-57); ``intern`` ist eine eigene Notiz."""
+
+    EINGEHEND = "eingehend"
+    AUSGEHEND = "ausgehend"
+    INTERN = "intern"

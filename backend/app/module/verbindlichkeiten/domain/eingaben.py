@@ -9,7 +9,7 @@ import re
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 from typing import Final, NoReturn
 
@@ -20,6 +20,7 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Bestandteilart,
     Ereignistyp,
     Gruppe,
+    Schriftrichtung,
     Tageszaehlung,
     Teilung,
     Zahltag,
@@ -203,7 +204,10 @@ class Ereignis:
     ``vertreter_id`` ist bei ``vertreterwechsel`` der Vertreter ab ``datum``; ``None`` heißt
     dort „kein Vertreter“, der Gläubiger schreibt selbst (E-59). ``titel_id`` nennt bei
     Zustellung, Rechtskraft und Errichtung optional den Titel der Akte, auf den sich das Ereignis
-    bezieht (``TITEL_EREIGNISSE``, E-59).
+    bezieht (``TITEL_EREIGNISSE``, E-59). ``uhrzeit`` ist optional, ohne Zeitzone, so wie
+    eingegeben, auf die Minute genau; sie ordnet Ereignisse eines Tages in der Chronik und wirkt
+    auf nichts sonst (Kap. 4.5, E-57). ``richtung`` und ``art`` gibt es nur bei
+    ``schriftverkehr``; dessen Pflichtangaben und Text prüft ``Schriftverkehr``.
     """
 
     typ: Ereignistyp
@@ -217,8 +221,24 @@ class Ereignis:
     gerichtsvollzieher: str | None = None
     vertreter_id: uuid.UUID | None = None
     titel_id: uuid.UUID | None = None
+    uhrzeit: time | None = None
+    richtung: Schriftrichtung | None = None
+    art: str | None = None
 
     def __post_init__(self) -> None:
+        if self.uhrzeit is not None and (
+            self.uhrzeit.tzinfo is not None
+            or self.uhrzeit.second != 0
+            or self.uhrzeit.microsecond != 0
+        ):
+            _fehler("Die Uhrzeit hat Stunden und Minuten, ohne Sekunden und ohne Zeitzone.")
+        schrift = self.typ is Ereignistyp.SCHRIFTVERKEHR
+        if self.richtung is not None and not schrift:
+            _fehler("richtung gibt es nur bei schriftverkehr.")
+        if self.art is not None:
+            if not schrift:
+                _fehler("art gibt es nur bei schriftverkehr.")
+            _pruefe_angabe(self.art, "art")
         if self.typ is Ereignistyp.VERTRETERWECHSEL and self.datum is None:
             _fehler("Ein Vertreterwechsel braucht ein Datum.")
         if self.vertreter_id is not None and self.typ is not Ereignistyp.VERTRETERWECHSEL:

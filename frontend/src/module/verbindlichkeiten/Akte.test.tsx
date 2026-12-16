@@ -383,6 +383,42 @@ describe("Akte", () => {
     expect(link.getAttribute("href")).toBe(`#/akten/${ID}/schreiben`);
   });
 
+  it("verlinkt die Chronik; Schriftverkehr steht dort, nicht in der Tabelle", async () => {
+    const mitSchriftverkehr = {
+      ...DETAIL,
+      ereignisse: [
+        ...DETAIL.ereignisse,
+        {
+          id: "3c2b1a0f-9e8d-4c7b-a6f5-e4d3c2b1a0f9",
+          typ: "anerkenntnis",
+          datum: "2025-03-04",
+          uhrzeit: "14:05",
+          storniert: false,
+        },
+        {
+          id: "2b1a0f9e-8d7c-4b6a-95e4-d3c2b1a0f9e8",
+          typ: "schriftverkehr",
+          datum: "2025-03-04",
+          uhrzeit: "09:30",
+          richtung: "eingehend",
+          art: "Brief",
+          storniert: false,
+        },
+      ],
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitSchriftverkehr });
+    render(<Akte id={ID} />);
+    const link = await screen.findByRole("link", { name: "Chronik und Schriftverkehr" });
+    expect(link.getAttribute("href")).toBe(`#/akten/${ID}/chronik`);
+    expect(screen.getByText(/Ein Schriftverkehr steht/).textContent).toBe(
+      "Ein Schriftverkehr steht in der Chronik.",
+    );
+    expect(screen.getByText("04.03.2025, 14:05 Uhr")).toBeTruthy();
+    const tabelle = screen.getByText("04.03.2025, 14:05 Uhr").closest("table")!;
+    expect(tabelle.textContent).not.toContain("Schriftverkehr");
+    expect(tabelle.querySelectorAll("tbody tr")).toHaveLength(2);
+  });
+
   it("zeigt die Rate eines Ratenplans", async () => {
     const mitRatenplan = {
       ...DETAIL,

@@ -15,7 +15,7 @@ dieselben Werte wörtlich, weil eine gemergte Migration sich nie ändert.
 
 import uuid
 from collections.abc import Iterable
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Final
@@ -34,6 +34,7 @@ from sqlalchemy import (
     LargeBinary,
     Numeric,
     Text,
+    Time,
     UniqueConstraint,
     func,
 )
@@ -65,6 +66,9 @@ AKTENTEXTE: Final = {"rechtsgrund": 1_000, "notiz": 20_000, "einschaetzung": 20_
 GLAEUBIGERTEXTE: Final = {"notiz": 20_000}
 # Verschlüsselte Notiz am Vertreter mit ihrer Länge in Zeichen (E-59, E-62).
 VERTRETERTEXTE: Final = {"notiz": 20_000}
+# Text eines Schriftverkehrs (E-57), verschlüsselt (E-62).
+EREIGNISTEXTE: Final = {"text": 10_000}
+SCHRIFTRICHTUNGEN: Final = ("eingehend", "ausgehend", "intern")
 # Kontaktangaben an Gläubiger und Vertreter: je eine Zeile ohne Steuerzeichen (E-57, E-59).
 KONTAKTANGABEN: Final = ("ansprechpartner", "telefon", "email")
 ZEILE: Final = 300
@@ -430,7 +434,10 @@ class EreignisZeile(Basis):
     """Ereignis einer Akte (Kap. 4.5). Bei ``zahlung`` verweist es auf die Buchung.
 
     Ein Ereignis mit Buchung ändert und löscht die Datenbank nicht; eine falsch erfasste
-    Zahlung wird storniert (Kap. 4.1, E-26).
+    Zahlung wird storniert (Kap. 4.1, E-26). Ein ``schriftverkehr`` hat ein Datum, eine Richtung
+    in den Details und einen Text, verschlüsselt mit dem DEK (E-57, E-62; angemeldet in
+    ``db.texte``); ``schluesselversion`` ist ``NULL`` genau dann, wenn es keinen Text gibt. Die
+    Uhrzeit ist optional, ohne Zeitzone, so wie eingegeben (Migration 0030).
     """
 
     __tablename__ = "ereignis"
@@ -441,6 +448,23 @@ class EreignisZeile(Basis):
         UniqueConstraint("akte_id", "id"),  # Ziel des Belegs (ereignis_beleg)
         # Ein Titel derselben Akte (E-59); ohne Titel prüft der Schlüssel nichts.
         ForeignKeyConstraint(["akte_id", "titel_id"], ["titel.akte_id", "titel.id"]),
+        CheckConstraint("extract(second FROM uhrzeit) = 0", name="uhrzeit_minute"),
+        CheckConstraint(
+            f"octet_length(text) BETWEEN {_UEBERHANG + 1}"
+            f" AND {_UEBERHANG + 4 * EREIGNISTEXTE['text']}",
+            name="text_laenge",
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("(schluesselversion IS NULL) = (text IS NULL)", name="text_version"),
+        CheckConstraint(
+            "(typ = 'schriftverkehr') = (text IS NOT NULL)", name="text_bei_schriftverkehr"
+        ),
+        CheckConstraint(
+            "typ <> 'schriftverkehr' OR (datum IS NOT NULL AND buchung_id IS NULL"
+            " AND coalesce(details ->> 'richtung' IN"
+            f" ({', '.join(repr(r) for r in SCHRIFTRICHTUNGEN)}), false))",
+            name="schriftverkehr_angaben",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -452,6 +476,9 @@ class EreignisZeile(Basis):
     erfasst_am: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Bei Zustellung, Rechtskraft und Errichtung optional der Titel (E-59).
     titel_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    uhrzeit: Mapped[time | None] = mapped_column(Time)
+    text: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int | None] = mapped_column(Integer)
 
 
 class AkteFreigabe(Basis):

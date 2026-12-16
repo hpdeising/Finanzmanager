@@ -8,7 +8,7 @@ berechnet. Ein Ereignis ``zahlung``, dessen Buchung storniert ist, gilt als nie 
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import exists, select
@@ -35,6 +35,7 @@ from app.module.verbindlichkeiten.db import (
     ZinsregelZeile,
 )
 from app.module.verbindlichkeiten.domain import (
+    OHNE_WIRKUNG,
     Aktenparameter,
     Anrechnungsregel,
     Bestandteil,
@@ -181,7 +182,8 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
             for e in sorted(gueltig, key=_reihenfolge)
             if e.betrag is not None and e.ereignis.datum is not None
         ),
-        ereignisse=tuple(e.ereignis for e in gueltig),
+        # Schriftverkehr wirkt auf nichts, was das Programm berechnet (E-57).
+        ereignisse=tuple(e.ereignis for e in gueltig if e.ereignis.typ not in OHNE_WIRKUNG),
         erfasst=erfasst,
         titel=titel_der_akten(session, [akte_id]).get(akte_id, ()),
     )
@@ -251,7 +253,7 @@ def _bestandteile(session: Session, akte_id: uuid.UUID) -> tuple[Bestandteil, ..
 
 
 def _erfasst(session: Session, akte_id: uuid.UUID) -> tuple[ErfasstesEreignis, ...]:
-    """Alle Ereignisse der Akte, nach Datum (ohne Datum zuletzt), dann nach Erfassung."""
+    """Alle Ereignisse der Akte in der Reihenfolge von ``_reihenfolge``."""
     konto_id = zahlungskonto_id(session, akte_id)
     storno = aliased(Buchung)
     zeilen = session.execute(
@@ -266,7 +268,9 @@ def _erfasst(session: Session, akte_id: uuid.UUID) -> tuple[ErfasstesEreignis, .
     erfasst = [
         ErfasstesEreignis(
             id=zeile.id,
-            ereignis=ereignis_aus(zeile.typ, zeile.datum, zeile.details, zeile.titel_id),
+            ereignis=ereignis_aus(
+                zeile.typ, zeile.datum, zeile.details, zeile.titel_id, zeile.uhrzeit
+            ),
             erfasst_am=zeile.erfasst_am,
             betrag=betrag,
             storniert=bool(storniert),
@@ -276,6 +280,14 @@ def _erfasst(session: Session, akte_id: uuid.UUID) -> tuple[ErfasstesEreignis, .
     return tuple(sorted(erfasst, key=_reihenfolge))
 
 
-def _reihenfolge(e: ErfasstesEreignis) -> tuple[bool, date, datetime, str]:
+def _reihenfolge(e: ErfasstesEreignis) -> tuple[bool, date, time, datetime, str]:
+    """Nach Datum (ohne Datum zuletzt), an einem Tag nach Uhrzeit (ohne Uhrzeit zuerst), dann
+    nach Erfassung (Chronik, E-57)."""
     datum = e.ereignis.datum
-    return (datum is None, datum or date.min, e.erfasst_am, str(e.id))
+    return (
+        datum is None,
+        datum or date.min,
+        e.ereignis.uhrzeit or time.min,
+        e.erfasst_am,
+        str(e.id),
+    )
