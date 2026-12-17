@@ -42,6 +42,7 @@ from app.module.verbindlichkeiten.domain import (
     Anrechnungsregel,
     Bestandteil,
     EingabeUngueltigError,
+    Erlass,
     Gruppe,
     Tageszaehlung,
     Teilung,
@@ -86,16 +87,21 @@ def gleiche_ab(
     zahlungen: Sequence[Zahlung],
     aufstellung: Aufstellung,
     reihe: Basiszinsreihe,
+    erlasse: Sequence[Erlass] = (),
 ) -> Abgleich:
     """Aufstellung des Gläubigers mit der Berechnung zu ihrem Stichtag vergleichen (Kap. 5.3).
+
+    Die Berechnung rechnet mit den Erlassen der Akte (Kap. 5.2, E-58), auch in den Varianten.
 
     Raises:
         EingabeUngueltigError: wenn ein Wert der Aufstellung nicht die Form aus Kap. 12 hat.
         StammdatenFehlenError: wie ``berechne``.
     """
-    werte = _werte(parameter, bestandteile, zahlungen, aufstellung.stichtag, reihe)
+    werte = _werte(parameter, bestandteile, zahlungen, aufstellung.stichtag, reihe, erlasse)
     gefunden = list(_vergleiche(aufstellung, werte))
-    varianten = list(_varianten(parameter, bestandteile, zahlungen, aufstellung.stichtag, reihe))
+    varianten = list(
+        _varianten(parameter, bestandteile, zahlungen, aufstellung.stichtag, reihe, erlasse)
+    )
     andere_zahlungen = _andere_zahlungen(aufstellung, zahlungen)
     unbekannte_kosten = any(
         a.position.bereich is Bereich.KOSTEN and programm is None for a, programm in gefunden
@@ -127,8 +133,9 @@ def _werte(
     zahlungen: Sequence[Zahlung],
     stichtag: date,
     reihe: Basiszinsreihe,
+    erlasse: Sequence[Erlass],
 ) -> _Werte:
-    ergebnis = berechne(parameter, bestandteile, zahlungen, stichtag, reihe)
+    ergebnis = berechne(parameter, bestandteile, zahlungen, stichtag, reihe, erlasse)
     return _darstellung(ergebnis, bestandteile, stichtag)
 
 
@@ -277,6 +284,7 @@ def _varianten(
     zahlungen: Sequence[Zahlung],
     stichtag: date,
     reihe: Basiszinsreihe,
+    erlasse: Sequence[Erlass],
 ) -> Iterator[tuple[Ursache, _Werte]]:
     """Berechnungen mit genau einem anderen Aktenparameter."""
     andere: list[tuple[Ursache, Aktenparameter]] = []
@@ -302,7 +310,7 @@ def _varianten(
             )
     for ursache, variante in andere:
         try:
-            yield ursache, _werte(variante, bestandteile, zahlungen, stichtag, reihe)
+            yield ursache, _werte(variante, bestandteile, zahlungen, stichtag, reihe, erlasse)
         except (StammdatenError, EingabeUngueltigError):
             continue
 

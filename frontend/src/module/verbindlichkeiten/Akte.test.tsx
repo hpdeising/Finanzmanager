@@ -539,6 +539,89 @@ describe("Akte", () => {
     expect(vereinbart.querySelector(".kern-table__cell--numeric")!.textContent).toBe("550,00 €");
   });
 
+  it("zeigt Umfang und Bestandteile eines Erlasses am Ereignis (E-58)", async () => {
+    const erlass = {
+      ...DETAIL,
+      ereignisse: [
+        ...DETAIL.ereignisse,
+        {
+          id: "3928170a-0605-4e84-9d3c-2a1908070605",
+          typ: "erlass",
+          datum: "2025-05-20",
+          versaeumnisurteil: false,
+          bekanntgabe_am: null,
+          gericht_land: null,
+          storniert: false,
+          betrag: "50.00",
+          umfang: "betrag",
+          bestandteile: ["hauptforderung"],
+        },
+      ],
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: erlass });
+    render(<Akte id={ID} />);
+    const zeile = (await screen.findByText("ein Betrag, nur auf: Hauptforderung")).closest("tr")!;
+    expect(zeile.textContent).toContain("Erlass");
+    expect(zeile.querySelector(".kern-table__cell--numeric")!.textContent).toBe("50,00 €");
+  });
+
+  it("schlägt nach bezahltem Vergleich den Erlass des Rests vor und bucht erst auf Klick", async () => {
+    const bezahlt = {
+      ...DETAIL,
+      status: {
+        ...DETAIL.status,
+        merkmale: ["vergleich_vereinbart"],
+        vergleich: {
+          seit: "2025-04-01",
+          betrag: "550.00",
+          zahlbar_bis: "2025-12-31",
+          rate: null,
+          rest_erlassen: true,
+        },
+      },
+    };
+    const attrappe = bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: bezahlt,
+      [`POST /api/verbindlichkeiten/akten/${ID}/ereignisse`]: { id: "e1" },
+    });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText(/Vorschlag: den Rest erlassen/)).toBeTruthy();
+    expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
+    const datum = screen.getByLabelText("Tag des Erlasses") as HTMLInputElement;
+    expect(datum.value).toBe("2025-06-30");
+    fireEvent.change(datum, { target: { value: "2025-06-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rest erlassen" }));
+    await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(true));
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "erlass",
+      datum: "2025-06-01",
+      umfang: "rest",
+    });
+  });
+
+  it("zeigt den Vorschlag mit der Stufe „lesen“ ohne Knopf", async () => {
+    const bezahlt = {
+      ...DETAIL,
+      stufe: "lesen",
+      status: {
+        ...DETAIL.status,
+        merkmale: ["vergleich_vereinbart"],
+        vergleich: {
+          seit: "2025-04-01",
+          betrag: "550.00",
+          zahlbar_bis: "2025-12-31",
+          rate: null,
+          rest_erlassen: true,
+        },
+      },
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: bezahlt });
+    render(<Akte id={ID} />);
+    expect(await screen.findByText(/Vorschlag: den Rest erlassen/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Rest erlassen" })).toBeNull();
+  });
+
   it("nennt ein Bestreiten ohne Umfang nur mit seinem Beginn", async () => {
     const alt = {
       ...DETAIL,

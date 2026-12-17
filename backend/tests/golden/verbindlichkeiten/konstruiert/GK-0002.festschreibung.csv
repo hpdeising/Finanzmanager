@@ -1,0 +1,15 @@
+stichtag,art,korrigiert,konto,betrag
+2024-06-30,zinslauf,,hauptforderung.zinsen,-48.84
+2024-06-30,zinslauf,,zinsaufwand,48.84
+2024-06-30,anrechnung,,hauptforderung,305.62
+2024-06-30,anrechnung,,hauptforderung.zinsen,44.38
+2024-06-30,anrechnung,,kosten_vorgerichtlich,150.00
+2024-06-30,anrechnung,,zahlungen,-500.00
+2024-12-31,zinslauf,,hauptforderung.zinsen,-42.70
+2024-12-31,zinslauf,,zinsaufwand,42.70
+2024-12-31,anrechnung,,hauptforderung,953.21
+2024-12-31,anrechnung,,hauptforderung.zinsen,46.79
+2024-12-31,anrechnung,,zahlungen,-1000.00
+2024-12-31,erlass,,hauptforderung,741.17
+2024-12-31,erlass,,hauptforderung.zinsen,0.37
+2024-12-31,erlass,,erlass,-741.54

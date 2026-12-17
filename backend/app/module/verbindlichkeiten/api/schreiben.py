@@ -253,6 +253,7 @@ def lies_vorbelegung(
             inhalt.zahlungen,
             tag,
             stammdaten.basiszinsreihe,
+            inhalt.erlasse,
         )
         ausgeglichen_am = status_berechnen(inhalt.ereignisse, tag, ergebnis).ausgeglichen_am
     except (StammdatenError, EingabeUngueltigError):

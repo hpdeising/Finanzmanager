@@ -19,6 +19,26 @@ const INKASSO = {
   art: "inkasso",
 };
 const NEU = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
+const BESTANDTEILE = [
+  {
+    kennung: "hauptforderung",
+    art: "hauptforderung" as const,
+    betrag: "1000.00",
+    entstanden_am: null,
+    faellig_am: null,
+    kenntnis_am: null,
+    zinsregeln: [],
+  },
+  {
+    kennung: "kosten_vorgerichtlich",
+    art: "kosten_vorgerichtlich" as const,
+    betrag: "80.00",
+    entstanden_am: null,
+    faellig_am: null,
+    kenntnis_am: null,
+    zinsregeln: [],
+  },
+];
 
 function waehleWechsel(datum = "2025-04-01") {
   fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
@@ -328,6 +348,84 @@ describe("EreignisFormular", () => {
       expect(await barrieren(container)).toEqual([]);
     },
   );
+
+  it("sendet beim Erlass des ganzen Rests nur Typ, Datum und Umfang (E-58)", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} bestandteile={BESTANDTEILE} fertig={fertig} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "erlass" },
+    });
+    expect((screen.getByLabelText("Datum") as HTMLInputElement).required).toBe(true);
+    const umfang = screen.getByLabelText("Erlassen wird") as HTMLSelectElement;
+    expect(umfang.required).toBe(true);
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-05-20" } });
+    fireEvent.change(umfang, { target: { value: "rest" } });
+    expect(screen.queryByLabelText("Erlassener Betrag in Euro")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "erlass",
+      datum: "2025-05-20",
+      umfang: "rest",
+    });
+  });
+
+  it("sendet beim Teilerlass Betrag und gewählte Bestandteile in der Reihenfolge der Akte", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} bestandteile={BESTANDTEILE} fertig={fertig} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "erlass" },
+    });
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-05-20" } });
+    fireEvent.change(screen.getByLabelText("Erlassen wird"), { target: { value: "betrag" } });
+    const betrag = screen.getByLabelText("Erlassener Betrag in Euro") as HTMLInputElement;
+    expect(betrag.required).toBe(true);
+    fireEvent.change(betrag, { target: { value: "50,00" } });
+    fireEvent.click(screen.getByLabelText("Vorgerichtliche Kosten"));
+    fireEvent.click(screen.getByLabelText("Hauptforderung"));
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "erlass",
+      datum: "2025-05-20",
+      umfang: "betrag",
+      betrag: "50.00",
+      bestandteile: ["hauptforderung", "kosten_vorgerichtlich"],
+    });
+  });
+
+  it("lehnt einen ungültigen erlassenen Betrag ab, ohne zu senden", async () => {
+    const attrappe = bildeApiNach({});
+    render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "erlass" },
+    });
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-05-20" } });
+    fireEvent.change(screen.getByLabelText("Erlassen wird"), { target: { value: "betrag" } });
+    fireEvent.change(screen.getByLabelText("Erlassener Betrag in Euro"), {
+      target: { value: "alles" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    expect(await screen.findByText("Der erlassene Betrag ist ungültig, etwa 100,00.")).toBeTruthy();
+    expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
+  });
+
+  it("hat beim Teilerlass keine automatisch erkennbaren Barrieren", async () => {
+    bildeApiNach({});
+    const { container } = render(
+      <EreignisFormular akteId={AKTE} bestandteile={BESTANDTEILE} fertig={() => {}} />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "erlass" },
+    });
+    fireEvent.change(screen.getByLabelText("Erlassen wird"), { target: { value: "betrag" } });
+    expect(await barrieren(container)).toEqual([]);
+  });
 
   it("hat beim Bestreiten keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({});

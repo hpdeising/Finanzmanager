@@ -10,8 +10,8 @@ Ablauf:
 1. Status aus den Ereignissen: ``offen``, ``mahnverfahren`` ab Zustellung des Mahnbescheids
    und zurück nach ``offen``, wenn das Mahnverfahren ohne Titel endet, ``tituliert`` ab einem
    Titel-Ereignis.
-2. Ist die Restschuld 0,00 € und wurde sie durch Zahlungen erreicht, entstehen die
-   Nachwirkungs-Aufgaben. Solange eine von ihnen offen ist, ist die Akte in der
+2. Ist die Restschuld 0,00 € und wurde sie durch Zahlungen oder einen Erlass erreicht (E-58),
+   entstehen die Nachwirkungs-Aufgaben. Solange eine von ihnen offen ist, ist die Akte in der
    ``nachwirkung``; sind alle erledigt, die keine Information sind, ist sie ``ausgeglichen``,
    also bereit zum Schließen (Entscheidung vom 21.11.2026).
 3. ``geschlossen`` setzt der Nutzer mit dem Ereignis ``akte_geschlossen``, frühestens wenn die
@@ -26,10 +26,16 @@ Ablauf:
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 from enum import StrEnum
 
 from app.module.verbindlichkeiten.berechnung import Ergebnis
-from app.module.verbindlichkeiten.domain import VERGLEICHSEREIGNISSE, Ereignis, Ereignistyp
+from app.module.verbindlichkeiten.domain import (
+    VERGLEICHSEREIGNISSE,
+    Ereignis,
+    Ereignistyp,
+    Zahlung,
+)
 from app.module.verbindlichkeiten.fristen import Dauer, Einheit, Fristart, fristende
 
 EIN_TAG = timedelta(days=1)
@@ -154,7 +160,7 @@ def status_berechnen(
         return status_irrtuemlich()
     erfasst = _bis(ereignisse, stichtag)
     grundstatus = _grundstatus(erfasst)
-    merkmale = _merkmale(erfasst, stichtag)
+    merkmale = _merkmale(erfasst, stichtag, _tilgende_erlasse(ergebnis))
     warnungen: list[str] = []
     schliessen = [e.datum for e in erfasst if e.typ is Ereignistyp.AKTE_GESCHLOSSEN and e.datum]
 
@@ -217,15 +223,32 @@ def _grundstatus(erfasst: Sequence[Ereignis]) -> Status:
 
 
 def _ausgleichstag(ergebnis: Ergebnis) -> date | None:
-    """Tag der letzten Zahlung, die auf einen Bestandteil angerechnet wurde, wenn die Restschuld
-    danach 0,00 € ist. Ohne Zahlung ist eine Restschuld von 0,00 € kein Ausgleich."""
+    """Ausgleichstag, wenn die Restschuld 0,00 € ist (Kap. 6, E-58).
+
+    Das ist die Wertstellung der letzten Zahlung, die auf einen Bestandteil angerechnet wurde,
+    oder der Tag des letzten Erlasses, wenn er später liegt. Es zählen nur Zahlungen und Erlasse,
+    die etwas angerechnet oder erlassen haben. Ohne Zahlung und ohne Erlass ist eine Restschuld
+    von 0,00 € kein Ausgleich.
+    """
     if ergebnis.gesamt != 0:
         return None
     tage = [z.zahlung.datum for z in ergebnis.anrechnungen if z.bestandteil and z.angerechnet > 0]
+    tage += [z.erlass.datum for z in ergebnis.erlasse if z.erlassen > 0]
     return max(tage, default=None)
 
 
-def _merkmale(erfasst: Sequence[Ereignis], stichtag: date) -> frozenset[Merkmal]:
+def _tilgende_erlasse(ergebnis: Ergebnis) -> frozenset[date]:
+    """Tage der Erlasse, mit denen die Restschuld 0,00 € erreicht (Kap. 6, E-58)."""
+    return frozenset(
+        w.erlass.datum
+        for w in ergebnis.erlasswirkungen
+        if w.erlassen > 0 and w.restschuld_danach == 0
+    )
+
+
+def _merkmale(
+    erfasst: Sequence[Ereignis], stichtag: date, tilgende_erlasse: frozenset[date]
+) -> frozenset[Merkmal]:
     merkmale: set[Merkmal] = set()
     if _zuletzt(erfasst, Ereignistyp.RATENPLAN_VEREINBART, Ereignistyp.RATENPLAN_BEENDET):
         merkmale.add(Merkmal.RATENPLAN_AKTIV)
@@ -243,7 +266,7 @@ def _merkmale(erfasst: Sequence[Ereignis], stichtag: date) -> frozenset[Merkmal]
         merkmale.add(Merkmal.RUHEND)
     if _offenes_angebot(erfasst, stichtag) is not None:
         merkmale.add(Merkmal.VERGLEICH_OFFEN)
-    if _vereinbarung(erfasst) is not None:
+    if _vereinbarung(erfasst, tilgende_erlasse) is not None:
         merkmale.add(Merkmal.VERGLEICH_VEREINBART)
     return frozenset(merkmale)
 
@@ -259,15 +282,42 @@ def offenes_vergleichsangebot(ereignisse: Sequence[Ereignis], stichtag: date) ->
     return _offenes_angebot(_bis(ereignisse, stichtag), stichtag)
 
 
-def vereinbarter_vergleich(ereignisse: Sequence[Ereignis], stichtag: date) -> Ereignis | None:
+def vereinbarter_vergleich(
+    ereignisse: Sequence[Ereignis], stichtag: date, ergebnis: Ergebnis
+) -> Ereignis | None:
     """Das ``vergleich_vereinbart``, das am ``stichtag`` das Merkmal ``vergleich_vereinbart``
     setzt; sonst ``None`` (Kap. 6, E-58).
 
-    Maßgeblich ist das letzte von ``vergleich_vereinbart`` und ``vergleich_gescheitert`` bis zum
-    Stichtag; ein neues Angebot beendet die Vereinbarung nicht. Den Erlass, mit dem die
-    Restschuld 0,00 € erreicht, kennt das Programm erst mit dem Erlass (E-58).
+    Maßgeblich ist das letzte von ``vergleich_vereinbart``, ``vergleich_gescheitert`` und einem
+    ``erlass``, mit dem die Restschuld 0,00 € erreicht, bis zum Stichtag; ein neues Angebot
+    beendet die Vereinbarung nicht. ``ergebnis`` ist die Berechnung zum selben Stichtag; aus ihr
+    kommt, welcher Erlass die Restschuld auf 0,00 € bringt.
     """
-    return _vereinbarung(_bis(ereignisse, stichtag))
+    return _vereinbarung(_bis(ereignisse, stichtag), _tilgende_erlasse(ergebnis))
+
+
+def erlass_vorschlagen(
+    ereignisse: Sequence[Ereignis],
+    zahlungen: Sequence[Zahlung],
+    stichtag: date,
+    ergebnis: Ergebnis,
+) -> Ereignis | None:
+    """Die Vereinbarung, deren Vergleichsbetrag bezahlt ist, solange noch etwas offen ist; dann
+    schlägt das Programm vor, den Rest zu erlassen (Kap. 6, E-58). Sonst ``None``.
+
+    Gezählt werden die Zahlungen ab dem Tag der Vereinbarung bis zum ``stichtag``; ``zahlungen``
+    sind die nicht stornierten der Akte. Ein Erlass ist keine Zahlung und zählt nicht. Erfasst
+    wird der Erlass nur, wenn der Nutzer ihn ausdrücklich erfasst.
+    """
+    vereinbart = vereinbarter_vergleich(ereignisse, stichtag, ergebnis)
+    if vereinbart is None or vereinbart.datum is None or vereinbart.betrag is None:
+        return None
+    if ergebnis.gesamt <= 0:
+        return None
+    gezahlt = sum(
+        (z.betrag for z in zahlungen if vereinbart.datum <= z.datum <= stichtag), Decimal(0)
+    )
+    return vereinbart if gezahlt >= vereinbart.betrag else None
 
 
 def _offenes_angebot(erfasst: Sequence[Ereignis], stichtag: date) -> Ereignis | None:
@@ -279,12 +329,15 @@ def _offenes_angebot(erfasst: Sequence[Ereignis], stichtag: date) -> Ereignis | 
     return letztes
 
 
-def _vereinbarung(erfasst: Sequence[Ereignis]) -> Ereignis | None:
+def _vereinbarung(
+    erfasst: Sequence[Ereignis], tilgende_erlasse: frozenset[date]
+) -> Ereignis | None:
     letztes = next(
         (
             e
             for e in reversed(erfasst)
             if e.typ in (Ereignistyp.VERGLEICH_VEREINBART, Ereignistyp.VERGLEICH_GESCHEITERT)
+            or (e.typ is Ereignistyp.ERLASS and e.datum in tilgende_erlasse)
         ),
         None,
     )

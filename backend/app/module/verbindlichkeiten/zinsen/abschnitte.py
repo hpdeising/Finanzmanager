@@ -2,7 +2,8 @@
 """Zinsläufe und Abschnitte eines Bestandteils (Fachkonzept Kap. 5.2 Schritte 1 und 2).
 
 Die Abschnitte hängen nur von Daten ab, nicht von Beträgen: Zinsregeln, Aktenparameter,
-Teilungstage, die Grenzen der Zahlungen und der Stichtag. Die Beträge rechnet ``berechnung``.
+Teilungstage, die Grenzen der Zahlungen und Erlasse und der Stichtag. Die Beträge rechnet
+``berechnung``.
 """
 
 from collections.abc import Set
@@ -56,21 +57,25 @@ def abschnittsrahmen(
     zahlungsgrenzen: Set[date],
     stichtag: date,
     reihe: Basiszinsreihe,
+    erlassgrenzen: Set[date] = frozenset(),
 ) -> list[Abschnittsrahmen]:
     """Abschnitte eines Bestandteils bis zum Stichtag, nach ``von`` geordnet.
 
     ``zahlungsgrenzen`` sind die ersten Tage, an denen eine Zahlung die Zinsbasis mindert
     (E-30): bei ``alter_betrag`` der Tag nach der Wertstellung, sonst die Wertstellung.
+    ``erlassgrenzen`` ebenso für jeden Erlass mit dem Tag des Erlasses als Wertstellung (E-58).
 
     Ein neuer Abschnitt beginnt (Kap. 5.2 Schritt 2):
 
     - bei basiszinsabhängigen Regeln an jedem 01.01. und 01.07. (§ 247 Abs. 1 BGB), bei
       ``teilung = satzwechsel`` nur, wenn sich der Basiszinssatz dort ändert (E-32);
     - bei ``act_act`` an jedem 01.01. (E-31);
-    - an jedem Teilungstag (E-32), an jeder Zahlungsgrenze (E-30) und bei jedem Regelwechsel.
+    - an jedem Teilungstag (E-32), an jeder Zahlungsgrenze (E-30), an jeder Grenze eines
+      Erlasses (E-58) und bei jedem Regelwechsel.
 
     Der erste Abschnitt jedes Zinslaufs hat allein den Grund ``zinsbeginn``.
     """
+    grenzen = _Grenzen(frozenset(zahlungsgrenzen), frozenset(erlassgrenzen))
     rahmen: list[Abschnittsrahmen] = []
     vorige: Zinsregel | None = None
     for lauf in _laeufe(bestandteil, parameter.zinsbeginn, stichtag):
@@ -79,12 +84,12 @@ def abschnittsrahmen(
         else:
             vorher = vorige or lauf.regel
             start = (
-                *_gruende(lauf.von, lauf.regel, vorher, parameter, zahlungsgrenzen, reihe),
+                *_gruende(lauf.von, lauf.regel, vorher, parameter, grenzen, reihe),
                 Grund.REGELWECHSEL,
             )
         beginne: list[tuple[date, tuple[Grund, ...]]] = [(lauf.von, start)]
-        for tag in sorted(_kandidaten(lauf, parameter, zahlungsgrenzen)):
-            gruende = _gruende(tag, lauf.regel, lauf.regel, parameter, zahlungsgrenzen, reihe)
+        for tag in sorted(_kandidaten(lauf, parameter, grenzen.alle)):
+            gruende = _gruende(tag, lauf.regel, lauf.regel, parameter, grenzen, reihe)
             if gruende:
                 beginne.append((tag, gruende))
         for nummer, (von, gruende) in enumerate(beginne):
@@ -126,9 +131,21 @@ def _laeufe(bestandteil: Bestandteil, zinsbeginn: Zinsbeginn, stichtag: date) ->
     return laeufe
 
 
-def _kandidaten(lauf: _Lauf, parameter: Aktenparameter, zahlungsgrenzen: Set[date]) -> set[date]:
+@dataclass(frozen=True, slots=True)
+class _Grenzen:
+    """Erste Tage, an denen eine Zahlung oder ein Erlass die Zinsbasis mindert (E-30, E-58)."""
+
+    zahlungen: frozenset[date]
+    erlasse: frozenset[date]
+
+    @property
+    def alle(self) -> frozenset[date]:
+        return self.zahlungen | self.erlasse
+
+
+def _kandidaten(lauf: _Lauf, parameter: Aktenparameter, grenzen: Set[date]) -> set[date]:
     """Tage nach dem ersten Tag des Laufs, an denen ein Abschnitt beginnen kann."""
-    tage = {t for t in parameter.teilungstage | zahlungsgrenzen if lauf.von < t <= lauf.bis}
+    tage = {t for t in parameter.teilungstage | grenzen if lauf.von < t <= lauf.bis}
     for jahr in range(lauf.von.year, lauf.bis.year + 1):
         for monat, tag in HALBJAHRESBEGINN:
             kandidat = date(jahr, monat, tag)
@@ -142,7 +159,7 @@ def _gruende(
     regel: Zinsregel,
     vorige: Zinsregel,
     parameter: Aktenparameter,
-    zahlungsgrenzen: Set[date],
+    grenzen: _Grenzen,
     reihe: Basiszinsreihe,
 ) -> tuple[Grund, ...]:
     """Gründe für einen Abschnittsbeginn am ``tag`` außer zinsbeginn und regelwechsel."""
@@ -153,8 +170,10 @@ def _gruende(
         gruende.add(Grund.JAHRESWECHSEL)
     if tag in parameter.teilungstage:
         gruende.add(Grund.TEILUNGSTAG)
-    if tag in zahlungsgrenzen:
+    if tag in grenzen.zahlungen:
         gruende.add(Grund.ZAHLUNG)
+    if tag in grenzen.erlasse:
+        gruende.add(Grund.ERLASS)
     return tuple(sorted(gruende, key=_REIHENFOLGE.index))
 
 

@@ -1855,6 +1855,14 @@
             ],
             "title": "Bekanntgabe Am"
           },
+          "bestandteile": {
+            "description": "Nur bei erlass: die Kennungen der Bestandteile, auf die er verteilt wird; leer heißt nach der Anrechnungsregel der Akte (E-58, P-27).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Bestandteile",
+            "type": "array"
+          },
           "bestritten_betrag": {
             "anyOf": [
               {
@@ -1884,7 +1892,7 @@
                 "type": "null"
               }
             ],
-            "description": "Bei zahlung der Betrag der Zahlung; bei vergleich_angeboten und vergleich_vereinbart der Betrag des Vergleichs (E-58).",
+            "description": "Bei zahlung der Betrag der Zahlung; bei vergleich_angeboten und vergleich_vereinbart der Betrag des Vergleichs, bei erlass mit Umfang betrag der erlassene Betrag (E-58).",
             "title": "Betrag"
           },
           "datum": {
@@ -2014,10 +2022,14 @@
                 "$ref": "#/components/schemas/Bestreitensumfang"
               },
               {
+                "$ref": "#/components/schemas/Erlassumfang"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Nur bei forderung_bestritten; null bei einem Bestreiten ohne Angabe des Umfangs aus der Zeit vor M9b (E-57)."
+            "description": "Bei forderung_bestritten der Umfang des Bestreitens, null bei einem Bestreiten ohne Angabe des Umfangs aus der Zeit vor M9b (E-57); bei erlass rest oder betrag (E-58).",
+            "title": "Umfang"
           },
           "versaeumnisurteil": {
             "title": "Versaeumnisurteil",
@@ -2076,6 +2088,7 @@
           "vertreter",
           "titel_id",
           "umfang",
+          "bestandteile",
           "bestritten_betrag",
           "von",
           "gueltig_bis",
@@ -2100,6 +2113,14 @@
               }
             ],
             "title": "Bekanntgabe Am"
+          },
+          "bestandteile": {
+            "description": "Nur bei erlass mit Umfang betrag, optional: die Kennungen der Bestandteile, auf die der Erlass verteilt wird; ohne Angabe nach der Anrechnungsregel der Akte (E-58, P-27).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Bestandteile",
+            "type": "array"
           },
           "bestritten_betrag": {
             "anyOf": [
@@ -2130,7 +2151,7 @@
                 "type": "null"
               }
             ],
-            "description": "Nur bei vergleich_angeboten und vergleich_vereinbart und dort Pflicht: der Betrag des Vergleichs; er ändert die Restschuld nicht (E-58).",
+            "description": "Bei vergleich_angeboten und vergleich_vereinbart Pflicht: der Betrag des Vergleichs; er ändert die Restschuld nicht. Bei erlass mit Umfang betrag Pflicht: der erlassene Betrag (E-58).",
             "title": "Betrag"
           },
           "datum": {
@@ -2243,10 +2264,14 @@
                 "$ref": "#/components/schemas/Bestreitensumfang"
               },
               {
+                "$ref": "#/components/schemas/Erlassumfang"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Nur bei forderung_bestritten und dort Pflicht: Umfang des Bestreitens; Angabe, keine Rechengröße (E-57)."
+            "description": "Bei forderung_bestritten Pflicht: Umfang des Bestreitens (ganz, teilweise); Angabe, keine Rechengröße (E-57). Bei erlass Pflicht: rest für die ganze Restschuld oder betrag (E-58).",
+            "title": "Umfang"
           },
           "versaeumnisurteil": {
             "default": false,
@@ -2339,9 +2364,19 @@
           "akte_wieder_aufgenommen",
           "vergleich_angeboten",
           "vergleich_vereinbart",
-          "vergleich_gescheitert"
+          "vergleich_gescheitert",
+          "erlass"
         ],
         "title": "Ereignistyp",
+        "type": "string"
+      },
+      "Erlassumfang": {
+        "description": "Umfang eines Erlasses (Kap. 4.5, E-58): die ganze Restschuld oder ein Betrag.",
+        "enum": [
+          "rest",
+          "betrag"
+        ],
+        "title": "Erlassumfang",
         "type": "string"
       },
       "FeldAusgabe": {
@@ -4584,6 +4619,11 @@
             ],
             "title": "Rate"
           },
+          "rest_erlassen": {
+            "description": "Die Zahlungen seit der Vereinbarung erreichen den Vergleichsbetrag, und es ist noch etwas offen: Das Programm schlägt vor, den Rest zu erlassen (E-58). Erfasst wird der Erlass nur ausdrücklich.",
+            "title": "Rest Erlassen",
+            "type": "boolean"
+          },
           "seit": {
             "format": "date",
             "title": "Seit",
@@ -4599,7 +4639,8 @@
           "seit",
           "betrag",
           "zahlbar_bis",
-          "rate"
+          "rate",
+          "rest_erlassen"
         ],
         "title": "VergleichAusgabe",
         "type": "object"

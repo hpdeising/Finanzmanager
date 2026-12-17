@@ -21,14 +21,21 @@ from app.module.verbindlichkeiten.domain import (
     Anrechnungsregel,
     Bestandteil,
     Bestandteilart,
+    Bestreitensumfang,
+    EingabeUngueltigError,
+    Ereignis,
+    Ereignistyp,
+    Erlassumfang,
     Tageszaehlung,
     Teilung,
+    Vergleichspartei,
     Zahltag,
     Zahlung,
     Zinsbeginn,
     Zinsregel,
     Zinsregeltyp,
 )
+from app.module.verbindlichkeiten.status import Merkmal, Status
 
 GOLDEN = Path(__file__).resolve().parent
 SORTEN = {"real": "GR", "konstruiert": "GK"}
@@ -54,8 +61,16 @@ ZINSREGELTYPEN = {
     "keine",
 }
 # Gründe in der Reihenfolge aus Kap. 12; zinsbeginn steht immer allein.
-GRUENDE = ("halbjahr", "jahreswechsel", "teilungstag", "zahlung", "regelwechsel")
+GRUENDE = ("halbjahr", "jahreswechsel", "teilungstag", "zahlung", "erlass", "regelwechsel")
 GRUPPEN = {"kosten", "zinsen", "hauptforderung", "ueberzahlung"}
+# Ereignisse stehen in der YAML-Datei mit Typ, Datum und ihren Angaben (Kap. 12, M9b); Zahlungen
+# stehen nur unter ``zahlungen``.
+EREIGNISTYPEN = {t.value for t in Ereignistyp} - {Ereignistyp.ZAHLUNG.value}
+EREIGNISANGABEN = {"von", "betrag", "gueltig_bis", "zahlbar_bis", "rate", "umfang", "bestandteile"}
+# Buchungsarten einer Festschreibung in der Reihenfolge aus Kap. 12; Gegenkonten in dieser Folge
+# hinter den Konten der Bestandteile.
+BUCHUNGSARTEN = ("zinslauf", "anrechnung", "erlass")
+GEGENKONTEN = ("zahlungen", "zinsaufwand", "erlass")
 SUMMEN = ("hauptforderung", "zinsen", "kosten", "gesamt")
 
 KOPF_RECHENWEG = [
@@ -72,6 +87,8 @@ KOPF_RECHENWEG = [
     "zins_gerundet",
 ]
 KOPF_ANRECHNUNG = ["zahlung", "betrag", "bestandteil", "gruppe", "angerechnet", "offen_danach"]
+KOPF_ERLASS = ["erlass", "umfang", "bestandteil", "gruppe", "erlassen", "offen_danach"]
+KOPF_FESTSCHREIBUNG = ["stichtag", "art", "korrigiert", "konto", "betrag"]
 
 _BETRAG = re.compile(r"-?[0-9]+\.[0-9]{2}")
 _UNGERUNDET = re.compile(r"-?[0-9]+\.[0-9]{6,}")
@@ -103,6 +120,8 @@ class Fall:
     kennungen: list[str]
     rechenweg: Csv | None
     anrechnung: Csv | None
+    erlass: Csv | None = None
+    festschreibung: Csv | None = None
 
 
 def alle_faelle() -> list[Path]:
@@ -147,7 +166,14 @@ def lies_fall(pfad: Path) -> Fall:
             "erwartung",
             "toleranz",
         },
-        erlaubt={"beschreibung", "dateien", "zahlungen", "abweichungen"},
+        erlaubt={
+            "beschreibung",
+            "dateien",
+            "zahlungen",
+            "abweichungen",
+            "ereignisse",
+            "festschreibungen",
+        },
     )
     fall_id = _text(daten["id"], f"{ort}, id")
     sorte = _text(daten["sorte"], f"{ort}, sorte")
@@ -166,19 +192,44 @@ def lies_fall(pfad: Path) -> Fall:
     _pruefe_akte(daten["akte"], f"{ort}, akte")
     arten = _pruefe_bestandteile(daten["bestandteile"], f"{ort}, bestandteile")
     zahlungen = _pruefe_zahlungen(daten.get("zahlungen", []), f"{ort}, zahlungen")
+    kennung = kennungen(arten)
+    ereignisse = _pruefe_ereignisse(daten.get("ereignisse", []), kennung, f"{ort}, ereignisse")
+    erlasse = [
+        (e.datum, str(e.umfang))
+        for e in ereignisse
+        if e.typ is Ereignistyp.ERLASS and e.datum is not None
+    ]
+    stichtage = _pruefe_festschreibungen(
+        daten.get("festschreibungen", []), f"{ort}, festschreibungen"
+    )
     _pruefe_erwartung(daten["erwartung"], f"{ort}, erwartung")
     _betrag(daten["toleranz"], f"{ort}, toleranz")
 
-    namen = _pruefe_dateien(daten.get("dateien"), pfad, fall_id, sorte, bool(zahlungen), ort)
-    kennung = kennungen(arten)
-    rechenweg = anrechnung = None
+    namen = _pruefe_dateien(
+        daten.get("dateien"),
+        pfad,
+        fall_id,
+        sorte,
+        ort,
+        zahlungen=bool(zahlungen),
+        erlasse=bool(erlasse),
+        festschreibungen=bool(stichtage),
+    )
+    real = sorte == "real"
+    rechenweg = anrechnung = erlass = festschreibung = None
     if "rechenweg" in namen:
         rechenweg = _lies_csv(pfad.parent / namen["rechenweg"], KOPF_RECHENWEG)
-        _pruefe_rechenweg(rechenweg, kennung, sorte == "real")
+        _pruefe_rechenweg(rechenweg, kennung, real)
     if "anrechnung" in namen:
         anrechnung = _lies_csv(pfad.parent / namen["anrechnung"], KOPF_ANRECHNUNG)
-        _pruefe_anrechnung(anrechnung, kennung, zahlungen, sorte == "real")
-    fall = Fall(pfad, fall_id, sorte, daten, kennung, rechenweg, anrechnung)
+        _pruefe_anrechnung(anrechnung, kennung, zahlungen, real)
+    if "erlass" in namen:
+        erlass = _lies_csv(pfad.parent / namen["erlass"], KOPF_ERLASS)
+        _pruefe_erlass(erlass, kennung, erlasse, real)
+    if "festschreibung" in namen:
+        festschreibung = _lies_csv(pfad.parent / namen["festschreibung"], KOPF_FESTSCHREIBUNG)
+        _pruefe_festschreibung(festschreibung, kennung, stichtage, real)
+    fall = Fall(pfad, fall_id, sorte, daten, kennung, rechenweg, anrechnung, erlass, festschreibung)
 
     if "abweichungen" in daten:
         if sorte != "real":
@@ -232,8 +283,11 @@ def _pruefe_akte(wert: object, ort: str) -> None:
             "teilung",
             "teilungstage",
         },
+        erlaubt={"eroeffnet_am"},
     )
     _text(felder["titelart"], f"{ort}, titelart")
+    if "eroeffnet_am" in felder:
+        _datum(felder["eroeffnet_am"], f"{ort}, eroeffnet_am")
     if not isinstance(felder["verbraucherdarlehen"], bool):
         raise FormatError(f"{ort}, verbraucherdarlehen: true oder false erwartet.")
     for feld, werte in (
@@ -256,12 +310,16 @@ def _pruefe_bestandteile(wert: object, ort: str) -> list[str]:
     for nummer, eintrag in enumerate(_liste(wert, ort), 1):
         o = f"{ort} {nummer}"
         felder = _zuordnung(
-            eintrag, o, pflicht={"art", "betrag", "zinsregel"}, erlaubt={"entstanden_am"}
+            eintrag,
+            o,
+            pflicht={"art", "betrag", "zinsregel"},
+            erlaubt={"entstanden_am", "faellig_am"},
         )
         arten.append(_wahl(felder["art"], BESTANDTEILARTEN, f"{o}, art"))
         _betrag(felder["betrag"], f"{o}, betrag")
-        if "entstanden_am" in felder:
-            _datum(felder["entstanden_am"], f"{o}, entstanden_am")
+        for feld in ("entstanden_am", "faellig_am"):
+            if feld in felder:
+                _datum(felder[feld], f"{o}, {feld}")
         regel = _zuordnung(
             felder["zinsregel"],
             f"{o}, zinsregel",
@@ -293,22 +351,130 @@ def _pruefe_zahlungen(wert: object, ort: str) -> list[tuple[date, str]]:
     return zahlungen
 
 
+def _pruefe_ereignisse(wert: object, kennungen: list[str], ort: str) -> list[Ereignis]:
+    """Ereignisse mit Typ, Datum und den Angaben ihres Typs (Kap. 4.5, 12); nach Datum geordnet.
+
+    Gültig ist, was auch die Akte annähme; Bestandteile eines Erlasses stehen mit ihrer Kennung.
+    """
+    if wert == []:
+        return []
+    ereignisse: list[Ereignis] = []
+    vorige: date | None = None
+    for nummer, eintrag in enumerate(_liste(wert, ort), 1):
+        o = f"{ort} {nummer}"
+        felder = _zuordnung(eintrag, o, pflicht={"typ", "datum"}, erlaubt=EREIGNISANGABEN)
+        typ = _wahl(felder["typ"], EREIGNISTYPEN, f"{o}, typ")
+        datum = _datum(felder["datum"], f"{o}, datum")
+        if vorige is not None and datum < vorige:
+            raise FormatError(f"{o}: Ereignisse nach Datum ordnen.")
+        vorige = datum
+        for feld in ("gueltig_bis", "zahlbar_bis"):
+            if feld in felder:
+                _datum(felder[feld], f"{o}, {feld}")
+        for feld in ("betrag", "rate"):
+            if feld in felder:
+                _betrag(felder[feld], f"{o}, {feld}")
+        for feld in ("von", "umfang"):
+            if feld in felder:
+                _text(felder[feld], f"{o}, {feld}")
+        bestandteile: list[str] = []
+        if "bestandteile" in felder:
+            for stelle, kennung in enumerate(_liste(felder["bestandteile"], o), 1):
+                if _text(kennung, f"{o}, bestandteile {stelle}") not in kennungen:
+                    raise FormatError(f"{o}, bestandteile {stelle}: unbekannte Kennung.")
+                bestandteile.append(str(kennung))
+        try:
+            ereignisse.append(_ereignis(typ, datum, felder, tuple(bestandteile)))
+        except (EingabeUngueltigError, ValueError) as fehler:
+            raise FormatError(f"{o}: {fehler}") from None
+    return ereignisse
+
+
+def _ereignis(
+    typ: str, datum: date, felder: dict[str, object], bestandteile: tuple[str, ...]
+) -> Ereignis:
+    """Ereignis der Domäne aus den Angaben einer YAML-Datei; prüft sie wie die Akte."""
+    art = Ereignistyp(typ)
+    roh_umfang = felder.get("umfang")
+    umfang: Bestreitensumfang | Erlassumfang | None = None
+    if roh_umfang is not None:
+        bestritten = art is Ereignistyp.FORDERUNG_BESTRITTEN
+        umfang = (Bestreitensumfang if bestritten else Erlassumfang)(str(roh_umfang))
+    von = felder.get("von")
+    return Ereignis(
+        art,
+        datum,
+        von=Vergleichspartei(str(von)) if von is not None else None,
+        betrag=betrag(felder["betrag"]) if "betrag" in felder else None,
+        rate=betrag(felder["rate"]) if "rate" in felder else None,
+        gueltig_bis=cast("date | None", felder.get("gueltig_bis")),
+        zahlbar_bis=cast("date | None", felder.get("zahlbar_bis")),
+        umfang=umfang,
+        bestandteile=bestandteile,
+    )
+
+
+def _pruefe_festschreibungen(wert: object, ort: str) -> list[date]:
+    """Festschreibungen mit Stichtag und Tag der Erfassung (Kap. 5.2 Schritt 7, Kap. 12).
+
+    Jeder Stichtag liegt nach dem vorigen und höchstens auf dem Vortag der Erfassung.
+    """
+    if wert == []:
+        return []
+    stichtage: list[date] = []
+    for nummer, eintrag in enumerate(_liste(wert, ort), 1):
+        o = f"{ort} {nummer}"
+        felder = _zuordnung(eintrag, o, pflicht={"stichtag", "erfasst_am"})
+        stichtag = _datum(felder["stichtag"], f"{o}, stichtag")
+        erfasst = _datum(felder["erfasst_am"], f"{o}, erfasst_am")
+        if stichtag >= erfasst:
+            raise FormatError(f"{o}: stichtag höchstens am Vortag von erfasst_am.")
+        if stichtage and stichtag <= stichtage[-1]:
+            raise FormatError(f"{o}: stichtag nach dem der vorigen Festschreibung erwartet.")
+        stichtage.append(stichtag)
+    return stichtage
+
+
 def _pruefe_erwartung(wert: object, ort: str) -> None:
     felder = _zuordnung(
-        wert, ort, pflicht={"stichtag", "hauptforderung", "zinsen", "kosten", "gesamt"}
+        wert,
+        ort,
+        pflicht={"stichtag", "hauptforderung", "zinsen", "kosten", "gesamt"},
+        erlaubt={"ausgleichstag", "status", "merkmale"},
     )
     _datum(felder["stichtag"], f"{ort}, stichtag")
     for feld in ("hauptforderung", "zinsen", "kosten", "gesamt"):
         _betrag(felder[feld], f"{ort}, {feld}")
+    if "ausgleichstag" in felder:
+        _datum(felder["ausgleichstag"], f"{ort}, ausgleichstag")
+    if "status" in felder:
+        _wahl(felder["status"], {s.value for s in Status}, f"{ort}, status")
+    if "merkmale" in felder:
+        merkmale = felder["merkmale"]
+        if not isinstance(merkmale, list):
+            raise FormatError(f"{ort}, merkmale: Liste erwartet.")
+        for nummer, merkmal in enumerate(cast("list[object]", merkmale), 1):
+            _wahl(merkmal, {m.value for m in Merkmal}, f"{ort}, merkmale {nummer}")
 
 
 def _pruefe_dateien(
-    wert: object, pfad: Path, fall_id: str, sorte: str, hat_zahlungen: bool, ort: str
+    wert: object,
+    pfad: Path,
+    fall_id: str,
+    sorte: str,
+    ort: str,
+    *,
+    zahlungen: bool,
+    erlasse: bool,
+    festschreibungen: bool,
 ) -> dict[str, str]:
     namen: dict[str, str] = {}
     if wert is not None:
         felder = _zuordnung(
-            wert, f"{ort}, dateien", pflicht=set(), erlaubt={"rechenweg", "anrechnung"}
+            wert,
+            f"{ort}, dateien",
+            pflicht=set(),
+            erlaubt={"rechenweg", "anrechnung", "erlass", "festschreibung"},
         )
         for art, name in felder.items():
             if name != f"{fall_id}.{art}.csv":
@@ -322,10 +488,15 @@ def _pruefe_dateien(
     if sorte == "konstruiert":
         if "rechenweg" not in namen:
             raise FormatError(f"{ort}, dateien: rechenweg ist bei konstruierten Fällen Pflicht.")
-        if hat_zahlungen and "anrechnung" not in namen:
-            raise FormatError(
-                f"{ort}, dateien: anrechnung ist bei konstruierten Fällen mit Zahlungen Pflicht."
-            )
+        for art, pflichtig, wofuer in (
+            ("anrechnung", zahlungen, "Zahlungen"),
+            ("erlass", erlasse, "Erlass"),
+            ("festschreibung", festschreibungen, "Festschreibung"),
+        ):
+            if pflichtig and art not in namen:
+                raise FormatError(
+                    f"{ort}, dateien: {art} ist bei konstruierten Fällen mit {wofuer} Pflicht."
+                )
     return namen
 
 
@@ -420,7 +591,11 @@ def _feldwert(daten: dict[str, object], pfad: str, ort: str) -> str:
 
 
 def _csvwert(fall: Fall, stelle: dict[str, object], ort: str) -> str:
-    dateien = {c.name: c for c in (fall.rechenweg, fall.anrechnung) if c is not None}
+    dateien = {
+        c.name: c
+        for c in (fall.rechenweg, fall.anrechnung, fall.erlass, fall.festschreibung)
+        if c is not None
+    }
     datei = dateien.get(str(stelle["datei"]))
     zeile = stelle["zeile"]
     if datei is None or not isinstance(zeile, int) or not 2 <= zeile <= len(datei.zeilen) + 1:
@@ -538,6 +713,99 @@ def _pruefe_anrechnung(
             _csv_muster(z["offen_danach"], _BETRAG, f"{o}, offen_danach")
 
 
+def _pruefe_erlass(
+    datei: Csv, kennungen: list[str], erlasse: list[tuple[date, str]], real: bool
+) -> None:
+    """Spalten des Erlasses (Kap. 12); bei realen Fällen darf jeder Wert leer sein."""
+    vorige: date | None = None
+    for nummer, z in enumerate(datei.zeilen, 2):
+        o = f"{datei.name}, Zeile {nummer}"
+        z = {s: w for s, w in z.items() if w or not real}
+        tag = _csv_datum(z["erlass"], f"{o}, erlass") if "erlass" in z else None
+        if "umfang" in z and z["umfang"] not in {u.value for u in Erlassumfang}:
+            raise FormatError(f"{o}, umfang: rest oder betrag erwartet.")
+        if tag is not None:
+            umfaenge = {u for d, u in erlasse if d == tag}
+            if not umfaenge or ("umfang" in z and z["umfang"] not in umfaenge):
+                raise FormatError(f"{o}: Erlass steht nicht unter ereignisse.")
+            if vorige is not None and tag < vorige:
+                raise FormatError(f"{o}: Zeilen nach dem Tag des Erlasses ordnen.")
+            vorige = tag
+        if "bestandteil" in z and z["bestandteil"] not in kennungen:
+            raise FormatError(f"{o}, bestandteil: unbekannte Kennung.")
+        if "gruppe" in z and z["gruppe"] not in GRUPPEN - {"ueberzahlung"}:
+            raise FormatError(f"{o}, gruppe: hauptforderung, kosten oder zinsen erwartet.")
+        for spalte in ("erlassen", "offen_danach"):
+            if spalte in z:
+                _csv_muster(z[spalte], _BETRAG, f"{o}, {spalte}")
+
+
+def _pruefe_festschreibung(
+    datei: Csv, kennungen: list[str], stichtage: list[date], real: bool
+) -> None:
+    """Spalten und Reihenfolge der Buchungen der Festschreibungen (Kap. 12).
+
+    Je Stichtag, Art und ``korrigiert`` ist die Summe null; Konten mit 0,00 € stehen nicht
+    darin. Bei realen Fällen darf jeder Wert leer sein; dann prüft das Format nur, was da ist.
+    """
+    summen: dict[tuple[str, str, str], Decimal] = {}
+    vorige: tuple[object, ...] | None = None
+    for nummer, z in enumerate(datei.zeilen, 2):
+        o = f"{datei.name}, Zeile {nummer}"
+        voll = all(z.values()) or not real
+        werte = {s: w for s, w in z.items() if w or not real}
+        stichtag = korrigiert = None
+        if "stichtag" in werte:
+            stichtag = _csv_datum(werte["stichtag"], f"{o}, stichtag")
+            if stichtag not in stichtage:
+                raise FormatError(f"{o}, stichtag: steht nicht unter festschreibungen.")
+        if "art" in werte and werte["art"] not in BUCHUNGSARTEN:
+            raise FormatError(f"{o}, art: {', '.join(BUCHUNGSARTEN)} erwartet.")
+        if werte.get("korrigiert"):
+            korrigiert = _csv_datum(werte["korrigiert"], f"{o}, korrigiert")
+            if korrigiert not in stichtage or (stichtag is not None and korrigiert >= stichtag):
+                raise FormatError(f"{o}, korrigiert: Stichtag einer früheren Festschreibung.")
+        rang = _kontorang(werte["konto"], kennungen, o) if "konto" in werte else None
+        if "betrag" in werte:
+            _csv_muster(werte["betrag"], _BETRAG, f"{o}, betrag")
+            if Decimal(werte["betrag"]) == 0:
+                raise FormatError(f"{o}, betrag: Konten mit 0.00 stehen nicht darin.")
+        if not voll or stichtag is None or rang is None:
+            continue
+        art = BUCHUNGSARTEN.index(z["art"])
+        position = (stichtag, art, korrigiert is not None, korrigiert or date.min, rang)
+        if vorige is not None and position <= vorige:
+            raise FormatError(
+                f"{o}: Reihenfolge nach stichtag, art, korrigiert und Konto wie in Kap. 12."
+            )
+        vorige = position
+        schluessel = (z["stichtag"], z["art"], z["korrigiert"])
+        summen[schluessel] = summen.get(schluessel, Decimal(0)) + Decimal(z["betrag"])
+    for (stichtag, art, korrigiert), summe in summen.items():
+        if summe != 0:
+            raise FormatError(
+                f"{datei.name}: Summe für {stichtag}, {art}, korrigiert {korrigiert or '-'} "
+                "ist nicht null."
+            )
+
+
+def _kontorang(konto: str, kennungen: list[str], ort: str) -> tuple[int, int]:
+    """Stelle eines Kontos in der Reihenfolge aus Kap. 12: Bestandteile in ihrer Reihenfolge,
+    Zinskonten direkt nach ihrem Bestandteil, dann ``zahlungen``, ``zinsaufwand``, ``erlass``."""
+    if konto in GEGENKONTEN:
+        return (len(kennungen), GEGENKONTEN.index(konto))
+    kennung, _, zinsen = konto.partition(".")
+    if kennung in kennungen:
+        if not zinsen:
+            return (kennungen.index(kennung), 0)
+        if zinsen == "zinsen":
+            return (kennungen.index(kennung), 1)
+        treffer = re.fullmatch(r"zinsen_([2-9]|[1-9][0-9]+)", zinsen)
+        if treffer:
+            return (kennungen.index(kennung), int(treffer.group(1)))
+    raise FormatError(f"{ort}, konto: unbekanntes Konto.")
+
+
 # --- Grundtypen ------------------------------------------------------------------------------
 
 
@@ -616,6 +884,8 @@ class Eingaben:
     bestandteile: list[Bestandteil]
     zahlungen: list[Zahlung]
     stichtag: date
+    ereignisse: list[Ereignis]
+    festschreibungen: list[date]
 
 
 def eingaben(fall: Fall) -> Eingaben:
@@ -648,6 +918,7 @@ def eingaben(fall: Fall) -> Eingaben:
                     ),
                 ),
                 entstanden_am=cast("date | None", roh.get("entstanden_am")),
+                faellig_am=cast("date | None", roh.get("faellig_am")),
             )
         )
     zahlungen = [
@@ -655,7 +926,16 @@ def eingaben(fall: Fall) -> Eingaben:
         for z in cast("list[dict[str, object]]", fall.daten.get("zahlungen") or [])
     ]
     erwartung = cast("dict[str, object]", fall.daten["erwartung"])
-    return Eingaben(parameter, bestandteile, zahlungen, cast("date", erwartung["stichtag"]))
+    ereignisse = _pruefe_ereignisse(fall.daten.get("ereignisse", []), fall.kennungen, fall.id)
+    festschreibungen = _pruefe_festschreibungen(fall.daten.get("festschreibungen", []), fall.id)
+    return Eingaben(
+        parameter,
+        bestandteile,
+        zahlungen,
+        cast("date", erwartung["stichtag"]),
+        ereignisse,
+        festschreibungen,
+    )
 
 
 def _dezimal_oder_nichts(wert: object) -> Decimal | None:

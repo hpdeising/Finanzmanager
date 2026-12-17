@@ -23,6 +23,7 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteilart,
     Ereignis,
     Ereignistyp,
+    Erlassumfang,
     Vergleichspartei,
     Zahlung,
 )
@@ -37,12 +38,15 @@ OHNE_IRRTUM = [t for t in Ereignistyp if t is not Ereignistyp.AKTE_IRRTUEMLICH]
 
 
 def ereignis(typ: Ereignistyp, tag: date) -> Ereignis:
-    """Ereignis mit den Pflichtangaben, die Angebot und Vereinbarung eines Vergleichs brauchen
-    (E-58); alle übrigen Typen kommen ohne Angaben aus."""
+    """Ereignis mit den Pflichtangaben, die Angebot und Vereinbarung eines Vergleichs und ein
+    Erlass brauchen (E-58); alle übrigen Typen kommen ohne Angaben aus. Die Berechnung in den
+    Tests unten kennt die Erlasse nicht; so prüfen sie den Status nur aus den Ereignissen."""
     if typ is Ereignistyp.VERGLEICH_ANGEBOTEN:
         return Ereignis(typ, tag, von=Vergleichspartei.SCHULDNER, betrag=Decimal("500.00"))
     if typ is Ereignistyp.VERGLEICH_VEREINBART:
         return Ereignis(typ, tag, betrag=Decimal("500.00"), zahlbar_bis=tag)
+    if typ is Ereignistyp.ERLASS:
+        return Ereignis(typ, tag, umfang=Erlassumfang.REST)
     return Ereignis(typ, tag)
 
 

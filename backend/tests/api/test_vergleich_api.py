@@ -147,6 +147,7 @@ def test_vereinbarung_beendet_das_angebot(client: TestClient) -> None:
         "betrag": "550.00",
         "zahlbar_bis": "2025-12-31",
         "rate": "50.00",
+        "rest_erlassen": False,
     }
 
 
@@ -189,7 +190,7 @@ def test_gescheitert_beendet_den_vergleich(client: TestClient) -> None:
         (
             "vergleich_gescheitert",
             {"betrag": "500.00"},
-            "betrag gibt es nur bei vergleich_angeboten und vergleich_vereinbart.",
+            "betrag gibt es nur bei vergleich_angeboten, vergleich_vereinbart und erlass.",
         ),
         ("anerkenntnis", {"von": "schuldner"}, "von gibt es nur bei vergleich_angeboten."),
     ],

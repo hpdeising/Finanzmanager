@@ -11,6 +11,7 @@ import pytest
 
 from app.kern.stammdaten import lade_basiszinsreihe
 from app.module.verbindlichkeiten.abgleich import gleiche_ab
+from app.module.verbindlichkeiten.domain import erlasse_aus
 from tests.golden.abgleich_fall import aufstellung, gemeldet
 from tests.golden.faelle import (
     Fall,
@@ -26,7 +27,14 @@ from tests.golden.faelle import (
 def _gemeldet(fall: Fall) -> dict[Ort, str | None]:
     e = eingaben(fall)
     a = aufstellung(fall)
-    ergebnis = gleiche_ab(e.parameter, e.bestandteile, e.zahlungen, a, lade_basiszinsreihe())
+    ergebnis = gleiche_ab(
+        e.parameter,
+        e.bestandteile,
+        e.zahlungen,
+        a,
+        lade_basiszinsreihe(),
+        erlasse_aus(e.ereignisse),
+    )
     return dict(gemeldet(fall, a, ergebnis))
 
 

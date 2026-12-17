@@ -20,9 +20,11 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Bestandteilart,
     Bestreitensumfang,
     Ereignistyp,
+    Erlassumfang,
     Gruppe,
     Schriftrichtung,
     Tageszaehlung,
+    Teilerlass,
     Teilung,
     Vergleichspartei,
     Zahltag,
@@ -132,6 +134,71 @@ class Zahlung:
             _fehler("Der Betrag einer Zahlung muss positiv sein.")
 
 
+P27: Final = Teilerlass.NACH_ANRECHNUNGSREGEL
+"""Modulparameter zu P-27 mit der Voreinstellung aus dem Fachkonzept (Kap. 5.2, E-58)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Erlass:
+    """Erlass als Eingabe der Berechnung (Kap. 5.2, E-58).
+
+    Bei ``umfang = rest`` die ganze Restschuld am ``datum``, bei ``betrag`` der genannte
+    ``betrag``. ``bestandteile`` nennt optional die Kennungen der Bestandteile, auf die ein
+    Teilerlass verteilt wird (P-27); bei ``rest`` gibt es sie nicht, weil danach jeder Bestandteil
+    0,00 € ist.
+    """
+
+    datum: date
+    umfang: Erlassumfang
+    betrag: Decimal | None = None
+    bestandteile: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _pruefe_erlass(self.umfang, self.betrag, self.bestandteile)
+
+
+def erlasse_aus(ereignisse: Iterable["Ereignis"]) -> tuple[Erlass, ...]:
+    """Die Erlasse unter den ``ereignisse`` als Eingaben der Berechnung (Kap. 5.2, E-58).
+
+    Ein Ereignis ``erlass`` hat immer Datum und Umfang; das prüft ``Ereignis``.
+    """
+    return tuple(
+        Erlass(e.datum, e.umfang, e.betrag, e.bestandteile)
+        for e in ereignisse
+        if e.typ is Ereignistyp.ERLASS
+        and e.datum is not None
+        and isinstance(e.umfang, Erlassumfang)
+    )
+
+
+def _pruefe_erlass(
+    umfang: Erlassumfang | None, betrag: Decimal | None, bestandteile: tuple[str, ...]
+) -> None:
+    """Angaben eines Erlasses (Kap. 4.5, E-58, P-27).
+
+    Vorschlag für den Wortlaut, den Henry entscheidet (M9b): alle Meldungen hier.
+    """
+    if umfang is None:
+        _fehler("Beim Erlass fehlt der Umfang: der ganze Rest oder ein Betrag.")
+    if umfang is Erlassumfang.BETRAG and betrag is None:
+        _fehler("Beim Erlass eines Betrags fehlt der Betrag.")
+    if umfang is Erlassumfang.REST and betrag is not None:
+        _fehler("Beim Erlass des ganzen Rests gibt es keinen Betrag.")
+    if umfang is Erlassumfang.REST and bestandteile:
+        _fehler("Beim Erlass des ganzen Rests gibt es keine Auswahl von Bestandteilen.")
+    if len(set(bestandteile)) != len(bestandteile):
+        _fehler("Ein Bestandteil steht beim Erlass doppelt.")
+    if any(not kennung for kennung in bestandteile):
+        _fehler("Ein Bestandteil des Erlasses hat keine Kennung.")
+    if betrag is not None:
+        if betrag <= 0:
+            _fehler("Der erlassene Betrag muss positiv sein.")
+        try:
+            speicherbar(betrag)
+        except (TypeError, ValueError):
+            _fehler("Der erlassene Betrag hat höchstens vier Nachkommastellen.")
+
+
 @dataclass(frozen=True, slots=True)
 class Aktenparameter:
     """Rechenvorgaben einer Akte; die Voreinstellungen sind die des Fachkonzepts (Kap. 5.1).
@@ -228,6 +295,10 @@ class Ereignis:
     ``betrag``, ``zahlbar_bis`` und optional die ``rate``; ``vergleich_gescheitert`` hat keine
     Angaben. Alle drei brauchen ein Datum, weil nur Ereignisse mit Datum für die Merkmale zählen
     (Kap. 6). Die Angaben wirken auf keine Berechnung.
+
+    Der Erlass (E-58): ``erlass`` hat ein Datum und den ``umfang`` ``rest`` oder ``betrag``, bei
+    ``betrag`` den ``betrag`` und optional die Kennungen der ``bestandteile`` (P-27). Er wirkt in
+    der Berechnung wie eine Zahlung (Kap. 5.2), ist aber keine.
     """
 
     typ: Ereignistyp
@@ -244,12 +315,13 @@ class Ereignis:
     uhrzeit: time | None = None
     richtung: Schriftrichtung | None = None
     art: str | None = None
-    umfang: Bestreitensumfang | None = None
+    umfang: Bestreitensumfang | Erlassumfang | None = None
     bestritten_betrag: Decimal | None = None
     von: Vergleichspartei | None = None
     betrag: Decimal | None = None
     gueltig_bis: date | None = None
     zahlbar_bis: date | None = None
+    bestandteile: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.uhrzeit is not None and (
@@ -298,8 +370,12 @@ class Ereignis:
                 speicherbar(self.rate)
             except (TypeError, ValueError):
                 _fehler("Die Rate hat höchstens vier Nachkommastellen.")
-        if self.umfang is not None and self.typ is not Ereignistyp.FORDERUNG_BESTRITTEN:
-            _fehler("umfang gibt es nur bei forderung_bestritten.")
+        if self.umfang is not None:
+            if self.typ is Ereignistyp.FORDERUNG_BESTRITTEN:
+                if not isinstance(self.umfang, Bestreitensumfang):
+                    _fehler("Ein Bestreiten hat den Umfang ganz oder teilweise.")
+            elif self.typ is not Ereignistyp.ERLASS:
+                _fehler("umfang gibt es nur bei forderung_bestritten und erlass.")
         if self.bestritten_betrag is not None:
             if self.umfang is not Bestreitensumfang.TEILWEISE:
                 _fehler("bestritten_betrag gibt es nur bei umfang teilweise.")
@@ -318,10 +394,35 @@ class Ereignis:
         if self.bekanntgabe_am is not None and self.typ is not Ereignistyp.EINTRAGUNGSANORDNUNG:
             _fehler("bekanntgabe_am gibt es nur bei eintragungsanordnung.")
 
+    def _pruefe_erlass(self) -> None:
+        """Angaben des Erlasses (Kap. 4.5, E-58, P-27)."""
+        if self.typ is not Ereignistyp.ERLASS:
+            if self.bestandteile:
+                _fehler("bestandteile gibt es nur bei erlass.")
+            return
+        if self.datum is None:
+            # Ohne Tag wirkt ein Erlass auf keine Berechnung (Kap. 5.2). Vorschlag für den
+            # Wortlaut, den Henry entscheidet (M9b).
+            _fehler("Ein Erlass braucht ein Datum.")
+        if self.umfang is not None and not isinstance(self.umfang, Erlassumfang):
+            _fehler("Ein Erlass hat den Umfang rest oder betrag.")
+        _pruefe_erlass(self.umfang, self.betrag, self.bestandteile)
+
     def _pruefe_vergleich(self) -> None:
         """Angaben des außergerichtlichen Vergleichs (Kap. 4.5, E-58)."""
         angeboten = self.typ is Ereignistyp.VERGLEICH_ANGEBOTEN
         vereinbart = self.typ is Ereignistyp.VERGLEICH_VEREINBART
+        if self.typ is Ereignistyp.ERLASS:
+            self._pruefe_erlass()
+            for name, wert in (
+                ("von", self.von),
+                ("gueltig_bis", self.gueltig_bis),
+                ("zahlbar_bis", self.zahlbar_bis),
+            ):
+                if wert is not None:
+                    _fehler(f"{name} gibt es nur beim Vergleich.")
+            return
+        self._pruefe_erlass()
         if self.typ in VERGLEICHSEREIGNISSE and self.datum is None:
             # Vorschlag für den Wortlaut, den Henry entscheidet (M9b), wie die Meldungen unten.
             _fehler("Ein Ereignis zum Vergleich braucht ein Datum.")
@@ -332,7 +433,7 @@ class Ereignis:
         if self.zahlbar_bis is not None and not vereinbart:
             _fehler("zahlbar_bis gibt es nur bei vergleich_vereinbart.")
         if self.betrag is not None and not (angeboten or vereinbart):
-            _fehler("betrag gibt es nur bei vergleich_angeboten und vergleich_vereinbart.")
+            _fehler("betrag gibt es nur bei vergleich_angeboten, vergleich_vereinbart und erlass.")
         if angeboten and self.von is None:
             _fehler("Beim Vergleichsangebot fehlt, wer es macht: Gläubiger oder Schuldner.")
         if (angeboten or vereinbart) and self.betrag is None:

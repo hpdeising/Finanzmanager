@@ -175,6 +175,7 @@ from app.module.verbindlichkeiten.domain import (
     HINWEIS_OEFFENTLICH_RECHTLICH,
     Aktenparameter,
     Bestandteil,
+    Bestreitensumfang,
     EingabeUngueltigError,
     Ereignis,
     Ereignistyp,
@@ -193,6 +194,7 @@ from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
 from app.module.verbindlichkeiten.status import (
     Merkmal,
     Statusergebnis,
+    erlass_vorschlagen,
     irrtuemlich_am,
     laufendes_bestreiten,
     offenes_vergleichsangebot,
@@ -1043,6 +1045,7 @@ def neues_ereignis(
             betrag=eingabe.betrag,
             gueltig_bis=eingabe.gueltig_bis,
             zahlbar_bis=eingabe.zahlbar_bis,
+            bestandteile=tuple(eingabe.bestandteile),
         )
         return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=ereignis))
 
@@ -1071,12 +1074,14 @@ def _vergleichsangebot(
 
 
 def _vergleich(
-    ereignisse: Sequence[Ereignis], stichtag: date, merkmale: frozenset[Merkmal]
+    inhalt: Akteninhalt, stichtag: date, merkmale: frozenset[Merkmal], ergebnis: Ergebnis | None
 ) -> VergleichAusgabe | None:
-    """Die Vereinbarung am Merkmal ``vergleich_vereinbart`` (Kap. 6, E-58)."""
-    if Merkmal.VERGLEICH_VEREINBART not in merkmale:
+    """Die Vereinbarung am Merkmal ``vergleich_vereinbart`` (Kap. 6, E-58), mit dem Vorschlag,
+    den Rest zu erlassen, sobald die Zahlungen seit der Vereinbarung den Vergleichsbetrag
+    erreichen."""
+    if Merkmal.VERGLEICH_VEREINBART not in merkmale or ergebnis is None:
         return None
-    vereinbart = vereinbarter_vergleich(ereignisse, stichtag)
+    vereinbart = vereinbarter_vergleich(inhalt.ereignisse, stichtag, ergebnis)
     if (
         vereinbart is None
         or vereinbart.datum is None
@@ -1089,6 +1094,9 @@ def _vergleich(
         betrag=vereinbart.betrag,
         zahlbar_bis=vereinbart.zahlbar_bis,
         rate=vereinbart.rate,
+        rest_erlassen=(
+            erlass_vorschlagen(inhalt.ereignisse, inhalt.zahlungen, stichtag, ergebnis) is not None
+        ),
     )
 
 
@@ -1496,7 +1504,12 @@ def _aktenzeichen(
 
 def _berechne(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> Ergebnis:
     return berechne(
-        inhalt.parameter, inhalt.bestandteile, inhalt.zahlungen, stichtag, stammdaten.basiszinsreihe
+        inhalt.parameter,
+        inhalt.bestandteile,
+        inhalt.zahlungen,
+        stichtag,
+        stammdaten.basiszinsreihe,
+        inhalt.erlasse,
     )
 
 
@@ -1621,12 +1634,16 @@ def _detail(
                 if bestreiten is None or bestreiten.datum is None
                 else BestreitenAusgabe(
                     seit=bestreiten.datum,
-                    umfang=bestreiten.umfang,
+                    umfang=(
+                        bestreiten.umfang
+                        if isinstance(bestreiten.umfang, Bestreitensumfang)
+                        else None
+                    ),
                     betrag=bestreiten.bestritten_betrag,
                 )
             ),
             vergleichsangebot=_vergleichsangebot(inhalt.ereignisse, stichtag, s.merkmale),
-            vergleich=_vergleich(inhalt.ereignisse, stichtag, s.merkmale),
+            vergleich=_vergleich(inhalt, stichtag, s.merkmale, ergebnis),
             aufgaben=[
                 AufgabeAusgabe(
                     typ=a.typ,
@@ -1727,7 +1744,8 @@ def _detail(
                 versaeumnisurteil=e.ereignis.versaeumnisurteil,
                 bekanntgabe_am=e.ereignis.bekanntgabe_am,
                 gericht_land=e.ereignis.gericht_land,
-                # Bei einer Zahlung aus der Buchung, beim Vergleich aus den Angaben (E-58).
+                # Bei einer Zahlung aus der Buchung, bei Vergleich und Erlass aus den Angaben
+                # (E-58).
                 betrag=e.betrag if e.betrag is not None else e.ereignis.betrag,
                 rate=e.ereignis.rate,
                 dr_aktenzeichen=e.ereignis.dr_aktenzeichen,
@@ -1743,6 +1761,7 @@ def _detail(
                 von=e.ereignis.von,
                 gueltig_bis=e.ereignis.gueltig_bis,
                 zahlbar_bis=e.ereignis.zahlbar_bis,
+                bestandteile=list(e.ereignis.bestandteile),
                 storniert=e.storniert,
             )
             for e in inhalt.erfasst

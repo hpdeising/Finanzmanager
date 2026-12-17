@@ -103,6 +103,14 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   vergleich_vereinbart: "Vergleich vereinbart",
   // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   vergleich_gescheitert: "Vergleich gescheitert",
+  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+  erlass: "Erlass",
+};
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Umfang eines Erlasses (E-58).
+export const ERLASSUMFANG: Record<Schemas["Erlassumfang"], string> = {
+  rest: "der ganze Rest",
+  betrag: "ein Betrag",
 };
 
 // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Richtungen des Schriftverkehrs (E-57).
