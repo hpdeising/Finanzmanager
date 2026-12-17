@@ -12,6 +12,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import exists, select
@@ -25,8 +26,10 @@ from app.kern.import_ import (
     lauf,
     markiere_gebucht,
 )
+from app.kern.stammdaten import Basiszinsreihe, StammdatenFehlenError
 from app.module.verbindlichkeiten.akten import aktenzeichen_der_akten, erfasse_zahlung, lade_akte
 from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus
+from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Akte, EreignisZeile, Glaeubiger
 from app.module.verbindlichkeiten.domain import (
     EingabeUngueltigError,
@@ -34,7 +37,12 @@ from app.module.verbindlichkeiten.domain import (
     Ereignistyp,
     Zahlung,
 )
+from app.module.verbindlichkeiten.status import tilgende_erlasse
 from app.module.verbindlichkeiten.zuordnung.vorschlag import AktenMerkmal, Vorschlag, schlage_vor
+
+VERGLEICHSEREIGNISSE = frozenset(
+    {Ereignistyp.VERGLEICH_VEREINBART, Ereignistyp.VERGLEICH_GESCHEITERT, Ereignistyp.ERLASS}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,20 +64,20 @@ def vorschlaege(
     haushalt_id: uuid.UUID,
     lauf_id: uuid.UUID,
     *,
+    basiszinsreihe: Basiszinsreihe,
     nur_akten: Collection[uuid.UUID] | None = None,
 ) -> list[ZeilenVorschlag]:
     """Vorschläge für die offenen Zeilen eines Laufs, in der Reihenfolge der Datei.
 
     Mit ``nur_akten`` kommen nur diese Akten in Frage, etwa die, die eine Person bearbeiten
-    darf (Kap. 11.1, Rechte).
+    darf (Kap. 11.1, Rechte). ``basiszinsreihe`` braucht die Berechnung, die entscheidet, ob ein
+    Erlass einen vereinbarten Vergleich beendet (Kap. 6, E-58).
 
     Raises:
         LaufUnbekanntError: wenn es den Lauf im Haushalt nicht gibt.
     """
     gefunden = lauf(session, haushalt_id, lauf_id)
-    akten = _merkmale(session, haushalt_id)
-    if nur_akten is not None:
-        akten = [a for a in akten if a.akte_id in nur_akten]
+    akten = _merkmale(session, haushalt_id, nur_akten, basiszinsreihe)
     return [
         ZeilenVorschlag(
             k.zeile.id,
@@ -86,7 +94,12 @@ def vorschlaege(
     ]
 
 
-def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
+def _merkmale(
+    session: Session,
+    haushalt_id: uuid.UUID,
+    nur_akten: Collection[uuid.UUID] | None,
+    basiszinsreihe: Basiszinsreihe,
+) -> list[AktenMerkmal]:
     """Merkmale der Akten für Vorschläge; als irrtümlich angelegt geschlossene fehlen (E-46)."""
     irrtuemlich = exists().where(
         EreignisZeile.akte_id == Akte.id,
@@ -98,6 +111,8 @@ def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
         .where(Akte.haushalt_id == haushalt_id, ~irrtuemlich)
         .order_by(Akte.angelegt_am, Akte.id)
     ).all()
+    if nur_akten is not None:
+        zeilen = [(akte_id, iban) for akte_id, iban in zeilen if akte_id in nur_akten]
     plaene: dict[uuid.UUID, list[Ereignis]] = defaultdict(list)
     for zeile in session.scalars(
         select(EreignisZeile)
@@ -118,15 +133,66 @@ def _merkmale(session: Session, haushalt_id: uuid.UUID) -> list[AktenMerkmal]:
             ereignis_aus(zeile.typ, zeile.datum, zeile.details, zeile.titel_id)
         )
     zeichen = aktenzeichen_der_akten(session, (akte_id for akte_id, _ in zeilen))
+    vergleiche = _vergleiche(
+        session, haushalt_id, [akte_id for akte_id, _ in zeilen], basiszinsreihe
+    )
     return [
         AktenMerkmal(
             akte_id,
             iban,
             tuple(z.aktenzeichen for z in zeichen.get(akte_id, ())),
             tuple(plaene[akte_id]),
+            *vergleiche.get(akte_id, ((), frozenset[date]())),
         )
         for akte_id, iban in zeilen
     ]
+
+
+def _vergleiche(
+    session: Session,
+    haushalt_id: uuid.UUID,
+    akten_ids: Sequence[uuid.UUID],
+    basiszinsreihe: Basiszinsreihe,
+) -> dict[uuid.UUID, tuple[tuple[Ereignis, ...], frozenset[date]]]:
+    """Vergleichsereignisse und Tage der tilgenden Erlasse je Akte mit einer Vereinbarung.
+
+    Ob ein Erlass die Restschuld auf 0,00 € bringt, sagt nur die Berechnung (Kap. 6, E-58). Sie
+    läuft bis zum letzten Erlass; spätere Zahlungen ändern daran nichts. Fehlt dafür ein
+    Basiszinssatz, gilt jeder Erlass als tilgend: Dann schlägt die Vergleichsrate nichts vor,
+    statt eine beendete Vereinbarung als laufend zu nehmen.
+    """
+    mit_vereinbarung = set(
+        session.scalars(
+            select(EreignisZeile.akte_id).where(
+                EreignisZeile.akte_id.in_(akten_ids),
+                EreignisZeile.typ == Ereignistyp.VERGLEICH_VEREINBART.value,
+            )
+        )
+    )
+    ergebnis: dict[uuid.UUID, tuple[tuple[Ereignis, ...], frozenset[date]]] = {}
+    for akte_id in akten_ids:
+        if akte_id not in mit_vereinbarung:
+            continue
+        inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        vergleich = tuple(e for e in inhalt.ereignisse if e.typ in VERGLEICHSEREIGNISSE)
+        erlasse = inhalt.erlasse
+        tilgend = frozenset[date]()
+        if erlasse:
+            try:
+                berechnet = berechne(
+                    inhalt.parameter,
+                    inhalt.bestandteile,
+                    inhalt.zahlungen,
+                    max(e.datum for e in erlasse),
+                    basiszinsreihe,
+                    erlasse,
+                )
+            except StammdatenFehlenError:
+                tilgend = frozenset(e.datum for e in erlasse)
+            else:
+                tilgend = tilgende_erlasse(berechnet)
+        ergebnis[akte_id] = (vergleich, tilgend)
+    return ergebnis
 
 
 def bestaetige(

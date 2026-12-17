@@ -2,7 +2,8 @@
 """Zuordnung importierter Zahlungen zu Akten (Fachkonzept Kap. 8, 5.3).
 
 Zuordnungsregeln nach Kap. 8: Gegen-IBAN des Gläubigers, Aktenzeichen im Verwendungszweck und
-Betrag der vereinbarten Rate (Entscheidung vom 29.11.2026). Bestimmt der Verwendungszweck eine
+Betrag der vereinbarten Rate (Entscheidung vom 29.11.2026), auch der Rate eines vereinbarten
+Vergleichs (Entscheidung vom 17.12.2026). Bestimmt der Verwendungszweck eine
 Akte, gilt sie (§ 366 Abs. 1 BGB, Kap. 5.3); fehlt eine Bestimmung bei mehreren Akten, wird
 manuell zugeordnet. Gebucht wird erst nach Bestätigung. Alle Namen, IBANs und Beträge sind erfunden.
 """
@@ -29,15 +30,26 @@ from app.kern.import_ import (
     kandidaten,
     schliesse_ab,
 )
+from app.kern.stammdaten import lade_basiszinsreihe
 from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
     erfasse_ereignis,
     lade_akte,
     lege_akte_an,
+    lege_bestandteil_an,
     lege_glaeubiger_an,
 )
 from app.module.verbindlichkeiten.db import Akte, EreignisZeile
-from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Ereignis, Ereignistyp
+from app.module.verbindlichkeiten.domain import (
+    Bestandteil,
+    Bestandteilart,
+    EingabeUngueltigError,
+    Ereignis,
+    Ereignistyp,
+    Erlassumfang,
+    Zinsregel,
+    Zinsregeltyp,
+)
 from app.module.verbindlichkeiten.zuordnung import (
     AktenMerkmal,
     Grund,
@@ -48,6 +60,7 @@ from app.module.verbindlichkeiten.zuordnung import (
     kompakt,
     laufende_rate,
     schlage_vor,
+    vergleichsrate,
     vorschlaege,
 )
 from tests.datenbank import person
@@ -56,6 +69,7 @@ IBAN_A = "DE02120300000000202051"
 TAG = date(2025, 2, 3)
 IBAN_B = "DE02100500000054540402"
 A, B, C = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+REIHE = lade_basiszinsreihe()
 
 
 # --- Vorschlag (ohne Datenbank) ---------------------------------------------------------------
@@ -248,6 +262,124 @@ def test_aktenzeichen_vor_rate() -> None:
     assert vorschlag(IBAN_A, "AZ-4711", akten, betrag="150.00").akte_id == A
 
 
+# --- Rate eines vereinbarten Vergleichs (Entscheidung vom 17.12.2026) -------------------------
+
+
+def vereinbart(tag: date, rate: str | None = "150.00") -> Ereignis:
+    return Ereignis(
+        Ereignistyp.VERGLEICH_VEREINBART,
+        tag,
+        betrag=Decimal("900.00"),
+        zahlbar_bis=date(2025, 12, 31),
+        rate=None if rate is None else Decimal(rate),
+    )
+
+
+def gescheitert(tag: date) -> Ereignis:
+    return Ereignis(Ereignistyp.VERGLEICH_GESCHEITERT, tag)
+
+
+def erlass(tag: date) -> Ereignis:
+    return Ereignis(Ereignistyp.ERLASS, tag, umfang=Erlassumfang.REST)
+
+
+def test_vergleichsrate() -> None:
+    """Maßgeblich ist das Merkmal vergleich_vereinbart am Buchungstag (Kap. 6, E-58)."""
+    vergleich = (vereinbart(date(2025, 1, 10)), gescheitert(date(2025, 3, 1)))
+    assert vergleichsrate(vergleich, frozenset(), date(2025, 1, 9)) is None
+    assert vergleichsrate(vergleich, frozenset(), date(2025, 1, 10)) == Decimal("150.00")
+    assert vergleichsrate(vergleich, frozenset(), date(2025, 2, 28)) == Decimal("150.00")
+    assert vergleichsrate(vergleich, frozenset(), date(2025, 3, 1)) is None
+    neu = (*vergleich, vereinbart(date(2025, 4, 1), "80.00"))
+    assert vergleichsrate(neu, frozenset(), date(2025, 4, 2)) == Decimal("80.00")
+    ohne_rate = (vereinbart(date(2025, 1, 10), None),)
+    assert vergleichsrate(ohne_rate, frozenset(), date(2025, 2, 3)) is None
+
+
+def test_vergleichsrate_endet_nur_mit_einem_tilgenden_erlass() -> None:
+    """Nur ein Erlass, mit dem die Restschuld 0,00 € erreicht, beendet die Vereinbarung."""
+    vergleich = (vereinbart(date(2025, 1, 10)), erlass(date(2025, 2, 1)))
+    assert vergleichsrate(vergleich, frozenset({date(2025, 2, 1)}), TAG) is None
+    assert vergleichsrate(vergleich, frozenset(), TAG) == Decimal("150.00")
+
+
+def test_vergleichsrate_entscheidet_zwischen_akten_mit_gleicher_iban() -> None:
+    akten = [
+        AktenMerkmal(A, IBAN_A, ("AZ-4711",), plan((date(2024, 1, 1), "100.00"))),
+        AktenMerkmal(B, IBAN_A, ("AZ-0815",), vergleich=(vereinbart(date(2025, 1, 10)),)),
+    ]
+    ergebnis = vorschlag(IBAN_A, "Rate Februar", akten, betrag="150.00")
+    assert ergebnis.akte_id == B
+    assert ergebnis.treffer == (
+        Treffer(A, (Grund.GEGEN_IBAN,)),
+        Treffer(B, (Grund.GEGEN_IBAN, Grund.RATE)),
+    )
+
+
+def test_vergleichsrate_nach_scheitern_nicht_mehr() -> None:
+    akten = [
+        AktenMerkmal(A, IBAN_A, ()),
+        AktenMerkmal(
+            B,
+            IBAN_A,
+            (),
+            vergleich=(vereinbart(date(2025, 1, 10)), gescheitert(date(2025, 2, 1))),
+        ),
+    ]
+    ergebnis = vorschlag(IBAN_A, "Rate Februar", akten, betrag="150.00")
+    assert ergebnis.akte_id is None
+    assert all(Grund.RATE not in t.gruende for t in ergebnis.treffer)
+
+
+def test_vergleichsrate_nach_tilgendem_erlass_nicht_mehr() -> None:
+    vergleich = (vereinbart(date(2025, 1, 10)), erlass(date(2025, 2, 1)))
+    getilgt = [
+        AktenMerkmal(A, IBAN_A, ()),
+        AktenMerkmal(
+            B, IBAN_A, (), vergleich=vergleich, tilgende_erlasse=frozenset({date(2025, 2, 1)})
+        ),
+    ]
+    assert vorschlag(IBAN_A, "Rate Februar", getilgt, betrag="150.00").akte_id is None
+    nicht_getilgt = [AktenMerkmal(A, IBAN_A, ()), AktenMerkmal(B, IBAN_A, (), vergleich=vergleich)]
+    assert vorschlag(IBAN_A, "Rate Februar", nicht_getilgt, betrag="150.00").akte_id == B
+
+
+def test_vergleichsrate_und_ratenplan_einer_anderen_akte_sind_mehrdeutig() -> None:
+    akten = [
+        AktenMerkmal(A, IBAN_A, (), plan((date(2024, 1, 1), "150.00"))),
+        AktenMerkmal(B, IBAN_A, (), vergleich=(vereinbart(date(2025, 1, 10)),)),
+    ]
+    ergebnis = vorschlag(IBAN_A, "Rate Februar", akten, betrag="150.00")
+    assert ergebnis.akte_id is None
+    assert ergebnis.treffer == (
+        Treffer(A, (Grund.GEGEN_IBAN, Grund.RATE)),
+        Treffer(B, (Grund.GEGEN_IBAN, Grund.RATE)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("vergleich", "betrag", "iban"),
+    [
+        ((vereinbart(date(2025, 1, 10), None),), "150.00", IBAN_A),
+        ((vereinbart(date(2025, 2, 4)),), "150.00", IBAN_A),
+        ((vereinbart(date(2025, 1, 10)),), "150.01", IBAN_A),
+        ((vereinbart(date(2025, 1, 10)),), "150.00", IBAN_B),
+        ((), "150.00", IBAN_A),
+    ],
+    ids=["ohne_rate", "erst_nach_dem_buchungstag", "anderer_betrag", "ohne_iban", "ohne_vergleich"],
+)
+def test_vergleichsrate_gegenproben(
+    vergleich: tuple[Ereignis, ...], betrag: str, iban: str
+) -> None:
+    akten = [
+        AktenMerkmal(A, IBAN_A, ()),
+        AktenMerkmal(B, IBAN_A, (), vergleich=vergleich),
+    ]
+    ergebnis = vorschlag(iban, "Rate Februar", akten, betrag=betrag)
+    assert ergebnis.akte_id is None
+    assert all(Grund.RATE not in t.gruende for t in ergebnis.treffer)
+
+
 # --- Mit Datenbank ----------------------------------------------------------------------------
 
 
@@ -311,7 +443,7 @@ def test_vorschlaege_eines_laufs(session: Session) -> None:
     erste = haushalt.akte(IBAN_A, "AZ 4711")
     zweite = haushalt.akte(IBAN_A, "AZ 0815")
     lauf = haushalt.lauf("Rate AZ47 11", "Rate ohne Zeichen")
-    ergebnis = vorschlaege(session, haushalt.id, lauf.id)
+    ergebnis = vorschlaege(session, haushalt.id, lauf.id, basiszinsreihe=REIHE)
     assert [v.zeile_id for v in ergebnis] == [haushalt.zeile(lauf, 0), haushalt.zeile(lauf, 1)]
     assert ergebnis[0].vorschlag.akte_id == erste
     assert ergebnis[1].vorschlag.akte_id is None
@@ -331,9 +463,122 @@ def test_vorschlaege_mit_rate(session: Session) -> None:
             ),
         )
     lauf = haushalt.lauf("Rate November")
-    (ergebnis,) = vorschlaege(session, haushalt.id, lauf.id)
+    (ergebnis,) = vorschlaege(session, haushalt.id, lauf.id, basiszinsreihe=REIHE)
     assert ergebnis.vorschlag.akte_id == zweite
     assert Treffer(zweite, (Grund.GEGEN_IBAN, Grund.RATE)) in ergebnis.vorschlag.treffer
+
+
+OHNE_ZINSEN = Bestandteil(
+    "hauptforderung", Bestandteilart.HAUPTFORDERUNG, Decimal("1000.00"), (), date(2024, 12, 1)
+)
+
+
+def vergleich_mit_rate(session: Session, akte_id: uuid.UUID, rate: str = "150.00") -> None:
+    erfasse_ereignis(session, akte_id=akte_id, ereignis=vereinbart(date(2025, 1, 10), rate))
+
+
+def test_vorschlaege_mit_vergleichsrate(session: Session) -> None:
+    haushalt = Haushalt(session)
+    erste = haushalt.akte(IBAN_A, "AZ 4711")
+    zweite = haushalt.akte(IBAN_A, "AZ 0815")
+    vergleich_mit_rate(session, erste, "100.00")
+    vergleich_mit_rate(session, zweite)
+    lauf = haushalt.lauf("Rate Februar")
+    (ergebnis,) = vorschlaege(session, haushalt.id, lauf.id, basiszinsreihe=REIHE)
+    assert ergebnis.vorschlag.akte_id == zweite
+    assert Treffer(zweite, (Grund.GEGEN_IBAN, Grund.RATE)) in ergebnis.vorschlag.treffer
+
+
+def test_vorschlaege_vergleichsrate_und_ratenplan_mehrdeutig(session: Session) -> None:
+    haushalt = Haushalt(session)
+    erste = haushalt.akte(IBAN_A, "AZ 4711")
+    zweite = haushalt.akte(IBAN_A, "AZ 0815")
+    erfasse_ereignis(
+        session,
+        akte_id=erste,
+        ereignis=Ereignis(
+            Ereignistyp.RATENPLAN_VEREINBART, date(2024, 1, 1), rate=Decimal("150.00")
+        ),
+    )
+    vergleich_mit_rate(session, zweite)
+    lauf = haushalt.lauf("Rate Februar")
+    (ergebnis,) = vorschlaege(session, haushalt.id, lauf.id, basiszinsreihe=REIHE)
+    assert ergebnis.vorschlag.akte_id is None
+    assert {t.akte_id for t in ergebnis.vorschlag.treffer if Grund.RATE in t.gruende} == {
+        erste,
+        zweite,
+    }
+
+
+@pytest.mark.parametrize(
+    ("umfang", "betrag", "trifft"),
+    [(Erlassumfang.REST, None, False), (Erlassumfang.BETRAG, Decimal("100.00"), True)],
+    ids=["tilgender_erlass", "teilerlass"],
+)
+def test_vorschlaege_nach_erlass(
+    session: Session, umfang: Erlassumfang, betrag: Decimal | None, trifft: bool
+) -> None:
+    """Ein Erlass, der die Restschuld auf 0,00 € bringt, beendet die Vereinbarung (Kap. 6, E-58);
+    ein Teilerlass nicht."""
+    haushalt = Haushalt(session)
+    haushalt.akte(IBAN_A, "AZ 4711")
+    zweite = haushalt.akte(IBAN_A, "AZ 0815")
+    lege_bestandteil_an(session, akte_id=zweite, bestandteil=OHNE_ZINSEN)
+    vergleich_mit_rate(session, zweite)
+    erfasse_ereignis(
+        session,
+        akte_id=zweite,
+        ereignis=Ereignis(Ereignistyp.ERLASS, date(2025, 2, 1), umfang=umfang, betrag=betrag),
+    )
+    lauf = haushalt.lauf("Rate Februar")
+    (ergebnis,) = vorschlaege(session, haushalt.id, lauf.id, basiszinsreihe=REIHE)
+    assert (ergebnis.vorschlag.akte_id == zweite) is trifft
+
+
+def test_vorschlaege_erlass_ohne_wirkung_beendet_nichts(session: Session) -> None:
+    """Ohne Restschuld erlässt ein Erlass nichts und beendet die Vereinbarung nicht."""
+    haushalt = Haushalt(session)
+    haushalt.akte(IBAN_A, "AZ 4711")
+    zweite = haushalt.akte(IBAN_A, "AZ 0815")
+    vergleich_mit_rate(session, zweite)
+    erfasse_ereignis(session, akte_id=zweite, ereignis=erlass(date(2025, 2, 1)))
+    lauf = haushalt.lauf("Rate Februar")
+    (ergebnis,) = vorschlaege(session, haushalt.id, lauf.id, basiszinsreihe=REIHE)
+    assert ergebnis.vorschlag.akte_id == zweite
+
+
+def test_vorschlaege_ohne_basiszins_keine_vergleichsrate(session: Session) -> None:
+    """Fehlt für die Berechnung ein Basiszinssatz, wird nicht geschätzt: Der Erlass gilt als
+    tilgend, die Vergleichsrate schlägt nichts vor; die übrigen Gründe bleiben."""
+    haushalt = Haushalt(session)
+    haushalt.akte(IBAN_A, "AZ 4711")
+    zweite = haushalt.akte(IBAN_A, "AZ 0815")
+    lege_bestandteil_an(
+        session,
+        akte_id=zweite,
+        bestandteil=Bestandteil(
+            "hauptforderung",
+            Bestandteilart.HAUPTFORDERUNG,
+            Decimal("1000.00"),
+            [Zinsregel(Zinsregeltyp.GESETZLICH_288_1, ab=date(2001, 6, 1))],
+            date(2001, 6, 1),
+        ),
+    )
+    vergleich_mit_rate(session, zweite)
+    erfasse_ereignis(
+        session,
+        akte_id=zweite,
+        ereignis=Ereignis(
+            Ereignistyp.ERLASS,
+            date(2025, 2, 1),
+            umfang=Erlassumfang.BETRAG,
+            betrag=Decimal("10.00"),
+        ),
+    )
+    lauf = haushalt.lauf("Rate Februar AZ 0815")
+    (ergebnis,) = vorschlaege(session, haushalt.id, lauf.id, basiszinsreihe=REIHE)
+    assert ergebnis.vorschlag.akte_id == zweite
+    assert Treffer(zweite, (Grund.GEGEN_IBAN, Grund.AKTENZEICHEN)) in ergebnis.vorschlag.treffer
 
 
 def test_vorschlaege_nur_fuer_offene_zeilen(session: Session) -> None:
@@ -346,9 +591,9 @@ def test_vorschlaege_nur_fuer_offene_zeilen(session: Session) -> None:
         zeile_id=haushalt.zeile(lauf),
         zuordnungen=[Zuordnung(akte, Decimal("150.00"))],
     )
-    assert [v.zeile_id for v in vorschlaege(session, haushalt.id, lauf.id)] == [
-        haushalt.zeile(lauf, 1)
-    ]
+    assert [
+        v.zeile_id for v in vorschlaege(session, haushalt.id, lauf.id, basiszinsreihe=REIHE)
+    ] == [haushalt.zeile(lauf, 1)]
 
 
 def test_bestaetigung_bucht_zahlung_und_markiert_die_zeile(session: Session) -> None:

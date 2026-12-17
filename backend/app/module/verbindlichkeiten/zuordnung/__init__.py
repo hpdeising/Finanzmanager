@@ -15,6 +15,7 @@ from app.module.verbindlichkeiten.zuordnung.vorschlag import (
     kompakt,
     laufende_rate,
     schlage_vor,
+    vergleichsrate,
 )
 
 __all__ = [
@@ -28,5 +29,6 @@ __all__ = [
     "kompakt",
     "laufende_rate",
     "schlage_vor",
+    "vergleichsrate",
     "vorschlaege",
 ]

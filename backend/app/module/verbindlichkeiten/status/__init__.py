@@ -16,7 +16,9 @@ from app.module.verbindlichkeiten.status.berechnung import (
     ruht_am,
     status_berechnen,
     status_irrtuemlich,
+    tilgende_erlasse,
     vereinbarter_vergleich,
+    vereinbarung_am,
 )
 
 __all__ = [
@@ -34,5 +36,7 @@ __all__ = [
     "ruht_am",
     "status_berechnen",
     "status_irrtuemlich",
+    "tilgende_erlasse",
     "vereinbarter_vergleich",
+    "vereinbarung_am",
 ]

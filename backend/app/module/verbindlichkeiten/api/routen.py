@@ -1426,7 +1426,7 @@ def uebertrage_akten_einer_entfernten_person(
 
 @router.get("/import/laeufe/{lauf_id}/vorschlaege")
 def liste_vorschlaege(
-    lauf_id: uuid.UUID, session: Sitzung, person: PersonAbh
+    lauf_id: uuid.UUID, session: Sitzung, person: PersonAbh, stammdaten: StammdatenAbh
 ) -> list[VorschlagAusgabe]:
     """Zuordnungsvorschläge für die offenen Zeilen eines Importlaufs (Kap. 8, Schritt 4).
 
@@ -1444,7 +1444,13 @@ def liste_vorschlaege(
                     for t in v.vorschlag.treffer
                 ],
             )
-            for v in vorschlaege(session, person.haushalt_id, lauf_id, nur_akten=bearbeitbar)
+            for v in vorschlaege(
+                session,
+                person.haushalt_id,
+                lauf_id,
+                basiszinsreihe=stammdaten.basiszinsreihe,
+                nur_akten=bearbeitbar,
+            )
         ]
 
 
