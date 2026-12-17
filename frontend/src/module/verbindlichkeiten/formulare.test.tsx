@@ -218,6 +218,117 @@ describe("EreignisFormular", () => {
     },
   );
 
+  it("fragt beim Vergleichsangebot Partei und Betrag ab, gültig bis nur optional (E-58)", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    expect(screen.queryByLabelText("Angeboten von")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "vergleich_angeboten" },
+    });
+    expect((screen.getByLabelText("Datum") as HTMLInputElement).required).toBe(true);
+    const von = screen.getByLabelText("Angeboten von") as HTMLSelectElement;
+    expect(von.required).toBe(true);
+    const betrag = screen.getByLabelText("Betrag des Vergleichs in Euro") as HTMLInputElement;
+    expect(betrag.required).toBe(true);
+    expect((screen.getByLabelText(/Gültig bis/) as HTMLInputElement).required).toBe(false);
+    expect(screen.queryByLabelText("Zahlbar bis")).toBeNull();
+    expect(screen.queryByLabelText(/Rate in Euro/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-03-01" } });
+    fireEvent.change(von, { target: { value: "schuldner" } });
+    fireEvent.change(betrag, { target: { value: "480,50" } });
+    fireEvent.change(screen.getByLabelText(/Gültig bis/), { target: { value: "2025-03-31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "vergleich_angeboten",
+      datum: "2025-03-01",
+      von: "schuldner",
+      betrag: "480.50",
+      gueltig_bis: "2025-03-31",
+    });
+  });
+
+  it("fragt beim vereinbarten Vergleich Betrag, Frist und optional die Rate ab (E-58)", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "vergleich_vereinbart" },
+    });
+    expect(screen.queryByLabelText("Angeboten von")).toBeNull();
+    expect(screen.queryByLabelText(/Gültig bis/)).toBeNull();
+    const zahlbarBis = screen.getByLabelText("Zahlbar bis") as HTMLInputElement;
+    expect(zahlbarBis.required).toBe(true);
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-04-01" } });
+    fireEvent.change(screen.getByLabelText("Betrag des Vergleichs in Euro"), {
+      target: { value: "550" },
+    });
+    fireEvent.change(zahlbarBis, { target: { value: "2025-12-31" } });
+    fireEvent.change(screen.getByLabelText(/Rate in Euro/), { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "vergleich_vereinbart",
+      datum: "2025-04-01",
+      rate: "50",
+      betrag: "550",
+      zahlbar_bis: "2025-12-31",
+    });
+  });
+
+  it("lehnt einen ungültigen Betrag des Vergleichs ab, ohne zu senden", async () => {
+    const attrappe = bildeApiNach({});
+    render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "vergleich_vereinbart" },
+    });
+    fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2025-04-01" } });
+    fireEvent.change(screen.getByLabelText("Betrag des Vergleichs in Euro"), {
+      target: { value: "viel" },
+    });
+    fireEvent.change(screen.getByLabelText("Zahlbar bis"), { target: { value: "2025-12-31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    expect(
+      await screen.findByText("Der Betrag des Vergleichs ist ungültig, etwa 500,00."),
+    ).toBeTruthy();
+    expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
+  });
+
+  it("sendet beim gescheiterten Vergleich nur Typ und Datum", async () => {
+    const attrappe = bildeApiNach({ [`POST ${PFAD}`]: { id: "e1" } });
+    const fertig = vi.fn();
+    render(<EreignisFormular akteId={AKTE} fertig={fertig} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+      target: { value: "vergleich_gescheitert" },
+    });
+    expect(screen.queryByLabelText("Betrag des Vergleichs in Euro")).toBeNull();
+    const datum = screen.getByLabelText("Datum") as HTMLInputElement;
+    expect(datum.required).toBe(true);
+    fireEvent.change(datum, { target: { value: "2025-05-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ereignis erfassen" }));
+    await waitFor(() => expect(fertig).toHaveBeenCalled());
+    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    expect(JSON.parse(await post!.text())).toEqual({
+      typ: "vergleich_gescheitert",
+      datum: "2025-05-01",
+    });
+  });
+
+  it.each(["vergleich_angeboten", "vergleich_vereinbart"])(
+    "hat bei „%s“ keine automatisch erkennbaren Barrieren",
+    async (typ) => {
+      bildeApiNach({});
+      const { container } = render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);
+      fireEvent.change(screen.getByRole("combobox", { name: "Ereignis" }), {
+        target: { value: typ },
+      });
+      expect(await barrieren(container)).toEqual([]);
+    },
+  );
+
   it("hat beim Bestreiten keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({});
     const { container } = render(<EreignisFormular akteId={AKTE} fertig={() => {}} />);

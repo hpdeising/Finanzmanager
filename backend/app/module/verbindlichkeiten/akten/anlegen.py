@@ -67,6 +67,7 @@ from app.module.verbindlichkeiten.domain import (
     Gruppe,
     Schriftrichtung,
     Stelle,
+    Vergleichspartei,
     Zahlung,
 )
 
@@ -422,6 +423,15 @@ def details(ereignis: Ereignis) -> dict[str, Any]:
         werte["umfang"] = ereignis.umfang.value
     if ereignis.bestritten_betrag is not None:
         werte["bestritten_betrag"] = als_text(ereignis.bestritten_betrag)  # Betrag als Text
+    # Vergleich (E-58): die Namen wie in der Übernahme und in GK-0002 (Kap. 12).
+    if ereignis.von is not None:
+        werte["von"] = ereignis.von.value
+    if ereignis.betrag is not None:
+        werte["betrag"] = als_text(ereignis.betrag)  # Betrag als Text
+    if ereignis.gueltig_bis is not None:
+        werte["gueltig_bis"] = ereignis.gueltig_bis.isoformat()
+    if ereignis.zahlbar_bis is not None:
+        werte["zahlbar_bis"] = ereignis.zahlbar_bis.isoformat()
     return werte
 
 
@@ -441,6 +451,9 @@ def ereignis_aus(
     vertreter = werte.get("vertreter")
     richtung = werte.get("richtung")
     umfang = werte.get("umfang")
+    von = werte.get("von")
+    gueltig_bis = werte.get("gueltig_bis")
+    zahlbar_bis = werte.get("zahlbar_bis")
     return Ereignis(
         Ereignistyp(typ),
         datum,
@@ -460,6 +473,10 @@ def ereignis_aus(
         bestritten_betrag=(
             betrag(werte["bestritten_betrag"]) if "bestritten_betrag" in werte else None
         ),
+        von=Vergleichspartei(von) if von else None,
+        betrag=betrag(werte["betrag"]) if "betrag" in werte else None,
+        gueltig_bis=date.fromisoformat(gueltig_bis) if gueltig_bis else None,
+        zahlbar_bis=date.fromisoformat(zahlbar_bis) if zahlbar_bis else None,
     )
 
 

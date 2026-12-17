@@ -46,6 +46,7 @@ const ANTWORTEN = {
       restschuld: "800.00",
       fortschritt: 20,
       laufende_rate: "10.00",
+      vergleichsrate: null,
       deckt_zinszuwachs_nicht: true,
     },
   ],
@@ -129,6 +130,27 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     // Name und Aktenzeichen bilden einen Link; das Aktenzeichen trennt nicht am Bindestrich.
     const link = screen.getByRole("link", { name: "Muster Inkasso (AZ-7)" });
     expect(link.querySelector(".fm-ungetrennt")?.textContent).toBe("(AZ-7)");
+  });
+
+  it("Raten nennen die Rate eines vereinbarten Vergleichs (E-58)", async () => {
+    const Raten = widgetKomponente("verbindlichkeiten.raten")!;
+    bildeApiNach({
+      [`${D}/raten`]: [
+        {
+          akte: AKTE,
+          gezahlt: "0.00",
+          restschuld: "800.00",
+          fortschritt: 0,
+          laufende_rate: null,
+          vergleichsrate: "25.00",
+          deckt_zinszuwachs_nicht: false,
+        },
+      ],
+    });
+    render(<Raten titel="raten" pfad={`${D}/raten`} />);
+    const zelle = (await screen.findByText(/Vergleich: 25,00 €/)).closest("td")!;
+    // Kein Strich, wenn die Rate des Vergleichs dasteht.
+    expect(zelle.textContent).toBe("Vergleich: 25,00 €");
   });
 
   it("Zinszuwachs pro Monat", async () => {

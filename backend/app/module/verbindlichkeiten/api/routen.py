@@ -6,7 +6,7 @@ Zinsen und Anrechnung, Fristen, Verjährung und Status. Gespeichert wird davon n
 """
 
 import uuid
-from collections.abc import Generator, Iterable
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from datetime import date, time
 from typing import Annotated, Final
@@ -156,6 +156,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     UebertragungEingabe,
     UebertragungEntfernterAusgabe,
     UebertragungEntfernterEingabe,
+    VergleichAusgabe,
+    VergleichsangebotAusgabe,
     VerjaehrungAusgabe,
     VertreterAenderung,
     VertreterAusgabe,
@@ -193,9 +195,11 @@ from app.module.verbindlichkeiten.status import (
     Statusergebnis,
     irrtuemlich_am,
     laufendes_bestreiten,
+    offenes_vergleichsangebot,
     ruht_am,
     status_berechnen,
     status_irrtuemlich,
+    vereinbarter_vergleich,
 )
 from app.module.verbindlichkeiten.verjaehrung import (
     PFLICHTHINWEIS,
@@ -1035,6 +1039,10 @@ def neues_ereignis(
             uhrzeit=_uhrzeit(eingabe.uhrzeit),
             umfang=eingabe.umfang,
             bestritten_betrag=eingabe.bestritten_betrag,
+            von=eingabe.von,
+            betrag=eingabe.betrag,
+            gueltig_bis=eingabe.gueltig_bis,
+            zahlbar_bis=eingabe.zahlbar_bis,
         )
         return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=ereignis))
 
@@ -1046,6 +1054,42 @@ def entferne_ereignis(
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_ereignis(session, akte_id=akte_id, ereignis_id=ereignis_id)
+
+
+def _vergleichsangebot(
+    ereignisse: Sequence[Ereignis], stichtag: date, merkmale: frozenset[Merkmal]
+) -> VergleichsangebotAusgabe | None:
+    """Das Angebot am Merkmal ``vergleich_offen`` (Kap. 6, E-58)."""
+    if Merkmal.VERGLEICH_OFFEN not in merkmale:
+        return None
+    angebot = offenes_vergleichsangebot(ereignisse, stichtag)
+    if angebot is None or angebot.datum is None or angebot.von is None or angebot.betrag is None:
+        return None
+    return VergleichsangebotAusgabe(
+        seit=angebot.datum, von=angebot.von, betrag=angebot.betrag, gueltig_bis=angebot.gueltig_bis
+    )
+
+
+def _vergleich(
+    ereignisse: Sequence[Ereignis], stichtag: date, merkmale: frozenset[Merkmal]
+) -> VergleichAusgabe | None:
+    """Die Vereinbarung am Merkmal ``vergleich_vereinbart`` (Kap. 6, E-58)."""
+    if Merkmal.VERGLEICH_VEREINBART not in merkmale:
+        return None
+    vereinbart = vereinbarter_vergleich(ereignisse, stichtag)
+    if (
+        vereinbart is None
+        or vereinbart.datum is None
+        or vereinbart.betrag is None
+        or vereinbart.zahlbar_bis is None
+    ):
+        return None
+    return VergleichAusgabe(
+        seit=vereinbart.datum,
+        betrag=vereinbart.betrag,
+        zahlbar_bis=vereinbart.zahlbar_bis,
+        rate=vereinbart.rate,
+    )
 
 
 def _uhrzeit(text: str | None) -> time | None:
@@ -1161,7 +1205,7 @@ def chronik(
                 art=ereignis.art,
                 text=text,
                 nicht_lesbar=ereignis.typ is Ereignistyp.SCHRIFTVERKEHR and text is None,
-                betrag=e.betrag,
+                betrag=e.betrag if e.betrag is not None else ereignis.betrag,
                 storniert=e.storniert,
             )
         )
@@ -1581,6 +1625,8 @@ def _detail(
                     betrag=bestreiten.bestritten_betrag,
                 )
             ),
+            vergleichsangebot=_vergleichsangebot(inhalt.ereignisse, stichtag, s.merkmale),
+            vergleich=_vergleich(inhalt.ereignisse, stichtag, s.merkmale),
             aufgaben=[
                 AufgabeAusgabe(
                     typ=a.typ,
@@ -1681,7 +1727,8 @@ def _detail(
                 versaeumnisurteil=e.ereignis.versaeumnisurteil,
                 bekanntgabe_am=e.ereignis.bekanntgabe_am,
                 gericht_land=e.ereignis.gericht_land,
-                betrag=e.betrag,
+                # Bei einer Zahlung aus der Buchung, beim Vergleich aus den Angaben (E-58).
+                betrag=e.betrag if e.betrag is not None else e.ereignis.betrag,
                 rate=e.ereignis.rate,
                 dr_aktenzeichen=e.ereignis.dr_aktenzeichen,
                 gerichtsvollzieher=e.ereignis.gerichtsvollzieher,
@@ -1693,6 +1740,9 @@ def _detail(
                 titel_id=e.ereignis.titel_id,
                 umfang=e.ereignis.umfang,
                 bestritten_betrag=e.ereignis.bestritten_betrag,
+                von=e.ereignis.von,
+                gueltig_bis=e.ereignis.gueltig_bis,
+                zahlbar_bis=e.ereignis.zahlbar_bis,
                 storniert=e.storniert,
             )
             for e in inhalt.erfasst

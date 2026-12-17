@@ -7,11 +7,13 @@ zum Stichtag, ohne Stichtag zum heutigen Tag; gespeichert wird nichts (E-21, E-3
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.kern.dashboard import REGISTER, Widget
@@ -33,6 +35,7 @@ from app.module.verbindlichkeiten.dashboard import (
     zinszuwachs,
 )
 from app.module.verbindlichkeiten.domain import (
+    Ereignis,
     Ereignistyp,
     Wiedervorlagekategorie,
     Wiedervorlagestand,
@@ -40,7 +43,13 @@ from app.module.verbindlichkeiten.domain import (
     stand_der_wiedervorlage,
 )
 from app.module.verbindlichkeiten.fristen import Fristart, fristen_aus_ereignissen
-from app.module.verbindlichkeiten.status import Aufgabentyp, Status, ruht_am, status_berechnen
+from app.module.verbindlichkeiten.status import (
+    Aufgabentyp,
+    Status,
+    ruht_am,
+    status_berechnen,
+    vereinbarter_vergleich,
+)
 from app.module.verbindlichkeiten.zuordnung import laufende_rate
 
 PFAD: Final = "/api/verbindlichkeiten/dashboard"
@@ -122,6 +131,7 @@ def staende(
                     laufende_rate=laufende_rate(
                         [e for e in inhalt.ereignisse if e.typ in _RATENPLAN], stichtag
                     ),
+                    vergleichsrate=_vergleichsrate(inhalt.ereignisse, stichtag),
                 ),
             )
         )
@@ -136,6 +146,12 @@ class AkteVerweis(BaseModel):
     id: uuid.UUID
     glaeubiger_name: str
     aktenzeichen: str | None
+
+
+def _vergleichsrate(ereignisse: Sequence[Ereignis], stichtag: date) -> Decimal | None:
+    """Rate des am Stichtag vereinbarten Vergleichs, falls eine vereinbart ist (Kap. 10, E-58)."""
+    vereinbart = vereinbarter_vergleich(ereignisse, stichtag)
+    return vereinbart.rate if vereinbart is not None else None
 
 
 def _verweis(akte: Akteninfo) -> AkteVerweis:
@@ -173,6 +189,9 @@ class RatenWidgetZeile(BaseModel):
     restschuld: Betragstext
     fortschritt: int
     laufende_rate: Betragstext | None
+    vergleichsrate: Betragstext | None = Field(
+        description="Rate eines am Stichtag vereinbarten Vergleichs (E-58)."
+    )
     deckt_zinszuwachs_nicht: bool
 
 
@@ -288,6 +307,7 @@ def raten_widget(
             restschuld=r.restschuld,
             fortschritt=r.fortschritt,
             laufende_rate=r.laufende_rate,
+            vergleichsrate=r.vergleichsrate,
             deckt_zinszuwachs_nicht=r.deckt_zinszuwachs_nicht,
         )
         for r in raten(staende(session, person, stammdaten, stichtag or heute()))

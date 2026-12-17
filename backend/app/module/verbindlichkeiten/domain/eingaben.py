@@ -24,6 +24,7 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Schriftrichtung,
     Tageszaehlung,
     Teilung,
+    Vergleichspartei,
     Zahltag,
     Zinsbeginn,
     Zinsregeltyp,
@@ -187,6 +188,15 @@ TITEL_EREIGNISSE: Final = frozenset(
     }
 )
 
+# Die Ereignisse des außergerichtlichen Vergleichs (Kap. 4.5, 6, E-58).
+VERGLEICHSEREIGNISSE: Final = frozenset(
+    {
+        Ereignistyp.VERGLEICH_ANGEBOTEN,
+        Ereignistyp.VERGLEICH_VEREINBART,
+        Ereignistyp.VERGLEICH_GESCHEITERT,
+    }
+)
+
 
 @dataclass(frozen=True, slots=True)
 class Ereignis:
@@ -212,6 +222,12 @@ class Ereignis:
     bei ``forderung_bestritten`` der Umfang des Bestreitens, ``bestritten_betrag`` bei
     ``teilweise`` optional der bestrittene Betrag; beides ist Angabe, keine Rechengröße (E-57).
     Ein Bestreiten aus der Zeit vor E-57 hat keinen Umfang.
+
+    Der außergerichtliche Vergleich (E-58): ``vergleich_angeboten`` nennt, wer anbietet
+    (``von``), den ``betrag`` und optional ``gueltig_bis``; ``vergleich_vereinbart`` den
+    ``betrag``, ``zahlbar_bis`` und optional die ``rate``; ``vergleich_gescheitert`` hat keine
+    Angaben. Alle drei brauchen ein Datum, weil nur Ereignisse mit Datum für die Merkmale zählen
+    (Kap. 6). Die Angaben wirken auf keine Berechnung.
     """
 
     typ: Ereignistyp
@@ -230,6 +246,10 @@ class Ereignis:
     art: str | None = None
     umfang: Bestreitensumfang | None = None
     bestritten_betrag: Decimal | None = None
+    von: Vergleichspartei | None = None
+    betrag: Decimal | None = None
+    gueltig_bis: date | None = None
+    zahlbar_bis: date | None = None
 
     def __post_init__(self) -> None:
         if self.uhrzeit is not None and (
@@ -268,9 +288,10 @@ class Ereignis:
                 if not anordnung:
                     _fehler(f"{name} gibt es nur bei eintragungsanordnung.")
                 _pruefe_angabe(wert, name)
+        self._pruefe_vergleich()
         if self.rate is not None:
-            if self.typ is not Ereignistyp.RATENPLAN_VEREINBART:
-                _fehler("rate gibt es nur bei ratenplan_vereinbart.")
+            if self.typ not in (Ereignistyp.RATENPLAN_VEREINBART, Ereignistyp.VERGLEICH_VEREINBART):
+                _fehler("rate gibt es nur bei ratenplan_vereinbart und vergleich_vereinbart.")
             if self.rate <= 0:
                 _fehler("Die Rate muss positiv sein.")
             try:
@@ -296,6 +317,35 @@ class Ereignis:
             _fehler("versaeumnisurteil gibt es nur bei zustellung_urteil.")
         if self.bekanntgabe_am is not None and self.typ is not Ereignistyp.EINTRAGUNGSANORDNUNG:
             _fehler("bekanntgabe_am gibt es nur bei eintragungsanordnung.")
+
+    def _pruefe_vergleich(self) -> None:
+        """Angaben des außergerichtlichen Vergleichs (Kap. 4.5, E-58)."""
+        angeboten = self.typ is Ereignistyp.VERGLEICH_ANGEBOTEN
+        vereinbart = self.typ is Ereignistyp.VERGLEICH_VEREINBART
+        if self.typ in VERGLEICHSEREIGNISSE and self.datum is None:
+            # Vorschlag für den Wortlaut, den Henry entscheidet (M9b), wie die Meldungen unten.
+            _fehler("Ein Ereignis zum Vergleich braucht ein Datum.")
+        if self.von is not None and not angeboten:
+            _fehler("von gibt es nur bei vergleich_angeboten.")
+        if self.gueltig_bis is not None and not angeboten:
+            _fehler("gueltig_bis gibt es nur bei vergleich_angeboten.")
+        if self.zahlbar_bis is not None and not vereinbart:
+            _fehler("zahlbar_bis gibt es nur bei vergleich_vereinbart.")
+        if self.betrag is not None and not (angeboten or vereinbart):
+            _fehler("betrag gibt es nur bei vergleich_angeboten und vergleich_vereinbart.")
+        if angeboten and self.von is None:
+            _fehler("Beim Vergleichsangebot fehlt, wer es macht: Gläubiger oder Schuldner.")
+        if (angeboten or vereinbart) and self.betrag is None:
+            _fehler("Beim Vergleich fehlt der Betrag.")
+        if vereinbart and self.zahlbar_bis is None:
+            _fehler("Beim vereinbarten Vergleich fehlt, bis wann er zu zahlen ist.")
+        if self.betrag is not None:
+            if self.betrag <= 0:
+                _fehler("Der Betrag des Vergleichs muss positiv sein.")
+            try:
+                speicherbar(self.betrag)
+            except (TypeError, ValueError):
+                _fehler("Der Betrag des Vergleichs hat höchstens vier Nachkommastellen.")
 
 
 def vertreter_am(ereignisse: Sequence[Ereignis], tag: date) -> uuid.UUID | None:

@@ -477,6 +477,68 @@ describe("Akte", () => {
     expect(zeile.querySelector(".kern-table__cell--numeric")!.textContent).toBe("–");
   });
 
+  it("zeigt Angebot und Vereinbarung eines Vergleichs am Merkmal und am Ereignis (E-58)", async () => {
+    const ereignis = {
+      versaeumnisurteil: false,
+      bekanntgabe_am: null,
+      gericht_land: null,
+      storniert: false,
+    };
+    const vergleich = {
+      ...DETAIL,
+      ereignisse: [
+        ...DETAIL.ereignisse,
+        {
+          ...ereignis,
+          id: "5b4a3928-1706-4f95-8e4d-3b2a19080706",
+          typ: "vergleich_angeboten",
+          datum: "2025-03-01",
+          betrag: "600.00",
+          rate: null,
+          von: "glaeubiger",
+          gueltig_bis: "2025-07-31",
+        },
+        {
+          ...ereignis,
+          id: "4a392817-0605-4e84-9d3c-2a1908070605",
+          typ: "vergleich_vereinbart",
+          datum: "2025-04-01",
+          betrag: "550.00",
+          rate: "50.00",
+          zahlbar_bis: "2025-12-31",
+        },
+      ],
+      status: {
+        ...DETAIL.status,
+        merkmale: ["vergleich_offen", "vergleich_vereinbart"],
+        vergleichsangebot: {
+          seit: "2025-03-01",
+          von: "glaeubiger",
+          betrag: "600.00",
+          gueltig_bis: "2025-07-31",
+        },
+        vergleich: {
+          seit: "2025-04-01",
+          betrag: "550.00",
+          zahlbar_bis: "2025-12-31",
+          rate: "50.00",
+        },
+      },
+    };
+    bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: vergleich });
+    render(<Akte id={ID} />);
+    expect(
+      await screen.findByText(
+        "Vergleich angeboten (600,00 €, vom Gläubiger, gültig bis 31.07.2025, seit 01.03.2025), " +
+          "Vergleich vereinbart (550,00 €, zahlbar bis 31.12.2025, Rate 50,00 €, seit 01.04.2025)",
+      ),
+    ).toBeTruthy();
+    const angebot = screen.getByText("vom Gläubiger, gültig bis 31.07.2025").closest("tr")!;
+    expect(angebot.querySelector(".kern-table__cell--numeric")!.textContent).toBe("600,00 €");
+    const vereinbart = screen.getByText("zahlbar bis 31.12.2025, Rate 50,00 €").closest("tr")!;
+    expect(vereinbart.querySelector(".kern-table__cell--numeric")!.textContent).toBe("550,00 €");
+  });
+
   it("nennt ein Bestreiten ohne Umfang nur mit seinem Beginn", async () => {
     const alt = {
       ...DETAIL,

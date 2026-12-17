@@ -1297,7 +1297,7 @@
                 "type": "null"
               }
             ],
-            "description": "Nur bei zahlung.",
+            "description": "Bei zahlung der Betrag der Zahlung; bei vergleich_angeboten und vergleich_vereinbart der Betrag des Vergleichs (E-58).",
             "title": "Betrag"
           },
           "datum": {
@@ -1884,6 +1884,7 @@
                 "type": "null"
               }
             ],
+            "description": "Bei zahlung der Betrag der Zahlung; bei vergleich_angeboten und vergleich_vereinbart der Betrag des Vergleichs (E-58).",
             "title": "Betrag"
           },
           "datum": {
@@ -1930,6 +1931,19 @@
               }
             ],
             "title": "Gerichtsvollzieher"
+          },
+          "gueltig_bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei vergleich_angeboten, optional (E-58).",
+            "title": "Gueltig Bis"
           },
           "id": {
             "format": "uuid",
@@ -2019,6 +2033,30 @@
               }
             ],
             "description": "Nur bei vertreterwechsel: der Vertreter ab diesem Tag; null heißt „kein Vertreter“ (E-59)."
+          },
+          "von": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vergleichspartei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei vergleich_angeboten (E-58)."
+          },
+          "zahlbar_bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei vergleich_vereinbart (E-58).",
+            "title": "Zahlbar Bis"
           }
         },
         "required": [
@@ -2039,6 +2077,9 @@
           "titel_id",
           "umfang",
           "bestritten_betrag",
+          "von",
+          "gueltig_bis",
+          "zahlbar_bis",
           "storniert"
         ],
         "title": "EreignisAusgabe",
@@ -2075,6 +2116,22 @@
             ],
             "description": "Nur bei forderung_bestritten mit Umfang teilweise, optional: der bestrittene Betrag; er ändert die Restschuld nicht (E-57).",
             "title": "Bestritten Betrag"
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei vergleich_angeboten und vergleich_vereinbart und dort Pflicht: der Betrag des Vergleichs; er ändert die Restschuld nicht (E-58).",
+            "title": "Betrag"
           },
           "datum": {
             "anyOf": [
@@ -2120,6 +2177,19 @@
               }
             ],
             "title": "Gerichtsvollzieher"
+          },
+          "gueltig_bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei vergleich_angeboten, optional: Das Angebot gilt bis zum Ablauf dieses Tags (Kap. 6, E-58).",
+            "title": "Gueltig Bis"
           },
           "rate": {
             "anyOf": [
@@ -2194,6 +2264,30 @@
               }
             ],
             "title": "Vertreter Id"
+          },
+          "von": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vergleichspartei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei vergleich_angeboten und dort Pflicht: wer den Vergleich anbietet (E-58)."
+          },
+          "zahlbar_bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei vergleich_vereinbart und dort Pflicht: bis wann der Betrag zu zahlen ist (E-58).",
+            "title": "Zahlbar Bis"
           }
         },
         "required": [
@@ -2242,7 +2336,10 @@
           "vertreterwechsel",
           "schriftverkehr",
           "akte_ruht",
-          "akte_wieder_aufgenommen"
+          "akte_wieder_aufgenommen",
+          "vergleich_angeboten",
+          "vergleich_vereinbart",
+          "vergleich_gescheitert"
         ],
         "title": "Ereignistyp",
         "type": "string"
@@ -3191,7 +3288,9 @@
           "bestritten",
           "schuldnerverzeichnis_eingetragen",
           "verjaehrung_eingewandt",
-          "ruhend"
+          "ruhend",
+          "vergleich_offen",
+          "vergleich_vereinbart"
         ],
         "title": "Merkmal",
         "type": "string"
@@ -3482,6 +3581,22 @@
             "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Restschuld",
             "type": "string"
+          },
+          "vergleichsrate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rate eines am Stichtag vereinbarten Vergleichs (E-58).",
+            "title": "Vergleichsrate"
           }
         },
         "required": [
@@ -3490,6 +3605,7 @@
           "restschuld",
           "fortschritt",
           "laufende_rate",
+          "vergleichsrate",
           "deckt_zinszuwachs_nicht"
         ],
         "title": "RatenWidgetZeile",
@@ -4099,6 +4215,28 @@
           "status": {
             "$ref": "#/components/schemas/Status"
           },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VergleichAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Die Vereinbarung am Merkmal vergleich_vereinbart (Kap. 6, E-58); null ohne das Merkmal."
+          },
+          "vergleichsangebot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VergleichsangebotAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Das Angebot am Merkmal vergleich_offen (Kap. 6, E-58); null ohne das Merkmal."
+          },
           "warnungen": {
             "items": {
               "type": "string"
@@ -4111,6 +4249,8 @@
           "status",
           "merkmale",
           "bestreiten",
+          "vergleichsangebot",
+          "vergleich",
           "aufgaben",
           "ausgeglichen_am",
           "hinweise",
@@ -4417,6 +4557,102 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VergleichAusgabe": {
+        "description": "Die Vereinbarung, die das Merkmal ``vergleich_vereinbart`` setzt (Kap. 6, E-58).",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "seit": {
+            "format": "date",
+            "title": "Seit",
+            "type": "string"
+          },
+          "zahlbar_bis": {
+            "format": "date",
+            "title": "Zahlbar Bis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seit",
+          "betrag",
+          "zahlbar_bis",
+          "rate"
+        ],
+        "title": "VergleichAusgabe",
+        "type": "object"
+      },
+      "VergleichsangebotAusgabe": {
+        "description": "Das Angebot, das das Merkmal ``vergleich_offen`` setzt (Kap. 6, E-58).",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "gueltig_bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gueltig Bis"
+          },
+          "seit": {
+            "format": "date",
+            "title": "Seit",
+            "type": "string"
+          },
+          "von": {
+            "$ref": "#/components/schemas/Vergleichspartei"
+          }
+        },
+        "required": [
+          "seit",
+          "von",
+          "betrag",
+          "gueltig_bis"
+        ],
+        "title": "VergleichsangebotAusgabe",
+        "type": "object"
+      },
+      "Vergleichspartei": {
+        "description": "Wer einen Vergleich anbietet (Kap. 4.5, E-58).",
+        "enum": [
+          "glaeubiger",
+          "schuldner"
+        ],
+        "title": "Vergleichspartei",
+        "type": "string"
       },
       "VerjaehrungAusgabe": {
         "properties": {

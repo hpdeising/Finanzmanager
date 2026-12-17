@@ -31,6 +31,7 @@ from app.module.verbindlichkeiten.domain import (
     Tageszaehlung,
     Teilung,
     Titelart,
+    Vergleichspartei,
     Vertreterart,
     Wiedervorlagekategorie,
     Wiedervorlagestand,
@@ -218,7 +219,8 @@ class EreignisEingabe(_Eingabe):
     versaeumnisurteil: bool = False
     bekanntgabe_am: date | None = None
     gericht_land: str | None = None
-    # Nur bei ratenplan_vereinbart: Betrag der vereinbarten Rate (Kap. 8, 29.11.2026).
+    # Nur bei ratenplan_vereinbart (Kap. 8, 29.11.2026) und vergleich_vereinbart (E-58),
+    # optional: Betrag der vereinbarten Rate.
     rate: Betragstext | None = None
     # Nur bei eintragungsanordnung, optional; belegt V-04 vor (Kap. 4.5, 9, 08.12.2026).
     dr_aktenzeichen: Textangabe = None
@@ -237,6 +239,26 @@ class EreignisEingabe(_Eingabe):
         default=None,
         description="Nur bei forderung_bestritten mit Umfang teilweise, optional: der "
         "bestrittene Betrag; er ändert die Restschuld nicht (E-57).",
+    )
+    von: Vergleichspartei | None = Field(
+        default=None,
+        description="Nur bei vergleich_angeboten und dort Pflicht: wer den Vergleich anbietet "
+        "(E-58).",
+    )
+    betrag: Betragstext | None = Field(
+        default=None,
+        description="Nur bei vergleich_angeboten und vergleich_vereinbart und dort Pflicht: der "
+        "Betrag des Vergleichs; er ändert die Restschuld nicht (E-58).",
+    )
+    gueltig_bis: date | None = Field(
+        default=None,
+        description="Nur bei vergleich_angeboten, optional: Das Angebot gilt bis zum Ablauf "
+        "dieses Tags (Kap. 6, E-58).",
+    )
+    zahlbar_bis: date | None = Field(
+        default=None,
+        description="Nur bei vergleich_vereinbart und dort Pflicht: bis wann der Betrag zu "
+        "zahlen ist (E-58).",
     )
 
 
@@ -444,7 +466,10 @@ class EreignisAusgabe(BaseModel):
     versaeumnisurteil: bool
     bekanntgabe_am: date | None
     gericht_land: str | None
-    betrag: Betragstext | None
+    betrag: Betragstext | None = Field(
+        description="Bei zahlung der Betrag der Zahlung; bei vergleich_angeboten und "
+        "vergleich_vereinbart der Betrag des Vergleichs (E-58)."
+    )
     rate: Betragstext | None
     dr_aktenzeichen: str | None
     gerichtsvollzieher: str | None
@@ -463,6 +488,9 @@ class EreignisAusgabe(BaseModel):
     bestritten_betrag: Betragstext | None = Field(
         description="Nur bei forderung_bestritten mit Umfang teilweise, optional (E-57)."
     )
+    von: Vergleichspartei | None = Field(description="Nur bei vergleich_angeboten (E-58).")
+    gueltig_bis: date | None = Field(description="Nur bei vergleich_angeboten, optional (E-58).")
+    zahlbar_bis: date | None = Field(description="Nur bei vergleich_vereinbart (E-58).")
     storniert: bool
 
 
@@ -477,7 +505,12 @@ class ChronikEintrag(BaseModel):
     art: str | None
     text: str | None = Field(description="Nur bei schriftverkehr; null, wenn nicht lesbar.")
     nicht_lesbar: bool = Field(description="Der Text lässt sich nicht öffnen (E-62).")
-    betrag: Betragstext | None = Field(description="Nur bei zahlung.")
+    betrag: Betragstext | None = Field(
+        description=(
+            "Bei zahlung der Betrag der Zahlung; bei vergleich_angeboten und vergleich_vereinbart "
+            "der Betrag des Vergleichs (E-58)."
+        )
+    )
     storniert: bool
 
 
@@ -546,11 +579,36 @@ class BestreitenAusgabe(BaseModel):
     betrag: Betragstext | None
 
 
+class VergleichsangebotAusgabe(BaseModel):
+    """Das Angebot, das das Merkmal ``vergleich_offen`` setzt (Kap. 6, E-58)."""
+
+    seit: date
+    von: Vergleichspartei
+    betrag: Betragstext
+    gueltig_bis: date | None
+
+
+class VergleichAusgabe(BaseModel):
+    """Die Vereinbarung, die das Merkmal ``vergleich_vereinbart`` setzt (Kap. 6, E-58)."""
+
+    seit: date
+    betrag: Betragstext
+    zahlbar_bis: date
+    rate: Betragstext | None
+
+
 class StatusAusgabe(BaseModel):
     status: Status
     merkmale: list[Merkmal]
     bestreiten: BestreitenAusgabe | None = Field(
         description="Umfang und Betrag am Merkmal bestritten (Kap. 6, E-57); null ohne das Merkmal."
+    )
+    vergleichsangebot: VergleichsangebotAusgabe | None = Field(
+        description="Das Angebot am Merkmal vergleich_offen (Kap. 6, E-58); null ohne das Merkmal."
+    )
+    vergleich: VergleichAusgabe | None = Field(
+        description="Die Vereinbarung am Merkmal vergleich_vereinbart (Kap. 6, E-58); null ohne "
+        "das Merkmal."
     )
     aufgaben: list[AufgabeAusgabe]
     ausgeglichen_am: date | None

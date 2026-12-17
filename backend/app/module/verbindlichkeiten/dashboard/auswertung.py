@@ -42,7 +42,7 @@ class Aktenstand:
 
     ``zahlungen`` sind die nicht stornierten Zahlungen der Akte, auch solche nach dem Stichtag;
     ``laufende_rate`` ist die Rate des Ratenplans, der am Stichtag läuft (Entscheidung vom
-    29.11.2026).
+    29.11.2026); ``vergleichsrate`` die Rate eines am Stichtag vereinbarten Vergleichs (E-58).
     """
 
     stichtag: date
@@ -53,6 +53,7 @@ class Aktenstand:
     fristen: tuple[Frist, ...]
     status: Statusergebnis | None
     laufende_rate: Decimal | None
+    vergleichsrate: Decimal | None
 
 
 # --- Restschuld --------------------------------------------------------------------------------
@@ -184,6 +185,7 @@ class Ratenstand:
     restschuld: Decimal
     fortschritt: int
     laufende_rate: Decimal | None
+    vergleichsrate: Decimal | None
     deckt_zinszuwachs_nicht: bool
 
 
@@ -216,7 +218,8 @@ def deckt_zinszuwachs_nicht(stand: Aktenstand) -> bool:
 
 
 def raten(staende: Sequence[Aktenstand]) -> list[Ratenstand]:
-    """Fortschritt je Akte mit Zahlungen oder laufendem Ratenplan (Kap. 10).
+    """Fortschritt je Akte mit Zahlungen, laufendem Ratenplan oder vereinbartem Vergleich mit
+    Rate (Kap. 10, E-58).
 
     Fortschritt ist der Anteil des Gezahlten an Gezahltem und Restschuld zum Stichtag.
     """
@@ -225,7 +228,7 @@ def raten(staende: Sequence[Aktenstand]) -> list[Ratenstand]:
         if s.ergebnis is None:
             continue
         zahlungen = _bis_stichtag(s)
-        if not zahlungen and s.laufende_rate is None:
+        if not zahlungen and s.laufende_rate is None and s.vergleichsrate is None:
             continue
         gezahlt = sum((z.betrag for z in zahlungen), NULL)
         restschuld = s.ergebnis.gesamt
@@ -238,6 +241,7 @@ def raten(staende: Sequence[Aktenstand]) -> list[Ratenstand]:
                 restschuld,
                 fortschritt,
                 s.laufende_rate,
+                s.vergleichsrate,
                 deckt_zinszuwachs_nicht(s),
             )
         )

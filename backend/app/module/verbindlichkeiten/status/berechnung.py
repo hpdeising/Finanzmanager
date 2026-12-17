@@ -29,7 +29,7 @@ from datetime import date, timedelta
 from enum import StrEnum
 
 from app.module.verbindlichkeiten.berechnung import Ergebnis
-from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp
+from app.module.verbindlichkeiten.domain import VERGLEICHSEREIGNISSE, Ereignis, Ereignistyp
 from app.module.verbindlichkeiten.fristen import Dauer, Einheit, Fristart, fristende
 
 EIN_TAG = timedelta(days=1)
@@ -74,6 +74,9 @@ class Merkmal(StrEnum):
     VERJAEHRUNG_EINGEWANDT = "verjaehrung_eingewandt"
     # Ab M9b (E-57): Fristen und Verjährung laufen weiter, Warnungen bleiben.
     RUHEND = "ruhend"
+    # Ab M9b (E-58): außergerichtlicher Vergleich; er ändert weder Status noch Restschuld.
+    VERGLEICH_OFFEN = "vergleich_offen"
+    VERGLEICH_VEREINBART = "vergleich_vereinbart"
 
 
 class Aufgabentyp(StrEnum):
@@ -238,7 +241,56 @@ def _merkmale(erfasst: Sequence[Ereignis], stichtag: date) -> frozenset[Merkmal]
         merkmale.add(Merkmal.VERJAEHRUNG_EINGEWANDT)
     if _ruht(erfasst):
         merkmale.add(Merkmal.RUHEND)
+    if _offenes_angebot(erfasst, stichtag) is not None:
+        merkmale.add(Merkmal.VERGLEICH_OFFEN)
+    if _vereinbarung(erfasst) is not None:
+        merkmale.add(Merkmal.VERGLEICH_VEREINBART)
     return frozenset(merkmale)
+
+
+def offenes_vergleichsangebot(ereignisse: Sequence[Ereignis], stichtag: date) -> Ereignis | None:
+    """Das ``vergleich_angeboten``, das am ``stichtag`` das Merkmal ``vergleich_offen`` setzt;
+    sonst ``None`` (Kap. 6, E-58).
+
+    Maßgeblich ist das letzte von ``vergleich_angeboten``, ``vergleich_vereinbart`` und
+    ``vergleich_gescheitert`` bis zum Stichtag. Ein Angebot mit „gültig bis“ endet mit Ablauf
+    dieses Tags.
+    """
+    return _offenes_angebot(_bis(ereignisse, stichtag), stichtag)
+
+
+def vereinbarter_vergleich(ereignisse: Sequence[Ereignis], stichtag: date) -> Ereignis | None:
+    """Das ``vergleich_vereinbart``, das am ``stichtag`` das Merkmal ``vergleich_vereinbart``
+    setzt; sonst ``None`` (Kap. 6, E-58).
+
+    Maßgeblich ist das letzte von ``vergleich_vereinbart`` und ``vergleich_gescheitert`` bis zum
+    Stichtag; ein neues Angebot beendet die Vereinbarung nicht. Den Erlass, mit dem die
+    Restschuld 0,00 € erreicht, kennt das Programm erst mit dem Erlass (E-58).
+    """
+    return _vereinbarung(_bis(ereignisse, stichtag))
+
+
+def _offenes_angebot(erfasst: Sequence[Ereignis], stichtag: date) -> Ereignis | None:
+    letztes = next((e for e in reversed(erfasst) if e.typ in VERGLEICHSEREIGNISSE), None)
+    if letztes is None or letztes.typ is not Ereignistyp.VERGLEICH_ANGEBOTEN:
+        return None
+    if letztes.gueltig_bis is not None and stichtag > letztes.gueltig_bis:
+        return None
+    return letztes
+
+
+def _vereinbarung(erfasst: Sequence[Ereignis]) -> Ereignis | None:
+    letztes = next(
+        (
+            e
+            for e in reversed(erfasst)
+            if e.typ in (Ereignistyp.VERGLEICH_VEREINBART, Ereignistyp.VERGLEICH_GESCHEITERT)
+        ),
+        None,
+    )
+    if letztes is None or letztes.typ is not Ereignistyp.VERGLEICH_VEREINBART:
+        return None
+    return letztes
 
 
 def ruht_am(ereignisse: Sequence[Ereignis], stichtag: date) -> bool:

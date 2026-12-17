@@ -11,9 +11,11 @@ from app.module.verbindlichkeiten.status.berechnung import (
     Statusergebnis,
     irrtuemlich_am,
     laufendes_bestreiten,
+    offenes_vergleichsangebot,
     ruht_am,
     status_berechnen,
     status_irrtuemlich,
+    vereinbarter_vergleich,
 )
 
 __all__ = [
@@ -26,7 +28,9 @@ __all__ = [
     "Statusergebnis",
     "irrtuemlich_am",
     "laufendes_bestreiten",
+    "offenes_vergleichsangebot",
     "ruht_am",
     "status_berechnen",
     "status_irrtuemlich",
+    "vereinbarter_vergleich",
 ]

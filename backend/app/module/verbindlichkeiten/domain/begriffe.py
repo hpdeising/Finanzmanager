@@ -202,6 +202,12 @@ class Ereignistyp(StrEnum):
     # laufen weiter (Kap. 6, E-57)
     AKTE_RUHT = "akte_ruht"
     AKTE_WIEDER_AUFGENOMMEN = "akte_wieder_aufgenommen"
+    # Ergänzt mit M9b: außergerichtlicher Vergleich; er setzt und beendet die Merkmale
+    # ``vergleich_offen`` und ``vergleich_vereinbart`` und wirkt nicht auf die Berechnung
+    # (Kap. 6, E-58)
+    VERGLEICH_ANGEBOTEN = "vergleich_angeboten"
+    VERGLEICH_VEREINBART = "vergleich_vereinbart"
+    VERGLEICH_GESCHEITERT = "vergleich_gescheitert"
 
     @property
     def ist_zustellung(self) -> bool:
@@ -213,6 +219,13 @@ class Bestreitensumfang(StrEnum):
 
     GANZ = "ganz"
     TEILWEISE = "teilweise"
+
+
+class Vergleichspartei(StrEnum):
+    """Wer einen Vergleich anbietet (Kap. 4.5, E-58)."""
+
+    GLAEUBIGER = "glaeubiger"
+    SCHULDNER = "schuldner"
 
 
 class Schriftrichtung(StrEnum):

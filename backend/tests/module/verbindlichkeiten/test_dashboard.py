@@ -70,6 +70,7 @@ def stand(
     fristen: tuple[Frist, ...] = (),
     status: Statusergebnis | None = None,
     rate: str | None = None,
+    vergleichsrate: str | None = None,
     berechnet: bool = True,
     name: str = "Muster Inkasso",
 ) -> Aktenstand:
@@ -85,6 +86,7 @@ def stand(
         fristen=fristen,
         status=status or (Statusergebnis(Status.OFFEN, frozenset()) if berechnet else None),
         laufende_rate=D(rate) if rate else None,
+        vergleichsrate=D(vergleichsrate) if vergleichsrate else None,
     )
 
 
@@ -215,6 +217,16 @@ def test_raten_fortschritt_je_akte() -> None:
     assert erster.fortschritt == int(D("200.00") * 100 / (D("200.00") + mit.ergebnis.gesamt))
     assert erster.laufende_rate == D("100.00")
     assert eintraege[1].fortschritt == 0
+
+
+def test_raten_mit_vergleichsrate_ohne_zahlung() -> None:
+    """Kap. 10: Auch eine Akte mit vereinbartem Vergleich mit Rate erscheint (E-58)."""
+    vergleich = stand(vergleichsrate="25.00")
+    (eintrag,) = raten([vergleich, stand()])
+    assert eintrag.akte == vergleich.akte
+    assert eintrag.vergleichsrate == D("25.00")
+    assert eintrag.laufende_rate is None
+    assert eintrag.fortschritt == 0
 
 
 def test_raten_zahlungen_nach_heute_zaehlen_nicht() -> None:
