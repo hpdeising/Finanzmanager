@@ -23,6 +23,7 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteilart,
     Bestreitensumfang,
     Ereignistyp,
+    Erlassumfang,
     Glaeubigerart,
     Gruppe,
     Nachweis,
@@ -230,10 +231,11 @@ class EreignisEingabe(_Eingabe):
     # Nur bei Zustellung, Rechtskraft oder Errichtung eines Titels, optional: der Titel der
     # Akte, zu dem das Ereignis gehört (E-59).
     titel_id: uuid.UUID | None = None
-    umfang: Bestreitensumfang | None = Field(
+    umfang: Bestreitensumfang | Erlassumfang | None = Field(
         default=None,
-        description="Nur bei forderung_bestritten und dort Pflicht: Umfang des Bestreitens; "
-        "Angabe, keine Rechengröße (E-57).",
+        description="Bei forderung_bestritten Pflicht: Umfang des Bestreitens (ganz, teilweise); "
+        "Angabe, keine Rechengröße (E-57). Bei erlass Pflicht: rest für die ganze Restschuld "
+        "oder betrag (E-58).",
     )
     bestritten_betrag: Betragstext | None = Field(
         default=None,
@@ -247,8 +249,15 @@ class EreignisEingabe(_Eingabe):
     )
     betrag: Betragstext | None = Field(
         default=None,
-        description="Nur bei vergleich_angeboten und vergleich_vereinbart und dort Pflicht: der "
-        "Betrag des Vergleichs; er ändert die Restschuld nicht (E-58).",
+        description="Bei vergleich_angeboten und vergleich_vereinbart Pflicht: der Betrag des "
+        "Vergleichs; er ändert die Restschuld nicht. Bei erlass mit Umfang betrag Pflicht: der "
+        "erlassene Betrag (E-58).",
+    )
+    bestandteile: list[str] = Field(
+        default_factory=list[str],
+        description="Nur bei erlass mit Umfang betrag, optional: die Kennungen der Bestandteile, "
+        "auf die der Erlass verteilt wird; ohne Angabe nach der Anrechnungsregel der Akte "
+        "(E-58, P-27).",
     )
     gueltig_bis: date | None = Field(
         default=None,
@@ -468,7 +477,8 @@ class EreignisAusgabe(BaseModel):
     gericht_land: str | None
     betrag: Betragstext | None = Field(
         description="Bei zahlung der Betrag der Zahlung; bei vergleich_angeboten und "
-        "vergleich_vereinbart der Betrag des Vergleichs (E-58)."
+        "vergleich_vereinbart der Betrag des Vergleichs, bei erlass mit Umfang betrag der "
+        "erlassene Betrag (E-58)."
     )
     rate: Betragstext | None
     dr_aktenzeichen: str | None
@@ -481,9 +491,14 @@ class EreignisAusgabe(BaseModel):
         description="Der Titel der Akte, zu dem eine Zustellung, Rechtskraft oder Errichtung "
         "gehört; null heißt, das Ereignis nennt keinen (E-59)."
     )
-    umfang: Bestreitensumfang | None = Field(
-        description="Nur bei forderung_bestritten; null bei einem Bestreiten ohne Angabe des "
-        "Umfangs aus der Zeit vor M9b (E-57)."
+    umfang: Bestreitensumfang | Erlassumfang | None = Field(
+        description="Bei forderung_bestritten der Umfang des Bestreitens, null bei einem "
+        "Bestreiten ohne Angabe des Umfangs aus der Zeit vor M9b (E-57); bei erlass rest oder "
+        "betrag (E-58)."
+    )
+    bestandteile: list[str] = Field(
+        description="Nur bei erlass: die Kennungen der Bestandteile, auf die er verteilt wird; "
+        "leer heißt nach der Anrechnungsregel der Akte (E-58, P-27)."
     )
     bestritten_betrag: Betragstext | None = Field(
         description="Nur bei forderung_bestritten mit Umfang teilweise, optional (E-57)."
@@ -595,6 +610,11 @@ class VergleichAusgabe(BaseModel):
     betrag: Betragstext
     zahlbar_bis: date
     rate: Betragstext | None
+    rest_erlassen: bool = Field(
+        description="Die Zahlungen seit der Vereinbarung erreichen den Vergleichsbetrag, und es "
+        "ist noch etwas offen: Das Programm schlägt vor, den Rest zu erlassen (E-58). Erfasst "
+        "wird der Erlass nur ausdrücklich."
+    )
 
 
 class StatusAusgabe(BaseModel):

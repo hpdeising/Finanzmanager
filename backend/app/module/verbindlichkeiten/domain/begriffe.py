@@ -23,6 +23,7 @@ class Grund(StrEnum):
     JAHRESWECHSEL = "jahreswechsel"
     TEILUNGSTAG = "teilungstag"
     ZAHLUNG = "zahlung"
+    ERLASS = "erlass"
     REGELWECHSEL = "regelwechsel"
 
 
@@ -208,6 +209,9 @@ class Ereignistyp(StrEnum):
     VERGLEICH_ANGEBOTEN = "vergleich_angeboten"
     VERGLEICH_VEREINBART = "vergleich_vereinbart"
     VERGLEICH_GESCHEITERT = "vergleich_gescheitert"
+    # Ergänzt mit M9b: Erlass; er wirkt in der Berechnung wie eine Zahlung, ist aber keine
+    # (Kap. 5.2, E-58)
+    ERLASS = "erlass"
 
     @property
     def ist_zustellung(self) -> bool:
@@ -219,6 +223,24 @@ class Bestreitensumfang(StrEnum):
 
     GANZ = "ganz"
     TEILWEISE = "teilweise"
+
+
+class Erlassumfang(StrEnum):
+    """Umfang eines Erlasses (Kap. 4.5, E-58): die ganze Restschuld oder ein Betrag."""
+
+    REST = "rest"
+    BETRAG = "betrag"
+
+
+class Teilerlass(StrEnum):
+    """P-27: Wie ist ein Teilerlass zu verteilen, wenn der Gläubiger nichts bestimmt?
+
+    ``nach_anrechnungsregel`` (Voreinstellung bis zur Klärung, Kap. 5.2): ohne Angabe nach der
+    Anrechnungsregel der Akte wie eine Zahlung, auf Wunsch nur auf die genannten Bestandteile.
+    Eine andere Verteilung kommt erst mit der Entscheidung zu P-27 dazu.
+    """
+
+    NACH_ANRECHNUNGSREGEL = "nach_anrechnungsregel"
 
 
 class Vergleichspartei(StrEnum):

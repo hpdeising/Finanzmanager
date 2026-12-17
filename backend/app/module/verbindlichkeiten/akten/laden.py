@@ -42,6 +42,7 @@ from app.module.verbindlichkeiten.domain import (
     Bestandteilart,
     Ereignis,
     Ereignistyp,
+    Erlass,
     Gruppe,
     Stelle,
     Tageszaehlung,
@@ -51,6 +52,7 @@ from app.module.verbindlichkeiten.domain import (
     Zinsbeginn,
     Zinsregel,
     Zinsregeltyp,
+    erlasse_aus,
 )
 
 
@@ -104,6 +106,11 @@ class Akteninhalt:
     erfasst: tuple[ErfasstesEreignis, ...]
     titel: tuple[Titel, ...] = ()
     """Die Titel der Akte in der Reihenfolge der Erfassung (E-59)."""
+
+    @property
+    def erlasse(self) -> tuple[Erlass, ...]:
+        """Die Erlasse unter den Ereignissen als Eingaben der Berechnung (Kap. 5.2, E-58)."""
+        return erlasse_aus(self.ereignisse)
 
 
 def akten(

@@ -217,3 +217,107 @@ def test_erkennt_fehler_in_realen_faellen(tmp_path: Path, alt: str, neu: str, me
     assert alt in GR_YAML
     with pytest.raises(FormatError, match=meldung):
         lies_fall(_realer_fall(tmp_path, GR_YAML.replace(alt, neu, 1)))
+
+
+# --- Selbsttests an Kopien von GK-0002: Ereignisse, Erlass, Festschreibung --------------------
+
+GK_0002 = GK_0001.parent / "GK-0002.yaml"
+ERLASS = "GK-0002.erlass.csv"
+FESTSCHREIBUNG = "GK-0002.festschreibung.csv"
+
+
+def _kopie_gk_0002(tmp_path: Path) -> Path:
+    ziel = tmp_path / "verbindlichkeiten" / "konstruiert"
+    ziel.mkdir(parents=True)
+    for datei in GK_0002.parent.glob("GK-0002*"):
+        shutil.copy(datei, ziel / datei.name)
+    return ziel / "GK-0002.yaml"
+
+
+def test_kopie_gk_0002_ist_gueltig(tmp_path: Path) -> None:
+    fall = lies_fall(_kopie_gk_0002(tmp_path))
+    assert fall.erlass is not None
+    assert len(fall.erlass.zeilen) == 2
+    assert fall.festschreibung is not None
+    assert len(fall.festschreibung.zeilen) == 14
+
+
+GK_0002_YAML_FEHLER = [
+    ("    umfang: rest\n", "    umfang: ganz\n", "umfang"),
+    ("  - typ: erlass\n", "  - typ: nachlass\n", "typ"),
+    ("    datum: 2024-12-02\n    umfang: rest\n", "    umfang: rest\n", "Pflichtfeld fehlt"),
+    ("    erfasst_am: 2024-07-01\n", "    erfasst_am: 2024-06-30\n", "Vortag von erfasst_am"),
+    ("  - stichtag: 2024-12-31\n", "  - stichtag: 2024-06-30\n", "nach dem der vorigen"),
+    ("  status: nachwirkung\n", "  status: erledigt_irgendwie\n", "status"),
+    ("  merkmale: []\n", "  merkmale: [vergleich_irgendwo]\n", "merkmale 1"),
+    ("  ausgleichstag: 2024-12-02\n", '  ausgleichstag: "2024-12-02"\n', "Datum"),
+    ("  erlass: GK-0002.erlass.csv\n", "  erlass: GK-0002.nachlass.csv\n", "erlass.csv erwartet"),
+]
+
+
+@pytest.mark.parametrize(("alt", "neu", "meldung"), GK_0002_YAML_FEHLER)
+def test_erkennt_fehler_in_ereignissen_und_festschreibungen(
+    tmp_path: Path, alt: str, neu: str, meldung: str
+) -> None:
+    pfad = _kopie_gk_0002(tmp_path)
+    _ersetze(pfad, alt, neu)
+    with pytest.raises(FormatError, match=meldung):
+        lies_fall(pfad)
+
+
+GK_0002_CSV_FEHLER = [
+    (ERLASS, "2024-12-02,rest,", "2024-12-03,rest,", "Erlass steht nicht unter ereignisse"),
+    (ERLASS, ",rest,hauptforderung,zinsen,", ",ganz,hauptforderung,zinsen,", "umfang"),
+    (ERLASS, ",hauptforderung,zinsen,", ",kosten,zinsen,", "unbekannte Kennung"),
+    (ERLASS, ",hauptforderung,zinsen,", ",hauptforderung,gebuehren,", "gruppe"),
+    (ERLASS, ",0.37,0.00\n", ",0.37\n", "Spalten"),
+    (FESTSCHREIBUNG, "2024-06-30,zinslauf,", "2024-07-31,zinslauf,", "festschreibungen"),
+    (
+        FESTSCHREIBUNG,
+        ",zinslauf,,hauptforderung.zinsen,-48.84",
+        ",zinslauf,,hauptforderung.zinsen,-48.85",
+        "nicht null",
+    ),
+    (
+        FESTSCHREIBUNG,
+        ",anrechnung,,hauptforderung,305.62",
+        ",anrechnung,,hauptforderung_9,305.62",
+        "unbekanntes Konto",
+    ),
+    (FESTSCHREIBUNG, "2024-06-30,zinslauf,,", "2024-06-30,zinsgutschrift,,", "art"),
+    (
+        FESTSCHREIBUNG,
+        "2024-12-31,zinslauf,,",
+        "2024-12-31,zinslauf,2024-12-31,",
+        "früheren Festschreibung",
+    ),
+    (
+        FESTSCHREIBUNG,
+        "2024-12-31,erlass,,hauptforderung,741.17\n2024-12-31,erlass,,hauptforderung.zinsen,0.37\n",
+        "2024-12-31,erlass,,hauptforderung.zinsen,0.37\n2024-12-31,erlass,,hauptforderung,741.17\n",
+        "Reihenfolge",
+    ),
+]
+
+
+@pytest.mark.parametrize(("datei", "alt", "neu", "meldung"), GK_0002_CSV_FEHLER)
+def test_erkennt_fehler_in_erlass_und_festschreibung(
+    tmp_path: Path, datei: str, alt: str, neu: str, meldung: str
+) -> None:
+    pfad = _kopie_gk_0002(tmp_path)
+    _ersetze(pfad.parent / datei, alt, neu)
+    with pytest.raises(FormatError, match=meldung):
+        lies_fall(pfad)
+
+
+@pytest.mark.parametrize(
+    ("art", "wofuer"), [("erlass", "Erlass"), ("festschreibung", "Festschreibung")]
+)
+def test_konstruierter_fall_braucht_erlass_und_festschreibung(
+    tmp_path: Path, art: str, wofuer: str
+) -> None:
+    pfad = _kopie_gk_0002(tmp_path)
+    _ersetze(pfad, f"  {art}: GK-0002.{art}.csv\n", "")
+    (pfad.parent / f"GK-0002.{art}.csv").unlink()
+    with pytest.raises(FormatError, match=f"{art} ist bei konstruierten Fällen mit {wofuer}"):
+        lies_fall(pfad)

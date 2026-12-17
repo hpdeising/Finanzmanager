@@ -63,6 +63,7 @@ from app.module.verbindlichkeiten.domain import (
     EingabeUngueltigError,
     Ereignis,
     Ereignistyp,
+    Erlassumfang,
     Glaeubigerart,
     Gruppe,
     Schriftrichtung,
@@ -314,6 +315,17 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         session, akte_id=akte_id, titel_id=ereignis.titel_id
     ):
         raise TitelUnbekanntError(str(ereignis.titel_id))
+    if ereignis.bestandteile:
+        bekannt = session.scalars(
+            select(BestandteilZeile.kennung).where(
+                BestandteilZeile.akte_id == akte_id,
+                BestandteilZeile.kennung.in_(ereignis.bestandteile),
+            )
+        ).all()
+        if len(set(bekannt)) != len(ereignis.bestandteile):
+            # Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+            msg = "Ein Bestandteil des Erlasses gehört nicht zur Akte."
+            raise EingabeUngueltigError(msg)
     zeile = EreignisZeile(
         akte_id=akte_id,
         typ=ereignis.typ.value,
@@ -432,6 +444,9 @@ def details(ereignis: Ereignis) -> dict[str, Any]:
         werte["gueltig_bis"] = ereignis.gueltig_bis.isoformat()
     if ereignis.zahlbar_bis is not None:
         werte["zahlbar_bis"] = ereignis.zahlbar_bis.isoformat()
+    # Erlass (E-58): ``umfang`` und ``betrag`` wie oben, die Bestandteile mit ihrer Kennung.
+    if ereignis.bestandteile:
+        werte["bestandteile"] = list(ereignis.bestandteile)
     return werte
 
 
@@ -454,8 +469,9 @@ def ereignis_aus(
     von = werte.get("von")
     gueltig_bis = werte.get("gueltig_bis")
     zahlbar_bis = werte.get("zahlbar_bis")
+    art = Ereignistyp(typ)
     return Ereignis(
-        Ereignistyp(typ),
+        art,
         datum,
         versaeumnisurteil=bool(werte.get("versaeumnisurteil", False)),
         bekanntgabe_am=date.fromisoformat(bekanntgabe) if bekanntgabe else None,
@@ -469,7 +485,13 @@ def ereignis_aus(
         uhrzeit=uhrzeit,
         richtung=Schriftrichtung(richtung) if richtung else None,
         art=werte.get("art"),
-        umfang=Bestreitensumfang(umfang) if umfang else None,
+        umfang=(
+            None
+            if not umfang
+            else Erlassumfang(umfang)
+            if art is Ereignistyp.ERLASS
+            else Bestreitensumfang(umfang)
+        ),
         bestritten_betrag=(
             betrag(werte["bestritten_betrag"]) if "bestritten_betrag" in werte else None
         ),
@@ -477,6 +499,7 @@ def ereignis_aus(
         betrag=betrag(werte["betrag"]) if "betrag" in werte else None,
         gueltig_bis=date.fromisoformat(gueltig_bis) if gueltig_bis else None,
         zahlbar_bis=date.fromisoformat(zahlbar_bis) if zahlbar_bis else None,
+        bestandteile=tuple(str(k) for k in werte.get("bestandteile", ())),
     )
 
 

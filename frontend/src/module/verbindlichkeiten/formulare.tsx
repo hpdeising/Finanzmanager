@@ -9,6 +9,7 @@ import {
   BESTANDTEILART,
   BESTREITENSUMFANG,
   EREIGNISTYP,
+  ERLASSUMFANG,
   VERGLEICHSPARTEI,
   ZINSREGELTYP,
 } from "./texte";
@@ -228,15 +229,25 @@ const MIT_DATUM = new Set<Erfassbar>([
   "vergleich_angeboten",
   "vergleich_vereinbart",
   "vergleich_gescheitert",
+  "erlass",
 ]);
+
+const KEINE_BESTANDTEILE: Schemas["BestandteilAusgabe"][] = [];
+
+/** Art des Bestandteils, mit der Kennung in Klammern, wenn sie mehr sagt als die Art. */
+function bestandteilName(b: Schemas["BestandteilAusgabe"]): string {
+  return b.kennung === b.art ? BESTANDTEILART[b.art] : `${BESTANDTEILART[b.art]} (${b.kennung})`;
+}
 
 export function EreignisFormular({
   akteId,
   titel = KEINE_TITEL,
+  bestandteile = KEINE_BESTANDTEILE,
   fertig,
 }: {
   akteId: string;
   titel?: Schemas["TitelAusgabe"][];
+  bestandteile?: Schemas["BestandteilAusgabe"][];
   fertig: Fertig;
 }) {
   const [typ, setTyp] = useState<Erfassbar>("zustellung_mahnbescheid");
@@ -253,8 +264,13 @@ export function EreignisFormular({
   const [vergleichsbetrag, setVergleichsbetrag] = useState("");
   const [gueltigBis, setGueltigBis] = useState("");
   const [zahlbarBis, setZahlbarBis] = useState("");
+  const [erlassumfang, setErlassumfang] = useState<Schemas["Erlassumfang"] | "">("");
+  const [erlassbetrag, setErlassbetrag] = useState("");
+  const [erlassauswahl, setErlassauswahl] = useState<string[]>([]);
   const [fehler, setFehler] = useState<string | null>(null);
   const angebot = typ === "vergleich_angeboten";
+  const erlass = typ === "erlass";
+  const teilerlass = erlass && erlassumfang === "betrag";
   const vereinbart = typ === "vergleich_vereinbart";
   const mitRate = typ === "ratenplan_vereinbart" || vereinbart;
   const bestreiten = typ === "forderung_bestritten";
@@ -289,6 +305,27 @@ export function EreignisFormular({
       setFehler("Der Betrag des Vergleichs ist ungültig, etwa 500,00.");
       return;
     }
+    // Erlass (E-58): der ganze Rest oder ein Betrag, dieser auf Wunsch nur auf die gewählten
+    // Bestandteile in der Reihenfolge der Akte (P-27); sonst nach der Anrechnungsregel.
+    const erlassText = teilerlass ? betragAusEingabe(erlassbetrag) : null;
+    if (teilerlass && erlassText === null) {
+      // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+      setFehler("Der erlassene Betrag ist ungültig, etwa 100,00.");
+      return;
+    }
+    const zumErlass = erlass
+      ? {
+          ...(erlassumfang ? { umfang: erlassumfang } : {}),
+          ...(erlassText ? { betrag: erlassText } : {}),
+          ...(teilerlass && erlassauswahl.length > 0
+            ? {
+                bestandteile: bestandteile
+                  .map((b) => b.kennung)
+                  .filter((k) => erlassauswahl.includes(k)),
+              }
+            : {}),
+        }
+      : {};
     const zumVergleich = {
       ...(angebot && von ? { von } : {}),
       ...(vergleichsText ? { betrag: vergleichsText } : {}),
@@ -325,6 +362,7 @@ export function EreignisFormular({
         ...(bestreiten && umfang ? { umfang } : {}),
         ...(bestrittenText ? { bestritten_betrag: bestrittenText } : {}),
         ...zumVergleich,
+        ...zumErlass,
       },
     });
     if (error) {
@@ -344,6 +382,9 @@ export function EreignisFormular({
     setVergleichsbetrag("");
     setGueltigBis("");
     setZahlbarBis("");
+    setErlassumfang("");
+    setErlassbetrag("");
+    setErlassauswahl([]);
     fertig();
   }
 
@@ -471,6 +512,76 @@ export function EreignisFormular({
               onChange={(e) => setBestritten(e.target.value)}
             />
           </Feld>
+        )}
+        {erlass && (
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+          <Feld id="e-erlassumfang" label="Erlassen wird">
+            <div className="kern-form-input__select-wrapper">
+              <select
+                id="e-erlassumfang"
+                className="kern-form-input__select"
+                required
+                value={erlassumfang}
+                onChange={(e) => setErlassumfang(e.target.value as Schemas["Erlassumfang"] | "")}
+              >
+                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                <option value="">bitte wählen</option>
+                {(Object.entries(ERLASSUMFANG) as [Schemas["Erlassumfang"], string][]).map(
+                  ([wert, name]) => (
+                    <option key={wert} value={wert}>
+                      {name}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
+          </Feld>
+        )}
+        {teilerlass && (
+          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+          <Feld id="e-erlassbetrag" label="Erlassener Betrag in Euro">
+            <input
+              id="e-erlassbetrag"
+              className="kern-form-input__input"
+              inputMode="decimal"
+              required
+              value={erlassbetrag}
+              onChange={(e) => setErlassbetrag(e.target.value)}
+            />
+          </Feld>
+        )}
+        {teilerlass && bestandteile.length > 0 && (
+          <fieldset className="kern-fieldset">
+            {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+            <legend className="kern-label">Nur auf diese Bestandteile {OPTIONAL}</legend>
+            <div className="kern-fieldset__body">
+              <div className="kern-hint" id="e-erlass-hinweis">
+                Ohne Auswahl wird der Betrag wie eine Zahlung verteilt. Mit Auswahl nur auf die
+                gewählten Bestandteile, in der Reihenfolge der Akte.
+              </div>
+              {bestandteile.map((b) => (
+                <div className="kern-form-check" key={b.kennung}>
+                  <input
+                    id={`e-erlass-${b.kennung}`}
+                    type="checkbox"
+                    className="kern-form-check__checkbox"
+                    aria-describedby="e-erlass-hinweis"
+                    checked={erlassauswahl.includes(b.kennung)}
+                    onChange={(e) =>
+                      setErlassauswahl(
+                        e.target.checked
+                          ? [...erlassauswahl, b.kennung]
+                          : erlassauswahl.filter((k) => k !== b.kennung),
+                      )
+                    }
+                  />
+                  <label className="kern-label" htmlFor={`e-erlass-${b.kennung}`}>
+                    {bestandteilName(b)}
+                  </label>
+                </div>
+              ))}
+            </div>
+          </fieldset>
         )}
         {anordnung && (
           <>

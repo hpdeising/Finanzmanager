@@ -732,6 +732,71 @@ async function vergleichAblauf(browser, akte) {
   }
 }
 
+/**
+ * Erlass (Fachkonzept Kap. 5.2, Kap. 6, E-58): ein Teilerlass auf einen Bestandteil, dann ein
+ * vereinbarter Vergleich, den die Zahlung der Beispielakte schon deckt, mit dem Vorschlag, den
+ * Rest zu erlassen, und der Erlass des Rests auf Klick. Der letzte Durchgang löscht alles wieder,
+ * damit die folgenden Abläufe die Akte wie vorher sehen.
+ */
+async function erlassAblauf(browser, akte) {
+  const groessen = GROESSEN.filter((g) => g.name !== "1920x1080");
+  for (const [i, groesse] of groessen.entries()) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const formular = seite.getByRole("form", { name: "Ereignis" });
+    if (i === 0) {
+      await formular.getByLabel("Ereignis").selectOption("erlass");
+      await formular.getByLabel("Datum", { exact: true }).fill(tagAb(-20));
+      await formular.getByLabel("Erlassen wird").selectOption("betrag");
+      await formular.getByLabel("Erlassener Betrag in Euro").fill("50,00");
+      // Die Kosten der Beispielakte sind schon bezahlt; der Teilerlass wirkt auf die Hauptforderung.
+      await formular.getByLabel("Hauptforderung", { exact: true }).check();
+      await formular.scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "ereignis-erlass-betrag");
+      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await seite.getByText("ein Betrag, nur auf: Hauptforderung").waitFor();
+      await formular.getByLabel("Ereignis").selectOption("vergleich_vereinbart");
+      await formular.getByLabel("Datum", { exact: true }).fill("2025-03-01");
+      await formular.getByLabel("Betrag des Vergleichs in Euro").fill("700,00");
+      await formular.getByLabel("Zahlbar bis").fill("2025-12-31");
+      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+      const vorschlag = seite.getByText(/Vorschlag: den Rest erlassen/);
+      await vorschlag.waitFor();
+      await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+      await foto(seite, groesse, "akte-erlass-vorschlag");
+      await seite.getByLabel("Tag des Erlasses").fill(tagAb(-1));
+      await seite.getByRole("button", { name: "Rest erlassen" }).click();
+      await vorschlag.waitFor({ state: "detached" });
+    }
+    await seite.getByText("der ganze Rest").waitFor();
+    if ((await seite.getByText(/Vergleich vereinbart \(/).count()) > 0) {
+      melde("Erlass: Nach dem Erlass des Rests steht die Vereinbarung noch als Merkmal da");
+    }
+    await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-erlass-rest");
+    await seite
+      .getByRole("region", { name: "Ereignisse und Zahlungen" })
+      .getByText("der ganze Rest")
+      .scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-erlass-ereignisse");
+    if (i === groessen.length - 1) {
+      for (const text of ["der ganze Rest", "Vergleich vereinbart", "ein Betrag, nur auf"]) {
+        const zeile = seite.getByRole("row").filter({ hasText: text });
+        await zeile.getByRole("button", { name: "Löschen" }).click();
+        await zeile.waitFor({ state: "detached" });
+      }
+      if ((await seite.getByText(/Vorschlag: den Rest erlassen/).count()) > 0) {
+        melde("Erlass: Nach dem Löschen steht noch der Vorschlag da");
+      }
+    }
+    for (const text of konsole) {
+      melde(`Konsole beim Erlass (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Erfundener Schriftverkehr am Gläubiger, der keine einzelne Akte betrifft. */
 const AM_GLAEUBIGER = {
   datum: "2026-11-20",
@@ -1225,6 +1290,7 @@ async function alleSeiten(browser) {
   await schriftstueckAblauf(browser, akte);
   await ruhenBestreitenAblauf(browser, akte);
   await vergleichAblauf(browser, akte);
+  await erlassAblauf(browser, akte);
   await wiedervorlagenAblauf(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.

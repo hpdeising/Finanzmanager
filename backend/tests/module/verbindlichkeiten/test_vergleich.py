@@ -167,9 +167,9 @@ def test_vergleich_vereinbart_erst_ab_dem_tag_der_vereinbarung() -> None:
 def test_vereinbarter_vergleich_nennt_die_vereinbarung() -> None:
     erste = vereinbarung(T(2026, 1, 5))
     zweite = vereinbarung(T(2026, 3, 1), rate="50.00")
-    assert vereinbarter_vergleich([erste, zweite], STICHTAG) == zweite
-    assert vereinbarter_vergleich([erste, zweite], T(2026, 2, 1)) == erste
-    assert vereinbarter_vergleich([erste, gescheitert(T(2026, 2, 1))], STICHTAG) is None
+    assert vereinbarter_vergleich([erste, zweite], STICHTAG, ergebnis()) == zweite
+    assert vereinbarter_vergleich([erste, zweite], T(2026, 2, 1), ergebnis()) == erste
+    assert vereinbarter_vergleich([erste, gescheitert(T(2026, 2, 1))], STICHTAG, ergebnis()) is None
 
 
 # --- keine Wirkung auf Status, Berechnung, Fristen und Verjährung ------------------------------

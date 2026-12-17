@@ -22,7 +22,7 @@ from app.kern.stammdaten import StammdatenError
 from app.kern.web import Betragstext, PersonAbh, Sitzung, Stammdaten, StammdatenAbh
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import akten, lade_akte, offene_wiedervorlagen
-from app.module.verbindlichkeiten.berechnung import berechne
+from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.dashboard import (
     Akteninfo,
     Aktenstand,
@@ -98,6 +98,7 @@ def staende(
                 inhalt.zahlungen,
                 stichtag,
                 stammdaten.basiszinsreihe,
+                inhalt.erlasse,
             )
         except StammdatenError:
             ergebnis = None
@@ -131,7 +132,7 @@ def staende(
                     laufende_rate=laufende_rate(
                         [e for e in inhalt.ereignisse if e.typ in _RATENPLAN], stichtag
                     ),
-                    vergleichsrate=_vergleichsrate(inhalt.ereignisse, stichtag),
+                    vergleichsrate=_vergleichsrate(inhalt.ereignisse, stichtag, ergebnis),
                 ),
             )
         )
@@ -148,9 +149,15 @@ class AkteVerweis(BaseModel):
     aktenzeichen: str | None
 
 
-def _vergleichsrate(ereignisse: Sequence[Ereignis], stichtag: date) -> Decimal | None:
-    """Rate des am Stichtag vereinbarten Vergleichs, falls eine vereinbart ist (Kap. 10, E-58)."""
-    vereinbart = vereinbarter_vergleich(ereignisse, stichtag)
+def _vergleichsrate(
+    ereignisse: Sequence[Ereignis], stichtag: date, ergebnis: Ergebnis | None
+) -> Decimal | None:
+    """Rate des am Stichtag vereinbarten Vergleichs, falls eine vereinbart ist (Kap. 10, E-58).
+
+    Ohne Berechnung ist offen, ob ein Erlass die Vereinbarung beendet hat; dann keine Rate."""
+    if ergebnis is None:
+        return None
+    vereinbart = vereinbarter_vergleich(ereignisse, stichtag, ergebnis)
     return vereinbart.rate if vereinbart is not None else None
 
 

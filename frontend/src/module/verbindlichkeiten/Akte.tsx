@@ -8,7 +8,9 @@
 // in der Tabelle der Ereignisse. Für Belege bleibt er in der Liste der Ereignisse.
 // Umfang und Betrag eines Bestreitens sind Angaben am Merkmal, keine Rechengröße; eine ruhende
 // Akte rechnet weiter, Fristen und Verjährung laufen (E-57). Ebenso ändern Angebot und
-// Vereinbarung eines Vergleichs weder Restschuld noch Status (E-58).
+// Vereinbarung eines Vergleichs weder Restschuld noch Status (E-58). Ein Erlass dagegen wirkt wie
+// eine Zahlung ohne Neubeginn der Verjährung; ist der Vergleichsbetrag bezahlt, schlägt die Seite
+// vor, den Rest zu erlassen, und bucht ihn erst auf ausdrückliche Erfassung (E-58).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -20,6 +22,7 @@ import { AkteLoeschen } from "./AkteLoeschen";
 import { Aktentexte } from "./Aktentexte";
 import { VertreterUndAktenzeichen } from "./Aktenzeichen";
 import { Dokumente } from "./Dokumente";
+import { ErlassVorschlag } from "./Erlass";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
@@ -28,6 +31,7 @@ import {
   BESTANDTEILART,
   BESTREITENSUMFANG,
   EREIGNISTYP,
+  ERLASSUMFANG,
   FRISTART,
   MERKMAL,
   STATUS,
@@ -40,10 +44,15 @@ import { Wiedervorlagen } from "./Wiedervorlagen";
 type Detail = Schemas["AkteDetail"];
 
 /**
- * Angaben zur Eintragungsanordnung, zum Vertreterwechsel, zum Vergleich oder der Titel, auf den
- * das Ereignis verweist, in einer Zeile (Fachkonzept Kap. 4.5, E-58, E-59); sonst leer.
+ * Angaben zur Eintragungsanordnung, zum Vertreterwechsel, zum Vergleich, zum Erlass oder der
+ * Titel, auf den das Ereignis verweist, in einer Zeile (Fachkonzept Kap. 4.5, E-58, E-59); sonst
+ * leer.
  */
-function angabenText(e: Schemas["EreignisAusgabe"], titel: Schemas["TitelAusgabe"][]): string {
+function angabenText(
+  e: Schemas["EreignisAusgabe"],
+  titel: Schemas["TitelAusgabe"][],
+  bestandteile: Schemas["BestandteilAusgabe"][],
+): string {
   if (e.titel_id) {
     const genannt = titel.find((t) => t.id === e.titel_id);
     return genannt ? titelText(genannt) : "";
@@ -56,6 +65,9 @@ function angabenText(e: Schemas["EreignisAusgabe"], titel: Schemas["TitelAusgabe
   }
   if (e.typ === "vergleich_vereinbart") {
     return vereinbarungText(e.zahlbar_bis, e.rate);
+  }
+  if (e.typ === "erlass") {
+    return erlassText(e.umfang, e.bestandteile, bestandteile);
   }
   if (e.typ === "vertreterwechsel") {
     // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
@@ -73,11 +85,26 @@ function angabenText(e: Schemas["EreignisAusgabe"], titel: Schemas["TitelAusgabe
 
 /** Umfang und bestrittener Betrag in Worten, etwa „teilweise bestritten: 250,00 €“ (E-57). */
 function bestreitenText(
-  umfang: Schemas["Bestreitensumfang"] | null,
+  umfang: Schemas["EreignisAusgabe"]["umfang"],
   betrag: string | null,
 ): string {
-  if (!umfang) return "";
+  if (umfang !== "ganz" && umfang !== "teilweise") return "";
   return BESTREITENSUMFANG[umfang] + (betrag ? `: ${formatiereBetrag(betrag)}` : "");
+}
+
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Angaben zum Erlass (E-58, P-27).
+/** Umfang und gewählte Bestandteile, etwa „ein Betrag, nur auf: Vorgerichtliche Kosten“. */
+function erlassText(
+  umfang: Schemas["EreignisAusgabe"]["umfang"],
+  gewaehlt: string[],
+  bestandteile: Schemas["BestandteilAusgabe"][],
+): string {
+  if (umfang !== "rest" && umfang !== "betrag") return "";
+  const namen = gewaehlt.map((kennung) => {
+    const b = bestandteile.find((x) => x.kennung === kennung);
+    return b ? BESTANDTEILART[b.art] : kennung;
+  });
+  return ERLASSUMFANG[umfang] + (namen.length > 0 ? `, nur auf: ${namen.join(", ")}` : "");
 }
 
 // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Angaben zum Vergleich (E-58).
@@ -495,6 +522,14 @@ export function Akte({ id }: { id: string }) {
               )}
               {s && s.merkmale.length > 0 && <Zeile name="Merkmale" wert={merkmaleText(s)} />}
             </dl>
+            {s?.vergleich?.rest_erlassen && (
+              <ErlassVorschlag
+                akteId={id}
+                stichtag={akte.stichtag}
+                bearbeiten={bearbeitbar}
+                fertig={lade}
+              />
+            )}
             {s?.merkmale.includes("ruhend") && (
               <Meldung art="info">
                 {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
@@ -593,11 +628,11 @@ export function Akte({ id }: { id: string }) {
                         <td className="kern-table__cell">
                           {EREIGNISTYP[e.typ]}
                           {e.storniert ? " (storniert)" : ""}
-                          {angabenText(e, akte.titel) && (
+                          {angabenText(e, akte.titel, akte.bestandteile) && (
                             <>
                               <br />
                               <span className="kern-body kern-body--small">
-                                {angabenText(e, akte.titel)}
+                                {angabenText(e, akte.titel, akte.bestandteile)}
                               </span>
                             </>
                           )}
@@ -642,7 +677,12 @@ export function Akte({ id }: { id: string }) {
                 <h3 className="kern-heading-small">Zahlung erfassen</h3>
                 <ZahlungFormular akteId={id} fertig={lade} />
                 <h3 className="kern-heading-small">Ereignis erfassen</h3>
-                <EreignisFormular akteId={id} titel={akte.titel} fertig={lade} />
+                <EreignisFormular
+                  akteId={id}
+                  titel={akte.titel}
+                  bestandteile={akte.bestandteile}
+                  fertig={lade}
+                />
               </>
             )}
           </section>
