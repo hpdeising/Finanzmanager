@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Module für Befehle des Kerns laden (CLAUDE.md, Modulgrenzen; Fachkonzept 11.1, E-62).
 
-Module melden sich beim Import beim Kern an, etwa mit ihren verschlüsselten Texten. In der
-Anwendung importiert die API-Schicht alle Module. Befehle des Kerns, die ohne die Anwendung
-laufen, wie die Wiederherstellung im Dienst ``werkzeug``, brauchen diese Anmeldungen ebenfalls;
-der Kern darf die Module aber nicht importieren.
+Module melden sich beim Import beim Kern an, etwa mit ihren verschlüsselten Texten, ihren
+Routern und Dashboard-Widgets. Jeder Prozess, der diese Anmeldungen braucht, lädt die Module
+hierüber: die Web-API beim Aufbau der App und die Wiederherstellung im Dienst ``werkzeug``. Der
+Kern darf die Module nicht importieren, die API-Schicht tut es auch nicht.
 
 Deshalb nennt jedes Modul in ``pyproject.toml`` unter
 ``[project.entry-points."finanzmanager.module"]`` das Python-Modul, das seine Anmeldungen beim

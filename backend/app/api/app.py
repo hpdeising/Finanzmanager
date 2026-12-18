@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """FastAPI-Anwendung: registriert die Routen von Kern und Modulen.
 
+Module bindet sie nur über ``lade_module()`` ein: Jedes Modul meldet seine Router beim Kern an
+(``app.kern.web.routerregister``), wie seine Dashboard-Widgets. ``app.api`` importiert kein
+Modul (CLAUDE.md, Modulgrenzen; import-linter).
+
 Start (nur an 127.0.0.1, Fachkonzept 11.1)::
 
     uvicorn app.api:erzeuge_app --factory --host 127.0.0.1 --port 8000
@@ -25,6 +29,7 @@ from app.kern.dokumente import (
     ablage_aus_umgebung,
     gotenberg_aus_umgebung,
 )
+from app.kern.module import lade_module
 from app.kern.sicherheit import STANDARD_HASHER, Geraetekennung
 from app.kern.stammdaten import (
     lade_auskunfteien,
@@ -47,11 +52,7 @@ from app.kern.web import (
 )
 from app.kern.web import router as kern_router
 from app.kern.web.router import laufende_version
-from app.module.liquiditaet.api import router as liquiditaet_router
-from app.module.verbindlichkeiten.api import dashboard_router as verbindlichkeiten_dashboard
-from app.module.verbindlichkeiten.api import dokumente_router as verbindlichkeiten_dokumente
-from app.module.verbindlichkeiten.api import router as verbindlichkeiten_router
-from app.module.verbindlichkeiten.api import schreiben_router as verbindlichkeiten_schreiben
+from app.kern.web.routerregister import REGISTER as MODULROUTER
 
 
 def pruefung_ohne_eingabe(_anfrage: Request, fehler: Exception) -> JSONResponse:
@@ -87,7 +88,12 @@ def erzeuge_app(
     Außer Version, Lizenzen, Einrichtung und Anmeldung braucht jede Route eine Sitzung
     (Fachkonzept 11.1). Passwörter hasht ``STANDARD_HASHER``; ``passwort_hasher`` ist nur für
     Tests, die nicht für jede Anmeldung 64 MiB und drei Durchläufe aufwenden wollen.
+
+    Zuerst lädt sie die Module über ``lade_module()``; ohne installiertes Modul startet sie nicht
+    (``ModuleFehlenError``). So kennt die Web-API dieselben Anmeldungen wie die Wiederherstellung
+    im Dienst ``werkzeug``, auch die verschlüsselten Spalten für den Schlüsselwechsel (E-62).
     """
+    lade_module()
     app = FastAPI(title="Finanzmanager", version=laufende_version())
     app.add_exception_handler(RequestValidationError, pruefung_ohne_eingabe)
     app.state.sitzungen = sitzungen or sitzungsfabrik(erzeuge_engine())
@@ -116,11 +122,7 @@ def erzeuge_app(
         schluesselwechsel_router,
         sicherung_router,
         import_router,
-        verbindlichkeiten_router,
-        verbindlichkeiten_dashboard,
-        verbindlichkeiten_dokumente,
-        verbindlichkeiten_schreiben,
-        liquiditaet_router,
+        *(eintrag.router for eintrag in MODULROUTER.router()),
     ):
         app.include_router(geschuetzter_router, dependencies=anmeldung)
     return app
