@@ -11,7 +11,9 @@ from importlib.metadata import EntryPoints
 from pathlib import Path
 
 import pytest
+from sqlalchemy.orm import sessionmaker
 
+from app.api import erzeuge_app
 from app.kern import module
 from app.kern.module import GRUPPE, ModuleFehlenError, lade_module
 from app.kern.sicherung.__main__ import main
@@ -45,8 +47,8 @@ def test_mit_den_modulen_liefert_lade_module_ihre_namen() -> None:
 
 @pytest.mark.usefixtures("ohne_module")
 def test_wiederherstellung_beginnt_ohne_module_nicht(tmp_path: Path) -> None:
-    """Der einzige Aufrufer: Die Wiederherstellung bricht ab, bevor sie die Sicherung oder eine
-    Datenbank anfasst. Gäbe es diese nicht, scheiterte sie an etwas anderem."""
+    """Die Wiederherstellung bricht ab, bevor sie die Sicherung oder eine Datenbank anfasst.
+    Gäbe es diese Prüfung nicht, scheiterte sie an etwas anderem."""
     datei = tmp_path / "gibt-es-nicht.fmsicherung"
     with pytest.raises(ModuleFehlenError):
         stelle_wieder_her(
@@ -71,3 +73,11 @@ def test_befehlszeile_faengt_den_fehler_nicht_ab(
     with pytest.raises(ModuleFehlenError):
         main(["wiederherstellen", str(datei)])
     assert datei.read_bytes() == b"keine echte Sicherung"
+
+
+@pytest.mark.usefixtures("ohne_module")
+def test_ohne_module_startet_die_api_nicht() -> None:
+    """Die Web-API findet ihre Module nur über ``lade_module()``; ohne Modul baut sie keine App,
+    auch wenn Module im Prozess schon importiert sind."""
+    with pytest.raises(ModuleFehlenError):
+        erzeuge_app(sitzungen=sessionmaker())

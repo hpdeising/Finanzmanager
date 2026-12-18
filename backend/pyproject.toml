@@ -41,11 +41,11 @@ dev = [
     "types-pyyaml>=6.0.12.20261113",
 ]
 
-# Module nennen hier das Python-Modul mit ihren Anmeldungen beim Kern. Befehle des Kerns, die
-# ohne die Anwendung laufen (Wiederherstellung), laden sie darüber (app/kern/module.py, E-62).
+# Module nennen hier das Python-Modul mit allen ihren Anmeldungen beim Kern. Web-API und
+# Wiederherstellung laden sie nur darüber (app/kern/module.py, E-62).
 [project.entry-points."finanzmanager.module"]
-liquiditaet = "app.module.liquiditaet.db"
-verbindlichkeiten = "app.module.verbindlichkeiten.db"
+liquiditaet = "app.module.liquiditaet.anmeldung"
+verbindlichkeiten = "app.module.verbindlichkeiten.anmeldung"
 
 [build-system]
 requires = ["hatchling"]
@@ -108,6 +108,14 @@ root_package = "app"
 name = "Schichten: API über Modulen über Kern"
 type = "layers"
 layers = ["app.api", "app.module", "app.kern"]
+
+# Die API findet die Module nur über lade_module() und die Anmeldung ihrer Router beim Kern;
+# sie importiert keines, auch nicht über Dritte.
+[[tool.importlinter.contracts]]
+name = "API importiert kein Modul"
+type = "forbidden"
+source_modules = ["app.api"]
+forbidden_modules = ["app.module"]
 
 [[tool.importlinter.contracts]]
 name = "Module importieren sich nicht gegenseitig"

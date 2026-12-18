@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """API-Router des Moduls Verbindlichkeiten.
 
-Der Import von ``dashboard`` meldet die Widgets des Moduls beim Kern an (Kap. 10).
+Der Import von ``dashboard`` meldet die Widgets des Moduls beim Kern an (Kap. 10). Die vier
+Router meldet das Modul hier beim Kern an; die Web-API bindet sie in dieser Reihenfolge ein.
 """
 
+from app.kern.web.routerregister import REGISTER, Modulrouter
 from app.module.verbindlichkeiten.api.dashboard import router as dashboard_router
 from app.module.verbindlichkeiten.api.dokumente import router as dokumente_router
 from app.module.verbindlichkeiten.api.routen import router
 from app.module.verbindlichkeiten.api.schreiben import router as schreiben_router
+
+REGISTER.melde_an(Modulrouter("verbindlichkeiten.akten", router, reihenfolge=1))
+REGISTER.melde_an(Modulrouter("verbindlichkeiten.dashboard", dashboard_router, reihenfolge=2))
+REGISTER.melde_an(Modulrouter("verbindlichkeiten.dokumente", dokumente_router, reihenfolge=3))
+REGISTER.melde_an(Modulrouter("verbindlichkeiten.schreiben", schreiben_router, reihenfolge=4))
 
 __all__ = ["dashboard_router", "dokumente_router", "router", "schreiben_router"]
