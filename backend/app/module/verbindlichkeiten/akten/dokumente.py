@@ -154,6 +154,21 @@ def lege_aktendokument_an(
     return Aktendokument(neu, () if ereignis_id is None else (ereignis_id,), entwurf)
 
 
+def ordne_der_akte_zu(
+    session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID, dokument_id: uuid.UUID
+) -> None:
+    """Abgelegtes Dokument der Akte zuordnen, ohne Commit (Übernahme, E-63).
+
+    Das Dokument legt vorher der Kern ab und verschlüsselt es wie beim Hochladen (E-43).
+
+    Raises:
+        AkteUnbekanntError: wenn die Akte nicht zum Haushalt gehört.
+    """
+    _pruefe_akte(session, haushalt_id, akte_id)
+    session.add(AkteDokument(akte_id=akte_id, dokument_id=dokument_id, entwurf=False))
+    session.flush()
+
+
 def lies_aktendokument(
     session: Session,
     ablage: Ablage,

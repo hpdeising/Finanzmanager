@@ -52,7 +52,6 @@ from app.module.verbindlichkeiten.akten import (
     IrrtuemlichNichtMoeglichError,
     KeinRechtError,
     Stufe,
-    Titelangaben,
     TitelUnbekanntError,
     TitelVerwendetError,
     Vertreterangaben,
@@ -115,6 +114,7 @@ from app.module.verbindlichkeiten.akten import (
     wiedervorlagen_der_akte,
 )
 from app.module.verbindlichkeiten.akten.irrtuemlich import GESPERRT
+from app.module.verbindlichkeiten.api import umwandlung
 from app.module.verbindlichkeiten.api.schemas import (
     AbschnittAusgabe,
     AkteDetail,
@@ -173,18 +173,13 @@ from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.db import Glaeubiger, Vertreter
 from app.module.verbindlichkeiten.domain import (
     HINWEIS_OEFFENTLICH_RECHTLICH,
-    Aktenparameter,
-    Bestandteil,
     Bestreitensumfang,
     EingabeUngueltigError,
     Ereignis,
     Ereignistyp,
     Nachweis,
-    Schriftverkehr,
     Vertreterart,
-    Wiedervorlage,
     Zahlung,
-    Zinsregel,
     fristen_berechnen,
     passt_zur_suche,
     stand_der_wiedervorlage,
@@ -372,7 +367,7 @@ def neuer_schriftverkehr_am_glaeubiger(
                 person=person,
                 glaeubiger_id=glaeubiger_id,
                 bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
-                eintrag=_schriftverkehr(eingabe),
+                eintrag=umwandlung.schriftverkehr(eingabe),
             )
         )
 
@@ -398,7 +393,7 @@ def aendere_schriftverkehr_am_glaeubiger_route(
             glaeubiger_id=glaeubiger_id,
             ereignis_id=ereignis_id,
             bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
-            eintrag=_schriftverkehr(eingabe),
+            eintrag=umwandlung.schriftverkehr(eingabe),
         )
 
 
@@ -461,16 +456,6 @@ def chronik_am_glaeubiger(
 
 
 # --- Wiedervorlagen (Kap. 4.5, 5.4, 11.1; E-57) -------------------------------------------------
-
-
-def _wiedervorlage(eingabe: WiedervorlageEingabe) -> Wiedervorlage:
-    return Wiedervorlage(
-        betreff=eingabe.betreff,
-        kategorie=eingabe.kategorie,
-        faellig_am=eingabe.faellig_am,
-        erledigt_am=eingabe.erledigt_am,
-        notiz=eingabe.notiz,
-    )
 
 
 def _wiedervorlagen_ausgabe(daten: list[Wiedervorlagedaten]) -> list[WiedervorlageAusgabe]:
@@ -536,7 +521,7 @@ def neue_wiedervorlage_der_akte(
                 person=person,
                 akte_id=akte_id,
                 bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
-                angaben=_wiedervorlage(eingabe),
+                angaben=umwandlung.wiedervorlage(eingabe),
             )
         )
 
@@ -562,7 +547,7 @@ def aendere_wiedervorlage_der_akte_route(
             akte_id=akte_id,
             wiedervorlage_id=wiedervorlage_id,
             bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
-            angaben=_wiedervorlage(eingabe),
+            angaben=umwandlung.wiedervorlage(eingabe),
         )
 
 
@@ -625,7 +610,7 @@ def neue_wiedervorlage_am_glaeubiger(
                 person=person,
                 glaeubiger_id=glaeubiger_id,
                 bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
-                angaben=_wiedervorlage(eingabe),
+                angaben=umwandlung.wiedervorlage(eingabe),
             )
         )
 
@@ -651,7 +636,7 @@ def aendere_wiedervorlage_am_glaeubiger_route(
             glaeubiger_id=glaeubiger_id,
             wiedervorlage_id=wiedervorlage_id,
             bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
-            angaben=_wiedervorlage(eingabe),
+            angaben=umwandlung.wiedervorlage(eingabe),
         )
 
 
@@ -831,22 +816,12 @@ def neue_akte(eingabe: AkteEingabe, session: Sitzung, person: PersonAbh) -> Ange
             is None
         ):
             raise GlaeubigerUnbekanntError(str(eingabe.glaeubiger_id))
-        p = eingabe.parameter
-        parameter = Aktenparameter(
-            anrechnung=p.anrechnung,
-            reihenfolge=tuple(p.reihenfolge) if p.reihenfolge is not None else None,
-            tageszaehlung=p.tageszaehlung,
-            zinsbeginn=p.zinsbeginn,
-            zahltag=p.zahltag,
-            teilung=p.teilung,
-            teilungstage=frozenset(p.teilungstage),
-        )
         akte_id = lege_akte_an(
             session,
             haushalt_id=person.haushalt_id,
             eigentuemer_id=person.benutzer_id,
             glaeubiger_id=eingabe.glaeubiger_id,
-            parameter=parameter,
+            parameter=umwandlung.aktenparameter(eingabe.parameter),
             verbraucherdarlehen=eingabe.verbraucherdarlehen,
             oeffentlich_rechtlich=eingabe.oeffentlich_rechtlich,
             aktenzeichen_glaeubiger=eingabe.aktenzeichen_glaeubiger,
@@ -999,19 +974,11 @@ def neuer_bestandteil(
 ) -> Angelegt:
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
-        bestandteil = Bestandteil(
-            eingabe.kennung,
-            eingabe.art,
-            eingabe.betrag,
-            [
-                Zinsregel(r.typ, ab=r.ab, bis=r.bis, aufschlag=r.aufschlag, satz=r.satz)
-                for r in eingabe.zinsregeln
-            ],
-            eingabe.entstanden_am,
-            faellig_am=eingabe.faellig_am,
-            kenntnis_am=eingabe.kenntnis_am,
+        return Angelegt(
+            id=lege_bestandteil_an(
+                session, akte_id=akte_id, bestandteil=umwandlung.bestandteil(eingabe)
+            )
         )
-        return Angelegt(id=lege_bestandteil_an(session, akte_id=akte_id, bestandteil=bestandteil))
 
 
 @router.post("/akten/{akte_id}/ereignisse", status_code=status.HTTP_201_CREATED)
@@ -1022,32 +989,10 @@ def neues_ereignis(
         pruefe_recht(session, person, akte_id, "bearbeiten")
         if eingabe.vertreter_id is not None:
             pruefe_vertreter(session, person, eingabe.vertreter_id)
-        if eingabe.typ is Ereignistyp.FORDERUNG_BESTRITTEN and eingabe.umfang is None:
-            # Ein neues Bestreiten nennt seinen Umfang (E-57); ältere ohne Umfang bleiben gültig.
-            # Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
-            msg = "Beim Bestreiten fehlt der Umfang: ganz oder teilweise."
-            raise EingabeUngueltigError(msg)
-        ereignis = Ereignis(
-            eingabe.typ,
-            eingabe.datum,
-            versaeumnisurteil=eingabe.versaeumnisurteil,
-            bekanntgabe_am=eingabe.bekanntgabe_am,
-            gericht_land=eingabe.gericht_land,
-            rate=eingabe.rate,
-            dr_aktenzeichen=eingabe.dr_aktenzeichen,
-            gerichtsvollzieher=eingabe.gerichtsvollzieher,
-            vertreter_id=eingabe.vertreter_id,
-            titel_id=eingabe.titel_id,
-            uhrzeit=_uhrzeit(eingabe.uhrzeit),
-            umfang=eingabe.umfang,
-            bestritten_betrag=eingabe.bestritten_betrag,
-            von=eingabe.von,
-            betrag=eingabe.betrag,
-            gueltig_bis=eingabe.gueltig_bis,
-            zahlbar_bis=eingabe.zahlbar_bis,
-            bestandteile=tuple(eingabe.bestandteile),
+        neu = umwandlung.ereignis(
+            eingabe, vertreter_id=eingabe.vertreter_id, titel_id=eingabe.titel_id
         )
-        return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=ereignis))
+        return Angelegt(id=erfasse_ereignis(session, akte_id=akte_id, ereignis=neu))
 
 
 @router.delete("/akten/{akte_id}/ereignisse/{ereignis_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1100,23 +1045,8 @@ def _vergleich(
     )
 
 
-def _uhrzeit(text: str | None) -> time | None:
-    """Uhrzeit aus HH:MM, ohne Zeitzone (Kap. 4.5, Freigabe vom 15.12.2026)."""
-    return None if text is None else time.fromisoformat(text)
-
-
 def _uhrzeit_text(uhrzeit: time | None) -> str | None:
     return None if uhrzeit is None else uhrzeit.strftime("%H:%M")
-
-
-def _schriftverkehr(eingabe: SchriftverkehrEingabe) -> Schriftverkehr:
-    return Schriftverkehr(
-        eingabe.datum,
-        eingabe.richtung,
-        eingabe.text,
-        art=eingabe.art,
-        uhrzeit=_uhrzeit(eingabe.uhrzeit),
-    )
 
 
 @router.post("/akten/{akte_id}/schriftverkehr", status_code=status.HTTP_201_CREATED)
@@ -1137,7 +1067,7 @@ def neuer_schriftverkehr(
                 haushalt_id=person.haushalt_id,
                 akte_id=akte_id,
                 bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
-                eintrag=_schriftverkehr(eingabe),
+                eintrag=umwandlung.schriftverkehr(eingabe),
             )
         )
 
@@ -1161,7 +1091,7 @@ def aendere_schriftverkehr_route(
             akte_id=akte_id,
             ereignis_id=ereignis_id,
             bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
-            eintrag=_schriftverkehr(eingabe),
+            eintrag=umwandlung.schriftverkehr(eingabe),
         )
 
 
@@ -1277,17 +1207,6 @@ def entferne_aktenzeichen(
         loesche_aktenzeichen(session, akte_id=akte_id, aktenzeichen_id=aktenzeichen_id)
 
 
-def _titelangaben(eingabe: TitelEingabe) -> Titelangaben:
-    return Titelangaben(
-        art=eingabe.art,
-        stelle=eingabe.stelle,
-        aktenzeichen=eingabe.aktenzeichen,
-        nachweis=eingabe.nachweis,
-        land=eingabe.land,
-        erlassen_am=eingabe.erlassen_am,
-    )
-
-
 @router.post("/akten/{akte_id}/titel", status_code=status.HTTP_201_CREATED)
 def neuer_titel(
     akte_id: uuid.UUID, eingabe: TitelEingabe, session: Sitzung, person: PersonAbh
@@ -1303,7 +1222,7 @@ def neuer_titel(
                 session,
                 haushalt_id=person.haushalt_id,
                 akte_id=akte_id,
-                angaben=_titelangaben(eingabe),
+                angaben=umwandlung.titelangaben(eingabe),
             )
         )
 
@@ -1319,7 +1238,9 @@ def aendere_einen_titel(
     """Alle Angaben eines Titels ersetzen (E-59); ab Stufe ``bearbeiten``."""
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
-        aendere_titel(session, akte_id=akte_id, titel_id=titel_id, angaben=_titelangaben(eingabe))
+        aendere_titel(
+            session, akte_id=akte_id, titel_id=titel_id, angaben=umwandlung.titelangaben(eingabe)
+        )
 
 
 @router.delete("/akten/{akte_id}/titel/{titel_id}", status_code=status.HTTP_204_NO_CONTENT)

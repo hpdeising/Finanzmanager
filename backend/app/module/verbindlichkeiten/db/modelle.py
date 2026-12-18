@@ -82,6 +82,9 @@ _UEBERHANG: Final = 28
 QUELLEN_ZINSREGEL: Final = ("titel", "vertrag")
 # Stufen einer Freigabe (E-54).
 STUFEN: Final = ("lesen", "bearbeiten")
+# Arten eines Herkunftsschlüssels und sein Muster (Kap. 4.5, E-63).
+HERKUNFTSARTEN: Final = ("glaeubiger", "vertreter", "akte")
+HERKUNFTSMUSTER: Final = "^[A-Za-z0-9_-]{1,64}$"
 
 
 def werte_in(spalte: str, werte: Iterable[str]) -> str:
@@ -688,5 +691,32 @@ class Absender(Basis):
     inhalt: Mapped[bytes] = mapped_column(LargeBinary)
     schluesselversion: Mapped[int] = mapped_column(Integer)
     geaendert_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Herkunft(Basis):
+    """Herkunftsschlüssel einer Übernahme aus einem anderen Programm (Kap. 4.5, 8; E-63).
+
+    Je Haushalt, Art und Schlüssel höchstens eine Zeile; ``ziel`` ist die ID des Gläubigers,
+    Vertreters oder der Akte, die die Übernahme angelegt hat. Die Tabelle ist nur anhängend
+    (Rechte der Laufzeitrolle, Migration 0035): Eine Zeile ändert sich nie und bleibt, auch wenn
+    das Ziel später gelöscht wird. Deshalb verweist ``ziel`` ohne Fremdschlüssel; ein zweiter
+    Lauf überspringt den Schlüssel dann trotzdem.
+    """
+
+    __tablename__ = "herkunft"
+    __table_args__ = (
+        UniqueConstraint("haushalt_id", "art", "schluessel"),
+        CheckConstraint(werte_in("art", HERKUNFTSARTEN), name="art"),
+        CheckConstraint(f"schluessel ~ '{HERKUNFTSMUSTER}'", name="schluessel"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    art: Mapped[str] = mapped_column(Text)
+    schluessel: Mapped[str] = mapped_column(Text)
+    ziel: Mapped[uuid.UUID]
+    angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

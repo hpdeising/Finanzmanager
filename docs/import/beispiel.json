@@ -6,13 +6,7 @@
       "herkunft": "G-001",
       "name": "Muster Versand GmbH",
       "art": "originaerglaeubiger",
-      "anschrift": {
-        "zeilen": [
-          "Beispielweg 1"
-        ],
-        "plz": "12345",
-        "ort": "Musterstadt"
-      }
+      "anschrift": "Beispielweg 1\n12345 Musterstadt"
     }
   ],
   "vertreter": [
@@ -20,9 +14,7 @@
       "herkunft": "V-001",
       "name": "Muster Inkasso",
       "art": "inkasso",
-      "kontakt": {
-        "telefon": "0000 000000"
-      }
+      "telefon": "0000 000000"
     }
   ],
   "akten": [
@@ -84,9 +76,7 @@
         {
           "typ": "vertreterwechsel",
           "datum": "2021-03-01",
-          "angaben": {
-            "vertreter": "V-001"
-          }
+          "vertreter": "V-001"
         },
         {
           "typ": "zustellung_vollstreckungsbescheid",
@@ -94,38 +84,44 @@
           "titel": "T1"
         },
         {
-          "typ": "schriftverkehr",
-          "datum": "2022-05-02",
-          "uhrzeit": "10:15",
-          "angaben": {
-            "richtung": "ausgehend",
-            "art": "Brief"
-          },
-          "text": "Vergleich über 300,00 € angeboten."
-        },
-        {
           "typ": "vergleich_angeboten",
           "datum": "2022-05-02",
-          "angaben": {
-            "von": "schuldner",
-            "betrag": "300.00",
-            "gueltig_bis": "2022-05-31"
-          }
+          "von": "schuldner",
+          "betrag": "300.00",
+          "gueltig_bis": "2022-05-31"
         },
         {
           "typ": "vergleich_vereinbart",
           "datum": "2022-05-20",
-          "angaben": {
-            "betrag": "300.00",
-            "zahlbar_bis": "2022-06-30"
-          }
+          "betrag": "300.00",
+          "zahlbar_bis": "2022-06-30"
         },
         {
           "typ": "erlass",
           "datum": "2022-07-01",
-          "angaben": {
-            "umfang": "rest"
-          }
+          "umfang": "rest"
+        }
+      ],
+      "schriftverkehr": [
+        {
+          "datum": "2022-05-02",
+          "uhrzeit": "10:15",
+          "richtung": "ausgehend",
+          "art": "Brief",
+          "text": "Vergleich über 300,00 € angeboten.",
+          "belege": [
+            "D1"
+          ]
+        }
+      ],
+      "dokumente": [
+        {
+          "schluessel": "D1",
+          "datei": "dokumente/vergleichsangebot.pdf",
+          "sha256": "6b50296518d4b301db9e932a9cfe8e1d621c9061fb89a3b433f07da8f145f30b",
+          "bezeichnung": "Vergleichsangebot",
+          "datum_schreiben": "2022-05-02",
+          "versendet_am": "2022-05-02"
         }
       ],
       "vergleichswert": {
@@ -150,7 +146,19 @@
           "datum": "2022-03-01",
           "richtung": "eingehend",
           "art": "Brief",
-          "text": "Allgemeines Schreiben ohne Bezug auf eine bestimmte Akte."
+          "text": "Allgemeines Schreiben ohne Bezug auf eine bestimmte Akte.",
+          "belege": [
+            "D1"
+          ]
+        }
+      ],
+      "dokumente": [
+        {
+          "schluessel": "D1",
+          "datei": "dokumente/schreiben.pdf",
+          "sha256": "7ba187f5b9892f9e640772e0b5428248f31d8c46ff7735a65b2ff3bdfbd6961f",
+          "bezeichnung": "Allgemeines Schreiben",
+          "versendet_am": "2022-03-01"
         }
       ]
     }

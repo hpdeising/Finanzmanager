@@ -1,727 +1,1617 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AktePaket": {
+      "additionalProperties": false,
+      "description": "Eine Akte mit allem, was zu ihr gehört; die Einheit der Übernahme.\n\nEine schon übernommene Akte wird übersprungen, nicht geändert. Ohne ``eroeffnet_am`` ist\nder Tag der Eröffnung der Tag der Übernahme (Kap. 4.3, 5.2). Festschreibungen gibt es im\nPaket nicht.",
+      "properties": {
+        "aktenzeichen": {
+          "items": {
+            "$ref": "#/$defs/AktenzeichenPaket"
+          },
+          "title": "Aktenzeichen",
+          "type": "array"
+        },
+        "bestandteile": {
+          "items": {
+            "$ref": "#/$defs/BestandteilPaket"
+          },
+          "minItems": 1,
+          "title": "Bestandteile",
+          "type": "array"
+        },
+        "dokumente": {
+          "items": {
+            "$ref": "#/$defs/DokumentPaket"
+          },
+          "title": "Dokumente",
+          "type": "array"
+        },
+        "einschaetzung": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Einschaetzung"
+        },
+        "ereignisse": {
+          "items": {
+            "$ref": "#/$defs/EreignisPaket"
+          },
+          "title": "Ereignisse",
+          "type": "array"
+        },
+        "eroeffnet_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eroeffnet Am"
+        },
+        "glaeubiger": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Glaeubiger",
+          "type": "string"
+        },
+        "herkunft": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Herkunft",
+          "type": "string"
+        },
+        "notiz": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notiz"
+        },
+        "oeffentlich_rechtlich": {
+          "default": false,
+          "title": "Oeffentlich Rechtlich",
+          "type": "boolean"
+        },
+        "parameter": {
+          "$ref": "#/$defs/ParameterPaket"
+        },
+        "rechtsgrund": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rechtsgrund"
+        },
+        "schriftverkehr": {
+          "items": {
+            "$ref": "#/$defs/SchriftverkehrPaket"
+          },
+          "title": "Schriftverkehr",
+          "type": "array"
+        },
+        "titel": {
+          "items": {
+            "$ref": "#/$defs/TitelPaket"
+          },
+          "title": "Titel",
+          "type": "array"
+        },
+        "verbraucherdarlehen": {
+          "default": false,
+          "title": "Verbraucherdarlehen",
+          "type": "boolean"
+        },
+        "vergleichswert": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Vergleichswert"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "wiedervorlagen": {
+          "items": {
+            "$ref": "#/$defs/WiedervorlagePaket"
+          },
+          "title": "Wiedervorlagen",
+          "type": "array"
+        },
+        "zahlungen": {
+          "items": {
+            "$ref": "#/$defs/ZahlungPaket"
+          },
+          "title": "Zahlungen",
+          "type": "array"
+        }
+      },
+      "required": [
+        "herkunft",
+        "glaeubiger",
+        "parameter",
+        "bestandteile"
+      ],
+      "title": "AktePaket",
+      "type": "object"
+    },
+    "AktenListe": {
+      "items": {
+        "$ref": "#/$defs/AktePaket"
+      },
+      "title": "AktenListe",
+      "type": "array"
+    },
+    "AktenzeichenPaket": {
+      "additionalProperties": false,
+      "description": "Aktenzeichen; ``vertreter`` nennt den Vertreter nur und immer bei der Stelle\n``vertreter``.",
+      "properties": {
+        "aktenzeichen": {
+          "minLength": 1,
+          "title": "Aktenzeichen",
+          "type": "string"
+        },
+        "stelle": {
+          "$ref": "#/$defs/Stelle"
+        },
+        "vertreter": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vertreter"
+        }
+      },
+      "required": [
+        "stelle",
+        "aktenzeichen"
+      ],
+      "title": "AktenzeichenPaket",
+      "type": "object"
+    },
+    "Anrechnungsregel": {
+      "description": "Aktenparameter ``anrechnung`` (Kap. 5.3).",
+      "enum": [
+        "bgb_367",
+        "bgb_497",
+        "individuell"
+      ],
+      "title": "Anrechnungsregel",
+      "type": "string"
+    },
+    "BestandteilPaket": {
+      "additionalProperties": false,
+      "properties": {
+        "art": {
+          "$ref": "#/$defs/Bestandteilart"
+        },
+        "betrag": {
+          "examples": [
+            "125.30"
+          ],
+          "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$",
+          "title": "Betrag",
+          "type": "string"
+        },
+        "entstanden_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entstanden Am"
+        },
+        "faellig_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Faellig Am"
+        },
+        "kenntnis_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kenntnis Am"
+        },
+        "kennung": {
+          "minLength": 1,
+          "title": "Kennung",
+          "type": "string"
+        },
+        "zinsregeln": {
+          "items": {
+            "$ref": "#/$defs/ZinsregelPaket"
+          },
+          "title": "Zinsregeln",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kennung",
+        "art",
+        "betrag"
+      ],
+      "title": "BestandteilPaket",
+      "type": "object"
+    },
+    "Bestandteilart": {
+      "description": "Art eines Bestandteils (Kap. 3, Kontenrahmen Kap. 4.2).",
+      "enum": [
+        "hauptforderung",
+        "zinsen",
+        "kosten_vorgerichtlich",
+        "kosten_verfahren",
+        "kosten_vollstreckung"
+      ],
+      "title": "Bestandteilart",
+      "type": "string"
+    },
+    "Bestreitensumfang": {
+      "description": "Umfang eines Bestreitens (Kap. 4.5, E-57); Angabe, keine Rechengröße.",
+      "enum": [
+        "ganz",
+        "teilweise"
+      ],
+      "title": "Bestreitensumfang",
+      "type": "string"
+    },
+    "DokumentPaket": {
+      "additionalProperties": false,
+      "description": "Dokument mit dem Stand des Schriftstücks (E-60); abgelegt und verschlüsselt wie beim\nHochladen (E-43).",
+      "properties": {
+        "bezeichnung": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bezeichnung"
+        },
+        "datei": {
+          "pattern": "^dokumente/[^/]{1,255}$",
+          "title": "Datei",
+          "type": "string"
+        },
+        "datum_schreiben": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Datum Schreiben"
+        },
+        "gegenstandslos": {
+          "default": false,
+          "title": "Gegenstandslos",
+          "type": "boolean"
+        },
+        "schluessel": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]*$",
+          "title": "Schluessel",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "versendet_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Versendet Am"
+        }
+      },
+      "required": [
+        "datei",
+        "sha256",
+        "schluessel"
+      ],
+      "title": "DokumentPaket",
+      "type": "object"
+    },
+    "EintraegeAmGlaeubiger": {
+      "items": {
+        "$ref": "#/$defs/EintragAmGlaeubigerPaket"
+      },
+      "title": "EintraegeAmGlaeubiger",
+      "type": "array"
+    },
+    "EintragAmGlaeubigerPaket": {
+      "additionalProperties": false,
+      "description": "Schriftverkehr, Wiedervorlagen und Dokumente an einem Gläubiger, ohne Akte (E-57).\n\nHat die übernehmende Person am Gläubiger schon eigene Einträge, wird der Eintrag\nübersprungen; so legt ein zweiter Lauf nichts doppelt an.",
+      "properties": {
+        "dokumente": {
+          "items": {
+            "$ref": "#/$defs/DokumentPaket"
+          },
+          "title": "Dokumente",
+          "type": "array"
+        },
+        "glaeubiger": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Glaeubiger",
+          "type": "string"
+        },
+        "schriftverkehr": {
+          "items": {
+            "$ref": "#/$defs/SchriftverkehrPaket"
+          },
+          "title": "Schriftverkehr",
+          "type": "array"
+        },
+        "wiedervorlagen": {
+          "items": {
+            "$ref": "#/$defs/WiedervorlagePaket"
+          },
+          "title": "Wiedervorlagen",
+          "type": "array"
+        }
+      },
+      "required": [
+        "glaeubiger"
+      ],
+      "title": "EintragAmGlaeubigerPaket",
+      "type": "object"
+    },
+    "EreignisPaket": {
+      "additionalProperties": false,
+      "description": "Ereignis ohne Buchung, geprüft je Typ wie in der Schnittstelle (Kap. 4.5).",
+      "properties": {
+        "bekanntgabe_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bekanntgabe Am"
+        },
+        "belege": {
+          "description": "Schlüssel von Dokumenten derselben Akte oder desselben Eintrags.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]*$",
+            "type": "string"
+          },
+          "title": "Belege",
+          "type": "array"
+        },
+        "bestandteile": {
+          "description": "Nur bei erlass mit Umfang betrag, optional: die Kennungen der Bestandteile, auf die der Erlass verteilt wird; ohne Angabe nach der Anrechnungsregel der Akte (E-58, P-27).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Bestandteile",
+          "type": "array"
+        },
+        "bestritten_betrag": {
+          "anyOf": [
+            {
+              "examples": [
+                "125.30"
+              ],
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nur bei forderung_bestritten mit Umfang teilweise, optional: der bestrittene Betrag; er ändert die Restschuld nicht (E-57).",
+          "title": "Bestritten Betrag"
+        },
+        "betrag": {
+          "anyOf": [
+            {
+              "examples": [
+                "125.30"
+              ],
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bei vergleich_angeboten und vergleich_vereinbart Pflicht: der Betrag des Vergleichs; er ändert die Restschuld nicht. Bei erlass mit Umfang betrag Pflicht: der erlassene Betrag (E-58).",
+          "title": "Betrag"
+        },
+        "datum": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Datum"
+        },
+        "dr_aktenzeichen": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dr Aktenzeichen"
+        },
+        "gericht_land": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gericht Land"
+        },
+        "gerichtsvollzieher": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gerichtsvollzieher"
+        },
+        "gueltig_bis": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nur bei vergleich_angeboten, optional: Das Angebot gilt bis zum Ablauf dieses Tags (Kap. 6, E-58).",
+          "title": "Gueltig Bis"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "examples": [
+                "125.30"
+              ],
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rate"
+        },
+        "titel": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nur bei Zustellung, Rechtskraft oder Errichtung eines Titels, optional: der Schlüssel des Titels der Akte (E-59).",
+          "title": "Titel"
+        },
+        "typ": {
+          "$ref": "#/$defs/Ereignistyp"
+        },
+        "uhrzeit": {
+          "anyOf": [
+            {
+              "description": "Uhrzeit ohne Zeitzone, so wie eingegeben, als HH:MM (Kap. 4.5, E-57).",
+              "examples": [
+                "10:15"
+              ],
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uhrzeit"
+        },
+        "umfang": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bestreitensumfang"
+            },
+            {
+              "$ref": "#/$defs/Erlassumfang"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bei forderung_bestritten Pflicht: Umfang des Bestreitens (ganz, teilweise); Angabe, keine Rechengröße (E-57). Bei erlass Pflicht: rest für die ganze Restschuld oder betrag (E-58).",
+          "title": "Umfang"
+        },
+        "versaeumnisurteil": {
+          "default": false,
+          "title": "Versaeumnisurteil",
+          "type": "boolean"
+        },
+        "vertreter": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nur bei vertreterwechsel: der Vertreter ab diesem Tag; ohne Angabe heißt „kein Vertreter“ (E-59).",
+          "title": "Vertreter"
+        },
+        "von": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Vergleichspartei"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nur bei vergleich_angeboten und dort Pflicht: wer den Vergleich anbietet (E-58)."
+        },
+        "zahlbar_bis": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nur bei vergleich_vereinbart und dort Pflicht: bis wann der Betrag zu zahlen ist (E-58).",
+          "title": "Zahlbar Bis"
+        }
+      },
+      "required": [
+        "typ",
+        "datum"
+      ],
+      "title": "EreignisPaket",
+      "type": "object"
+    },
+    "Ereignistyp": {
+      "description": "Ereignistypen in Release 1 (Kap. 4.5).",
+      "enum": [
+        "zustellung_mahnbescheid",
+        "zustellung_vollstreckungsbescheid",
+        "zustellung_urteil",
+        "rechtskraft",
+        "errichtung_titel",
+        "eintragungsanordnung",
+        "zahlung",
+        "vollstreckungsantrag",
+        "vollstreckungshandlung",
+        "anerkenntnis",
+        "glaeubigerwechsel",
+        "anrechnung_abgelehnt",
+        "ausgleich",
+        "quittung_erhalten",
+        "titel_erhalten",
+        "loeschung_schuldnerverzeichnis",
+        "erledigt_gemeldet_auskunftei",
+        "verjaehrung_eingewandt",
+        "einspruch",
+        "mahnverfahren_ohne_titel_beendet",
+        "letzte_verfahrenshandlung",
+        "verzug_eingetreten",
+        "zustellung_kostenfestsetzungsbeschluss",
+        "akte_geschlossen",
+        "ratenplan_vereinbart",
+        "ratenplan_beendet",
+        "vollstreckungsmassnahme_begonnen",
+        "vollstreckungsmassnahme_aufgehoben",
+        "forderung_bestritten",
+        "bestreiten_beendet",
+        "sofortige_beschwerde",
+        "erinnerung",
+        "akte_irrtuemlich",
+        "vertreterwechsel",
+        "schriftverkehr",
+        "akte_ruht",
+        "akte_wieder_aufgenommen",
+        "vergleich_angeboten",
+        "vergleich_vereinbart",
+        "vergleich_gescheitert",
+        "erlass"
+      ],
+      "title": "Ereignistyp",
+      "type": "string"
+    },
+    "Erlassumfang": {
+      "description": "Umfang eines Erlasses (Kap. 4.5, E-58): die ganze Restschuld oder ein Betrag.",
+      "enum": [
+        "rest",
+        "betrag"
+      ],
+      "title": "Erlassumfang",
+      "type": "string"
+    },
+    "GlaeubigerListe": {
+      "items": {
+        "$ref": "#/$defs/GlaeubigerPaket"
+      },
+      "title": "GlaeubigerListe",
+      "type": "array"
+    },
+    "GlaeubigerPaket": {
+      "additionalProperties": false,
+      "description": "Ein Gläubiger; ein schon übernommener wird wiederverwendet, nicht geändert.",
+      "properties": {
+        "anschrift": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anschrift"
+        },
+        "ansprechpartner": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ansprechpartner"
+        },
+        "art": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Glaeubigerart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "email": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Email"
+        },
+        "herkunft": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Herkunft",
+          "type": "string"
+        },
+        "iban": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iban"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "notiz": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notiz"
+        },
+        "telefon": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Telefon"
+        }
+      },
+      "required": [
+        "name",
+        "herkunft"
+      ],
+      "title": "GlaeubigerPaket",
+      "type": "object"
+    },
+    "Glaeubigerart": {
+      "description": "Art eines Gläubigers (Kap. 4.5, E-57); eine Angabe des Nutzers, keine Rechengröße.",
+      "enum": [
+        "originaerglaeubiger",
+        "inkasso",
+        "erwerber",
+        "rechtsanwalt",
+        "sonstige"
+      ],
+      "title": "Glaeubigerart",
+      "type": "string"
+    },
+    "Gruppe": {
+      "description": "Gruppe, auf die eine Zahlung angerechnet wird (Kap. 5.3).",
+      "enum": [
+        "kosten",
+        "zinsen",
+        "hauptforderung"
+      ],
+      "title": "Gruppe",
+      "type": "string"
+    },
+    "Nachweis": {
+      "description": "Ob ein Titel vorliegt oder der Gläubiger ihn nur behauptet (Kap. 4.5, E-59, P-28).",
+      "enum": [
+        "liegt_vor",
+        "behauptet"
+      ],
+      "title": "Nachweis",
+      "type": "string"
+    },
+    "ParameterPaket": {
+      "additionalProperties": false,
+      "properties": {
+        "anrechnung": {
+          "$ref": "#/$defs/Anrechnungsregel",
+          "default": "bgb_367"
+        },
+        "reihenfolge": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Gruppe"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reihenfolge"
+        },
+        "tageszaehlung": {
+          "$ref": "#/$defs/Tageszaehlung",
+          "default": "act_365"
+        },
+        "teilung": {
+          "$ref": "#/$defs/Teilung",
+          "default": "kalender"
+        },
+        "teilungstage": {
+          "items": {
+            "format": "date",
+            "type": "string"
+          },
+          "title": "Teilungstage",
+          "type": "array"
+        },
+        "zahltag": {
+          "$ref": "#/$defs/Zahltag",
+          "default": "alter_betrag"
+        },
+        "zinsbeginn": {
+          "$ref": "#/$defs/Zinsbeginn",
+          "default": "genannter_tag"
+        }
+      },
+      "title": "ParameterPaket",
+      "type": "object"
+    },
+    "Schriftrichtung": {
+      "description": "Richtung eines Schriftverkehrs (Kap. 4.5, E-57); ``intern`` ist eine eigene Notiz.",
+      "enum": [
+        "eingehend",
+        "ausgehend",
+        "intern"
+      ],
+      "title": "Schriftrichtung",
+      "type": "string"
+    },
+    "SchriftverkehrPaket": {
+      "additionalProperties": false,
+      "properties": {
+        "art": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Eine Zeile bis 300 Zeichen, etwa „Brief“ oder „Telefonat“.",
+          "title": "Art"
+        },
+        "belege": {
+          "description": "Schlüssel von Dokumenten derselben Akte oder desselben Eintrags.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]*$",
+            "type": "string"
+          },
+          "title": "Belege",
+          "type": "array"
+        },
+        "datum": {
+          "format": "date",
+          "title": "Datum",
+          "type": "string"
+        },
+        "richtung": {
+          "$ref": "#/$defs/Schriftrichtung"
+        },
+        "text": {
+          "maxLength": 10000,
+          "title": "Text",
+          "type": "string"
+        },
+        "uhrzeit": {
+          "anyOf": [
+            {
+              "description": "Uhrzeit ohne Zeitzone, so wie eingegeben, als HH:MM (Kap. 4.5, E-57).",
+              "examples": [
+                "10:15"
+              ],
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uhrzeit"
+        }
+      },
+      "required": [
+        "datum",
+        "richtung",
+        "text"
+      ],
+      "title": "SchriftverkehrPaket",
+      "type": "object"
+    },
+    "StandListe": {
+      "items": {
+        "$ref": "#/$defs/StandPaket"
+      },
+      "title": "StandListe",
+      "type": "array"
+    },
+    "StandPaket": {
+      "additionalProperties": false,
+      "description": "Ein Liquiditätsstand, wie in der Oberfläche (E-61).",
+      "properties": {
+        "einmalsumme": {
+          "anyOf": [
+            {
+              "examples": [
+                "125.30"
+              ],
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Verfügbare Einmalsumme in Euro, nicht negativ.",
+          "title": "Einmalsumme"
+        },
+        "notiz": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notiz"
+        },
+        "pfaendbares_einkommen": {
+          "anyOf": [
+            {
+              "examples": [
+                "125.30"
+              ],
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pfändbares Einkommen je Monat in Euro, nicht negativ.",
+          "title": "Pfaendbares Einkommen"
+        },
+        "quote_insolvenzplan": {
+          "anyOf": [
+            {
+              "examples": [
+                "5",
+                "4.12"
+              ],
+              "pattern": "^-?[0-9]{1,3}(\\.[0-9]{1,4})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Quote eines Insolvenzplans in Prozent, 0 bis 100.",
+          "title": "Quote Insolvenzplan"
+        },
+        "stichtag": {
+          "format": "date",
+          "title": "Stichtag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stichtag"
+      ],
+      "title": "StandPaket",
+      "type": "object"
+    },
+    "Stelle": {
+      "description": "Wer ein Aktenzeichen einer Akte vergeben hat (Kap. 4.5, E-59).",
+      "enum": [
+        "glaeubiger",
+        "vertreter",
+        "gericht",
+        "gerichtsvollzieher",
+        "behoerde",
+        "sonstige"
+      ],
+      "title": "Stelle",
+      "type": "string"
+    },
+    "Tageszaehlung": {
+      "description": "Aktenparameter ``tageszaehlung`` (Kap. 5.1, E-22, E-31, E-34).",
+      "enum": [
+        "act_365",
+        "act_act",
+        "act_360",
+        "30_360"
+      ],
+      "title": "Tageszaehlung",
+      "type": "string"
+    },
+    "Teilung": {
+      "description": "Aktenparameter ``teilung`` (Kap. 5.1, E-32).",
+      "enum": [
+        "kalender",
+        "satzwechsel"
+      ],
+      "title": "Teilung",
+      "type": "string"
+    },
+    "TitelPaket": {
+      "additionalProperties": false,
+      "description": "Titel der Akte; Ereignisse verweisen über ``schluessel`` auf ihn.",
+      "properties": {
+        "aktenzeichen": {
+          "minLength": 1,
+          "title": "Aktenzeichen",
+          "type": "string"
+        },
+        "art": {
+          "$ref": "#/$defs/Titelart"
+        },
+        "erlassen_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Erlassen Am"
+        },
+        "land": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Land"
+        },
+        "nachweis": {
+          "$ref": "#/$defs/Nachweis"
+        },
+        "schluessel": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]*$",
+          "title": "Schluessel",
+          "type": "string"
+        },
+        "stelle": {
+          "description": "Gericht oder Behörde, eine Zeile.",
+          "minLength": 1,
+          "title": "Stelle",
+          "type": "string"
+        }
+      },
+      "required": [
+        "art",
+        "stelle",
+        "aktenzeichen",
+        "nachweis",
+        "schluessel"
+      ],
+      "title": "TitelPaket",
+      "type": "object"
+    },
+    "Titelart": {
+      "description": "Art eines Titels der Akte (Kap. 4.5, E-59); eine Angabe des Nutzers.",
+      "enum": [
+        "vollstreckungsbescheid",
+        "urteil",
+        "versaeumnisurteil",
+        "kostenfestsetzungsbeschluss",
+        "vergleich_gerichtlich",
+        "vollstreckbare_urkunde",
+        "verwaltungsakt",
+        "sonstiger",
+        "unbekannt"
+      ],
+      "title": "Titelart",
+      "type": "string"
+    },
+    "Vergleichspartei": {
+      "description": "Wer einen Vergleich anbietet (Kap. 4.5, E-58).",
+      "enum": [
+        "glaeubiger",
+        "schuldner"
+      ],
+      "title": "Vergleichspartei",
+      "type": "string"
+    },
+    "Vergleichswert": {
+      "additionalProperties": false,
+      "description": "Restschuld zu einem Stichtag aus dem Programm, aus dem übernommen wird (Gegenprobe).\n\nWeicht die berechnete Restschuld ab, wird die Akte nicht übernommen, außer die Abweichung\nist mit Begründung bestätigt; die Begründung steht dann verschlüsselt in der Notiz der Akte\n(E-62).",
+      "properties": {
+        "abweichung_bestaetigt": {
+          "default": false,
+          "title": "Abweichung Bestaetigt",
+          "type": "boolean"
+        },
+        "begruendung": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Begruendung"
+        },
+        "restschuld": {
+          "examples": [
+            "125.30"
+          ],
+          "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$",
+          "title": "Restschuld",
+          "type": "string"
+        },
+        "stichtag": {
+          "format": "date",
+          "title": "Stichtag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stichtag",
+        "restschuld"
+      ],
+      "title": "Vergleichswert",
+      "type": "object"
+    },
+    "VertreterListe": {
+      "items": {
+        "$ref": "#/$defs/VertreterPaket"
+      },
+      "title": "VertreterListe",
+      "type": "array"
+    },
+    "VertreterPaket": {
+      "additionalProperties": false,
+      "description": "Ein Vertreter; ein schon übernommener wird wiederverwendet, nicht geändert.",
+      "properties": {
+        "anschrift": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anschrift"
+        },
+        "ansprechpartner": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ansprechpartner"
+        },
+        "art": {
+          "$ref": "#/$defs/Vertreterart"
+        },
+        "email": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Email"
+        },
+        "herkunft": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Herkunft",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "notiz": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notiz"
+        },
+        "telefon": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Telefon"
+        }
+      },
+      "required": [
+        "name",
+        "art",
+        "herkunft"
+      ],
+      "title": "VertreterPaket",
+      "type": "object"
+    },
+    "Vertreterart": {
+      "description": "Art eines Vertreters (Kap. 4.5, E-59); eine Angabe des Nutzers, keine Rechengröße.",
+      "enum": [
+        "inkasso",
+        "rechtsanwalt",
+        "sonstige"
+      ],
+      "title": "Vertreterart",
+      "type": "string"
+    },
+    "WiedervorlagePaket": {
+      "additionalProperties": false,
+      "properties": {
+        "betreff": {
+          "description": "Eine Zeile bis 300 Zeichen.",
+          "title": "Betreff",
+          "type": "string"
+        },
+        "erledigt_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Erledigt Am"
+        },
+        "faellig_am": {
+          "format": "date",
+          "title": "Faellig Am",
+          "type": "string"
+        },
+        "kategorie": {
+          "$ref": "#/$defs/Wiedervorlagekategorie"
+        },
+        "notiz": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notiz"
+        }
+      },
+      "required": [
+        "betreff",
+        "kategorie",
+        "faellig_am"
+      ],
+      "title": "WiedervorlagePaket",
+      "type": "object"
+    },
+    "Wiedervorlagekategorie": {
+      "description": "Kategorie einer Wiedervorlage (Kap. 4.5, E-57). Eine Frist aus einem Verfahren, das der\nKatalog in Kap. 5.4 nicht kennt, trägt der Nutzer als ``rechtsbehelf_ausserhalb_katalog``\nein.",
+      "enum": [
+        "wiedervorlage",
+        "frist_gegenseite",
+        "eigene_frist",
+        "rechtsbehelf_ausserhalb_katalog",
+        "kontrolle"
+      ],
+      "title": "Wiedervorlagekategorie",
+      "type": "string"
+    },
+    "Zahltag": {
+      "description": "Aktenparameter ``zahltag`` (Kap. 5.1, E-30).",
+      "enum": [
+        "alter_betrag",
+        "verminderter_betrag"
+      ],
+      "title": "Zahltag",
+      "type": "string"
+    },
+    "ZahlungPaket": {
+      "additionalProperties": false,
+      "description": "Zahlung; sie wird gebucht wie in der Oberfläche und ist kein Ereignis im Paket.",
+      "properties": {
+        "belege": {
+          "description": "Schlüssel von Dokumenten derselben Akte oder desselben Eintrags.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]*$",
+            "type": "string"
+          },
+          "title": "Belege",
+          "type": "array"
+        },
+        "betrag": {
+          "examples": [
+            "125.30"
+          ],
+          "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$",
+          "title": "Betrag",
+          "type": "string"
+        },
+        "datum": {
+          "format": "date",
+          "title": "Datum",
+          "type": "string"
+        }
+      },
+      "required": [
+        "datum",
+        "betrag"
+      ],
+      "title": "ZahlungPaket",
+      "type": "object"
+    },
+    "Zinsbeginn": {
+      "description": "Aktenparameter ``zinsbeginn`` (Kap. 5.1, E-24).",
+      "enum": [
+        "genannter_tag",
+        "folgetag"
+      ],
+      "title": "Zinsbeginn",
+      "type": "string"
+    },
+    "ZinsregelPaket": {
+      "additionalProperties": false,
+      "properties": {
+        "ab": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ab"
+        },
+        "aufschlag": {
+          "anyOf": [
+            {
+              "examples": [
+                "5",
+                "4.12"
+              ],
+              "pattern": "^-?[0-9]{1,3}(\\.[0-9]{1,4})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aufschlag"
+        },
+        "bis": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bis"
+        },
+        "satz": {
+          "anyOf": [
+            {
+              "examples": [
+                "5",
+                "4.12"
+              ],
+              "pattern": "^-?[0-9]{1,3}(\\.[0-9]{1,4})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Satz"
+        },
+        "typ": {
+          "$ref": "#/$defs/Zinsregeltyp"
+        }
+      },
+      "required": [
+        "typ"
+      ],
+      "title": "ZinsregelPaket",
+      "type": "object"
+    },
+    "Zinsregeltyp": {
+      "description": "Typ einer Zinsregel (Kap. 5.2, Tabelle).",
+      "enum": [
+        "gesetzlich_288_1",
+        "gesetzlich_288_2",
+        "kostenfestsetzung",
+        "basiszins_plus",
+        "fest",
+        "keine"
+      ],
+      "title": "Zinsregeltyp",
+      "type": "string"
+    }
+  },
   "$id": "urn:finanzmanager:uebernahme:1",
-  "title": "Übernahmepaket des Finanzmanagers, Fassung 1",
-  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "properties": {
+    "akten": {
+      "$ref": "#/$defs/AktenListe"
+    },
+    "eintraege_am_glaeubiger": {
+      "$ref": "#/$defs/EintraegeAmGlaeubiger",
+      "default": null
+    },
+    "fassung": {
+      "const": 1,
+      "title": "Fassung",
+      "type": "integer"
+    },
+    "format": {
+      "const": "finanzmanager-uebernahme",
+      "title": "Format",
+      "type": "string"
+    },
+    "glaeubiger": {
+      "$ref": "#/$defs/GlaeubigerListe"
+    },
+    "liquiditaet": {
+      "$ref": "#/$defs/StandListe",
+      "default": null
+    },
+    "vertreter": {
+      "$ref": "#/$defs/VertreterListe",
+      "default": null
+    }
+  },
   "required": [
     "format",
     "fassung",
     "glaeubiger",
     "akten"
   ],
-  "properties": {
-    "format": {
-      "const": "finanzmanager-uebernahme"
-    },
-    "fassung": {
-      "const": 1
-    },
-    "glaeubiger": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/glaeubiger"
-      }
-    },
-    "vertreter": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/vertreter"
-      }
-    },
-    "akten": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/akte"
-      }
-    },
-    "eintraege_am_glaeubiger": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/eintrag_am_glaeubiger"
-      }
-    },
-    "liquiditaet": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/liquiditaetsstand"
-      }
-    }
-  },
-  "$defs": {
-    "herkunft": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9_-]{1,64}$"
-    },
-    "betrag": {
-      "type": "string",
-      "pattern": "^[0-9]{1,15}(\\.[0-9]{1,2})?$"
-    },
-    "prozent": {
-      "type": "string",
-      "pattern": "^-?[0-9]{1,3}(\\.[0-9]{1,4})?$"
-    },
-    "datum": {
-      "type": "string",
-      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
-    },
-    "zeile": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 300,
-      "pattern": "^[^\\u0000-\\u001f]*$"
-    },
-    "langtext": {
-      "type": "string",
-      "maxLength": 20000
-    },
-    "anschrift": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "zeilen"
-      ],
-      "properties": {
-        "zeilen": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/zeile"
-          },
-          "maxItems": 4
-        },
-        "plz": {
-          "type": "string",
-          "pattern": "^[0-9]{5}$"
-        },
-        "ort": {
-          "$ref": "#/$defs/zeile"
-        }
-      }
-    },
-    "kontakt": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "ansprechpartner": {
-          "$ref": "#/$defs/zeile"
-        },
-        "telefon": {
-          "$ref": "#/$defs/zeile"
-        },
-        "email": {
-          "$ref": "#/$defs/zeile"
-        }
-      }
-    },
-    "beleg": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "description": "Schlüssel eines Dokuments derselben Akte oder desselben Gläubigers"
-    },
-    "glaeubiger": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "herkunft",
-        "name",
-        "art"
-      ],
-      "properties": {
-        "herkunft": {
-          "$ref": "#/$defs/herkunft"
-        },
-        "name": {
-          "$ref": "#/$defs/zeile"
-        },
-        "art": {
-          "enum": [
-            "originaerglaeubiger",
-            "inkasso",
-            "erwerber",
-            "rechtsanwalt",
-            "sonstige"
-          ]
-        },
-        "anschrift": {
-          "$ref": "#/$defs/anschrift"
-        },
-        "iban": {
-          "type": "string",
-          "pattern": "^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$"
-        },
-        "kontakt": {
-          "$ref": "#/$defs/kontakt"
-        },
-        "notiz": {
-          "$ref": "#/$defs/langtext"
-        }
-      }
-    },
-    "vertreter": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "herkunft",
-        "name",
-        "art"
-      ],
-      "properties": {
-        "herkunft": {
-          "$ref": "#/$defs/herkunft"
-        },
-        "name": {
-          "$ref": "#/$defs/zeile"
-        },
-        "art": {
-          "enum": [
-            "inkasso",
-            "rechtsanwalt",
-            "sonstige"
-          ]
-        },
-        "anschrift": {
-          "$ref": "#/$defs/anschrift"
-        },
-        "kontakt": {
-          "$ref": "#/$defs/kontakt"
-        },
-        "notiz": {
-          "$ref": "#/$defs/langtext"
-        }
-      }
-    },
-    "akte": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "herkunft",
-        "glaeubiger",
-        "parameter",
-        "bestandteile",
-        "ereignisse",
-        "zahlungen"
-      ],
-      "properties": {
-        "herkunft": {
-          "$ref": "#/$defs/herkunft"
-        },
-        "glaeubiger": {
-          "$ref": "#/$defs/herkunft"
-        },
-        "eroeffnet_am": {
-          "$ref": "#/$defs/datum"
-        },
-        "verbraucherdarlehen": {
-          "type": "boolean"
-        },
-        "oeffentlich_rechtlich": {
-          "type": "boolean"
-        },
-        "parameter": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "anrechnung",
-            "tageszaehlung",
-            "zinsbeginn",
-            "zahltag",
-            "teilung"
-          ],
-          "properties": {
-            "anrechnung": {
-              "enum": [
-                "bgb_367",
-                "bgb_497",
-                "individuell"
-              ]
-            },
-            "reihenfolge": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "tageszaehlung": {
-              "enum": [
-                "act_365",
-                "act_act",
-                "act_360",
-                "30_360"
-              ]
-            },
-            "zinsbeginn": {
-              "enum": [
-                "genannter_tag",
-                "folgetag"
-              ]
-            },
-            "zahltag": {
-              "enum": [
-                "alter_betrag",
-                "verminderter_betrag"
-              ]
-            },
-            "teilung": {
-              "enum": [
-                "kalender",
-                "satzwechsel"
-              ]
-            },
-            "teilungstage": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/datum"
-              }
-            }
-          }
-        },
-        "rechtsgrund": {
-          "type": "string",
-          "maxLength": 1000
-        },
-        "notiz": {
-          "$ref": "#/$defs/langtext"
-        },
-        "einschaetzung": {
-          "$ref": "#/$defs/langtext"
-        },
-        "aktenzeichen": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "stelle",
-              "aktenzeichen"
-            ],
-            "properties": {
-              "stelle": {
-                "enum": [
-                  "glaeubiger",
-                  "vertreter",
-                  "gericht",
-                  "gerichtsvollzieher",
-                  "behoerde",
-                  "sonstige"
-                ]
-              },
-              "vertreter": {
-                "$ref": "#/$defs/herkunft"
-              },
-              "aktenzeichen": {
-                "$ref": "#/$defs/zeile"
-              }
-            }
-          }
-        },
-        "titel": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "schluessel",
-              "art",
-              "nachweis"
-            ],
-            "properties": {
-              "schluessel": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              },
-              "art": {
-                "enum": [
-                  "vollstreckungsbescheid",
-                  "urteil",
-                  "versaeumnisurteil",
-                  "kostenfestsetzungsbeschluss",
-                  "vergleich_gerichtlich",
-                  "vollstreckbare_urkunde",
-                  "verwaltungsakt",
-                  "sonstiger",
-                  "unbekannt"
-                ]
-              },
-              "stelle": {
-                "$ref": "#/$defs/zeile"
-              },
-              "land": {
-                "type": "string",
-                "pattern": "^DE-[A-Z]{2}$"
-              },
-              "aktenzeichen": {
-                "$ref": "#/$defs/zeile"
-              },
-              "erlassen_am": {
-                "$ref": "#/$defs/datum"
-              },
-              "nachweis": {
-                "enum": [
-                  "liegt_vor",
-                  "behauptet"
-                ]
-              }
-            }
-          }
-        },
-        "bestandteile": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kennung",
-              "art",
-              "betrag"
-            ],
-            "properties": {
-              "kennung": {
-                "type": "string",
-                "pattern": "^[a-z0-9_-]{1,64}$"
-              },
-              "art": {
-                "enum": [
-                  "hauptforderung",
-                  "zinsen",
-                  "kosten_vorgerichtlich",
-                  "kosten_verfahren",
-                  "kosten_vollstreckung"
-                ]
-              },
-              "betrag": {
-                "$ref": "#/$defs/betrag"
-              },
-              "entstanden_am": {
-                "$ref": "#/$defs/datum"
-              },
-              "faellig_am": {
-                "$ref": "#/$defs/datum"
-              },
-              "kenntnis_am": {
-                "$ref": "#/$defs/datum"
-              },
-              "zinsregeln": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "typ",
-                    "ab"
-                  ],
-                  "properties": {
-                    "typ": {
-                      "enum": [
-                        "gesetzlich_288_1",
-                        "gesetzlich_288_2",
-                        "kostenfestsetzung",
-                        "basiszins_plus",
-                        "fest",
-                        "keine"
-                      ]
-                    },
-                    "aufschlag": {
-                      "$ref": "#/$defs/prozent"
-                    },
-                    "satz": {
-                      "$ref": "#/$defs/prozent"
-                    },
-                    "ab": {
-                      "$ref": "#/$defs/datum"
-                    },
-                    "bis": {
-                      "$ref": "#/$defs/datum"
-                    },
-                    "quelle": {
-                      "$ref": "#/$defs/zeile"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "zahlungen": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "datum",
-              "betrag"
-            ],
-            "properties": {
-              "datum": {
-                "$ref": "#/$defs/datum"
-              },
-              "betrag": {
-                "$ref": "#/$defs/betrag"
-              },
-              "zurueckgegeben": {
-                "type": "boolean",
-                "description": "Rücklastschrift (P-17)"
-              },
-              "belege": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/beleg"
-                }
-              }
-            }
-          }
-        },
-        "ereignisse": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "typ",
-              "datum"
-            ],
-            "properties": {
-              "typ": {
-                "type": "string",
-                "not": {
-                  "const": "zahlung"
-                },
-                "description": "Ereignistyp der API (Fachkonzept Kap. 4.5); Zahlungen stehen nur unter zahlungen, unbekannte Typen brechen ab"
-              },
-              "datum": {
-                "$ref": "#/$defs/datum"
-              },
-              "uhrzeit": {
-                "type": "string",
-                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-              },
-              "titel": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64,
-                "description": "Schlüssel eines Titels der Akte, bei Zustellung, Rechtskraft und Errichtung"
-              },
-              "angaben": {
-                "type": "object",
-                "description": "je Typ wie in der API; unbekannte Angaben führen zum Abbruch"
-              },
-              "text": {
-                "type": "string",
-                "maxLength": 10000,
-                "description": "nur bei schriftverkehr; Richtung und Art stehen in angaben"
-              },
-              "belege": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/beleg"
-                }
-              }
-            }
-          }
-        },
-        "wiedervorlagen": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/wiedervorlage"
-          }
-        },
-        "dokumente": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/dokument"
-          }
-        },
-        "vergleichswert": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "stichtag",
-            "restschuld"
-          ],
-          "properties": {
-            "stichtag": {
-              "$ref": "#/$defs/datum"
-            },
-            "restschuld": {
-              "$ref": "#/$defs/betrag"
-            },
-            "abweichung_bestaetigt": {
-              "type": "boolean"
-            },
-            "begruendung": {
-              "type": "string",
-              "maxLength": 2000
-            }
-          }
-        }
-      }
-    },
-    "wiedervorlage": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "betreff",
-        "kategorie",
-        "faellig_am"
-      ],
-      "properties": {
-        "betreff": {
-          "$ref": "#/$defs/zeile"
-        },
-        "kategorie": {
-          "enum": [
-            "wiedervorlage",
-            "frist_gegenseite",
-            "eigene_frist",
-            "rechtsbehelf_ausserhalb_katalog",
-            "kontrolle"
-          ]
-        },
-        "faellig_am": {
-          "$ref": "#/$defs/datum"
-        },
-        "erledigt_am": {
-          "$ref": "#/$defs/datum"
-        },
-        "notiz": {
-          "$ref": "#/$defs/langtext"
-        }
-      }
-    },
-    "eintrag_am_glaeubiger": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "glaeubiger"
-      ],
-      "properties": {
-        "glaeubiger": {
-          "$ref": "#/$defs/herkunft"
-        },
-        "schriftverkehr": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/schriftverkehr"
-          }
-        },
-        "wiedervorlagen": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/wiedervorlage"
-          }
-        },
-        "dokumente": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/dokument"
-          }
-        }
-      }
-    },
-    "liquiditaetsstand": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "stichtag"
-      ],
-      "properties": {
-        "stichtag": {
-          "$ref": "#/$defs/datum"
-        },
-        "pfaendbares_einkommen": {
-          "$ref": "#/$defs/betrag"
-        },
-        "einmalsumme": {
-          "$ref": "#/$defs/betrag"
-        },
-        "insolvenzplanquote": {
-          "$ref": "#/$defs/prozent"
-        },
-        "notiz": {
-          "$ref": "#/$defs/langtext"
-        }
-      }
-    },
-    "dokument": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "schluessel",
-        "datei",
-        "sha256"
-      ],
-      "properties": {
-        "schluessel": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
-        },
-        "datei": {
-          "type": "string",
-          "pattern": "^dokumente/[^/]{1,255}$"
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "bezeichnung": {
-          "type": "string",
-          "maxLength": 2000
-        },
-        "datum_des_schreibens": {
-          "$ref": "#/$defs/datum"
-        },
-        "versendet_am": {
-          "$ref": "#/$defs/datum"
-        },
-        "gegenstandslos": {
-          "type": "boolean"
-        }
-      }
-    },
-    "schriftverkehr": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "datum",
-        "richtung",
-        "text"
-      ],
-      "properties": {
-        "datum": {
-          "$ref": "#/$defs/datum"
-        },
-        "uhrzeit": {
-          "type": "string",
-          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-        },
-        "richtung": {
-          "enum": [
-            "eingehend",
-            "ausgehend",
-            "intern"
-          ]
-        },
-        "art": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 300,
-          "pattern": "^[^\\u0000-\\u001f]*$"
-        },
-        "text": {
-          "type": "string",
-          "maxLength": 10000
-        },
-        "belege": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/beleg"
-          }
-        }
-      }
-    }
-  },
-  "description": "Übernahmepaket (Fachkonzept Kap. 8, E-63). Beträge als Text in Euro, Zinssätze als Text in Prozent, Daten als JJJJ-MM-TT. Welche Angaben ein Ereignis je Typ trägt, prüft das Programm wie die API; unbekannte Felder und Werte brechen ab."
+  "title": "Übernahmepaket des Finanzmanagers",
+  "type": "object"
 }
