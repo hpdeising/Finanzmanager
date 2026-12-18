@@ -307,6 +307,34 @@ def test_word_dokument(client: TestClient) -> None:
     assert "AZ-7" in inhalt
 
 
+@pytest.mark.parametrize(
+    ("nachweis", "erwartet"), [(None, False), ("liegt_vor", False), ("behauptet", True)]
+)
+def test_v01_bittet_bei_behauptetem_titel_um_eine_kopie(
+    client: TestClient, nachweis: str | None, erwartet: bool
+) -> None:
+    """Entscheidung vom 18.12.2026 (Kap. 5.5, E-59): Der Satz steht in V-01 nur, wenn die Akte
+    einen Titel hat, den der Gläubiger nur behauptet."""
+    akte_id = akte(client)
+    if nachweis is not None:
+        antwort = client.post(
+            f"{V}/akten/{akte_id}/titel",
+            json={
+                "art": "vollstreckungsbescheid",
+                "stelle": "Amtsgericht Beispielstadt",
+                "aktenzeichen": "25-0000001-0-1",
+                "nachweis": nachweis,
+            },
+        )
+        assert antwort.status_code == 201, antwort.text
+    antwort = erzeuge(client, akte_id, "V-01")
+    assert antwort.status_code == 200, antwort.text
+    assert (
+        "Bitte senden Sie mir außerdem eine Kopie des Titels, auf den Sie die Forderung stützen."
+        in text(antwort.content)
+    ) is erwartet
+
+
 def test_pdf(neuer_client: Fabrik, gotenberg: Gotenberg) -> None:
     client = neuer_client(gotenberg)
     akte_id = akte(client)

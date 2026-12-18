@@ -125,7 +125,6 @@ export function NeueAkte({ angelegt }: { angelegt: (id: string) => void }) {
             checked={oeffentlichRechtlich}
             onChange={(e) => setOeffentlichRechtlich(e.target.checked)}
           />
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Kennzeichen. */}
           <label className="kern-label" htmlFor="oeffentlich-rechtlich">
             Öffentlich-rechtliche Forderung, etwa aus einem Bescheid einer Behörde
           </label>

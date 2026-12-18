@@ -75,7 +75,6 @@ def ereignis(
     """
     if eingabe.typ is Ereignistyp.FORDERUNG_BESTRITTEN and eingabe.umfang is None:
         # Ein neues Bestreiten nennt seinen Umfang (E-57); ältere ohne Umfang bleiben gültig.
-        # Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
         msg = "Beim Bestreiten fehlt der Umfang: ganz oder teilweise."
         raise EingabeUngueltigError(msg)
     return Ereignis(

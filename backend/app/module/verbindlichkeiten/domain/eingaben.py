@@ -174,10 +174,7 @@ def erlasse_aus(ereignisse: Iterable["Ereignis"]) -> tuple[Erlass, ...]:
 def _pruefe_erlass(
     umfang: Erlassumfang | None, betrag: Decimal | None, bestandteile: tuple[str, ...]
 ) -> None:
-    """Angaben eines Erlasses (Kap. 4.5, E-58, P-27).
-
-    Vorschlag für den Wortlaut, den Henry entscheidet (M9b): alle Meldungen hier.
-    """
+    """Angaben eines Erlasses (Kap. 4.5, E-58, P-27)."""
     if umfang is None:
         _fehler("Beim Erlass fehlt der Umfang: der ganze Rest oder ein Betrag.")
     if umfang is Erlassumfang.BETRAG and betrag is None:
@@ -344,8 +341,6 @@ class Ereignis:
             and self.datum is None
         ):
             # Ohne Datum zählte das Ereignis für das Merkmal ``ruhend`` nie (Kap. 6, E-57).
-            # Vorschlag für den Wortlaut, den Henry entscheidet (M9b), wie die drei Meldungen
-            # zum bestrittenen Betrag unten.
             _fehler("Ruhen und Wiederaufnahme brauchen ein Datum.")
         if self.vertreter_id is not None and self.typ is not Ereignistyp.VERTRETERWECHSEL:
             _fehler("vertreter gibt es nur bei vertreterwechsel.")
@@ -401,8 +396,7 @@ class Ereignis:
                 _fehler("bestandteile gibt es nur bei erlass.")
             return
         if self.datum is None:
-            # Ohne Tag wirkt ein Erlass auf keine Berechnung (Kap. 5.2). Vorschlag für den
-            # Wortlaut, den Henry entscheidet (M9b).
+            # Ohne Tag wirkt ein Erlass auf keine Berechnung (Kap. 5.2).
             _fehler("Ein Erlass braucht ein Datum.")
         if self.umfang is not None and not isinstance(self.umfang, Erlassumfang):
             _fehler("Ein Erlass hat den Umfang rest oder betrag.")
@@ -424,7 +418,6 @@ class Ereignis:
             return
         self._pruefe_erlass()
         if self.typ in VERGLEICHSEREIGNISSE and self.datum is None:
-            # Vorschlag für den Wortlaut, den Henry entscheidet (M9b), wie die Meldungen unten.
             _fehler("Ein Ereignis zum Vergleich braucht ein Datum.")
         if self.von is not None and not angeboten:
             _fehler("von gibt es nur bei vergleich_angeboten.")

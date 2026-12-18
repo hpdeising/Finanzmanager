@@ -7,6 +7,8 @@ und den Schlüsselbund zum Verschlüsseln. Dokumente legt die Einheit über ``le
 ab: Der Kern liest die Datei aus dem Archiv, prüft sie erneut und verschlüsselt sie. Im
 Probelauf entsteht dabei keine Datei in der Ablage; den Eintrag in der Datenbank rollt der Kern
 am Ende zurück. Scheitert die Einheit im echten Lauf, entfernt der Kern ihre Dateien wieder.
+Einen Hinweis zur übernommenen Einheit meldet sie über ``melde_hinweis``; der Bericht nennt ihn
+nur, wenn die Einheit übernommen wird.
 """
 
 import os
@@ -72,6 +74,13 @@ class Kontext:
     _archiv: Archiv
     _ablage: Ablage
     _geschrieben: list[uuid.UUID] = field(default_factory=list[uuid.UUID])
+    hinweise: list[str] = field(default_factory=list[str])
+    """Hinweise zur Einheit für die Ausgabe des Skripts, je mit Stelle wie bei einem Grund."""
+
+    def melde_hinweis(self, grund: str, *, stelle: str | None = None) -> None:
+        """Hinweis zur Einheit, wenn sie übernommen wird; ohne personenbezogene Daten wie bei
+        ``EinheitGescheitertError``. Ins Protokoll kommt nur ihre Anzahl."""
+        self.hinweise.append(grund if stelle is None else f"{stelle}: {grund}")
 
     def lege_dokument_an(self, verweis: Archivdatei) -> Dokument:
         """Datei des Verweises verschlüsselt ablegen und das Dokument anlegen (ohne Commit).

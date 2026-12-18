@@ -20,8 +20,7 @@ Notiz, die schon die aktuelle Schlüsselversion trägt, behält beim Ändern ihr
 das Audit-Log nur, was sich wirklich geändert hat (E-55). Werte und Notiz stehen nie in
 Protokollen, Fehlermeldungen oder im Audit-Log.
 
-Alle Funktionen schreiben ohne Commit. Die Meldungen der Fehler sind ein Vorschlag für den
-Wortlaut, den Henry entscheidet (M9b).
+Alle Funktionen schreiben ohne Commit.
 """
 
 import uuid

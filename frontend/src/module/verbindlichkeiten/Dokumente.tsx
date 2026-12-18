@@ -364,7 +364,6 @@ export function Dokumente({
         </>
       ) : (
         <>
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift und Hinweis. */}
           <h2 className="kern-heading-medium" id="dokumente">
             Dokumente am Gläubiger
           </h2>
@@ -380,7 +379,6 @@ export function Dokumente({
       {versand && (
         <div className="kern-stack" role="group" aria-labelledby="versand-angebot">
           <Meldung art="info">
-            {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
             <span id="versand-angebot">
               Versendet am {formatiereDatum(versand)}. Den Versand kannst du als ausgehenden
               Schriftverkehr erfassen; von selbst erfasst das Programm ihn nicht.
@@ -485,7 +483,6 @@ export function Dokumente({
                     {d.gegenstandslos && (
                       <>
                         {" "}
-                        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
                         <span className="kern-badge kern-badge--success">
                           <span className="kern-label">Gegenstandslos</span>
                         </span>
@@ -550,8 +547,7 @@ export function Dokumente({
         <p className="kern-body">
           {akteId !== undefined
             ? "Zu dieser Akte gibt es noch keine Dokumente."
-            : // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
-              "Am Gläubiger liegen noch keine Dokumente."}
+            : "Am Gläubiger liegen noch keine Dokumente."}
         </p>
       )}
 
@@ -739,8 +735,6 @@ function AngabenFormular({
   const setze = (teil: Partial<Entwurf>) => onEntwurf({ ...entwurf, ...teil });
   return (
     <>
-      {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift, Hinweise,
-          Beschriftungen und Meldungen des Formulars. */}
       <h3 className="kern-heading-small" id="angaben-titel">
         Angaben zu „{dokument.dateiname}“
       </h3>

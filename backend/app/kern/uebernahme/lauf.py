@@ -102,8 +102,12 @@ class _Lauf:
             _ablage=self.ablage,
         )
 
-    def fuehre_aus(self, einheit: Einheit) -> tuple[Ausgang, str | None]:
-        """Eine Einheit in ihrer Transaktion (echt) oder ihrem Sicherungspunkt (Probelauf)."""
+    def fuehre_aus(self, einheit: Einheit) -> tuple[Ausgang, list[str]]:
+        """Eine Einheit in ihrer Transaktion (echt) oder ihrem Sicherungspunkt (Probelauf).
+
+        Zurück kommen der Ausgang und die Gründe: beim Scheitern einer, nach dem Übernehmen die
+        Hinweise der Einheit.
+        """
         sicherungspunkt = None if self.echt else self.session.begin_nested()
         kontext: Kontext | None = None
         try:
@@ -124,8 +128,8 @@ class _Lauf:
                 sicherungspunkt.rollback()
             if kontext is not None:
                 kontext.raeume_auf()
-            return Ausgang.GESCHEITERT, _grund(fehler)
-        return ausgang, None
+            return Ausgang.GESCHEITERT, [_grund(fehler)]
+        return ausgang, kontext.hinweise if ausgang is Ausgang.UEBERNOMMEN else []
 
 
 def uebernimm(
@@ -181,7 +185,11 @@ def _fuehre_abschnitt_aus(
 ) -> None:
     zaehler = bericht.abschnitte.setdefault(abschnitt.feld, Zaehler())
     for einheit in abschnitt.einheiten(wert):
-        ausgang, grund = lauf.fuehre_aus(einheit)
-        zaehler.zaehle(ausgang)
-        if ausgang is not Ausgang.UEBERNOMMEN:
-            bericht.meldungen.append(Meldung(einheit.zeiger, einheit.schluessel, ausgang, grund))
+        ausgang, gruende = lauf.fuehre_aus(einheit)
+        zaehler.zaehle(ausgang, hinweis=bool(gruende))
+        if ausgang is Ausgang.UEBERSPRUNGEN:
+            bericht.meldungen.append(Meldung(einheit.zeiger, einheit.schluessel, ausgang))
+        else:
+            bericht.meldungen.extend(
+                Meldung(einheit.zeiger, einheit.schluessel, ausgang, grund) for grund in gruende
+            )

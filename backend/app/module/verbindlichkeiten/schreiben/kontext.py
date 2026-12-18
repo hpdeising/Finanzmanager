@@ -46,11 +46,13 @@ class Aktenangaben:
     """Was ein Schreiben aus der Akte übernimmt.
 
     ``zeichen`` ist das Aktenzeichen des Empfängers („Ihr Zeichen“, E-59); der Nutzer kann es
-    ändern.
+    ändern. ``behaupteter_titel``: Die Akte hat einen Titel, den der Gläubiger nur behauptet
+    (Kap. 5.5, E-59); dann bittet V-01 um eine Kopie des Titels (Entscheidung vom 18.12.2026).
     """
 
     glaeubiger: str
     zeichen: str | None
+    behaupteter_titel: bool = False
 
 
 def _pruefe_text(wert: str, was: str) -> str:
@@ -152,6 +154,7 @@ def kontext(
         "datum": datum_text(heute),
         "glaeubiger": akte.glaeubiger,
         "zeichen": _pruefe_text(akte.zeichen or "", "Ihr Zeichen"),
+        "behaupteter_titel": akte.behaupteter_titel,
     }
     for feld in art.felder:
         werte[feld.name] = _feldwert(feld, felder.get(feld.name))

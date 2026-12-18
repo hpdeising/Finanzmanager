@@ -199,7 +199,6 @@ function Raten() {
     <Zustand fehler={fehler}>
       {daten &&
         (daten.length === 0 ? (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
           <p className="kern-body">
             Keine Akte mit Zahlungen, laufendem Ratenplan oder vereinbartem Vergleich mit Rate.
           </p>
@@ -238,7 +237,6 @@ function Raten() {
                   {r.laufende_rate && formatiereBetrag(r.laufende_rate)}
                   {!r.laufende_rate && !r.vergleichsrate && "–"}
                   {r.vergleichsrate && (
-                    // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
                     <span className="fm-zeile">
                       Vergleich: {formatiereBetrag(r.vergleichsrate)}
                     </span>
@@ -424,7 +422,6 @@ function Wiedervorlagen() {
     <Zustand fehler={fehler}>
       {daten &&
         (daten.length === 0 ? (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Texte dieses Widgets.
           <p className="kern-body">Keine offenen Wiedervorlagen.</p>
         ) : (
           <Tabelle

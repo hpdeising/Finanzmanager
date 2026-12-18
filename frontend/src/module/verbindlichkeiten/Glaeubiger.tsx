@@ -20,7 +20,7 @@ type Art = Schemas["Glaeubigerart"];
 export const ZEILE = 300;
 export const NOTIZ = 20000;
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Bezeichnungen der Arten.
+// Bezeichnungen der Arten.
 export const ARTEN: Record<Art, string> = {
   originaerglaeubiger: "Ursprünglicher Gläubiger",
   inkasso: "Inkassounternehmen",
@@ -31,7 +31,7 @@ export const ARTEN: Record<Art, string> = {
 
 type Feld = "ansprechpartner" | "telefon" | "email";
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Beschriftungen der Kontaktangaben.
+// Beschriftungen der Kontaktangaben.
 // Freie Zeilen ohne Prüfung des Formats; nur die Tastatur auf dem Telefon passt sich an.
 const KONTAKT: { name: Feld; titel: string; modus: "text" | "tel" | "email" }[] = [
   { name: "ansprechpartner", titel: "Ansprechpartner", modus: "text" },
@@ -117,20 +117,17 @@ export function Glaeubiger({ id }: { id: string }) {
     <article className="kern-stack">
       <hgroup className="kern-hgroup">
         <h1 className="kern-heading-large">{g.name}</h1>
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Unterzeile. */}
         <p className="kern-subline">Gläubiger{g.art ? ` · ${ARTEN[g.art]}` : ""}</p>
       </hgroup>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {!g.bearbeiten && (
         <Meldung art="info">
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
           Du siehst diesen Gläubiger über eine Akte. Ändern kann ihn nur, wer ihn angelegt hat.
         </Meldung>
       )}
       {entwurf === null ? (
         <>
           <dl className="kern-description-list">
-            {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Beschriftungen. */}
             <Angabe titel="Art">{g.art ? ARTEN[g.art] : "nicht angegeben"}</Angabe>
             <Angabe titel="Anschrift">{g.anschrift ?? "–"}</Angabe>
             <Angabe titel="IBAN">{g.iban ?? "–"}</Angabe>
@@ -159,7 +156,6 @@ export function Glaeubiger({ id }: { id: string }) {
         <form className="kern-stack" onSubmit={(e) => void speichere(e)}>
           {g.notiz_nicht_lesbar && (
             <Meldung art="warning">
-              {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
               Die bisherige Notiz lässt sich nicht öffnen; ihr Feld ist leer. Speichern ersetzt sie
               durch das, was im Feld steht.
             </Meldung>

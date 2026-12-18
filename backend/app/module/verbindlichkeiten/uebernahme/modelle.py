@@ -14,8 +14,6 @@ Ereignisse prüft schon das Modell je Typ mit derselben Umwandlung wie die Route
 (``api.umwandlung``); Vertreter und Titel stehen dabei für die Prüfung als Platzhalter, ob es
 sie gibt, prüft die Einheit beim Schreiben. Zahlungen stehen nur unter ``zahlungen``,
 Schriftverkehr nur unter ``schriftverkehr``.
-
-Die Meldungen sind ein Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
 """
 
 import uuid

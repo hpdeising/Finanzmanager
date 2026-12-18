@@ -22,10 +22,9 @@ Regeln, die das Schema allein nicht ausdrückt:
 - Zahlungen stehen nur unter `zahlungen`, Schriftverkehr nur unter `schriftverkehr`, nie unter `ereignisse`. Eine irrtümlich angelegte Akte wird nicht übernommen.
 - Beträge stehen als Text mit Punkt und höchstens zwei Nachkommastellen (`"125.30"`), Zinssätze als Text in Prozent (`"5"`, `"4.12"`), Daten als `JJJJ-MM-TT`. Eine Zahl statt eines Textes bricht ab.
 - Herkunftsschlüssel sind undurchsichtig (`^[A-Za-z0-9_-]{1,64}$`) und enthalten keine Namen, weil sie im Bericht stehen. Sie gelten je Haushalt.
-- Bringt eine Akte einen `vergleichswert` mit, muss die berechnete Restschuld zu diesem Stichtag übereinstimmen. Sonst wird die Akte nur mit `abweichung_bestaetigt` und `begruendung` übernommen; die Begründung steht danach verschlüsselt in der Notiz der Akte. Die Differenz nennt nur die Ausgabe des Skripts, nie das Protokoll. Fehlt ein Stammdatensatz zum Stichtag, scheitert die Akte.
+- Bringt eine Akte einen `vergleichswert` mit, muss die berechnete Restschuld zu diesem Stichtag übereinstimmen. Sonst wird die Akte nur mit `abweichung_bestaetigt` und `begruendung` übernommen; die Begründung steht danach verschlüsselt in der Notiz der Akte. Die Differenz nennt nur die Ausgabe des Skripts, nie das Protokoll, auch bei einer bestätigten Abweichung: Dann steht sie in einer Zeile „übernommen: …“ mit dem Herkunftsschlüssel der Akte, und das Protokoll zählt die Akte nur unter „davon mit Hinweis“. Fehlt ein Stammdatensatz zum Stichtag, scheitert die Akte.
 - Wer sich beim Skript anmeldet, wird Eigentümer des Übernommenen. Sichtbarkeit und Rechte sind dieselben wie bei Eingaben über die Oberfläche, in jeder Betriebsart.
 - Ein zweiter Lauf desselben Pakets legt nichts an und ändert nichts: Schon übernommene Akten werden übersprungen, schon übernommene Gläubiger und Vertreter wiederverwendet, nicht geändert. Gläubiger, die ohne Herkunftsschlüssel angelegt wurden, ordnet das Programm nie über den Namen zu.
-- Die Meldungen im Bericht sind ein Vorschlag für den Wortlaut, den der Maintainer entscheidet.
 
 Das Schema erzeugt `uv run python -m app.kern.uebernahme.schemadatei > ../docs/import/schema.json` im Ordner `backend`. Ein Test vergleicht die eingecheckte Datei mit dem Stand der Modelle.
 

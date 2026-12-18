@@ -16,8 +16,7 @@ Herkunftsschlüssel (Kap. 4.5, Tabelle ``herkunft``):
 - Gläubiger ohne Herkunftsschlüssel werden nie über ihren Namen zugeordnet.
 
 Die Gründe im Bericht nennen Felder und Regeln, nie Werte; einzige Ausnahme ist die Differenz
-der Gegenprobe, die nur in der Ausgabe des Skripts steht, nie im Protokoll. Die Texte sind ein
-Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+der Gegenprobe, die nur in der Ausgabe des Skripts steht, nie im Protokoll.
 """
 
 import uuid
@@ -311,15 +310,21 @@ def _gegenprobe(k: Kontext, eingabe: AktePaket, akte_id: uuid.UUID, stelle: str)
     except EingabeUngueltigError as fehler:
         raise EinheitGescheitertError(str(fehler), stelle=ort + "/stichtag") from None
     differenz = ergebnis.gesamt - wert.restschuld
-    if differenz and not wert.abweichung_bestaetigt:
-        # Die Differenz steht nur hier, in der Ausgabe des Skripts; das Protokoll enthält nur
-        # Zahlen der Abschnitte (bericht.protokoll).
-        abweichung = als_text(ohne_nullen(differenz))
+    if not differenz:
+        return
+    # Die Differenz steht nur hier, in der Ausgabe des Skripts; das Protokoll enthält nur
+    # Zahlen der Abschnitte (bericht.protokoll).
+    betrag = als_text(ohne_nullen(differenz))
+    abweichung = f"Gegenprobe: Die berechnete Restschuld weicht um {betrag} Euro ab."
+    if not wert.abweichung_bestaetigt:
         raise EinheitGescheitertError(
-            f"Gegenprobe: Die berechnete Restschuld weicht um {abweichung} Euro ab."
-            " Übernommen wird die Akte nur mit abweichung_bestaetigt und begruendung.",
+            abweichung + " Übernommen wird die Akte nur mit abweichung_bestaetigt und begruendung.",
             stelle=ort + "/restschuld",
         )
+    # Entscheidung vom 18.12.2026: Die bestätigte Abweichung nennt die Ausgabe in einer Zeile.
+    k.melde_hinweis(
+        abweichung + " Übernommen mit abweichung_bestaetigt.", stelle=ort + "/restschuld"
+    )
 
 
 def akte_einheit(eingabe: AktePaket, stelle: str) -> Callable[[Kontext], Ausgang]:

@@ -110,7 +110,6 @@ function TitelFormular({
           </div>
         </div>
         <div className="kern-form-input">
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
           <label className="kern-label" htmlFor={`${praefix}-stelle`}>
             Gericht oder Behörde
           </label>
@@ -134,7 +133,6 @@ function TitelFormular({
               value={angaben.land ?? ""}
               onChange={(e) => setze("land", e.target.value || null)}
             >
-              {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
               <option value="">nicht angegeben</option>
               {BUNDESLAENDER.map(([kuerzel, name]) => (
                 <option key={kuerzel} value={kuerzel}>
@@ -145,7 +143,6 @@ function TitelFormular({
           </div>
         </div>
         <div className="kern-form-input">
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
           <label className="kern-label" htmlFor={`${praefix}-zeichen`}>
             Aktenzeichen des Titels
           </label>
@@ -159,7 +156,6 @@ function TitelFormular({
           />
         </div>
         <div className="kern-form-input">
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
           <label className="kern-label" htmlFor={`${praefix}-erlassen`}>
             Erlassen am <span className="kern-label__optional">(optional)</span>
           </label>
@@ -172,7 +168,6 @@ function TitelFormular({
           />
         </div>
         <div className="kern-form-input">
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
           <label className="kern-label" htmlFor={`${praefix}-nachweis`}>
             Nachweis
           </label>
@@ -229,7 +224,6 @@ export function Titel({ akte, fertig }: { akte: Detail; fertig: () => void }) {
 
   return (
     <section aria-labelledby="titel" className="kern-stack">
-      {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift und Texte. */}
       <h2 className="kern-heading-medium" id="titel">
         Titel
       </h2>

@@ -18,21 +18,18 @@ export const MERKMAL: Record<Schemas["Merkmal"], string> = {
   bestritten: "Bestritten",
   schuldnerverzeichnis_eingetragen: "Im Schuldnerverzeichnis eingetragen",
   verjaehrung_eingewandt: "Verjährung eingewandt",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   ruhend: "Ruht",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   vergleich_offen: "Vergleich angeboten",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   vergleich_vereinbart: "Vergleich vereinbart",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): wer einen Vergleich anbietet (E-58).
+// Wer einen Vergleich anbietet (E-58).
 export const VERGLEICHSPARTEI: Record<Schemas["Vergleichspartei"], string> = {
   glaeubiger: "Gläubiger",
   schuldner: "Schuldner",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Umfang eines Bestreitens (E-57).
+// Umfang eines Bestreitens (E-57).
 export const BESTREITENSUMFANG: Record<Schemas["Bestreitensumfang"], string> = {
   ganz: "ganz bestritten",
   teilweise: "teilweise bestritten",
@@ -89,45 +86,37 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   sofortige_beschwerde: "Sofortige Beschwerde (gegen Kostenfestsetzung)",
   erinnerung: "Erinnerung (gegen Kostenfestsetzung)",
   akte_irrtuemlich: "Als irrtümlich angelegt geschlossen",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   vertreterwechsel: "Vertreterwechsel",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   schriftverkehr: "Schriftverkehr",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   akte_ruht: "Akte ruht",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   akte_wieder_aufgenommen: "Akte wieder aufgenommen",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   vergleich_angeboten: "Vergleich angeboten",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   vergleich_vereinbart: "Vergleich vereinbart",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   vergleich_gescheitert: "Vergleich gescheitert",
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
   erlass: "Erlass",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Umfang eines Erlasses (E-58).
+// Umfang eines Erlasses (E-58).
 export const ERLASSUMFANG: Record<Schemas["Erlassumfang"], string> = {
   rest: "der ganze Rest",
   betrag: "ein Betrag",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Richtungen des Schriftverkehrs (E-57).
+// Richtungen des Schriftverkehrs (E-57).
 export const SCHRIFTRICHTUNG: Record<Schemas["Schriftrichtung"], string> = {
   eingehend: "Eingehend",
   ausgehend: "Ausgehend",
   intern: "Intern (eigener Vermerk)",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Arten der Vertreter (E-59).
+// Arten der Vertreter (E-59).
 export const VERTRETERART: Record<Schemas["Vertreterart"], string> = {
   inkasso: "Inkassounternehmen",
   rechtsanwalt: "Rechtsanwalt",
   sonstige: "Sonstige",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Stellen, die ein Aktenzeichen
+// Stellen, die ein Aktenzeichen
 // vergeben (E-59).
 export const STELLE: Record<Schemas["Stelle"], string> = {
   glaeubiger: "Gläubiger",
@@ -138,7 +127,7 @@ export const STELLE: Record<Schemas["Stelle"], string> = {
   sonstige: "Sonstige Stelle",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Arten der Titel (E-59).
+// Arten der Titel (E-59).
 export const TITELART: Record<Schemas["Titelart"], string> = {
   vollstreckungsbescheid: "Vollstreckungsbescheid",
   urteil: "Urteil",
@@ -151,13 +140,13 @@ export const TITELART: Record<Schemas["Titelart"], string> = {
   unbekannt: "Art unbekannt",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Nachweis eines Titels (E-59).
+// Nachweis eines Titels (E-59).
 export const NACHWEIS: Record<Schemas["Nachweis"], string> = {
   liegt_vor: "liegt vor",
   behauptet: "nur behauptet",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Kategorien der Wiedervorlagen (E-57).
+// Kategorien der Wiedervorlagen (E-57).
 // Eine Wiedervorlage heißt nie „Frist“ ohne den Zusatz „eingetragen“.
 export const WIEDERVORLAGEKATEGORIE: Record<Schemas["Wiedervorlagekategorie"], string> = {
   wiedervorlage: "Wiedervorlage",
@@ -168,7 +157,7 @@ export const WIEDERVORLAGEKATEGORIE: Record<Schemas["Wiedervorlagekategorie"], s
   kontrolle: "Kontrolle",
 };
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Stand einer Wiedervorlage (E-57).
+// Stand einer Wiedervorlage (E-57).
 export const WIEDERVORLAGESTAND: Record<Schemas["Wiedervorlagestand"], string> = {
   offen: "Offen",
   bald: "Bald fällig",

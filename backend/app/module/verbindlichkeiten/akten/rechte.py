@@ -124,7 +124,7 @@ def glaeubiger_bearbeitbar(person: Person) -> ColumnElement[bool]:
     return and_(Glaeubiger.haushalt_id == person.haushalt_id, or_(*bedingungen))
 
 
-# Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Meldung, wenn jemand einen
+# Meldung, wenn jemand einen
 # Gläubiger ändern will, den er nur sieht.
 GLAEUBIGER_NUR_LESEN: Final = "Diesen Gläubiger kann nur ändern, wer ihn angelegt hat."
 
@@ -219,7 +219,7 @@ def vertreter_bearbeitbar(person: Person) -> ColumnElement[bool]:
     return and_(Vertreter.haushalt_id == person.haushalt_id, or_(*bedingungen))
 
 
-# Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Meldung, wenn jemand einen
+# Meldung, wenn jemand einen
 # Vertreter ändern will, den er nur sieht.
 VERTRETER_NUR_LESEN: Final = "Diesen Vertreter kann nur ändern, wer ihn angelegt hat."
 

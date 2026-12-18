@@ -102,7 +102,6 @@ export function Suche({
   return (
     <form role="search" aria-label="Chronik filtern" className="kern-stack" onSubmit={suche}>
       <fieldset className="kern-fieldset">
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Filter und Suche. */}
         <legend className="kern-label">{legende}</legend>
         <div className="kern-hint" id="chronik-richtung-hinweis">
           {ohneAuswahl}
@@ -224,7 +223,6 @@ export function Formular({
   return (
     <form className="kern-stack" onSubmit={onSpeichern}>
       <div className="fm-formular">
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Beschriftungen. */}
         <div className="kern-form-input">
           <label className="kern-label" htmlFor="sv-datum">
             Datum
@@ -275,7 +273,8 @@ export function Formular({
             Art <span className="kern-label__optional">(optional)</span>
           </label>
           <div className="kern-hint" id="sv-art-hinweis">
-            Etwa Brief, E-Mail, Telefonat oder Gespräch.
+            Etwa Brief, E-Mail, Telefonat oder Gespräch. Wird unverschlüsselt gespeichert, nichts
+            Vertrauliches eintragen.
           </div>
           <input
             id="sv-art"

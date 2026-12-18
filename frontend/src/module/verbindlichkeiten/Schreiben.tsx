@@ -127,7 +127,7 @@ function AnschriftFelder({
 
 function empfaengerName(kennung: string, anschrift: Schemas["PostanschriftDaten"]): string {
   if (kennung === "glaeubiger") return `Gläubiger: ${anschrift.name}`;
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Vertreter in der Auswahl.
+  // Vertreter in der Auswahl.
   if (kennung === "vertreter") return `Vertreter: ${anschrift.name}`;
   return anschrift.name;
 }
@@ -485,7 +485,6 @@ export function Schreiben({ akteId }: { akteId: string }) {
             ortPflicht={false}
           />
           {art.empfaenger === "glaeubiger" && (
-            // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Beschriftung.
             <Feld id="s-zeichen" label={<>Ihr Zeichen (Aktenzeichen des Empfängers) {OPTIONAL}</>}>
               <input
                 id="s-zeichen"

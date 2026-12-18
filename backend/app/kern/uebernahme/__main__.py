@@ -19,8 +19,6 @@ bittet, sich zuerst in der Oberfläche anzumelden.
 
 Exit-Codes: 0 nichts gescheitert; 1 das Paket ist abgelehnt oder eine Einheit ist gescheitert;
 2 falscher Aufruf; 3 die Anmeldung ist fehlgeschlagen.
-
-Die Texte sind ein Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
 """
 
 import argparse

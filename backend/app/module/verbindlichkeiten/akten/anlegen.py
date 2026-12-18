@@ -323,7 +323,6 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
             )
         ).all()
         if len(set(bekannt)) != len(ereignis.bestandteile):
-            # Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
             msg = "Ein Bestandteil des Erlasses gehört nicht zur Akte."
             raise EingabeUngueltigError(msg)
     zeile = EreignisZeile(

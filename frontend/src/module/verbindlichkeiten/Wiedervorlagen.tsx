@@ -5,8 +5,6 @@
 // Erledigt wird eine Wiedervorlage mit einem Datum; löschen lässt sich ein falsch angelegter
 // Eintrag. An der Akte folgt sie deren Rechten; am Gläubiger gehört sie dem, der sie anlegt, und
 // in einem getrennten Haushalt sieht nur er sie. Die Notiz wird verschlüsselt gespeichert.
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): alle neuen Texte dieser Datei, auch
-// Leertexte, Spalten, Knöpfe und Meldungen.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";

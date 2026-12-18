@@ -23,7 +23,6 @@ class OeffentlichRechtlich(StrEnum):
 
 P26: Final = OeffentlichRechtlich.NUR_HINWEIS
 
-# Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
 HINWEIS_OEFFENTLICH_RECHTLICH: Final = (
     "Für öffentlich-rechtliche Forderungen berechnet der Finanzmanager weder Verjährung noch"
     " Rechtsbehelfsfristen. Trag Fristen als Wiedervorlage ein."

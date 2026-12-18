@@ -44,6 +44,7 @@ from app.module.verbindlichkeiten.db import Glaeubiger, Vertreter
 from app.module.verbindlichkeiten.domain import (
     EingabeUngueltigError,
     Ereignistyp,
+    Nachweis,
     Stelle,
     vertreter_am,
 )
@@ -346,7 +347,11 @@ def erzeuge_schreiben(
     try:
         werte = kontext(
             art,
-            akte=Aktenangaben(inhalt.kopf.glaeubiger_name, zeichen),
+            akte=Aktenangaben(
+                inhalt.kopf.glaeubiger_name,
+                zeichen,
+                behaupteter_titel=any(t.nachweis is Nachweis.BEHAUPTET for t in inhalt.titel),
+            ),
             absender=eingabe.absender.als_anschrift(),
             empfaenger=eingabe.empfaenger.als_anschrift(),
             felder=eingabe.felder,

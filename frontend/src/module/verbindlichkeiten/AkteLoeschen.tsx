@@ -26,7 +26,6 @@ export function wasVerschwindet(loeschung: Loeschung, glaeubigerName: string): s
     );
   }
   if (loeschung.wiedervorlagen > 0) {
-    // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
     teile.push(
       loeschung.wiedervorlagen === 1
         ? "1 Wiedervorlage"

@@ -1534,7 +1534,7 @@ def _detail(
                 hinweise.extend(v.warnungen)
                 if (ohne := v.ohne_behauptete_titel) is not None:
                     verjaehrung_ohne = _verjaehrung_ausgabe(ohne.eintraege)
-                    # Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Kennzeichen der
+                    # Kennzeichen der
                     # Warnungen aus der Variante ohne den behaupteten Titel.
                     hinweise.extend(f"Ohne den behaupteten Titel: {w}" for w in ohne.warnungen)
             except StammdatenError as fehler:
