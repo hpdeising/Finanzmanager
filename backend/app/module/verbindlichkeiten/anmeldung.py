@@ -7,6 +7,6 @@ Schlüsselwechsel (in der Web-API) und Wiederherstellung im Dienst ``werkzeug``.
 und Dashboard-Widgets.
 """
 
-from app.module.verbindlichkeiten import api, db
+from app.module.verbindlichkeiten import api, db, uebernahme
 
-__all__ = ["api", "db"]
+__all__ = ["api", "db", "uebernahme"]

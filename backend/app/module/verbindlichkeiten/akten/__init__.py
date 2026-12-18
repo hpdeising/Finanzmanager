@@ -27,6 +27,7 @@ from app.module.verbindlichkeiten.akten.dokumente import (
     lege_aktendokument_an,
     lies_aktendokument,
     loesche_aktendokument,
+    ordne_der_akte_zu,
 )
 from app.module.verbindlichkeiten.akten.fehler import (
     AblageFehltError,
@@ -73,6 +74,7 @@ from app.module.verbindlichkeiten.akten.glaeubiger_eintraege import (
     lies_glaeubigerdokument,
     loesche_glaeubigerdokument,
     loesche_schriftverkehr_am_glaeubiger,
+    ordne_dem_glaeubiger_zu,
 )
 from app.module.verbindlichkeiten.akten.irrtuemlich import (
     Irrtuemlich,
@@ -244,6 +246,8 @@ __all__ = [
     "loesche_wiedervorlage_der_akte",
     "loeschung",
     "offene_wiedervorlagen",
+    "ordne_dem_glaeubiger_zu",
+    "ordne_der_akte_zu",
     "pruefe_glaeubiger",
     "pruefe_recht",
     "pruefe_vertreter",

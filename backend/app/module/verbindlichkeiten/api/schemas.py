@@ -111,14 +111,19 @@ class VertreterAenderung(VertreterEingabe):
     notiz: str | None = Field(default=None, max_length=NOTIZ)
 
 
-class AktenzeichenEingabe(_Eingabe):
+class AktenzeichenAngaben(_Eingabe):
+    """Aktenzeichen ohne Verweis auf den Vertreter; gemeinsam mit der Übernahme (E-63)."""
+
+    stelle: Stelle
+    aktenzeichen: str = Field(min_length=1)
+
+
+class AktenzeichenEingabe(AktenzeichenAngaben):
     """Ein weiteres Aktenzeichen der Akte mit der Stelle, die es vergeben hat (E-59).
 
     ``vertreter_id`` nennt den Vertreter, nur und immer bei der Stelle ``vertreter``.
     """
 
-    stelle: Stelle
-    aktenzeichen: str = Field(min_length=1)
     vertreter_id: uuid.UUID | None = None
 
 
@@ -210,9 +215,9 @@ Uhrzeittext = Annotated[
 ]
 
 
-class EreignisEingabe(_Eingabe):
-    """Ereignis ohne Buchung; Zahlungen über ``/zahlungen``, Schriftverkehr über
-    ``/schriftverkehr``."""
+class EreignisAngaben(_Eingabe):
+    """Angaben eines Ereignisses ohne Verweise auf Vertreter und Titel; gemeinsam mit der
+    Übernahme, die über Herkunftsschlüssel verweist (E-63)."""
 
     typ: Ereignistyp
     datum: date | None
@@ -226,11 +231,6 @@ class EreignisEingabe(_Eingabe):
     # Nur bei eintragungsanordnung, optional; belegt V-04 vor (Kap. 4.5, 9, 08.12.2026).
     dr_aktenzeichen: Textangabe = None
     gerichtsvollzieher: Textangabe = None
-    # Nur bei vertreterwechsel: der Vertreter ab diesem Tag; null heißt „kein Vertreter“ (E-59).
-    vertreter_id: uuid.UUID | None = None
-    # Nur bei Zustellung, Rechtskraft oder Errichtung eines Titels, optional: der Titel der
-    # Akte, zu dem das Ereignis gehört (E-59).
-    titel_id: uuid.UUID | None = None
     umfang: Bestreitensumfang | Erlassumfang | None = Field(
         default=None,
         description="Bei forderung_bestritten Pflicht: Umfang des Bestreitens (ganz, teilweise); "
@@ -269,6 +269,17 @@ class EreignisEingabe(_Eingabe):
         description="Nur bei vergleich_vereinbart und dort Pflicht: bis wann der Betrag zu "
         "zahlen ist (E-58).",
     )
+
+
+class EreignisEingabe(EreignisAngaben):
+    """Ereignis ohne Buchung; Zahlungen über ``/zahlungen``, Schriftverkehr über
+    ``/schriftverkehr``."""
+
+    # Nur bei vertreterwechsel: der Vertreter ab diesem Tag; null heißt „kein Vertreter“ (E-59).
+    vertreter_id: uuid.UUID | None = None
+    # Nur bei Zustellung, Rechtskraft oder Errichtung eines Titels, optional: der Titel der
+    # Akte, zu dem das Ereignis gehört (E-59).
+    titel_id: uuid.UUID | None = None
 
 
 class SchriftverkehrEingabe(_Eingabe):

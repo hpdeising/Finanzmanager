@@ -590,26 +590,42 @@ jobs:
           docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q "gibt es schon"
           test "$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" http://127.0.0.1:8080/api/verbindlichkeiten/akten | grep -o '"aktenzeichen_glaeubiger":"GK-0001"' | wc -l)" = 1
 
-      # Übernahme aus anderen Programmen (Fachkonzept Kap. 8, 11.2) über uebernehmen.sh im Dienst
-      # werkzeug. Solange kein Modul einen Abschnitt anmeldet, trägt das Paket nur den Rahmen:
-      # Probelauf und echter Lauf enden ohne Fehler, ein Feld ohne Modul lehnt das Paket ab (1),
-      # ein falsches Passwort endet mit 3. Anmeldename und Passwort kommen über die Standardeingabe.
-      # Der echte Lauf meldet sich mit „Übernahme:“, der Probelauf mit „Probelauf:“.
+      # Übernahme aus anderen Programmen (Fachkonzept Kap. 8, 11.2; E-63) über uebernehmen.sh im
+      # Dienst werkzeug. Das Beispielpaket aus docs/import läuft hier nur als Probelauf, damit die
+      # folgenden Schritte die Beispielakte als jüngste Akte finden; der echte Lauf folgt am Ende
+      # („Übernahme echt“). Ein Paket nur mit dem Rahmen endet ohne Fehler, ein Feld ohne Modul
+      # lehnt das Paket ab (1), ein falsches Passwort endet mit 3. Anmeldename und Passwort kommen
+      # über die Standardeingabe. Der echte Lauf meldet sich mit „Übernahme:“, der Probelauf mit
+      # „Probelauf:“.
       - name: Übernahme
         run: |
           pakete="$RUNNER_TEMP/uebernahme"
           mkdir -p "$pakete"
-          python3 -I - "$pakete" <<'EOF'
+          python3 -I - "$pakete" docs/import <<'EOF'
           import json, sys, zipfile
           from pathlib import Path
-          rahmen = {"format": "finanzmanager-uebernahme", "fassung": 1}
+          ziel, quelle = Path(sys.argv[1]), Path(sys.argv[2])
+          rahmen = {"format": "finanzmanager-uebernahme", "fassung": 1, "glaeubiger": [], "akten": []}
           for name, inhalt in (("rahmen.zip", rahmen), ("ohne-modul.zip", {**rahmen, "ohne_modul": []})):
-              with zipfile.ZipFile(Path(sys.argv[1]) / name, "w") as archiv:
+              with zipfile.ZipFile(ziel / name, "w") as archiv:
                   archiv.writestr("paket.json", json.dumps(inhalt))
+          with zipfile.ZipFile(ziel / "beispiel.zip", "w", zipfile.ZIP_DEFLATED) as archiv:
+              archiv.write(quelle / "beispiel.json", "paket.json")
+              for datei in sorted((quelle / "dokumente").iterdir()):
+                  archiv.write(datei, f"dokumente/{datei.name}")
           EOF
           printf 'erika\nTestbetrieb-Passwort-2\n' | ./uebernehmen.sh "$pakete/rahmen.zip" > "$pakete/probe.txt"
           cat "$pakete/probe.txt"
           grep -q "Es wurde nichts geschrieben" "$pakete/probe.txt"
+          vorher="$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            http://127.0.0.1:8080/api/verbindlichkeiten/akten | jq length)"
+          printf 'erika\nTestbetrieb-Passwort-2\n' | ./uebernehmen.sh "$pakete/beispiel.zip" \
+            > "$pakete/beispiel-probe.txt" 2>&1
+          cat "$pakete/beispiel-probe.txt"
+          grep -q "akten: 1 gelesen, 1 übernommen, 0 übersprungen, 0 gescheitert" "$pakete/beispiel-probe.txt"
+          grep -q "Es wurde nichts geschrieben" "$pakete/beispiel-probe.txt"
+          test "$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+            http://127.0.0.1:8080/api/verbindlichkeiten/akten | jq length)" = "$vorher"
           printf 'erika\nTestbetrieb-Passwort-2\n' | ./uebernehmen.sh --echt "$pakete/rahmen.zip"
           status=0
           printf 'erika\nTestbetrieb-Passwort-2\n' | ./uebernehmen.sh "$pakete/ohne-modul.zip" \
@@ -621,7 +637,7 @@ jobs:
           printf 'erika\nfalsch\n' | ./uebernehmen.sh "$pakete/rahmen.zip" || status=$?
           test "$status" = 3
           # Dasselbe mit uebernehmen.ps1 (PowerShell 7 liegt dem Runner bei); -Echt kommt an.
-          printf 'erika\nTestbetrieb-Passwort-2\n' | pwsh -NoProfile -File ./uebernehmen.ps1 "$pakete/rahmen.zip" \
+          printf 'erika\nTestbetrieb-Passwort-2\n' | pwsh -NoProfile -File ./uebernehmen.ps1 "$pakete/beispiel.zip" \
             > "$pakete/probe-ps1.txt"
           cat "$pakete/probe-ps1.txt"
           grep -q "Es wurde nichts geschrieben" "$pakete/probe-ps1.txt"
@@ -1141,6 +1157,39 @@ jobs:
             --output "$RUNNER_TEMP/lokal-zurueck.pdf" \
             "http://127.0.0.1:8080/api/verbindlichkeiten/akten/$akte/dokumente/$dokument/inhalt"
           cmp "$RUNNER_TEMP/beleg.pdf" "$RUNNER_TEMP/lokal-zurueck.pdf"
+
+      # Das Beispielpaket echt übernehmen (Fachkonzept Kap. 8, 12; E-63), erst hier, damit die
+      # Schritte davor die Beispielakte als jüngste Akte finden. Ein zweiter Lauf legt nichts an:
+      # Alles wird übersprungen, die Zahl der Akten bleibt gleich. Weder die Ausgabe des Skripts
+      # noch die Protokolle nennen Namen, Aktenzeichen oder Texte aus dem Paket.
+      - name: Übernahme echt
+        run: |
+          pakete="$RUNNER_TEMP/uebernahme"
+          akten() {
+            curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
+              http://127.0.0.1:8080/api/verbindlichkeiten/akten | jq length
+          }
+          vorher="$(akten)"
+          printf 'erika\nTestbetrieb-Passwort-3\n' | ./uebernehmen.sh --echt "$pakete/beispiel.zip" \
+            > "$pakete/beispiel-echt.txt" 2>&1
+          cat "$pakete/beispiel-echt.txt"
+          for abschnitt in glaeubiger vertreter akten eintraege_am_glaeubiger liquiditaet; do
+            grep -q "$abschnitt: 1 gelesen, 1 übernommen, 0 übersprungen, 0 gescheitert" \
+              "$pakete/beispiel-echt.txt"
+          done
+          test "$(akten)" = "$((vorher + 1))"
+          printf 'erika\nTestbetrieb-Passwort-3\n' | ./uebernehmen.sh --echt "$pakete/beispiel.zip" \
+            > "$pakete/beispiel-zweiter.txt" 2>&1
+          cat "$pakete/beispiel-zweiter.txt"
+          for abschnitt in glaeubiger vertreter akten eintraege_am_glaeubiger liquiditaet; do
+            grep -q "$abschnitt: 1 gelesen, 0 übernommen, 1 übersprungen, 0 gescheitert" \
+              "$pakete/beispiel-zweiter.txt"
+          done
+          test "$(akten)" = "$((vorher + 1))"
+          if cat "$pakete"/beispiel-*.txt <(docker compose logs --no-color) \
+            | grep -E 'Muster Versand|AZ-0001|Bestellung vom|Quittung angefordert|Vergleichsangebot|Allgemeines Schreiben|vergleichsangebot\.pdf|schreiben\.pdf'; then
+            exit 1
+          fi
 
       - name: Protokolle bei Fehler
         if: failure()

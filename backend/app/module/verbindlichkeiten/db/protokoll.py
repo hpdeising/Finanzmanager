@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tabellen des Moduls, die das Audit-Log protokolliert (Fachkonzept 4.5, 11.1, E-55).
 
-Protokolliert werden Akten und alles, was zu ihnen gehört, Gläubiger, Vertreter, Freigaben
-und der Absender. Bei Verknüpfungstabellen ist die Entität die Seite, zu der die Verknüpfung
-gehört: die Akte, auch beim Aktenzeichen; beim Beleg das Ereignis; beim Dokument am Gläubiger
-der Gläubiger. Eine Wiedervorlage hängt an einer Akte oder an einem Gläubiger und steht unter
-ihrer eigenen ID.
+Protokolliert werden Akten und alles, was zu ihnen gehört, Gläubiger, Vertreter, Freigaben,
+der Absender und die Herkunftsschlüssel einer Übernahme (E-63). Bei Verknüpfungstabellen ist
+die Entität die Seite, zu der die Verknüpfung gehört: die Akte, auch beim Aktenzeichen; beim
+Beleg das Ereignis; beim Dokument am Gläubiger der Gläubiger. Eine Wiedervorlage hängt an einer
+Akte oder an einem Gläubiger und steht unter ihrer eigenen ID, ebenso ein Herkunftsschlüssel.
 """
 
 from app.kern.audit import REGISTER, Protokolliert
@@ -27,5 +27,6 @@ for _eintrag in (
     Protokolliert("glaeubiger_dokument", entitaet="glaeubiger_id"),
     Protokolliert("wiedervorlage"),
     Protokolliert("absender", entitaet="benutzer_id"),
+    Protokolliert("herkunft"),
 ):
     REGISTER.melde_an(_eintrag)

@@ -276,6 +276,24 @@ def lege_glaeubigerdokument_an(
     return Aktendokument(neu, () if ereignis_id is None else (ereignis_id,))
 
 
+def ordne_dem_glaeubiger_zu(
+    session: Session, *, person: Person, glaeubiger_id: uuid.UUID, dokument_id: uuid.UUID
+) -> None:
+    """Abgelegtes Dokument dem Gläubiger zuordnen, ohne Commit; es gehört der Person (E-57,
+    Übernahme E-63).
+
+    Raises:
+        GlaeubigerUnbekanntError: wenn die Person den Gläubiger nicht sieht.
+    """
+    pruefe_glaeubiger(session, person, glaeubiger_id)
+    session.add(
+        GlaeubigerDokument(
+            glaeubiger_id=glaeubiger_id, dokument_id=dokument_id, eigentuemer_id=person.benutzer_id
+        )
+    )
+    session.flush()
+
+
 def lies_glaeubigerdokument(
     session: Session,
     ablage: Ablage,
