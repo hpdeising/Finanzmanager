@@ -120,10 +120,11 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
-  # Sichern und Wiederherstellen (Fachkonzept 11.1, E-44); läuft nur auf Abruf über
-  # sichern.sh und wiederherstellen.sh, nie mit „up“. Als root, weil es das Volume der
-  # Dokumente liest und schreibt und die Sicherung dem Benutzer des Rechners übergibt; wie die
-  # Einrichtung kennt es das Superuser-Passwort (für die Prüfdatenbank beim Wiederherstellen).
+  # Sichern und Wiederherstellen (Fachkonzept 11.1, E-44) und Übernahme aus anderen Programmen
+  # (Kap. 8, 11.2); läuft nur auf Abruf über sichern.sh, wiederherstellen.sh und uebernehmen.sh,
+  # nie mit „up“. Als root, weil es das Volume der Dokumente liest und schreibt und die
+  # Sicherung dem Benutzer des Rechners übergibt; wie die Einrichtung kennt es das
+  # Superuser-Passwort (für die Prüfdatenbank beim Wiederherstellen).
   # Die Sicherungen landen im selben Ziel wie beim Dienst „sicherung“.
   werkzeug:
     image: ${FINANZMANAGER_BACKEND_BILD:-finanzmanager-backend:lokal}
@@ -133,6 +134,8 @@ services:
     environment:
       FINANZMANAGER_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORT}@db:5432/postgres
       FINANZMANAGER_MIGRATION_DATABASE_URL: postgresql+psycopg://finanzmanager_owner:${FINANZMANAGER_OWNER_PASSWORT}@db:5432/finanzmanager
+      # Die Übernahme arbeitet wie das Backend mit der Laufzeitrolle.
+      FINANZMANAGER_DATABASE_URL: postgresql+psycopg://finanzmanager_app:${FINANZMANAGER_APP_PASSWORT}@db:5432/finanzmanager
       FINANZMANAGER_DOKUMENTE: /var/lib/finanzmanager/dokumente
       FINANZMANAGER_SICHERUNGEN: /sicherungen
     volumes:

@@ -590,6 +590,48 @@ jobs:
           docker compose exec -T backend python -m app.module.verbindlichkeiten.beispiel | grep -q "gibt es schon"
           test "$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" http://127.0.0.1:8080/api/verbindlichkeiten/akten | grep -o '"aktenzeichen_glaeubiger":"GK-0001"' | wc -l)" = 1
 
+      # Übernahme aus anderen Programmen (Fachkonzept Kap. 8, 11.2) über uebernehmen.sh im Dienst
+      # werkzeug. Solange kein Modul einen Abschnitt anmeldet, trägt das Paket nur den Rahmen:
+      # Probelauf und echter Lauf enden ohne Fehler, ein Feld ohne Modul lehnt das Paket ab (1),
+      # ein falsches Passwort endet mit 3. Anmeldename und Passwort kommen über die Standardeingabe.
+      # Der echte Lauf meldet sich mit „Übernahme:“, der Probelauf mit „Probelauf:“.
+      - name: Übernahme
+        run: |
+          pakete="$RUNNER_TEMP/uebernahme"
+          mkdir -p "$pakete"
+          python3 -I - "$pakete" <<'EOF'
+          import json, sys, zipfile
+          from pathlib import Path
+          rahmen = {"format": "finanzmanager-uebernahme", "fassung": 1}
+          for name, inhalt in (("rahmen.zip", rahmen), ("ohne-modul.zip", {**rahmen, "ohne_modul": []})):
+              with zipfile.ZipFile(Path(sys.argv[1]) / name, "w") as archiv:
+                  archiv.writestr("paket.json", json.dumps(inhalt))
+          EOF
+          printf 'erika\nTestbetrieb-Passwort-2\n' | ./uebernehmen.sh "$pakete/rahmen.zip" > "$pakete/probe.txt"
+          cat "$pakete/probe.txt"
+          grep -q "Es wurde nichts geschrieben" "$pakete/probe.txt"
+          printf 'erika\nTestbetrieb-Passwort-2\n' | ./uebernehmen.sh --echt "$pakete/rahmen.zip"
+          status=0
+          printf 'erika\nTestbetrieb-Passwort-2\n' | ./uebernehmen.sh "$pakete/ohne-modul.zip" \
+            > "$pakete/abgelehnt.txt" || status=$?
+          cat "$pakete/abgelehnt.txt"
+          test "$status" = 1
+          grep -q "/ohne_modul: Unbekanntes Feld" "$pakete/abgelehnt.txt"
+          status=0
+          printf 'erika\nfalsch\n' | ./uebernehmen.sh "$pakete/rahmen.zip" || status=$?
+          test "$status" = 3
+          # Dasselbe mit uebernehmen.ps1 (PowerShell 7 liegt dem Runner bei); -Echt kommt an.
+          printf 'erika\nTestbetrieb-Passwort-2\n' | pwsh -NoProfile -File ./uebernehmen.ps1 "$pakete/rahmen.zip" \
+            > "$pakete/probe-ps1.txt"
+          cat "$pakete/probe-ps1.txt"
+          grep -q "Es wurde nichts geschrieben" "$pakete/probe-ps1.txt"
+          status=0
+          printf 'erika\nTestbetrieb-Passwort-2\n' | pwsh -NoProfile -File ./uebernehmen.ps1 -Echt "$pakete/ohne-modul.zip" \
+            > "$pakete/abgelehnt-ps1.txt" || status=$?
+          cat "$pakete/abgelehnt-ps1.txt"
+          test "$status" = 1
+          grep -q "bernahme: Das Paket wurde abgelehnt" "$pakete/abgelehnt-ps1.txt"
+
       # Dokument an der Beispielakte (Fachkonzept 11.1): hoch- und wieder herunterladen. In der
       # Ablage liegt es nur verschlüsselt, mit Rechten nur für das Backend, und es übersteht
       # einen Neustart. Über 20 MiB lehnt das Backend ab, nicht schon nginx.
