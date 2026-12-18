@@ -57,6 +57,8 @@ def test_skripte_werden_geprueft() -> None:
         "installer/gemeinsam/aktualisieren.sh",
         "ausprobieren.sh",
         "ausprobieren.ps1",
+        "uebernehmen.sh",
+        "uebernehmen.ps1",
     ):
         assert erwartet in namen
 

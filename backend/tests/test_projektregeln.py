@@ -249,7 +249,13 @@ def powershell_dateien() -> list[Path]:
 def test_powershell_dateien_werden_geprueft() -> None:
     """Sonst liefe die Prüfung unten ins Leere."""
     namen = {datei.name for datei in powershell_dateien()}
-    assert {"install.ps1", "update.ps1", "sichern.ps1", "gemeinsam.Tests.ps1"} <= namen
+    assert {
+        "install.ps1",
+        "update.ps1",
+        "sichern.ps1",
+        "uebernehmen.ps1",
+        "gemeinsam.Tests.ps1",
+    } <= namen
 
 
 def test_powershell_dateien_mit_kopfzeile_und_nur_ascii() -> None:
