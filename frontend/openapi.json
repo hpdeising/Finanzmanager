@@ -4171,6 +4171,264 @@
         "title": "SitzungAusgabe",
         "type": "object"
       },
+      "StandAusgabe": {
+        "description": "Ein Stand mit entschlüsselter Notiz (E-62).",
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "eigen": {
+            "description": "Der Stand gehört dem angemeldeten Benutzer.",
+            "title": "Eigen",
+            "type": "boolean"
+          },
+          "einmalsumme": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einmalsumme"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "notiz_nicht_lesbar": {
+            "description": "Die Notiz lässt sich nicht öffnen; ``notiz`` ist dann null (E-62).",
+            "title": "Notiz Nicht Lesbar",
+            "type": "boolean"
+          },
+          "pfaendbares_einkommen": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfaendbares Einkommen"
+          },
+          "quote_insolvenzplan": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Insolvenzplan"
+          },
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stichtag",
+          "pfaendbares_einkommen",
+          "einmalsumme",
+          "quote_insolvenzplan",
+          "id",
+          "notiz",
+          "notiz_nicht_lesbar",
+          "eigen",
+          "angelegt_am"
+        ],
+        "title": "StandAusgabe",
+        "type": "object"
+      },
+      "StandEingabe": {
+        "additionalProperties": false,
+        "description": "Ein Liquiditätsstand: Werte des Nutzers, ohne Rechnung (E-61).\n\nAlle Werte und die Notiz sind optional, mindestens eines davon ist anzugeben. Die Notiz\nwird mit dem DEK verschlüsselt (E-62).",
+        "properties": {
+          "einmalsumme": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verfügbare Einmalsumme in Euro, nicht negativ.",
+            "title": "Einmalsumme"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "pfaendbares_einkommen": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pfändbares Einkommen je Monat in Euro, nicht negativ.",
+            "title": "Pfaendbares Einkommen"
+          },
+          "quote_insolvenzplan": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quote eines Insolvenzplans in Prozent, 0 bis 100.",
+            "title": "Quote Insolvenzplan"
+          },
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stichtag"
+        ],
+        "title": "StandEingabe",
+        "type": "object"
+      },
+      "StandWidget": {
+        "description": "Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung\n(Kap. 10); ``null``, solange es keinen gibt.",
+        "properties": {
+          "stand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Standwerte"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "stand"
+        ],
+        "title": "StandWidget",
+        "type": "object"
+      },
+      "Standwerte": {
+        "description": "Die Werte eines Stands ohne Notiz.",
+        "properties": {
+          "einmalsumme": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einmalsumme"
+          },
+          "pfaendbares_einkommen": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfaendbares Einkommen"
+          },
+          "quote_insolvenzplan": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Insolvenzplan"
+          },
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stichtag",
+          "pfaendbares_einkommen",
+          "einmalsumme",
+          "quote_insolvenzplan"
+        ],
+        "title": "Standwerte",
+        "type": "object"
+      },
       "Status": {
         "description": "Lebenszyklus einer Akte (Kap. 6), in seiner Reihenfolge.",
         "enum": [
@@ -6456,6 +6714,176 @@
         "summary": "Info",
         "tags": [
           "kern"
+        ]
+      }
+    },
+    "/api/liquiditaet/dashboard/stand": {
+      "get": {
+        "description": "Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung (Kap. 10).\n\nAuch in ``haushalt_gemeinsam`` nur der eigene, nicht der anderer Personen.",
+        "operationId": "widget_stand_api_liquiditaet_dashboard_stand_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandWidget"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Widget Stand",
+        "tags": [
+          "liquiditaet"
+        ]
+      }
+    },
+    "/api/liquiditaet/staende": {
+      "get": {
+        "description": "Alle Stände, die der Benutzer sieht, mit entschlüsselter Notiz; der jüngste Stichtag\nzuerst. In ``haushalt_getrennt`` nur die eigenen. Die Antwort landet in keinem\nZwischenspeicher.",
+        "operationId": "liste_staende_api_liquiditaet_staende_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StandAusgabe"
+                  },
+                  "title": "Response Liste Staende Api Liquiditaet Staende Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Staende",
+        "tags": [
+          "liquiditaet"
+        ]
+      },
+      "post": {
+        "description": "Stand anlegen; er gehört dem, der ihn anlegt. Je Stichtag gibt es höchstens einen\neigenen Stand (409).",
+        "operationId": "neuer_stand_api_liquiditaet_staende_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StandEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Stand",
+        "tags": [
+          "liquiditaet"
+        ]
+      }
+    },
+    "/api/liquiditaet/staende/{stand_id}": {
+      "delete": {
+        "description": "Einen Stand löschen; nur der Eigentümer (sonst 403, unsichtbar 404).",
+        "operationId": "loesche_einen_stand_api_liquiditaet_staende__stand_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Stand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Einen Stand",
+        "tags": [
+          "liquiditaet"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben eines Stands ersetzen; nur der Eigentümer (sonst 403, unsichtbar 404).",
+        "operationId": "aendere_einen_stand_api_liquiditaet_staende__stand_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Stand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StandEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Stand",
+        "tags": [
+          "liquiditaet"
         ]
       }
     },

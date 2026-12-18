@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Dashboard-Widget „jüngster eigener Stand“ des Moduls Liquidität (Fachkonzept Kap. 10, E-61):
+// zeigt die Werte ohne Auswertung und ohne Notiz. Der Import dieser Datei registriert die
+// Komponente beim Kern.
+// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): alle Texte dieses Widgets.
+import { useEffect, useState } from "react";
+
+import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import { registriereWidget } from "../../kern/dashboard/register";
+import { formatiereDatum } from "../../kern/datum";
+import { Meldung } from "../../kern/Meldung";
+import { betrag, quote } from "./werte";
+
+export function JuengsterStand() {
+  const [daten, setDaten] = useState<Schemas["StandWidget"] | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  useEffect(() => {
+    void api.GET("/api/liquiditaet/dashboard/stand").then(({ data, error }) => {
+      if (error || !data) {
+        setFehler(fehlertext(error));
+      } else {
+        setDaten(data);
+      }
+    });
+  }, []);
+  if (fehler) return <Meldung art="danger">{fehler}</Meldung>;
+  if (daten === null) return <p className="kern-body">Lädt …</p>;
+  const { stand } = daten;
+  if (stand === null) {
+    return (
+      <p className="kern-body">
+        Noch kein eigener Stand.{" "}
+        <a className="kern-link" href="#/liquiditaet">
+          Stand erfassen
+        </a>
+      </p>
+    );
+  }
+  return (
+    <div className="kern-stack">
+      <div className="kern-table-responsive">
+        <table className="kern-table">
+          <caption className="kern-title">
+            Dein jüngster Stand, Stichtag {formatiereDatum(stand.stichtag)}
+          </caption>
+          <tbody className="kern-table__body">
+            <tr>
+              <th scope="row">Pfändbares Einkommen je Monat</th>
+              <td className="kern-table__cell kern-table__cell--numeric">
+                {betrag(stand.pfaendbares_einkommen)}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Einmalsumme</th>
+              <td className="kern-table__cell kern-table__cell--numeric">
+                {betrag(stand.einmalsumme)}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Quote Insolvenzplan</th>
+              <td className="kern-table__cell kern-table__cell--numeric">
+                {quote(stand.quote_insolvenzplan)}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <a className="kern-link" href="#/liquiditaet">
+        Alle Stände
+      </a>
+    </div>
+  );
+}
+
+registriereWidget("liquiditaet.stand", JuengsterStand);

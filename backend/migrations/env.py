@@ -35,6 +35,7 @@ from app.kern.sicherung.modelle import (
     Sicherungsschluessel,
     SicherungsstandZeile,
 )
+from app.module.liquiditaet.db import Liquiditaetsstand
 from app.module.verbindlichkeiten.db import (
     Absender,
     Akte,
@@ -85,6 +86,7 @@ MODELLE = (
     EreignisBeleg,
     Absender,
     AkteFreigabe,
+    Liquiditaetsstand,
 )
 
 

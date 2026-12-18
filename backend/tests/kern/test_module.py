@@ -39,8 +39,8 @@ def test_ohne_module_scheitert_lade_module() -> None:
     assert "uv sync" in meldung
 
 
-def test_mit_dem_modul_liefert_lade_module_seinen_namen() -> None:
-    assert lade_module() == ("verbindlichkeiten",)
+def test_mit_den_modulen_liefert_lade_module_ihre_namen() -> None:
+    assert lade_module() == ("liquiditaet", "verbindlichkeiten")
 
 
 @pytest.mark.usefixtures("ohne_module")
