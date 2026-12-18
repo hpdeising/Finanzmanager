@@ -47,6 +47,7 @@ from app.kern.web import (
 )
 from app.kern.web import router as kern_router
 from app.kern.web.router import laufende_version
+from app.module.liquiditaet.api import router as liquiditaet_router
 from app.module.verbindlichkeiten.api import dashboard_router as verbindlichkeiten_dashboard
 from app.module.verbindlichkeiten.api import dokumente_router as verbindlichkeiten_dokumente
 from app.module.verbindlichkeiten.api import router as verbindlichkeiten_router
@@ -119,6 +120,7 @@ def erzeuge_app(
         verbindlichkeiten_dashboard,
         verbindlichkeiten_dokumente,
         verbindlichkeiten_schreiben,
+        liquiditaet_router,
     ):
         app.include_router(geschuetzter_router, dependencies=anmeldung)
     return app

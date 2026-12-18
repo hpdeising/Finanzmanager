@@ -51,6 +51,10 @@ export function Rahmen({
                 <a className="kern-link" href="#/importe">
                   Import
                 </a>
+                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
+                <a className="kern-link" href="#/liquiditaet">
+                  Liquidität
+                </a>
               </>
             )}
             {angemeldet && (

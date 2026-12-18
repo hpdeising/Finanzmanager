@@ -24,6 +24,8 @@
 // Liste und Suche und prüft dort Breite und Zielgrößen; die zweite Person sieht die Chronik nur
 // lesend. Auf der Seite des Gläubigers erfasst es einen Schriftverkehr am Gläubiger mit einem
 // Dokument als Beleg; im getrennten Haushalt sieht die zweite Person diesen Eintrag nicht.
+// Auf der Seite Liquidität erfasst es einen Stand und fotografiert Formular, Liste und die
+// Übersicht mit dem Widget des jüngsten eigenen Stands.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -97,6 +99,7 @@ const SEITEN = [
   { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen", datei: "#i-datei" },
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
   { name: "haushalt", hash: "#/haushalt", ueberschrift: "Haushalt" },
+  { name: "liquiditaet", hash: "#/liquiditaet", ueberschrift: "Liquidität" },
 ];
 
 const fehler = [];
@@ -375,6 +378,50 @@ async function foto(seite, groesse, name) {
   const mehr = await ueberstand(seite);
   if (mehr > 0) {
     melde(`${name} bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+  }
+}
+
+/** Erfundener Stand der Liquidität (Fachkonzept Kap. 1.2, 4.5). */
+const STAND = {
+  einkommen: "450,00",
+  einmalsumme: "1.500,00",
+  quote: "12,5",
+  notiz: "Weihnachtsgeld kommt im Dezember; die Einmalsumme stammt aus einem Bausparvertrag.",
+};
+
+/**
+ * Stand der Liquidität erfassen und ansehen (Fachkonzept E-61): Formular, Liste und das Widget
+ * auf der Übersicht. Den Stand legt nur der erste Durchgang an.
+ */
+async function liquiditaetAblauf(browser) {
+  let angelegt = false;
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, `${ADRESSE}/#/liquiditaet`, "Liquidität");
+    await ruhig(seite);
+    if (!angelegt) {
+      await seite.getByLabel("Stichtag").fill(tagAb(0));
+      await seite.getByLabel(/^Pfändbares Einkommen/).fill(STAND.einkommen);
+      await seite.getByLabel(/^Verfügbare Einmalsumme/).fill(STAND.einmalsumme);
+      await seite.getByLabel(/^Quote eines Insolvenzplans/).fill(STAND.quote);
+      await seite.getByLabel(/^Notiz/).fill(STAND.notiz);
+      await foto(seite, groesse, "liquiditaet-erfassen");
+      await seite.getByRole("button", { name: "Speichern" }).click();
+      await seite.getByText("Gespeichert.").waitFor();
+      angelegt = true;
+    }
+    await seite.getByText(STAND.notiz).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "liquiditaet-staende");
+    await oeffne(seite, `${ADRESSE}/#/`, "Übersicht");
+    await seite.getByText(/^Dein jüngster Stand/).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "uebersicht-liquiditaet");
+    for (const text of konsole) {
+      melde(`Konsole bei der Liquidität (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
   }
 }
 
@@ -1406,6 +1453,7 @@ async function alleSeiten(browser) {
   await vergleichAblauf(browser, akte);
   await erlassAblauf(browser, akte);
   await wiedervorlagenAblauf(browser, akte);
+  await liquiditaetAblauf(browser);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [

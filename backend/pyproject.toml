@@ -44,6 +44,7 @@ dev = [
 # Module nennen hier das Python-Modul mit ihren Anmeldungen beim Kern. Befehle des Kerns, die
 # ohne die Anwendung laufen (Wiederherstellung), laden sie darüber (app/kern/module.py, E-62).
 [project.entry-points."finanzmanager.module"]
+liquiditaet = "app.module.liquiditaet.db"
 verbindlichkeiten = "app.module.verbindlichkeiten.db"
 
 [build-system]
@@ -112,3 +113,18 @@ layers = ["app.api", "app.module", "app.kern"]
 name = "Module importieren sich nicht gegenseitig"
 type = "independence"
 modules = ["app.module.*"]
+
+# Modul Liquidität (E-61): Es importiert kein anderes Modul, und kein Modul importiert es. Die
+# Unabhängigkeit oben deckt das ab; diese Verträge nennen es ausdrücklich, auch für indirekte
+# Importe über Dritte.
+[[tool.importlinter.contracts]]
+name = "Modul Liquidität importiert kein anderes Modul"
+type = "forbidden"
+source_modules = ["app.module.liquiditaet"]
+forbidden_modules = ["app.module.verbindlichkeiten"]
+
+[[tool.importlinter.contracts]]
+name = "Kein Modul importiert das Modul Liquidität"
+type = "forbidden"
+source_modules = ["app.module.verbindlichkeiten"]
+forbidden_modules = ["app.module.liquiditaet"]

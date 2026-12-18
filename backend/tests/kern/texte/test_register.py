@@ -161,7 +161,7 @@ def test_jedes_modul_hat_einen_eintrag_fuer_den_kern() -> None:
 
 def test_befehle_des_kerns_laden_die_module() -> None:
     """In einem frischen Interpreter, wie im Dienst ``werkzeug``: Ohne ``lade_module`` ist das
-    Register leer, danach stehen Absender und Akte darin."""
+    Register leer, danach stehen die Tabellen beider Module darin."""
     skript = (
         "from app.kern.texte import REGISTER\n"
         "from app.kern.module import lade_module\n"
@@ -174,7 +174,7 @@ def test_befehle_des_kerns_laden_die_module() -> None:
     ).stdout.splitlines()
     assert ausgabe == [
         "()",
-        "('verbindlichkeiten.absender', 'verbindlichkeiten.akte', "
+        "('liquiditaet.liquiditaetsstand', 'verbindlichkeiten.absender', 'verbindlichkeiten.akte', "
         "'verbindlichkeiten.akte_dokument', 'verbindlichkeiten.ereignis', "
         "'verbindlichkeiten.glaeubiger', 'verbindlichkeiten.glaeubiger_dokument', "
         "'verbindlichkeiten.vertreter', 'verbindlichkeiten.wiedervorlage')",

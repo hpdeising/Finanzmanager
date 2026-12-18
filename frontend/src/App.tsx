@@ -2,7 +2,7 @@
 // Seitenwahl über den Hash der Adresse: #/ ist die Übersicht (Dashboard), #/akten die
 // Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben,
 // #/akten/<id>/chronik ihre Chronik mit dem Schriftverkehr, #/importe der
-// Import, #/importe/<id> ein Importlauf, #/zugang Passwort und Wiederherstellungsschlüssel,
+// Import, #/importe/<id> ein Importlauf, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
 // Wiederherstellungsschlüssel und #/einladung die Annahme einer Einladung (beide ohne
@@ -42,6 +42,7 @@ import { SicherungsWarnung } from "./kern/Sicherungsstand";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
+import { Liquiditaet } from "./module/liquiditaet/Liquiditaet";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { Glaeubiger } from "./module/verbindlichkeiten/Glaeubiger";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
@@ -52,6 +53,8 @@ import { Vertreter } from "./module/verbindlichkeiten/Vertreter";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
 // Registriert die Dashboard-Widgets des Moduls beim Kern.
 import "./module/verbindlichkeiten/widgets";
+// Registriert das Dashboard-Widget des Moduls Liquidität beim Kern.
+import "./module/liquiditaet/widget";
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash);
@@ -233,6 +236,8 @@ export function App() {
     seite = <Glaeubiger id={glaeubiger[1]} />;
   } else if (vertreter?.[1]) {
     seite = <Vertreter id={vertreter[1]} />;
+  } else if (hash === "#/liquiditaet") {
+    seite = <Liquiditaet />;
   } else if (hash === "#/importe") {
     seite = <Importe />;
   } else if (lauf?.[1]) {
