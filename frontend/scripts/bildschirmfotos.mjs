@@ -52,6 +52,14 @@
 // öffnet erst dann die nächste Seite. Bricht es ab, nennt es die Anfragen, auf die der Browser
 // noch keine Antwort hatte, mit Methode und Pfad; die CI legt dazu die Verbindungen der
 // Datenbank ins Protokoll.
+//
+// Netzwechsel des Rechners: Ändern sich die Netzwerkschnittstellen, etwa wenn Docker Container
+// neu startet, bricht Chromium laufende Anfragen mit net::ERR_NETWORK_CHANGED ab. Das ist kein
+// Fehler der Oberfläche, kann aber Daten einer Seite fehlen lassen. Deshalb gilt für jede Seite
+// jedes Schritts: Trifft der Abbruch eine Seite beim Laden, lädt das Skript sie neu, bis sie
+// ohne Abbruch geladen ist (höchstens LADEVERSUCHE Versuche), und meldet das als Hinweis. Trifft
+// er sie danach, etwa nach einem Klick, oder auch beim letzten Versuch, bleibt er ein Befund,
+// spätestens vor dem nächsten Foto. Jeder andere Fehler in der Konsole bleibt ein Befund.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -112,35 +120,144 @@ function melde(text) {
   process.stderr.write(`FEHLER: ${text}\n`);
 }
 
+/** Fehler, mit dem Chromium Anfragen abbricht, wenn sich die Netzwerkschnittstellen ändern. */
+const NETZWECHSEL = "net::ERR_NETWORK_CHANGED";
+
+/** Höchstzahl der Versuche, eine Seite ohne Abbruch durch einen Netzwechsel zu laden. */
+const LADEVERSUCHE = 5;
+
+const hinweise = [];
+
+/** Je Seite die Pfade der Anfragen, die ein Netzwechsel abgebrochen hat und die noch offen sind. */
+const abgebrochen = new WeakMap();
+
+function hinweis(text) {
+  hinweise.push(text);
+  process.stdout.write(`HINWEIS: ${text}\n`);
+}
+
+/** Pfad einer Adresse für die Ausgabe, mit Abschnitt hinter # für Seiten der Oberfläche. */
+function ort(adresse) {
+  const teile = new URL(adresse);
+  return `${teile.pathname}${teile.hash}`;
+}
+
+/**
+ * Fehlerprotokoll einer Seite: liefert die Fehler der Konsole und merkt sich Anfragen, die ein
+ * Netzwechsel abgebrochen hat. Diese stehen nicht in der Konsole; laden() lädt neu, sonst
+ * meldet pruefeNetz() sie als Befund, spätestens wenn die Seite geschlossen wird.
+ */
+function protokolliere(seite) {
+  const konsole = [];
+  const offen = new Set();
+  abgebrochen.set(seite, offen);
+  seite.on("console", (m) => {
+    const adresse = m.location().url;
+    // /favicon.ico fragt das volle Chromium von sich aus ab; die Oberfläche hat keins.
+    if (m.type() !== "error" || adresse?.endsWith("/favicon.ico")) {
+      return;
+    }
+    if (m.text().includes(NETZWECHSEL)) {
+      offen.add(adresse ? ort(adresse) : m.text());
+      return;
+    }
+    konsole.push(`${m.text()} (${adresse || "ohne Adresse"})`);
+  });
+  seite.on("requestfailed", (anfrage) => {
+    if (anfrage.failure()?.errorText === NETZWECHSEL) {
+      offen.add(ort(anfrage.url()));
+    }
+  });
+  seite.on("close", () => pruefeNetz(seite, "bis zum Ende des Schritts"));
+  return konsole;
+}
+
+/** Vom Netzwechsel abgebrochene Anfragen, die kein neues Laden ersetzt hat, sind ein Befund. */
+function pruefeNetz(seite, wann) {
+  const offen = abgebrochen.get(seite);
+  if (!offen || offen.size === 0) {
+    return;
+  }
+  melde(`Netzwechsel (${NETZWECHSEL}) ${wann}, nicht neu geladen: ${[...offen].join(", ")}`);
+  offen.clear();
+}
+
+/**
+ * Seite laden: ``versuch(erster)`` öffnet sie (beim ersten Mal per Adresse, danach per Neuladen)
+ * und wartet, bis sie bereit ist; danach wartet laden(), bis sie ruhig ist. Bricht ein
+ * Netzwechsel dabei Anfragen ab, lädt es neu, als Hinweis. Nach LADEVERSUCHE Versuchen bleibt
+ * der Abbruch ein Befund. Andere Fehler beim Laden reicht es unverändert weiter.
+ */
+async function laden(seite, wo, versuch) {
+  pruefeNetz(seite, `vor dem Laden von ${wo}`);
+  const offen = abgebrochen.get(seite) ?? new Set();
+  for (let nummer = 1; ; nummer += 1) {
+    let abbruch = null;
+    try {
+      await versuch(nummer === 1);
+      await ruhig(seite);
+    } catch (grund) {
+      abbruch = grund;
+    }
+    if (offen.size === 0) {
+      if (abbruch) {
+        throw abbruch;
+      }
+      return;
+    }
+    if (nummer === LADEVERSUCHE) {
+      pruefeNetz(seite, `beim Laden von ${wo}, ${LADEVERSUCHE} Versuche`);
+      if (abbruch) {
+        throw abbruch;
+      }
+      return;
+    }
+    hinweis(
+      `Netzwechsel (${NETZWECHSEL}) beim Laden von ${wo}, Versuch ${nummer}; ` +
+        `neu geladen wegen: ${[...offen].join(", ")}`,
+    );
+    offen.clear();
+  }
+}
+
 async function anmelden(seite, name = ANMELDENAME, passwort = PASSWORT) {
-  await seite.goto(`${ADRESSE}/#/`);
-  await seite.getByRole("heading", { name: "Anmelden" }).waitFor();
-  await seite.getByLabel("Anmeldename").fill(name);
-  await seite.getByLabel("Passwort").fill(passwort);
-  await seite.getByRole("button", { name: "Anmelden" }).click();
-  await seite.getByRole("heading", { name: "Übersicht" }).waitFor();
-  // Erst weiter, wenn die Übersicht alle Kacheln geladen hat. Sonst überlagern sich ihre
-  // Abfragen mit denen der nächsten Seite, und die Anfragen einer Sitzung laufen im Backend
-  // nacheinander (Sperre der Sitzungszeile).
-  await ruhig(seite);
+  // Erst weiter, wenn die Übersicht alle Kacheln geladen hat (laden() wartet darauf). Sonst
+  // überlagern sich ihre Abfragen mit denen der nächsten Seite, und die Anfragen einer Sitzung
+  // laufen im Backend nacheinander (Sperre der Sitzungszeile).
+  await laden(seite, "der Anmeldung", async (erster) => {
+    await (erster ? seite.goto(`${ADRESSE}/#/`) : seite.reload());
+    const anmeldung = seite.getByRole("heading", { name: "Anmelden" });
+    const uebersicht = seite.getByRole("heading", { name: "Übersicht" });
+    // Nach dem Neuladen ist die Sitzung womöglich schon angemeldet.
+    await anmeldung.or(uebersicht).first().waitFor();
+    if (await anmeldung.isVisible()) {
+      await seite.getByLabel("Anmeldename").fill(name);
+      await seite.getByLabel("Passwort").fill(passwort);
+      await seite.getByRole("button", { name: "Anmelden" }).click();
+    }
+    await uebersicht.waitFor();
+  });
 }
 
 /** Adresse der ersten Akte aus der Aktenliste (im Testbetrieb die Beispielakte GK-0001). */
 async function adresseDerAkte(seite) {
-  await seite.goto(`${ADRESSE}/#/akten`);
   const link = seite.locator("table a.kern-link").first();
-  await link.waitFor();
+  await laden(seite, "#/akten", async (erster) => {
+    await (erster ? seite.goto(`${ADRESSE}/#/akten`) : seite.reload());
+    await link.waitFor();
+  });
   return `${ADRESSE}/${await link.getAttribute("href")}`;
 }
 
 async function oeffne(seite, adresse, ueberschrift) {
-  await seite.goto(adresse);
-  if (ueberschrift) {
-    await seite.getByRole("heading", { level: 1, name: ueberschrift }).waitFor();
-  } else {
-    await seite.locator("h1").first().waitFor();
-  }
-  await ruhig(seite);
+  await laden(seite, ort(adresse), async (erster) => {
+    await (erster ? seite.goto(adresse) : seite.reload());
+    if (ueberschrift) {
+      await seite.getByRole("heading", { level: 1, name: ueberschrift }).waitFor();
+    } else {
+      await seite.locator("h1").first().waitFor();
+    }
+  });
 }
 
 /** Bis alle Abfragen beantwortet sind und „Lädt …“ verschwunden ist. */
@@ -236,6 +353,7 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
   });
   verfolge(kontext);
   const seite = await kontext.newPage();
+  protokolliere(seite);
   await oeffne(seite, adresse, ueberschrift);
   const mehr = await ueberstand(seite);
   if (mehr > 0) {
@@ -249,6 +367,7 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
 /** Foto der Seite im jetzigen Zustand, mit den Prüfungen auf Zielgröße und Umbruch. */
 async function foto(seite, groesse, name) {
   await seite.waitForLoadState("networkidle");
+  pruefeNetz(seite, `vor dem Foto ${name} bei ${groesse.name}`);
   await seite.screenshot({ path: join(AUSGABE, `${groesse.name}-${name}.png`), fullPage: true });
   for (const fund of await zuKleineZiele(seite)) {
     melde(`${name} bei ${groesse.name}: Ziel zu klein: ${fund}`);
@@ -267,13 +386,7 @@ async function neuerKontext(browser, groesse) {
   });
   verfolge(kontext);
   const seite = await kontext.newPage();
-  const konsole = [];
-  seite.on("console", (m) => {
-    // /favicon.ico fragt das volle Chromium von sich aus ab; die Oberfläche hat keins.
-    if (m.type() === "error" && !m.location().url?.endsWith("/favicon.ico")) {
-      konsole.push(`${m.text()} (${m.location().url || "ohne Adresse"})`);
-    }
-  });
+  const konsole = protokolliere(seite);
   return { kontext, seite, konsole };
 }
 
@@ -1207,6 +1320,9 @@ async function main() {
   } finally {
     await browser.close();
   }
+  if (hinweise.length > 0) {
+    process.stdout.write(`${hinweise.length} Hinweis(e) zum Netzwechsel, Seiten neu geladen.\n`);
+  }
   if (fehler.length > 0) {
     process.stderr.write(`${fehler.length} Befund(e).\n`);
     process.exit(1);
@@ -1225,16 +1341,13 @@ async function alleSeiten(browser) {
     });
     verfolge(kontext);
     const seite = await kontext.newPage();
-    const konsole = [];
-    seite.on("console", (m) => {
-      // /favicon.ico fragt das volle Chromium von sich aus ab; die Oberfläche hat keins.
-      if (m.type() === "error" && !m.location().url?.endsWith("/favicon.ico")) {
-        konsole.push(`${m.text()} (${m.location().url || "ohne Adresse"})`);
-      }
-    });
+    const konsole = protokolliere(seite);
 
-    await seite.goto(`${ADRESSE}/#/`);
-    await seite.getByRole("heading", { name: "Anmelden" }).waitFor();
+    await laden(seite, "der Anmeldeseite", async (erster) => {
+      await (erster ? seite.goto(`${ADRESSE}/#/`) : seite.reload());
+      await seite.getByRole("heading", { name: "Anmelden" }).waitFor();
+    });
+    pruefeNetz(seite, `vor dem Foto anmeldung bei ${groesse.name}`);
     await seite.screenshot({
       path: join(AUSGABE, `${groesse.name}-anmeldung.png`),
       fullPage: true,
@@ -1261,6 +1374,7 @@ async function alleSeiten(browser) {
           melde(`Übersicht bei ${groesse.name}: ${fund}`);
         }
       }
+      pruefeNetz(seite, `vor dem Foto ${s.name} bei ${groesse.name}`);
       await seite.screenshot({
         path: join(AUSGABE, `${groesse.name}-${s.name}.png`),
         fullPage: true,
