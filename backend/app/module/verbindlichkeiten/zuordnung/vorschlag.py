@@ -3,7 +3,8 @@
 
 Zuordnungsregeln nach Kap. 8: Gegen-IBAN des Gläubigers, Aktenzeichen im Verwendungszweck und
 Betrag der vereinbarten Rate. Die Rate steht als optionaler Betrag im Ereignis
-``ratenplan_vereinbart`` (Entscheidung vom 29.11.2026).
+``ratenplan_vereinbart`` (Entscheidung vom 29.11.2026). Ebenso zählt die Rate eines am
+Buchungstag vereinbarten Vergleichs aus ``vergleich_vereinbart`` (Entscheidung vom 17.12.2026).
 
 Ein Vorschlag bucht nichts; erst die Bestätigung des Nutzers (Schritt 5) führt zur Buchung.
 """
@@ -17,6 +18,7 @@ from enum import StrEnum
 
 from app.kern.import_ import iban_normiert
 from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp
+from app.module.verbindlichkeiten.status import vereinbarung_am
 
 
 class Grund(StrEnum):
@@ -33,13 +35,17 @@ class AktenMerkmal:
 
     ``aktenzeichen`` sind alle Aktenzeichen der Akte, gleich welcher Stelle (E-59).
     ``ratenplan`` sind die Ereignisse ``ratenplan_vereinbart`` und ``ratenplan_beendet`` der Akte
-    in der Reihenfolge, in der die Akte sie führt.
+    in der Reihenfolge, in der die Akte sie führt. ``vergleich`` sind ebenso die Ereignisse
+    ``vergleich_vereinbart``, ``vergleich_gescheitert`` und ``erlass``; ``tilgende_erlasse`` die
+    Tage der Erlasse, mit denen die Restschuld 0,00 € erreicht (Kap. 6, E-58).
     """
 
     akte_id: uuid.UUID
     glaeubiger_iban: str | None
     aktenzeichen: tuple[str, ...]
     ratenplan: tuple[Ereignis, ...] = ()
+    vergleich: tuple[Ereignis, ...] = ()
+    tilgende_erlasse: frozenset[date] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +87,25 @@ def laufende_rate(ratenplan: Sequence[Ereignis], tag: date) -> Decimal | None:
     return letztes.rate
 
 
+def vergleichsrate(
+    vergleich: Sequence[Ereignis], tilgende_erlasse: frozenset[date], tag: date
+) -> Decimal | None:
+    """Rate des Vergleichs, der am ``tag`` vereinbart ist (Entscheidung vom 17.12.2026).
+
+    Maßgeblich ist das Merkmal ``vergleich_vereinbart`` nach Kap. 6 (E-58): Die Vereinbarung
+    endet mit ``vergleich_gescheitert`` oder einem Erlass, mit dem die Restschuld 0,00 €
+    erreicht. Ohne Rate in der Vereinbarung gibt es keine.
+    """
+    vereinbart = vereinbarung_am(vergleich, tag, tilgende_erlasse)
+    return None if vereinbart is None else vereinbart.rate
+
+
+def _rate_passt(akte: AktenMerkmal, betrag: Decimal, tag: date) -> bool:
+    if laufende_rate(akte.ratenplan, tag) == betrag:
+        return True
+    return vergleichsrate(akte.vergleich, akte.tilgende_erlasse, tag) == betrag
+
+
 def schlage_vor(
     gegen_iban: str | None,
     verwendungszweck: str,
@@ -89,7 +114,8 @@ def schlage_vor(
     betrag: Decimal,
     datum: date,
 ) -> Vorschlag:
-    """Akte für eine Zahlung vorschlagen (Kap. 8, Schritt 4; Entscheidung vom 29.11.2026).
+    """Akte für eine Zahlung vorschlagen (Kap. 8, Schritt 4; Entscheidungen vom 29.11.2026 und
+    17.12.2026).
 
     1. § 366 Abs. 1 BGB (Kap. 5.3): Bestimmt der Schuldner die Akte, etwa mit dem Aktenzeichen
        im Verwendungszweck, gilt sie, auch wenn die Gegen-IBAN zu einer anderen Akte passt.
@@ -97,7 +123,9 @@ def schlage_vor(
        Aktenzeichen ein anderes gefundenes („AZ-12“ enthält „AZ-1“), zählt nur das längere.
     2. Sonst die Akte, deren Gläubiger als einziger die Gegen-IBAN hat.
     3. Sonst unter mehreren Akten mit der Gegen-IBAN die einzige, deren laufende Rate dem
-       Betrag der Zeile entspricht. Die Rate zählt nur zusammen mit der IBAN, nie allein.
+       Betrag der Zeile entspricht. Rate ist die des laufenden Ratenplans oder die des am
+       Buchungstag vereinbarten Vergleichs. Die Rate zählt nur zusammen mit der IBAN, nie
+       allein.
     4. Sonst legt Release 1 die Zahlung zur manuellen Zuordnung vor (Kap. 5.3); dann ist
        ``akte_id`` ``None``.
 
@@ -128,7 +156,7 @@ def schlage_vor(
             per_iban.append(akte.akte_id)
         if akte.akte_id in bestimmt:
             gruende.append(Grund.AKTENZEICHEN)
-        if Grund.GEGEN_IBAN in gruende and laufende_rate(akte.ratenplan, datum) == betrag:
+        if Grund.GEGEN_IBAN in gruende and _rate_passt(akte, betrag, datum):
             gruende.append(Grund.RATE)
             per_rate.append(akte.akte_id)
         if gruende:

@@ -352,3 +352,49 @@ def test_zuordnung_nur_an_akten_zum_bearbeiten(client: TestClient) -> None:
         json={"zuordnungen": [{"akte_id": akte_id, "betrag": "150.00"}]},
     )
     assert antwort.status_code == 403
+
+
+def test_vergleichsrate_nur_an_sichtbaren_akten(client: TestClient) -> None:
+    """Entscheidung vom 17.12.2026: Auch über die Rate eines vereinbarten Vergleichs trifft nur
+    eine Akte, die die importierende Person sieht."""
+    zu_zweit(client, "haushalt_getrennt")
+    glaeubiger_id = client.post(
+        f"{V}/glaeubiger", json={"name": "Muster Inkasso", "iban": "DE02120300000000202051"}
+    ).json()["id"]
+    akte_id = client.post(f"{V}/akten", json={"glaeubiger_id": glaeubiger_id}).json()["id"]
+    vereinbart = client.post(
+        f"{V}/akten/{akte_id}/ereignisse",
+        json={
+            "typ": "vergleich_vereinbart",
+            "datum": "2025-01-10",
+            "betrag": "900.00",
+            "zahlbar_bis": "2025-12-31",
+            "rate": "150.00",
+        },
+    )
+    assert vereinbart.status_code == 201, vereinbart.text
+    zweck = (
+        "<TxDtls><RltdPties><Cdtr><Nm>Muster Inkasso GmbH</Nm></Cdtr><CdtrAcct><Id>"
+        "<IBAN>DE02120300000000202051</IBAN></Id></CdtrAcct></RltdPties>"
+        "<RmtInf><Ustrd>Rate Februar</Ustrd></RmtInf></TxDtls>"
+    )
+
+    def vorschlaege(buchung: str) -> list[Any]:
+        lauf = client.post(
+            "/api/import/laeufe",
+            content=auszug(eintrag(buchung=buchung, details=zweck)),
+            headers={"content-type": "application/octet-stream"},
+            params={"dateiformat": "camt053"},
+        )
+        assert lauf.status_code == 201, lauf.text
+        antwort = client.get(f"{V}/import/laeufe/{lauf.json()['id']}/vorschlaege")
+        assert antwort.status_code == 200, antwort.text
+        return antwort.json()
+
+    (eigener,) = vorschlaege("2025-02-03")
+    assert eigener["vorgeschlagene_akte_id"] == akte_id
+    assert eigener["treffer"] == [{"akte_id": akte_id, "gruende": ["gegen_iban", "rate"]}]
+    als(client, GAST)
+    (fremder,) = vorschlaege("2025-03-03")
+    assert fremder["vorgeschlagene_akte_id"] is None
+    assert fremder["treffer"] == []

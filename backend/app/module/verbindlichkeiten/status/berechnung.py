@@ -160,7 +160,7 @@ def status_berechnen(
         return status_irrtuemlich()
     erfasst = _bis(ereignisse, stichtag)
     grundstatus = _grundstatus(erfasst)
-    merkmale = _merkmale(erfasst, stichtag, _tilgende_erlasse(ergebnis))
+    merkmale = _merkmale(erfasst, stichtag, tilgende_erlasse(ergebnis))
     warnungen: list[str] = []
     schliessen = [e.datum for e in erfasst if e.typ is Ereignistyp.AKTE_GESCHLOSSEN and e.datum]
 
@@ -237,8 +237,12 @@ def _ausgleichstag(ergebnis: Ergebnis) -> date | None:
     return max(tage, default=None)
 
 
-def _tilgende_erlasse(ergebnis: Ergebnis) -> frozenset[date]:
-    """Tage der Erlasse, mit denen die Restschuld 0,00 € erreicht (Kap. 6, E-58)."""
+def tilgende_erlasse(ergebnis: Ergebnis) -> frozenset[date]:
+    """Tage der Erlasse, mit denen die Restschuld 0,00 € erreicht (Kap. 6, E-58).
+
+    Nur ein Erlass, der etwas erlassen hat, zählt. Ob ein Erlass tilgt, hängt nur an der
+    Berechnung bis zu seinem Tag; jede Berechnung zu einem späteren Stichtag liefert ihn gleich.
+    """
     return frozenset(
         w.erlass.datum
         for w in ergebnis.erlasswirkungen
@@ -293,7 +297,15 @@ def vereinbarter_vergleich(
     beendet die Vereinbarung nicht. ``ergebnis`` ist die Berechnung zum selben Stichtag; aus ihr
     kommt, welcher Erlass die Restschuld auf 0,00 € bringt.
     """
-    return _vereinbarung(_bis(ereignisse, stichtag), _tilgende_erlasse(ergebnis))
+    return vereinbarung_am(ereignisse, stichtag, tilgende_erlasse(ergebnis))
+
+
+def vereinbarung_am(
+    ereignisse: Sequence[Ereignis], stichtag: date, tilgende: frozenset[date]
+) -> Ereignis | None:
+    """Wie ``vereinbarter_vergleich``, mit den Tagen der tilgenden Erlasse statt der Berechnung
+    (Kap. 6, E-58); ``tilgende`` liefert ``tilgende_erlasse``."""
+    return _vereinbarung(_bis(ereignisse, stichtag), tilgende)
 
 
 def erlass_vorschlagen(
