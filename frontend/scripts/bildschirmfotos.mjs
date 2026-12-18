@@ -651,8 +651,8 @@ async function titelAblauf(browser, akte) {
       await ereignisse.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignisse-mit-titel");
     }
-    // Ist der Titel, auf den die Zustellung verweist, nur behauptet, steht die Verjährung in zwei
-    // Varianten da (Kap. 5.5). Danach liegt er wieder vor, damit die übrigen Fotos gleich bleiben.
+    // Ist der Titel, auf den die Zustellung verweist, nur behauptet, steht die Verjährung als
+    // ungeklärt da (Kap. 5.5). Danach liegt er wieder vor, damit die übrigen Fotos gleich bleiben.
     for (const [nachweis, marke] of [
       ["behauptet", "nur behauptet"],
       ["liegt_vor", "liegt vor"],
@@ -666,7 +666,11 @@ async function titelAblauf(browser, akte) {
       await abschnitt.getByText(marke).waitFor();
       if (nachweis === "behauptet") {
         const verjaehrung = seite.getByRole("region", { name: "Verjährung", exact: true });
-        await verjaehrung.getByText("Verjährung ohne den behaupteten Titel").waitFor();
+        // Die Überschrift der Variante mit dem Titel steht immer da; die Tabelle ohne ihn nur,
+        // wenn ein Ende abweicht (Entscheidung vom 18.12.2026).
+        await verjaehrung
+          .getByRole("heading", { name: /^Mit dem behaupteten Titel/ })
+          .waitFor();
         await verjaehrung.scrollIntoViewIfNeeded();
         await foto(seite, groesse, "verjaehrung-ungeklaert");
       }
