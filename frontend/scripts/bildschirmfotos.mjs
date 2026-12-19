@@ -1184,6 +1184,33 @@ async function trageEin(bereich, w) {
 }
 
 /**
+ * Festschreibung an der Akte (Fachkonzept Kap. 4.5, 5.2 Schritt 7; E-25): Der erste Durchgang
+ * schreibt zum vorgeschlagenen Stichtag fest, dem Vortag; danach zeigt die Akte die
+ * Festschreibung mit ihren Buchungen.
+ */
+async function festschreibungAblauf(browser, akte) {
+  for (const [i, groesse] of GROESSEN.entries()) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const bereich = seite.getByRole("region", { name: "Festschreibungen", exact: true });
+    if (i === 0) {
+      await bereich.getByRole("button", { name: "Festschreiben", exact: true }).click();
+      await bereich.getByRole("button", { name: /^Bis .* festschreiben$/ }).click();
+      await bereich.getByText(/^Festgeschrieben bis /).waitFor();
+    }
+    await bereich.getByText(/^Zeitraum /).first().waitFor();
+    await ruhig(seite);
+    await bereich.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "akte-festschreibung");
+    for (const text of konsole) {
+      melde(`Konsole bei der Festschreibung (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/**
  * Wiedervorlagen an Akte und Gläubiger und ihr Widget in der Übersicht (Fachkonzept Kap. 4.5,
  * 10; E-57). Der erste Durchgang trägt sie ein; die Kacheln dürfen nicht scrollen.
  */
@@ -1534,6 +1561,8 @@ async function alleSeiten(browser) {
     await mehrerePersonen(browser, akte);
   }
   await verjaehrungAmpelAblauf(browser);
+  // Zuletzt: Die Festschreibung sperrt die Konten der Akte bis zum Stichtag.
+  await festschreibungAblauf(browser, akte);
 }
 
 await main();

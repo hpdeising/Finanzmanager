@@ -25,6 +25,15 @@ export const MERKMAL: Record<Schemas["Merkmal"], string> = {
   stand_uebernommen: "Stand übernommen",
 };
 
+// Art einer Buchung der Festschreibung (Kap. 5.2 Schritt 7). Vorschlag, vom Maintainer noch
+// nicht freigegeben.
+type Festschreibungsart = Schemas["FestschreibungsbuchungAusgabe"]["art"];
+export const FESTSCHREIBUNGSART: Record<Festschreibungsart, string> = {
+  zinslauf: "Zinsen",
+  anrechnung: "Anrechnung",
+  erlass: "Erlass",
+};
+
 // Wer einen Vergleich anbietet (E-58).
 export const VERGLEICHSPARTEI: Record<Schemas["Vergleichspartei"], string> = {
   glaeubiger: "Gläubiger",

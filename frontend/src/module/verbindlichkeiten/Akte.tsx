@@ -13,7 +13,8 @@
 // vor, den Rest zu erlassen, und bucht ihn erst auf ausdrückliche Erfassung (E-58).
 // Eine mit Stand übernommene Akte zeigt, was ihr fehlt; eine nicht aufgeteilte Nebenforderung
 // lässt sich hier aufteilen (E-65). Die Ereignisse der Übernahme mit Stand bleiben; sie lassen
-// sich nicht löschen.
+// sich nicht löschen. Festschreibungen stehen mit ihren Buchungen an der Akte; festschreiben
+// lässt sich ab „bearbeiten“, eine mit Stand übernommene Akte erst, wenn sie vollständig ist.
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -27,6 +28,7 @@ import { Aktentexte } from "./Aktentexte";
 import { VertreterUndAktenzeichen } from "./Aktenzeichen";
 import { Dokumente } from "./Dokumente";
 import { ErlassVorschlag } from "./Erlass";
+import { Festschreibungen } from "./Festschreibungen";
 import { Aufteilung, FehlendeAngaben } from "./StandUebernommen";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
@@ -167,6 +169,27 @@ function merkmalsangaben(m: Schemas["Merkmal"], s: Schemas["StatusAusgabe"]): st
 }
 
 /** Merkmale in Worten, mit ihren Angaben in Klammern (Kap. 6, E-57, E-58). */
+/**
+ * Warum die Akte noch nicht festgeschrieben werden kann (E-65), sonst null. Die Schnittstelle
+ * prüft dasselbe; hier steht der Grund, bevor jemand es versucht.
+ */
+export function festschreibungSperre(
+  akte: Schemas["AkteDetail"],
+  geltend: Schemas["BestandteilAusgabe"][],
+): string | null {
+  // Vorschlag, noch nicht freigegeben.
+  if (akte.status?.merkmale.includes("stand_uebernommen")) {
+    return (
+      "Diese Akte wurde mit ihrem Stand übernommen. Festschreiben kannst du sie, sobald sie als" +
+      " vollständig markiert ist."
+    );
+  }
+  if (geltend.some((t) => t.art === "nebenforderung_unaufgeteilt")) {
+    return "Teile zuerst die Nebenforderung auf. Danach kannst du die Akte festschreiben.";
+  }
+  return null;
+}
+
 function merkmaleText(s: Schemas["StatusAusgabe"]): string {
   return s.merkmale
     .map((m) => {
@@ -844,6 +867,13 @@ export function Akte({ id }: { id: string }) {
           )
         )}
       </section>
+
+      <Festschreibungen
+        akteId={id}
+        bearbeiten={bearbeitbar}
+        sperre={festschreibungSperre(akte, geltend)}
+        fertig={lade}
+      />
 
       <Dokumente akteId={id} ereignisse={akte.ereignisse} bearbeiten={akte.stufe !== "lesen"} />
 
