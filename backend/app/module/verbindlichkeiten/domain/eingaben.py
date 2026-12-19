@@ -114,8 +114,11 @@ class Bestandteil:
         if self.art is Bestandteilart.ZINSEN and any(r.typ.verzinslich for r in self.zinsregeln):
             _fehler("Zinsen sind nie verzinslich (§ 289 S. 1 BGB).")
         if not self.art.verzinslich and any(r.typ.verzinslich for r in self.zinsregeln):
-            # Die Summe kann Zinsen enthalten; Zinsen darauf wären Zinseszinsen (E-65).
-            _fehler("Eine nicht aufgeteilte Nebenforderung ist nicht verzinslich (§ 289 S. 1 BGB).")
+            # Bis zur Aufteilung ist die Zusammensetzung unbekannt (E-65).
+            _fehler(
+                "Eine nicht aufgeteilte Nebenforderung trägt bis zur Aufteilung keine Zinsen, "
+                "weil ihre Zusammensetzung unbekannt ist."
+            )
         for vorige, naechste in zip(self.zinsregeln, self.zinsregeln[1:], strict=False):
             beginn_vorige = vorige.ab or date.min
             beginn_naechste = naechste.ab or date.min

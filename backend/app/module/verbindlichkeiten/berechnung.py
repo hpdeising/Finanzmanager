@@ -147,8 +147,9 @@ def berechne(
       Bestandteile, nur auf diese (P-27, Voreinstellung ``p27``). Er ist keine Zahlung (Kap. 5.2,
       E-58).
 
-    - Eine nicht aufgeteilte Nebenforderung (E-65) ist nicht verzinslich (§ 289 S. 1 BGB) und
-      wird bei ``bgb_367`` vor Kosten, Zinsen und Hauptforderung angerechnet (``anrechnungsfolge``).
+    - Eine nicht aufgeteilte Nebenforderung (E-65) trägt bis zur Aufteilung keine Zinsen, weil
+      ihre Zusammensetzung unbekannt ist, und wird bei ``bgb_367`` vor Kosten, Zinsen und
+      Hauptforderung angerechnet (``anrechnungsfolge``).
 
     Raises:
         EingabeUngueltigError: wenn zwei Bestandteile dieselbe Kennung haben oder eine nicht
