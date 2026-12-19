@@ -327,14 +327,12 @@ function UngeklaerteVerjaehrung({
   ];
   return (
     <>
-      {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): nur noch der Satz „Bis dahin
-          rechne mit dem früheren Ende.“; die übrigen Texte sind entschieden (18.12.2026). */}
       <Meldung art="warning">
         Die Verjährung ist ungeklärt. Mindestens ein Titel ist nur vom Gläubiger behauptet. Deshalb
         stehen hier zwei Varianten: mit dem Titel und so, als gäbe es ihn nicht. Welche gilt, klärt
         erst eine Kopie des Titels. Fordere sie beim Gläubiger an, etwa mit dem Schreiben V-01
         (Anforderung einer Forderungsaufstellung), und bitte darin ausdrücklich um eine Kopie des
-        Titels. Bis dahin rechne mit dem früheren Ende.{" "}
+        Titels. Bis dahin zählt bei der Warnung vor einem Ratenangebot schon das frühere Ende.{" "}
         <a className="kern-link" href={`#/akten/${akteId}/schreiben`}>
           Schreiben entwerfen
         </a>

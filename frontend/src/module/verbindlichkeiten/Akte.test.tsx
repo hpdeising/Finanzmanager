@@ -213,9 +213,13 @@ describe("Akte", () => {
     expect(ohne?.textContent).toContain("31.12.2024");
     expect(ohne?.textContent).not.toContain("17.05.2052");
     expect(screen.queryByText("Verjährung je Gegenstand")).toBeNull();
-    expect(screen.getByText(/Die Verjährung ist ungeklärt\./).textContent).toContain(
-      "Kopie des Titels",
+    const hinweis = screen.getByText(/Die Verjährung ist ungeklärt\./).textContent;
+    expect(hinweis).toContain("Kopie des Titels");
+    // Entscheidung vom 19.12.2026.
+    expect(hinweis).toContain(
+      "Bis dahin zählt bei der Warnung vor einem Ratenangebot schon das frühere Ende.",
     );
+    expect(hinweis).not.toContain("rechne mit dem früheren Ende");
     expect(screen.getAllByText("ungeklärt")).toHaveLength(2);
     expect(
       screen.getByRole("heading", { name: "Ohne den behaupteten Titel ungeklärt" }),

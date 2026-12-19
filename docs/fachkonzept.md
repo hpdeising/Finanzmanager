@@ -56,7 +56,7 @@ Der Kern enthält keine Fachlogik eines Moduls. Module hängen vom Kern ab, nie 
 
 E-01 bis E-27 vom 11.10.2026; die Präzisierungen in E-25 und E-26 sowie E-28 vom 13.10.2026; E-29 vom 15.10.2026; E-30 bis E-34 vom 24.10.2026; die Ergänzung in E-24 vom 25.10.2026; E-35, E-36 sowie die Festlegungen in Kap. 5.2 Schritt 6, Kap. 5.3 und Kap. 5.4 vom 20.11.2026.
 
-Texte aus M9b (Entscheidung vom 18.12.2026): Die Texte der Oberfläche, der Skripte und der Meldungen, die als Vorschlag für den Wortlaut markiert waren, gelten so, wie sie stehen. Abweichend entschieden sind der Zusatz bei gleichem Verjährungsende und der Satz in V-01 (Kap. 5.5), der Hinweis zur Art des Schriftverkehrs (E-57) und die Zeile zur bestätigten Abweichung der Gegenprobe (Kap. 8). Offen ist der letzte Satz des Hinweises zum behaupteten Titel (Kap. 5.5).
+Texte aus M9b (Entscheidung vom 18.12.2026): Die Texte der Oberfläche, der Skripte und der Meldungen, die als Vorschlag für den Wortlaut markiert waren, gelten so, wie sie stehen. Abweichend entschieden sind der Zusatz bei gleichem Verjährungsende und der Satz in V-01 (Kap. 5.5), der Hinweis zur Art des Schriftverkehrs (E-57) und die Zeile zur bestätigten Abweichung der Gegenprobe (Kap. 8). Den letzten Satz des Hinweises zum behaupteten Titel (Kap. 5.5) hat der Maintainer am 19.12.2026 entschieden: „Bis dahin zählt bei der Warnung vor einem Ratenangebot schon das frühere Ende.“
 
 | Nr. | Thema | Entscheidung |
 |---|---|---|
