@@ -281,6 +281,7 @@ def test_text_der_fuenften_vorabversion() -> None:
     assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
     assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
     assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "warnt noch nicht 30 Tage vor dem Ende der Verjährung" in grenzen
     assert "Die Übernahme läuft nur im Terminal" in grenzen
     assert "Die Erkennung von BitLocker ist auf echter Hardware nicht geprüft." in grenzen
     assert "IPv6" in grenzen
