@@ -17,7 +17,8 @@ export default defineConfig({
     environment: "happy-dom",
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     setupFiles: ["src/testumgebung.ts"],
-    // Ohne diese Angabe liefert Vitest CSS-Dateien leer, auch mit ?raw; stil.test.ts liest stil.css.
-    css: { include: [/stil\.css/] },
+    // Ohne diese Angabe liefert Vitest CSS-Dateien leer, auch mit ?raw. stil.test.ts liest
+    // stil.css, haushaltsbuch.test.ts liest tokens.css und schicht.css.
+    css: { include: [/stil\.css/, /haushaltsbuch\/(tokens|schicht)\.css/] },
   },
 });
