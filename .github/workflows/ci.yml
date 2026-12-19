@@ -1173,19 +1173,24 @@ jobs:
           printf 'erika\nTestbetrieb-Passwort-3\n' | ./uebernehmen.sh --echt "$pakete/beispiel.zip" \
             > "$pakete/beispiel-echt.txt" 2>&1
           cat "$pakete/beispiel-echt.txt"
-          for abschnitt in glaeubiger vertreter akten eintraege_am_glaeubiger liquiditaet; do
+          for abschnitt in glaeubiger vertreter eintraege_am_glaeubiger liquiditaet; do
             grep -q "$abschnitt: 1 gelesen, 1 übernommen, 0 übersprungen, 0 gescheitert" \
               "$pakete/beispiel-echt.txt"
           done
-          test "$(akten)" = "$((vorher + 1))"
+          # Zwei Akten: die Beispielakte und die Akte mit Stand (E-65).
+          grep -q "akten: 2 gelesen, 2 übernommen, 0 übersprungen, 0 gescheitert" \
+            "$pakete/beispiel-echt.txt"
+          test "$(akten)" = "$((vorher + 2))"
           printf 'erika\nTestbetrieb-Passwort-3\n' | ./uebernehmen.sh --echt "$pakete/beispiel.zip" \
             > "$pakete/beispiel-zweiter.txt" 2>&1
           cat "$pakete/beispiel-zweiter.txt"
-          for abschnitt in glaeubiger vertreter akten eintraege_am_glaeubiger liquiditaet; do
+          for abschnitt in glaeubiger vertreter eintraege_am_glaeubiger liquiditaet; do
             grep -q "$abschnitt: 1 gelesen, 0 übernommen, 1 übersprungen, 0 gescheitert" \
               "$pakete/beispiel-zweiter.txt"
           done
-          test "$(akten)" = "$((vorher + 1))"
+          grep -q "akten: 2 gelesen, 0 übernommen, 2 übersprungen, 0 gescheitert" \
+            "$pakete/beispiel-zweiter.txt"
+          test "$(akten)" = "$((vorher + 2))"
           if cat "$pakete"/beispiel-*.txt <(docker compose logs --no-color) \
             | grep -E 'Muster Versand|AZ-0001|Bestellung vom|Quittung angefordert|Vergleichsangebot|Allgemeines Schreiben|vergleichsangebot\.pdf|schreiben\.pdf'; then
             exit 1
