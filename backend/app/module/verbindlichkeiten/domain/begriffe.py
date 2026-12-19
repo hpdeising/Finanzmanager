@@ -56,8 +56,9 @@ class Bestandteilart(StrEnum):
 
     @property
     def verzinslich(self) -> bool:
-        """Ob Zinsregeln auf den Betrag wirken. Zinsen und eine nicht aufgeteilte Nebenforderung,
-        die Zinsen enthalten kann, sind nicht verzinslich (§ 289 S. 1 BGB, Kap. 5.2; E-65)."""
+        """Ob Zinsregeln auf den Betrag wirken. Zinsen sind nie verzinslich (§ 289 S. 1 BGB,
+        Kap. 5.2). Eine nicht aufgeteilte Nebenforderung trägt bis zur Aufteilung keine Zinsen,
+        weil ihre Zusammensetzung unbekannt ist (E-65)."""
         return self not in {Bestandteilart.ZINSEN, Bestandteilart.NEBENFORDERUNG_UNAUFGETEILT}
 
 

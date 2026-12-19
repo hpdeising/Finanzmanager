@@ -164,10 +164,12 @@ def test_bgb_497_abgelehnt() -> None:
     "typ", [Zinsregeltyp.FEST, Zinsregeltyp.GESETZLICH_288_1], ids=["fest", "gesetzlich"]
 )
 def test_nicht_verzinslich(typ: Zinsregeltyp) -> None:
-    """Die Summe kann Zinsen enthalten (§ 289 S. 1 BGB)."""
+    """Bis zur Aufteilung ist die Zusammensetzung der Summe unbekannt; deshalb trägt sie keine
+    Zinsregel und keine Zinsen (E-65). Die Meldung nennt keine Norm."""
     regel = Zinsregel(typ, ab=T(2025, 1, 1), satz=D("5") if typ is Zinsregeltyp.FEST else None)
-    with pytest.raises(EingabeUngueltigError, match="nicht verzinslich"):
+    with pytest.raises(EingabeUngueltigError, match="bis zur Aufteilung") as fehler:
         neben("120.00", regel)
+    assert "§" not in str(fehler.value)
 
 
 def test_keine_zinsregel_ist_erlaubt() -> None:
