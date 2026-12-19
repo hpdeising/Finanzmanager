@@ -46,6 +46,7 @@ from app.module.verbindlichkeiten.akten import (
     AktenzeichenUnbekanntError,
     AkteUnbekanntError,
     EreignisUnbekanntError,
+    FestschreibungNichtMoeglichError,
     FreigabeUngueltigError,
     Glaeubigerangaben,
     GlaeubigerUnbekanntError,
@@ -247,6 +248,7 @@ def _fachfehler() -> Generator[None]:
     except (
         AkteGesperrtError,
         AkteHatBuchungenError,
+        FestschreibungNichtMoeglichError,
         IrrtuemlichNichtMoeglichError,
         StornoNichtMoeglichError,
         KontoBelegtError,
@@ -1264,7 +1266,9 @@ def neue_festschreibung(
     Bucht Zinsen, Anrechnung, Erlass und Korrekturbuchungen und sperrt die Konten der Akte bis
     zum Stichtag, alles in einer Transaktion. Der Stichtag liegt nach dem der vorigen
     Festschreibung und höchstens auf dem Vortag (422). Bucht gerade eine andere Transaktion auf
-    der Akte, scheitert sie (409) und wird wiederholt.
+    der Akte, scheitert sie (409) und wird wiederholt. Eine mit Stand übernommene Akte, die noch
+    nicht als vollständig markiert ist oder eine nicht aufgeteilte Nebenforderung hat, wird
+    nicht festgeschrieben (409, E-65).
     """
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")

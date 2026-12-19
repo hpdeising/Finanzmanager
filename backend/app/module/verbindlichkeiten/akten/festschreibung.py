@@ -40,9 +40,12 @@ from app.module.verbindlichkeiten.akten.anlegen import (
     erlasskonto,
     finde_konto,
 )
-from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError
+from app.module.verbindlichkeiten.akten.fehler import (
+    AkteUnbekanntError,
+    FestschreibungNichtMoeglichError,
+)
 from app.module.verbindlichkeiten.akten.irrtuemlich import pruefe_offen
-from app.module.verbindlichkeiten.akten.laden import lade_akte
+from app.module.verbindlichkeiten.akten.laden import Akteninhalt, lade_akte
 from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import (
     Akte,
@@ -52,7 +55,7 @@ from app.module.verbindlichkeiten.db import (
     FestschreibungBuchung,
     ZinsregelZeile,
 )
-from app.module.verbindlichkeiten.domain import EingabeUngueltigError
+from app.module.verbindlichkeiten.domain import Bestandteilart, EingabeUngueltigError
 from app.module.verbindlichkeiten.festschreibung import (
     Bestandteilkonto,
     Buchungsart,
@@ -62,6 +65,7 @@ from app.module.verbindlichkeiten.festschreibung import (
     sortiere,
 )
 from app.module.verbindlichkeiten.festschreibung import Konto as Festschreibungskonto
+from app.module.verbindlichkeiten.status import stand_uebernommen
 
 PRAEFIX: Final = "verbindlichkeiten."
 
@@ -136,6 +140,8 @@ def festschreibe(
     - Der Stichtag liegt nach dem der vorigen Festschreibung und höchstens auf dem Vortag von
       ``heute``, dem Tag der Erfassung in der Zeitzone der Installation (E-25).
     - Die Konten der Akte werden gehalten, bevor gerechnet wird (Kap. 4.4).
+    - Solange die Akte das Merkmal ``stand_uebernommen`` trägt oder eine nicht aufgeteilte
+      Nebenforderung hat, wird nicht festgeschrieben (E-65).
     - Gebucht wird, was ``festschreiben()`` aus der Berechnung ergibt, je Art und Zeitraum eine
       Buchung mit Buchungsdatum und Wertstellung am Stichtag, ``stornierbar = false`` (E-28).
       Korrekturbuchungen verweisen auf die Festschreibung, deren Zeitraum sie korrigieren.
@@ -145,6 +151,8 @@ def festschreibe(
     Raises:
         AkteUnbekanntError: wenn die Akte nicht zum Haushalt gehört.
         AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
+        FestschreibungNichtMoeglichError: wenn die Akte mit Stand übernommen und noch nicht als
+            vollständig markiert ist oder eine nicht aufgeteilte Nebenforderung hat (E-65).
         EingabeUngueltigError: wenn der Stichtag nicht nach dem vorigen oder nach dem Vortag
             liegt.
         KontoBelegtError: wenn gerade eine andere Transaktion auf einem Konto der Akte bucht.
@@ -169,6 +177,7 @@ def festschreibe(
     konten_der_akte = _konten_der_akte(session, akte_id)
     halte_konten(session, konto_ids=konten_der_akte)
     inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    _pruefe_vollstaendig(inhalt)
     konten = _konten(session, haushalt_id, akte_id)
     posten = festschreiben(
         stichtag,
@@ -216,6 +225,23 @@ def festschreibe(
     session.flush()
     sperre_konten(session, konto_ids=konten_der_akte, bis=stichtag)
     return festschreibung.id
+
+
+def _pruefe_vollstaendig(inhalt: Akteninhalt) -> None:
+    """Eine mit Stand übernommene Akte wird erst festgeschrieben, wenn sie als vollständig
+    markiert und ihre Nebenforderung aufgeteilt ist (E-65)."""
+    if stand_uebernommen(inhalt.ereignisse):
+        msg = (
+            "Die Akte wurde mit ihrem Stand übernommen. Festschreiben lässt sie sich erst, wenn"
+            " sie als vollständig markiert ist."
+        )
+        raise FestschreibungNichtMoeglichError(msg)
+    if any(b.art is Bestandteilart.NEBENFORDERUNG_UNAUFGETEILT for b in inhalt.bestandteile):
+        msg = (
+            "Die Akte hat eine Nebenforderung, die noch nicht aufgeteilt ist. Festschreiben lässt"
+            " sie sich erst nach der Aufteilung."
+        )
+        raise FestschreibungNichtMoeglichError(msg)
 
 
 def gebuchte_posten(session: Session, *, akte_id: uuid.UUID) -> tuple[Festschreibungsposten, ...]:

@@ -4,7 +4,8 @@
 Die Beträge rechnet ``festschreiben()`` (``test_festschreibung``, Golden File GK-0002); hier
 geht es um das, was daraus in der Datenbank wird: die Festschreibung und ihre Buchungen, die
 Sperre der Konten, die Regeln für den Stichtag, das Buchungsdatum nachträglicher Buchungen
-(E-26) und die Korrekturbuchung. Alle Namen und Beträge sind erfunden.
+(E-26), die Korrekturbuchung und die Sperre bei übernommenem Stand (E-65). Alle Namen und
+Beträge sind erfunden.
 """
 
 import uuid
@@ -28,12 +29,16 @@ from app.kern.ledger import (
 from app.kern.stammdaten import lade_basiszinsreihe
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
+    FestschreibungNichtMoeglichError,
     erfasse_zahlung,
     festschreibe,
     festschreibungen,
     gebuchte_posten,
     lege_bestandteil_an,
+    markiere_stand_uebernommen,
+    markiere_vollstaendig,
     storniere_zahlung,
+    teile_nebenforderung_auf,
 )
 from app.module.verbindlichkeiten.akten.anlegen import zahlungskonto_id
 from app.module.verbindlichkeiten.db import (
@@ -60,6 +65,12 @@ T = date
 D = Decimal
 ERSTER = T(2024, 3, 31)
 ZWEITER = T(2024, 6, 30)
+UEBERNOMMEN_AM = T(2026, 11, 2)
+# Übernommen mit Stand, ohne Zinsregel (E-65).
+STAND = Bestandteil("hauptforderung", Bestandteilart.HAUPTFORDERUNG, D("1000.00"), [])
+NEBENFORDERUNG = Bestandteil(
+    "nebenforderung", Bestandteilart.NEBENFORDERUNG_UNAUFGETEILT, D("250.00"), []
+)
 
 
 def _akte_mit_zahlung(session: Session) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
@@ -316,3 +327,59 @@ def test_neues_konto_nach_festschreibung_bis_zum_stichtag_gesperrt(session: Sess
         .where(Buchung.wertstellung == T(2024, 1, 10))
     ).one()
     assert entstehung.buchungsdatum == heute()
+
+
+# --- Übernahme mit Stand (E-65) ----------------------------------------------------------------
+
+FESTGESCHRIEBEN = T(2026, 11, 30)
+ERFASST = T(2026, 12, 1)
+
+
+def _keine_festschreibung(session: Session, akte_id: uuid.UUID) -> bool:
+    abfrage = select(Festschreibung).where(Festschreibung.akte_id == akte_id)
+    return not session.scalars(abfrage).all()
+
+
+def test_stand_uebernommen_sperrt_die_festschreibung(session: Session) -> None:
+    """E-65: Solange das Merkmal „Stand übernommen“ gilt, ist keine Festschreibung möglich."""
+    haushalt_id, akte_id = neue_akte(session)
+    markiere_stand_uebernommen(session, akte_id=akte_id, tag=UEBERNOMMEN_AM)
+    lege_bestandteil_an(session, akte_id=akte_id, bestandteil=STAND)
+    with pytest.raises(FestschreibungNichtMoeglichError, match="vollständig"):
+        _festschreibe(session, haushalt_id, akte_id, FESTGESCHRIEBEN, ERFASST)
+    assert _keine_festschreibung(session, akte_id)
+
+
+def test_nicht_aufgeteilte_nebenforderung_sperrt_die_festschreibung(session: Session) -> None:
+    """E-65: Solange eine nicht aufgeteilte Nebenforderung besteht, ist keine Festschreibung
+    möglich, auch wenn die Akte schon als vollständig markiert ist."""
+    haushalt_id, akte_id = neue_akte(session)
+    markiere_stand_uebernommen(session, akte_id=akte_id, tag=UEBERNOMMEN_AM)
+    lege_bestandteil_an(session, akte_id=akte_id, bestandteil=STAND)
+    lege_bestandteil_an(session, akte_id=akte_id, bestandteil=NEBENFORDERUNG)
+    markiere_vollstaendig(session, akte_id=akte_id, tag=UEBERNOMMEN_AM)
+    with pytest.raises(FestschreibungNichtMoeglichError, match="aufgeteilt"):
+        _festschreibe(session, haushalt_id, akte_id, FESTGESCHRIEBEN, ERFASST)
+    assert _keine_festschreibung(session, akte_id)
+
+
+def test_nach_aufteilung_und_vollstaendig_festschreibbar(session: Session) -> None:
+    """E-65: Ist die Nebenforderung aufgeteilt und die Akte als vollständig markiert, lässt sie
+    sich festschreiben."""
+    haushalt_id, akte_id = neue_akte(session)
+    markiere_stand_uebernommen(session, akte_id=akte_id, tag=UEBERNOMMEN_AM)
+    lege_bestandteil_an(session, akte_id=akte_id, bestandteil=STAND)
+    lege_bestandteil_an(session, akte_id=akte_id, bestandteil=NEBENFORDERUNG)
+    teile_nebenforderung_auf(
+        session,
+        akte_id=akte_id,
+        kennung="nebenforderung",
+        teile=[
+            Bestandteil("zinsen", Bestandteilart.ZINSEN, D("180.00"), []),
+            Bestandteil("kosten", Bestandteilart.KOSTEN_VORGERICHTLICH, D("70.00"), []),
+        ],
+        tag=UEBERNOMMEN_AM,
+    )
+    markiere_vollstaendig(session, akte_id=akte_id, tag=UEBERNOMMEN_AM)
+    festschreibung_id = _festschreibe(session, haushalt_id, akte_id, FESTGESCHRIEBEN, ERFASST)
+    assert session.get(Festschreibung, festschreibung_id) is not None
