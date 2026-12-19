@@ -13,6 +13,7 @@ DOWNLOAD_DOCKER_DESKTOP="https://docs.docker.com/desktop/setup/install/mac-insta
 DOWNLOAD_ORBSTACK="https://orbstack.dev/download"
 
 PLATTFORM_SKRIPT="installer/macos/install.sh"
+DOCKER_AKTUALISIEREN="Bitte Docker Desktop oder OrbStack auf die aktuelle Fassung aktualisieren."
 EMPFEHLUNG="Empfohlen ist FileVault: Systemeinstellungen › Datenschutz & Sicherheit › FileVault."
 
 voraussetzungen_pruefen() {

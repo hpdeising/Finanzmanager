@@ -43,7 +43,11 @@ ORBSTACK = "https://orbstack.dev/download"
 DOCKER = """#!/bin/sh
 echo "docker $*" >> "$PROTOKOLL"
 case "$1 $2" in
-    "compose version") [ "${ATTRAPPE_COMPOSE:-ja}" = ja ] ;;
+    "compose version")
+        [ "${ATTRAPPE_COMPOSE:-ja}" = ja ] || exit 1
+        echo "${ATTRAPPE_COMPOSE_FASSUNG-2.31.0-desktop.2}"
+        ;;
+    "version --format") echo "${ATTRAPPE_ENGINE-27.4.0}" ;;
     "info --format")
         [ "${ATTRAPPE_INFO:-ok}" = ok ] || exit 1
         echo "${ATTRAPPE_SYSTEM:-Docker Desktop}"
@@ -222,6 +226,22 @@ def test_ohne_compose(inst: Installation) -> None:
     lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_COMPOSE="nein")
     assert lauf.code == 1
     assert "Docker Compose fehlt" in lauf.fehler
+    assert not (inst.ordner / ".env").exists()
+
+
+def test_zu_altes_docker_desktop(inst: Installation) -> None:
+    lauf = starte(
+        inst,
+        "--ohne-rueckfragen",
+        ATTRAPPE_ENGINE="24.0.6",
+        ATTRAPPE_COMPOSE_FASSUNG="2.22.0-desktop.2",
+    )
+    assert lauf.code == 1
+    assert (
+        "Docker ist zu alt: Docker Engine 24.0.6, Docker Compose 2.22.0-desktop.2. "
+        "Nötig sind Docker Engine 25 und Docker Compose 2.24 oder neuer."
+    ) in lauf.fehler
+    assert "Docker Desktop oder OrbStack auf die aktuelle Fassung aktualisieren" in lauf.fehler
     assert not (inst.ordner / ".env").exists()
 
 

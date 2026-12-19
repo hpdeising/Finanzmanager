@@ -6,6 +6,7 @@
 #   PLATTFORM_SKRIPT            sein Pfad im Installationsordner, für Meldungen
 #   EMPFEHLUNG                  Satz zur empfohlenen Systemverschlüsselung
 #   voraussetzungen_pruefen     prüft System und Docker; setzt docker_daten (Ordner der Docker-Daten)
+#   DOCKER_AKTUALISIEREN        Satz, wie Docker auf eine neuere Fassung kommt
 #   verschluesselt PFAD         0: verschlüsselt, 1: nicht, 2: nicht feststellbar
 #   schlusshinweise             Hinweise nach dem Start, etwa zum Autostart von Docker
 #
@@ -29,6 +30,43 @@
 fehler() {
     printf '%s\n' "$@" >&2
     exit 1
+}
+
+# Mindestfassungen für start_interval in den Gesundheitsprüfungen (docker-compose.yml). Ältere
+# Fassungen von Docker Compose weisen den Schlüssel ab oder übergehen ihn, dann dauert jeder Start
+# eine Minute länger; neuere brechen mit einer Docker Engine vor 25 ab.
+MINDEST_ENGINE=25.0
+MINDEST_COMPOSE=2.24
+
+# Hauptnummer und Nebennummer einer Fassung wie „v2.24.6“ oder „27.3.1+dfsg1“: „2.24“; leer,
+# wenn keine Fassung zu erkennen ist.
+fassung_kurz() {
+    printf '%s\n' "$1" | sed -n 's/^[^0-9]*\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1.\2/p' | head -n 1
+}
+
+# 0, wenn die Fassung $1 mindestens $2 ist (beide als „Haupt.Neben“).
+mindestens() {
+    awk -v a="$1" -v b="$2" 'BEGIN {
+        split(a, x, "."); split(b, y, ".")
+        exit !(x[1] + 0 > y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 >= y[2] + 0))
+    }'
+}
+
+docker_fassungen_pruefen() {
+    engine="$(docker version --format '{{.Server.Version}}' 2> /dev/null || true)"
+    compose="$(docker compose version --short 2> /dev/null || true)"
+    engine_kurz="$(fassung_kurz "$engine")"
+    compose_kurz="$(fassung_kurz "$compose")"
+    noetig="Nötig sind Docker Engine ${MINDEST_ENGINE%.0} und Docker Compose $MINDEST_COMPOSE oder neuer."
+    if [ -z "$engine_kurz" ] || [ -z "$compose_kurz" ]; then
+        echo "   HINWEIS: Die Fassung von Docker ließ sich nicht feststellen. $noetig"
+        return 0
+    fi
+    if ! mindestens "$engine_kurz" "$MINDEST_ENGINE" || ! mindestens "$compose_kurz" "$MINDEST_COMPOSE"; then
+        fehler "Docker ist zu alt: Docker Engine $engine, Docker Compose $compose. $noetig" \
+            "$DOCKER_AKTUALISIEREN" \
+            "Danach $PLATTFORM_SKRIPT erneut starten."
+    fi
 }
 
 # Markierung des Ziels und Prüfung auf ein nicht eingehängtes Laufwerk, gemeinsam mit
@@ -383,6 +421,7 @@ installieren() {
     echo "1. Voraussetzungen prüfen"
     docker_daten=""
     voraussetzungen_pruefen
+    docker_fassungen_pruefen
 
     # Images einer veröffentlichten Fassung: nur die vier bekannten Zeilen, Images nur von
     # ghcr.io mit Digest. Alles andere bricht ab, bevor etwas geändert ist.

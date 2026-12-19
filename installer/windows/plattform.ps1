@@ -89,6 +89,39 @@ function Get-FmDockerGrund {
     )
 }
 
+# Mindestfassungen fuer start_interval in den Gesundheitspruefungen (docker-compose.yml). Aeltere
+# Fassungen von Docker Compose weisen den Schluessel ab oder uebergehen ihn, dann dauert jeder
+# Start eine Minute laenger; neuere brechen mit einer Docker Engine vor 25 ab.
+$FmMindestEngine = [version]"25.0"
+$FmMindestCompose = [version]"2.24"
+
+# Hauptnummer und Nebennummer einer Fassung wie "v2.24.6" oder "2.31.0-desktop.2"; $null, wenn
+# keine Fassung zu erkennen ist.
+function ConvertTo-FmFassung {
+    param([string]$Text)
+    if ("$Text" -match '(\d+)\.(\d+)') { return [version]"$($Matches[1]).$($Matches[2])" }
+    return $null
+}
+
+function Test-FmDockerFassung {
+    $antwort = Invoke-FmNativ {
+        $engine = docker version --format "{{.Server.Version}}" 2>$null
+        $compose = docker compose version --short 2>$null
+        @{ Engine = "$(@($engine)[0])".Trim(); Compose = "$(@($compose)[0])".Trim() }
+    }
+    $engine = ConvertTo-FmFassung $antwort.Engine
+    $compose = ConvertTo-FmFassung $antwort.Compose
+    $noetig = "Noetig sind Docker Engine $($FmMindestEngine.Major) und Docker Compose $FmMindestCompose oder neuer."
+    if (-not $engine -or -not $compose) {
+        Write-Host "   HINWEIS: Die Fassung von Docker liess sich nicht feststellen. $noetig"
+        return
+    }
+    if ($engine -lt $FmMindestEngine -or $compose -lt $FmMindestCompose) {
+        Stop-Fm ("Docker ist zu alt: Docker Engine $($antwort.Engine), Docker Compose $($antwort.Compose). " +
+            "$noetig Bitte Docker Desktop auf die aktuelle Fassung aktualisieren.") "Danach install.ps1 erneut aufrufen."
+    }
+}
+
 function Test-FmVoraussetzung {
     if (-not (Test-FmWindows)) {
         Stop-Fm "install.ps1 ist fuer Windows. Fuer Linux und macOS: README."
@@ -116,6 +149,7 @@ function Test-FmVoraussetzung {
     if ($info.Status -ne 0) {
         Stop-Fm (Get-FmDockerGrund)
     }
+    Test-FmDockerFassung
     $teile = "$(@($info.Zeilen)[0])".Split("|")
     $system = $teile[0]
     $art = if ($teile.Count -gt 1) { $teile[1] } else { "" }

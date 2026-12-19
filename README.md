@@ -29,7 +29,7 @@ Weitere Module (Forderungen, Konten, Depot, Sachwerte) sind geplant bzw. noch of
 
 Zum Testen auf dem eigenen Rechner, ohne Programmierkenntnisse:
 
-1. **Docker installieren:** unter Windows und macOS [Docker Desktop](https://docs.docker.com/desktop/), unter Linux Docker Engine mit dem Compose-Plugin.
+1. **Docker installieren:** unter Windows und macOS [Docker Desktop](https://docs.docker.com/desktop/), unter Linux Docker Engine mit dem Compose-Plugin. Nötig sind Docker Engine 25 und Docker Compose 2.24 oder neuer.
 2. **Den Finanzmanager herunterladen:** auf GitHub unter „Code“ → „Download ZIP“ und entpacken, oder per `git clone`.
 3. **Starten:** im entpackten Ordner ein Terminal öffnen und
    - unter Linux und macOS `./ausprobieren.sh`,
@@ -74,7 +74,7 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 
 **Veröffentlichte Fassung:** Auf GitHub unter „Releases“ das Archiv `finanzmanager-<Fassung>.tar.gz` und die Datei `finanzmanager-<Fassung>.tar.gz.sha256` laden, mit `sha256sum -c finanzmanager-<Fassung>.tar.gz.sha256` prüfen und mit `tar xzf finanzmanager-<Fassung>.tar.gz` entpacken. Im entpackten Ordner startest du dann `installer/linux/install.sh`.
 
-`installer/linux/install.sh` richtet den Finanzmanager zum Dauerbetrieb auf diesem Rechner ein. Vorgabe ist wie beim Ausprobieren nur `127.0.0.1`; auf Wunsch ist er im Heimnetz über HTTPS erreichbar (siehe „Betrieb im Heimnetz“). Docker installiert es nicht selbst: Fehlen Docker Engine oder das Compose-Plugin oder darf dein Benutzer Docker nicht verwenden, nennt es die offizielle Anleitung (<https://docs.docker.com/engine/install/>) und hört auf. Sonst
+`installer/linux/install.sh` richtet den Finanzmanager zum Dauerbetrieb auf diesem Rechner ein. Vorgabe ist wie beim Ausprobieren nur `127.0.0.1`; auf Wunsch ist er im Heimnetz über HTTPS erreichbar (siehe „Betrieb im Heimnetz“). Docker installiert es nicht selbst: Fehlen Docker Engine oder das Compose-Plugin, sind sie älter als Docker Engine 25 und Docker Compose 2.24 oder darf dein Benutzer Docker nicht verwenden, nennt es die offizielle Anleitung (<https://docs.docker.com/engine/install/>) und hört auf. Sonst
 
 1. legt es beim ersten Mal die `.env` mit zufälligen Passwörtern und dem Einmalcode an; eine vorhandene, etwa aus dem Ausprobieren, bleibt samt Daten und bekommt nur einen Einmalcode, wenn ihr einer fehlt,
 2. fragt es nach dem Ziel der Sicherungen und der Uhrzeit der täglichen Sicherung. Liegt das Ziel unter `/mnt` oder `/media` und ist dort gerade kein Laufwerk eingehängt, hört es auf, damit die Sicherungen nicht unbemerkt auf der Systemplatte landen. Sonst legt es im Ziel die Markierung `finanzmanager-sicherungsziel.txt` an (siehe „Ziel der Sicherungen“),

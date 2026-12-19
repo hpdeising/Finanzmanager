@@ -53,7 +53,11 @@ case "$1" in
         case "$2" in
             version)
                 [ "${ATTRAPPE_COMPOSE:-ja}" = ja ] || exit 1
-                echo "Docker Compose version v2.30.0"
+                if [ "${3-}" = --short ]; then
+                    echo "${ATTRAPPE_COMPOSE_FASSUNG-2.30.0}"
+                else
+                    echo "Docker Compose version v${ATTRAPPE_COMPOSE_FASSUNG-2.30.0}"
+                fi
                 ;;
             pull)
                 echo "bilder $backend $frontend" >> "$PROTOKOLL"
@@ -65,6 +69,7 @@ case "$1" in
                 ;;
         esac
         ;;
+    version) echo "${ATTRAPPE_ENGINE-27.3.1}" ;;
     info)
         case "${ATTRAPPE_INFO:-ok}" in
             ok)
@@ -260,6 +265,49 @@ def test_docker_antwortet_nicht(inst: Installation) -> None:
     assert lauf.code == 1
     assert "sudo systemctl start docker" in lauf.fehler
     assert not inst.env_datei.exists()
+
+
+# Die Gesundheitsprüfungen nutzen start_interval: Docker Engine 25, Docker Compose 2.24.
+NOETIG = "Nötig sind Docker Engine 25 und Docker Compose 2.24 oder neuer."
+
+
+@pytest.mark.parametrize(
+    ("engine", "compose", "gemeldet"),
+    [
+        ("24.0.7", "2.30.0", "Docker Engine 24.0.7, Docker Compose 2.30.0"),
+        ("27.3.1", "2.23.3", "Docker Engine 27.3.1, Docker Compose 2.23.3"),
+        ("20.10.24+dfsg1", "v2.20.2", "Docker Engine 20.10.24+dfsg1, Docker Compose v2.20.2"),
+    ],
+)
+def test_zu_altes_docker_nennt_die_mindestfassung(
+    inst: Installation, engine: str, compose: str, gemeldet: str
+) -> None:
+    lauf = starte(
+        inst, "--ohne-rueckfragen", ATTRAPPE_ENGINE=engine, ATTRAPPE_COMPOSE_FASSUNG=compose
+    )
+    assert lauf.code == 1
+    assert f"Docker ist zu alt: {gemeldet}. {NOETIG}" in lauf.fehler
+    assert "https://docs.docker.com/engine/install/" in lauf.fehler
+    assert "Danach installer/linux/install.sh erneut starten." in lauf.fehler
+    assert not inst.env_datei.exists()
+    assert inst.gestartet() == []
+
+
+@pytest.mark.parametrize(("engine", "compose"), [("25.0.0", "2.24.0"), ("29.1.2", "5.0.1")])
+def test_mindestfassung_reicht(inst: Installation, engine: str, compose: str) -> None:
+    lauf = starte(
+        inst, "--ohne-rueckfragen", ATTRAPPE_ENGINE=engine, ATTRAPPE_COMPOSE_FASSUNG=compose
+    )
+    assert lauf.code == 0, lauf.fehler
+    assert "Fassung von Docker" not in lauf.aus
+    assert len(inst.gestartet()) == 1
+
+
+def test_unbekannte_fassung_nur_ein_hinweis(inst: Installation) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_ENGINE="")
+    assert lauf.code == 0, lauf.fehler
+    assert f"HINWEIS: Die Fassung von Docker ließ sich nicht feststellen. {NOETIG}" in lauf.aus
+    assert len(inst.gestartet()) == 1
 
 
 def test_erste_installation(inst: Installation, tmp_path: Path) -> None:
