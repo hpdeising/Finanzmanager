@@ -358,8 +358,11 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
   });
   verfolge(kontext);
   const seite = await kontext.newPage();
-  protokolliere(seite);
+  // Konsolenfehler und vom Netzwechsel abgebrochene Anfragen sind hier ein Befund wie in allen
+  // anderen Schritten.
+  const konsole = protokolliere(seite);
   await oeffne(seite, adresse, ueberschrift);
+  pruefeNetz(seite, `vor der Umbruchprüfung ${name} bei ${groesse.beschreibung}`);
   const mehr = await ueberstand(seite);
   if (mehr > 0) {
     melde(`${name} bei ${groesse.beschreibung}: ${mehr} px waagerecht zu breit`);
@@ -367,6 +370,9 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
     process.stdout.write(`${name} bei ${groesse.beschreibung}: kein waagerechtes Scrollen\n`);
   }
   await kontext.close();
+  for (const text of konsole) {
+    melde(`Konsole bei der Umbruchprüfung ${name} (${groesse.beschreibung}): ${text}`);
+  }
 }
 
 /** Foto der Seite im jetzigen Zustand, mit den Prüfungen auf Zielgröße und Umbruch. */
