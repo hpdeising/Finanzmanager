@@ -113,6 +113,12 @@ class Bestandteil:
             _fehler("Der Betrag eines Bestandteils muss positiv sein.")
         if self.art is Bestandteilart.ZINSEN and any(r.typ.verzinslich for r in self.zinsregeln):
             _fehler("Zinsen sind nie verzinslich (§ 289 S. 1 BGB).")
+        if not self.art.verzinslich and any(r.typ.verzinslich for r in self.zinsregeln):
+            # Bis zur Aufteilung ist die Zusammensetzung unbekannt (E-65).
+            _fehler(
+                "Eine nicht aufgeteilte Nebenforderung trägt bis zur Aufteilung keine Zinsen, "
+                "weil ihre Zusammensetzung unbekannt ist."
+            )
         for vorige, naechste in zip(self.zinsregeln, self.zinsregeln[1:], strict=False):
             beginn_vorige = vorige.ab or date.min
             beginn_naechste = naechste.ab or date.min
@@ -214,7 +220,11 @@ class Aktenparameter:
 
     def __post_init__(self) -> None:
         if self.anrechnung is Anrechnungsregel.INDIVIDUELL:
-            if self.reihenfolge is None or sorted(self.reihenfolge) != sorted(Gruppe):
+            if self.reihenfolge is None or sorted(set(self.reihenfolge)) != sorted(
+                self.reihenfolge
+            ):
+                _fehler("Individuelle Anrechnung braucht jede Gruppe genau einmal.")
+            if set(GRUPPEN_PFLICHT) - set(self.reihenfolge):
                 _fehler("Individuelle Anrechnung braucht jede Gruppe genau einmal.")
         elif self.reihenfolge is not None:
             _fehler("Eine eigene Reihenfolge gibt es nur bei individueller Anrechnung.")
@@ -235,6 +245,42 @@ class Aktenparameter:
             _fehler("Individuelle Anrechnung braucht eine Reihenfolge.")
         return self.reihenfolge
 
+    @property
+    def anrechnungsfolge(self) -> tuple[Gruppe, ...]:
+        """``gruppenfolge`` mit der nicht aufgeteilten Nebenforderung (E-65).
+
+        Sie steht bei ``bgb_367`` an der Stelle von Kosten und Zinsen vor ihnen, also zuerst
+        (§ 367 Abs. 1 BGB; Entscheidung vom 19.12.2026). Bei ``individuell`` steht sie dort, wo
+        der Nutzer sie einreiht, sonst ebenfalls zuerst. Bei ``bgb_497`` gibt es sie nicht
+        (``pruefe_regel``).
+        """
+        folge = self.gruppenfolge
+        if Gruppe.NEBENFORDERUNG in folge:
+            return folge
+        return (Gruppe.NEBENFORDERUNG, *folge)
+
+
+GRUPPEN_PFLICHT: Final = (Gruppe.KOSTEN, Gruppe.ZINSEN, Gruppe.HAUPTFORDERUNG)
+"""Gruppen, die eine individuelle Reihenfolge immer nennt; die nicht aufgeteilte Nebenforderung
+(E-65) darf sie zusätzlich einreihen."""
+
+
+def pruefe_regel(parameter: Aktenparameter, bestandteile: Iterable[Bestandteil]) -> None:
+    """Solange eine Akte eine nicht aufgeteilte Nebenforderung hat, ist ``bgb_497`` nicht
+    wählbar (E-65): § 497 Abs. 3 BGB trennt Kosten, Hauptforderung und Zinsen, die Summe
+    trennt sie nicht.
+
+    Raises:
+        EingabeUngueltigError: bei ``bgb_497`` mit nicht aufgeteilter Nebenforderung.
+    """
+    if parameter.anrechnung is Anrechnungsregel.BGB_497 and any(
+        b.art is Bestandteilart.NEBENFORDERUNG_UNAUFGETEILT for b in bestandteile
+    ):
+        _fehler(
+            "Mit einer nicht aufgeteilten Nebenforderung ist die Anrechnung nach § 497 Abs. 3 BGB"
+            " nicht wählbar. Teile die Nebenforderung zuerst auf."
+        )
+
 
 def _fehler(meldung: str) -> NoReturn:
     raise EingabeUngueltigError(meldung)
@@ -249,6 +295,16 @@ TITEL_EREIGNISSE: Final = frozenset(
         Ereignistyp.ZUSTELLUNG_KOSTENFESTSETZUNGSBESCHLUSS,
         Ereignistyp.RECHTSKRAFT,
         Ereignistyp.ERRICHTUNG_TITEL,
+    }
+)
+
+# Die Ereignisse der Übernahme mit Stand (Kap. 4.5, 6, E-65); alle mit Datum.
+UEBERNAHME_EREIGNISSE: Final = frozenset(
+    {
+        Ereignistyp.STAND_UEBERNOMMEN,
+        Ereignistyp.ALS_VOLLSTAENDIG_MARKIERT,
+        Ereignistyp.ERLEDIGT_UEBERNOMMEN,
+        Ereignistyp.NEBENFORDERUNG_AUFGETEILT,
     }
 )
 
@@ -391,6 +447,13 @@ class Ereignis:
 
     def _pruefe_erlass(self) -> None:
         """Angaben des Erlasses (Kap. 4.5, E-58, P-27)."""
+        if self.typ in UEBERNAHME_EREIGNISSE and self.datum is None:
+            # Ohne Datum gäbe es keine Reihenfolge von Merkmal und Ende (Kap. 6, E-65).
+            _fehler("Ereignisse der Übernahme mit Stand brauchen ein Datum.")
+        if self.typ is Ereignistyp.NEBENFORDERUNG_AUFGETEILT:
+            if len(self.bestandteile) != 1 or not self.bestandteile[0]:
+                _fehler("Eine Aufteilung nennt genau eine nicht aufgeteilte Nebenforderung.")
+            return
         if self.typ is not Ereignistyp.ERLASS:
             if self.bestandteile:
                 _fehler("bestandteile gibt es nur bei erlass.")

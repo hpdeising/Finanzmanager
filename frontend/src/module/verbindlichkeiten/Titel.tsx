@@ -27,9 +27,12 @@ export const TITEL_EREIGNISSE: ReadonlySet<Schemas["Ereignistyp"]> = new Set([
   "errichtung_titel",
 ]);
 
+// Stelle oder Aktenzeichen dürfen fehlen (E-65); dann steht „fehlt“ da.
+const FEHLT = "fehlt";
+
 /** Ein Titel in einer Zeile: Art, Stelle und Aktenzeichen. */
 export function titelText(t: Titelausgabe): string {
-  return `${TITELART[t.art]} · ${t.stelle} · ${t.aktenzeichen}`;
+  return `${TITELART[t.art]} · ${t.stelle ?? `Stelle ${FEHLT}`} · ${t.aktenzeichen ?? `Aktenzeichen ${FEHLT}`}`;
 }
 
 const LEER: Titeleingabe = {
@@ -111,14 +114,14 @@ function TitelFormular({
         </div>
         <div className="kern-form-input">
           <label className="kern-label" htmlFor={`${praefix}-stelle`}>
-            Gericht oder Behörde
+            Gericht oder Behörde{" "}
+            <span className="kern-label__optional">(optional)</span>
           </label>
           <input
             id={`${praefix}-stelle`}
             className="kern-form-input__input"
-            required
             maxLength={ZEILE}
-            value={angaben.stelle}
+            value={angaben.stelle ?? ""}
             onChange={(e) => setze("stelle", e.target.value)}
           />
         </div>
@@ -144,14 +147,14 @@ function TitelFormular({
         </div>
         <div className="kern-form-input">
           <label className="kern-label" htmlFor={`${praefix}-zeichen`}>
-            Aktenzeichen des Titels
+            Aktenzeichen des Titels{" "}
+            <span className="kern-label__optional">(optional)</span>
           </label>
           <input
             id={`${praefix}-zeichen`}
             className="kern-form-input__input"
-            required
             maxLength={ZEILE}
-            value={angaben.aktenzeichen}
+            value={angaben.aktenzeichen ?? ""}
             onChange={(e) => setze("aktenzeichen", e.target.value)}
           />
         </div>
@@ -265,7 +268,7 @@ export function Titel({ akte, fertig }: { akte: Detail; fertig: () => void }) {
                       <button
                         type="button"
                         className="kern-btn kern-btn--tertiary"
-                        aria-label={`Titel ${t.aktenzeichen} ändern`}
+                        aria-label={`Titel ${t.aktenzeichen ?? TITELART[t.art]} ändern`}
                         onClick={() => setInArbeit(t.id)}
                       >
                         <span className="kern-label">Ändern</span>
@@ -273,7 +276,7 @@ export function Titel({ akte, fertig }: { akte: Detail; fertig: () => void }) {
                       <button
                         type="button"
                         className="kern-btn kern-btn--tertiary"
-                        aria-label={`Titel ${t.aktenzeichen} löschen`}
+                        aria-label={`Titel ${t.aktenzeichen ?? TITELART[t.art]} löschen`}
                         onClick={() => void loesche(t.id)}
                       >
                         <span className="kern-label">Löschen</span>

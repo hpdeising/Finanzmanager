@@ -7,6 +7,9 @@ oder der Gläubiger ihn nur behauptet. Zustellung und Rechtskraft bleiben Ereign
 verweisen optional auf ihren Titel; einen Titel, auf den ein Ereignis verweist, löscht nur, wer
 zuerst den Verweis entfernt.
 
+Stelle und Aktenzeichen sind optional (E-65): Fehlen sie, zeigt die Akte „fehlt“; die
+Rechtswirkung kommt allein aus Art und Ereignissen.
+
 Wie die Aktenzeichen nimmt auch eine als irrtümlich angelegt geschlossene Akte Titel an; E-46
 sperrt nur Ereignisse, Zahlungen und Bestandteile. Meldungen nennen nie einen Wert (CLAUDE.md,
 Sicherheit).
@@ -33,11 +36,11 @@ from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Nachweis,
 
 @dataclass(frozen=True, slots=True)
 class Titelangaben:
-    """Was der Nutzer zu einem Titel angibt; Land und Tag des Erlasses sind optional."""
+    """Was der Nutzer zu einem Titel angibt; nur Art und Nachweis sind Pflicht (E-65)."""
 
     art: Titelart
-    stelle: str
-    aktenzeichen: str
+    stelle: str | None
+    aktenzeichen: str | None
     nachweis: Nachweis
     land: str | None = None
     erlassen_am: date | None = None
@@ -49,9 +52,9 @@ class Titel:
 
     id: uuid.UUID
     art: Titelart
-    stelle: str
+    stelle: str | None
     land: str | None
-    aktenzeichen: str
+    aktenzeichen: str | None
     erlassen_am: date | None
     nachweis: Nachweis
 
@@ -81,15 +84,10 @@ def titel_der_akten(
     return {akte_id: tuple(liste) for akte_id, liste in ergebnis.items()}
 
 
-def _bereinigt(angaben: Titelangaben) -> tuple[str, str]:
+def _bereinigt(angaben: Titelangaben) -> tuple[str | None, str | None]:
+    """Stelle und Aktenzeichen ohne Rand; leer heißt „fehlt“ (E-65)."""
     stelle = bereinigte_zeile("stelle", angaben.stelle)
-    if stelle is None:
-        msg = "Die Stelle, die den Titel erlassen hat, fehlt."
-        raise EingabeUngueltigError(msg)
     zeichen = bereinigte_zeile("aktenzeichen", angaben.aktenzeichen)
-    if zeichen is None:
-        msg = "Das Aktenzeichen des Titels fehlt."
-        raise EingabeUngueltigError(msg)
     if angaben.land is not None and angaben.land not in LAENDER:
         msg = "Das Land des Titels ist unbekannt."
         raise EingabeUngueltigError(msg)
@@ -105,7 +103,7 @@ def lege_titel_an(
 
     Raises:
         AkteUnbekanntError: wenn die Akte nicht zum Haushalt gehört.
-        EingabeUngueltigError: wenn Stelle oder Aktenzeichen fehlen oder mehrzeilig sind oder
+        EingabeUngueltigError: wenn Stelle oder Aktenzeichen mehrzeilig oder zu lang sind oder
             das Land unbekannt ist.
     """
     stelle, zeichen = _bereinigt(angaben)

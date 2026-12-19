@@ -49,6 +49,20 @@ describe("Titel", () => {
     expect(screen.getByText(/Einen behaupteten Titel hast du nicht gesehen/)).toBeTruthy();
   });
 
+  it("ein Titel ohne Stelle und Aktenzeichen zeigt, was fehlt", () => {
+    render(
+      <Titel
+        akte={akte([{ ...BESCHEID, stelle: null, aktenzeichen: null }])}
+        fertig={() => {}}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Vollstreckungsbescheid · Stelle fehlt · Aktenzeichen fehlt",
+      ),
+    ).toBeTruthy();
+  });
+
   it("ohne Titel ein Hinweis, ohne behaupteten keiner", () => {
     render(<Titel akte={akte([])} fertig={() => {}} />);
     expect(screen.getByText("Noch kein Titel erfasst.")).toBeTruthy();
@@ -62,10 +76,10 @@ describe("Titel", () => {
     fireEvent.change(screen.getByLabelText("Art"), {
       target: { value: "kostenfestsetzungsbeschluss" },
     });
-    fireEvent.change(screen.getByLabelText("Gericht oder Behörde"), {
+    fireEvent.change(screen.getByLabelText(/^Gericht oder Behörde/), {
       target: { value: "Amtsgericht Beispielstadt" },
     });
-    fireEvent.change(screen.getByLabelText("Aktenzeichen des Titels"), {
+    fireEvent.change(screen.getByLabelText(/^Aktenzeichen des Titels/), {
       target: { value: "5 C 1/25" },
     });
     fireEvent.change(screen.getByLabelText("Nachweis"), { target: { value: "behauptet" } });

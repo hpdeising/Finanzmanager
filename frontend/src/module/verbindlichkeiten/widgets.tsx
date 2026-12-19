@@ -110,6 +110,10 @@ function Restschuld() {
                 ["Hauptforderung", daten.hauptforderung],
                 ["Zinsen", daten.zinsen],
                 ["Kosten", daten.kosten],
+                // Nicht aufgeteilte Nebenforderungen übernommener Akten (E-65), nur wenn es sie gibt.
+                ...(/^-?0*(\.0*)?$/.test(daten.nebenforderung)
+                  ? []
+                  : ([["Nebenforderung, noch nicht aufgeteilt", daten.nebenforderung]] as const)),
                 ["Zusammen", daten.gesamt],
               ] as const
             ).map(([name, betrag]) => (

@@ -83,6 +83,8 @@ class Merkmal(StrEnum):
     # Ab M9b (E-58): außergerichtlicher Vergleich; er ändert weder Status noch Restschuld.
     VERGLEICH_OFFEN = "vergleich_offen"
     VERGLEICH_VEREINBART = "vergleich_vereinbart"
+    # Ab 19.12.2026 (E-65): Stand übernommen, Angaben noch nicht vollständig.
+    STAND_UEBERNOMMEN = "stand_uebernommen"
 
 
 class Aufgabentyp(StrEnum):
@@ -161,6 +163,11 @@ def status_berechnen(
     erfasst = _bis(ereignisse, stichtag)
     grundstatus = _grundstatus(erfasst)
     merkmale = _merkmale(erfasst, stichtag, tilgende_erlasse(ergebnis))
+    if stand_uebernommen(ereignisse):
+        merkmale = merkmale | {Merkmal.STAND_UEBERNOMMEN}
+    if erledigt_uebernommen_am(ereignisse, stichtag) is not None:
+        # Erledigt übernommen (E-65): geschlossen mit dem Stand, ohne Nachwirkungs-Aufgaben.
+        return Statusergebnis(Status.GESCHLOSSEN, merkmale, hinweise=(HINWEIS_ERLEDIGT,))
     warnungen: list[str] = []
     schliessen = [e.datum for e in erfasst if e.typ is Ereignistyp.AKTE_GESCHLOSSEN and e.datum]
 
@@ -185,6 +192,42 @@ def status_berechnen(
         )
     return Statusergebnis(
         status, merkmale, aufgaben, ausgeglichen_am, tuple(hinweise), tuple(warnungen)
+    )
+
+
+HINWEIS_ERLEDIGT = (
+    "Erledigt übernommen: Die Akte ist mit ihrem letzten Stand geschlossen, ohne Aufgaben zur"
+    " Nachwirkung."
+)
+
+
+def stand_uebernommen(ereignisse: Sequence[Ereignis]) -> bool:
+    """Ob das Merkmal ``stand_uebernommen`` gilt (E-65): Die Übernahme hat es gesetzt, und kein
+    ``als_vollstaendig_markiert`` hat es beendet.
+
+    Gesetzt wird es nur einmal, von der Übernahme; beendet nur, solange es gilt. Deshalb kommt
+    es auf die Reihenfolge der beiden nicht an. Das Merkmal hängt nicht am Stichtag: Es sagt, ob
+    die Angaben der Akte vollständig sind, und gilt deshalb für jeden Stichtag gleich.
+    """
+    typen = {e.typ for e in ereignisse}
+    return (
+        Ereignistyp.STAND_UEBERNOMMEN in typen
+        and Ereignistyp.ALS_VOLLSTAENDIG_MARKIERT not in typen
+    )
+
+
+def erledigt_uebernommen_am(ereignisse: Sequence[Ereignis], stichtag: date) -> date | None:
+    """Tag, an dem eine erledigt übernommene Akte geschlossen ist, wenn er bis zum ``stichtag``
+    liegt (E-65)."""
+    return min(
+        (
+            e.datum
+            for e in ereignisse
+            if e.typ is Ereignistyp.ERLEDIGT_UEBERNOMMEN
+            and e.datum is not None
+            and e.datum <= stichtag
+        ),
+        default=None,
     )
 
 

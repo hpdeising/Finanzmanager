@@ -147,6 +147,21 @@
             "title": "Eroeffnet Am",
             "type": "string"
           },
+          "fehlende_angaben": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FehlendeAngabeAusgabe"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Was der mit Stand übernommenen Akte fehlt, solange sie das Zeichen „Stand übernommen“ trägt (Kap. 6, E-65); sonst null.",
+            "title": "Fehlende Angaben"
+          },
           "fristen": {
             "anyOf": [
               {
@@ -851,6 +866,32 @@
         "title": "Aufgabentyp",
         "type": "string"
       },
+      "AufteilungEingabe": {
+        "additionalProperties": false,
+        "description": "Nicht aufgeteilte Nebenforderung in Kosten und Zinsen aufteilen (E-65).\n\nDie Teile ergeben zusammen den Betrag der Nebenforderung; jeder Teil ist ein neuer\nBestandteil der Art ``zinsen`` oder ``kosten_*``.",
+        "properties": {
+          "kennung": {
+            "description": "Kennung der Nebenforderung.",
+            "minLength": 1,
+            "title": "Kennung",
+            "type": "string"
+          },
+          "teile": {
+            "items": {
+              "$ref": "#/components/schemas/BestandteilEingabe"
+            },
+            "minItems": 1,
+            "title": "Teile",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kennung",
+          "teile"
+        ],
+        "title": "AufteilungEingabe",
+        "type": "object"
+      },
       "BelegEingabe": {
         "properties": {
           "dokument_id": {
@@ -925,6 +966,15 @@
             "title": "Kosten",
             "type": "string"
           },
+          "nebenforderung": {
+            "description": "Offener Teil nicht aufgeteilter Nebenforderungen (E-65).",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Nebenforderung",
+            "type": "string"
+          },
           "restschuld": {
             "examples": [
               "125.30"
@@ -954,6 +1004,7 @@
           "hauptforderung",
           "zinsen",
           "kosten",
+          "nebenforderung",
           "restschuld",
           "ueberzahlung",
           "abschnitte"
@@ -1025,6 +1076,19 @@
         "properties": {
           "art": {
             "$ref": "#/components/schemas/Bestandteilart"
+          },
+          "aufgeteilt_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei einer aufgeteilten Nebenforderung der Tag der Aufteilung; die Berechnung lässt sie weg (E-65).",
+            "title": "Aufgeteilt Am"
           },
           "betrag": {
             "examples": [
@@ -1172,7 +1236,8 @@
           "zinsen",
           "kosten_vorgerichtlich",
           "kosten_verfahren",
-          "kosten_vollstreckung"
+          "kosten_vollstreckung",
+          "nebenforderung_unaufgeteilt"
         ],
         "title": "Bestandteilart",
         "type": "string"
@@ -2365,7 +2430,11 @@
           "vergleich_angeboten",
           "vergleich_vereinbart",
           "vergleich_gescheitert",
-          "erlass"
+          "erlass",
+          "stand_uebernommen",
+          "als_vollstaendig_markiert",
+          "erledigt_uebernommen",
+          "nebenforderung_aufgeteilt"
         ],
         "title": "Ereignistyp",
         "type": "string"
@@ -2378,6 +2447,84 @@
         ],
         "title": "Erlassumfang",
         "type": "string"
+      },
+      "Fehlangabe": {
+        "description": "Eine Angabe, die einer übernommenen Akte fehlt (E-65).",
+        "enum": [
+          "aufteilung",
+          "zinsregel",
+          "entstehung",
+          "faelligkeit",
+          "titel_stelle",
+          "titel_aktenzeichen",
+          "zustellung"
+        ],
+        "title": "Fehlangabe",
+        "type": "string"
+      },
+      "Fehlend": {
+        "description": "Was fehlt, damit sich die Verjährung eines Gegenstands berechnen lässt (E-65).\n\nDas Programm setzt kein Ersatzdatum ein; es berechnet nicht und sagt, was fehlt.\n``aufteilung``: eine nicht aufgeteilte Nebenforderung, ihre Verjährung gibt es erst nach\nder Aufteilung in Bestandteile nach Art.",
+        "enum": [
+          "aufteilung",
+          "faelligkeit",
+          "entstehung"
+        ],
+        "title": "Fehlend",
+        "type": "string"
+      },
+      "FehlendeAngabeAusgabe": {
+        "description": "Eine Angabe, die einer mit Stand übernommenen Akte fehlt (E-65).",
+        "properties": {
+          "angabe": {
+            "$ref": "#/components/schemas/Fehlangabe"
+          },
+          "bestandteil": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung des Bestandteils, dem sie fehlt.",
+            "title": "Bestandteil"
+          },
+          "ereignis_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ereignis, dem sie fehlt.",
+            "title": "Ereignis Id"
+          },
+          "titel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Titel, dem sie fehlt.",
+            "title": "Titel Id"
+          }
+        },
+        "required": [
+          "angabe",
+          "bestandteil",
+          "titel_id",
+          "ereignis_id"
+        ],
+        "title": "FehlendeAngabeAusgabe",
+        "type": "object"
       },
       "FeldAusgabe": {
         "properties": {
@@ -3106,7 +3253,8 @@
         "enum": [
           "kosten",
           "zinsen",
-          "hauptforderung"
+          "hauptforderung",
+          "nebenforderung"
         ],
         "title": "Gruppe",
         "type": "string"
@@ -3464,7 +3612,8 @@
           "verjaehrung_eingewandt",
           "ruhend",
           "vergleich_offen",
-          "vergleich_vereinbart"
+          "vergleich_vereinbart",
+          "stand_uebernommen"
         ],
         "title": "Merkmal",
         "type": "string"
@@ -3786,6 +3935,7 @@
         "type": "object"
       },
       "RestschuldWidget": {
+        "description": "Restschuld über alle Akten; als erledigt übernommene zählen nicht (E-65).",
         "properties": {
           "gesamt": {
             "examples": [
@@ -3811,6 +3961,15 @@
             "title": "Kosten",
             "type": "string"
           },
+          "nebenforderung": {
+            "description": "Nicht aufgeteilte Nebenforderungen; Kosten und Zinsen nur als Summe (E-65).",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Nebenforderung",
+            "type": "string"
+          },
           "nicht_berechnet": {
             "title": "Nicht Berechnet",
             "type": "integer"
@@ -3828,6 +3987,7 @@
           "hauptforderung",
           "zinsen",
           "kosten",
+          "nebenforderung",
           "gesamt",
           "nicht_berechnet"
         ],
@@ -4749,8 +4909,16 @@
         "description": "Ein Titel der Akte (E-59).",
         "properties": {
           "aktenzeichen": {
-            "title": "Aktenzeichen",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null heißt „fehlt“ (E-65).",
+            "title": "Aktenzeichen"
           },
           "art": {
             "$ref": "#/components/schemas/Titelart"
@@ -4787,8 +4955,16 @@
             "$ref": "#/components/schemas/Nachweis"
           },
           "stelle": {
-            "title": "Stelle",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null heißt „fehlt“ (E-65).",
+            "title": "Stelle"
           }
         },
         "required": [
@@ -4808,9 +4984,16 @@
         "description": "Alle Angaben eines Titels der Akte; beim Ändern ersetzen sie die bisherigen (E-59).\n\n``land`` ist das Kürzel eines Landes wie ``gericht_land`` eines Ereignisses. Ob der Titel\nvorliegt oder der Gläubiger ihn nur behauptet, sagt ``nachweis``.",
         "properties": {
           "aktenzeichen": {
-            "minLength": 1,
-            "title": "Aktenzeichen",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Eine Zeile; leer oder null heißt „fehlt“ (E-65).",
+            "title": "Aktenzeichen"
           },
           "art": {
             "$ref": "#/components/schemas/Titelart"
@@ -4842,16 +5025,20 @@
             "$ref": "#/components/schemas/Nachweis"
           },
           "stelle": {
-            "description": "Gericht oder Behörde, eine Zeile.",
-            "minLength": 1,
-            "title": "Stelle",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Gericht oder Behörde, eine Zeile; leer oder null heißt „fehlt“ (E-65).",
+            "title": "Stelle"
           }
         },
         "required": [
           "art",
-          "stelle",
-          "aktenzeichen",
           "nachweis"
         ],
         "title": "TitelEingabe",
@@ -5135,6 +5322,17 @@
           },
           "fall": {
             "$ref": "#/components/schemas/Verjaehrungsfall"
+          },
+          "fehlt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fehlend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Was fehlt, damit die Verjährung berechnet wird: aufteilung (erst nach Aufteilung der Nebenforderung), faelligkeit oder entstehung (E-65); sonst null."
           },
           "gegenstand": {
             "title": "Gegenstand",
@@ -8533,6 +8731,60 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/nebenforderung-aufteilung": {
+      "post": {
+        "description": "Nicht aufgeteilte Nebenforderung in Kosten und Zinsen aufteilen (E-65); ab Stufe\n``bearbeiten``.\n\nStorno der Buchung ihres Betrags und Neubuchung der Teile nach Art und Betrag, in einer\nTransaktion; bestehende Buchungen bleiben unverändert. Liefert die ID des Ereignisses\n``nebenforderung_aufgeteilt``.",
+        "operationId": "teile_nebenforderung_api_verbindlichkeiten_akten__akte_id__nebenforderung_aufteilung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AufteilungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Teile Nebenforderung",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/oeffentlich-rechtlich": {
       "put": {
         "description": "Kennzeichen öffentlich-rechtlich setzen oder entfernen (E-59, P-26); ab Stufe\n``bearbeiten``. Auch eine als irrtümlich angelegt geschlossene Akte nimmt es an.",
@@ -9134,6 +9386,50 @@
           }
         },
         "summary": "Uebertrage Akte",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/vollstaendig": {
+      "post": {
+        "description": "Zeichen „Stand übernommen“ entfernen (Kap. 6, E-65); ab Stufe ``bearbeiten``.\n\nDas ist das Ereignis ``als_vollstaendig_markiert`` mit dem heutigen Tag; nichts wird\nüberschrieben.",
+        "operationId": "markiere_als_vollstaendig_api_verbindlichkeiten_akten__akte_id__vollstaendig_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Markiere Als Vollstaendig",
         "tags": [
           "verbindlichkeiten"
         ]

@@ -32,6 +32,7 @@ from app.kern.ledger import EingabeUngueltigError as LedgerEingabeError
 from app.kern.sicherheit import Person, person
 from app.kern.stammdaten import StammdatenError, lade_basiszinsreihe
 from app.kern.uebernahme import Ausgang, EinheitGescheitertError, Kontext, zeiger
+from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
     AkteGesperrtError,
     Aktentexte,
@@ -63,10 +64,12 @@ from app.module.verbindlichkeiten.akten import (
     lege_vertreter_an,
     lege_wiedervorlage_am_glaeubiger_an,
     lege_wiedervorlage_an_der_akte_an,
+    markiere_stand_uebernommen,
     ordne_dem_glaeubiger_zu,
     ordne_der_akte_zu,
     pruefe_glaeubiger,
     pruefe_vertreter,
+    schliesse_erledigt_uebernommen,
     schreibe_aktentexte,
     sichtbar,
     vertreter_sichtbar,
@@ -349,6 +352,8 @@ def akte_einheit(eingabe: AktePaket, stelle: str) -> Callable[[Kontext], Ausgang
                 oeffentlich_rechtlich=eingabe.oeffentlich_rechtlich,
                 eroeffnet_am=eingabe.eroeffnet_am,
             )
+            if eingabe.mit_stand:
+                markiere_stand_uebernommen(s, akte_id=akte_id, tag=heute())
             notiz = eingabe.notiz_mit_begruendung()
             if eingabe.rechtsgrund or notiz or eingabe.einschaetzung:
                 schreibe_aktentexte(
@@ -462,6 +467,9 @@ def akte_einheit(eingabe: AktePaket, stelle: str) -> Callable[[Kontext], Ausgang
                     bund=k.schluesselbund,
                     angaben=umwandlung.wiedervorlage(wiedervorlage),
                 )
+        if eingabe.erledigt_am is not None:
+            with _an(stelle + zeiger("erledigt_am")):
+                schliesse_erledigt_uebernommen(s, akte_id=akte_id, tag=eingabe.erledigt_am)
         _gegenprobe(k, eingabe, akte_id, stelle)
         _trage_ein(s, k.haushalt_id, "akte", eingabe.herkunft, akte_id)
         return Ausgang.UEBERNOMMEN

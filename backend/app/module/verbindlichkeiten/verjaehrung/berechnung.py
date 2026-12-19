@@ -130,9 +130,23 @@ class Verjaehrungseinstellungen:
     p28_behaupteter_titel: BehaupteterTitel = BehaupteterTitel.BEIDE
 
 
+class Fehlend(StrEnum):
+    """Was fehlt, damit sich die Verjährung eines Gegenstands berechnen lässt (E-65).
+
+    Das Programm setzt kein Ersatzdatum ein; es berechnet nicht und sagt, was fehlt.
+    ``aufteilung``: eine nicht aufgeteilte Nebenforderung, ihre Verjährung gibt es erst nach
+    der Aufteilung in Bestandteile nach Art.
+    """
+
+    AUFTEILUNG = "aufteilung"
+    FAELLIGKEIT = "faelligkeit"
+    ENTSTEHUNG = "entstehung"
+
+
 @dataclass(frozen=True, slots=True)
 class Verjaehrung:
-    """Verjährung eines Gegenstands. ``ende`` fehlt, wenn sie sich nicht bestimmen lässt.
+    """Verjährung eines Gegenstands. ``ende`` fehlt, wenn sie sich nicht bestimmen lässt;
+    ``fehlt`` nennt dann, was fehlt, sofern es eine Angabe ist (E-65).
 
     ``beginn`` ist der erste Tag, der zählt; ``hemmungstage`` die Tage, die nach § 209 BGB nicht
     zählen; ``neubeginn`` das letzte Ereignis, mit dem die Verjährung neu begann.
@@ -147,6 +161,7 @@ class Verjaehrung:
     neubeginn: date | None = None
     warnstufen: tuple[date, ...] = ()
     hinweise: tuple[str, ...] = ()
+    fehlt: Fehlend | None = None
 
     @property
     def norm(self) -> str:
@@ -278,17 +293,27 @@ def _berechne(
     titel = _titel(erfasst, kalender, haushalt_land, warnungen)
     mahnverfahren = _hemmung_mahnverfahren(erfasst, titel)
     eintraege: list[Verjaehrung] = []
+    uebernommen = any(e.typ is Ereignistyp.STAND_UEBERNOMMEN for e in ereignisse)
     for b in bestandteile:
         if b.entstanden_am is not None and b.entstanden_am > stichtag:
             continue
+        if b.art is Bestandteilart.NEBENFORDERUNG_UNAUFGETEILT:
+            eintraege.append(_unaufgeteilt(b, titel))
+            continue
         hemmungen = list(mahnverfahren)
+        ohne_entstehung = False
         if verbraucherdarlehen:
-            hemmungen.extend(_hemmung_verzug(erfasst, titel, b))
+            verzug = _hemmung_verzug(erfasst, titel, b, ersatzdatum=not uebernommen)
+            ohne_entstehung = verzug is None
+            hemmungen.extend(verzug or [])
         for gegenstand, fall, lauf in _gegenstaende(b, titel, abschnitte, verbraucherdarlehen):
-            if lauf is None:
+            if lauf is None or ohne_entstehung:
+                fehlt = _fehlt(b, fall, ohne_entstehung=ohne_entstehung)
                 if fall is Verjaehrungsfall.NICHT_TITULIERT and b.faellig_am is None:
                     warnungen.append(f"{b.kennung}: Fälligkeit fehlt; keine Verjährung berechnet.")
-                eintraege.append(Verjaehrung(gegenstand, b.kennung, fall, None, None))
+                elif fehlt is Fehlend.ENTSTEHUNG and ohne_entstehung:
+                    warnungen.append(f"{b.kennung}: Entstehung fehlt; keine Verjährung berechnet.")
+                eintraege.append(Verjaehrung(gegenstand, b.kennung, fall, None, None, fehlt=fehlt))
                 continue
             neubeginn = _neubeginn_ereignisse(erfasst, b, gegenstand, einstellungen, anrechnungen)
             eintraege.append(
@@ -385,6 +410,31 @@ def _titel(
 
 
 # --- Gegenstände --------------------------------------------------------------------------------
+
+
+def _unaufgeteilt(b: Bestandteil, titel: _Titel) -> Verjaehrung:
+    """Eine nicht aufgeteilte Nebenforderung: keine Verjährung, erst nach der Aufteilung (E-65).
+
+    Kosten und Zinsen verjähren nach Kap. 5.5 verschieden; welcher Teil der Summe welcher Fall
+    ist, sagt erst die Aufteilung. Der Fall nennt nur, ob ein Titel sie erfasst.
+    """
+    erfasst = titel.datum is not None and (
+        b.entstanden_am is None or b.entstanden_am <= titel.datum
+    )
+    fall = titel.fall if erfasst and titel.fall is not None else Verjaehrungsfall.NICHT_TITULIERT
+    return Verjaehrung(b.kennung, b.kennung, fall, None, None, fehlt=Fehlend.AUFTEILUNG)
+
+
+def _fehlt(b: Bestandteil, fall: Verjaehrungsfall, *, ohne_entstehung: bool) -> Fehlend | None:
+    """Die Angabe, ohne die sich die Verjährung nicht berechnen lässt (E-65); ``None``, wenn
+    etwas anderes fehlt, etwa die Rechtskraft."""
+    if ohne_entstehung:
+        return Fehlend.ENTSTEHUNG
+    if fall is Verjaehrungsfall.NICHT_TITULIERT and b.faellig_am is None:
+        return Fehlend.FAELLIGKEIT
+    if fall is Verjaehrungsfall.KOSTEN_ZWANGSVOLLSTRECKUNG and b.entstanden_am is None:
+        return Fehlend.ENTSTEHUNG
+    return None
 
 
 def _gegenstaende(
@@ -493,11 +543,20 @@ def _hemmung_mahnverfahren(erfasst: Sequence[Ereignis], titel: _Titel) -> list[_
     return hemmungen
 
 
-def _hemmung_verzug(erfasst: Sequence[Ereignis], titel: _Titel, b: Bestandteil) -> list[_Hemmung]:
-    """§ 497 Abs. 3 BGB: ab Verzug bis zur Titulierung, höchstens zehn Jahre ab Entstehung."""
+def _hemmung_verzug(
+    erfasst: Sequence[Ereignis], titel: _Titel, b: Bestandteil, *, ersatzdatum: bool = True
+) -> list[_Hemmung] | None:
+    """§ 497 Abs. 3 BGB: ab Verzug bis zur Titulierung, höchstens zehn Jahre ab Entstehung.
+
+    Fehlt die Entstehung, zählen die zehn Jahre ab dem Verzug. Bei einer übernommenen Akte
+    (``ersatzdatum`` falsch) setzt das Programm kein Ersatzdatum ein (E-65): dann ``None``,
+    die Verjährung des Bestandteils wird nicht berechnet.
+    """
     verzug = next((e for e in erfasst if e.typ is Ereignistyp.VERZUG_EINGETRETEN), None)
     if verzug is None or verzug.datum is None:
         return []
+    if b.entstanden_am is None and not ersatzdatum:
+        return None
     grenze = _plus_jahre(b.entstanden_am or verzug.datum, 10)
     bis = min(titel.datum, grenze) if titel.datum is not None else grenze
     return [_Hemmung(verzug.datum, bis, "gehemmt ab Verzug (§ 497 Abs. 3 BGB)")]

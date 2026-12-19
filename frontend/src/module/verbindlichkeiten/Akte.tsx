@@ -11,6 +11,9 @@
 // Vereinbarung eines Vergleichs weder Restschuld noch Status (E-58). Ein Erlass dagegen wirkt wie
 // eine Zahlung ohne Neubeginn der Verjährung; ist der Vergleichsbetrag bezahlt, schlägt die Seite
 // vor, den Rest zu erlassen, und bucht ihn erst auf ausdrückliche Erfassung (E-58).
+// Eine mit Stand übernommene Akte zeigt, was ihr fehlt; eine nicht aufgeteilte Nebenforderung
+// lässt sich hier aufteilen (E-65). Die Ereignisse der Übernahme mit Stand bleiben; sie lassen
+// sich nicht löschen.
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -24,6 +27,7 @@ import { Aktentexte } from "./Aktentexte";
 import { VertreterUndAktenzeichen } from "./Aktenzeichen";
 import { Dokumente } from "./Dokumente";
 import { ErlassVorschlag } from "./Erlass";
+import { Aufteilung, FehlendeAngaben } from "./StandUebernommen";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
 import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
@@ -33,6 +37,7 @@ import {
   BESTREITENSUMFANG,
   EREIGNISTYP,
   ERLASSUMFANG,
+  FEHLEND,
   FRISTART,
   MERKMAL,
   STATUS,
@@ -69,6 +74,9 @@ function angabenText(
   }
   if (e.typ === "erlass") {
     return erlassText(e.umfang, e.bestandteile, bestandteile);
+  }
+  if (e.typ === "nebenforderung_aufgeteilt") {
+    return e.bestandteile.join(", ");
   }
   if (e.typ === "vertreterwechsel") {
     return e.vertreter ? e.vertreter.name : "kein Vertreter";
@@ -265,7 +273,9 @@ function VerjaehrungTabelle({
                 {v.ende
                   ? formatiereDatum(v.ende) +
                     (v.tage_bis !== null ? `, ${restTage(v.tage_bis)}` : "")
-                  : "offen"}
+                  : v.fehlt
+                    ? FEHLEND[v.fehlt]
+                    : "offen"}
                 {gleich.has(v.gegenstand) && (
                   <>
                     <br />
@@ -367,50 +377,85 @@ function UngeklaerteVerjaehrung({
   );
 }
 
-function Bestandteile({ bestandteile }: { bestandteile: Schemas["BestandteilAusgabe"][] }) {
+/** Ereignisse der Übernahme mit Stand: Sie bleiben und lassen sich nicht löschen (E-65). */
+const UEBERNAHME_EREIGNISSE: ReadonlySet<Schemas["Ereignistyp"]> = new Set([
+  "stand_uebernommen",
+  "als_vollstaendig_markiert",
+  "erledigt_uebernommen",
+  "nebenforderung_aufgeteilt",
+] as const);
+
+/** Ein Betrag als Text ist null, etwa „0.00“. */
+function istNull(betrag: string): boolean {
+  return /^-?0*(\.0*)?$/.test(betrag);
+}
+
+function Bestandteile({
+  akteId,
+  bestandteile,
+  bearbeiten,
+  fertig,
+}: {
+  akteId: string;
+  bestandteile: Schemas["BestandteilAusgabe"][];
+  bearbeiten: boolean;
+  fertig: () => void;
+}) {
+  const aufzuteilen = bestandteile.filter(
+    (t) => t.art === "nebenforderung_unaufgeteilt" && !t.aufgeteilt_am,
+  );
   return (
-    <div className="kern-table-responsive">
-      <table className="kern-table">
-        <caption className="kern-sr-only">Bestandteile der Akte</caption>
-        <thead className="kern-table__header">
-          <tr>
-            <th scope="col">Bezeichnung</th>
-            <th scope="col" className="kern-table__header--numeric">
-              Betrag
-            </th>
-            <th scope="col">Entstanden am</th>
-            <th scope="col">Fällig am</th>
-            <th scope="col">Zinsen</th>
-          </tr>
-        </thead>
-        <tbody className="kern-table__body">
-          {bestandteile.map((t) => (
-            <tr key={t.kennung}>
-              <th scope="row" className="kern-table__cell">
-                <Bezeichnung
-                  art={BESTANDTEILART[t.art]}
-                  kennung={t.kennung !== t.art ? t.kennung : ""}
-                />
+    <>
+      <div className="kern-table-responsive">
+        <table className="kern-table">
+          <caption className="kern-sr-only">Bestandteile der Akte</caption>
+          <thead className="kern-table__header">
+            <tr>
+              <th scope="col">Bezeichnung</th>
+              <th scope="col" className="kern-table__header--numeric">
+                Betrag
               </th>
-              <td className="kern-table__cell kern-table__cell--numeric">
-                {formatiereBetrag(t.betrag)}
-              </td>
-              <td className="kern-table__cell">{formatiereDatum(t.entstanden_am)}</td>
-              <td className="kern-table__cell">{formatiereDatum(t.faellig_am)}</td>
-              <td className="kern-table__cell">
-                {t.zinsregeln.length === 0
-                  ? "–"
-                  : t.zinsregeln.map((r, i) => (
-                      <span key={i} className="fm-zeile">
-                        {zinsregelText(r)}
-                      </span>
-                    ))}
-              </td>
+              <th scope="col">Entstanden am</th>
+              <th scope="col">Fällig am</th>
+              <th scope="col">Zinsen</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody className="kern-table__body">
+            {bestandteile.map((t) => (
+              <tr key={t.kennung}>
+                <th scope="row" className="kern-table__cell">
+                  <Bezeichnung
+                    art={BESTANDTEILART[t.art]}
+                    kennung={t.kennung !== t.art ? t.kennung : ""}
+                    {...(t.aufgeteilt_am
+                      ? { zusatz: `aufgeteilt am ${formatiereDatum(t.aufgeteilt_am)}` }
+                      : {})}
+                  />
+                </th>
+                <td className="kern-table__cell kern-table__cell--numeric">
+                  {formatiereBetrag(t.betrag)}
+                </td>
+                <td className="kern-table__cell">{formatiereDatum(t.entstanden_am)}</td>
+                <td className="kern-table__cell">{formatiereDatum(t.faellig_am)}</td>
+                <td className="kern-table__cell">
+                  {t.zinsregeln.length === 0
+                    ? "–"
+                    : t.zinsregeln.map((r, i) => (
+                        <span key={i} className="fm-zeile">
+                          {zinsregelText(r)}
+                        </span>
+                      ))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {bearbeiten &&
+        aufzuteilen.map((t) => (
+          <Aufteilung key={t.kennung} akteId={akteId} nebenforderung={t} fertig={fertig} />
+        ))}
+    </>
   );
 }
 
@@ -468,6 +513,8 @@ export function Akte({ id }: { id: string }) {
   const bearbeitbar = !gesperrt && akte.stufe !== "lesen";
   const wirksam = akte.ereignisse.filter((e) => e.typ !== "schriftverkehr");
   const schriftverkehr = akte.ereignisse.length - wirksam.length;
+  // Aufgeteilte Nebenforderungen stehen nur noch in der Tabelle der Bestandteile.
+  const geltend = akte.bestandteile.filter((t) => !t.aufgeteilt_am);
 
   return (
     <article className="kern-stack">
@@ -547,6 +594,12 @@ export function Akte({ id }: { id: string }) {
                   <Zeile name="Hauptforderung" wert={formatiereBetrag(b.hauptforderung)} />
                   <Zeile name="Zinsen" wert={formatiereBetrag(b.zinsen)} />
                   <Zeile name="Kosten" wert={formatiereBetrag(b.kosten)} />
+                  {b.nebenforderung && !istNull(b.nebenforderung) && (
+                    <Zeile
+                      name="Nebenforderung, noch nicht aufgeteilt"
+                      wert={formatiereBetrag(b.nebenforderung)}
+                    />
+                  )}
                   <Zeile name="Überzahlung" wert={formatiereBetrag(b.ueberzahlung)} />
                 </>
               )}
@@ -578,6 +631,10 @@ export function Akte({ id }: { id: string }) {
             ))}
           </section>
 
+          {akte.fehlende_angaben && (
+            <FehlendeAngaben akte={akte} bearbeiten={bearbeitbar} fertig={lade} />
+          )}
+
           <Aktentexte akteId={id} bearbeiten={akte.stufe !== "lesen"} />
 
           <VertreterUndAktenzeichen akte={akte} fertig={lade} />
@@ -608,7 +665,14 @@ export function Akte({ id }: { id: string }) {
             <h2 className="kern-heading-medium" id="bestandteile">
               Bestandteile
             </h2>
-            {akte.bestandteile.length > 0 && <Bestandteile bestandteile={akte.bestandteile} />}
+            {akte.bestandteile.length > 0 && (
+              <Bestandteile
+                akteId={id}
+                bestandteile={akte.bestandteile}
+                bearbeiten={bearbeitbar}
+                fertig={lade}
+              />
+            )}
             {bearbeitbar && <BestandteilFormular akteId={id} fertig={lade} />}
           </section>
         </div>
@@ -683,7 +747,7 @@ export function Akte({ id }: { id: string }) {
                                 <span className="kern-label">Stornieren</span>
                               </button>
                             )}
-                            {e.typ !== "zahlung" && (
+                            {e.typ !== "zahlung" && !UEBERNAHME_EREIGNISSE.has(e.typ) && (
                               <button
                                 type="button"
                                 className="kern-btn kern-btn--tertiary kern-btn--small"
@@ -708,7 +772,7 @@ export function Akte({ id }: { id: string }) {
                 <EreignisFormular
                   akteId={id}
                   titel={akte.titel}
-                  bestandteile={akte.bestandteile}
+                  bestandteile={geltend}
                   fertig={lade}
                 />
               </>

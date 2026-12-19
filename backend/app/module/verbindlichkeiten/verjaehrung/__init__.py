@@ -4,6 +4,7 @@
 from app.module.verbindlichkeiten.verjaehrung.berechnung import (
     PFLICHTHINWEIS,
     BehaupteterTitel,
+    Fehlend,
     NeubeginnUmfang,
     Verjaehrung,
     Verjaehrungseinstellungen,
@@ -15,6 +16,7 @@ from app.module.verbindlichkeiten.verjaehrung.berechnung import (
 __all__ = [
     "PFLICHTHINWEIS",
     "BehaupteterTitel",
+    "Fehlend",
     "NeubeginnUmfang",
     "Verjaehrung",
     "Verjaehrungseinstellungen",

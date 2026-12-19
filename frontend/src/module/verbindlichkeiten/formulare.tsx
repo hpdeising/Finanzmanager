@@ -209,10 +209,26 @@ export function BestandteilFormular({ akteId, fertig }: { akteId: string; fertig
 }
 
 // Eine Zahlung entsteht mit ihrer Buchung, „akte_irrtuemlich“ über die eigene Aktion (E-46),
-// ein Schriftverkehr mit seinem Text in der Chronik (E-57).
-type Eigen = "zahlung" | "akte_irrtuemlich" | "schriftverkehr";
+// ein Schriftverkehr mit seinem Text in der Chronik (E-57). Die Ereignisse der Übernahme mit
+// Stand setzt die Übernahme oder ihre eigene Aktion (E-65).
+type Eigen =
+  | "zahlung"
+  | "akte_irrtuemlich"
+  | "schriftverkehr"
+  | "stand_uebernommen"
+  | "als_vollstaendig_markiert"
+  | "erledigt_uebernommen"
+  | "nebenforderung_aufgeteilt";
 type Erfassbar = Exclude<Schemas["Ereignistyp"], Eigen>;
-const EIGEN: string[] = ["zahlung", "akte_irrtuemlich", "schriftverkehr"] satisfies Eigen[];
+const EIGEN: string[] = [
+  "zahlung",
+  "akte_irrtuemlich",
+  "schriftverkehr",
+  "stand_uebernommen",
+  "als_vollstaendig_markiert",
+  "erledigt_uebernommen",
+  "nebenforderung_aufgeteilt",
+] satisfies Eigen[];
 const ERFASSBAR = Object.fromEntries(
   Object.entries(EREIGNISTYP).filter(([typ]) => !EIGEN.includes(typ)),
 ) as Record<Erfassbar, string>;
