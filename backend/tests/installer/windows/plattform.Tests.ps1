@@ -42,6 +42,7 @@ Describe "Windows-Plattformschicht" {
         $env:ProgramFiles = $AltProgramme
         $env:ATTRAPPE_INFO = $AltInfo
         $env:ATTRAPPE_PROTOKOLL = $AltProtokoll
+        Remove-Item Env:ATTRAPPE_ENGINE, Env:ATTRAPPE_COMPOSE_FASSUNG -ErrorAction SilentlyContinue
     }
 
     Context "Docker Desktop" {
@@ -50,6 +51,29 @@ Describe "Windows-Plattformschicht" {
             "$daten" | Should -Not -BeNullOrEmpty
             Test-Path -LiteralPath "$daten" | Should -BeTrue
             Get-Content -LiteralPath $env:ATTRAPPE_PROTOKOLL | Should -Contain "docker compose version"
+        }
+
+        It "nennt die Mindestfassung, wenn Docker Engine oder Compose zu alt ist (<engine>, <compose>)" -ForEach @(
+            @{ engine = "24.0.6"; compose = "2.31.0-desktop.2" }
+            @{ engine = "27.4.0"; compose = "2.23.3-desktop.2" }
+        ) {
+            $env:ATTRAPPE_ENGINE = $engine
+            $env:ATTRAPPE_COMPOSE_FASSUNG = $compose
+            { Test-FmVoraussetzung } | Should -Throw ("*Docker ist zu alt: Docker Engine $engine, Docker Compose $compose. " +
+                "Noetig sind Docker Engine 25 und Docker Compose 2.24 oder neuer.*")
+        }
+
+        It "nimmt Docker Engine 25 und Docker Compose 2.24" {
+            $env:ATTRAPPE_ENGINE = "25.0.0"
+            $env:ATTRAPPE_COMPOSE_FASSUNG = "v2.24.0"
+            $ausgabe = Test-FmVoraussetzung 6>&1 | Out-String
+            $ausgabe | Should -Not -Match "zu alt|nicht feststellen"
+        }
+
+        It "gibt nur einen Hinweis, wenn sich die Fassung nicht feststellen laesst" {
+            $env:ATTRAPPE_ENGINE = "unbekannt"
+            $ausgabe = Test-FmVoraussetzung 6>&1 | Out-String
+            $ausgabe | Should -Match "Die Fassung von Docker liess sich nicht feststellen"
         }
 
         It "raet bei Windows-Containern zum Umschalten" {

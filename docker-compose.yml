@@ -32,9 +32,16 @@ services:
       - daten18:/var/lib/postgresql
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
-      interval: 2s
+      # Gesundheitsprüfungen der Dienste: In der Startphase (start_period) prüft Docker alle
+      # 2 s (start_interval), bis die Prüfung einmal gelingt; Fehlschläge zählen dort nicht.
+      # Danach prüft es jede Minute, damit die laufende Installation im Leerlauf kaum CPU
+      # braucht; „unhealthy“ ist ein Dienst nach drei Fehlschlägen in Folge. start_interval
+      # verlangt Docker Engine 25 und Docker Compose 2.24; das prüft der Installer.
+      start_period: 60s
+      start_interval: 2s
+      interval: 60s
       timeout: 3s
-      retries: 30
+      retries: 3
     restart: unless-stopped
 
   # Einmal je Start: Rollen und Datenbank anlegen (wiederholbar), dann migrieren. Nur dieser
@@ -89,9 +96,12 @@ services:
         - python
         - -c
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/info', timeout=2)"
-      interval: 3s
+      # Startet je Prüfung ein Python; Takt wie bei db.
+      start_period: 90s
+      start_interval: 2s
+      interval: 60s
       timeout: 3s
-      retries: 30
+      retries: 3
     restart: unless-stopped
 
   # Sicherungsdienst (Fachkonzept 11.1, E-44): täglich zur Uhrzeit aus
@@ -162,9 +172,12 @@ services:
       - pdf
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
-      interval: 3s
+      # Takt wie bei db.
+      start_period: 120s
+      start_interval: 2s
+      interval: 60s
       timeout: 3s
-      retries: 40
+      retries: 3
     restart: unless-stopped
 
   frontend:

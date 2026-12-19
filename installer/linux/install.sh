@@ -14,6 +14,7 @@ ANLEITUNG_COMPOSE="https://docs.docker.com/compose/install/linux/"
 ANLEITUNG_OHNE_ROOT="https://docs.docker.com/engine/install/linux-postinstall/"
 
 PLATTFORM_SKRIPT="installer/linux/install.sh"
+DOCKER_AKTUALISIEREN="Bitte Docker Engine und das Compose-Plugin nach der offiziellen Anleitung aktualisieren: $ANLEITUNG_ENGINE"
 EMPFEHLUNG="Empfohlen ist eine Festplattenverschlüsselung mit LUKS, die deine Distribution bei der Installation anbietet."
 
 voraussetzungen_pruefen() {

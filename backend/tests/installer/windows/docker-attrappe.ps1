@@ -12,6 +12,8 @@
 #   ATTRAPPE_EINRICHTUNG   Image des Dienstes einrichtung (docker inspect)
 #   ATTRAPPE_UP            Exit-Code von compose up (Vorgabe 0)
 #   ATTRAPPE_PULL          Exit-Code von compose pull (Vorgabe 0)
+#   ATTRAPPE_ENGINE        Antwort auf docker version --format ... (Vorgabe 27.4.0)
+#   ATTRAPPE_COMPOSE_FASSUNG  Antwort auf docker compose version --short (Vorgabe 2.31.0-desktop.2)
 $text = $args -join " "
 Add-Content -LiteralPath $env:ATTRAPPE_PROTOKOLL -Value "docker $text"
 
@@ -21,7 +23,15 @@ function Get-Vorgabe {
 }
 
 switch -Wildcard ($text) {
+    "compose version --short*" {
+        if ($env:ATTRAPPE_COMPOSE_FASSUNG) { Write-Output $env:ATTRAPPE_COMPOSE_FASSUNG } else { Write-Output "2.31.0-desktop.2" }
+        exit 0
+    }
     "compose version*" { exit 0 }
+    "version --format*" {
+        if ($env:ATTRAPPE_ENGINE) { Write-Output $env:ATTRAPPE_ENGINE } else { Write-Output "27.4.0" }
+        exit 0
+    }
     "info --format*" {
         if ($env:ATTRAPPE_INFO -eq "kaputt") { exit 1 }
         if ($env:ATTRAPPE_INFO) { Write-Output $env:ATTRAPPE_INFO } else { Write-Output "/var/lib/docker" }
