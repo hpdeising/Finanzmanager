@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { barrieren, bildeApiNach } from "../testhilfen";
-import { Rahmen } from "./Rahmen";
+import { aktuellerEintrag, Rahmen } from "./Rahmen";
 
 afterEach(() => {
   cleanup();
@@ -50,5 +50,39 @@ describe("Rahmen", () => {
       <Rahmen angemeldet={{ anmeldename: "erika", abmelden: () => {} }}>Inhalt</Rahmen>,
     );
     expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("kennzeichnet den aktuellen Bereich mit aria-current", () => {
+    bildeApiNach({});
+    window.location.hash = "#/akten/7";
+    render(<Rahmen angemeldet={{ anmeldename: "erika", abmelden: () => {} }}>Inhalt</Rahmen>);
+    expect(screen.getByRole("link", { name: "Akten" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Übersicht" }).getAttribute("aria-current")).toBeNull();
+    window.location.hash = "";
+  });
+
+  it("führt mit dem Sprunglink den Fokus zum Inhalt", () => {
+    bildeApiNach({});
+    render(<Rahmen angemeldet={{ anmeldename: "erika", abmelden: () => {} }}>Inhalt</Rahmen>);
+    fireEvent.click(screen.getByRole("link", { name: "Zum Inhalt" }));
+    expect(document.activeElement?.id).toBe("inhalt");
+  });
+});
+
+describe("aktuellerEintrag", () => {
+  it.each([
+    ["", "#/"],
+    ["#/", "#/"],
+    ["#/akten", "#/akten"],
+    ["#/akten/3/chronik", "#/akten"],
+    ["#/importe/12", "#/importe"],
+    ["#/liquiditaet", "#/liquiditaet"],
+    ["#/haushalt", "#/haushalt"],
+    ["#/zugang?schritt=2", "#/zugang"],
+    ["#/aktenzeichen", null],
+    ["#/glaeubiger/4", null],
+    ["#/lizenzen", null],
+  ])("ordnet %j dem Eintrag %j zu", (hash, erwartet) => {
+    expect(aktuellerEintrag(hash)).toBe(erwartet);
   });
 });

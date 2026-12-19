@@ -38,7 +38,9 @@ for (const [pfad, eintrag] of Object.entries(lock.packages)) {
   if (!erlaubtNachSpdx(lizenz, erlaubt, paket.name)) {
     verstoesse.push(`${paket.name}@${paket.version}: ${lizenz}`);
   }
-  if (!eintrag.dev) {
+  // devOptional: Entwicklungspaket, das zugleich optionaler Peer eines Laufzeitpakets ist (etwa
+  // @types/react bei lucide-react). Es landet so wenig im Bundle wie ein reines dev-Paket.
+  if (!eintrag.dev && !eintrag.devOptional) {
     const datei = readdirSync(join(FRONTEND, pfad)).find((name) => LIZENZDATEI.test(name));
     hinweise.push({
       name: paket.name,

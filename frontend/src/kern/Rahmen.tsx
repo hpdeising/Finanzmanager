@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Rahmen jeder Seite: Kopf mit Navigation und Fuß mit Version, Lizenz und Link auf den
-// Quellcode der laufenden Version (AGPL-3.0 § 13). Dieser Link wird nicht entfernt.
-// Ohne Anmeldung zeigt der Kopf nur den Namen; angemeldet die Navigation, „Haushalt“, „Zugang“
-// und „Abmelden“. Solange der Wiederherstellungsschlüssel nicht bestätigt ist, nur „Abmelden“
-// (E-42): Bis dahin gibt es kein normales Arbeiten.
-import { useEffect, useState, type ReactNode } from "react";
+// Rahmen jeder Seite im Layout „Haushaltsbuch“: Seitenleiste am linken Rand mit Navigation und
+// unten den Angaben zu Version, Lizenz und dem Link auf den Quellcode der laufenden Version
+// (AGPL-3.0 § 13). Dieser Link wird nicht entfernt. Auf schmalen Fenstern steht die Leiste
+// über dem Inhalt (schicht.css).
+// Ohne Anmeldung zeigt die Leiste nur den Namen; angemeldet die Navigation, „Haushalt“,
+// „Zugang“ und „Abmelden“. Solange der Wiederherstellungsschlüssel nicht bestätigt ist, nur
+// „Abmelden“ (E-42): Bis dahin gibt es kein normales Arbeiten.
+import {
+  FolderOpen,
+  House,
+  LogOut,
+  PiggyBank,
+  Settings,
+  Upload,
+  User,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 import { api, type Schemas } from "./api/client";
 
@@ -15,6 +28,66 @@ export interface Angemeldet {
   eingeschraenkt?: boolean;
 }
 
+interface Eintrag {
+  ziel: string;
+  text: string;
+  Symbol: LucideIcon;
+}
+
+const BEREICHE: Eintrag[] = [
+  { ziel: "#/", text: "Übersicht", Symbol: House },
+  { ziel: "#/akten", text: "Akten", Symbol: FolderOpen },
+  { ziel: "#/importe", text: "Import", Symbol: Upload },
+  { ziel: "#/liquiditaet", text: "Liquidität", Symbol: PiggyBank },
+];
+
+const KONTO: Eintrag[] = [
+  { ziel: "#/haushalt", text: "Haushalt", Symbol: Settings },
+  { ziel: "#/zugang", text: "Zugang", Symbol: User },
+];
+
+/** Der Eintrag, zu dem die aktuelle Adresse gehört; die Übersicht nur bei „#/“ selbst. */
+export function aktuellerEintrag(hash: string): string | null {
+  const pfad = hash === "" || hash === "#" ? "#/" : hash.split("?")[0]!;
+  for (const { ziel } of [...BEREICHE, ...KONTO]) {
+    if (ziel === "#/" ? pfad === "#/" : pfad === ziel || pfad.startsWith(`${ziel}/`)) {
+      return ziel;
+    }
+  }
+  return null;
+}
+
+function useAktuell(): string | null {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const neu = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", neu);
+    return () => window.removeEventListener("hashchange", neu);
+  }, []);
+  return aktuellerEintrag(hash);
+}
+
+function Verweis({ eintrag, aktuell }: { eintrag: Eintrag; aktuell: string | null }) {
+  const { ziel, text, Symbol } = eintrag;
+  return (
+    <a
+      className="fm-leiste__eintrag"
+      href={ziel}
+      aria-current={aktuell === ziel ? "page" : undefined}
+    >
+      <Symbol aria-hidden="true" focusable="false" />
+      <span>{text}</span>
+    </a>
+  );
+}
+
+/** Der Sprunglink setzt den Fokus auf den Inhalt, ohne die Adresse zu ändern: Die Adresse nach
+ * „#“ ist hier die Seite, nicht ein Anker. */
+function zumInhalt(ereignis: MouseEvent<HTMLAnchorElement>) {
+  ereignis.preventDefault();
+  document.getElementById("inhalt")?.focus();
+}
+
 export function Rahmen({
   children,
   angemeldet = null,
@@ -23,6 +96,7 @@ export function Rahmen({
   angemeldet?: Angemeldet | null;
 }) {
   const [info, setInfo] = useState<Schemas["Info"] | null>(null);
+  const aktuell = useAktuell();
 
   useEffect(() => {
     void api.GET("/api/info").then(({ data }) => {
@@ -32,73 +106,79 @@ export function Rahmen({
     });
   }, []);
 
+  const voll = angemeldet !== null && !angemeldet.eingeschraenkt;
+
   return (
     <>
-      <header className="fm-kopf">
-        <div className="kern-container fm-breite">
-          <nav aria-label="Hauptnavigation" className="fm-navigation">
-            <a className="kern-link fm-marke" href="#/">
+      {/* Vorschlag für den Wortlaut: „Zum Inhalt“. */}
+      <a className="fm-sprunglink" href="#inhalt" onClick={zumInhalt}>
+        Zum Inhalt
+      </a>
+      <div className="fm-app">
+        <div className="fm-leiste">
+          <nav aria-label="Hauptnavigation">
+            <a className="fm-leiste__marke" href="#/">
+              <span className="fm-leiste__zeichen">
+                <Wallet aria-hidden="true" focusable="false" />
+              </span>
               Finanzmanager
             </a>
-            {angemeldet && !angemeldet.eingeschraenkt && (
-              <>
-                <a className="kern-link" href="#/">
-                  Übersicht
-                </a>
-                <a className="kern-link" href="#/akten">
-                  Akten
-                </a>
-                <a className="kern-link" href="#/importe">
-                  Import
-                </a>
-                <a className="kern-link" href="#/liquiditaet">
-                  Liquidität
-                </a>
-              </>
+            {voll && (
+              <ul className="fm-leiste__liste">
+                {BEREICHE.map((eintrag) => (
+                  <li key={eintrag.ziel}>
+                    <Verweis eintrag={eintrag} aktuell={aktuell} />
+                  </li>
+                ))}
+              </ul>
             )}
+          </nav>
+          <div className="fm-leiste__fuss">
             {angemeldet && (
-              <span className="fm-benutzer">
-                <span className="kern-body kern-body--small">
+              <>
+                <p className="kern-body kern-body--small fm-leiste__angemeldet">
                   Angemeldet als {angemeldet.anmeldename}
-                </span>
-                {!angemeldet.eingeschraenkt && (
-                  <>
-                    <a className="kern-link" href="#/haushalt">
-                      Haushalt
-                    </a>
-                    <a className="kern-link" href="#/zugang">
-                      Zugang
-                    </a>
-                  </>
+                </p>
+                {voll && (
+                  <ul className="fm-leiste__liste">
+                    {KONTO.map((eintrag) => (
+                      <li key={eintrag.ziel}>
+                        <Verweis eintrag={eintrag} aktuell={aktuell} />
+                      </li>
+                    ))}
+                  </ul>
                 )}
                 <button
                   type="button"
-                  className="kern-btn kern-btn--tertiary"
+                  className="fm-leiste__eintrag fm-leiste__knopf"
                   onClick={angemeldet.abmelden}
                 >
-                  <span className="kern-label">Abmelden</span>
+                  <LogOut aria-hidden="true" focusable="false" />
+                  <span>Abmelden</span>
                 </button>
-              </span>
+              </>
             )}
-          </nav>
+            <footer className="fm-leiste__angaben kern-body kern-body--small">
+              <p>
+                Finanzmanager {info ? `Version ${info.version}` : ""} · Freie Software unter der
+                Lizenz {info?.lizenz ?? "AGPL-3.0-or-later"}
+              </p>
+              <p>
+                <a className="kern-link kern-link--small" href={info?.quellcode ?? "#/"}>
+                  Quellcode dieser Version
+                </a>{" "}
+                ·{" "}
+                <a className="kern-link kern-link--small" href="#/lizenzen">
+                  Lizenzen
+                </a>
+              </p>
+            </footer>
+          </div>
         </div>
-      </header>
-      <main className="kern-container fm-breite fm-inhalt" id="inhalt">
-        {children}
-      </main>
-      <footer className="kern-container fm-breite fm-fuss">
-        <p className="kern-body kern-body--small">
-          Finanzmanager {info ? `Version ${info.version}` : ""} · Freie Software unter der
-          Lizenz {info?.lizenz ?? "AGPL-3.0-or-later"} ·{" "}
-          <a className="kern-link kern-link--small" href={info?.quellcode ?? "#/"}>
-            Quellcode dieser Version
-          </a>{" "}
-          ·{" "}
-          <a className="kern-link kern-link--small" href="#/lizenzen">
-            Lizenzen
-          </a>
-        </p>
-      </footer>
+        <main className="kern-container fm-breite fm-inhalt" id="inhalt" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
     </>
   );
 }

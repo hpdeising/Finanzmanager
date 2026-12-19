@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Ergänzungen zum KERN-Stylesheet für Seitenrahmen und Raster; Komponenten kommen aus KERN.
-   KERN-UX bleibt unverändert (CLAUDE.md); was hier steht, überschreibt es nur.
+/* Ergänzungen zum KERN-Stylesheet für Raster und Formulare; Komponenten kommen aus KERN.
+   KERN-UX bleibt unverändert (CLAUDE.md); was hier steht, überschreibt es nur. Farben,
+   Seitenleiste und Karten des Layouts „Haushaltsbuch“ stehen in haushaltsbuch/.
    Maße in rem, damit Schriftgröße und Zoom des Browsers weiter wirken. Ausnahme sind die
    Mindestgrößen der Bedienelemente in px: WCAG 2.2 misst sie in CSS-Pixeln. */
 
@@ -23,30 +24,6 @@ body {
   padding-right: clamp(1rem, 3vw, 2.5rem);
 }
 
-.fm-kopf {
-  border-bottom: 1px solid currentColor;
-  padding: 0.5rem 0;
-}
-
-.fm-navigation {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.5rem;
-  align-items: center;
-}
-
-.fm-benutzer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  align-items: center;
-  margin-left: auto;
-}
-
-.fm-marke {
-  font-weight: 700;
-}
-
 .fm-inhalt {
   padding-top: 1.5rem;
   padding-bottom: 2rem;
@@ -58,16 +35,6 @@ body {
 
 .fm-zurueckgekehrt {
   margin-bottom: 1.5rem;
-}
-
-.fm-fuss {
-  border-top: 1px solid currentColor;
-  padding-top: 0.5rem;
-  padding-bottom: 0.75rem;
-}
-
-.fm-fuss p {
-  margin: 0;
 }
 
 /* Fließtext auf eine lesbare Zeilenlänge begrenzen; Tabellen, Formulare und Kacheln nutzen
@@ -123,14 +90,6 @@ body {
   overflow: auto;
 }
 
-/* Übersicht: Kacheln nebeneinander, bei 1920 px vier, bei 1366 px drei. */
-.fm-widgets {
-  display: grid;
-  gap: 2rem 2.5rem;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
-  align-items: start;
-}
-
 /* Akte: Überblick und Bestandteile neben Ereignissen und Zahlungen, ab 1200 px (Breite in em,
    gemessen an der Schriftgröße des Browsers, damit der Zoom die Spalten auflöst). */
 .fm-spalten {
@@ -163,9 +122,8 @@ body {
 }
 
 /* Zielgrößen mindestens 24 × 24 CSS-Pixel (WCAG 2.2, 2.5.8), auch bei 75 % Grundgröße. Links
-   im Fließtext sind ausgenommen; die in Kopf, Fuß und Tabellen bekommen die Höhe. */
-.fm-kopf a,
-.fm-fuss a,
+   im Fließtext sind ausgenommen; die in der Seitenleiste und in Tabellen bekommen die Höhe. */
+.fm-leiste a,
 .kern-table a.kern-link {
   display: inline-flex;
   align-items: center;

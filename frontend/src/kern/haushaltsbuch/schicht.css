@@ -1,0 +1,299 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Finanzmanager – Haushaltsbuch als eigene Schicht über KERN-UX. KERN-UX bleibt unverändert
+   (CLAUDE.md): Diese Datei lenkt seine Variablen auf die Werte aus tokens.css um und ergänzt
+   Seitenleiste, Karten und Sprunglink. Sie verwendet nur Variablen aus tokens.css; Farb- und
+   Maßwerte stehen nur dort. tokens.css muss vor dieser Datei geladen sein (main.tsx). */
+
+/* ---- KERN-UX auf die Werte des Haushaltsbuchs ------------------------------------------- */
+
+/* Die Variablen von KERN-UX gelten für beide Themen; die Werte des Haushaltsbuchs wechseln mit
+   dem Thema selbst (tokens.css). KERN leitet daraus am body seine kontextuellen Variablen ab. */
+:root {
+  --kern-typography-font-family-default: var(--fm-schrift);
+
+  --kern-color-layout-text-default: var(--fm-text);
+  --kern-color-layout-text-muted: var(--fm-text-leise);
+  --kern-color-layout-text-inverse: var(--fm-flaeche);
+  --kern-color-layout-background-default: var(--fm-grund);
+  --kern-color-layout-background-default-surface: var(--fm-flaeche);
+  --kern-color-layout-background-hued: var(--fm-flaeche-versenkt);
+  --kern-color-layout-background-level-1: var(--fm-flaeche);
+  --kern-color-layout-background-level-1-surface: var(--fm-flaeche-versenkt);
+  --kern-color-layout-background-level-2: var(--fm-flaeche-versenkt);
+  --kern-color-layout-background-level-2-surface: var(--fm-flaeche);
+  --kern-color-layout-border: var(--fm-linie-stark);
+  --kern-color-layout-border-level-1: var(--fm-linie-stark);
+  --kern-color-layout-border-level-2: var(--fm-linie-stark);
+
+  --kern-color-action-default: var(--fm-aktion);
+  --kern-color-action-on-default: var(--fm-auf-aktion);
+  --kern-color-action-visited: var(--fm-aktion);
+  --kern-color-action-focus-default: var(--fm-fokus);
+
+  --kern-color-form-input-border: var(--fm-linie-stark);
+  --kern-color-form-input-background: var(--fm-flaeche);
+
+  /* Hinweise grau, Erfolg blau, Warnungen Bernstein, Fehler Koralle. */
+  --kern-color-feedback-default: var(--fm-text);
+  --kern-color-feedback-default-background: var(--fm-flaeche-versenkt);
+  --kern-color-feedback-info: var(--fm-hinweis);
+  --kern-color-feedback-info-background: var(--fm-hinweis-flaeche);
+  --kern-color-feedback-success: var(--fm-erledigt);
+  --kern-color-feedback-success-background: var(--fm-erledigt-flaeche);
+  --kern-color-feedback-warning: var(--fm-frist);
+  --kern-color-feedback-warning-background: var(--fm-frist-flaeche);
+  --kern-color-feedback-danger: var(--fm-fehler);
+  --kern-color-feedback-danger-background: var(--fm-fehler-flaeche);
+
+  --kern-color-decorative-brand-default: var(--fm-aktion);
+  --kern-color-decorative-border-default: var(--fm-linie);
+  --kern-color-decorative-border-level-1: var(--fm-linie);
+  --kern-color-decorative-border-level-2: var(--fm-linie);
+
+  --kern-metric-border-radius-default: var(--fm-radius);
+  --kern-metric-border-radius-small: var(--fm-radius-klein);
+}
+
+/* ---- Rahmen: Seitenleiste und Inhalt ------------------------------------------------------ */
+
+.fm-app {
+  display: grid;
+  grid-template-columns: var(--fm-leiste) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.fm-leiste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-5);
+  background: var(--fm-flaeche);
+  border-right: var(--fm-strich) solid var(--fm-linie);
+  padding: var(--fm-abstand-5) var(--fm-abstand-3);
+}
+
+/* Auf breiten Fenstern bleibt die Leiste beim Scrollen stehen, solange sie in das Fenster
+   passt; sonst scrollt sie mit der Seite. */
+@media (min-width: 48em) {
+  /* Die Fläche der Leiste reicht bis zum Ende der Seite, auch wenn die Leiste selbst nur eine
+     Fensterhöhe hoch ist. */
+  .fm-app {
+    background: linear-gradient(
+      to right,
+      var(--fm-flaeche) calc(var(--fm-leiste) - var(--fm-strich)),
+      var(--fm-linie) 0 var(--fm-leiste),
+      transparent 0
+    );
+  }
+}
+
+@media (min-width: 48em) and (min-height: 36em) {
+  .fm-leiste {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    min-height: 100vh;
+  }
+}
+
+.fm-leiste nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-5);
+}
+
+.fm-leiste__marke {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-abstand-2);
+  min-height: var(--fm-ziel);
+  padding: 0 var(--fm-abstand-3);
+  border-radius: var(--fm-radius);
+  font-weight: 700;
+  font-size: 1.125rem;
+  color: var(--fm-text);
+  text-decoration: none;
+}
+
+.fm-leiste__zeichen {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--fm-radius);
+  background: var(--fm-aktion);
+  color: var(--fm-auf-aktion);
+}
+
+.fm-leiste__liste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-leiste__eintrag {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-abstand-3);
+  min-height: var(--fm-ziel);
+  padding: 0 var(--fm-abstand-3);
+  border-radius: var(--fm-radius);
+  color: var(--fm-text);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.fm-leiste__eintrag:hover {
+  background: var(--fm-flaeche-versenkt);
+}
+
+.fm-leiste__eintrag[aria-current="page"] {
+  background: var(--fm-aktion-flaeche);
+  color: var(--fm-aktion);
+}
+
+.fm-leiste__eintrag svg,
+.fm-leiste__zeichen svg {
+  flex: none;
+  width: var(--fm-symbol);
+  height: var(--fm-symbol);
+}
+
+/* Abmelden ist ein Knopf, kein Link: gleiche Form wie ein Eintrag. */
+.fm-leiste__knopf {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-leiste__fuss {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-1);
+  border-top: var(--fm-strich) solid var(--fm-linie);
+  padding-top: var(--fm-abstand-4);
+}
+
+.fm-leiste__angemeldet {
+  margin: 0;
+  padding: 0 var(--fm-abstand-3) var(--fm-abstand-2);
+  color: var(--fm-text-leise);
+}
+
+.fm-leiste__angaben {
+  margin: 0;
+  padding: var(--fm-abstand-2) var(--fm-abstand-3) 0;
+  color: var(--fm-text-leise);
+}
+
+.fm-leiste__angaben p {
+  margin: 0;
+}
+
+/* Fokus in der Leiste: 3 px in der Textfarbe mit 2 px Abstand, wie im Haushaltsbuch. */
+.fm-leiste a:focus-visible,
+.fm-leiste button:focus-visible,
+.fm-sprunglink:focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+/* Schmale Fenster: eine Spalte, die Leiste steht als Block über dem Inhalt, ihre Einträge
+   brechen in Zeilen um. Bedienbar bei 320 px und bei 200 % Zoom. */
+@media (max-width: 47.99em) {
+  .fm-app {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .fm-leiste {
+    border-right: 0;
+    border-bottom: var(--fm-strich) solid var(--fm-linie);
+    gap: var(--fm-abstand-3);
+  }
+
+  .fm-leiste__liste {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .fm-leiste__fuss {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 0;
+  }
+
+  .fm-leiste__knopf {
+    width: auto;
+  }
+
+  .fm-leiste__angemeldet,
+  .fm-leiste__angaben {
+    flex-basis: 100%;
+  }
+}
+
+/* Sprunglink zum Inhalt: unsichtbar, bis er den Fokus hat (WCAG 2.4.1). */
+.fm-sprunglink {
+  position: absolute;
+  left: var(--fm-abstand-3);
+  top: var(--fm-abstand-3);
+  z-index: 10;
+  padding: var(--fm-abstand-2) var(--fm-abstand-4);
+  border-radius: var(--fm-radius);
+  background: var(--fm-flaeche);
+  color: var(--fm-aktion);
+  box-shadow: var(--fm-schatten-2);
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.fm-sprunglink:focus {
+  transform: none;
+}
+
+/* Der Inhalt bekommt den Fokus vom Sprunglink, zeigt aber keinen Ring. */
+main.fm-inhalt:focus {
+  outline: none;
+}
+
+/* ---- Karten ------------------------------------------------------------------------------- */
+
+/* Jede Kachel der Übersicht und jeder äußerste Abschnitt mit eigener Überschrift ist eine
+   Karte auf dem Papiergrund; Abschnitte darin bleiben flach. */
+.fm-widget,
+.fm-inhalt section[aria-labelledby]:not(section[aria-labelledby] section) {
+  /* Was in der Karte die Farbe des Grunds braucht, etwa der Schatten am Rand einer Tabelle,
+     nimmt die Fläche der Karte. */
+  --kern-color-layout-background-default: var(--fm-flaeche);
+  background: var(--fm-flaeche);
+  border: var(--fm-strich) solid var(--fm-linie);
+  border-radius: var(--fm-radius-gross);
+  box-shadow: var(--fm-schatten-1);
+  padding: var(--fm-abstand-5);
+  min-width: 0;
+}
+
+/* Dialoge schweben über der Seite. */
+.kern-dialog {
+  border-radius: var(--fm-radius-gross);
+  box-shadow: var(--fm-schatten-2);
+}
+
+/* Übersicht: Kacheln nebeneinander. Leiste und Innenabstand der Karte nehmen Breite; damit die
+   Tabellen darin nicht abschneiden, ist eine Kachel mindestens 34rem breit: bei 1920 px drei,
+   bei 1366 px zwei nebeneinander. */
+.fm-widgets {
+  display: grid;
+  gap: var(--fm-abstand-6);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr));
+  align-items: start;
+}
