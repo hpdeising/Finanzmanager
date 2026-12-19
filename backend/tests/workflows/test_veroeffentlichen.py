@@ -207,12 +207,9 @@ def test_text_der_dritten_vorabversion() -> None:
 
 
 def test_text_der_vierten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a3 neu ist, vor allem
-    mehrere Personen, was beim Update von v0.1.0a3 zu tun ist, und die Grenzen der Trennung."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a4"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text nennt, was seit v0.1.0a3 neu ist, vor allem mehrere Personen, was beim Update
+    von v0.1.0a3 zu tun ist, und die Grenzen der Trennung."""
+    text = (VERSIONEN / "v0.1.0a4.md").read_text(encoding="utf-8")
     aenderungen = text.split("## Änderungen seit v0.1.0a3", 1)[1].split(
         "## Update von v0.1.0a3", 1
     )[0]
@@ -241,6 +238,50 @@ def test_text_der_vierten_vorabversion() -> None:
     assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
     assert "eine Sicherung öffnen kann, sieht alle Daten des Haushalts" in grenzen
     assert "Entfernen zwei Verwalter gleichzeitig" in grenzen
+    assert "Die Erkennung von BitLocker ist auf echter Hardware nicht geprüft." in grenzen
+    assert "IPv6" in grenzen
+
+
+def test_text_der_fuenften_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a4 neu ist, vor allem die
+    Verhandlungsakte, Liquidität und Übernahme, was beim Update von v0.1.0a4 zu beachten ist,
+    und was lesbar gespeichert bleibt."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a5"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen = text.split("## Änderungen seit v0.1.0a4", 1)[1].split(
+        "## Update von v0.1.0a4", 1
+    )[0]
+    for thema in (
+        "Akte",
+        "Gläubiger",
+        "Vertreter",
+        "Titel",
+        "Öffentlich-rechtliche Forderungen",
+        "Schriftverkehr und Chronik",
+        "Ruhen und Bestreiten",
+        "Wiedervorlagen",
+        "Stand von Schriftstücken",
+        "Vergleich und Erlass",
+        "Liquidität",
+        "Übernahme aus anderen Programmen",
+    ):
+        assert f"- {thema}:" in aenderungen, thema
+    assert "`uebernehmen.sh`" in aenderungen
+    assert "`uebernehmen.ps1`" in aenderungen
+    update = text.split("## Update von v0.1.0a4", 1)[1].split("## Installation", 1)[0]
+    assert "Docker Engine 25 und Docker Compose 2.24" in update
+    assert "v0.1.0a4 läuft wieder" in update
+    assert "bei der ersten Anmeldung danach in seine verschlüsselte Notiz" in update
+    assert "lesbar in den Sicherungen" in update
+    assert "finanzmanager-v0.1.0a5.tar.gz" in text
+    assert "0.1.0a4.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "Die Übernahme läuft nur im Terminal" in grenzen
     assert "Die Erkennung von BitLocker ist auf echter Hardware nicht geprüft." in grenzen
     assert "IPv6" in grenzen
 
