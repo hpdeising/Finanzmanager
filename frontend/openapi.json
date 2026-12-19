@@ -8492,7 +8492,7 @@
         ]
       },
       "post": {
-        "description": "Akte zum Stichtag festschreiben (Kap. 5.2 Schritt 7, E-25 bis E-28); ab Stufe\n``bearbeiten``, wie andere Änderungen an der Akte.\n\nBucht Zinsen, Anrechnung, Erlass und Korrekturbuchungen und sperrt die Konten der Akte bis\nzum Stichtag, alles in einer Transaktion. Der Stichtag liegt nach dem der vorigen\nFestschreibung und höchstens auf dem Vortag (422). Bucht gerade eine andere Transaktion auf\nder Akte, scheitert sie (409) und wird wiederholt.",
+        "description": "Akte zum Stichtag festschreiben (Kap. 5.2 Schritt 7, E-25 bis E-28); ab Stufe\n``bearbeiten``, wie andere Änderungen an der Akte.\n\nBucht Zinsen, Anrechnung, Erlass und Korrekturbuchungen und sperrt die Konten der Akte bis\nzum Stichtag, alles in einer Transaktion. Der Stichtag liegt nach dem der vorigen\nFestschreibung und höchstens auf dem Vortag (422). Bucht gerade eine andere Transaktion auf\nder Akte, scheitert sie (409) und wird wiederholt. Eine mit Stand übernommene Akte, die noch\nnicht als vollständig markiert ist oder eine nicht aufgeteilte Nebenforderung hat, wird\nnicht festgeschrieben (409, E-65).",
         "operationId": "neue_festschreibung_api_verbindlichkeiten_akten__akte_id__festschreibungen_post",
         "parameters": [
           {
