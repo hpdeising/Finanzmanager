@@ -350,6 +350,40 @@ class Angelegt(BaseModel):
     id: uuid.UUID
 
 
+class FestschreibungEingabe(_Eingabe):
+    """Stichtag einer neuen Festschreibung (Kap. 5.2 Schritt 7, E-25)."""
+
+    stichtag: date
+
+
+class FestschreibungsbetragAusgabe(BaseModel):
+    """Betrag einer Buchung der Festschreibung auf einem Konto; Soll positiv, Haben negativ."""
+
+    konto: str
+    betrag: Betragstext
+
+
+class FestschreibungsbuchungAusgabe(BaseModel):
+    """Buchung einer Festschreibung; ``korrigiert`` ist bei einer Korrekturbuchung der Stichtag
+    des korrigierten Zeitraums (Kap. 5.2 Schritt 7)."""
+
+    art: Literal["zinslauf", "anrechnung", "erlass"]
+    korrigiert: date | None
+    text: str | None
+    posten: list[FestschreibungsbetragAusgabe]
+
+
+class FestschreibungAusgabe(BaseModel):
+    """Festschreibung der Akte; ihr Zeitraum reicht vom Tag nach ``vorige`` bis einschließlich
+    ``stichtag``, ohne ``vorige`` alles bis zum Stichtag (Kap. 4.5)."""
+
+    id: uuid.UUID
+    stichtag: date
+    vorige: date | None
+    erfasst_am: datetime
+    buchungen: list[FestschreibungsbuchungAusgabe]
+
+
 Stufe = Literal["lesen", "bearbeiten", "eigentuemer"]
 """Was der angemeldete Benutzer an einer Akte darf (Kap. 11.1, Rechte; E-54)."""
 

@@ -43,6 +43,14 @@ from app.module.verbindlichkeiten.akten.fehler import (
     VertreterUnbekanntError,
     WiedervorlageUnbekanntError,
 )
+from app.module.verbindlichkeiten.akten.festschreibung import (
+    Festschreibungsbetrag,
+    Festschreibungsbuchung,
+    Festschreibungseintrag,
+    festschreibe,
+    festschreibungen,
+    gebuchte_posten,
+)
 from app.module.verbindlichkeiten.akten.freigaben import (
     AktenEntfernter,
     EigeneStufe,
@@ -164,6 +172,9 @@ __all__ = [
     "EigeneStufe",
     "EreignisUnbekanntError",
     "ErfasstesEreignis",
+    "Festschreibungsbetrag",
+    "Festschreibungsbuchung",
+    "Festschreibungseintrag",
     "Freigabe",
     "FreigabeUngueltigError",
     "Freigabestufe",
@@ -210,9 +221,12 @@ __all__ = [
     "erfasse_schriftverkehr_am_glaeubiger",
     "erfasse_zahlung",
     "erstes_zeichen",
+    "festschreibe",
+    "festschreibungen",
     "freigaben",
     "fuege_beleg_hinzu",
     "fuege_glaeubigerbeleg_hinzu",
+    "gebuchte_posten",
     "gib_frei",
     "glaeubiger_bearbeitbar",
     "glaeubiger_sichtbar",

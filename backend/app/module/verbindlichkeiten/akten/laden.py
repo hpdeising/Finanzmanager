@@ -234,7 +234,11 @@ def _bestandteile(session: Session, akte_id: uuid.UUID) -> tuple[Bestandteil, ..
     ).all()
     regeln: dict[uuid.UUID, list[Zinsregel]] = {z.id: [] for z in zeilen}
     for regel in session.scalars(
-        select(ZinsregelZeile).where(ZinsregelZeile.bestandteil_id.in_(regeln))
+        select(ZinsregelZeile)
+        .where(ZinsregelZeile.bestandteil_id.in_(regeln))
+        # Reihenfolge des Bestandteils (Beginn aufsteigend, ohne Beginn zuerst); auf ihren Index
+        # beziehen sich die Zinskonten einer Festschreibung (Kap. 4.2).
+        .order_by(ZinsregelZeile.ab.asc().nulls_first())
     ):
         regeln[regel.bestandteil_id].append(
             Zinsregel(
