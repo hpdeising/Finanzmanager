@@ -19,14 +19,15 @@
 // dessen Aktenzeichen und fotografiert den Abschnitt an der Akte, die Seite des Vertreters und
 // ein Schreiben, das den Vertreter als Empfänger vorschlägt; die zweite Person sieht den
 // Vertreter über die Akte nur lesend. Zuletzt legt es einen behaupteten Titel an, ändert ihn
-// auf „liegt vor“ und erfasst eine Zustellung, die auf ihn verweist. Mit einem Stichtag zehn Tage
-// vor dem ersten Ende der Verjährung fotografiert es deren gelbe Ampel. In der Chronik der Akte
+// auf „liegt vor“ und erfasst eine Zustellung, die auf ihn verweist. In der Chronik der Akte
 // erfasst es zwei Einträge Schriftverkehr, fotografiert Formular, Angebot nach dem Speichern,
 // Liste und Suche und prüft dort Breite und Zielgrößen; die zweite Person sieht die Chronik nur
 // lesend. Auf der Seite des Gläubigers erfasst es einen Schriftverkehr am Gläubiger mit einem
 // Dokument als Beleg; im getrennten Haushalt sieht die zweite Person diesen Eintrag nicht.
 // Auf der Seite Liquidität erfasst es einen Stand und fotografiert Formular, Liste und die
-// Übersicht mit dem Widget des jüngsten eigenen Stands.
+// Übersicht mit dem Widget des jüngsten eigenen Stands. Ganz zuletzt legt es eine zweite,
+// erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
+// Stichtag zehn Tage vor dem Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -708,26 +709,48 @@ async function oeffentlichAblauf(browser, akte) {
   }
 }
 
+/** Erfundene zweite Akte für die Ampel der Verjährung: ohne Zinsen, Ende am 31.12.2024. */
+const AMPEL_AKTE = {
+  aktenzeichen: "GK-0002",
+  betrag: "1000,00",
+  faellig: "2021-05-10",
+  ende: "31.12.2024",
+  stichtag: "2024-12-21",
+};
+
 /**
- * Ampel an der Verjährung (Fachkonzept Kap. 5.4, Kap. 10): Der Stichtag der Akte rückt auf zehn
- * Tage vor das erste Ende, dann steht die Ampel auf Gelb. Der Stichtag gilt nur in der Seite.
+ * Ampel an der Verjährung (Fachkonzept Kap. 5.4, Kap. 10): zehn Tage vor dem Ende steht sie auf
+ * Gelb. Die Enden der Beispielakte liegen nach dem letzten Basiszinssatz in den Stammdaten; zu
+ * einem Stichtag kurz davor rechnet die Akte nicht. Deshalb legt der erste Durchgang eine zweite
+ * Akte ohne Zinsen an, fällig 2021, Ende der regelmäßigen Verjährung am 31.12.2024. Das läuft
+ * zuletzt, damit die übrigen Fotos nur die Beispielakte zeigen.
  */
-async function verjaehrungAmpelAblauf(browser, akte) {
+async function verjaehrungAmpelAblauf(browser) {
+  let adresse = null;
   for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, akte, null);
+    if (adresse === null) {
+      await oeffne(seite, `${ADRESSE}/#/akten`, "Akten");
+      await ruhig(seite);
+      await seite.locator("#glaeubiger").selectOption({ index: 1 });
+      await seite.getByLabel(/^Aktenzeichen des Gläubigers/).fill(AMPEL_AKTE.aktenzeichen);
+      await seite.getByRole("button", { name: "Akte anlegen" }).click();
+      await seite.waitForURL(/#\/akten\/[^/]+$/);
+      adresse = seite.url();
+      const bestandteil = seite.getByRole("form", { name: "Bestandteil" });
+      await bestandteil.getByLabel("Betrag in Euro").fill(AMPEL_AKTE.betrag);
+      await bestandteil.getByLabel(/^Entstanden am/).fill(AMPEL_AKTE.faellig);
+      await bestandteil.getByLabel(/^Fällig am/).fill(AMPEL_AKTE.faellig);
+      await bestandteil.getByRole("button", { name: "Bestandteil hinzufügen" }).click();
+    } else {
+      await oeffne(seite, adresse, null);
+    }
     const verjaehrung = seite.getByRole("region", { name: "Verjährung", exact: true });
-    const ende = verjaehrung.getByRole("cell", { name: /^\d\d\.\d\d\.\d{4}/ }).first();
-    await ende.waitFor();
-    const [tag, monat, jahr] = (await ende.innerText()).slice(0, 10).split(".").map(Number);
-    const stichtag = new Date(jahr, monat - 1, tag - 10);
-    const iso =
-      `${stichtag.getFullYear()}-${String(stichtag.getMonth() + 1).padStart(2, "0")}-` +
-      String(stichtag.getDate()).padStart(2, "0");
-    await seite.getByLabel("Stichtag", { exact: true }).fill(iso);
-    await verjaehrung.getByText("Gelb", { exact: true }).first().waitFor();
-    await verjaehrung.getByText("noch 10 Tage", { exact: false }).first().waitFor();
+    await verjaehrung.getByText(AMPEL_AKTE.ende).first().waitFor();
+    await seite.getByLabel("Stichtag", { exact: true }).fill(AMPEL_AKTE.stichtag);
+    await verjaehrung.getByText(`${AMPEL_AKTE.ende}, noch 10 Tage`).waitFor();
+    await verjaehrung.getByText("Gelb", { exact: true }).waitFor();
     await ruhig(seite);
     await verjaehrung.scrollIntoViewIfNeeded();
     await foto(seite, groesse, "verjaehrung-ampel-gelb");
@@ -1481,7 +1504,6 @@ async function alleSeiten(browser) {
   await vertreterAblauf(browser, akte);
   await titelAblauf(browser, akte);
   await oeffentlichAblauf(browser, akte);
-  await verjaehrungAmpelAblauf(browser, akte);
   await chronikAblauf(browser, akte);
   await glaeubigerEintraegeAblauf(browser, akte);
   await schriftstueckAblauf(browser, akte);
@@ -1505,6 +1527,7 @@ async function alleSeiten(browser) {
   if (ZWEITE && ZWEITES_PASSWORT) {
     await mehrerePersonen(browser, akte);
   }
+  await verjaehrungAmpelAblauf(browser);
 }
 
 await main();
