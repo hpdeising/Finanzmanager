@@ -49,6 +49,15 @@ _NICHT_IM_EREIGNIS: Final = {
     Ereignistyp.ZAHLUNG: "Zahlungen stehen unter zahlungen, nicht unter ereignisse.",
     Ereignistyp.SCHRIFTVERKEHR: "Schriftverkehr steht unter schriftverkehr.",
     Ereignistyp.AKTE_IRRTUEMLICH: "Eine irrtümlich angelegte Akte wird nicht übernommen.",
+    Ereignistyp.STAND_UEBERNOMMEN: "Das Zeichen „Stand übernommen“ setzt mit_stand.",
+    Ereignistyp.ERLEDIGT_UEBERNOMMEN: "Eine erledigte Forderung kommt mit erledigt_am.",
+    Ereignistyp.ALS_VOLLSTAENDIG_MARKIERT: (
+        "Als vollständig markiert wird eine Akte erst nach der Übernahme."
+    ),
+    Ereignistyp.NEBENFORDERUNG_AUFGETEILT: (
+        "Aufgeteilt wird eine Nebenforderung erst nach der Übernahme; liegen die Teile vor, "
+        "stehen sie als Bestandteile im Paket."
+    ),
 }
 
 Schluessel = Annotated[
@@ -255,6 +264,11 @@ class AktePaket(AktentexteEingabe):
     Eine schon übernommene Akte wird übersprungen, nicht geändert. Ohne ``eroeffnet_am`` ist
     der Tag der Eröffnung der Tag der Übernahme (Kap. 4.3, 5.2). Festschreibungen gibt es im
     Paket nicht.
+
+    Eine Akte mit Stand (``mit_stand``, E-65) wird 1:1 übernommen, auch wenn Angaben fehlen;
+    sie trägt danach das Zeichen „Stand übernommen“, bis sie als vollständig markiert ist. Eine
+    erledigte Forderung kommt mit ``erledigt_am`` als geschlossene Akte mit ihrem letzten Stand,
+    ohne Aufgaben zur Nachwirkung.
     """
 
     model_config = PAKETKONFIG
@@ -274,10 +288,23 @@ class AktePaket(AktentexteEingabe):
     wiedervorlagen: list[WiedervorlagePaket] = Field(default_factory=list[WiedervorlagePaket])
     dokumente: list[DokumentPaket] = Field(default_factory=list[DokumentPaket])
     vergleichswert: Vergleichswert | None = None
+    mit_stand: bool = Field(
+        default=False,
+        description="Akte mit Stand: 1:1 übernommen, fehlende Angaben werden danach ergänzt; "
+        "sie trägt das Zeichen „Stand übernommen“ (E-65).",
+    )
+    erledigt_am: date | None = Field(
+        default=None,
+        description="Nur mit mit_stand: Die Forderung ist erledigt; die Akte wird an diesem Tag "
+        "mit ihrem Stand geschlossen, ohne Aufgaben zur Nachwirkung (E-65).",
+    )
 
     @model_validator(mode="after")
     def _pruefe(self) -> Self:
         umwandlung.aktenparameter(self.parameter)
+        if self.erledigt_am is not None and not self.mit_stand:
+            msg = "erledigt_am gibt es nur bei einer Akte mit Stand (mit_stand)."
+            raise ValueError(msg)
         if _doppelt([t.schluessel for t in self.titel]):
             msg = "Zwei Titel der Akte haben denselben Schlüssel."
             raise ValueError(msg)

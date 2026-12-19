@@ -17,6 +17,7 @@ Alle Funktionen schreiben ohne Commit.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, time
 from typing import Any, Final
 
@@ -27,8 +28,10 @@ from app.kern.geld import als_text, betrag
 from app.kern.haushalt import Haushalt
 from app.kern.ledger import (
     EXTERNE_MITTEL,
+    Buchung,
     Konto,
     Kontoart,
+    Posting,
     PostingEingabe,
     buche,
     lege_konto_an,
@@ -58,7 +61,9 @@ from app.module.verbindlichkeiten.db import (
 )
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
+    Anrechnungsregel,
     Bestandteil,
+    Bestandteilart,
     Bestreitensumfang,
     EingabeUngueltigError,
     Ereignis,
@@ -70,6 +75,7 @@ from app.module.verbindlichkeiten.domain import (
     Stelle,
     Vergleichspartei,
     Zahlung,
+    pruefe_regel,
 )
 
 ROLLE_ZAHLUNGEN: Final = "verbindlichkeiten.zahlungen"
@@ -95,6 +101,28 @@ KOSTENAUFWAND: Final[tuple[str, Kontoart, str]] = (
     "Kostenaufwand",
 )
 EXTERN: Final[tuple[str, Kontoart, str]] = (EXTERNE_MITTEL, "eigenkapital", "Externe Mittel")
+
+# Ereignisse, die nur eine eigene Aktion oder die Übernahme erfasst (E-65), mit dem Grund.
+_EIGENE_AKTION: Final = {
+    Ereignistyp.STAND_UEBERNOMMEN: "„Stand übernommen“ setzt nur die Übernahme.",
+    Ereignistyp.ALS_VOLLSTAENDIG_MARKIERT: (
+        "Als vollständig markiert wird eine Akte über die eigene Aktion."
+    ),
+    Ereignistyp.ERLEDIGT_UEBERNOMMEN: "Erledigt übernommen wird eine Akte nur mit der Übernahme.",
+    Ereignistyp.NEBENFORDERUNG_AUFGETEILT: (
+        "Eine Nebenforderung wird über die eigene Aktion aufgeteilt."
+    ),
+}
+
+# Arten, in die eine nicht aufgeteilte Nebenforderung aufgeteilt wird (E-65): Kosten und Zinsen.
+TEILARTEN: Final = frozenset(
+    {
+        Bestandteilart.ZINSEN,
+        Bestandteilart.KOSTEN_VORGERICHTLICH,
+        Bestandteilart.KOSTEN_VERFAHREN,
+        Bestandteilart.KOSTEN_VOLLSTRECKUNG,
+    }
+)
 
 # Namensraum der Advisory-Sperre beim Anlegen der Konten eines Haushalts: 0x56424B4F, „VBKO“.
 _NAMENSRAUM: Final = 1447185231
@@ -218,9 +246,12 @@ def lege_bestandteil_an(
     Raises:
         AkteUnbekanntError: bei unbekannter Akte.
         AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
-        EingabeUngueltigError: bei doppelter Kennung.
+        EingabeUngueltigError: bei doppelter Kennung oder einer nicht aufgeteilten
+            Nebenforderung in einer Akte mit ``bgb_497`` (E-65).
     """
     akte = _offene_akte(session, akte_id)
+    if akte.anrechnung == Anrechnungsregel.BGB_497.value:
+        pruefe_regel(Aktenparameter(anrechnung=Anrechnungsregel.BGB_497), [bestandteil])
     eroeffnet = akte.eroeffnet_am
     vorhanden = session.scalar(
         select(BestandteilZeile.id).where(
@@ -290,8 +321,8 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
     Raises:
         AkteUnbekanntError: bei unbekannter Akte.
         AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
-        EingabeUngueltigError: bei einem Ereignis ``zahlung``, ``akte_irrtuemlich`` oder
-            ``schriftverkehr``.
+        EingabeUngueltigError: bei einem Ereignis ``zahlung``, ``akte_irrtuemlich``,
+            ``schriftverkehr`` oder einem Ereignis der Übernahme mit Stand (E-65).
         VertreterUnbekanntError: wenn der Vertreter eines ``vertreterwechsel`` nicht zum
             Haushalt gehört; ob die Person ihn sieht, prüft der Aufrufer.
         TitelUnbekanntError: wenn der Titel, auf den das Ereignis verweist, nicht zur Akte
@@ -307,6 +338,9 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
     if ereignis.typ is Ereignistyp.SCHRIFTVERKEHR:
         msg = "Ein Schriftverkehr wird mit seinem Text in der Chronik der Akte erfasst."
         raise EingabeUngueltigError(msg)
+    grund = _EIGENE_AKTION.get(ereignis.typ)
+    if grund is not None:
+        raise EingabeUngueltigError(grund)
     if ereignis.vertreter_id is not None:
         vertreter = session.get(Vertreter, ereignis.vertreter_id)
         if vertreter is None or vertreter.haushalt_id != akte.haushalt_id:
@@ -325,6 +359,10 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         if len(set(bekannt)) != len(ereignis.bestandteile):
             msg = "Ein Bestandteil des Erlasses gehört nicht zur Akte."
             raise EingabeUngueltigError(msg)
+    return _schreibe(session, akte_id, ereignis)
+
+
+def _schreibe(session: Session, akte_id: uuid.UUID, ereignis: Ereignis) -> uuid.UUID:
     zeile = EreignisZeile(
         akte_id=akte_id,
         typ=ereignis.typ.value,
@@ -394,7 +432,8 @@ def loesche_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis_id: uuid.
 
     Raises:
         EreignisUnbekanntError: wenn das Ereignis nicht zur Akte gehört.
-        EingabeUngueltigError: bei einer Zahlung.
+        EingabeUngueltigError: bei einer Zahlung oder einem Ereignis der Übernahme mit Stand;
+            diese bleiben, damit nichts überschrieben wird (E-65).
         AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
     """
     pruefe_offen(session, akte_id)
@@ -402,8 +441,141 @@ def loesche_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis_id: uuid.
     if zeile.buchung_id is not None:
         msg = "Eine Zahlung wird nicht gelöscht, sondern storniert."
         raise EingabeUngueltigError(msg)
+    if Ereignistyp(zeile.typ) in _EIGENE_AKTION:
+        msg = "Ein Ereignis der Übernahme mit Stand bleibt; es wird nicht gelöscht."
+        raise EingabeUngueltigError(msg)
     session.delete(zeile)
     session.flush()
+
+
+def markiere_stand_uebernommen(session: Session, *, akte_id: uuid.UUID, tag: date) -> uuid.UUID:
+    """Zeichen „Stand übernommen“ setzen (Kap. 6, E-65); nur die Übernahme ruft das auf.
+
+    ``tag`` ist der Tag der Übernahme.
+
+    Raises:
+        AkteUnbekanntError: bei unbekannter Akte.
+    """
+    _offene_akte(session, akte_id)
+    return _schreibe(session, akte_id, Ereignis(Ereignistyp.STAND_UEBERNOMMEN, tag))
+
+
+def schliesse_erledigt_uebernommen(session: Session, *, akte_id: uuid.UUID, tag: date) -> uuid.UUID:
+    """Übernommene erledigte Forderung mit ihrem Stand schließen (Kap. 6, E-65).
+
+    Ohne Aufgaben zur Nachwirkung; nachträglich ergänzen bleibt möglich. Nur die Übernahme ruft
+    das auf.
+
+    Raises:
+        AkteUnbekanntError: bei unbekannter Akte.
+    """
+    _offene_akte(session, akte_id)
+    return _schreibe(session, akte_id, Ereignis(Ereignistyp.ERLEDIGT_UEBERNOMMEN, tag))
+
+
+def markiere_vollstaendig(session: Session, *, akte_id: uuid.UUID, tag: date) -> uuid.UUID:
+    """Zeichen „Stand übernommen“ mit dem Ereignis ``als_vollstaendig_markiert`` beenden
+    (Kap. 6, E-65); nichts wird überschrieben.
+
+    Raises:
+        AkteUnbekanntError: bei unbekannter Akte.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
+        EingabeUngueltigError: wenn die Akte das Zeichen nicht trägt.
+    """
+    _offene_akte(session, akte_id)
+    typen = set(
+        session.scalars(
+            select(EreignisZeile.typ).where(
+                EreignisZeile.akte_id == akte_id,
+                EreignisZeile.typ.in_(
+                    [
+                        Ereignistyp.STAND_UEBERNOMMEN.value,
+                        Ereignistyp.ALS_VOLLSTAENDIG_MARKIERT.value,
+                    ]
+                ),
+            )
+        )
+    )
+    if typen != {Ereignistyp.STAND_UEBERNOMMEN.value}:
+        msg = "Die Akte trägt das Zeichen „Stand übernommen“ nicht."
+        raise EingabeUngueltigError(msg)
+    return _schreibe(session, akte_id, Ereignis(Ereignistyp.ALS_VOLLSTAENDIG_MARKIERT, tag))
+
+
+def teile_nebenforderung_auf(
+    session: Session,
+    *,
+    akte_id: uuid.UUID,
+    kennung: str,
+    teile: Sequence[Bestandteil],
+    tag: date,
+) -> uuid.UUID:
+    """Nicht aufgeteilte Nebenforderung in Kosten und Zinsen aufteilen (Kap. 4.3, E-26, E-65).
+
+    Die Buchung ihres Betrags wird storniert, die Teile werden als neue Bestandteile nach Art und
+    Betrag gebucht; die Summe bleibt gleich. Das Ereignis ``nebenforderung_aufgeteilt`` nennt
+    die Kennung; die Berechnung lässt den Bestandteil danach weg, die Akte zeigt ihn weiter.
+    Bestehende Buchungen bleiben unverändert (Kap. 4.1). Liefert die ID des Ereignisses.
+
+    Raises:
+        AkteUnbekanntError: bei unbekannter Akte.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
+        EingabeUngueltigError: wenn die Kennung keine nicht aufgeteilte Nebenforderung nennt,
+            sie schon aufgeteilt ist, ein Erlass sie nennt, ein Teil keine Art der Kosten oder
+            Zinsen hat oder die Summe der Teile abweicht.
+    """
+    _offene_akte(session, akte_id)
+    zeile = session.scalars(
+        select(BestandteilZeile).where(
+            BestandteilZeile.akte_id == akte_id, BestandteilZeile.kennung == kennung
+        )
+    ).one_or_none()
+    if zeile is None or zeile.art != Bestandteilart.NEBENFORDERUNG_UNAUFGETEILT.value:
+        msg = "Aufgeteilt wird nur eine nicht aufgeteilte Nebenforderung der Akte."
+        raise EingabeUngueltigError(msg)
+    ereignisse = session.scalars(
+        select(EreignisZeile).where(
+            EreignisZeile.akte_id == akte_id,
+            EreignisZeile.typ.in_(
+                [Ereignistyp.NEBENFORDERUNG_AUFGETEILT.value, Ereignistyp.ERLASS.value]
+            ),
+        )
+    ).all()
+    for ereignis in ereignisse:
+        if kennung in ereignis.details.get("bestandteile", ()):
+            msg = (
+                "Die Nebenforderung ist schon aufgeteilt."
+                if ereignis.typ == Ereignistyp.NEBENFORDERUNG_AUFGETEILT.value
+                else "Ein Erlass nennt diese Nebenforderung; erfasse ihn nach der Aufteilung neu."
+            )
+            raise EingabeUngueltigError(msg)
+    if not teile:
+        msg = "Eine Aufteilung braucht mindestens einen Teil."
+        raise EingabeUngueltigError(msg)
+    if any(t.art not in TEILARTEN for t in teile):
+        msg = "Die Teile einer Nebenforderung sind Kosten oder Zinsen."
+        raise EingabeUngueltigError(msg)
+    if sum((t.betrag for t in teile), start=betrag("0")) != zeile.ursprungsbetrag:
+        msg = "Die Teile ergeben zusammen nicht den Betrag der Nebenforderung."
+        raise EingabeUngueltigError(msg)
+    buchung_id = session.scalars(
+        select(Buchung.id)
+        .join(Posting, Posting.buchung_id == Buchung.id)
+        .where(
+            Posting.konto_id == zeile.konto_id,
+            Buchung.art == ART_ENTSTEHUNG,
+            Buchung.storno_von.is_(None),
+        )
+    ).one()
+    storniere(session, buchung_id=buchung_id)
+    ereignis_id = _schreibe(
+        session,
+        akte_id,
+        Ereignis(Ereignistyp.NEBENFORDERUNG_AUFGETEILT, tag, bestandteile=(kennung,)),
+    )
+    for teil in teile:
+        lege_bestandteil_an(session, akte_id=akte_id, bestandteil=teil)
+    return ereignis_id
 
 
 def details(ereignis: Ereignis) -> dict[str, Any]:

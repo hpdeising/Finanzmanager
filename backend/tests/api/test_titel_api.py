@@ -119,11 +119,8 @@ def test_aendern_ersetzt_alle_angaben(umgebung: Umgebung, client: TestClient) ->
     [
         {"art": "mahnbescheid"},
         {"nachweis": "vermutet"},
-        {"stelle": ""},
-        {"stelle": "   "},
         {"stelle": "Amtsgericht\nBeispielstadt"},
         {"stelle": "A" * 301},
-        {"aktenzeichen": ""},
         {"aktenzeichen": "AZ\t1"},
         {"aktenzeichen": "A" * 301},
         {"land": "XX"},
@@ -139,6 +136,16 @@ def test_ungueltige_angaben(client: TestClient, angaben: dict[str, object]) -> N
     titel_id = neuer_titel(client, akte_id)
     geaendert = client.put(f"{V}/akten/{akte_id}/titel/{titel_id}", json={**BESCHEID, **angaben})
     assert geaendert.status_code == 422, geaendert.text
+
+
+@pytest.mark.parametrize("leer", [None, "", "   "])
+def test_stelle_und_aktenzeichen_sind_optional(client: TestClient, leer: str | None) -> None:
+    """Fehlen sie, bleibt das Feld leer, und die Akte zeigt „fehlt“ (E-65); Leerraum ist leer."""
+    akte_id = neue_akte(client)
+    antwort = titel(client, akte_id, stelle=leer, aktenzeichen=leer)
+    assert antwort.status_code == 201, antwort.text
+    (gespeichert,) = detail(client, akte_id)["titel"]
+    assert (gespeichert["stelle"], gespeichert["aktenzeichen"]) == (None, None)
 
 
 def test_meldung_nennt_keinen_wert(client: TestClient) -> None:

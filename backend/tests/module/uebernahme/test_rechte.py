@@ -100,14 +100,14 @@ def test_einzel_eigentuemer_ist_wer_uebernimmt(app: Engine, person: Person, abla
             "stand",
         )
     }
-    assert sieht(app, person) == (1, 1)
+    assert sieht(app, person) == (2, 1)
 
 
 def test_gemeinsamer_haushalt(app: Engine, person: Person, ablage: Ablage) -> None:
     erika = person
     jonas = zweite_person(app, erika, "haushalt_gemeinsam")
     assert not lauf(app, erika, ablage, beispielpaket()).gescheitert
-    assert sieht(app, jonas) == (1, 1)
+    assert sieht(app, jonas) == (2, 1)
 
     bericht = lauf(app, jonas, ablage, beispielpaket())
     assert zahlen(bericht) == {
@@ -115,7 +115,7 @@ def test_gemeinsamer_haushalt(app: Engine, person: Person, ablage: Ablage) -> No
         "eintraege_am_glaeubiger": (1, 1, 0, 0),
         "liquiditaet": (1, 1, 0, 0),
         "vertreter": (1, 0, 1, 0),
-        "akten": (1, 0, 1, 0),
+        "akten": (2, 0, 2, 0),
     }
     beide = {erika.benutzer_id, jonas.benutzer_id}
     assert eigentuemer(app, erika) == {
@@ -126,7 +126,7 @@ def test_gemeinsamer_haushalt(app: Engine, person: Person, ablage: Ablage) -> No
         "dokument_am_glaeubiger": beide,
         "stand": beide,
     }
-    assert sieht(app, jonas) == (1, 2)
+    assert sieht(app, jonas) == (2, 2)
 
 
 @pytest.mark.parametrize("echt", [False, True])
@@ -142,13 +142,14 @@ def test_getrennter_haushalt(app: Engine, person: Person, ablage: Ablage, echt: 
         "eintraege_am_glaeubiger": (1, 0, 0, 1),
         "liquiditaet": (1, 1, 0, 0),
         "vertreter": (1, 0, 0, 1),
-        "akten": (1, 0, 0, 1),
+        "akten": (2, 0, 0, 2),
     }
     gruende = {m.zeiger: m.grund for m in bericht.meldungen}
     assert gruende == {
         "/glaeubiger/0": VERGEBEN,
         "/vertreter/0": VERGEBEN,
         "/akten/0": VERGEBEN,
+        "/akten/1": VERGEBEN,
         "/eintraege_am_glaeubiger/0": "/eintraege_am_glaeubiger/0/glaeubiger: Der Gläubiger ist"
         " gelöscht oder für diese Person nicht sichtbar.",
     }
@@ -175,11 +176,12 @@ def test_jonas_uebernimmt_eigene_daten_unter_eigenen_schluesseln(
     paket["akten"][0].update(herkunft="A-JONAS", glaeubiger="G-JONAS")
     paket["akten"][0]["aktenzeichen"][0]["vertreter"] = "V-JONAS"
     paket["akten"][0]["ereignisse"][0]["vertreter"] = "V-JONAS"
+    paket["akten"][1].update(herkunft="A-JONAS-2", glaeubiger="G-JONAS")
     paket["eintraege_am_glaeubiger"][0]["glaeubiger"] = "G-JONAS"
     del paket["liquiditaet"]
     bericht = lauf(app, jonas, ablage, beispielpaket(paket))
     assert not bericht.gescheitert, bericht.zeilen()
-    assert sieht(app, jonas)[0] == (2 if betriebsart == "haushalt_gemeinsam" else 1)
+    assert sieht(app, jonas)[0] == (4 if betriebsart == "haushalt_gemeinsam" else 2)
     assert eigentuemer(app, erika)["akte"] == {erika.benutzer_id, jonas.benutzer_id}
 
 

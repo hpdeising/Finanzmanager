@@ -43,6 +43,8 @@ class Aktenstand:
     ``zahlungen`` sind die nicht stornierten Zahlungen der Akte, auch solche nach dem Stichtag;
     ``laufende_rate`` ist die Rate des Ratenplans, der am Stichtag läuft (Entscheidung vom
     29.11.2026); ``vergleichsrate`` die Rate eines am Stichtag vereinbarten Vergleichs (E-58).
+    ``erledigt_uebernommen``: Die Akte ist zum Stichtag als erledigte Forderung übernommen und
+    geschlossen (E-65).
     """
 
     stichtag: date
@@ -54,6 +56,7 @@ class Aktenstand:
     status: Statusergebnis | None
     laufende_rate: Decimal | None
     vergleichsrate: Decimal | None
+    erledigt_uebernommen: bool = False
 
 
 # --- Restschuld --------------------------------------------------------------------------------
@@ -66,20 +69,29 @@ class Restschuldsumme:
     kosten: Decimal
     gesamt: Decimal
     nicht_berechnet: int
+    nebenforderung: Decimal = NULL
+    """Nicht aufgeteilte Nebenforderungen (E-65)."""
 
 
 def summe_restschuld(staende: Sequence[Aktenstand]) -> Restschuldsumme:
-    """Restschuld über alle Akten, aufgeteilt in Hauptforderung, Zinsen und Kosten (Kap. 10)."""
-    berechnet = [s.ergebnis for s in staende if s.ergebnis is not None]
+    """Restschuld über alle Akten, aufgeteilt in Hauptforderung, Zinsen, Kosten und nicht
+    aufgeteilte Nebenforderungen (Kap. 10, E-65).
+
+    Eine als erledigt übernommene Akte zählt nicht (E-65).
+    """
+    zaehlend = [s for s in staende if not s.erledigt_uebernommen]
+    berechnet = [s.ergebnis for s in zaehlend if s.ergebnis is not None]
     hauptforderung = sum((e.hauptforderung for e in berechnet), NULL)
     zinsen = sum((e.zinsen for e in berechnet), NULL)
     kosten = sum((e.kosten for e in berechnet), NULL)
+    nebenforderung = sum((e.nebenforderung for e in berechnet), NULL)
     return Restschuldsumme(
         hauptforderung,
         zinsen,
         kosten,
-        hauptforderung + zinsen + kosten,
-        len(staende) - len(berechnet),
+        hauptforderung + zinsen + kosten + nebenforderung,
+        len(zaehlend) - len(berechnet),
+        nebenforderung,
     )
 
 

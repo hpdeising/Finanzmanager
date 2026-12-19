@@ -10,6 +10,10 @@ class Gruppe(StrEnum):
     KOSTEN = "kosten"
     ZINSEN = "zinsen"
     HAUPTFORDERUNG = "hauptforderung"
+    # Entscheidung vom 19.12.2026 (E-65): Nebenforderung, die nur als Summe vorliegt. Bei
+    # ``bgb_367`` vor Kosten, Zinsen und Hauptforderung, bei ``individuell`` dort, wo der Nutzer
+    # sie einreiht; bei ``bgb_497`` gibt es sie nicht.
+    NEBENFORDERUNG = "nebenforderung"
 
 
 class Grund(StrEnum):
@@ -35,6 +39,9 @@ class Bestandteilart(StrEnum):
     KOSTEN_VORGERICHTLICH = "kosten_vorgerichtlich"
     KOSTEN_VERFAHREN = "kosten_verfahren"
     KOSTEN_VOLLSTRECKUNG = "kosten_vollstreckung"
+    # Entscheidung vom 19.12.2026 (E-65): Kosten und Zinsen, die nur als Summe vorliegen, bis
+    # zur Aufteilung in Bestandteile nach Art und Betrag.
+    NEBENFORDERUNG_UNAUFGETEILT = "nebenforderung_unaufgeteilt"
 
     @property
     def gruppe(self) -> Gruppe:
@@ -43,7 +50,15 @@ class Bestandteilart(StrEnum):
             return Gruppe.HAUPTFORDERUNG
         if self is Bestandteilart.ZINSEN:
             return Gruppe.ZINSEN
+        if self is Bestandteilart.NEBENFORDERUNG_UNAUFGETEILT:
+            return Gruppe.NEBENFORDERUNG
         return Gruppe.KOSTEN
+
+    @property
+    def verzinslich(self) -> bool:
+        """Ob Zinsregeln auf den Betrag wirken. Zinsen und eine nicht aufgeteilte Nebenforderung,
+        die Zinsen enthalten kann, sind nicht verzinslich (§ 289 S. 1 BGB, Kap. 5.2; E-65)."""
+        return self not in {Bestandteilart.ZINSEN, Bestandteilart.NEBENFORDERUNG_UNAUFGETEILT}
 
 
 class Zinsregeltyp(StrEnum):
@@ -212,6 +227,14 @@ class Ereignistyp(StrEnum):
     # Ergänzt mit M9b: Erlass; er wirkt in der Berechnung wie eine Zahlung, ist aber keine
     # (Kap. 5.2, E-58)
     ERLASS = "erlass"
+    # Ergänzt am 19.12.2026 für die Übernahme mit Stand (E-65): ``stand_uebernommen`` legt die
+    # Übernahme an, ``als_vollstaendig_markiert`` beendet das Merkmal; ``erledigt_uebernommen``
+    # schließt eine erledigte Akte mit ihrem Stand; ``nebenforderung_aufgeteilt`` hält fest,
+    # welche nicht aufgeteilte Nebenforderung in Bestandteile aufgeteilt wurde.
+    STAND_UEBERNOMMEN = "stand_uebernommen"
+    ALS_VOLLSTAENDIG_MARKIERT = "als_vollstaendig_markiert"
+    ERLEDIGT_UEBERNOMMEN = "erledigt_uebernommen"
+    NEBENFORDERUNG_AUFGETEILT = "nebenforderung_aufgeteilt"
 
     @property
     def ist_zustellung(self) -> bool:

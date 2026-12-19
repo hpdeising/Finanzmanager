@@ -14,6 +14,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool
 from app.kern.web import Betragstext, Dezimaltext
 from app.module.verbindlichkeiten.akten.glaeubiger import NOTIZ
 from app.module.verbindlichkeiten.akten.texte import LAENGE, Aktentext
+from app.module.verbindlichkeiten.akten.vollstaendigkeit import Fehlangabe
 from app.module.verbindlichkeiten.dashboard import Ampel
 from app.module.verbindlichkeiten.db import ZEILE
 from app.module.verbindlichkeiten.domain import (
@@ -43,7 +44,7 @@ from app.module.verbindlichkeiten.domain import (
 )
 from app.module.verbindlichkeiten.fristen import Fristart
 from app.module.verbindlichkeiten.status import Aufgabentyp, Merkmal, Status
-from app.module.verbindlichkeiten.verjaehrung import Verjaehrungsfall
+from app.module.verbindlichkeiten.verjaehrung import Fehlend, Verjaehrungsfall
 from app.module.verbindlichkeiten.zuordnung import Grund
 
 
@@ -136,9 +137,14 @@ class TitelEingabe(_Eingabe):
     """
 
     art: Titelart
-    stelle: str = Field(min_length=1, description="Gericht oder Behörde, eine Zeile.")
+    stelle: str | None = Field(
+        default=None,
+        description="Gericht oder Behörde, eine Zeile; leer oder null heißt „fehlt“ (E-65).",
+    )
     land: str | None = None
-    aktenzeichen: str = Field(min_length=1)
+    aktenzeichen: str | None = Field(
+        default=None, description="Eine Zeile; leer oder null heißt „fehlt“ (E-65)."
+    )
     erlassen_am: date | None = None
     nachweis: Nachweis
 
@@ -433,9 +439,9 @@ class TitelAusgabe(BaseModel):
 
     id: uuid.UUID
     art: Titelart
-    stelle: str
+    stelle: str | None = Field(description="null heißt „fehlt“ (E-65).")
     land: str | None
-    aktenzeichen: str
+    aktenzeichen: str | None = Field(description="null heißt „fehlt“ (E-65).")
     erlassen_am: date | None
     nachweis: Nachweis
 
@@ -475,6 +481,11 @@ class BestandteilAusgabe(BaseModel):
     faellig_am: date | None
     kenntnis_am: date | None
     zinsregeln: list[ZinsregelSchema]
+    aufgeteilt_am: date | None = Field(
+        default=None,
+        description="Bei einer aufgeteilten Nebenforderung der Tag der Aufteilung; die "
+        "Berechnung lässt sie weg (E-65).",
+    )
 
 
 class EreignisAusgabe(BaseModel):
@@ -560,6 +571,9 @@ class Berechnung(BaseModel):
     hauptforderung: Betragstext
     zinsen: Betragstext
     kosten: Betragstext
+    nebenforderung: Betragstext = Field(
+        description="Offener Teil nicht aufgeteilter Nebenforderungen (E-65)."
+    )
     restschuld: Betragstext
     ueberzahlung: Betragstext
     abschnitte: list[AbschnittAusgabe]
@@ -593,6 +607,11 @@ class VerjaehrungAusgabe(BaseModel):
     )
     tage_bis: int | None = Field(
         description="Tage vom Stichtag bis zum Ende; 0 am letzten Tag, danach negativ"
+    )
+    fehlt: Fehlend | None = Field(
+        default=None,
+        description="Was fehlt, damit die Verjährung berechnet wird: aufteilung (erst nach "
+        "Aufteilung der Nebenforderung), faelligkeit oder entstehung (E-65); sonst null.",
     )
     hinweise: list[str]
 
@@ -705,6 +724,26 @@ class IrrtuemlichAusgabe(BaseModel):
     grund: str | None
 
 
+class FehlendeAngabeAusgabe(BaseModel):
+    """Eine Angabe, die einer mit Stand übernommenen Akte fehlt (E-65)."""
+
+    angabe: Fehlangabe
+    bestandteil: str | None = Field(description="Kennung des Bestandteils, dem sie fehlt.")
+    titel_id: uuid.UUID | None = Field(description="Titel, dem sie fehlt.")
+    ereignis_id: uuid.UUID | None = Field(description="Ereignis, dem sie fehlt.")
+
+
+class AufteilungEingabe(_Eingabe):
+    """Nicht aufgeteilte Nebenforderung in Kosten und Zinsen aufteilen (E-65).
+
+    Die Teile ergeben zusammen den Betrag der Nebenforderung; jeder Teil ist ein neuer
+    Bestandteil der Art ``zinsen`` oder ``kosten_*``.
+    """
+
+    kennung: str = Field(min_length=1, description="Kennung der Nebenforderung.")
+    teile: list[BestandteilEingabe] = Field(min_length=1)
+
+
 class AkteDetail(BaseModel):
     """Eine Akte mit allem, was zum Stichtag aus ihren Eingaben folgt.
 
@@ -750,6 +789,11 @@ class AkteDetail(BaseModel):
         )
     )
     status: StatusAusgabe | None
+    fehlende_angaben: list[FehlendeAngabeAusgabe] | None = Field(
+        default=None,
+        description="Was der mit Stand übernommenen Akte fehlt, solange sie das Zeichen „Stand "
+        "übernommen“ trägt (Kap. 6, E-65); sonst null.",
+    )
     hinweise: list[str]
     loeschung: LoeschungAusgabe
     irrtuemlich: IrrtuemlichAusgabe

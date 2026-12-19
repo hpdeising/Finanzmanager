@@ -46,6 +46,7 @@ from app.module.verbindlichkeiten.fristen import Fristart, fristen_aus_ereigniss
 from app.module.verbindlichkeiten.status import (
     Aufgabentyp,
     Status,
+    erledigt_uebernommen_am,
     ruht_am,
     status_berechnen,
     vereinbarter_vergleich,
@@ -133,6 +134,9 @@ def staende(
                         [e for e in inhalt.ereignisse if e.typ in _RATENPLAN], stichtag
                     ),
                     vergleichsrate=_vergleichsrate(inhalt.ereignisse, stichtag, ergebnis),
+                    erledigt_uebernommen=(
+                        erledigt_uebernommen_am(inhalt.ereignisse, stichtag) is not None
+                    ),
                 ),
             )
         )
@@ -168,9 +172,14 @@ def _verweis(akte: Akteninfo) -> AkteVerweis:
 
 
 class RestschuldWidget(BaseModel):
+    """Restschuld über alle Akten; als erledigt übernommene zählen nicht (E-65)."""
+
     hauptforderung: Betragstext
     zinsen: Betragstext
     kosten: Betragstext
+    nebenforderung: Betragstext = Field(
+        description="Nicht aufgeteilte Nebenforderungen; Kosten und Zinsen nur als Summe (E-65)."
+    )
     gesamt: Betragstext
     nicht_berechnet: int
 
@@ -274,6 +283,7 @@ def restschuld_widget(
         hauptforderung=s.hauptforderung,
         zinsen=s.zinsen,
         kosten=s.kosten,
+        nebenforderung=s.nebenforderung,
         gesamt=s.gesamt,
         nicht_berechnet=s.nicht_berechnet,
     )

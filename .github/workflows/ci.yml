@@ -622,7 +622,7 @@ jobs:
           printf 'erika\nTestbetrieb-Passwort-2\n' | ./uebernehmen.sh "$pakete/beispiel.zip" \
             > "$pakete/beispiel-probe.txt" 2>&1
           cat "$pakete/beispiel-probe.txt"
-          grep -q "akten: 1 gelesen, 1 übernommen, 0 übersprungen, 0 gescheitert" "$pakete/beispiel-probe.txt"
+          grep -q "akten: 2 gelesen, 2 übernommen, 0 übersprungen, 0 gescheitert" "$pakete/beispiel-probe.txt"
           grep -q "Es wurde nichts geschrieben" "$pakete/beispiel-probe.txt"
           test "$(curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sitzung" \
             http://127.0.0.1:8080/api/verbindlichkeiten/akten | jq length)" = "$vorher"
