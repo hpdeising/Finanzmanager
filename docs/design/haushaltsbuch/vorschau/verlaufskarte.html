@@ -1,0 +1,66 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verlaufskarte – Vorschau Haushaltsbuch</title>
+<link rel="stylesheet" href="../stil/tokens.css">
+<link rel="stylesheet" href="../stil/bauteile.css">
+<link rel="stylesheet" href="vorschau.css">
+<script src="vorschau.js" defer></script>
+</head>
+<body>
+<div class="fm-grundflaeche">
+<div class="fm-inhalt">
+<section class="fm-karte" aria-labelledby="v-titel">
+  <div class="fm-neben fm-neben--auseinander">
+    <div class="fm-stapel fm-stapel--eng">
+      <h2 class="fm-titel-2" id="v-titel">Restschuld</h2>
+      <p class="fm-kennzahl">1.474,86 €</p>
+      <p class="fm-klein fm-leise">über alle Akten, Stand heute</p>
+    </div>
+    <span class="fm-etikett fm-etikett--erledigt"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 17h6v-6" /> <path d="m22 17-8.5-8.5-5 5L2 7" /></svg>450,00 € weniger seit Apr 2026</span>
+  </div>
+  <div class="fm-diagramm" data-verlauf>
+    <svg viewBox="0 0 640 224" role="img" aria-label="Restschuld von Mär 2025 bis Dez 2026: erst leicht steigend auf 1.924,86 €, seit Apr 2026 fallend auf 1.474,86 €.">
+<line class="fm-d-raster" x1="56" x2="608" y1="192.0" y2="192.0"/><text class="fm-d-achse" x="48" y="196.0" text-anchor="end">1.200</text><line class="fm-d-raster" x1="56" x2="608" y1="148.0" y2="148.0"/><text class="fm-d-achse" x="48" y="152.0" text-anchor="end">1.400</text><line class="fm-d-raster" x1="56" x2="608" y1="104.0" y2="104.0"/><text class="fm-d-achse" x="48" y="108.0" text-anchor="end">1.600</text><line class="fm-d-raster" x1="56" x2="608" y1="60.0" y2="60.0"/><text class="fm-d-achse" x="48" y="64.0" text-anchor="end">1.800</text><line class="fm-d-raster" x1="56" x2="608" y1="16.0" y2="16.0"/><text class="fm-d-achse" x="48" y="20.0" text-anchor="end">2.000</text>
+<text class="fm-d-achse" x="56.0" y="212" text-anchor="start">Mär 2025</text><text class="fm-d-achse" x="213.7" y="212" text-anchor="middle">Sep 2025</text><text class="fm-d-achse" x="371.4" y="212" text-anchor="middle">Mär 2026</text><text class="fm-d-achse" x="608.0" y="212" text-anchor="end">Dez 2026</text>
+<polygon class="fm-d-waesche" points="56,192 56.0,42.0 82.3,41.2 108.6,40.5 134.9,39.7 161.1,38.9 187.4,38.1 213.7,37.3 240.0,36.5 266.3,35.7 292.6,34.9 318.9,34.1 345.1,33.3 371.4,32.5 397.7,43.5 424.0,54.5 450.3,65.5 476.6,76.5 502.9,87.5 529.1,98.5 555.4,109.5 581.7,120.5 608.0,131.5 608,192"/>
+<polyline class="fm-d-linie" points="56.0,42.0 82.3,41.2 108.6,40.5 134.9,39.7 161.1,38.9 187.4,38.1 213.7,37.3 240.0,36.5 266.3,35.7 292.6,34.9 318.9,34.1 345.1,33.3 371.4,32.5 397.7,43.5 424.0,54.5 450.3,65.5 476.6,76.5 502.9,87.5 529.1,98.5 555.4,109.5 581.7,120.5 608.0,131.5"/>
+<line class="fm-d-lot" data-lot x1="0" x2="0" y1="16" y2="192" visibility="hidden"/>
+<circle class="fm-d-punkt" data-zeiger r="5" cx="0" cy="0" visibility="hidden"/>
+<circle class="fm-d-punkt" r="5" cx="608.0" cy="131.5"/>
+<text class="fm-d-wert" x="608.0" y="155.5" text-anchor="end">1.474,86 €</text>
+<rect data-flaeche x="56" y="16" width="552" height="176" fill="transparent"/>
+</svg>
+    <div class="fm-blase" hidden></div>
+  </div>
+  <details class="fm-als-tabelle"><summary>Als Tabelle</summary><table class="fm-tabelle"><caption class="fm-nur-vorlesen">Restschuld je Monat</caption><thead><tr><th scope="col">Monat</th><th scope="col" class="fm-rechts">Restschuld</th></tr></thead><tbody><tr><th scope="row">Mär 2025</th><td class="fm-rechts">1.881,66 €</td></tr><tr><th scope="row">Apr 2025</th><td class="fm-rechts">1.885,26 €</td></tr><tr><th scope="row">Mai 2025</th><td class="fm-rechts">1.888,86 €</td></tr><tr><th scope="row">Jun 2025</th><td class="fm-rechts">1.892,46 €</td></tr><tr><th scope="row">Jul 2025</th><td class="fm-rechts">1.896,06 €</td></tr><tr><th scope="row">Aug 2025</th><td class="fm-rechts">1.899,66 €</td></tr><tr><th scope="row">Sep 2025</th><td class="fm-rechts">1.903,26 €</td></tr><tr><th scope="row">Okt 2025</th><td class="fm-rechts">1.906,86 €</td></tr><tr><th scope="row">Nov 2025</th><td class="fm-rechts">1.910,46 €</td></tr><tr><th scope="row">Dez 2025</th><td class="fm-rechts">1.914,06 €</td></tr><tr><th scope="row">Jan 2026</th><td class="fm-rechts">1.917,66 €</td></tr><tr><th scope="row">Feb 2026</th><td class="fm-rechts">1.921,26 €</td></tr><tr><th scope="row">Mär 2026</th><td class="fm-rechts">1.924,86 €</td></tr><tr><th scope="row">Apr 2026</th><td class="fm-rechts">1.874,86 €</td></tr><tr><th scope="row">Mai 2026</th><td class="fm-rechts">1.824,86 €</td></tr><tr><th scope="row">Jun 2026</th><td class="fm-rechts">1.774,86 €</td></tr><tr><th scope="row">Jul 2026</th><td class="fm-rechts">1.724,86 €</td></tr><tr><th scope="row">Aug 2026</th><td class="fm-rechts">1.674,86 €</td></tr><tr><th scope="row">Sep 2026</th><td class="fm-rechts">1.624,86 €</td></tr><tr><th scope="row">Okt 2026</th><td class="fm-rechts">1.574,86 €</td></tr><tr><th scope="row">Nov 2026</th><td class="fm-rechts">1.524,86 €</td></tr><tr><th scope="row">Dez 2026</th><td class="fm-rechts">1.474,86 €</td></tr></tbody></table></details>
+</section>
+</div>
+</div>
+<!-- Skript nur zur Anschauung des Verhaltens. Kein Code für das Programm (README.md). -->
+<script>
+(function () {
+  var daten = [1881.66, 1885.26, 1888.86, 1892.46, 1896.06, 1899.66, 1903.26, 1906.86, 1910.46, 1914.06, 1917.66, 1921.26, 1924.86, 1874.86, 1824.86, 1774.86, 1724.86, 1674.86, 1624.86, 1574.86, 1524.86, 1474.86], namen = ["Mär 2025", "Apr 2025", "Mai 2025", "Jun 2025", "Jul 2025", "Aug 2025", "Sep 2025", "Okt 2025", "Nov 2025", "Dez 2025", "Jan 2026", "Feb 2026", "Mär 2026", "Apr 2026", "Mai 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Okt 2026", "Nov 2026", "Dez 2026"];
+  document.querySelectorAll('[data-verlauf]').forEach(function (kasten) {
+    var svg = kasten.querySelector('svg'), fl = svg.querySelector('[data-flaeche]'), lot = svg.querySelector('[data-lot]'), zeiger = svg.querySelector('[data-zeiger]'), blase = kasten.querySelector('.fm-blase');
+    var X0 = 56, X1 = 608, Y0 = 16, Y1 = 192, LO = 1200, HI = 2000;
+    function geld(w) { return w.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
+    function zeig(ev) {
+      var r = svg.getBoundingClientRect(), mass = 640 / r.width, x = (ev.clientX - r.left) * mass;
+      var i = Math.max(0, Math.min(daten.length - 1, Math.round((x - X0) / (X1 - X0) * (daten.length - 1))));
+      var px = X0 + (X1 - X0) * i / (daten.length - 1), py = Y1 - (Y1 - Y0) * (daten[i] - LO) / (HI - LO);
+      lot.setAttribute('x1', px); lot.setAttribute('x2', px); lot.setAttribute('visibility', 'visible');
+      zeiger.setAttribute('cx', px); zeiger.setAttribute('cy', py); zeiger.setAttribute('visibility', 'visible');
+      blase.textContent = ''; var s = document.createElement('strong'); s.textContent = geld(daten[i]); blase.append(namen[i] + ': ', s);
+      blase.style.left = Math.max(70, Math.min(r.width - 70, px / mass)) + 'px'; blase.style.top = (py / mass - 12) + 'px'; blase.hidden = false;
+    }
+    function weg() { lot.setAttribute('visibility', 'hidden'); zeiger.setAttribute('visibility', 'hidden'); blase.hidden = true; }
+    fl.addEventListener('pointermove', zeig); fl.addEventListener('pointerdown', zeig); fl.addEventListener('pointerleave', weg);
+  });
+})();
+</script>
+</body>
+</html>

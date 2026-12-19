@@ -1,0 +1,37 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schrittfolge – Vorschau Haushaltsbuch</title>
+<link rel="stylesheet" href="../stil/tokens.css">
+<link rel="stylesheet" href="../stil/bauteile.css">
+<link rel="stylesheet" href="vorschau.css">
+<script src="vorschau.js" defer></script>
+</head>
+<body>
+<div class="fm-grundflaeche">
+<div class="fm-inhalt">
+<section class="fm-karte" aria-labelledby="sch-titel">
+  <ol class="fm-schritte">
+    <li class="fm-schritt fm-schritt--fertig"><span class="fm-schritt__nummer"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span><span>Gläubiger<span class="fm-nur-vorlesen"> (erledigt)</span></span></li>
+    <li class="fm-schritt" aria-current="step"><span class="fm-schritt__nummer">2</span><span>Forderung</span></li>
+    <li class="fm-schritt"><span class="fm-schritt__nummer">3</span><span>Zinsen</span></li>
+    <li class="fm-schritt"><span class="fm-schritt__nummer">4</span><span>Prüfen</span></li>
+  </ol>
+  <h2 class="fm-titel-2" id="sch-titel">Wie hoch ist die Forderung?</h2>
+  <div class="fm-feld" style="max-width:16rem">
+    <label class="fm-feld__name" for="s-betrag">Hauptforderung in Euro</label>
+    <input class="fm-eingabe fm-eingabe--zahl" id="s-betrag" inputmode="decimal" value="1.234,56">
+    <span class="fm-feld__hilfe">Der Betrag ohne Zinsen und Kosten; er steht im Schreiben des Gläubigers.</span>
+  </div>
+  <div class="fm-neben fm-neben--auseinander">
+    <button type="button" class="fm-knopf fm-knopf--leise">Zurück</button>
+    <button type="button" class="fm-knopf fm-knopf--haupt">Weiter<svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></svg></button>
+  </div>
+</section>
+</div>
+</div>
+</body>
+</html>

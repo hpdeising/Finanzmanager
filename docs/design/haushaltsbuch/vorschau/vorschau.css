@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Nur für die Vorschauen: Schrift, Seitengrund und die Leiste zum Umschalten des Themas.
+   Nichts hiervon gehört ins Programm. */
+
+/* Die Schrift liegt nicht im Repository. Sie kommt aus dem Paket im Frontend, sobald es dort
+   installiert ist (umsetzung.md, Schritt 2); sonst greift die Systemschrift aus --fm-schrift. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../../../../frontend/node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../../../../frontend/node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body > .fm-grundflaeche {
+  min-height: 100vh;
+}
+
+.vorschau-leiste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fm-abstand-2) var(--fm-abstand-4);
+  padding: var(--fm-abstand-2) var(--fm-abstand-4);
+  background: var(--fm-flaeche-versenkt);
+  border-bottom: var(--fm-strich) solid var(--fm-linie);
+  color: var(--fm-text-leise);
+  font-family: var(--fm-schrift);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.vorschau-leiste a {
+  color: var(--fm-aktion);
+}
+
+.vorschau-leiste a[aria-current="true"] {
+  color: var(--fm-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.vorschau-leiste :focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+.vorschau-liste {
+  margin: 0;
+  padding-left: var(--fm-abstand-5);
+}
+
+.vorschau-liste li + li {
+  margin-top: var(--fm-abstand-1);
+}

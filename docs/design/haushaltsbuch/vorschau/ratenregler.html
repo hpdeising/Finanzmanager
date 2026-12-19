@@ -1,0 +1,49 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ratenregler – Vorschau Haushaltsbuch</title>
+<link rel="stylesheet" href="../stil/tokens.css">
+<link rel="stylesheet" href="../stil/bauteile.css">
+<link rel="stylesheet" href="vorschau.css">
+<script src="vorschau.js" defer></script>
+</head>
+<body>
+<div class="fm-grundflaeche">
+<div class="fm-inhalt">
+<div style="max-width:30rem"><section class="fm-karte" aria-labelledby="r-titel" data-regler data-schuld="1474.86">
+  <h2 class="fm-titel-2" id="r-titel">Was wäre, wenn du mehr zahlst?</h2>
+  <div class="fm-feld">
+    <label class="fm-feld__name" for="r-rate">Monatliche Rate</label>
+    <input class="fm-regler" id="r-rate" type="range" min="30" max="300" step="10" value="90">
+    <div class="fm-neben fm-neben--auseinander fm-klein fm-leise"><span>30 €</span><span>300 €</span></div>
+  </div>
+  <div class="fm-stapel fm-stapel--eng" aria-live="polite">
+    <p class="fm-kennzahl-klein" data-rate>90 € im Monat</p>
+    <p>Erledigt in etwa <strong data-dauer>17 Monaten</strong>, also im <strong data-ziel>Mai 2028</strong>.</p>
+    <p class="fm-klein fm-leise">Überschlag ohne Zinsen und Kosten. Den genauen Plan rechnet die Akte.</p>
+  </div>
+</section></div>
+</div>
+</div>
+<!-- Skript nur zur Anschauung des Verhaltens. Kein Code für das Programm (README.md). -->
+<script>
+(function () {
+  var MON = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+  document.querySelectorAll('[data-regler]').forEach(function (k) {
+    var r = k.querySelector('input'), rate = k.querySelector('[data-rate]'), dauer = k.querySelector('[data-dauer]'), ziel = k.querySelector('[data-ziel]');
+    var schuld = Number(k.getAttribute('data-schuld')), start = new Date(2026, 11, 1);
+    function rechne() {
+      var v = Math.round(Number(r.value)), n = Math.ceil(schuld / v), d = new Date(start.getFullYear(), start.getMonth() + n, 1);
+      rate.textContent = v.toLocaleString('de-DE') + ' € im Monat';
+      dauer.textContent = n === 1 ? 'einem Monat' : n + ' Monaten';
+      ziel.textContent = MON[d.getMonth()] + ' ' + d.getFullYear();
+    }
+    r.addEventListener('input', rechne); rechne();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,190 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Finanzmanager – Haushaltsbuch: Farben, Schrift und Maße als Variablen (--fm-…).
+   Bauteile verwenden nur die benannten Farben, nie die Skalen. Erläuterung und
+   Kontrastwerte: docs/design/haushaltsbuch/gestaltung.md.
+   Thema: Ohne Angabe gilt die Einstellung des Systems (prefers-color-scheme).
+   data-theme="light" oder data-theme="dark" am html-Element legt es fest.
+   Die beiden dunklen Blöcke unten müssen Zeile für Zeile gleich sein. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Skala Papier */
+  --fm-papier-0: #ffffff;
+  --fm-papier-50: #faf8f4;
+  --fm-papier-100: #f5f1ea;
+  --fm-papier-200: #e7e2d9;
+  --fm-papier-300: #d2cdc3;
+  --fm-papier-400: #aca79d;
+  --fm-papier-500: #827d72;
+  --fm-papier-600: #5e594f;
+  --fm-papier-700: #433f37;
+  --fm-papier-800: #2c2922;
+  --fm-papier-900: #1c1914;
+  --fm-papier-950: #100e0a;
+  /* Skala Blau */
+  --fm-blau-50: #ecf4fe;
+  --fm-blau-100: #d7e8ff;
+  --fm-blau-200: #b3d2fb;
+  --fm-blau-300: #89b7f2;
+  --fm-blau-400: #5a97e5;
+  --fm-blau-500: #2877d3;
+  --fm-blau-600: #005bb3;
+  --fm-blau-700: #00468d;
+  --fm-blau-800: #002f63;
+  --fm-blau-900: #001e44;
+  /* Skala Bernstein */
+  --fm-bernstein-50: #fff1e1;
+  --fm-bernstein-100: #ffe1bd;
+  --fm-bernstein-300: #f9b966;
+  --fm-bernstein-400: #e9a034;
+  --fm-bernstein-500: #d78c00;
+  --fm-bernstein-600: #ab6f01;
+  --fm-bernstein-700: #7f5100;
+  --fm-bernstein-900: #3c2607;
+  /* Skala Koralle */
+  --fm-koralle-50: #feeeeb;
+  --fm-koralle-100: #fedbd6;
+  --fm-koralle-300: #f39d92;
+  --fm-koralle-500: #e04d41;
+  --fm-koralle-600: #c02c26;
+  --fm-koralle-700: #99231d;
+  --fm-koralle-900: #4a130f;
+  /* Skala Beere */
+  --fm-beere-100: #fbdae8;
+  --fm-beere-300: #eba6c6;
+  --fm-beere-400: #d771a4;
+  --fm-beere-500: #c74c8e;
+  --fm-beere-700: #7e2757;
+
+  /* Benannte Farben und Schatten, helles Thema */
+  --fm-grund: var(--fm-papier-100);
+  --fm-flaeche: var(--fm-papier-0);
+  --fm-flaeche-versenkt: var(--fm-papier-50);
+  --fm-text: var(--fm-papier-900);
+  --fm-text-leise: var(--fm-papier-600);
+  --fm-linie: var(--fm-papier-200);
+  --fm-linie-stark: var(--fm-papier-500);
+  --fm-aktion: var(--fm-blau-700);
+  --fm-auf-aktion: var(--fm-papier-0);
+  --fm-aktion-flaeche: var(--fm-blau-50);
+  --fm-fokus: var(--fm-papier-900);
+  --fm-geschafft: var(--fm-blau-500);
+  --fm-bahn: var(--fm-papier-200);
+  --fm-erledigt: var(--fm-blau-600);
+  --fm-erledigt-flaeche: var(--fm-blau-50);
+  --fm-frist: var(--fm-bernstein-700);
+  --fm-frist-flaeche: var(--fm-bernstein-50);
+  --fm-fehler: var(--fm-koralle-600);
+  --fm-fehler-flaeche: var(--fm-koralle-50);
+  --fm-hinweis: var(--fm-papier-600);
+  --fm-hinweis-flaeche: var(--fm-papier-50);
+  --fm-reihe-1: var(--fm-blau-500);
+  --fm-reihe-2: var(--fm-bernstein-600);
+  --fm-reihe-3: var(--fm-beere-500);
+  --fm-raster: var(--fm-papier-200);
+  --fm-schatten-1: 0 1px 2px rgba(28, 25, 20, 0.06), 0 2px 8px rgba(28, 25, 20, 0.06);
+  --fm-schatten-2: 0 4px 12px rgba(28, 25, 20, 0.1), 0 12px 32px rgba(28, 25, 20, 0.1);
+
+  /* Schrift */
+  --fm-schrift: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", system-ui, sans-serif;
+
+  /* Abstände */
+  --fm-abstand-1: 0.25rem;
+  --fm-abstand-2: 0.5rem;
+  --fm-abstand-3: 0.75rem;
+  --fm-abstand-4: 1rem;
+  --fm-abstand-5: 1.5rem;
+  --fm-abstand-6: 2rem;
+  --fm-abstand-7: 3rem;
+  --fm-abstand-8: 4rem;
+
+  /* Radien */
+  --fm-radius-klein: 0.375rem;
+  --fm-radius: 0.625rem;
+  --fm-radius-gross: 1rem;
+  --fm-radius-rund: 999px;
+
+  /* Strichstärken */
+  --fm-strich: 1px;
+  --fm-strich-daten: 2px;
+  --fm-strich-fokus: 3px;
+
+  /* Größen */
+  --fm-ziel: 2.75rem;
+  --fm-ziel-klein: 2rem;
+  --fm-symbol: 1.25rem;
+  --fm-symbol-gross: 1.5rem;
+  --fm-leiste: 15rem;
+  --fm-inhalt: 72rem;
+  --fm-lesebreite: 65ch;
+}
+
+/* Dunkles Thema nach Einstellung des Systems, solange data-theme nicht "light" sagt. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fm-grund: var(--fm-papier-950);
+    --fm-flaeche: var(--fm-papier-900);
+    --fm-flaeche-versenkt: var(--fm-papier-800);
+    --fm-text: var(--fm-papier-50);
+    --fm-text-leise: var(--fm-papier-400);
+    --fm-linie: var(--fm-papier-800);
+    --fm-linie-stark: var(--fm-papier-500);
+    --fm-aktion: var(--fm-blau-300);
+    --fm-auf-aktion: var(--fm-papier-950);
+    --fm-aktion-flaeche: var(--fm-blau-900);
+    --fm-fokus: var(--fm-papier-50);
+    --fm-geschafft: var(--fm-blau-400);
+    --fm-bahn: var(--fm-papier-800);
+    --fm-erledigt: var(--fm-blau-300);
+    --fm-erledigt-flaeche: var(--fm-blau-900);
+    --fm-frist: var(--fm-bernstein-300);
+    --fm-frist-flaeche: var(--fm-bernstein-900);
+    --fm-fehler: var(--fm-koralle-300);
+    --fm-fehler-flaeche: var(--fm-koralle-900);
+    --fm-hinweis: var(--fm-papier-400);
+    --fm-hinweis-flaeche: var(--fm-papier-800);
+    --fm-reihe-1: var(--fm-blau-400);
+    --fm-reihe-2: var(--fm-bernstein-500);
+    --fm-reihe-3: var(--fm-beere-400);
+    --fm-raster: var(--fm-papier-800);
+    --fm-schatten-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
+    --fm-schatten-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* Dunkles Thema, ausdrücklich gewählt. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fm-grund: var(--fm-papier-950);
+  --fm-flaeche: var(--fm-papier-900);
+  --fm-flaeche-versenkt: var(--fm-papier-800);
+  --fm-text: var(--fm-papier-50);
+  --fm-text-leise: var(--fm-papier-400);
+  --fm-linie: var(--fm-papier-800);
+  --fm-linie-stark: var(--fm-papier-500);
+  --fm-aktion: var(--fm-blau-300);
+  --fm-auf-aktion: var(--fm-papier-950);
+  --fm-aktion-flaeche: var(--fm-blau-900);
+  --fm-fokus: var(--fm-papier-50);
+  --fm-geschafft: var(--fm-blau-400);
+  --fm-bahn: var(--fm-papier-800);
+  --fm-erledigt: var(--fm-blau-300);
+  --fm-erledigt-flaeche: var(--fm-blau-900);
+  --fm-frist: var(--fm-bernstein-300);
+  --fm-frist-flaeche: var(--fm-bernstein-900);
+  --fm-fehler: var(--fm-koralle-300);
+  --fm-fehler-flaeche: var(--fm-koralle-900);
+  --fm-hinweis: var(--fm-papier-400);
+  --fm-hinweis-flaeche: var(--fm-papier-800);
+  --fm-reihe-1: var(--fm-blau-400);
+  --fm-reihe-2: var(--fm-bernstein-500);
+  --fm-reihe-3: var(--fm-beere-400);
+  --fm-raster: var(--fm-papier-800);
+  --fm-schatten-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --fm-schatten-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}

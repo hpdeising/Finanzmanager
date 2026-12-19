@@ -1,0 +1,172 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Übersicht – Vorschau Haushaltsbuch</title>
+<link rel="stylesheet" href="../stil/tokens.css">
+<link rel="stylesheet" href="../stil/bauteile.css">
+<link rel="stylesheet" href="vorschau.css">
+<script src="vorschau.js" defer></script>
+</head>
+<body>
+<div class="fm-grundflaeche">
+<div class="fm-app" style="min-height:1180px">
+<nav class="fm-leiste" aria-label="Hauptnavigation">
+  <a class="fm-leiste__marke" href="#"><span class="fm-leiste__zeichen"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></svg></span>Finanzmanager</a>
+  <ul class="fm-leiste__liste"><li><a class="fm-leiste__eintrag" href="#/" aria-current="page"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Übersicht</span></a></li><li><a class="fm-leiste__eintrag" href="#/akten"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg><span>Akten</span><span class="fm-etikett fm-leiste__zahl">3</span></a></li><li><a class="fm-leiste__eintrag" href="#/importe"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12" /> <path d="m17 8-5-5-5 5" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></svg><span>Import</span></a></li><li><a class="fm-leiste__eintrag" href="#/liquiditaet"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z" /> <path d="M16 10h.01" /> <path d="M2 8v1a2 2 0 0 0 2 2h1" /></svg><span>Liquidität</span></a></li></ul>
+  <div class="fm-leiste__fuss">
+    <a class="fm-leiste__eintrag" href="#/haushalt"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>Haushalt</span></a>
+    <a class="fm-leiste__eintrag" href="#/zugang"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></svg><span>Zugang</span></a>
+    <button type="button" class="fm-leiste__eintrag fm-leiste__knopf"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 17 5-5-5-5" /> <path d="M21 12H9" /> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></svg><span>Abmelden</span></button>
+    <p class="fm-klein fm-leise fm-leiste__angaben">Angemeldet als erika<br>Version 0.1.0<br>AGPL-3.0-or-later<br><a class="fm-link" href="#">Quellcode dieser Version</a> · <a class="fm-link" href="#/lizenzen">Lizenzen</a></p>
+  </div>
+</nav>
+<main class="fm-inhalt" id="inhalt">
+  <div class="fm-stapel fm-stapel--weit">
+    <header class="fm-stapel fm-stapel--eng">
+      <h1 class="fm-titel-1">Übersicht</h1>
+      <p class="fm-lage">Du führst 3 Akten. Die nächste Frist endet in 3 Tagen.</p>
+    </header>
+    <div class="fm-meldung fm-meldung--fehler fm-meldung--banner" role="status">
+  <svg class="fm-symbol fm-symbol--gross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>
+  <div class="fm-stapel fm-stapel--eng">
+    <p class="fm-meldung__titel">Noch 3 Tage: Einspruch gegen Vollstreckungsbescheid</p>
+    <p>Notfrist, endet am 22.12.2026 · Beispiel Inkasso GmbH, GK-0001</p>
+  </div>
+  <a class="fm-knopf fm-knopf--haupt" href="#/akten/1">Zur Akte<svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></svg></a>
+</div>
+    <div class="fm-kacheln">
+      <section class="fm-karte fm-breit" aria-labelledby="v-titel">
+  <div class="fm-neben fm-neben--auseinander">
+    <div class="fm-stapel fm-stapel--eng">
+      <h2 class="fm-titel-2" id="v-titel">Restschuld</h2>
+      <p class="fm-kennzahl">1.474,86 €</p>
+      <p class="fm-klein fm-leise">über alle Akten, Stand heute</p>
+    </div>
+    <span class="fm-etikett fm-etikett--erledigt"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 17h6v-6" /> <path d="m22 17-8.5-8.5-5 5L2 7" /></svg>450,00 € weniger seit Apr 2026</span>
+  </div>
+  <div class="fm-diagramm" data-verlauf>
+    <svg viewBox="0 0 640 224" role="img" aria-label="Restschuld von Mär 2025 bis Dez 2026: erst leicht steigend auf 1.924,86 €, seit Apr 2026 fallend auf 1.474,86 €.">
+<line class="fm-d-raster" x1="56" x2="608" y1="192.0" y2="192.0"/><text class="fm-d-achse" x="48" y="196.0" text-anchor="end">1.200</text><line class="fm-d-raster" x1="56" x2="608" y1="148.0" y2="148.0"/><text class="fm-d-achse" x="48" y="152.0" text-anchor="end">1.400</text><line class="fm-d-raster" x1="56" x2="608" y1="104.0" y2="104.0"/><text class="fm-d-achse" x="48" y="108.0" text-anchor="end">1.600</text><line class="fm-d-raster" x1="56" x2="608" y1="60.0" y2="60.0"/><text class="fm-d-achse" x="48" y="64.0" text-anchor="end">1.800</text><line class="fm-d-raster" x1="56" x2="608" y1="16.0" y2="16.0"/><text class="fm-d-achse" x="48" y="20.0" text-anchor="end">2.000</text>
+<text class="fm-d-achse" x="56.0" y="212" text-anchor="start">Mär 2025</text><text class="fm-d-achse" x="213.7" y="212" text-anchor="middle">Sep 2025</text><text class="fm-d-achse" x="371.4" y="212" text-anchor="middle">Mär 2026</text><text class="fm-d-achse" x="608.0" y="212" text-anchor="end">Dez 2026</text>
+<polygon class="fm-d-waesche" points="56,192 56.0,42.0 82.3,41.2 108.6,40.5 134.9,39.7 161.1,38.9 187.4,38.1 213.7,37.3 240.0,36.5 266.3,35.7 292.6,34.9 318.9,34.1 345.1,33.3 371.4,32.5 397.7,43.5 424.0,54.5 450.3,65.5 476.6,76.5 502.9,87.5 529.1,98.5 555.4,109.5 581.7,120.5 608.0,131.5 608,192"/>
+<polyline class="fm-d-linie" points="56.0,42.0 82.3,41.2 108.6,40.5 134.9,39.7 161.1,38.9 187.4,38.1 213.7,37.3 240.0,36.5 266.3,35.7 292.6,34.9 318.9,34.1 345.1,33.3 371.4,32.5 397.7,43.5 424.0,54.5 450.3,65.5 476.6,76.5 502.9,87.5 529.1,98.5 555.4,109.5 581.7,120.5 608.0,131.5"/>
+<line class="fm-d-lot" data-lot x1="0" x2="0" y1="16" y2="192" visibility="hidden"/>
+<circle class="fm-d-punkt" data-zeiger r="5" cx="0" cy="0" visibility="hidden"/>
+<circle class="fm-d-punkt" r="5" cx="608.0" cy="131.5"/>
+<text class="fm-d-wert" x="608.0" y="155.5" text-anchor="end">1.474,86 €</text>
+<rect data-flaeche x="56" y="16" width="552" height="176" fill="transparent"/>
+</svg>
+    <div class="fm-blase" hidden></div>
+  </div>
+  <details class="fm-als-tabelle"><summary>Als Tabelle</summary><table class="fm-tabelle"><caption class="fm-nur-vorlesen">Restschuld je Monat</caption><thead><tr><th scope="col">Monat</th><th scope="col" class="fm-rechts">Restschuld</th></tr></thead><tbody><tr><th scope="row">Mär 2025</th><td class="fm-rechts">1.881,66 €</td></tr><tr><th scope="row">Apr 2025</th><td class="fm-rechts">1.885,26 €</td></tr><tr><th scope="row">Mai 2025</th><td class="fm-rechts">1.888,86 €</td></tr><tr><th scope="row">Jun 2025</th><td class="fm-rechts">1.892,46 €</td></tr><tr><th scope="row">Jul 2025</th><td class="fm-rechts">1.896,06 €</td></tr><tr><th scope="row">Aug 2025</th><td class="fm-rechts">1.899,66 €</td></tr><tr><th scope="row">Sep 2025</th><td class="fm-rechts">1.903,26 €</td></tr><tr><th scope="row">Okt 2025</th><td class="fm-rechts">1.906,86 €</td></tr><tr><th scope="row">Nov 2025</th><td class="fm-rechts">1.910,46 €</td></tr><tr><th scope="row">Dez 2025</th><td class="fm-rechts">1.914,06 €</td></tr><tr><th scope="row">Jan 2026</th><td class="fm-rechts">1.917,66 €</td></tr><tr><th scope="row">Feb 2026</th><td class="fm-rechts">1.921,26 €</td></tr><tr><th scope="row">Mär 2026</th><td class="fm-rechts">1.924,86 €</td></tr><tr><th scope="row">Apr 2026</th><td class="fm-rechts">1.874,86 €</td></tr><tr><th scope="row">Mai 2026</th><td class="fm-rechts">1.824,86 €</td></tr><tr><th scope="row">Jun 2026</th><td class="fm-rechts">1.774,86 €</td></tr><tr><th scope="row">Jul 2026</th><td class="fm-rechts">1.724,86 €</td></tr><tr><th scope="row">Aug 2026</th><td class="fm-rechts">1.674,86 €</td></tr><tr><th scope="row">Sep 2026</th><td class="fm-rechts">1.624,86 €</td></tr><tr><th scope="row">Okt 2026</th><td class="fm-rechts">1.574,86 €</td></tr><tr><th scope="row">Nov 2026</th><td class="fm-rechts">1.524,86 €</td></tr><tr><th scope="row">Dez 2026</th><td class="fm-rechts">1.474,86 €</td></tr></tbody></table></details>
+</section>
+      <section class="fm-karte" aria-labelledby="s-titel">
+  <h2 class="fm-titel-2" id="s-titel">Stand der Tilgung</h2>
+  <div class="fm-neben">
+    <div class="fm-ring" role="img" aria-label="23 Prozent gezahlt">
+      <svg viewBox="0 0 128 128"><circle class="fm-ring__bahn" cx="64" cy="64" r="54" stroke-width="12"/><circle class="fm-ring__stand" cx="64" cy="64" r="54" stroke-width="12" stroke-dasharray="78.0 339.3"/></svg>
+      <div class="fm-ring__mitte"><span class="fm-kennzahl-klein">23 %</span><span class="fm-klein fm-leise">geschafft</span></div>
+    </div>
+    <p class="fm-text-block" style="flex:1 1 9rem">450,00 € von 1.924,86 € sind gezahlt.</p>
+  </div>
+  <h3 class="fm-titel-3">Woraus die Restschuld besteht</h3>
+  <div class="fm-diagramm" data-tipps>
+      <div class="fm-anteile" role="img" aria-label="Zusammensetzung der Restschuld: Hauptforderung 84 Prozent, Zinsen 6 Prozent, Kosten 10 Prozent"><span class="fm-anteile__teil fm-farbe-1" style="flex:1234.56" data-tipp="Hauptforderung: 1.234,56 € · 84 %"></span><span class="fm-anteile__teil fm-farbe-2" style="flex:87.10" data-tipp="Zinsen: 87,10 € · 6 %"></span><span class="fm-anteile__teil fm-farbe-3" style="flex:153.20" data-tipp="Kosten: 153,20 € · 10 %"></span></div>
+      <div class="fm-blase" hidden></div>
+    </div>
+    <dl class="fm-legende"><dt><span class="fm-legende__farbe fm-farbe-1"></span><span>Hauptforderung</span></dt><dd>1.234,56 €</dd><dt><span class="fm-legende__farbe fm-farbe-2"></span><span>Zinsen</span></dt><dd>87,10 €</dd><dt><span class="fm-legende__farbe fm-farbe-3"></span><span>Kosten</span></dt><dd>153,20 €</dd></dl>
+</section>
+      <section class="fm-karte" aria-labelledby="r-titel" data-regler data-schuld="1474.86">
+  <h2 class="fm-titel-2" id="r-titel">Was wäre, wenn du mehr zahlst?</h2>
+  <div class="fm-feld">
+    <label class="fm-feld__name" for="r-rate">Monatliche Rate</label>
+    <input class="fm-regler" id="r-rate" type="range" min="30" max="300" step="10" value="90">
+    <div class="fm-neben fm-neben--auseinander fm-klein fm-leise"><span>30 €</span><span>300 €</span></div>
+  </div>
+  <div class="fm-stapel fm-stapel--eng" aria-live="polite">
+    <p class="fm-kennzahl-klein" data-rate>90 € im Monat</p>
+    <p>Erledigt in etwa <strong data-dauer>17 Monaten</strong>, also im <strong data-ziel>Mai 2028</strong>.</p>
+    <p class="fm-klein fm-leise">Überschlag ohne Zinsen und Kosten. Den genauen Plan rechnet die Akte.</p>
+  </div>
+</section>
+      <section class="fm-karte fm-breit" aria-labelledby="a-titel"><div class="fm-neben fm-neben--auseinander"><h2 class="fm-titel-2" id="a-titel">Akten</h2><a class="fm-knopf fm-knopf--neben fm-knopf--klein" href="#"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /> <path d="M12 5v14" /></svg>Akte anlegen</a></div><ul class="fm-liste">
+    <li class="fm-zeile">
+      <span class="fm-monogramm" aria-hidden="true">BI</span>
+      <span class="fm-zeile__name"><a class="fm-link" href="#/akten">Beispiel Inkasso GmbH</a><span class="fm-klein fm-leise">GK-0001 · Tituliert</span></span>
+      <svg class="fm-funke" viewBox="0 0 80 24" aria-hidden="true"><polyline class="fm-d-funke" points="2.0,3.3 8.9,3.2 15.8,3.0 22.7,5.0 29.6,7.0 36.5,9.0 43.5,11.0 50.4,13.0 57.3,15.0 64.2,17.0 71.1,19.0 78.0,21.0"/></svg>
+      <span class="fm-zeile__betrag"><span class="fm-zahl" style="font-weight:700">1.474,86 €</span><span class="fm-etikett fm-etikett--dringend"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>noch 3 Tage</span></span>
+    </li>
+    <li class="fm-zeile">
+      <span class="fm-monogramm" aria-hidden="true">MV</span>
+      <span class="fm-zeile__name"><a class="fm-link" href="#/akten">Muster Versand GmbH</a><span class="fm-klein fm-leise">GK-0002 · Offen · Ratenplan aktiv</span></span>
+      <svg class="fm-funke" viewBox="0 0 80 24" aria-hidden="true"><polyline class="fm-d-funke" points="2.0,3.0 8.9,3.0 15.8,9.0 22.7,9.0 29.6,15.0 36.5,15.0 43.5,15.0 50.4,21.0 57.3,21.0 64.2,21.0 71.1,21.0 78.0,21.0"/></svg>
+      <span class="fm-zeile__betrag"><span class="fm-zahl" style="font-weight:700">80,00 €</span><span class="fm-etikett fm-etikett--frist"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 2v3" /> <path d="M17 15.5v1.7l1 .625" /> <path d="M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935" /> <path d="M3 9h9.873" /> <path d="M8 2v3" /> <circle cx="17" cy="17" r="5" /></svg>noch 14 Tage</span></span>
+    </li>
+    <li class="fm-zeile">
+      <span class="fm-monogramm" aria-hidden="true">MI</span>
+      <span class="fm-zeile__name"><a class="fm-link" href="#/akten">Muster Inkasso</a><span class="fm-klein fm-leise">GK-0003 · Ausgeglichen</span></span>
+      <svg class="fm-funke" viewBox="0 0 80 24" aria-hidden="true"><polyline class="fm-d-funke" points="2.0,3.0 8.9,6.5 15.8,6.5 22.7,10.0 29.6,13.5 36.5,13.5 43.5,16.9 50.4,16.9 57.3,21.0 64.2,21.0 71.1,21.0 78.0,21.0"/></svg>
+      <span class="fm-zeile__betrag"><span class="fm-zahl" style="font-weight:700">0,00 €</span><span class="fm-etikett fm-etikett--erledigt"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg>Ausgeglichen</span></span>
+    </li>
+  </ul></section>
+    </div>
+  </div>
+</main>
+</div>
+</div>
+<!-- Skript nur zur Anschauung des Verhaltens. Kein Code für das Programm (README.md). -->
+<script>
+(function () {
+  var daten = [1881.66, 1885.26, 1888.86, 1892.46, 1896.06, 1899.66, 1903.26, 1906.86, 1910.46, 1914.06, 1917.66, 1921.26, 1924.86, 1874.86, 1824.86, 1774.86, 1724.86, 1674.86, 1624.86, 1574.86, 1524.86, 1474.86], namen = ["Mär 2025", "Apr 2025", "Mai 2025", "Jun 2025", "Jul 2025", "Aug 2025", "Sep 2025", "Okt 2025", "Nov 2025", "Dez 2025", "Jan 2026", "Feb 2026", "Mär 2026", "Apr 2026", "Mai 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Okt 2026", "Nov 2026", "Dez 2026"];
+  document.querySelectorAll('[data-verlauf]').forEach(function (kasten) {
+    var svg = kasten.querySelector('svg'), fl = svg.querySelector('[data-flaeche]'), lot = svg.querySelector('[data-lot]'), zeiger = svg.querySelector('[data-zeiger]'), blase = kasten.querySelector('.fm-blase');
+    var X0 = 56, X1 = 608, Y0 = 16, Y1 = 192, LO = 1200, HI = 2000;
+    function geld(w) { return w.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
+    function zeig(ev) {
+      var r = svg.getBoundingClientRect(), mass = 640 / r.width, x = (ev.clientX - r.left) * mass;
+      var i = Math.max(0, Math.min(daten.length - 1, Math.round((x - X0) / (X1 - X0) * (daten.length - 1))));
+      var px = X0 + (X1 - X0) * i / (daten.length - 1), py = Y1 - (Y1 - Y0) * (daten[i] - LO) / (HI - LO);
+      lot.setAttribute('x1', px); lot.setAttribute('x2', px); lot.setAttribute('visibility', 'visible');
+      zeiger.setAttribute('cx', px); zeiger.setAttribute('cy', py); zeiger.setAttribute('visibility', 'visible');
+      blase.textContent = ''; var s = document.createElement('strong'); s.textContent = geld(daten[i]); blase.append(namen[i] + ': ', s);
+      blase.style.left = Math.max(70, Math.min(r.width - 70, px / mass)) + 'px'; blase.style.top = (py / mass - 12) + 'px'; blase.hidden = false;
+    }
+    function weg() { lot.setAttribute('visibility', 'hidden'); zeiger.setAttribute('visibility', 'hidden'); blase.hidden = true; }
+    fl.addEventListener('pointermove', zeig); fl.addEventListener('pointerdown', zeig); fl.addEventListener('pointerleave', weg);
+  });
+})();
+</script>
+<!-- Skript nur zur Anschauung des Verhaltens. Kein Code für das Programm (README.md). -->
+<script>
+(function () {
+  document.querySelectorAll('[data-tipps]').forEach(function (kasten) {
+    var blase = kasten.querySelector('.fm-blase');
+    kasten.querySelectorAll('[data-tipp]').forEach(function (teil) {
+      function zeig() { var k = kasten.getBoundingClientRect(), t = teil.getBoundingClientRect(); blase.textContent = teil.getAttribute('data-tipp'); blase.hidden = false; blase.style.left = Math.max(90, Math.min(k.width - 90, t.left - k.left + t.width / 2)) + 'px'; blase.style.top = (t.top - k.top - 8) + 'px'; }
+      teil.addEventListener('pointerenter', zeig); teil.addEventListener('pointerdown', zeig); teil.addEventListener('pointerleave', function () { blase.hidden = true; });
+    });
+  });
+})();
+</script>
+<!-- Skript nur zur Anschauung des Verhaltens. Kein Code für das Programm (README.md). -->
+<script>
+(function () {
+  var MON = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+  document.querySelectorAll('[data-regler]').forEach(function (k) {
+    var r = k.querySelector('input'), rate = k.querySelector('[data-rate]'), dauer = k.querySelector('[data-dauer]'), ziel = k.querySelector('[data-ziel]');
+    var schuld = Number(k.getAttribute('data-schuld')), start = new Date(2026, 11, 1);
+    function rechne() {
+      var v = Math.round(Number(r.value)), n = Math.ceil(schuld / v), d = new Date(start.getFullYear(), start.getMonth() + n, 1);
+      rate.textContent = v.toLocaleString('de-DE') + ' € im Monat';
+      dauer.textContent = n === 1 ? 'einem Monat' : n + ' Monaten';
+      ziel.textContent = MON[d.getMonth()] + ' ' + d.getFullYear();
+    }
+    r.addEventListener('input', rechne); rechne();
+  });
+})();
+</script>
+</body>
+</html>

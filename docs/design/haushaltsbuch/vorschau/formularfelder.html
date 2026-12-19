@@ -1,0 +1,49 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formularfelder – Vorschau Haushaltsbuch</title>
+<link rel="stylesheet" href="../stil/tokens.css">
+<link rel="stylesheet" href="../stil/bauteile.css">
+<link rel="stylesheet" href="vorschau.css">
+<script src="vorschau.js" defer></script>
+</head>
+<body>
+<div class="fm-grundflaeche">
+<div class="fm-inhalt">
+<section class="fm-karte" aria-labelledby="f-titel">
+  <h2 class="fm-titel-2" id="f-titel">Zahlung</h2>
+  <form class="fm-stapel" onsubmit="return false">
+    <div class="fm-formular">
+      <div class="fm-feld">
+        <label class="fm-feld__name" for="f-datum">Wertstellung</label>
+        <input class="fm-eingabe" id="f-datum" type="date" value="2026-12-19">
+      </div>
+      <div class="fm-feld">
+        <label class="fm-feld__name" for="f-betrag">Betrag in Euro</label>
+        <input class="fm-eingabe fm-eingabe--zahl" id="f-betrag" inputmode="decimal" value="1234,5,6" aria-invalid="true" aria-describedby="f-betrag-fehler">
+        <span class="fm-feld__fehler" id="f-betrag-fehler"><svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <line x1="12" x2="12" y1="8" y2="12" /> <line x1="12" x2="12.01" y1="16" y2="16" /></svg>Ungültig, etwa 1.234,56</span>
+      </div>
+      <div class="fm-feld">
+        <label class="fm-feld__name" for="f-art">Art <span class="fm-feld__zusatz">(optional)</span></label>
+        <select class="fm-auswahl" id="f-art" aria-describedby="f-art-hilfe"><option>Brief</option><option>E-Mail</option><option>Telefonat</option></select>
+        <span class="fm-feld__hilfe" id="f-art-hilfe">Hilfetext steht unter dem Feld und ist mit ihm verknüpft.</span>
+      </div>
+      <div class="fm-feld">
+        <label class="fm-feld__name" for="f-notiz">Notiz <span class="fm-feld__zusatz">(optional)</span></label>
+        <input class="fm-eingabe" id="f-notiz">
+      </div>
+    </div>
+    <label class="fm-haken"><input type="checkbox" checked><span>Absender merken</span></label>
+    <div class="fm-neben">
+      <button type="submit" class="fm-knopf fm-knopf--haupt">Zahlung erfassen</button>
+      <button type="button" class="fm-knopf fm-knopf--leise">Abbrechen</button>
+    </div>
+  </form>
+</section>
+</div>
+</div>
+</body>
+</html>

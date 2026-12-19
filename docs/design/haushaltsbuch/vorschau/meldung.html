@@ -1,0 +1,27 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meldung – Vorschau Haushaltsbuch</title>
+<link rel="stylesheet" href="../stil/tokens.css">
+<link rel="stylesheet" href="../stil/bauteile.css">
+<link rel="stylesheet" href="vorschau.css">
+<script src="vorschau.js" defer></script>
+</head>
+<body>
+<div class="fm-grundflaeche">
+<div class="fm-inhalt">
+<div class="fm-stapel"><div class="fm-meldung" role="status"><svg class="fm-symbol fm-symbol--gross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /></svg><div class="fm-stapel fm-stapel--eng"><p class="fm-meldung__titel">Hinweis</p><p>Die Akte ruht. Fristen und Verjährung laufen weiter, Warnungen bleiben.</p></div></div><div class="fm-meldung fm-meldung--erledigt" role="status"><svg class="fm-symbol fm-symbol--gross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg><div class="fm-stapel fm-stapel--eng"><p class="fm-meldung__titel">Erledigt</p><p>Zahlung gespeichert. Die Restschuld beträgt jetzt 1.474,86 €.</p></div></div><div class="fm-meldung fm-meldung--frist" role="status"><svg class="fm-symbol fm-symbol--gross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></svg><div class="fm-stapel fm-stapel--eng"><p class="fm-meldung__titel">Achtung</p><p>Rate deckt Zinszuwachs nicht: Die letzte Zahlung war kleiner als die Zinsen seit der vorigen Zahlung.</p></div></div><div class="fm-meldung fm-meldung--fehler" role="alert"><svg class="fm-symbol fm-symbol--gross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <line x1="12" x2="12" y1="8" y2="12" /> <line x1="12" x2="12.01" y1="16" y2="16" /></svg><div class="fm-stapel fm-stapel--eng"><p class="fm-meldung__titel">Fehler</p><p>Der Betrag ist ungültig, etwa 1.234,56.</p></div></div><div class="fm-meldung fm-meldung--fehler fm-meldung--banner" role="status">
+  <svg class="fm-symbol fm-symbol--gross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg>
+  <div class="fm-stapel fm-stapel--eng">
+    <p class="fm-meldung__titel">Noch 3 Tage: Einspruch gegen Vollstreckungsbescheid</p>
+    <p>Notfrist, endet am 22.12.2026 · Beispiel Inkasso GmbH, GK-0001</p>
+  </div>
+  <a class="fm-knopf fm-knopf--haupt" href="#/akten/1">Zur Akte<svg class="fm-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></svg></a>
+</div></div>
+</div>
+</div>
+</body>
+</html>
