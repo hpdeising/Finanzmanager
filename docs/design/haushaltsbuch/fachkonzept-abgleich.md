@@ -29,7 +29,7 @@ Das Haushaltsbuch verwendet kein KERN-UX. Das widerspricht heute:
 - `ACCESSIBILITY.md`: „Bedienelemente aus dem Designsystem KERN-UX“.
 - `README.md`: „Barrierearme Oberfläche auf Basis von KERN-UX“.
 
-Fällt die Entscheidung für das Haushaltsbuch, ändert der Maintainer diese vier Stellen oder gibt die Änderung ausdrücklich in Auftrag. Im Code hängen an KERN-UX: `frontend/package.json`, `frontend/scripts/kern.mjs`, `frontend/index.html`, `frontend/src/kern/stil.css`, `frontend/lizenzen/fira-sans/`, `frontend/scripts/lizenzen.mjs`, `frontend/scripts/lizenzpruefung.mjs` mit Test, `frontend/src/kern/Lizenzen.test.tsx`, `frontend/scripts/bildschirmfotos.mjs`, `backend/tests/test_lizenzen.py`, `.gitignore`.
+Fällt die Entscheidung für das Haushaltsbuch, ändert der Maintainer diese vier Stellen oder gibt die Änderung ausdrücklich in Auftrag. Welche Stelle in welchem Schritt nachzieht, steht in [umsetzung.md](umsetzung.md): Solange KERN-UX im Code steckt, bleibt der Satz zu EUPL-1.2 stehen. Im Code hängen an KERN-UX: `frontend/package.json`, `frontend/scripts/kern.mjs`, `frontend/index.html`, `frontend/src/kern/stil.css`, `frontend/lizenzen/fira-sans/`, `frontend/scripts/lizenzen.mjs`, `frontend/scripts/lizenzpruefung.mjs` mit Test, `frontend/src/kern/Lizenzen.test.tsx`, `frontend/scripts/bildschirmfotos.mjs`, `backend/tests/test_lizenzen.py`, `.gitignore`.
 
 Was mit KERN-UX wegfällt, muss das Projekt selbst leisten: geprüfte Bedienelemente, Tastaturbedienung, Kontraste. Die Werte dazu stehen in [gestaltung.md](gestaltung.md).
 

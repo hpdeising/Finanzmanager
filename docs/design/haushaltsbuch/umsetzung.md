@@ -22,9 +22,16 @@ Deshalb: erst die Klassen hinter Komponenten bringen, dann an einer Stelle umsch
 
 ### Schritt 0: Entscheidungen festhalten
 
-Der Maintainer entscheidet G-01 bis G-11. Ein Pull Request zieht die Texte nach: Fachkonzept (E-03, Kap. 10 „Umsetzung“), `CLAUDE.md` (Stack, Lizenzen), `ACCESSIBILITY.md`, `README.md`. Diesen Pull Request schreibt eine KI nur auf ausdrücklichen Auftrag und nur mit den Entscheidungen, die der Auftrag nennt.
+Der Maintainer entscheidet G-01 bis G-11. Ein Pull Request hält die Entscheidungen fest:
 
-Abnahme: Die vier Dateien widersprechen dem Vorhaben nicht mehr. Am Programm ändert sich nichts.
+- Fachkonzept: eine neue Entscheidung mit der nächsten freien Nummer, die E-03 ablöst, und was zu G-02 bis G-11 entschieden ist.
+- `CLAUDE.md`, Tabelle „Stack“: das Ziel, mit dem Zusatz, dass KERN-UX bis Schritt 3 unverändert im Einsatz bleibt.
+- Der Satz „KERN-UX (EUPL-1.2) nur unverändert“ unter Lizenzen bleibt bis Schritt 3 stehen. `frontend/scripts/lizenzpruefung.mjs` und `backend/tests/test_lizenzen.py` lesen die Lizenzliste aus `CLAUDE.md`.
+- `ACCESSIBILITY.md` und `README.md` ziehen in Schritt 3 nach, der Absatz „Umsetzung“ in Kap. 10 in Schritt 4. Bis dahin beschreiben sie das Programm, wie es ist.
+
+Diesen Pull Request schreibt eine KI nur auf ausdrücklichen Auftrag und nur mit den Entscheidungen, die der Auftrag nennt.
+
+Abnahme: Fachkonzept und `CLAUDE.md` widersprechen dem Vorhaben nicht mehr und beschreiben den heutigen Stand weiter richtig. Am Programm ändert sich nichts; alle Prüfungen sind grün.
 
 ### Schritt 1: Bauteile kapseln
 
@@ -63,6 +70,7 @@ Ein Pull Request, ein Thema: Die Komponenten aus Schritt 1 geben die Klassen des
 - `stil.css` wird durch `tokens.css` und `bauteile.css` ersetzt. Jede Regel aus `stil.css` wird einzeln übernommen, auf Variablen umgestellt oder im Pull Request begründet gestrichen. Keine fällt stillschweigend weg.
 - Wurzelschrift nach G-02, `stil.test.ts` angepasst.
 - KERN-UX entfernen: `package.json`, `scripts/kern.mjs`, `index.html`, `lizenzen/fira-sans/`, der Sonderfall EUPL-1.2 in `scripts/lizenzpruefung.mjs` mit Test, `Lizenzen.test.tsx`, `.gitignore`, `backend/tests/test_lizenzen.py`, soweit sie KERN-UX nennen.
+- `CLAUDE.md`: KERN-UX aus der Tabelle „Stack“ und den Satz zu EUPL-1.2 aus den Lizenzen nehmen; die Liste der erlaubten Lizenzen bleibt sonst, wie sie ist. `ACCESSIBILITY.md` und `README.md` nennen das neue Designsystem.
 - `scripts/bildschirmfotos.mjs` an das neue Aussehen anpassen; die Prüfungen darin bleiben, sie werden nicht gestrichen.
 - Dashboard: Widgets bleiben Tabellen, in Karten (`fm-karte`) und mit `fm-tabelle`. Bilder kommen erst in Schritt 4.
 - Formulare behalten Felder, Reihenfolge und Texte (G-08).
@@ -84,6 +92,7 @@ Nur nach der Entscheidung zu G-03, je Widget ein Pull Request ist in Ordnung.
 - Diagramm-Bauteile liegen im Kern und sind allgemein: Sie bekommen Zahlen, Namen und Farben, keine Akten. Was ein Wert bedeutet, weiß das Modul.
 - Jedes Bild hat darunter dieselben Zahlen als Tabelle (`fm-als-tabelle`).
 - Die Oberfläche zeichnet, was das Backend liefert. Sie rechnet keine Summen aus Beträgen, die das Backend nicht schon liefert, und rundet nicht.
+- Der Absatz „Umsetzung“ in Kap. 10 des Fachkonzepts zieht nach: Er sagt heute, jedes Widget sei eine Tabelle.
 
 Abnahme: Inhalt, Reihenfolge und Regeln jedes Widgets stimmen mit Kap. 10 überein; die Tabellenansicht zeigt dieselben Werte wie das Bild; die axe-Prüfungen sind grün.
 
