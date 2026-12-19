@@ -16,16 +16,23 @@ from app.kern.dokumente import Ablage
 from app.kern.sicherheit import person as person_von
 from app.kern.sicherheit import schluesselbund
 from app.module.liquiditaet.staende import staende
-from app.module.verbindlichkeiten.akten import akten, lade_akte, lies_aktentexte
+from app.module.verbindlichkeiten.akten import (
+    Fehlangabe,
+    akten,
+    fehlende_angaben,
+    lade_akte,
+    lies_aktentexte,
+)
 from app.module.verbindlichkeiten.db import Akte, Glaeubiger, Herkunft, Vertreter
 from app.module.verbindlichkeiten.domain import Ereignistyp
+from app.module.verbindlichkeiten.status import stand_uebernommen
 from tests.kern.uebernahme.testmodul import Person, stand
 from tests.module.uebernahme.pakete import beispielpaket, lauf, zahlen
 
 ALLES = {
     "glaeubiger": (1, 1, 0, 0),
     "vertreter": (1, 1, 0, 0),
-    "akten": (1, 1, 0, 0),
+    "akten": (2, 2, 0, 0),
     "eintraege_am_glaeubiger": (1, 1, 0, 0),
     "liquiditaet": (1, 1, 0, 0),
 }
@@ -80,7 +87,9 @@ def test_echter_lauf_uebernimmt_alles(
     with Session(app) as session:
         wer = person_von(session, person.benutzer_id)
         bund = schluesselbund(session, person.haushalt_id, person.dek)
-        (kopf,) = akten(session, haushalt_id=person.haushalt_id, person=wer)
+        koepfe = akten(session, haushalt_id=person.haushalt_id, person=wer)
+        assert len(koepfe) == 2
+        (kopf,) = (k for k in koepfe if k.eroeffnet_am == date(2021, 3, 1))
         assert kopf.glaeubiger_name == "Muster Versand GmbH"
         assert kopf.eroeffnet_am == date(2021, 3, 1)
         assert [a.aktenzeichen for a in kopf.aktenzeichen] == ["AZ-0001"]
@@ -131,6 +140,7 @@ def test_echter_lauf_uebernimmt_alles(
         ).all()
         assert sorted(herkunft) == [
             ("akte", "A-001"),
+            ("akte", "A-002"),
             ("glaeubiger", "G-001"),
             ("vertreter", "V-001"),
         ]
@@ -150,4 +160,37 @@ def test_zweiter_lauf_legt_nichts_an_und_aendert_nichts(
     vorher = (stand(owner), dateien(ablage))
     zweiter = lauf(app, person, ablage, beispielpaket())
     assert (stand(owner), dateien(ablage)) == vorher
-    assert zahlen(zweiter) == dict.fromkeys(ALLES, (1, 0, 1, 0))
+    assert zahlen(zweiter) == {
+        abschnitt: (gelesen, 0, gelesen, 0) for abschnitt, (gelesen, *_) in ALLES.items()
+    }
+
+
+def test_akte_mit_stand_aus_dem_beispiel(app: Engine, person: Person, ablage: Ablage) -> None:
+    """Die Akte ``A-002`` kommt nur mit ihrem Stand (E-65): ohne Zinsregel, Daten und Angaben
+    zum Titel, mit nicht aufgeteilter Nebenforderung und dem Merkmal „Stand übernommen“."""
+    bericht = lauf(app, person, ablage, beispielpaket())
+    assert not bericht.gescheitert, bericht.zeilen()
+    with Session(app) as session:
+        akte_id = session.execute(
+            select(Herkunft.ziel).where(
+                Herkunft.haushalt_id == person.haushalt_id,
+                Herkunft.art == "akte",
+                Herkunft.schluessel == "A-002",
+            )
+        ).scalar_one()
+        inhalt = lade_akte(session, haushalt_id=person.haushalt_id, akte_id=akte_id)
+        assert {
+            (b.kennung, b.art.value, b.entstanden_am, b.faellig_am) for b in inhalt.bestandteile
+        } == {
+            ("hauptforderung", "hauptforderung", None, None),
+            ("nebenforderung", "nebenforderung_unaufgeteilt", None, None),
+        }
+        assert all(not b.zinsregeln for b in inhalt.bestandteile)
+        assert [(t.stelle, t.aktenzeichen) for t in inhalt.titel] == [(None, None)]
+        assert stand_uebernommen(inhalt.ereignisse)
+        assert {a.angabe for a in fehlende_angaben(inhalt)} >= {
+            Fehlangabe.AUFTEILUNG,
+            Fehlangabe.ZINSREGEL,
+            Fehlangabe.TITEL_STELLE,
+            Fehlangabe.TITEL_AKTENZEICHEN,
+        }

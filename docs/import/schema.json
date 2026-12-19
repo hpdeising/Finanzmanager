@@ -2,7 +2,7 @@
   "$defs": {
     "AktePaket": {
       "additionalProperties": false,
-      "description": "Eine Akte mit allem, was zu ihr gehört; die Einheit der Übernahme.\n\nEine schon übernommene Akte wird übersprungen, nicht geändert. Ohne ``eroeffnet_am`` ist\nder Tag der Eröffnung der Tag der Übernahme (Kap. 4.3, 5.2). Festschreibungen gibt es im\nPaket nicht.",
+      "description": "Eine Akte mit allem, was zu ihr gehört; die Einheit der Übernahme.\n\nEine schon übernommene Akte wird übersprungen, nicht geändert. Ohne ``eroeffnet_am`` ist\nder Tag der Eröffnung der Tag der Übernahme (Kap. 4.3, 5.2). Festschreibungen gibt es im\nPaket nicht.\n\nEine Akte mit Stand (``mit_stand``, E-65) wird 1:1 übernommen, auch wenn Angaben fehlen;\nsie trägt danach das Zeichen „Stand übernommen“, bis sie als vollständig markiert ist. Eine\nerledigte Forderung kommt mit ``erledigt_am`` als geschlossene Akte mit ihrem letzten Stand,\nohne Aufgaben zur Nachwirkung.",
       "properties": {
         "aktenzeichen": {
           "items": {
@@ -46,6 +46,20 @@
           "title": "Ereignisse",
           "type": "array"
         },
+        "erledigt_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nur mit mit_stand: Die Forderung ist erledigt; die Akte wird an diesem Tag mit ihrem Stand geschlossen, ohne Aufgaben zur Nachwirkung (E-65).",
+          "title": "Erledigt Am"
+        },
         "eroeffnet_am": {
           "anyOf": [
             {
@@ -68,6 +82,12 @@
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "title": "Herkunft",
           "type": "string"
+        },
+        "mit_stand": {
+          "default": false,
+          "description": "Akte mit Stand: 1:1 übernommen, fehlende Angaben werden danach ergänzt; sie trägt das Zeichen „Stand übernommen“ (E-65).",
+          "title": "Mit Stand",
+          "type": "boolean"
         },
         "notiz": {
           "anyOf": [
@@ -288,7 +308,8 @@
         "zinsen",
         "kosten_vorgerichtlich",
         "kosten_verfahren",
-        "kosten_vollstreckung"
+        "kosten_vollstreckung",
+        "nebenforderung_unaufgeteilt"
       ],
       "title": "Bestandteilart",
       "type": "string"
@@ -716,7 +737,11 @@
         "vergleich_angeboten",
         "vergleich_vereinbart",
         "vergleich_gescheitert",
-        "erlass"
+        "erlass",
+        "stand_uebernommen",
+        "als_vollstaendig_markiert",
+        "erledigt_uebernommen",
+        "nebenforderung_aufgeteilt"
       ],
       "title": "Ereignistyp",
       "type": "string"
@@ -866,7 +891,8 @@
       "enum": [
         "kosten",
         "zinsen",
-        "hauptforderung"
+        "hauptforderung",
+        "nebenforderung"
       ],
       "title": "Gruppe",
       "type": "string"
@@ -1132,9 +1158,17 @@
       "description": "Titel der Akte; Ereignisse verweisen über ``schluessel`` auf ihn.",
       "properties": {
         "aktenzeichen": {
-          "minLength": 1,
-          "title": "Aktenzeichen",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Eine Zeile; leer oder null heißt „fehlt“ (E-65).",
+          "title": "Aktenzeichen"
         },
         "art": {
           "$ref": "#/$defs/Titelart"
@@ -1175,16 +1209,21 @@
           "type": "string"
         },
         "stelle": {
-          "description": "Gericht oder Behörde, eine Zeile.",
-          "minLength": 1,
-          "title": "Stelle",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Gericht oder Behörde, eine Zeile; leer oder null heißt „fehlt“ (E-65).",
+          "title": "Stelle"
         }
       },
       "required": [
         "art",
-        "stelle",
-        "aktenzeichen",
         "nachweis",
         "schluessel"
       ],

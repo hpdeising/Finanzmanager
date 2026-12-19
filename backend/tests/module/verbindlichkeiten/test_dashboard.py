@@ -74,6 +74,7 @@ def stand(
     vergleichsrate: str | None = None,
     berechnet: bool = True,
     name: str = "Muster Inkasso",
+    erledigt_uebernommen: bool = False,
 ) -> Aktenstand:
     parameter = parameter or Aktenparameter()
     teile = bestandteile if bestandteile is not None else (bestandteil(),)
@@ -88,6 +89,7 @@ def stand(
         status=status or (Statusergebnis(Status.OFFEN, frozenset()) if berechnet else None),
         laufende_rate=D(rate) if rate else None,
         vergleichsrate=D(vergleichsrate) if vergleichsrate else None,
+        erledigt_uebernommen=erledigt_uebernommen,
     )
 
 
@@ -115,6 +117,14 @@ def test_restschuld_summiert_nach_gruppen() -> None:
     assert summe.kosten == D("0.00")
     assert summe.gesamt == summe.hauptforderung + summe.zinsen + summe.kosten
     assert summe.nicht_berechnet == 1
+
+
+def test_restschuld_ohne_erledigt_uebernommene_akten() -> None:
+    """Eine als erledigt übernommene Akte zählt nicht zur Restschuld (E-65)."""
+    offen = stand()
+    erledigt = stand(bestandteile=(bestandteil("500.00"),), erledigt_uebernommen=True)
+    ohne_ergebnis = stand(berechnet=False, erledigt_uebernommen=True)
+    assert summe_restschuld([offen, erledigt, ohne_ergebnis]) == summe_restschuld([offen])
 
 
 # --- Fristen und Ampel -------------------------------------------------------------------------

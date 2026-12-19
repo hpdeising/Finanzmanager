@@ -3,7 +3,8 @@
 
 Zinsen, Anrechnung, Fristen und Status werden nicht gespeichert, sondern aus diesen Eingaben
 berechnet. Ein Ereignis ``zahlung``, dessen Buchung storniert ist, gilt als nie geschehen
-(E-26): Es fehlt in ``zahlungen`` und ``ereignisse`` und steht nur in ``erfasst``.
+(E-26): Es fehlt in ``zahlungen`` und ``ereignisse`` und steht nur in ``erfasst``. Ebenso fehlt
+eine aufgeteilte Nebenforderung in ``bestandteile``; sie steht nur in ``aufgeteilt`` (E-65).
 """
 
 import uuid
@@ -106,6 +107,9 @@ class Akteninhalt:
     erfasst: tuple[ErfasstesEreignis, ...]
     titel: tuple[Titel, ...] = ()
     """Die Titel der Akte in der Reihenfolge der Erfassung (E-59)."""
+    aufgeteilt: tuple[tuple[Bestandteil, date], ...] = ()
+    """Aufgeteilte Nebenforderungen mit dem Tag der Aufteilung; die Berechnung lässt sie weg,
+    die Akte zeigt sie (E-65)."""
 
     @property
     def erlasse(self) -> tuple[Erlass, ...]:
@@ -173,6 +177,13 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
     erfasst = _erfasst(session, akte_id)
     gueltig = [e for e in erfasst if not e.storniert]
     irrtuemlich = any(e.ereignis.typ is Ereignistyp.AKTE_IRRTUEMLICH for e in erfasst)
+    aufteilung = {
+        kennung: e.ereignis.datum
+        for e in gueltig
+        if e.ereignis.typ is Ereignistyp.NEBENFORDERUNG_AUFGETEILT and e.ereignis.datum
+        for kennung in e.ereignis.bestandteile
+    }
+    alle = _bestandteile(session, akte_id)
     return Akteninhalt(
         kopf=_kopf(
             akte,
@@ -183,7 +194,7 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
         parameter=_parameter(session, akte),
         verbraucherdarlehen=akte.verbraucherdarlehen,
         haushalt_land=land,
-        bestandteile=_bestandteile(session, akte_id),
+        bestandteile=tuple(b for b in alle if b.kennung not in aufteilung),
         zahlungen=tuple(
             Zahlung(e.ereignis.datum, e.betrag)
             for e in sorted(gueltig, key=_reihenfolge)
@@ -193,6 +204,7 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
         ereignisse=tuple(e.ereignis for e in gueltig if e.ereignis.typ not in OHNE_WIRKUNG),
         erfasst=erfasst,
         titel=titel_der_akten(session, [akte_id]).get(akte_id, ()),
+        aufgeteilt=tuple((b, aufteilung[b.kennung]) for b in alle if b.kennung in aufteilung),
     )
 
 

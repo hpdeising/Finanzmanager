@@ -34,19 +34,27 @@ STICHTAG = date(2026, 12, 31)
 HF = Bestandteil("hauptforderung", Bestandteilart.HAUPTFORDERUNG, Decimal("1000.00"))
 TAGE = st.dates(min_value=date(2024, 1, 1), max_value=date(2026, 12, 31))
 BETRAEGE = st.integers(min_value=1, max_value=60000).map(lambda c: Decimal(c) / 100)
-OHNE_IRRTUM = [t for t in Ereignistyp if t is not Ereignistyp.AKTE_IRRTUEMLICH]
+# Beide schließen die Akte unabhängig von der Restschuld (E-46, E-65); eigene Tests unten.
+OHNE_IRRTUM = [
+    t
+    for t in Ereignistyp
+    if t not in {Ereignistyp.AKTE_IRRTUEMLICH, Ereignistyp.ERLEDIGT_UEBERNOMMEN}
+]
 
 
 def ereignis(typ: Ereignistyp, tag: date) -> Ereignis:
     """Ereignis mit den Pflichtangaben, die Angebot und Vereinbarung eines Vergleichs und ein
-    Erlass brauchen (E-58); alle übrigen Typen kommen ohne Angaben aus. Die Berechnung in den
-    Tests unten kennt die Erlasse nicht; so prüfen sie den Status nur aus den Ereignissen."""
+    Erlass brauchen (E-58), dazu die Aufteilung einer Nebenforderung (E-65); alle übrigen Typen
+    kommen ohne Angaben aus. Die Berechnung in den Tests unten kennt die Erlasse nicht; so prüfen
+    sie den Status nur aus den Ereignissen."""
     if typ is Ereignistyp.VERGLEICH_ANGEBOTEN:
         return Ereignis(typ, tag, von=Vergleichspartei.SCHULDNER, betrag=Decimal("500.00"))
     if typ is Ereignistyp.VERGLEICH_VEREINBART:
         return Ereignis(typ, tag, betrag=Decimal("500.00"), zahlbar_bis=tag)
     if typ is Ereignistyp.ERLASS:
         return Ereignis(typ, tag, umfang=Erlassumfang.REST)
+    if typ is Ereignistyp.NEBENFORDERUNG_AUFGETEILT:
+        return Ereignis(typ, tag, bestandteile=("nebenforderung",))
     return Ereignis(typ, tag)
 
 
@@ -86,3 +94,18 @@ def test_irrtuemlich_angelegt_immer_geschlossen(
     assert status.merkmale == frozenset()
     assert status.aufgaben == ()
     assert status.warnungen == ()
+
+
+@given(st.lists(st.tuples(TAGE, BETRAEGE), max_size=5), EREIGNISSE, TAGE)
+def test_erledigt_uebernommen_immer_geschlossen_ohne_aufgaben(
+    zahlungen: list[tuple[date, Decimal]], ereignisse: list[Ereignis], erledigt: date
+) -> None:
+    """Eine erledigt übernommene Akte ist ab dem Tag des Ereignisses geschlossen, gleich wie
+    hoch ihre Restschuld ist, ohne Nachwirkungs-Aufgaben (E-65)."""
+    ergebnis = berechne(
+        Aktenparameter(), [HF], [Zahlung(d, b) for d, b in zahlungen], STICHTAG, REIHE
+    )
+    alle = [*ereignisse, Ereignis(Ereignistyp.ERLEDIGT_UEBERNOMMEN, erledigt)]
+    status = status_berechnen(alle, STICHTAG, ergebnis)
+    assert status.status is Status.GESCHLOSSEN
+    assert status.aufgaben == ()

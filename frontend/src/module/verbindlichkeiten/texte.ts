@@ -21,6 +21,8 @@ export const MERKMAL: Record<Schemas["Merkmal"], string> = {
   ruhend: "Ruht",
   vergleich_offen: "Vergleich angeboten",
   vergleich_vereinbart: "Vergleich vereinbart",
+  // Vorschlag (E-65), vom Maintainer noch nicht freigegeben.
+  stand_uebernommen: "Stand übernommen",
 };
 
 // Wer einen Vergleich anbietet (E-58).
@@ -41,6 +43,7 @@ export const BESTANDTEILART: Record<Schemas["Bestandteilart"], string> = {
   kosten_vorgerichtlich: "Vorgerichtliche Kosten",
   kosten_verfahren: "Verfahrenskosten",
   kosten_vollstreckung: "Vollstreckungskosten",
+  nebenforderung_unaufgeteilt: "Nebenforderung, noch nicht aufgeteilt",
 };
 
 export const ZINSREGELTYP: Record<Schemas["Zinsregeltyp"], string> = {
@@ -94,6 +97,29 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   vergleich_vereinbart: "Vergleich vereinbart",
   vergleich_gescheitert: "Vergleich gescheitert",
   erlass: "Erlass",
+  // Vorschläge (E-65), vom Maintainer noch nicht freigegeben.
+  stand_uebernommen: "Stand übernommen",
+  als_vollstaendig_markiert: "Als vollständig markiert",
+  erledigt_uebernommen: "Als erledigt übernommen",
+  nebenforderung_aufgeteilt: "Nebenforderung aufgeteilt",
+};
+
+// Was einer mit Stand übernommenen Akte fehlt (E-65). Vorschläge, noch nicht freigegeben.
+export const FEHLANGABE: Record<Schemas["Fehlangabe"], string> = {
+  aufteilung: "Aufteilung der Nebenforderung in Kosten und Zinsen",
+  zinsregel: "Zinsregel der Hauptforderung",
+  entstehung: "Tag der Entstehung",
+  faelligkeit: "Tag der Fälligkeit",
+  titel_stelle: "Stelle des Titels",
+  titel_aktenzeichen: "Aktenzeichen des Titels",
+  zustellung: "Datum der Zustellung",
+};
+
+// Was der Verjährung fehlt (E-65). Vorschläge, noch nicht freigegeben.
+export const FEHLEND: Record<Schemas["Fehlend"], string> = {
+  aufteilung: "erst nach Aufteilung",
+  faelligkeit: "Datum fehlt: Fälligkeit",
+  entstehung: "Datum fehlt: Entstehung",
 };
 
 // Umfang eines Erlasses (E-58).

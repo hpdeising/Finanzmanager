@@ -2,6 +2,7 @@
 """Statusmodell nach Fachkonzept Kapitel 6."""
 
 from app.module.verbindlichkeiten.status.berechnung import (
+    HINWEIS_ERLEDIGT,
     HINWEIS_IRRTUEMLICH,
     HINWEIS_VOLLSTRECKUNG_TROTZ_ERFUELLUNG,
     Aufgabe,
@@ -10,10 +11,12 @@ from app.module.verbindlichkeiten.status.berechnung import (
     Status,
     Statusergebnis,
     erlass_vorschlagen,
+    erledigt_uebernommen_am,
     irrtuemlich_am,
     laufendes_bestreiten,
     offenes_vergleichsangebot,
     ruht_am,
+    stand_uebernommen,
     status_berechnen,
     status_irrtuemlich,
     tilgende_erlasse,
@@ -22,6 +25,7 @@ from app.module.verbindlichkeiten.status.berechnung import (
 )
 
 __all__ = [
+    "HINWEIS_ERLEDIGT",
     "HINWEIS_IRRTUEMLICH",
     "HINWEIS_VOLLSTRECKUNG_TROTZ_ERFUELLUNG",
     "Aufgabe",
@@ -30,10 +34,12 @@ __all__ = [
     "Status",
     "Statusergebnis",
     "erlass_vorschlagen",
+    "erledigt_uebernommen_am",
     "irrtuemlich_am",
     "laufendes_bestreiten",
     "offenes_vergleichsangebot",
     "ruht_am",
+    "stand_uebernommen",
     "status_berechnen",
     "status_irrtuemlich",
     "tilgende_erlasse",

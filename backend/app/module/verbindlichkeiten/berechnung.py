@@ -31,7 +31,6 @@ from app.module.verbindlichkeiten.domain import (
     P27,
     Aktenparameter,
     Bestandteil,
-    Bestandteilart,
     EingabeUngueltigError,
     Erlass,
     Grund,
@@ -39,6 +38,7 @@ from app.module.verbindlichkeiten.domain import (
     Teilerlass,
     Zahltag,
     Zahlung,
+    pruefe_regel,
 )
 from app.module.verbindlichkeiten.zinsen import jahressatz, tagesbasis, zinstage
 from app.module.verbindlichkeiten.zinsen.abschnitte import Abschnittsrahmen, abschnittsrahmen
@@ -111,11 +111,13 @@ class Ergebnis:
     erlassen_je_konto: Mapping[Kontoschluessel, Decimal] = field(
         default_factory=dict[Kontoschluessel, Decimal]
     )
+    nebenforderung: Decimal = Decimal(0)
+    """Offener Betrag nicht aufgeteilter Nebenforderungen (E-65); weder Kosten noch Zinsen."""
 
     @property
     def gesamt(self) -> Decimal:
         """Restschuld: Summe der offenen Beträge (Kap. 3)."""
-        return self.hauptforderung + self.zinsen + self.kosten
+        return self.hauptforderung + self.zinsen + self.kosten + self.nebenforderung
 
 
 def berechne(
@@ -145,14 +147,19 @@ def berechne(
       Bestandteile, nur auf diese (P-27, Voreinstellung ``p27``). Er ist keine Zahlung (Kap. 5.2,
       E-58).
 
+    - Eine nicht aufgeteilte Nebenforderung (E-65) ist nicht verzinslich (§ 289 S. 1 BGB) und
+      wird bei ``bgb_367`` vor Kosten, Zinsen und Hauptforderung angerechnet (``anrechnungsfolge``).
+
     Raises:
-        EingabeUngueltigError: wenn zwei Bestandteile dieselbe Kennung haben.
+        EingabeUngueltigError: wenn zwei Bestandteile dieselbe Kennung haben oder eine nicht
+            aufgeteilte Nebenforderung mit ``bgb_497`` zusammentrifft.
         StammdatenFehlenError: wenn für einen verzinsten Tag kein Basiszinssatz vorliegt.
     """
     kennungen = [b.kennung for b in bestandteile]
     if len(set(kennungen)) != len(kennungen):
         msg = "Zwei Bestandteile haben dieselbe Kennung."
         raise EingabeUngueltigError(msg)
+    pruefe_regel(parameter, bestandteile)
 
     gezahlt = sorted((z for z in zahlungen if z.datum <= stichtag), key=lambda z: z.datum)
     erlassen = sorted((e for e in erlasse_der_akte if e.datum <= stichtag), key=lambda e: e.datum)
@@ -169,7 +176,7 @@ def berechne(
         alter = (b.entstanden_am or date.min, index)
         p = Posten(b.kennung, b.art.gruppe, alter, b.betrag, b.entstanden_am)
         posten.append(p)
-        if b.art is not Bestandteilart.ZINSEN:
+        if b.art.verzinslich:
             kapital[b.kennung] = p
             for r in abschnittsrahmen(b, parameter, grenzen, stichtag, reihe, erlassgrenzen):
                 rahmen.append((index, b, r))
@@ -184,12 +191,12 @@ def berechne(
     tage = sorted({r.von for _, _, r in rahmen} | grenzen | erlassgrenzen)
     for tag in tage:
         for zahlung in (z for z in gezahlt if z.datum + verschiebung == tag):
-            neu, rest, anteile = verteile(zahlung, parameter.gruppenfolge, posten)
+            neu, rest, anteile = verteile(zahlung, parameter.anrechnungsfolge, posten)
             zeilen.extend(neu)
             ueberzahlung += rest
             _summiere(angerechnet, anteile)
         for erlass in (e for e in erlassen if e.datum + verschiebung == tag):
-            neu_erlassen, anteile = verteile_erlass(erlass, parameter.gruppenfolge, posten, p27)
+            neu_erlassen, anteile = verteile_erlass(erlass, parameter.anrechnungsfolge, posten, p27)
             erlasszeilen.extend(neu_erlassen)
             _summiere(erlassen_je_konto, anteile)
             restschuld = sum((p.offen for p in posten if p.besteht_am(erlass.datum)), Decimal(0))
@@ -221,6 +228,7 @@ def berechne(
         hauptforderung=_offen(posten, Gruppe.HAUPTFORDERUNG),
         zinsen=_offen(posten, Gruppe.ZINSEN),
         kosten=_offen(posten, Gruppe.KOSTEN),
+        nebenforderung=_offen(posten, Gruppe.NEBENFORDERUNG),
         ueberzahlung=ueberzahlung,
         erlasse=tuple(erlasszeilen),
         erlasswirkungen=tuple(wirkungen),

@@ -47,6 +47,7 @@ const DETAIL = {
       faellig_am: null,
       kenntnis_am: null,
       zinsregeln: [],
+      aufgeteilt_am: null,
     },
   ],
   ereignisse: [
@@ -67,6 +68,7 @@ const DETAIL = {
     kosten: "0.00",
     restschuld: "862.34",
     ueberzahlung: "0.00",
+    nebenforderung: "0.00",
     abschnitte: [],
   },
   fristen: [
@@ -96,6 +98,7 @@ const DETAIL = {
   loeschung: { moeglich: false, ereignisse: 1, dokumente: 0, wiedervorlagen: 0, glaeubiger: true },
   irrtuemlich: { geschlossen: false, moeglich: true, stornos: 3, grund: null },
   stufe: "eigentuemer",
+  fehlende_angaben: null,
 };
 const OHNE_BUCHUNGEN = {
   ...DETAIL,
@@ -1202,6 +1205,125 @@ describe("Akte", () => {
     fireEvent.click(screen.getByRole("button", { name: "Endgültig übertragen" }));
     await waitFor(() => expect(window.location.hash).toBe("#/akten"));
     window.location.hash = "";
+  });
+
+  describe("Übernahme mit Stand (E-65)", () => {
+    const NEBENFORDERUNG = {
+      kennung: "nebenforderung",
+      art: "nebenforderung_unaufgeteilt",
+      betrag: "250.00",
+      entstanden_am: null,
+      faellig_am: null,
+      kenntnis_am: null,
+      zinsregeln: [],
+      aufgeteilt_am: null,
+    };
+    const UEBERNOMMEN = {
+      ...DETAIL,
+      bestandteile: [...DETAIL.bestandteile, NEBENFORDERUNG],
+      ereignisse: [
+        {
+          id: "7c6b5a4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d",
+          typ: "stand_uebernommen",
+          datum: "2025-06-01",
+          versaeumnisurteil: false,
+          bekanntgabe_am: null,
+          gericht_land: null,
+          betrag: null,
+          storniert: false,
+          bestandteile: [],
+        },
+      ],
+      berechnung: {
+        ...DETAIL.berechnung,
+        nebenforderung: "250.00",
+        restschuld: "1112.34",
+      },
+      verjaehrung: [
+        {
+          gegenstand: "nebenforderung",
+          bestandteil: "nebenforderung",
+          ende: null,
+          norm: "",
+          hinweise: [],
+          ampel: null,
+          tage_bis: null,
+          fehlt: "aufteilung",
+        },
+      ],
+      status: {
+        ...DETAIL.status,
+        status: "offen",
+        merkmale: ["stand_uebernommen"],
+      },
+      fehlende_angaben: [
+        {
+          angabe: "aufteilung",
+          bestandteil: "nebenforderung",
+          titel_id: null,
+          ereignis_id: null,
+        },
+      ],
+    };
+
+    it("zeigt Nebenforderung, was fehlt, und die Verjährung erst nach Aufteilung", async () => {
+      bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: UEBERNOMMEN });
+      render(<Akte id={ID} />);
+      await screen.findByRole("heading", { name: "Muster Inkasso" });
+      expect(
+        screen.getByText("Nebenforderung, noch nicht aufgeteilt", {
+          selector: "dt",
+        }),
+      ).toBeTruthy();
+      expect(screen.getByText("250,00 €", { selector: "dd" })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Was fehlt" })).toBeTruthy();
+      expect(screen.getByText("erst nach Aufteilung")).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Als vollständig markieren" }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Nebenforderung aufteilen" }),
+      ).toBeTruthy();
+      // Das Ereignis der Übernahme bleibt; es lässt sich nicht löschen.
+      expect(
+        screen.getByText("Stand übernommen", { selector: "td" }),
+      ).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
+    });
+
+    it("markiert eine aufgeteilte Nebenforderung und bietet kein Aufteilen mehr an", async () => {
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: {
+          ...UEBERNOMMEN,
+          bestandteile: [
+            ...DETAIL.bestandteile,
+            { ...NEBENFORDERUNG, aufgeteilt_am: "2025-06-10" },
+          ],
+          fehlende_angaben: [],
+        },
+      });
+      render(<Akte id={ID} />);
+      expect(
+        await screen.findByText(
+          "Nebenforderung, noch nicht aufgeteilt: aufgeteilt am 10.06.2025",
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Nebenforderung aufteilen" }),
+      ).toBeNull();
+    });
+
+    it("ohne das Merkmal kein Abschnitt „Was fehlt“", async () => {
+      bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
+      render(<Akte id={ID} />);
+      await screen.findByRole("heading", { name: "Muster Inkasso" });
+      expect(screen.queryByRole("heading", { name: "Was fehlt" })).toBeNull();
+      expect(
+        screen.queryByText("Nebenforderung, noch nicht aufgeteilt", {
+          selector: "dt",
+        }),
+      ).toBeNull();
+    });
   });
 
   it("hat keine automatisch erkennbaren Barrieren", async () => {

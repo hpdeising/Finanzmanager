@@ -25,9 +25,11 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Zinsregeltyp,
 )
 from app.module.verbindlichkeiten.domain.eingaben import (
+    GRUPPEN_PFLICHT,
     P27,
     TEXT_LAENGE,
     TITEL_EREIGNISSE,
+    UEBERNAHME_EREIGNISSE,
     VERGLEICHSEREIGNISSE,
     Aktenparameter,
     Bestandteil,
@@ -36,6 +38,7 @@ from app.module.verbindlichkeiten.domain.eingaben import (
     Zahlung,
     Zinsregel,
     erlasse_aus,
+    pruefe_regel,
     vertreter_am,
 )
 from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
@@ -65,6 +68,7 @@ from app.module.verbindlichkeiten.domain.wiedervorlage import (
 __all__ = [
     "BETREFF_LAENGE",
     "BEZEICHNUNG_LAENGE",
+    "GRUPPEN_PFLICHT",
     "HINWEIS_OEFFENTLICH_RECHTLICH",
     "NOTIZ_WIEDERVORLAGE",
     "OHNE_WIRKUNG",
@@ -74,6 +78,7 @@ __all__ = [
     "TEXT_LAENGE",
     "TEXT_SCHRIFTVERKEHR",
     "TITEL_EREIGNISSE",
+    "UEBERNAHME_EREIGNISSE",
     "VERGLEICHSEREIGNISSE",
     "VORLAUF_WIEDERVORLAGE",
     "Aktenparameter",
@@ -112,6 +117,7 @@ __all__ = [
     "erlasse_aus",
     "fristen_berechnen",
     "passt_zur_suche",
+    "pruefe_regel",
     "stand_der_wiedervorlage",
     "vertreter_am",
 ]

@@ -136,6 +136,37 @@
           "erledigt_am": "2022-08-10"
         }
       ]
+    },
+    {
+      "herkunft": "A-002",
+      "glaeubiger": "G-001",
+      "mit_stand": true,
+      "eroeffnet_am": "2019-05-01",
+      "parameter": {},
+      "notiz": "Stand aus dem alten Programm; Zahlungen stehen noch im Schriftverkehr.",
+      "titel": [
+        {
+          "schluessel": "T1",
+          "art": "vollstreckungsbescheid",
+          "nachweis": "liegt_vor"
+        }
+      ],
+      "bestandteile": [
+        {
+          "kennung": "hauptforderung",
+          "art": "hauptforderung",
+          "betrag": "800.00"
+        },
+        {
+          "kennung": "nebenforderung",
+          "art": "nebenforderung_unaufgeteilt",
+          "betrag": "150.00"
+        }
+      ],
+      "vergleichswert": {
+        "stichtag": "2026-12-01",
+        "restschuld": "950.00"
+      }
     }
   ],
   "eintraege_am_glaeubiger": [

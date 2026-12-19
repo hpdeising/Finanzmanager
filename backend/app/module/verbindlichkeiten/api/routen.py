@@ -73,6 +73,7 @@ from app.module.verbindlichkeiten.akten import (
     erfasse_schriftverkehr,
     erfasse_schriftverkehr_am_glaeubiger,
     erfasse_zahlung,
+    fehlende_angaben,
     freigaben,
     gib_frei,
     glaeubiger_sichtbar,
@@ -97,6 +98,7 @@ from app.module.verbindlichkeiten.akten import (
     loesche_wiedervorlage_am_glaeubiger,
     loesche_wiedervorlage_der_akte,
     loeschung,
+    markiere_vollstaendig,
     pruefe_glaeubiger,
     pruefe_recht,
     pruefe_vertreter,
@@ -105,6 +107,7 @@ from app.module.verbindlichkeiten.akten import (
     setze_oeffentlich_rechtlich,
     storniere_zahlung,
     stufen,
+    teile_nebenforderung_auf,
     texte_der_akte,
     uebertrage,
     uebertrage_akten_entfernter,
@@ -127,6 +130,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     AktenZeile,
     Angelegt,
     AufgabeAusgabe,
+    AufteilungEingabe,
     Berechnung,
     Bestaetigt,
     BestaetigungEingabe,
@@ -137,6 +141,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     ChronikEintrag,
     EreignisAusgabe,
     EreignisEingabe,
+    FehlendeAngabeAusgabe,
     FreigabeAusgabe,
     FreigabeEingabe,
     FristAusgabe,
@@ -195,6 +200,7 @@ from app.module.verbindlichkeiten.status import (
     laufendes_bestreiten,
     offenes_vergleichsangebot,
     ruht_am,
+    stand_uebernommen,
     status_berechnen,
     status_irrtuemlich,
     vereinbarter_vergleich,
@@ -1005,6 +1011,42 @@ def entferne_ereignis(
         loesche_ereignis(session, akte_id=akte_id, ereignis_id=ereignis_id)
 
 
+@router.post("/akten/{akte_id}/nebenforderung-aufteilung", status_code=status.HTTP_201_CREATED)
+def teile_nebenforderung(
+    akte_id: uuid.UUID, eingabe: AufteilungEingabe, session: Sitzung, person: PersonAbh
+) -> Angelegt:
+    """Nicht aufgeteilte Nebenforderung in Kosten und Zinsen aufteilen (E-65); ab Stufe
+    ``bearbeiten``.
+
+    Storno der Buchung ihres Betrags und Neubuchung der Teile nach Art und Betrag, in einer
+    Transaktion; bestehende Buchungen bleiben unverändert. Liefert die ID des Ereignisses
+    ``nebenforderung_aufgeteilt``.
+    """
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        return Angelegt(
+            id=teile_nebenforderung_auf(
+                session,
+                akte_id=akte_id,
+                kennung=eingabe.kennung,
+                teile=[umwandlung.bestandteil(t) for t in eingabe.teile],
+                tag=heute(),
+            )
+        )
+
+
+@router.post("/akten/{akte_id}/vollstaendig", status_code=status.HTTP_201_CREATED)
+def markiere_als_vollstaendig(akte_id: uuid.UUID, session: Sitzung, person: PersonAbh) -> Angelegt:
+    """Zeichen „Stand übernommen“ entfernen (Kap. 6, E-65); ab Stufe ``bearbeiten``.
+
+    Das ist das Ereignis ``als_vollstaendig_markiert`` mit dem heutigen Tag; nichts wird
+    überschrieben.
+    """
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        return Angelegt(id=markiere_vollstaendig(session, akte_id=akte_id, tag=heute()))
+
+
 def _vergleichsangebot(
     ereignisse: Sequence[Ereignis], stichtag: date, merkmale: frozenset[Merkmal]
 ) -> VergleichsangebotAusgabe | None:
@@ -1460,6 +1502,7 @@ def _verjaehrung_ausgabe(
                 ampel_aus_warnstufen(e.ende, e.warnstufen, stichtag) if e.ende is not None else None
             ),
             tage_bis=(e.ende - stichtag).days if e.ende is not None else None,
+            fehlt=e.fehlt,
             hinweise=list(e.hinweise),
         )
         for e in eintraege
@@ -1598,6 +1641,7 @@ def _detail(
             hauptforderung=ergebnis.hauptforderung,
             zinsen=ergebnis.zinsen,
             kosten=ergebnis.kosten,
+            nebenforderung=ergebnis.nebenforderung,
             restschuld=ergebnis.gesamt,
             ueberzahlung=ergebnis.ueberzahlung,
             abschnitte=[
@@ -1665,8 +1709,12 @@ def _detail(
                     )
                     for r in b.zinsregeln
                 ],
+                aufgeteilt_am=aufgeteilt_am,
             )
-            for b in inhalt.bestandteile
+            for b, aufgeteilt_am in (
+                *((b, None) for b in inhalt.bestandteile),
+                *inhalt.aufgeteilt,
+            )
         ],
         ereignisse=[
             EreignisAusgabe(
@@ -1708,6 +1756,19 @@ def _detail(
         verjaehrung_pflichthinweis=PFLICHTHINWEIS,
         hinweis_oeffentlich_rechtlich=hinweis_oeffentlich,
         status=akte_status,
+        fehlende_angaben=(
+            [
+                FehlendeAngabeAusgabe(
+                    angabe=f.angabe,
+                    bestandteil=f.bestandteil,
+                    titel_id=f.titel_id,
+                    ereignis_id=f.ereignis_id,
+                )
+                for f in fehlende_angaben(inhalt)
+            ]
+            if stand_uebernommen(inhalt.ereignisse)
+            else None
+        ),
         hinweise=hinweise,
         loeschung=loeschung,
         irrtuemlich=irrtum,

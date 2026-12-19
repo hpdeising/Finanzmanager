@@ -232,8 +232,10 @@ class Akte(Basis):
             name="reihenfolge_individuell",
         ),
         CheckConstraint(
-            "reihenfolge IS NULL OR (cardinality(reihenfolge) = 3"
-            " AND reihenfolge @> ARRAY['kosten', 'zinsen', 'hauptforderung'])",
+            "reihenfolge IS NULL OR (reihenfolge @> ARRAY['kosten', 'zinsen', 'hauptforderung']"
+            " AND reihenfolge <@ ARRAY['kosten', 'zinsen', 'hauptforderung', 'nebenforderung']"
+            " AND cardinality(reihenfolge) IN (3, 4)"
+            " AND cardinality(reihenfolge) = 3 + (reihenfolge @> ARRAY['nebenforderung'])::int)",
             name="reihenfolge_gruppen",
         ),
         ForeignKeyConstraint(
@@ -356,9 +358,9 @@ class TitelZeile(Basis):
         ForeignKey("akte.id", ondelete="CASCADE"), index=True
     )
     art: Mapped[str] = mapped_column(Text)
-    stelle: Mapped[str] = mapped_column(Text)
+    stelle: Mapped[str | None] = mapped_column(Text)  # optional seit E-65
     land: Mapped[str | None] = mapped_column(Text)
-    aktenzeichen: Mapped[str] = mapped_column(Text)
+    aktenzeichen: Mapped[str | None] = mapped_column(Text)  # optional seit E-65
     erlassen_am: Mapped[date | None] = mapped_column(Date)
     nachweis: Mapped[str] = mapped_column(Text)
     angelegt_am: Mapped[datetime] = mapped_column(
