@@ -19,7 +19,8 @@
 // dessen Aktenzeichen und fotografiert den Abschnitt an der Akte, die Seite des Vertreters und
 // ein Schreiben, das den Vertreter als Empfänger vorschlägt; die zweite Person sieht den
 // Vertreter über die Akte nur lesend. Zuletzt legt es einen behaupteten Titel an, ändert ihn
-// auf „liegt vor“ und erfasst eine Zustellung, die auf ihn verweist. In der Chronik der Akte
+// auf „liegt vor“ und erfasst eine Zustellung, die auf ihn verweist. Mit einem Stichtag zehn Tage
+// vor dem ersten Ende der Verjährung fotografiert es deren gelbe Ampel. In der Chronik der Akte
 // erfasst es zwei Einträge Schriftverkehr, fotografiert Formular, Angebot nach dem Speichern,
 // Liste und Suche und prüft dort Breite und Zielgrößen; die zweite Person sieht die Chronik nur
 // lesend. Auf der Seite des Gläubigers erfasst es einen Schriftverkehr am Gläubiger mit einem
@@ -702,6 +703,36 @@ async function oeffentlichAblauf(browser, akte) {
     await seite.getByRole("button", { name: "Als öffentlich-rechtlich kennzeichnen" }).waitFor();
     for (const text of konsole) {
       melde(`Konsole beim Kennzeichen öffentlich-rechtlich (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/**
+ * Ampel an der Verjährung (Fachkonzept Kap. 5.4, Kap. 10): Der Stichtag der Akte rückt auf zehn
+ * Tage vor das erste Ende, dann steht die Ampel auf Gelb. Der Stichtag gilt nur in der Seite.
+ */
+async function verjaehrungAmpelAblauf(browser, akte) {
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, akte, null);
+    const verjaehrung = seite.getByRole("region", { name: "Verjährung", exact: true });
+    const ende = verjaehrung.getByRole("cell", { name: /^\d\d\.\d\d\.\d{4}/ }).first();
+    await ende.waitFor();
+    const [tag, monat, jahr] = (await ende.innerText()).slice(0, 10).split(".").map(Number);
+    const stichtag = new Date(jahr, monat - 1, tag - 10);
+    const iso =
+      `${stichtag.getFullYear()}-${String(stichtag.getMonth() + 1).padStart(2, "0")}-` +
+      String(stichtag.getDate()).padStart(2, "0");
+    await seite.getByLabel("Stichtag", { exact: true }).fill(iso);
+    await verjaehrung.getByText("Gelb", { exact: true }).first().waitFor();
+    await verjaehrung.getByText("noch 10 Tage", { exact: false }).first().waitFor();
+    await ruhig(seite);
+    await verjaehrung.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "verjaehrung-ampel-gelb");
+    for (const text of konsole) {
+      melde(`Konsole bei der Ampel der Verjährung (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -1450,6 +1481,7 @@ async function alleSeiten(browser) {
   await vertreterAblauf(browser, akte);
   await titelAblauf(browser, akte);
   await oeffentlichAblauf(browser, akte);
+  await verjaehrungAmpelAblauf(browser, akte);
   await chronikAblauf(browser, akte);
   await glaeubigerEintraegeAblauf(browser, akte);
   await schriftstueckAblauf(browser, akte);

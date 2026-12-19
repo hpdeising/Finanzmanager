@@ -18,6 +18,7 @@ import { formatiereDatum, heute } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { AkteIrrtuemlich } from "./AkteIrrtuemlich";
+import { Ampel, restTage } from "./Ampel";
 import { AkteLoeschen } from "./AkteLoeschen";
 import { Aktentexte } from "./Aktentexte";
 import { VertreterUndAktenzeichen } from "./Aktenzeichen";
@@ -246,6 +247,7 @@ function VerjaehrungTabelle({
         <caption className="kern-sr-only">{beschriftung}</caption>
         <thead className="kern-table__header">
           <tr>
+            <th scope="col">Ampel</th>
             <th scope="col">Gegenstand</th>
             <th scope="col">Ende</th>
             <th scope="col">Norm</th>
@@ -255,11 +257,15 @@ function VerjaehrungTabelle({
         <tbody className="kern-table__body">
           {eintraege.map((v) => (
             <tr key={v.gegenstand}>
+              <td className="kern-table__cell">{v.ampel ? <Ampel ampel={v.ampel} /> : "–"}</td>
               <th scope="row" className="kern-table__cell">
                 <Bezeichnung {...gegenstandAnzeige(v, bestandteile)} />
               </th>
               <td className="kern-table__cell">
-                {v.ende ? formatiereDatum(v.ende) : "offen"}
+                {v.ende
+                  ? formatiereDatum(v.ende) +
+                    (v.tage_bis !== null ? `, ${restTage(v.tage_bis)}` : "")
+                  : "offen"}
                 {gleich.has(v.gegenstand) && (
                   <>
                     <br />

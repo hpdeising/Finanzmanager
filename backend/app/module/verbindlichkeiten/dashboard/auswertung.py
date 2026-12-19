@@ -101,15 +101,20 @@ class Fristeintrag:
 
 
 def ampel(frist: Frist, heute: date) -> Ampel:
-    """Ampel aus den Warnstufen der Frist (Kap. 5.4).
+    """Ampel aus den Warnstufen der Frist (Kap. 5.4); Regel in ``ampel_aus_warnstufen``."""
+    return ampel_aus_warnstufen(frist.ende, frist.warnstufen, heute)
 
-    Gelb ab der ersten Warnstufe, rot ab der zweiten und immer am letzten Tag der Frist. Hat
-    eine Frist nur eine Warnstufe (Information), bleibt sie bis zum letzten Tag gelb. Rot schon
-    ab der zweiten statt erst ab der letzten Warnstufe schützt den Schuldner (E-36): Bei einer
-    Notfrist sind das drei Tage statt einem.
+
+def ampel_aus_warnstufen(ende: date, stufen: Sequence[date], heute: date) -> Ampel:
+    """Ampel aus dem letzten Tag und den aufsteigenden Warnstufen (Kap. 5.4, Kap. 10).
+
+    Gelb ab der ersten Warnstufe, rot ab der zweiten und immer ab dem letzten Tag. Hat etwas
+    nur eine Warnstufe (Information, auch die Verjährung), bleibt es bis zum letzten Tag gelb.
+    Rot schon ab der zweiten statt erst ab der letzten Warnstufe schützt den Schuldner (E-36):
+    Bei einer Notfrist sind das drei Tage statt einem. Dieselbe Regel gilt für die Fristen im
+    Dashboard und für die Verjährung an der Akte.
     """
-    stufen = frist.warnstufen
-    if heute >= frist.ende or (len(stufen) >= 2 and heute >= stufen[1]):
+    if heute >= ende or (len(stufen) >= 2 and heute >= stufen[1]):
         return Ampel.ROT
     if stufen and heute >= stufen[0]:
         return Ampel.GELB

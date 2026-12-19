@@ -170,6 +170,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     ZinsregelSchema,
 )
 from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
+from app.module.verbindlichkeiten.dashboard import ampel_aus_warnstufen
 from app.module.verbindlichkeiten.db import Glaeubiger, Vertreter
 from app.module.verbindlichkeiten.domain import (
     HINWEIS_OEFFENTLICH_RECHTLICH,
@@ -1440,7 +1441,10 @@ def _berechne(inhalt: Akteninhalt, stichtag: date, stammdaten: Stammdaten) -> Er
     )
 
 
-def _verjaehrung_ausgabe(eintraege: Iterable[Verjaehrung]) -> list[VerjaehrungAusgabe]:
+def _verjaehrung_ausgabe(
+    eintraege: Iterable[Verjaehrung], stichtag: date
+) -> list[VerjaehrungAusgabe]:
+    """Verjährung je Gegenstand mit der Ampel zum ``stichtag`` (Kap. 5.4, Kap. 10)."""
     return [
         VerjaehrungAusgabe(
             gegenstand=e.gegenstand,
@@ -1452,6 +1456,10 @@ def _verjaehrung_ausgabe(eintraege: Iterable[Verjaehrung]) -> list[VerjaehrungAu
             hemmungstage=e.hemmungstage,
             neubeginn=e.neubeginn,
             warnstufen=list(e.warnstufen),
+            ampel=(
+                ampel_aus_warnstufen(e.ende, e.warnstufen, stichtag) if e.ende is not None else None
+            ),
+            tage_bis=(e.ende - stichtag).days if e.ende is not None else None,
             hinweise=list(e.hinweise),
         )
         for e in eintraege
@@ -1530,10 +1538,10 @@ def _detail(
                         t.id for t in inhalt.titel if t.nachweis is Nachweis.BEHAUPTET
                     },
                 )
-                verjaehrung = _verjaehrung_ausgabe(v.eintraege)
+                verjaehrung = _verjaehrung_ausgabe(v.eintraege, stichtag)
                 hinweise.extend(v.warnungen)
                 if (ohne := v.ohne_behauptete_titel) is not None:
-                    verjaehrung_ohne = _verjaehrung_ausgabe(ohne.eintraege)
+                    verjaehrung_ohne = _verjaehrung_ausgabe(ohne.eintraege, stichtag)
                     # Kennzeichen der
                     # Warnungen aus der Variante ohne den behaupteten Titel.
                     hinweise.extend(f"Ohne den behaupteten Titel: {w}" for w in ohne.warnungen)

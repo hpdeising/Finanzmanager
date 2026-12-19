@@ -314,6 +314,33 @@ def test_behaupteter_titel_verjaehrung_in_zwei_varianten(client: TestClient) -> 
     ]
 
 
+@pytest.mark.parametrize(
+    ("stichtag", "ohne_ampel", "ohne_tage"),
+    [
+        ("2024-12-01", "gelb", 30),
+        ("2024-11-30", "gruen", 31),
+        ("2024-12-30", "gelb", 1),
+        ("2024-12-31", "rot", 0),
+        ("2025-01-02", "rot", -2),
+    ],
+)
+def test_ampel_je_variante_zum_stichtag(
+    client: TestClient, stichtag: str, ohne_ampel: str, ohne_tage: int
+) -> None:
+    """Jede Variante hat ihre eigene Ampel nach denselben Regeln wie das Fristen-Widget.
+
+    Warnstufe der Verjährung 30 Tage vorher, Art Information (Kap. 5.4); gelb bis zum letzten
+    Tag, an ihm und danach rot (Kap. 10). ``tage_bis`` ist nach dem Ende negativ.
+    """
+    akte_id, _ = akte_mit_behauptetem_bescheid(client)
+    akte = detail(client, akte_id, stichtag)
+    [mit] = akte["verjaehrung"]
+    [ohne] = akte["verjaehrung_ohne_behauptete_titel"]
+    assert (mit["ampel"], ohne["ampel"]) == ("gruen", ohne_ampel)
+    assert ohne["tage_bis"] == ohne_tage
+    assert ohne["warnstufen"] == ["2024-12-01"]
+
+
 def test_restschuld_und_status_rechnen_mit_dem_behaupteten_titel(client: TestClient) -> None:
     akte_id, titel_id = akte_mit_behauptetem_bescheid(client)
     behauptet = detail(client, akte_id, "2025-01-01")
