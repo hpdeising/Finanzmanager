@@ -119,9 +119,17 @@ def festschreiben(
         for (art, konto), betrag in _differenz(berechnet, bereits).items():
             if betrag != 0:
                 ergebnis.append(Festschreibungsposten(stichtag, art, korrigiert, konto, betrag))
+    return sortiere(ergebnis, kennungen)
+
+
+def sortiere(
+    posten: Iterable[Festschreibungsposten], kennungen: Sequence[str]
+) -> tuple[Festschreibungsposten, ...]:
+    """Posten einer Festschreibung in der Reihenfolge aus Kap. 12: nach Art, darin die Buchungen
+    des eigenen Zeitraums vor den Korrekturen, darin die Konten der Bestandteile in der Reihenfolge
+    von ``kennungen`` mit ihren Zinskonten, dann Zahlungen, Zinsaufwand, Erlass."""
     rang = {kennung: nummer for nummer, kennung in enumerate(kennungen)}
-    ergebnis.sort(key=lambda p: _reihenfolge(p, rang))
-    return tuple(ergebnis)
+    return tuple(sorted(posten, key=lambda p: _reihenfolge(p, rang)))
 
 
 def _stand(ergebnis: Ergebnis) -> Stand:

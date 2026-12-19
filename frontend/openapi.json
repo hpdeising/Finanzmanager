@@ -2564,6 +2564,145 @@
         "title": "Feldtyp",
         "type": "string"
       },
+      "FestschreibungAusgabe": {
+        "description": "Festschreibung der Akte; ihr Zeitraum reicht vom Tag nach ``vorige`` bis einschließlich\n``stichtag``, ohne ``vorige`` alles bis zum Stichtag (Kap. 4.5).",
+        "properties": {
+          "buchungen": {
+            "items": {
+              "$ref": "#/components/schemas/FestschreibungsbuchungAusgabe"
+            },
+            "title": "Buchungen",
+            "type": "array"
+          },
+          "erfasst_am": {
+            "format": "date-time",
+            "title": "Erfasst Am",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          },
+          "vorige": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vorige"
+          }
+        },
+        "required": [
+          "id",
+          "stichtag",
+          "vorige",
+          "erfasst_am",
+          "buchungen"
+        ],
+        "title": "FestschreibungAusgabe",
+        "type": "object"
+      },
+      "FestschreibungEingabe": {
+        "additionalProperties": false,
+        "description": "Stichtag einer neuen Festschreibung (Kap. 5.2 Schritt 7, E-25).",
+        "properties": {
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stichtag"
+        ],
+        "title": "FestschreibungEingabe",
+        "type": "object"
+      },
+      "FestschreibungsbetragAusgabe": {
+        "description": "Betrag einer Buchung der Festschreibung auf einem Konto; Soll positiv, Haben negativ.",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "konto": {
+            "title": "Konto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "konto",
+          "betrag"
+        ],
+        "title": "FestschreibungsbetragAusgabe",
+        "type": "object"
+      },
+      "FestschreibungsbuchungAusgabe": {
+        "description": "Buchung einer Festschreibung; ``korrigiert`` ist bei einer Korrekturbuchung der Stichtag\ndes korrigierten Zeitraums (Kap. 5.2 Schritt 7).",
+        "properties": {
+          "art": {
+            "enum": [
+              "zinslauf",
+              "anrechnung",
+              "erlass"
+            ],
+            "title": "Art",
+            "type": "string"
+          },
+          "korrigiert": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Korrigiert"
+          },
+          "posten": {
+            "items": {
+              "$ref": "#/components/schemas/FestschreibungsbetragAusgabe"
+            },
+            "title": "Posten",
+            "type": "array"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "art",
+          "korrigiert",
+          "text",
+          "posten"
+        ],
+        "title": "FestschreibungsbuchungAusgabe",
+        "type": "object"
+      },
       "Format": {
         "enum": [
           "csv",
@@ -8302,6 +8441,106 @@
         "tags": [
           "verbindlichkeiten",
           "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/festschreibungen": {
+      "get": {
+        "description": "Festschreibungen der Akte nach Stichtag, mit gebuchten Beträgen je Konto und den\nKorrekturbuchungen (Kap. 4.5, 5.2 Schritt 7); ab Stufe ``lesen``.",
+        "operationId": "liste_festschreibungen_api_verbindlichkeiten_akten__akte_id__festschreibungen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FestschreibungAusgabe"
+                  },
+                  "title": "Response Liste Festschreibungen Api Verbindlichkeiten Akten  Akte Id  Festschreibungen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Festschreibungen",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      },
+      "post": {
+        "description": "Akte zum Stichtag festschreiben (Kap. 5.2 Schritt 7, E-25 bis E-28); ab Stufe\n``bearbeiten``, wie andere Änderungen an der Akte.\n\nBucht Zinsen, Anrechnung, Erlass und Korrekturbuchungen und sperrt die Konten der Akte bis\nzum Stichtag, alles in einer Transaktion. Der Stichtag liegt nach dem der vorigen\nFestschreibung und höchstens auf dem Vortag (422). Bucht gerade eine andere Transaktion auf\nder Akte, scheitert sie (409) und wird wiederholt. Eine mit Stand übernommene Akte, die noch\nnicht als vollständig markiert ist oder eine nicht aufgeteilte Nebenforderung hat, wird\nnicht festgeschrieben (409, E-65).",
+        "operationId": "neue_festschreibung_api_verbindlichkeiten_akten__akte_id__festschreibungen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FestschreibungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neue Festschreibung",
+        "tags": [
+          "verbindlichkeiten"
         ]
       }
     },

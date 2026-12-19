@@ -2,16 +2,16 @@
 """Übernahme mit Stand über die Schnittstelle (Fachkonzept Kap. 4.5, 5.3, 5.5, 6; E-65).
 
 Nebenforderung als Summe, Aufteilen, „Als vollständig markieren“, die Liste der fehlenden
-Angaben, Titel ohne Stelle und Aktenzeichen, Verjährung „erst nach Aufteilung“ und die Summe im
-Dashboard. Das Zeichen „Stand übernommen“ setzt nur die Übernahme; die Tests setzen es über
-dieselbe Funktion auf derselben Verbindung. Jeder Test läuft in einer äußeren Transaktion, die
-am Ende zurückgerollt wird. Alle Namen und Beträge sind erfunden.
+Angaben, Titel ohne Stelle und Aktenzeichen, Verjährung „erst nach Aufteilung“, die Summe im
+Dashboard und die Sperre der Festschreibung. Das Zeichen „Stand übernommen“ setzt nur die
+Übernahme; die Tests setzen es über dieselbe Funktion auf derselben Verbindung. Jeder Test läuft
+in einer äußeren Transaktion, die am Ende zurückgerollt wird. Alle Namen und Beträge sind erfunden.
 """
 
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -20,6 +20,7 @@ from sqlalchemy import Connection, Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import erzeuge_app
+from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import markiere_stand_uebernommen
 from tests.anmeldung import GUENSTIG, richte_ein
 
@@ -222,3 +223,24 @@ def test_dashboard_zaehlt_nebenforderung(umgebung: Umgebung) -> None:
     assert antwort.status_code == 200, antwort.text
     widget = antwort.json()
     assert (widget["nebenforderung"], widget["gesamt"]) == ("250.00", "1250.00")
+
+
+def test_festschreibung_gesperrt(umgebung: Umgebung) -> None:
+    """Keine Festschreibung, solange das Zeichen gilt oder die Nebenforderung nicht aufgeteilt
+    ist (E-65); die Schnittstelle antwortet mit 409 und nennt den Grund."""
+    client = umgebung.client
+    akte_id = akte(umgebung)
+    assert nebenforderung(client, akte_id).status_code == 201
+    vortag = (heute() - timedelta(days=1)).isoformat()
+
+    def festschreiben() -> Any:
+        return client.post(f"{V}/akten/{akte_id}/festschreibungen", json={"stichtag": vortag})
+
+    antwort = festschreiben()
+    assert antwort.status_code == 409, antwort.text
+    assert "als vollständig markiert" in antwort.json()["detail"]
+    assert client.post(f"{V}/akten/{akte_id}/vollstaendig").status_code == 201
+    antwort = festschreiben()
+    assert antwort.status_code == 409, antwort.text
+    assert "nach der Aufteilung" in antwort.json()["detail"]
+    assert client.get(f"{V}/akten/{akte_id}/festschreibungen").json() == []

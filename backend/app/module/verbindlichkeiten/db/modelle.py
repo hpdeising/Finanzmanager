@@ -722,3 +722,39 @@ class Herkunft(Basis):
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class Festschreibung(Basis):
+    """Festschreibung einer Akte zu einem Stichtag (Kap. 4.5, 5.2 Schritt 7; E-25).
+
+    Nur anhängend (Migration 0037). Die Stichtage einer Akte steigen streng; das prüft auch die
+    Datenbank. Der Zeitraum einer Festschreibung reicht vom Tag nach dem vorigen Stichtag bis
+    einschließlich ihres Stichtags. Sie wird auch gespeichert, wenn nichts zu buchen ist.
+    """
+
+    __tablename__ = "festschreibung"
+    __table_args__ = (UniqueConstraint("akte_id", "stichtag"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    akte_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("akte.id"))
+    stichtag: Mapped[date] = mapped_column(Date)
+    # Setzt der Trigger beim Einfügen (Migration 0037).
+    erfasst_am: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FestschreibungBuchung(Basis):
+    """Buchung einer Festschreibung (Kap. 4.5); nur anhängend (Migration 0037).
+
+    ``korrigiert`` verweist bei einer Korrekturbuchung auf die Festschreibung, deren Zeitraum
+    sie korrigiert, sonst ist es leer (Kap. 5.2 Schritt 7).
+    """
+
+    __tablename__ = "festschreibung_buchung"
+
+    festschreibung_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("festschreibung.id"), index=True
+    )
+    buchung_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("buchung.id"), primary_key=True)
+    korrigiert: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("festschreibung.id"), index=True
+    )

@@ -46,6 +46,7 @@ from app.module.verbindlichkeiten.akten import (
     AktenzeichenUnbekanntError,
     AkteUnbekanntError,
     EreignisUnbekanntError,
+    FestschreibungNichtMoeglichError,
     FreigabeUngueltigError,
     Glaeubigerangaben,
     GlaeubigerUnbekanntError,
@@ -74,6 +75,8 @@ from app.module.verbindlichkeiten.akten import (
     erfasse_schriftverkehr_am_glaeubiger,
     erfasse_zahlung,
     fehlende_angaben,
+    festschreibe,
+    festschreibungen,
     freigaben,
     gib_frei,
     glaeubiger_sichtbar,
@@ -142,6 +145,10 @@ from app.module.verbindlichkeiten.api.schemas import (
     EreignisAusgabe,
     EreignisEingabe,
     FehlendeAngabeAusgabe,
+    FestschreibungAusgabe,
+    FestschreibungEingabe,
+    FestschreibungsbetragAusgabe,
+    FestschreibungsbuchungAusgabe,
     FreigabeAusgabe,
     FreigabeEingabe,
     FristAusgabe,
@@ -241,6 +248,7 @@ def _fachfehler() -> Generator[None]:
     except (
         AkteGesperrtError,
         AkteHatBuchungenError,
+        FestschreibungNichtMoeglichError,
         IrrtuemlichNichtMoeglichError,
         StornoNichtMoeglichError,
         KontoBelegtError,
@@ -1211,6 +1219,73 @@ def storno(akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, person:
     with _fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         storniere_zahlung(session, akte_id=akte_id, ereignis_id=ereignis_id)
+
+
+@router.get("/akten/{akte_id}/festschreibungen")
+def liste_festschreibungen(
+    akte_id: uuid.UUID, session: Sitzung, person: PersonAbh
+) -> list[FestschreibungAusgabe]:
+    """Festschreibungen der Akte nach Stichtag, mit gebuchten Beträgen je Konto und den
+    Korrekturbuchungen (Kap. 4.5, 5.2 Schritt 7); ab Stufe ``lesen``."""
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "lesen")
+        return [
+            FestschreibungAusgabe(
+                id=f.id,
+                stichtag=f.stichtag,
+                vorige=f.vorige,
+                erfasst_am=f.erfasst_am,
+                buchungen=[
+                    FestschreibungsbuchungAusgabe(
+                        art=b.art.value,
+                        korrigiert=b.korrigiert,
+                        text=b.text,
+                        posten=[
+                            FestschreibungsbetragAusgabe(konto=p.konto, betrag=p.betrag)
+                            for p in b.posten
+                        ],
+                    )
+                    for b in f.buchungen
+                ],
+            )
+            for f in festschreibungen(session, akte_id=akte_id)
+        ]
+
+
+@router.post("/akten/{akte_id}/festschreibungen", status_code=status.HTTP_201_CREATED)
+def neue_festschreibung(
+    akte_id: uuid.UUID,
+    eingabe: FestschreibungEingabe,
+    session: Sitzung,
+    person: PersonAbh,
+    stammdaten: StammdatenAbh,
+) -> Angelegt:
+    """Akte zum Stichtag festschreiben (Kap. 5.2 Schritt 7, E-25 bis E-28); ab Stufe
+    ``bearbeiten``, wie andere Änderungen an der Akte.
+
+    Bucht Zinsen, Anrechnung, Erlass und Korrekturbuchungen und sperrt die Konten der Akte bis
+    zum Stichtag, alles in einer Transaktion. Der Stichtag liegt nach dem der vorigen
+    Festschreibung und höchstens auf dem Vortag (422). Bucht gerade eine andere Transaktion auf
+    der Akte, scheitert sie (409) und wird wiederholt. Eine mit Stand übernommene Akte, die noch
+    nicht als vollständig markiert ist oder eine nicht aufgeteilte Nebenforderung hat, wird
+    nicht festgeschrieben (409, E-65).
+    """
+    with _fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        try:
+            neu = festschreibe(
+                session,
+                haushalt_id=person.haushalt_id,
+                akte_id=akte_id,
+                stichtag=eingabe.stichtag,
+                heute=heute(),
+                reihe=stammdaten.basiszinsreihe,
+            )
+        except StammdatenError as fehler:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, f"Keine Festschreibung: {fehler}"
+            ) from fehler
+        return Angelegt(id=neu)
 
 
 @router.post("/akten/{akte_id}/aktenzeichen", status_code=status.HTTP_201_CREATED)

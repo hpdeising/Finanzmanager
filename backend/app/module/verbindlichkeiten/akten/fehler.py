@@ -47,6 +47,10 @@ class AkteGesperrtError(Exception):
     """Die Akte ist als irrtümlich angelegt geschlossen und nimmt nichts mehr an (E-46)."""
 
 
+class FestschreibungNichtMoeglichError(Exception):
+    """Die Akte lässt sich noch nicht festschreiben (E-65); die Meldung nennt den Grund."""
+
+
 class IrrtuemlichNichtMoeglichError(Exception):
     """Die Akte lässt sich nicht als irrtümlich angelegt schließen (E-46); die Meldung nennt den
     Grund."""

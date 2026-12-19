@@ -48,6 +48,7 @@ from app.module.verbindlichkeiten.akten.fehler import (
 from app.module.verbindlichkeiten.akten.glaeubiger import bereinigte_zeile, bereinigter_name
 from app.module.verbindlichkeiten.akten.irrtuemlich import pruefe_offen
 from app.module.verbindlichkeiten.akten.titel import ist_titel_der_akte
+from app.module.verbindlichkeiten.akten.zeitraum import buchungsdatum, sperre_neues_konto
 from app.module.verbindlichkeiten.db import (
     RICHTUNGEN,
     Akte,
@@ -101,6 +102,8 @@ KOSTENAUFWAND: Final[tuple[str, Kontoart, str]] = (
     "Kostenaufwand",
 )
 EXTERN: Final[tuple[str, Kontoart, str]] = (EXTERNE_MITTEL, "eigenkapital", "Externe Mittel")
+# Erst bei der ersten Festschreibung mit Erlass (Kap. 4.2, E-58).
+ERLASS: Final[tuple[str, Kontoart, str]] = ("verbindlichkeiten.erlass", "ertrag", "Erlass")
 
 # Ereignisse, die nur eine eigene Aktion oder die Übernahme erfasst (E-65), mit dem Grund.
 _EIGENE_AKTION: Final = {
@@ -243,6 +246,10 @@ def lege_bestandteil_an(
       Eröffnung. Dazu gehören Kosten vom Tag der Eröffnung oder davor, Kosten ohne
       ``entstanden_am`` sowie Hauptforderung und Zinsen.
 
+    Liegt die Wertstellung im festgeschriebenen Zeitraum der Akte, ist das Buchungsdatum der Tag
+    der Erfassung (E-26); neue Konten der Akte sperrt das Modul bis zu ihrem letzten Stichtag
+    (Kap. 5.2 Schritt 7).
+
     Raises:
         AkteUnbekanntError: bei unbekannter Akte.
         AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
@@ -301,15 +308,17 @@ def lege_bestandteil_an(
     gegen = _konto_mit_rolle(
         session, akte.haushalt_id, (KOSTENAUFWAND if neue_kosten else EROEFFNUNG)[0]
     )
+    wertstellung = bestandteil.entstanden_am or eroeffnet
     buche(
         session,
         haushalt_id=akte.haushalt_id,
         art=ART_KOSTEN if neue_kosten else ART_ENTSTEHUNG,
-        wertstellung=bestandteil.entstanden_am or eroeffnet,
+        wertstellung=wertstellung,
         postings=[
             PostingEingabe(gegen.id, bestandteil.betrag),
             PostingEingabe(konto.id, -bestandteil.betrag),
         ],
+        buchungsdatum=buchungsdatum(session, akte_id, wertstellung),
     )
     session.flush()
     return zeile.id
@@ -380,7 +389,8 @@ def erfasse_zahlung(session: Session, *, akte_id: uuid.UUID, zahlung: Zahlung) -
     """Zahlung buchen und als Ereignis ``zahlung`` erfassen; liefert die ID des Ereignisses.
 
     Buchung ``verbindlichkeiten.zahlung``: Soll Zahlungen, Haben Externe Mittel (Kap. 4.3).
-    Das Ereignis trägt die Wertstellung als Datum.
+    Das Ereignis trägt die Wertstellung als Datum. Liegt sie im festgeschriebenen Zeitraum der
+    Akte, ist das Buchungsdatum der Tag der Erfassung (E-26).
 
     Raises:
         AkteUnbekanntError: bei unbekannter Akte.
@@ -398,6 +408,7 @@ def erfasse_zahlung(session: Session, *, akte_id: uuid.UUID, zahlung: Zahlung) -
             PostingEingabe(zahlungskonto.id, zahlung.betrag),
             PostingEingabe(extern.id, -zahlung.betrag),
         ],
+        buchungsdatum=buchungsdatum(session, akte_id, zahlung.datum),
     )
     zeile = EreignisZeile(
         akte_id=akte_id, typ=Ereignistyp.ZAHLUNG.value, datum=zahlung.datum, buchung_id=buchung.id
@@ -411,6 +422,8 @@ def storniere_zahlung(session: Session, *, akte_id: uuid.UUID, ereignis_id: uuid
     """Buchung einer falsch erfassten Zahlung stornieren (Kap. 4.1, E-18, E-26).
 
     Danach gilt die Zahlung als nie geschehen; das Ereignis bleibt mit seiner Buchung erhalten.
+    Liegt ihre Wertstellung im festgeschriebenen Zeitraum, steht das Storno im offenen, mit dem
+    Tag der Erfassung als Buchungsdatum (E-26).
 
     Raises:
         EreignisUnbekanntError: wenn das Ereignis nicht zur Akte gehört.
@@ -423,7 +436,14 @@ def storniere_zahlung(session: Session, *, akte_id: uuid.UUID, ereignis_id: uuid
     if zeile.buchung_id is None:
         msg = "Storniert wird nur eine Zahlung."
         raise EingabeUngueltigError(msg)
-    storniere(session, buchung_id=zeile.buchung_id)
+    original = session.get(Buchung, zeile.buchung_id)
+    if original is None:
+        raise EreignisUnbekanntError(str(ereignis_id))
+    storniere(
+        session,
+        buchung_id=original.id,
+        buchungsdatum=buchungsdatum(session, akte_id, original.wertstellung),
+    )
     session.flush()
 
 
@@ -737,6 +757,33 @@ def _konten_des_haushalts(session: Session, haushalt_id: uuid.UUID) -> None:
             )
 
 
+def erlasskonto(session: Session, haushalt_id: uuid.UUID) -> Konto:
+    """Ertragskonto „Erlass“ des Haushalts; legt es an, wenn es fehlt (Kap. 4.2, E-58).
+
+    Es entsteht bei der ersten Festschreibung, die einen Erlass bucht. Dieselbe
+    Advisory-Sperre wie bei den übrigen Konten des Haushalts verhindert ein doppeltes Anlegen.
+    """
+    session.execute(
+        select(func.pg_advisory_xact_lock(_NAMENSRAUM, func.hashtext(str(haushalt_id))))
+    )
+    rolle, kontoart, bezeichnung = ERLASS
+    konto = _finde_konto(session, haushalt_id, rolle)
+    if konto is None:
+        konto = lege_konto_an(
+            session,
+            haushalt_id=haushalt_id,
+            kontoart=kontoart,
+            rolle=rolle,
+            bezeichnung=bezeichnung,
+        )
+    return konto
+
+
+def finde_konto(session: Session, haushalt_id: uuid.UUID, rolle: str) -> Konto | None:
+    """Konto des Haushalts mit dieser Rolle (Kap. 4.2); ``None``, wenn es fehlt."""
+    return _finde_konto(session, haushalt_id, rolle)
+
+
 def _finde_konto(session: Session, haushalt_id: uuid.UUID, rolle: str) -> Konto | None:
     return session.scalars(
         select(Konto)
@@ -765,6 +812,7 @@ def _verknuepfe(
     )
     session.add(AkteKonto(akte_id=akte.id, konto_id=konto.id))
     session.flush()
+    sperre_neues_konto(session, akte.id, konto.id)
     return konto
 
 

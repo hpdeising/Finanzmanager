@@ -6,6 +6,7 @@ der Absender und die Herkunftsschlüssel einer Übernahme (E-63). Bei Verknüpfu
 die Entität die Seite, zu der die Verknüpfung gehört: die Akte, auch beim Aktenzeichen; beim
 Beleg das Ereignis; beim Dokument am Gläubiger der Gläubiger. Eine Wiedervorlage hängt an einer
 Akte oder an einem Gläubiger und steht unter ihrer eigenen ID, ebenso ein Herkunftsschlüssel.
+Eine Festschreibung steht unter ihrer Akte, jede ihrer Buchungen unter der Festschreibung.
 """
 
 from app.kern.audit import REGISTER, Protokolliert
@@ -28,5 +29,7 @@ for _eintrag in (
     Protokolliert("wiedervorlage"),
     Protokolliert("absender", entitaet="benutzer_id"),
     Protokolliert("herkunft"),
+    Protokolliert("festschreibung", entitaet="akte_id"),
+    Protokolliert("festschreibung_buchung", entitaet="festschreibung_id"),
 ):
     REGISTER.melde_an(_eintrag)
