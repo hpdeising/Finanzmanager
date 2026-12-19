@@ -31,8 +31,8 @@ function anzahl(zahl: number, eins: string, mehrere: string): string {
   return `${zahl} ${zahl === 1 ? eins : mehrere}`;
 }
 
-/** Was noch offen ist. Texte nennt die Anzeige nur, solange welche offen sind.
- *  Vorschlag für den Wortlaut, den Henry entscheidet (M9b): „Noch 2 Dokumente und 3 Texte.“ */
+/** Was noch offen ist, etwa „Noch 2 Dokumente und 3 Texte.“ Texte nennt die Anzeige nur,
+ *  solange welche offen sind. */
 export function offenText({ dokumente, texte }: Offen): string {
   const teile = [anzahl(dokumente, "Dokument", "Dokumente")];
   if (texte > 0) {
@@ -119,7 +119,6 @@ export function Schluesselwechsel({
   return (
     <section className="kern-stack" aria-label="Schlüsselwechsel">
       <Meldung art="info">
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): „Dokumente und Texte“. */}
         Nach dem Entfernen einer Person verschlüsselt der Finanzmanager alle Dokumente und Texte mit
         einem neuen Schlüssel.{" "}
         {anzeige.offen === null ? "Das läuft gerade." : offenText(anzeige.offen)} Bitte die Seite

@@ -17,7 +17,7 @@ type Art = Schemas["Vertreterart"];
 
 type Feld = "ansprechpartner" | "telefon" | "email";
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Beschriftungen wie beim Gläubiger.
+// Beschriftungen wie beim Gläubiger.
 const KONTAKT: { name: Feld; titel: string; modus: "text" | "tel" | "email" }[] = [
   { name: "ansprechpartner", titel: "Ansprechpartner", modus: "text" },
   { name: "telefon", titel: "Telefon", modus: "tel" },
@@ -104,7 +104,6 @@ export function VertreterFelder({
                 {v.name} ({VERTRETERART[v.art]})
               </option>
             ))}
-            {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
             <option value={NEU}>Neuen Vertreter anlegen …</option>
           </select>
         </div>
@@ -222,13 +221,11 @@ export function Vertreter({ id }: { id: string }) {
     <article className="kern-stack">
       <hgroup className="kern-hgroup">
         <h1 className="kern-heading-large">{v.name}</h1>
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Unterzeile. */}
         <p className="kern-subline">Vertreter · {VERTRETERART[v.art]}</p>
       </hgroup>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {!v.bearbeiten && (
         <Meldung art="info">
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
           Du siehst diesen Vertreter über eine Akte. Ändern kann ihn nur, wer ihn angelegt hat.
         </Meldung>
       )}
@@ -262,7 +259,6 @@ export function Vertreter({ id }: { id: string }) {
         <form className="kern-stack" onSubmit={(e) => void speichere(e)}>
           {v.notiz_nicht_lesbar && (
             <Meldung art="warning">
-              {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
               Die bisherige Notiz lässt sich nicht öffnen; ihr Feld ist leer. Speichern ersetzt sie
               durch das, was im Feld steht.
             </Meldung>

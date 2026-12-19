@@ -162,7 +162,13 @@ describe("Chronik", () => {
     const text = screen.getByRole("textbox", { name: /^Text/ }) as HTMLTextAreaElement;
     expect(text.maxLength).toBe(10000);
     expect(text.required).toBe(true);
-    expect((screen.getByRole("textbox", { name: /^Art/ }) as HTMLInputElement).maxLength).toBe(300);
+    const art = screen.getByRole("textbox", { name: /^Art/ }) as HTMLInputElement;
+    expect(art.maxLength).toBe(300);
+    // Wortlaut entschieden am 18.12.2026: Die Art ist lesbar gespeichert (E-62).
+    expect(document.getElementById(art.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Etwa Brief, E-Mail, Telefonat oder Gespräch. Wird unverschlüsselt gespeichert, nichts " +
+        "Vertrauliches eintragen.",
+    );
     expect(await barrieren(document.body)).toEqual([]);
     fireEvent.change(screen.getByLabelText("Datum"), { target: { value: "2024-03-05" } });
     fireEvent.change(screen.getByLabelText(/^Uhrzeit/), { target: { value: "09:30" } });

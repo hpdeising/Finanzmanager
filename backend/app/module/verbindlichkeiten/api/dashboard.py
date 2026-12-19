@@ -64,7 +64,7 @@ for _reihenfolge, (_name, _titel) in enumerate(
         ("zinszuwachs", "Zinszuwachs"),
         ("status", "Status"),
         ("nachwirkung", "Nachwirkung"),
-        # Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Titel des Widgets.
+        # Titel des Widgets.
         ("wiedervorlagen", "Wiedervorlagen"),
     ),
     start=1,

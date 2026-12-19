@@ -56,10 +56,12 @@ NORMEN: dict[str, set[str]] = {
 NORM = re.compile(r"§+ [^()]*?(?:BGB|ZPO)(?: analog)?|Art\. \d+[^()]*?DSGVO")
 
 
-def erzeuge(art: Schreibenart, felder: dict[str, str | bool]) -> list[str]:
+def erzeuge(
+    art: Schreibenart, felder: dict[str, str | bool], *, behaupteter_titel: bool = False
+) -> list[str]:
     werte = kontext(
         art,
-        akte=Aktenangaben("Muster Inkasso GmbH", "AZ-7"),
+        akte=Aktenangaben("Muster Inkasso GmbH", "AZ-7", behaupteter_titel=behaupteter_titel),
         absender=Postanschrift("Erika Beispiel", ("Testweg 1",), "12345", "Beispielstadt"),
         empfaenger=Postanschrift("Muster Inkasso GmbH", ("Postfach 1",), "54321", "Musterort"),
         felder=felder,
@@ -132,6 +134,31 @@ def test_v01_abtretung() -> None:
         "– falls die Forderung abgetreten wurde: den ursprünglichen Gläubiger und das Datum "
         "der Abtretung." in schreiben
     )
+
+
+KOPIE_DES_TITELS = (
+    "Bitte senden Sie mir außerdem eine Kopie des Titels, auf den Sie die Forderung stützen."
+)
+
+
+@pytest.mark.parametrize("nummer", NUMMERN)
+@pytest.mark.parametrize("behauptet", [False, True])
+def test_kopie_des_titels_nur_in_v01_bei_behauptetem_titel(nummer: str, behauptet: bool) -> None:
+    """Entscheidung vom 18.12.2026: V-01 bittet bei einem nur behaupteten Titel um eine Kopie
+    (Kap. 5.5, E-59); ohne ihn fehlt der Satz, auch als leerer Absatz."""
+    absaetze = erzeuge(schreibenart(nummer), FELDER[nummer], behaupteter_titel=behauptet)
+    _, schreiben = teile(absaetze)
+    erwartet = behauptet and nummer == "V-01"
+    assert (KOPIE_DES_TITELS in schreiben) is erwartet
+    if nummer == "V-01":
+        aufstellung = absaetze.index(
+            "Bitte senden Sie mir die Aufstellung an die oben genannte Anschrift."
+        )
+        assert absaetze[aufstellung + 1] == (
+            KOPIE_DES_TITELS
+            if behauptet
+            else "Dieses Schreiben ist kein Anerkenntnis der Forderung."
+        )
 
 
 def test_v02_vollstreckung_und_hinweis_zur_verjaehrung() -> None:

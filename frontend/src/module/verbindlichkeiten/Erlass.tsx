@@ -2,7 +2,6 @@
 // Vorschlag, den Rest zu erlassen (Fachkonzept Kap. 6, E-58): Ist der Betrag eines vereinbarten
 // Vergleichs bezahlt, schlägt das Programm vor, den Rest zu erlassen. Gebucht wird der Erlass nur,
 // wenn der Nutzer ihn ausdrücklich mit einem Datum erfasst; von selbst geschieht nichts.
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): alle neuen Texte dieser Datei.
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext } from "../../kern/api/client";

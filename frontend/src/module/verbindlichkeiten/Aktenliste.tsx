@@ -89,7 +89,6 @@ export function Aktenliste() {
                       <>
                         {" "}
                         <span className="kern-badge kern-badge--info">
-                          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
                           <span className="kern-label">ruht</span>
                         </span>
                       </>

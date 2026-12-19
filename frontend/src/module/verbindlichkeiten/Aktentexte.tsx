@@ -21,7 +21,7 @@ export const AKTENTEXTE: {
   zeilen: number;
   hinweis?: string;
 }[] = [
-  // Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Beschriftungen und Hinweise.
+  // Beschriftungen und Hinweise.
   {
     name: "rechtsgrund",
     titel: "Rechtsgrund",
@@ -87,7 +87,6 @@ export function Aktentexte({ akteId, bearbeiten }: { akteId: string; bearbeiten:
 
   return (
     <section aria-labelledby="aktentexte" className="kern-stack">
-      {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift. */}
       <h2 className="kern-heading-medium" id="aktentexte">
         Rechtsgrund, Notiz und Einschätzung
       </h2>
@@ -126,7 +125,6 @@ export function Aktentexte({ akteId, bearbeiten }: { akteId: string; bearbeiten:
         <form className="kern-stack" onSubmit={(e) => void speichere(e)}>
           {texte.nicht_lesbar.length > 0 && (
             <Meldung art="warning">
-              {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
               Ein bisheriger Text lässt sich nicht öffnen; sein Feld ist leer. Speichern ersetzt ihn
               durch das, was im Feld steht.
             </Meldung>

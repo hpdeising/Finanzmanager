@@ -3,9 +3,10 @@
 
 Gleich: Die Akte wird übernommen. Abweichend: Sie wird nicht übernommen, die Differenz steht nur
 in der Ausgabe des Skripts, nie im Protokoll. Abweichend mit Bestätigung: Sie wird übernommen,
-die Begründung steht verschlüsselt in der Notiz. Fehlt ein Stammdatensatz zum Stichtag, scheitert
-die Akte; geschätzt wird nie. Eine scheiternde Akte lässt die übrigen stehen. Grundlage ist der
-konstruierte Fall GK-0001 mit der Restschuld 1794.57 zum 31.08.2025. Alle Werte sind erfunden.
+die Begründung steht verschlüsselt in der Notiz, die Ausgabe nennt die Abweichung in einer
+Zeile. Fehlt ein Stammdatensatz zum Stichtag, scheitert die Akte; geschätzt wird nie. Eine
+scheiternde Akte lässt die übrigen stehen. Grundlage ist der konstruierte Fall GK-0001 mit der
+Restschuld 1794.57 zum 31.08.2025. Alle Werte sind erfunden.
 """
 
 import logging
@@ -90,6 +91,38 @@ def test_abweichend_wird_nicht_uebernommen(
     assert "1794" not in caplog.text
     assert uebernommen(app, person) == []
     assert anzahl_akten(app, person) == 0
+
+
+@pytest.mark.parametrize("echt", [False, True])
+def test_bestaetigte_abweichung_steht_als_zeile_in_der_ausgabe(
+    app: Engine, person: Person, ablage: Ablage, caplog: pytest.LogCaptureFixture, echt: bool
+) -> None:
+    """Entscheidung vom 18.12.2026: eine Zeile mit dem Herkunftsschlüssel, nach dem Muster der
+    abgelehnten Abweichung; im Protokoll nur als Zahl."""
+    caplog.set_level(logging.DEBUG)
+    eingabe = akte(restschuld="1800.00", abweichung_bestaetigt=True, begruendung=BEGRUENDUNG)
+    bericht = lauf(app, person, ablage, paket(eingabe), echt=echt)
+    assert zahlen(bericht)["akten"] == (1, 1, 0, 0), bericht.zeilen()
+    assert (
+        "  übernommen: /akten/0 (A-1): /akten/0/vergleichswert/restschuld: Gegenprobe: Die"
+        " berechnete Restschuld weicht um -5.43 Euro ab. Übernommen mit abweichung_bestaetigt."
+    ) in bericht.zeilen()
+    assert "akten: 1 gelesen, 1 übernommen, davon 1 mit Hinweis, 0 übersprungen, 0 gescheitert" in (
+        bericht.protokoll()
+    )
+    for text in (bericht.protokoll(), caplog.text):
+        assert "5.43" not in text
+        assert "1800" not in text
+        assert "1794" not in text
+        assert BEGRUENDUNG not in text
+
+
+def test_gleich_mit_bestaetigung_ohne_zeile(app: Engine, person: Person, ablage: Ablage) -> None:
+    eingabe = akte(abweichung_bestaetigt=True, begruendung=BEGRUENDUNG)
+    bericht = lauf(app, person, ablage, paket(eingabe))
+    assert zahlen(bericht)["akten"] == (1, 1, 0, 0), bericht.zeilen()
+    assert bericht.meldungen == []
+    assert "Hinweis" not in bericht.protokoll()
 
 
 def test_abweichend_mit_bestaetigung_wird_uebernommen(

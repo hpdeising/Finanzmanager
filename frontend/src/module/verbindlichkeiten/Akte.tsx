@@ -70,7 +70,6 @@ function angabenText(
     return erlassText(e.umfang, e.bestandteile, bestandteile);
   }
   if (e.typ === "vertreterwechsel") {
-    // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
     return e.vertreter ? e.vertreter.name : "kein Vertreter";
   }
   if (e.typ !== "eintragungsanordnung") return "";
@@ -92,7 +91,7 @@ function bestreitenText(
   return BESTREITENSUMFANG[umfang] + (betrag ? `: ${formatiereBetrag(betrag)}` : "");
 }
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Angaben zum Erlass (E-58, P-27).
+// Angaben zum Erlass (E-58, P-27).
 /** Umfang und gewählte Bestandteile, etwa „ein Betrag, nur auf: Vorgerichtliche Kosten“. */
 function erlassText(
   umfang: Schemas["EreignisAusgabe"]["umfang"],
@@ -107,7 +106,7 @@ function erlassText(
   return ERLASSUMFANG[umfang] + (namen.length > 0 ? `, nur auf: ${namen.join(", ")}` : "");
 }
 
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Angaben zum Vergleich (E-58).
+// Angaben zum Vergleich (E-58).
 /** Wer den Vergleich anbietet und bis wann, etwa „vom Schuldner, gültig bis 31.01.2026“. */
 function angebotText(von: Schemas["Vergleichspartei"] | null, gueltigBis: string | null): string {
   return [
@@ -233,10 +232,13 @@ function VerjaehrungTabelle({
   eintraege,
   bestandteile,
   beschriftung,
+  gleich = new Set<string>(),
 }: {
   eintraege: Schemas["VerjaehrungAusgabe"][];
   bestandteile: Schemas["BestandteilAusgabe"][];
   beschriftung: string;
+  /** Gegenstände, deren Ende mit und ohne den behaupteten Titel dasselbe ist. */
+  gleich?: Set<string>;
 }) {
   return (
     <div className="kern-table-responsive">
@@ -256,7 +258,15 @@ function VerjaehrungTabelle({
               <th scope="row" className="kern-table__cell">
                 <Bezeichnung {...gegenstandAnzeige(v, bestandteile)} />
               </th>
-              <td className="kern-table__cell">{v.ende ? formatiereDatum(v.ende) : "offen"}</td>
+              <td className="kern-table__cell">
+                {v.ende ? formatiereDatum(v.ende) : "offen"}
+                {gleich.has(v.gegenstand) && (
+                  <>
+                    <br />
+                    <span className="kern-body kern-body--small">mit und ohne Titel gleich</span>
+                  </>
+                )}
+              </td>
               <td className="kern-table__cell">{v.norm}</td>
               <td className="kern-table__cell">{v.hinweise.join(" ") || "–"}</td>
             </tr>
@@ -267,9 +277,22 @@ function VerjaehrungTabelle({
   );
 }
 
+/** Gegenstände mit demselben, bestimmten Ende in beiden Varianten. */
+export function gleichesEnde(
+  mit: Schemas["VerjaehrungAusgabe"][],
+  ohne: Schemas["VerjaehrungAusgabe"][],
+): Set<string> {
+  const ende = new Map(ohne.map((v) => [v.gegenstand, v.ende]));
+  return new Set(
+    mit.filter((v) => v.ende !== null && ende.get(v.gegenstand) === v.ende).map((v) => v.gegenstand),
+  );
+}
+
 /**
  * Verjährung bei einem Titel, den der Gläubiger nur behauptet: beide Varianten nebeneinander,
- * als ungeklärt markiert, mit dem Vorschlag, eine Kopie des Titels anzufordern.
+ * als ungeklärt markiert, mit dem Vorschlag, eine Kopie des Titels anzufordern. Ein Ende, das
+ * mit und ohne den Titel dasselbe ist, steht nur einmal, mit Zusatz (Entscheidung vom
+ * 18.12.2026); bleibt ohne den Titel nichts anderes, entfällt diese Variante.
  */
 function UngeklaerteVerjaehrung({
   akteId,
@@ -282,6 +305,8 @@ function UngeklaerteVerjaehrung({
   ohne: Schemas["VerjaehrungAusgabe"][];
   bestandteile: Schemas["BestandteilAusgabe"][];
 }) {
+  const gleich = gleichesEnde(mit, ohne);
+  const nurOhne = ohne.filter((v) => !gleich.has(v.gegenstand));
   const varianten = [
     {
       id: "verjaehrung-mit-titel",
@@ -289,23 +314,25 @@ function UngeklaerteVerjaehrung({
       beschriftung: "Verjährung mit dem behaupteten Titel",
       eintraege: mit,
     },
-    {
-      id: "verjaehrung-ohne-titel",
-      titel: "Ohne den behaupteten Titel",
-      beschriftung: "Verjährung ohne den behaupteten Titel",
-      eintraege: ohne,
-    },
+    ...(nurOhne.length > 0 || ohne.length === 0
+      ? [
+          {
+            id: "verjaehrung-ohne-titel",
+            titel: "Ohne den behaupteten Titel",
+            beschriftung: "Verjährung ohne den behaupteten Titel",
+            eintraege: nurOhne,
+          },
+        ]
+      : []),
   ];
   return (
     <>
-      {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Hinweis, Überschriften und
-          Markierung der beiden Varianten. */}
       <Meldung art="warning">
         Die Verjährung ist ungeklärt. Mindestens ein Titel ist nur vom Gläubiger behauptet. Deshalb
         stehen hier zwei Varianten: mit dem Titel und so, als gäbe es ihn nicht. Welche gilt, klärt
         erst eine Kopie des Titels. Fordere sie beim Gläubiger an, etwa mit dem Schreiben V-01
         (Anforderung einer Forderungsaufstellung), und bitte darin ausdrücklich um eine Kopie des
-        Titels. Bis dahin rechne mit dem früheren Ende.{" "}
+        Titels. Bis dahin zählt bei der Warnung vor einem Ratenangebot schon das frühere Ende.{" "}
         <a className="kern-link" href={`#/akten/${akteId}/schreiben`}>
           Schreiben entwerfen
         </a>
@@ -323,6 +350,7 @@ function UngeklaerteVerjaehrung({
               eintraege={v.eintraege}
               bestandteile={bestandteile}
               beschriftung={v.beschriftung}
+              gleich={gleich}
             />
           ) : (
             <p className="kern-body">Keine Verjährung berechnet.</p>
@@ -442,15 +470,12 @@ export function Akte({ id }: { id: string }) {
         <p className="kern-subline">
           Aktenzeichen{" "}
           {akte.aktenzeichen.find((z) => z.stelle === "glaeubiger")?.aktenzeichen ?? "–"}
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): „eröffnet am“. */}
           {` · eröffnet am ${formatiereDatum(akte.eroeffnet_am)}`}
           {akte.verbraucherdarlehen ? " · Verbraucherdarlehen" : ""}
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Kennzeichen im Kopf. */}
           {akte.oeffentlich_rechtlich ? " · öffentlich-rechtlich" : ""}
         </p>
       </hgroup>
       <p className="kern-body">
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Verweis auf den Gläubiger. */}
         <a className="kern-link" href={`#/glaeubiger/${akte.glaeubiger_id}`}>
           Angaben zum Gläubiger
         </a>
@@ -462,7 +487,6 @@ export function Akte({ id }: { id: string }) {
         (Forderungsaufstellung, Ratenangebot, Quittung, Löschung, Datenkopie, Verjährung)
       </p>
       <p className="kern-body">
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Verweis auf die Chronik. */}
         <a className="kern-link" href={`#/akten/${id}/chronik`}>
           Chronik und Schriftverkehr
         </a>{" "}
@@ -532,7 +556,6 @@ export function Akte({ id }: { id: string }) {
             )}
             {s?.merkmale.includes("ruhend") && (
               <Meldung art="info">
-                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
                 Die Akte ruht. Fristen und Verjährung laufen weiter, Warnungen bleiben; in Listen
                 steht sie am Ende.
               </Meldung>
@@ -590,7 +613,6 @@ export function Akte({ id }: { id: string }) {
             </h2>
             {schriftverkehr > 0 && (
               <p className="kern-body">
-                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
                 {schriftverkehr === 1
                   ? "Ein Schriftverkehr steht"
                   : `${schriftverkehr} Einträge Schriftverkehr stehen`}{" "}

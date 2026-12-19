@@ -3,8 +3,6 @@
 // etwa eine Auskunft nach Art. 15 DSGVO oder ein Brief zu allen Forderungen zugleich. Sie
 // gehören dem, der sie anlegt; in einem getrennten Haushalt sieht nur er sie. Filter und Suche
 // wie in der Chronik einer Akte; die Dokumente dazu liegen am Gläubiger, nie an einer Akte.
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): alle neuen Texte dieses Abschnitts,
-// auch Leertexte, Spalte und Meldungen.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext } from "../../kern/api/client";
@@ -122,7 +120,6 @@ export function GlaeubigerEintraege({ glaeubigerId }: { glaeubigerId: string }) 
   return (
     <>
       <section aria-labelledby="glaeubiger-schriftverkehr" className="kern-stack">
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift und Hinweis. */}
         <h2 className="kern-heading-medium" id="glaeubiger-schriftverkehr">
           Schriftverkehr am Gläubiger
         </h2>
@@ -188,7 +185,6 @@ export function GlaeubigerEintraege({ glaeubigerId }: { glaeubigerId: string }) 
         {gespeichert && <Meldung art="success">Gespeichert.</Meldung>}
         {bearbeitung.nichtLesbar && (
           <Meldung art="warning">
-            {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
             Der bisherige Text lässt sich nicht öffnen; sein Feld ist leer. Speichern ersetzt ihn
             durch das, was im Feld steht.
           </Meldung>

@@ -27,6 +27,9 @@ zu der oben genannten Forderung bitte ich Sie um eine vollständige und nachvoll
 – alle Zahlungen mit Datum und Betrag und wie Sie sie auf Kosten, Zinsen und Hauptforderung angerechnet haben,
 – falls die Forderung abgetreten wurde: den ursprünglichen Gläubiger und das Datum der Abtretung.
 Bitte senden Sie mir die Aufstellung an die oben genannte Anschrift.
+{%p if behaupteter_titel %}
+Bitte senden Sie mir außerdem eine Kopie des Titels, auf den Sie die Forderung stützen.
+{%p endif %}
 Dieses Schreiben ist kein Anerkenntnis der Forderung.
 Mit freundlichen Grüßen
 

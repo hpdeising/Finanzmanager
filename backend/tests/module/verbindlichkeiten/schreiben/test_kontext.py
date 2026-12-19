@@ -62,7 +62,13 @@ def test_gemeinsame_platzhalter() -> None:
         "datum": "08.12.2026",
         "glaeubiger": "Muster Inkasso GmbH",
         "zeichen": "AZ-7",
+        "behaupteter_titel": False,
     }
+
+
+def test_behaupteter_titel() -> None:
+    akte = Aktenangaben("Muster Inkasso GmbH", "AZ-7", behaupteter_titel=True)
+    assert baue("V-01", akte=akte)["behaupteter_titel"] is True
 
 
 def test_ohne_aktenzeichen() -> None:

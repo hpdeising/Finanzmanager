@@ -42,7 +42,7 @@ WIDGET: Final = f"{PFAD}/dashboard/stand"
 
 router = APIRouter(prefix=PFAD, tags=["liquiditaet"])
 
-# Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Titel des Widgets. Die Reihenfolge
+# Titel des Widgets. Die Reihenfolge
 # stellt es hinter die Widgets anderer Module, ohne sie zu kennen.
 REGISTER.melde_an(Widget("liquiditaet.stand", "Liquidität", WIDGET, reihenfolge=100))
 

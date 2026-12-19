@@ -213,9 +213,13 @@ describe("Akte", () => {
     expect(ohne?.textContent).toContain("31.12.2024");
     expect(ohne?.textContent).not.toContain("17.05.2052");
     expect(screen.queryByText("Verjährung je Gegenstand")).toBeNull();
-    expect(screen.getByText(/Die Verjährung ist ungeklärt\./).textContent).toContain(
-      "Kopie des Titels",
+    const hinweis = screen.getByText(/Die Verjährung ist ungeklärt\./).textContent;
+    expect(hinweis).toContain("Kopie des Titels");
+    // Entscheidung vom 19.12.2026.
+    expect(hinweis).toContain(
+      "Bis dahin zählt bei der Warnung vor einem Ratenangebot schon das frühere Ende.",
     );
+    expect(hinweis).not.toContain("rechne mit dem früheren Ende");
     expect(screen.getAllByText("ungeklärt")).toHaveLength(2);
     expect(
       screen.getByRole("heading", { name: "Ohne den behaupteten Titel ungeklärt" }),
@@ -227,6 +231,97 @@ describe("Akte", () => {
     ]);
     const abschnitt = document.querySelector('section[aria-labelledby="verjaehrung"]');
     expect(await barrieren(abschnitt as HTMLElement)).toEqual([]);
+  });
+
+  describe("dasselbe Ende mit und ohne den behaupteten Titel (Entscheidung vom 18.12.2026)", () => {
+    const zeile = {
+      bestandteil: "hauptforderung",
+      beginn: "2022-05-18",
+      hemmungstage: 0,
+      neubeginn: null,
+      warnstufen: [],
+      hinweise: [],
+      fall: "nicht_tituliert",
+      norm: "§§ 195, 199 Abs. 1 BGB",
+    };
+    const zinsen = { ...zeile, gegenstand: "hauptforderung: Zinsen 2022", ende: "2025-12-31" };
+
+    function zeilen(tabelle: Element | null | undefined) {
+      return [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((z) =>
+        [...z.children].slice(0, 2).map((zelle) => zelle.textContent),
+      );
+    }
+
+    it("zeigt ein gleiches Ende nur einmal, mit Zusatz, und ein verschiedenes in beiden", async () => {
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: {
+          ...DETAIL,
+          verjaehrung: [
+            {
+              ...zeile,
+              gegenstand: "hauptforderung",
+              fall: "rechtskraeftig_festgestellt",
+              ende: "2052-05-17",
+            },
+            zinsen,
+          ],
+          verjaehrung_ohne_behauptete_titel: [
+            { ...zeile, gegenstand: "hauptforderung", ende: "2024-12-31" },
+            zinsen,
+          ],
+        },
+      });
+      render(<Akte id={ID} />);
+      const mit = (await screen.findByText("Verjährung mit dem behaupteten Titel")).closest(
+        "table",
+      );
+      const ohne = screen.getByText("Verjährung ohne den behaupteten Titel").closest("table");
+      expect(zeilen(mit)).toEqual([
+        ["Hauptforderung", "17.05.2052"],
+        ["Hauptforderung: Zinsen 2022", "31.12.2025mit und ohne Titel gleich"],
+      ]);
+      expect(zeilen(ohne)).toEqual([["Hauptforderung", "31.12.2024"]]);
+      expect(screen.getAllByText("mit und ohne Titel gleich")).toHaveLength(1);
+      const abschnitt = document.querySelector('section[aria-labelledby="verjaehrung"]');
+      expect(await barrieren(abschnitt as HTMLElement)).toEqual([]);
+    });
+
+    it("lässt die Variante ohne den Titel weg, wenn alle Enden gleich sind", async () => {
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: {
+          ...DETAIL,
+          verjaehrung: [zinsen],
+          verjaehrung_ohne_behauptete_titel: [zinsen],
+        },
+      });
+      render(<Akte id={ID} />);
+      const mit = (await screen.findByText("Verjährung mit dem behaupteten Titel")).closest(
+        "table",
+      );
+      expect(zeilen(mit)).toEqual([
+        ["Hauptforderung: Zinsen 2022", "31.12.2025mit und ohne Titel gleich"],
+      ]);
+      expect(screen.queryByText("Verjährung ohne den behaupteten Titel")).toBeNull();
+      expect(screen.queryByRole("heading", { name: /Ohne den behaupteten Titel/ })).toBeNull();
+    });
+
+    it("nennt ein offenes Ende in beiden Varianten", async () => {
+      const offen = { ...zinsen, ende: null };
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: {
+          ...DETAIL,
+          verjaehrung: [offen],
+          verjaehrung_ohne_behauptete_titel: [offen],
+        },
+      });
+      render(<Akte id={ID} />);
+      const mit = (await screen.findByText("Verjährung mit dem behaupteten Titel")).closest(
+        "table",
+      );
+      const ohne = screen.getByText("Verjährung ohne den behaupteten Titel").closest("table");
+      expect(zeilen(mit)).toEqual([["Hauptforderung: Zinsen 2022", "offen"]]);
+      expect(zeilen(ohne)).toEqual([["Hauptforderung: Zinsen 2022", "offen"]]);
+    });
   });
 
   it("zeigt bei einer öffentlich-rechtlichen Forderung den Hinweis statt Fristen und Verjährung", async () => {

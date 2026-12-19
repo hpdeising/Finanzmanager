@@ -9,7 +9,7 @@ Protokoll nennen keine personenbezogenen Daten. Alle Namen und Werte sind erfund
 import io
 import logging
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from sqlalchemy import Engine, text
@@ -22,6 +22,7 @@ from app.kern.uebernahme import (
     Ausgang,
     Bericht,
     Einheit,
+    EinheitGescheitertError,
     Kontext,
     uebernimm,
 )
@@ -255,6 +256,50 @@ def test_unerwarteter_fehler_nennt_nur_seine_art(
     assert [str(meldung) for meldung in bericht.meldungen] == [
         "gescheitert: /gruppen/0 (G-1): Unerwarteter Fehler (RuntimeError)."
     ]
+
+
+def _meldet_hinweis(stelle: str, *, scheitert: bool) -> Callable[[Kontext], Ausgang]:
+    def uebernimm(kontext: Kontext) -> Ausgang:
+        kontext.melde_hinweis("Erfundener Hinweis.", stelle=stelle + "/name")
+        if scheitert:
+            raise EinheitGescheitertError("Erfundener Grund.")
+        return Ausgang.UEBERNOMMEN
+
+    return uebernimm
+
+
+def _einheiten_mit_hinweis(wert: Gruppen) -> Iterator[Einheit]:
+    """G-1 wird mit Hinweis übernommen; G-2 meldet einen und scheitert danach."""
+    for nummer, gruppe in enumerate(wert.root):
+        stelle = f"/gruppen/{nummer}"
+        einheit = _meldet_hinweis(stelle, scheitert=gruppe.schluessel == "G-2")
+        yield Einheit(stelle, einheit, gruppe.schluessel)
+
+
+@pytest.mark.parametrize("echt", [False, True])
+def test_hinweis_nur_bei_uebernommener_einheit(
+    app: Engine, person: Person, ablage: Ablage, caplog: pytest.LogCaptureFixture, echt: bool
+) -> None:
+    """Den Hinweis nennt die Ausgabe nach dem Muster eines Grunds, das Protokoll nur als Zahl.
+    Scheitert die Einheit danach, zählt nur ihr Grund."""
+    caplog.set_level(logging.INFO)
+    register = Abschnittsregister()
+    register.melde_an(Abschnitt("gruppen", Gruppen, _einheiten_mit_hinweis))
+    roh = archiv(
+        paket_json(
+            gruppen=[{"schluessel": "G-1", "name": NAME}, {"schluessel": "G-2", "name": NAME}]
+        )
+    )
+    bericht = lauf(app, person, ablage, roh, echt=echt, register=register)
+    assert [str(meldung) for meldung in bericht.meldungen] == [
+        "übernommen: /gruppen/0 (G-1): /gruppen/0/name: Erfundener Hinweis.",
+        "gescheitert: /gruppen/1 (G-2): Erfundener Grund.",
+    ]
+    zahlen_ = "2 gelesen, 1 übernommen, davon 1 mit Hinweis, 0 übersprungen, 1 gescheitert"
+    assert f"  gruppen: {zahlen_}" in bericht.zeilen()
+    art = "echt" if echt else "probelauf"
+    assert bericht.protokoll() == f"Übernahme ({art}): gruppen: {zahlen_}"
+    assert "Erfundener Hinweis" not in caplog.text
 
 
 @pytest.mark.parametrize("echt", [False, True])

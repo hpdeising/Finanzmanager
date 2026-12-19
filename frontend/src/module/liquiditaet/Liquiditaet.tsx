@@ -3,8 +3,6 @@
 // Stichtag zahlen könnte. Das Modul rechnet nichts und kennt keine Akte; die Werte sind Angaben
 // des Nutzers. Ein Stand gehört dem, der ihn anlegt; nur er darf ihn ändern und löschen, in
 // einem getrennten Haushalt sieht ihn sonst niemand. Die Notiz ist verschlüsselt (E-62).
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): alle Texte dieser Seite, auch
-// Leertexte, Spalten, Hinweise und Meldungen.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";

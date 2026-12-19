@@ -5,9 +5,8 @@ Der Bericht nennt Einheiten über ihre Stelle im Paket als JSON-Pointer und, wo 
 über ihren Herkunftsschlüssel; nie Namen, Aktenzeichen oder Beträge mit Personenbezug. Stellen
 im Archiv nennt er über die Nummer des Eintrags, nicht über den Dateinamen, weil ein
 Dateiname einen Namen tragen kann. Das Protokoll enthält nur Zahlen: gelesen, übernommen,
-übersprungen, gescheitert.
-
-Die Texte sind ein Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
+davon mit Hinweis, übersprungen, gescheitert. Den Hinweis einer übernommenen Einheit, etwa eine
+bestätigte Abweichung der Gegenprobe, nennt nur die Ausgabe des Skripts.
 """
 
 from collections.abc import Iterable, Sequence
@@ -50,27 +49,34 @@ class Zaehler:
     uebernommen: int = 0
     uebersprungen: int = 0
     gescheitert: int = 0
+    mit_hinweis: int = 0
+    """Übernommene Einheiten mit Hinweis; zählen auch unter ``uebernommen``."""
 
-    def zaehle(self, ausgang: Ausgang) -> None:
+    def zaehle(self, ausgang: Ausgang, *, hinweis: bool = False) -> None:
         self.gelesen += 1
         match ausgang:
             case Ausgang.UEBERNOMMEN:
                 self.uebernommen += 1
+                self.mit_hinweis += hinweis
             case Ausgang.UEBERSPRUNGEN:
                 self.uebersprungen += 1
             case Ausgang.GESCHEITERT:
                 self.gescheitert += 1
 
     def __str__(self) -> str:
+        davon = f", davon {self.mit_hinweis} mit Hinweis" if self.mit_hinweis else ""
         return (
-            f"{self.gelesen} gelesen, {self.uebernommen} übernommen,"
+            f"{self.gelesen} gelesen, {self.uebernommen} übernommen{davon},"
             f" {self.uebersprungen} übersprungen, {self.gescheitert} gescheitert"
         )
 
 
 @dataclass(frozen=True, slots=True)
 class Meldung:
-    """Eine Einheit, die nicht übernommen wurde, mit Stelle, Herkunftsschlüssel und Grund."""
+    """Eine Einheit mit Stelle, Herkunftsschlüssel und Grund.
+
+    Gemeldet werden Einheiten, die nicht übernommen wurden, und übernommene mit Hinweis.
+    """
 
     zeiger: str
     schluessel: str | None
@@ -79,7 +85,11 @@ class Meldung:
 
     def __str__(self) -> str:
         einheit = self.zeiger if self.schluessel is None else f"{self.zeiger} ({self.schluessel})"
-        text = "übersprungen" if self.ausgang is Ausgang.UEBERSPRUNGEN else "gescheitert"
+        text = {
+            Ausgang.UEBERNOMMEN: "übernommen",
+            Ausgang.UEBERSPRUNGEN: "übersprungen",
+            Ausgang.GESCHEITERT: "gescheitert",
+        }[self.ausgang]
         return f"{text}: {einheit}" + ("" if self.grund is None else f": {self.grund}")
 
 

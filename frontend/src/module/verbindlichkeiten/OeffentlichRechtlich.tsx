@@ -45,7 +45,6 @@ export function OeffentlichRechtlich({
           className="kern-btn kern-btn--secondary"
           onClick={() => void umschalten()}
         >
-          {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Knöpfe zum Kennzeichen. */}
           <span className="kern-label">
             {wert
               ? "Kennzeichen „öffentlich-rechtlich“ entfernen"

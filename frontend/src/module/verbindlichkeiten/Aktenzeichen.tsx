@@ -36,7 +36,6 @@ function Hinzufuegen({ akteId, fertig }: { akteId: string; fertig: () => void })
     let vertreterId: string | null = null;
     if (stelle === "vertreter") {
       if (vertreter.wahl === "") {
-        // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
         setFehler("Wähle den Vertreter, zu dem das Aktenzeichen gehört.");
         return;
       }
@@ -90,7 +89,6 @@ function Hinzufuegen({ akteId, fertig }: { akteId: string; fertig: () => void })
         {stelle === "vertreter" && (
           <VertreterFelder
             id="az-vertreter"
-            // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
             leer="Bitte wählen"
             liste={liste}
             wert={vertreter}
@@ -135,7 +133,6 @@ export function VertreterUndAktenzeichen({ akte, fertig }: { akte: Detail; ferti
 
   return (
     <section aria-labelledby="vertreter" className="kern-stack">
-      {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift und Texte. */}
       <h2 className="kern-heading-medium" id="vertreter">
         Vertreter und Aktenzeichen
       </h2>

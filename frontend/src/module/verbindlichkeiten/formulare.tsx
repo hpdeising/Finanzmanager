@@ -294,14 +294,12 @@ export function EreignisFormular({
     const teilweise = bestreiten && umfang === "teilweise";
     const bestrittenText = teilweise && bestritten ? betragAusEingabe(bestritten) : null;
     if (teilweise && bestritten && bestrittenText === null) {
-      // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
       setFehler("Der bestrittene Betrag ist ungültig, etwa 250,00.");
       return;
     }
     // Angebot und Vereinbarung eines Vergleichs nennen ihren Betrag (E-58).
     const vergleichsText = angebot || vereinbart ? betragAusEingabe(vergleichsbetrag) : null;
     if ((angebot || vereinbart) && vergleichsText === null) {
-      // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
       setFehler("Der Betrag des Vergleichs ist ungültig, etwa 500,00.");
       return;
     }
@@ -309,7 +307,6 @@ export function EreignisFormular({
     // Bestandteile in der Reihenfolge der Akte (P-27); sonst nach der Anrechnungsregel.
     const erlassText = teilerlass ? betragAusEingabe(erlassbetrag) : null;
     if (teilerlass && erlassText === null) {
-      // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
       setFehler("Der erlassene Betrag ist ungültig, etwa 100,00.");
       return;
     }
@@ -406,7 +403,6 @@ export function EreignisFormular({
           />
         </Feld>
         {angebot && (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
           <Feld id="e-von" label="Angeboten von">
             <div className="kern-form-input__select-wrapper">
               <select
@@ -416,7 +412,6 @@ export function EreignisFormular({
                 value={von}
                 onChange={(e) => setVon(e.target.value as Schemas["Vergleichspartei"] | "")}
               >
-                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
                 <option value="">bitte wählen</option>
                 {(Object.entries(VERGLEICHSPARTEI) as [Schemas["Vergleichspartei"], string][]).map(
                   ([wert, name]) => (
@@ -430,7 +425,6 @@ export function EreignisFormular({
           </Feld>
         )}
         {(angebot || vereinbart) && (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
           <Feld id="e-vergleichsbetrag" label="Betrag des Vergleichs in Euro">
             <input
               id="e-vergleichsbetrag"
@@ -443,7 +437,6 @@ export function EreignisFormular({
           </Feld>
         )}
         {angebot && (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
           <Feld id="e-gueltig-bis" label={<>Gültig bis {OPTIONAL}</>}>
             <input
               id="e-gueltig-bis"
@@ -455,7 +448,6 @@ export function EreignisFormular({
           </Feld>
         )}
         {vereinbart && (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
           <Feld id="e-zahlbar-bis" label="Zahlbar bis">
             <input
               id="e-zahlbar-bis"
@@ -488,7 +480,6 @@ export function EreignisFormular({
                 value={umfang}
                 onChange={(e) => setUmfang(e.target.value as Schemas["Bestreitensumfang"] | "")}
               >
-                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
                 <option value="">bitte wählen</option>
                 {(
                   Object.entries(BESTREITENSUMFANG) as [Schemas["Bestreitensumfang"], string][]
@@ -502,7 +493,6 @@ export function EreignisFormular({
           </Feld>
         )}
         {bestreiten && umfang === "teilweise" && (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
           <Feld id="e-bestritten" label={<>Bestrittener Betrag in Euro {OPTIONAL}</>}>
             <input
               id="e-bestritten"
@@ -514,7 +504,6 @@ export function EreignisFormular({
           </Feld>
         )}
         {erlass && (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
           <Feld id="e-erlassumfang" label="Erlassen wird">
             <div className="kern-form-input__select-wrapper">
               <select
@@ -524,7 +513,6 @@ export function EreignisFormular({
                 value={erlassumfang}
                 onChange={(e) => setErlassumfang(e.target.value as Schemas["Erlassumfang"] | "")}
               >
-                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
                 <option value="">bitte wählen</option>
                 {(Object.entries(ERLASSUMFANG) as [Schemas["Erlassumfang"], string][]).map(
                   ([wert, name]) => (
@@ -538,7 +526,6 @@ export function EreignisFormular({
           </Feld>
         )}
         {teilerlass && (
-          // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
           <Feld id="e-erlassbetrag" label="Erlassener Betrag in Euro">
             <input
               id="e-erlassbetrag"
@@ -552,7 +539,6 @@ export function EreignisFormular({
         )}
         {teilerlass && bestandteile.length > 0 && (
           <fieldset className="kern-fieldset">
-            {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
             <legend className="kern-label">Nur auf diese Bestandteile {OPTIONAL}</legend>
             <div className="kern-fieldset__body">
               <div className="kern-hint" id="e-erlass-hinweis">
@@ -617,7 +603,6 @@ export function EreignisFormular({
         {wechsel && (
           <VertreterFelder
             id="e-vertreter"
-            // Vorschlag für den Wortlaut, den Henry entscheidet (M9b).
             leer="kein Vertreter – der Gläubiger schreibt selbst"
             liste={vertreterliste}
             wert={vertreter}
@@ -633,7 +618,6 @@ export function EreignisFormular({
                 value={titelId}
                 onChange={(e) => setTitelId(e.target.value)}
               >
-                {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
                 <option value="">kein bestimmter Titel</option>
                 {titel.map((t) => (
                   <option key={t.id} value={t.id}>

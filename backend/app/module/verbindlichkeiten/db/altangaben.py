@@ -22,7 +22,7 @@ from app.kern.sicherheit.schluesselbund import Schluesselbund
 from app.kern.texte import NICHT_LESBAR, Texttabelle, lies_text, verschluessele_text
 from app.module.verbindlichkeiten.db.modelle import GLAEUBIGERTEXTE, Glaeubiger
 
-# Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschriften der übertragenen
+# Überschriften der übertragenen
 # Felder in der Notiz.
 VERTRETER: Final = "Vertreter: "
 KONTAKT: Final = "Kontakt: "

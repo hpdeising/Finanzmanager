@@ -2,7 +2,6 @@
 // Dashboard-Widget „jüngster eigener Stand“ des Moduls Liquidität (Fachkonzept Kap. 10, E-61):
 // zeigt die Werte ohne Auswertung und ohne Notiz. Der Import dieser Datei registriert die
 // Komponente beim Kern.
-// Vorschlag für den Wortlaut, den Henry entscheidet (M9b): alle Texte dieses Widgets.
 import { useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";

@@ -160,7 +160,6 @@ export function Chronik({ akteId }: { akteId: string }) {
   return (
     <article className="kern-stack">
       <hgroup className="kern-hgroup">
-        {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Überschrift und Kopf. */}
         <h1 className="kern-heading-large">Chronik</h1>
         {akte && (
           <p className="kern-subline">
@@ -247,8 +246,6 @@ export function Chronik({ akteId }: { akteId: string }) {
           </h2>
           {angebot && (
             <Meldung art="success">
-              {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b): Angebot nach dem
-                  Speichern (E-57). */}
               Gespeichert. Schriftverkehr wirkt auf keine Berechnung, keine Frist und keine
               Verjährung. War er zugleich ein Anerkenntnis oder die letzte Verfahrenshandlung,
               gehört das als eigenes Ereignis zur Akte:
@@ -273,7 +270,6 @@ export function Chronik({ akteId }: { akteId: string }) {
           {erfasst && <Meldung art="success">{erfasst}</Meldung>}
           {bearbeitung.nichtLesbar && (
             <Meldung art="warning">
-              {/* Vorschlag für den Wortlaut, den Henry entscheidet (M9b). */}
               Der bisherige Text lässt sich nicht öffnen; sein Feld ist leer. Speichern ersetzt ihn
               durch das, was im Feld steht.
             </Meldung>
