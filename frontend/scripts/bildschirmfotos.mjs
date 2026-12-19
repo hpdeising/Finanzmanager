@@ -25,7 +25,9 @@
 // lesend. Auf der Seite des Gläubigers erfasst es einen Schriftverkehr am Gläubiger mit einem
 // Dokument als Beleg; im getrennten Haushalt sieht die zweite Person diesen Eintrag nicht.
 // Auf der Seite Liquidität erfasst es einen Stand und fotografiert Formular, Liste und die
-// Übersicht mit dem Widget des jüngsten eigenen Stands.
+// Übersicht mit dem Widget des jüngsten eigenen Stands. Ganz zuletzt legt es eine zweite,
+// erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
+// Stichtag zehn Tage vor dem Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -702,6 +704,58 @@ async function oeffentlichAblauf(browser, akte) {
     await seite.getByRole("button", { name: "Als öffentlich-rechtlich kennzeichnen" }).waitFor();
     for (const text of konsole) {
       melde(`Konsole beim Kennzeichen öffentlich-rechtlich (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Erfundene zweite Akte für die Ampel der Verjährung: ohne Zinsen, Ende am 31.12.2024. */
+const AMPEL_AKTE = {
+  aktenzeichen: "GK-0002",
+  betrag: "1000,00",
+  faellig: "2021-05-10",
+  ende: "31.12.2024",
+  stichtag: "2024-12-21",
+};
+
+/**
+ * Ampel an der Verjährung (Fachkonzept Kap. 5.4, Kap. 10): zehn Tage vor dem Ende steht sie auf
+ * Gelb. Die Enden der Beispielakte liegen nach dem letzten Basiszinssatz in den Stammdaten; zu
+ * einem Stichtag kurz davor rechnet die Akte nicht. Deshalb legt der erste Durchgang eine zweite
+ * Akte ohne Zinsen an, fällig 2021, Ende der regelmäßigen Verjährung am 31.12.2024. Das läuft
+ * zuletzt, damit die übrigen Fotos nur die Beispielakte zeigen.
+ */
+async function verjaehrungAmpelAblauf(browser) {
+  let adresse = null;
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    if (adresse === null) {
+      await oeffne(seite, `${ADRESSE}/#/akten`, "Akten");
+      await ruhig(seite);
+      await seite.locator("#glaeubiger").selectOption({ index: 1 });
+      await seite.getByLabel(/^Aktenzeichen des Gläubigers/).fill(AMPEL_AKTE.aktenzeichen);
+      await seite.getByRole("button", { name: "Akte anlegen" }).click();
+      await seite.waitForURL(/#\/akten\/[^/]+$/);
+      adresse = seite.url();
+      const bestandteil = seite.getByRole("form", { name: "Bestandteil" });
+      await bestandteil.getByLabel("Betrag in Euro").fill(AMPEL_AKTE.betrag);
+      await bestandteil.getByLabel(/^Entstanden am/).fill(AMPEL_AKTE.faellig);
+      await bestandteil.getByLabel(/^Fällig am/).fill(AMPEL_AKTE.faellig);
+      await bestandteil.getByRole("button", { name: "Bestandteil hinzufügen" }).click();
+    } else {
+      await oeffne(seite, adresse, null);
+    }
+    const verjaehrung = seite.getByRole("region", { name: "Verjährung", exact: true });
+    await verjaehrung.getByText(AMPEL_AKTE.ende).first().waitFor();
+    await seite.getByLabel("Stichtag", { exact: true }).fill(AMPEL_AKTE.stichtag);
+    await verjaehrung.getByText(`${AMPEL_AKTE.ende}, noch 10 Tage`).waitFor();
+    await verjaehrung.getByText("Gelb", { exact: true }).waitFor();
+    await ruhig(seite);
+    await verjaehrung.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "verjaehrung-ampel-gelb");
+    for (const text of konsole) {
+      melde(`Konsole bei der Ampel der Verjährung (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -1473,6 +1527,7 @@ async function alleSeiten(browser) {
   if (ZWEITE && ZWEITES_PASSWORT) {
     await mehrerePersonen(browser, akte);
   }
+  await verjaehrungAmpelAblauf(browser);
 }
 
 await main();

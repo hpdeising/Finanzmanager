@@ -9,6 +9,7 @@ import { registriereWidget } from "../../kern/dashboard/register";
 import { formatiereDatum } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Ampel, restTage } from "./Ampel";
 import { AUFGABE, FRISTART, STATUS, WIEDERVORLAGEKATEGORIE } from "./texte";
 import { StandBadge } from "./Wiedervorlagen";
 
@@ -134,12 +135,6 @@ function Restschuld() {
 
 // --- Fristen -----------------------------------------------------------------------------------
 
-const AMPEL: Record<Schemas["Ampel"], [string, string]> = {
-  rot: ["Rot", "kern-badge--danger"],
-  gelb: ["Gelb", "kern-badge--warning"],
-  gruen: ["Grün", "kern-badge--success"],
-};
-
 function Fristen() {
   const { daten, fehler } = useDaten(() => api.GET("/api/verbindlichkeiten/dashboard/fristen"));
   return (
@@ -160,13 +155,10 @@ function Fristen() {
             }
           >
             {daten.map((e) => {
-              const [wort, klasse] = AMPEL[e.ampel];
               return (
                 <tr key={`${e.akte.id}-${e.frist.name}-${e.frist.ende}`}>
                   <td className={ZELLE}>
-                    <span className={`kern-badge ${klasse}`}>
-                      <span className="kern-label">{wort}</span>
-                    </span>
+                    <Ampel ampel={e.ampel} />
                   </td>
                   <td className={ZELLE}>
                     {e.frist.name} ({FRISTART[e.frist.art]}, {e.frist.norm})
@@ -175,12 +167,7 @@ function Fristen() {
                     <AkteLink akte={e.akte} />
                   </td>
                   <td className={ZELLE}>
-                    {formatiereDatum(e.frist.ende)},{" "}
-                    {e.tage_bis === 0
-                      ? "heute"
-                      : e.tage_bis === 1
-                        ? "noch 1 Tag"
-                        : `noch ${e.tage_bis} Tage`}
+                    {formatiereDatum(e.frist.ende)}, {restTage(e.tage_bis)}
                   </td>
                 </tr>
               );

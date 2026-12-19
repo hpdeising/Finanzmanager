@@ -18,6 +18,7 @@ from app.module.verbindlichkeiten.dashboard import (
     Aktenstand,
     Ampel,
     ampel,
+    ampel_aus_warnstufen,
     deckt_zinszuwachs_nicht,
     nachwirkung,
     naechste_fristen,
@@ -138,6 +139,18 @@ def test_restschuld_summiert_nach_gruppen() -> None:
 def test_ampel_aus_den_warnstufen(tage_bis: int, art: Fristart, erwartet: Ampel) -> None:
     """Gelb ab der ersten Warnstufe, rot ab der zweiten und am letzten Tag (Kap. 5.4, E-36)."""
     assert ampel(frist(HEUTE + timedelta(days=tage_bis), art), HEUTE) is erwartet
+
+
+@pytest.mark.parametrize(
+    ("tage_bis", "erwartet"),
+    [(31, Ampel.GRUEN), (30, Ampel.GELB), (1, Ampel.GELB), (0, Ampel.ROT), (-1, Ampel.ROT)],
+)
+def test_ampel_aus_ende_und_warnstufen(tage_bis: int, erwartet: Ampel) -> None:
+    """Dieselbe Regel für alles mit Ende und Warnstufen, etwa die Verjährung (Kap. 5.4, 10)."""
+    ende = HEUTE + timedelta(days=tage_bis)
+    stufen = warnstufen(ende, Fristart.INFORMATION)
+    assert ampel_aus_warnstufen(ende, stufen, HEUTE) is erwartet
+    assert ampel(frist(ende, Fristart.INFORMATION), HEUTE) is erwartet
 
 
 def test_naechste_fristen_notfristen_oben() -> None:

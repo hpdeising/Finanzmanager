@@ -14,6 +14,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool
 from app.kern.web import Betragstext, Dezimaltext
 from app.module.verbindlichkeiten.akten.glaeubiger import NOTIZ
 from app.module.verbindlichkeiten.akten.texte import LAENGE, Aktentext
+from app.module.verbindlichkeiten.dashboard import Ampel
 from app.module.verbindlichkeiten.db import ZEILE
 from app.module.verbindlichkeiten.domain import (
     NOTIZ_WIEDERVORLAGE,
@@ -584,6 +585,15 @@ class VerjaehrungAusgabe(BaseModel):
     hemmungstage: int
     neubeginn: date | None
     warnstufen: list[date]
+    ampel: Ampel | None = Field(
+        description=(
+            "Ampel zum Stichtag nach denselben Regeln wie die Fristen im Dashboard (Kap. 5.4, "
+            "Kap. 10); ohne Ende keine"
+        )
+    )
+    tage_bis: int | None = Field(
+        description="Tage vom Stichtag bis zum Ende; 0 am letzten Tag, danach negativ"
+    )
     hinweise: list[str]
 
 

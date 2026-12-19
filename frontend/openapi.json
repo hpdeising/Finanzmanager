@@ -4955,6 +4955,17 @@
       },
       "VerjaehrungAusgabe": {
         "properties": {
+          "ampel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ampel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ampel zum Stichtag nach denselben Regeln wie die Fristen im Dashboard (Kap. 5.4, Kap. 10); ohne Ende keine"
+          },
           "beginn": {
             "anyOf": [
               {
@@ -5017,6 +5028,18 @@
             "title": "Norm",
             "type": "string"
           },
+          "tage_bis": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tage vom Stichtag bis zum Ende; 0 am letzten Tag, danach negativ",
+            "title": "Tage Bis"
+          },
           "warnstufen": {
             "items": {
               "format": "date",
@@ -5036,6 +5059,8 @@
           "hemmungstage",
           "neubeginn",
           "warnstufen",
+          "ampel",
+          "tage_bis",
           "hinweise"
         ],
         "title": "VerjaehrungAusgabe",

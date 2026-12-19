@@ -187,7 +187,6 @@ describe("Akte", () => {
       beginn: "2022-05-18",
       hemmungstage: 0,
       neubeginn: null,
-      warnstufen: [],
       hinweise: [],
     };
     bildeApiNach({
@@ -199,10 +198,21 @@ describe("Akte", () => {
             fall: "rechtskraeftig_festgestellt",
             ende: "2052-05-17",
             norm: "§ 197 Abs. 1 Nr. 3, § 201 BGB; § 700 Abs. 1 ZPO",
+            warnstufen: ["2052-04-17"],
+            ampel: "gruen",
+            tage_bis: 9999,
           },
         ],
         verjaehrung_ohne_behauptete_titel: [
-          { ...zeile, fall: "nicht_tituliert", ende: "2024-12-31", norm: "§§ 195, 199 Abs. 1 BGB" },
+          {
+            ...zeile,
+            fall: "nicht_tituliert",
+            ende: "2024-12-31",
+            norm: "§§ 195, 199 Abs. 1 BGB",
+            warnstufen: ["2024-12-01"],
+            ampel: "gelb",
+            tage_bis: 30,
+          },
         ],
       },
     });
@@ -212,6 +222,10 @@ describe("Akte", () => {
     expect(mit?.textContent).toContain("17.05.2052");
     expect(ohne?.textContent).toContain("31.12.2024");
     expect(ohne?.textContent).not.toContain("17.05.2052");
+    // Jede Variante hat ihre eigene Ampel.
+    expect(mit?.querySelector("tbody td")?.textContent).toBe("Grün");
+    expect(ohne?.querySelector("tbody td")?.textContent).toBe("Gelb");
+    expect(ohne?.textContent).toContain("31.12.2024, noch 30 Tage");
     expect(screen.queryByText("Verjährung je Gegenstand")).toBeNull();
     const hinweis = screen.getByText(/Die Verjährung ist ungeklärt\./).textContent;
     expect(hinweis).toContain("Kopie des Titels");
@@ -239,16 +253,23 @@ describe("Akte", () => {
       beginn: "2022-05-18",
       hemmungstage: 0,
       neubeginn: null,
-      warnstufen: [],
       hinweise: [],
       fall: "nicht_tituliert",
       norm: "§§ 195, 199 Abs. 1 BGB",
     };
-    const zinsen = { ...zeile, gegenstand: "hauptforderung: Zinsen 2022", ende: "2025-12-31" };
+    const zinsen = {
+      ...zeile,
+      gegenstand: "hauptforderung: Zinsen 2022",
+      ende: "2025-12-31",
+      warnstufen: ["2025-12-01"],
+      ampel: "gelb",
+      tage_bis: 30,
+    };
 
+    /** Ampel, Gegenstand und Ende je Zeile. */
     function zeilen(tabelle: Element | null | undefined) {
       return [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((z) =>
-        [...z.children].slice(0, 2).map((zelle) => zelle.textContent),
+        [...z.children].slice(0, 3).map((zelle) => zelle.textContent),
       );
     }
 
@@ -262,11 +283,21 @@ describe("Akte", () => {
               gegenstand: "hauptforderung",
               fall: "rechtskraeftig_festgestellt",
               ende: "2052-05-17",
+              warnstufen: ["2052-04-17"],
+              ampel: "gruen",
+              tage_bis: 9497,
             },
             zinsen,
           ],
           verjaehrung_ohne_behauptete_titel: [
-            { ...zeile, gegenstand: "hauptforderung", ende: "2024-12-31" },
+            {
+              ...zeile,
+              gegenstand: "hauptforderung",
+              ende: "2024-12-31",
+              warnstufen: ["2024-12-01"],
+              ampel: "rot",
+              tage_bis: -335,
+            },
             zinsen,
           ],
         },
@@ -276,11 +307,16 @@ describe("Akte", () => {
         "table",
       );
       const ohne = screen.getByText("Verjährung ohne den behaupteten Titel").closest("table");
+      // Ein gleiches Ende hat eine Ampel, mit Zusatz; ein verschiedenes je Variante eine eigene.
       expect(zeilen(mit)).toEqual([
-        ["Hauptforderung", "17.05.2052"],
-        ["Hauptforderung: Zinsen 2022", "31.12.2025mit und ohne Titel gleich"],
+        ["Grün", "Hauptforderung", "17.05.2052, noch 9497 Tage"],
+        [
+          "Gelb",
+          "Hauptforderung: Zinsen 2022",
+          "31.12.2025, noch 30 Tagemit und ohne Titel gleich",
+        ],
       ]);
-      expect(zeilen(ohne)).toEqual([["Hauptforderung", "31.12.2024"]]);
+      expect(zeilen(ohne)).toEqual([["Rot", "Hauptforderung", "31.12.2024, abgelaufen"]]);
       expect(screen.getAllByText("mit und ohne Titel gleich")).toHaveLength(1);
       const abschnitt = document.querySelector('section[aria-labelledby="verjaehrung"]');
       expect(await barrieren(abschnitt as HTMLElement)).toEqual([]);
@@ -299,14 +335,19 @@ describe("Akte", () => {
         "table",
       );
       expect(zeilen(mit)).toEqual([
-        ["Hauptforderung: Zinsen 2022", "31.12.2025mit und ohne Titel gleich"],
+        [
+          "Gelb",
+          "Hauptforderung: Zinsen 2022",
+          "31.12.2025, noch 30 Tagemit und ohne Titel gleich",
+        ],
       ]);
+      expect(screen.getAllByText("Gelb")).toHaveLength(1);
       expect(screen.queryByText("Verjährung ohne den behaupteten Titel")).toBeNull();
       expect(screen.queryByRole("heading", { name: /Ohne den behaupteten Titel/ })).toBeNull();
     });
 
     it("nennt ein offenes Ende in beiden Varianten", async () => {
-      const offen = { ...zinsen, ende: null };
+      const offen = { ...zinsen, ende: null, warnstufen: [], ampel: null, tage_bis: null };
       bildeApiNach({
         [`/api/verbindlichkeiten/akten/${ID}`]: {
           ...DETAIL,
@@ -319,8 +360,8 @@ describe("Akte", () => {
         "table",
       );
       const ohne = screen.getByText("Verjährung ohne den behaupteten Titel").closest("table");
-      expect(zeilen(mit)).toEqual([["Hauptforderung: Zinsen 2022", "offen"]]);
-      expect(zeilen(ohne)).toEqual([["Hauptforderung: Zinsen 2022", "offen"]]);
+      expect(zeilen(mit)).toEqual([["–", "Hauptforderung: Zinsen 2022", "offen"]]);
+      expect(zeilen(ohne)).toEqual([["–", "Hauptforderung: Zinsen 2022", "offen"]]);
     });
   });
 
@@ -385,6 +426,57 @@ describe("Akte", () => {
     expect(screen.queryByRole("button", { name: /öffentlich-rechtlich/ })).toBeNull();
   });
 
+  it("zeigt an jedem Ende der Verjährung die Ampel, wie das Backend sie liefert", async () => {
+    const zeile = {
+      bestandteil: "hauptforderung",
+      fall: "nicht_tituliert",
+      beginn: "2022-01-01",
+      hemmungstage: 0,
+      neubeginn: null,
+      norm: "§§ 195, 199 Abs. 1 BGB",
+      hinweise: [],
+    };
+    const ende = (gegenstand: string, datum: string, ampel: string, tage_bis: number) => ({
+      ...zeile,
+      gegenstand: `hauptforderung: ${gegenstand}`,
+      ende: datum,
+      warnstufen: [],
+      ampel,
+      tage_bis,
+    });
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: {
+        ...DETAIL,
+        verjaehrung: [
+          ende("ohne Warnung", "2026-12-31", "gruen", 31),
+          ende("ab 30 Tagen", "2026-12-30", "gelb", 30),
+          ende("am letzten Tag", "2026-11-30", "rot", 0),
+          ende("abgelaufen", "2026-11-29", "rot", -1),
+        ],
+      },
+    });
+    render(<Akte id={ID} />);
+    const tabelle = (await screen.findByText("Verjährung je Gegenstand")).closest("table");
+    const zeilen = [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((z) =>
+      [...z.children].slice(0, 3).map((zelle) => zelle.textContent),
+    );
+    expect(zeilen).toEqual([
+      ["Grün", "Hauptforderung: ohne Warnung", "31.12.2026, noch 31 Tage"],
+      ["Gelb", "Hauptforderung: ab 30 Tagen", "30.12.2026, noch 30 Tage"],
+      ["Rot", "Hauptforderung: am letzten Tag", "30.11.2026, heute"],
+      ["Rot", "Hauptforderung: abgelaufen", "29.11.2026, abgelaufen"],
+    ]);
+    // Dieselbe Darstellung wie im Fristen-Widget: Abzeichen mit Farbe und Wort.
+    const abzeichen = [...(tabelle?.querySelectorAll("tbody .kern-badge") ?? [])];
+    expect(abzeichen.map((a) => a.className)).toEqual([
+      "kern-badge kern-badge--success",
+      "kern-badge kern-badge--warning",
+      "kern-badge kern-badge--danger",
+      "kern-badge kern-badge--danger",
+    ]);
+    expect(await barrieren(tabelle as HTMLElement)).toEqual([]);
+  });
+
   it("benennt den Gegenstand der Verjährung wie die Bestandteile", async () => {
     const zeile = {
       fall: "nicht_tituliert",
@@ -393,7 +485,9 @@ describe("Akte", () => {
       hemmungstage: 0,
       neubeginn: null,
       norm: "§§ 195, 199 Abs. 1 BGB",
-      warnstufen: [],
+      warnstufen: ["2027-12-01"],
+      ampel: "gruen",
+      tage_bis: 1000,
       hinweise: [],
     };
     const mitVerjaehrung = {
@@ -433,7 +527,7 @@ describe("Akte", () => {
     const zeilen = [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((zeile) =>
       [...zeile.children].map((z) => z.textContent),
     );
-    expect(zeilen.map((z) => z[0])).toEqual([
+    expect(zeilen.map((z) => z[1])).toEqual([
       "Hauptforderung",
       "Hauptforderung: Zinsen 2024",
       "Vorgerichtliche Kostenkosten-mahnung-2",
@@ -441,7 +535,7 @@ describe("Akte", () => {
     ]);
     const kennungen = [...(tabelle?.querySelectorAll("tbody th .kern-body--small") ?? [])];
     expect(kennungen.map((k) => k.textContent)).toEqual(["kosten-mahnung-2", "kosten-mahnung-2"]);
-    expect(zeilen[1]?.[3]).toBe("Neubeginn am 03.02.2025 (§ 212 Abs. 1 BGB).");
+    expect(zeilen[1]?.[4]).toBe("Neubeginn am 03.02.2025 (§ 212 Abs. 1 BGB).");
     expect(tabelle?.textContent).not.toContain("kosten_vorgerichtlich");
     expect(await barrieren(tabelle as HTMLElement)).toEqual([]);
   });
