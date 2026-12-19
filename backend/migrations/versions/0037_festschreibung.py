@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Festschreibungen einer Akte speichern (M9b).
 
-Revision: 0036
-Vorgänger: 0035
+Revision: 0037
+Vorgänger: 0036
 
 Umsetzung von Fachkonzept Kap. 4.5 und 5.2 Schritt 7 und E-25 bis E-28.
 
@@ -40,8 +40,8 @@ Rückweg: Er bricht ab, sobald es eine Festschreibung gibt; sie ginge sonst verl
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0036"
-down_revision: str | tuple[str, ...] | None = "0035"
+revision: str = "0037"
+down_revision: str | tuple[str, ...] | None = "0036"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 
@@ -214,7 +214,7 @@ def downgrade() -> None:
         "DO $$ BEGIN"
         " IF EXISTS (SELECT 1 FROM public.festschreibung) THEN"
         " RAISE EXCEPTION USING"
-        " MESSAGE = 'Rückweg von 0036 würde Festschreibungen löschen; abgebrochen.',"
+        " MESSAGE = 'Rückweg von 0037 würde Festschreibungen löschen; abgebrochen.',"
         " ERRCODE = 'object_not_in_prerequisite_state';"
         " END IF;"
         " END $$"

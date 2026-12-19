@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Migration 0036: Festschreibung (Fachkonzept Kap. 4.5, 5.2 Schritt 7; E-25, E-28).
+"""Migration 0037: Festschreibung (Fachkonzept Kap. 4.5, 5.2 Schritt 7; E-25, E-28).
 
 Geprüft werden die Regeln der Tabellen ``festschreibung`` und ``festschreibung_buchung``:
 streng steigende Stichtage je Akte, nur nicht stornierbare Buchungen am Stichtag, Korrekturen
@@ -222,7 +222,7 @@ def test_nur_anhaengend(owner_engine: Engine, tabelle: str) -> None:
 
 def _rueckweg(owner: Engine) -> None:
     with owner.begin() as verbindung:
-        command.downgrade(alembic_config(verbindung), "0035")
+        command.downgrade(alembic_config(verbindung), "0036")
 
 
 def test_rueckweg_ohne_festschreibung(admin_url: URL) -> None:
