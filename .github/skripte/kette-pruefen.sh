@@ -73,11 +73,23 @@ if ziel.startswith("https:"):
     v = http.client.HTTPSConnection(ziel[6:], 443, context=ctx, timeout=90)
 else:
     v = http.client.HTTPConnection(ziel[5:], 80, timeout=90)
+kompression = len(sys.argv) > 7 and sys.argv[7] == "1"
+if kompression:
+    kopf["Accept-Encoding"] = "gzip"
 v.request("GET", pfad, headers=kopf)
 a = v.getresponse()
 erwartet = sys.argv[6].split(",") if len(sys.argv) > 6 else ["200"]
 assert str(a.status) in erwartet, a.status
-sys.stdout.write(a.read().decode())
+inhalt = a.read()
+if kompression:
+    # Ausgabe: gzip oder ohne; ein komprimierter Inhalt muss sich entpacken lassen.
+    kodierung = a.getheader("Content-Encoding") or "ohne"
+    if kodierung == "gzip":
+        import gzip
+        assert gzip.decompress(inhalt), "leer"
+    sys.stdout.write(kodierung)
+else:
+    sys.stdout.write(inhalt.decode())
 '
 
 docker network create --subnet "$SUBNETZ" --ip-range "$BEREICH" "$NAME-https" > /dev/null
@@ -93,13 +105,15 @@ starte_caddy() {
 
 anfrage() {
   # $1 Ziel (https:finanzen.test oder http:frontend), $2 Pfad, $3 erwarteter Status (200).
-  # Absender ist der Client mit fester Adresse, mit ABSENDER=dynamisch einer ohne.
+  # Absender ist der Client mit fester Adresse, mit ABSENDER=dynamisch einer ohne. Mit
+  # KOMPRESSION=1 bietet er gzip an und gibt statt des Inhalts die Kodierung aus (gzip, ohne).
   local i adresse=(--ip "$CLIENT_IP")
   [ "${ABSENDER:-}" != dynamisch ] || adresse=()
   for i in $(seq 1 30); do
     if docker run --rm --network "$NAME-https" "${adresse[@]}" \
       --add-host "finanzen.test:$CADDY_IP" "$PYTHON_BILD" python3 -c "$CLIENT" \
-      "$1" "$2" "$FALSCH_XFF" "$FALSCH_REAL" "$FALSCH_FORWARDED" "${3:-200}" 2> /dev/null; then
+      "$1" "$2" "$FALSCH_XFF" "$FALSCH_REAL" "$FALSCH_FORWARDED" "${3:-200}" \
+      "${KOMPRESSION:-0}" 2> /dev/null; then
       return 0
     fi
     sleep 1
@@ -180,6 +194,22 @@ if docker logs "$NAME-frontend" 2>&1 | grep -F "$CLIENT_IP"; then
   echo "nginx protokolliert die Adresse des Clients." >&2
   exit 1
 fi
+
+# 2a. Komprimierung (Fachkonzept 11.1): gzip nur für /api/lizenzen und statische Dateien, nie
+#     für eine andere Antwort von /api (BREACH), über Caddy wie direkt an nginx. Die statische
+#     Datei ist hier die Startseite des nginx-Images.
+for ziel in https:finanzen.test http:frontend; do
+  for pruefung in /api/lizenzen=gzip /=gzip /api/echo=ohne /api/sitzung=ohne; do
+    pfad="${pruefung%=*}"
+    erwartet="${pruefung#*=}"
+    kodierung="$(KOMPRESSION=1 ABSENDER=dynamisch anfrage "$ziel" "$pfad")"
+    echo "Komprimierung $ziel$pfad: $kodierung"
+    if [ "$kodierung" != "$erwartet" ]; then
+      echo "Erwartet war „$erwartet“." >&2
+      exit 1
+    fi
+  done
+done
 
 # 3. Direkt an nginx, an Caddy vorbei: Keine Angabe des Clients kommt beim Backend an. Im Betrieb
 #    erreicht kein Gerät nginx so; der Absender hat deshalb eine andere Adresse als der Client,

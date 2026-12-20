@@ -545,6 +545,18 @@ jobs:
           fi
           curl --fail --silent --show-error http://127.0.0.1:8080/api/lizenzen \
             | jq -e 'any(.[]; .name == "psycopg-c") and all(.[]; .name != "psycopg-binary")'
+          # Komprimierung (Fachkonzept 11.1): die Lizenzen und die Lizenzhinweise der Oberfläche
+          # mit gzip, eine andere Antwort von /api nicht (BREACH). Die Adresskette prüft dasselbe
+          # über Caddy.
+          for pruefung in /api/lizenzen=gzip /THIRD-PARTY-LICENSES=gzip /api/info=ohne /api/sitzung=ohne; do
+            pfad="${pruefung%=*}"
+            curl --fail --silent --show-error --header 'Accept-Encoding: gzip' \
+              --dump-header "$RUNNER_TEMP/kopf" --output "$RUNNER_TEMP/inhalt" "http://127.0.0.1:8080$pfad"
+            kodierung="$(sed -n 's/^[Cc]ontent-[Ee]ncoding: *\([^[:space:]]*\).*/\1/p' "$RUNNER_TEMP/kopf")"
+            echo "$pfad: ${kodierung:-ohne}, $(wc -c < "$RUNNER_TEMP/inhalt") Bytes"
+            test "${kodierung:-ohne}" = "${pruefung#*=}"
+            if [ "$kodierung" = gzip ]; then gzip -t "$RUNNER_TEMP/inhalt"; fi
+          done
           docker compose exec -T backend python - <<'EOF'
           import importlib.metadata
           import pathlib
