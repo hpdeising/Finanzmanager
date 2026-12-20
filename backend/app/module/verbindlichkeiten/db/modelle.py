@@ -85,6 +85,13 @@ STUFEN: Final = ("lesen", "bearbeiten")
 # Arten eines Herkunftsschlüssels und sein Muster (Kap. 4.5, E-63).
 HERKUNFTSARTEN: Final = ("glaeubiger", "vertreter", "akte")
 HERKUNFTSMUSTER: Final = "^[A-Za-z0-9_-]{1,64}$"
+# Vorschläge eines Sprachmodells (Kap. 4.5, 11.1; E-64): Arten, Status und die Arten, die eine
+# Akte brauchen.
+VORSCHLAGSARTEN: Final = ("zahlung", "ereignis", "bestandteil", "wiedervorlage", "schriftverkehr")
+VORSCHLAGSSTATUS: Final = ("offen", "uebernommen", "verworfen")
+VORSCHLAG_MIT_AKTE: Final = ("zahlung", "ereignis", "bestandteil")
+# Höchstlänge des verschlüsselten Inhalts eines Vorschlags in Byte.
+VORSCHLAG_INHALT: Final = 262_144
 
 
 def werte_in(spalte: str, werte: Iterable[str]) -> str:
@@ -758,3 +765,51 @@ class FestschreibungBuchung(Basis):
     korrigiert: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("festschreibung.id"), index=True
     )
+
+
+class Vorschlag(Basis):
+    """Änderung, die ein Sprachmodell vorschlägt (Kap. 4.5, 11.1; E-64, Migration 0039).
+
+    Wirksam erst, wenn die Person sie in der Oberfläche übernimmt; dann legt dieselbe Logik
+    wie beim Erfassen die Zahlung, das Ereignis, die Wiedervorlage oder den Schriftverkehr an.
+    ``inhalt`` ist die Eingabe des Erfassens als JSON, verschlüsselt mit dem DEK (E-62;
+    angemeldet in ``db.texte``). Ein Eintrag am Gläubiger nennt den Gläubiger im Inhalt, nicht
+    in einer Spalte. Der Vorschlag gehört dem Benutzer, dessen Zugang ihn angelegt hat; nur er
+    sieht ihn. Entschieden wird er einmal: ``entschieden_am`` ist gesetzt genau dann, wenn er
+    nicht mehr offen ist. Mit der Akte verschwinden ihre Vorschläge.
+    """
+
+    __tablename__ = "vorschlag"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["haushalt_id", "akte_id"], ["akte.haushalt_id", "akte.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["benutzer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(werte_in("art", VORSCHLAGSARTEN), name="art"),
+        CheckConstraint(werte_in("status", VORSCHLAGSSTATUS), name="status"),
+        CheckConstraint(
+            f"NOT ({werte_in('art', VORSCHLAG_MIT_AKTE)}) OR akte_id IS NOT NULL",
+            name="akte_pflicht",
+        ),
+        CheckConstraint(
+            f"octet_length(inhalt) BETWEEN {_UEBERHANG + 1} AND {VORSCHLAG_INHALT}",
+            name="inhalt_laenge",
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("(status = 'offen') = (entschieden_am IS NULL)", name="entschieden"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    akte_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    art: Mapped[str] = mapped_column(Text)
+    inhalt: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default=sql_text("'offen'"))
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    entschieden_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -102,6 +102,8 @@ const SEITEN = [
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
   { name: "haushalt", hash: "#/haushalt", ueberschrift: "Haushalt" },
   { name: "liquiditaet", hash: "#/liquiditaet", ueberschrift: "Liquidität" },
+  // Ohne Zugang für Sprachmodelle gibt es keine Vorschläge; die Seite zeigt den leeren Stand.
+  { name: "vorschlaege", hash: "#/vorschlaege", ueberschrift: "Vorschläge" },
 ];
 
 const fehler = [];

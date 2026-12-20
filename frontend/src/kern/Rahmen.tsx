@@ -9,6 +9,7 @@
 import {
   FolderOpen,
   House,
+  Inbox,
   LogOut,
   PiggyBank,
   Settings,
@@ -39,6 +40,7 @@ const BEREICHE: Eintrag[] = [
   { ziel: "#/akten", text: "Akten", Symbol: FolderOpen },
   { ziel: "#/importe", text: "Import", Symbol: Upload },
   { ziel: "#/liquiditaet", text: "Liquidität", Symbol: PiggyBank },
+  { ziel: "#/vorschlaege", text: "Vorschläge", Symbol: Inbox },
 ];
 
 const KONTO: Eintrag[] = [

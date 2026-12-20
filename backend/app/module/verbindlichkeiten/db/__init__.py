@@ -34,6 +34,7 @@ from app.module.verbindlichkeiten.db.modelle import (
     Herkunft,
     TitelZeile,
     Vertreter,
+    Vorschlag,
     WiedervorlageZeile,
     ZinsregelZeile,
 )
@@ -69,6 +70,7 @@ __all__ = [
     "Herkunft",
     "TitelZeile",
     "Vertreter",
+    "Vorschlag",
     "WiedervorlageZeile",
     "ZinsregelZeile",
 ]

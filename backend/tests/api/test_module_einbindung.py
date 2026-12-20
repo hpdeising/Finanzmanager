@@ -40,13 +40,17 @@ def _pfade_der_module() -> set[tuple[str, str]]:
 
 
 def test_module_melden_ihre_router_in_der_bisherigen_reihenfolge_an(client: TestClient) -> None:
-    """Erst die vier Router von Verbindlichkeiten, dann der von Liquidität, wie bisher."""
+    """Erst die Router von Verbindlichkeiten, dann der von Liquidität, wie bisher.
+
+    Die Vorschläge (M9c) kommen als fünfter Router von Verbindlichkeiten dazu.
+    """
     assert client.app is not None
     assert [r.kennung for r in REGISTER.router()] == [
         "verbindlichkeiten.akten",
         "verbindlichkeiten.dashboard",
         "verbindlichkeiten.dokumente",
         "verbindlichkeiten.schreiben",
+        "verbindlichkeiten.vorschlaege",
         "liquiditaet.staende",
     ]
 

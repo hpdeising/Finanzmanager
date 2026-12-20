@@ -14,10 +14,11 @@ Technische Festlegungen im Rahmen von E-64 (Review vom 19.12.2026), Sicherheitsp
   Schlüsselversion. Vor jedem Werkzeugaufruf prüft er, ob der Zugang noch besteht und die
   Version noch gilt; sonst endet die Verbindung wie eine Sitzung mit veralteter Version (S2).
 - Jeder Werkzeugaufruf ist eine Transaktion: Lesen und je gelesener Entität ein Eintrag
-  ``lesen`` mit Zugang ``sprachmodell`` im Audit-Log (S3).
+  ``lesen`` mit Zugang ``sprachmodell`` im Audit-Log, je angelegtem Vorschlag ein Eintrag
+  ``anlegen`` (S3).
 - Der Zugang handelt für die Person, höchstens mit der Stufe „lesen“ und ohne Rechte eines
-  Verwalters (E-54). Kein Werkzeug ändert eine fachliche Tabelle (S4); Vorschläge (S5) kommen
-  mit einem späteren Schritt.
+  Verwalters (E-54). Kein Werkzeug ändert eine fachliche Tabelle (S4); Änderungen legt es nur
+  als Vorschlag an, den die Person in der Oberfläche übernimmt (S5).
 - Die Stammdaten lädt der Prozess beim Start wie die Web-API; eine kaputte Datei verhindert den
   Start (Kap. 7).
 - Protokolle gehen nach stderr (stdout trägt das Protokoll MCP). Ein Werkzeugaufruf erscheint
@@ -44,7 +45,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.kern.audit import LESEN, SPRACHMODELL, AuditEintrag, handle_als
+from app.kern.audit import ANLEGEN, LESEN, SPRACHMODELL, AuditEintrag, handle_als
 from app.kern.db.engine import erzeuge_engine, sitzungsfabrik
 from app.kern.mcp import (
     REGISTER,
@@ -273,19 +274,24 @@ class Verbindung:
                 stammdaten=self.stammdaten,
             )
             ergebnis = werkzeug.ausfuehren(session, aufruf, eingabe)
-            if not ergebnis.gelesen:
-                msg = f"Das Werkzeug {name} nennt keine gelesene Entität."
+            if not ergebnis.gelesen and not ergebnis.angelegt:
+                msg = f"Das Werkzeug {name} nennt keine gelesene oder angelegte Entität."
+                raise RuntimeError(msg)
+            if ergebnis.angelegt and not werkzeug.legt_vorschlag_an:
+                msg = f"Das Werkzeug {name} darf nichts anlegen."
                 raise RuntimeError(msg)
             antwort = antwort_aus(ergebnis)
-            for gelesen in dict.fromkeys(ergebnis.gelesen):
+            eintraege = [(g, LESEN) for g in dict.fromkeys(ergebnis.gelesen)]
+            eintraege += [(a, ANLEGEN) for a in dict.fromkeys(ergebnis.angelegt)]
+            for entitaet, aktion in eintraege:
                 session.add(
                     AuditEintrag(
                         haushalt_id=self.haushalt_id,
                         benutzer_id=self.benutzer_id,
                         zugang=SPRACHMODELL,
-                        entitaet_typ=gelesen.entitaet_typ,
-                        entitaet_id=gelesen.entitaet_id,
-                        aktion=LESEN,
+                        entitaet_typ=entitaet.entitaet_typ,
+                        entitaet_id=entitaet.entitaet_id,
+                        aktion=aktion,
                     )
                 )
         return antwort
@@ -298,9 +304,9 @@ def _werkzeugliste(register: Werkzeugregister) -> list[types.Tool]:
             description=w.beschreibung,
             input_schema=w.eingabe.model_json_schema(),
             annotations=types.ToolAnnotations(
-                read_only_hint=True,
+                read_only_hint=not w.legt_vorschlag_an,
                 destructive_hint=False,
-                idempotent_hint=True,
+                idempotent_hint=not w.legt_vorschlag_an,
                 open_world_hint=False,
             ),
         )

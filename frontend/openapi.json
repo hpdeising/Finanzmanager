@@ -3719,6 +3719,83 @@
         "title": "OeffentlichRechtlichEingabe",
         "type": "object"
       },
+      "OffenerVorschlagAusgabe": {
+        "description": "Ein offener Vorschlag für die Seite „Vorschläge“.\n\n``inhalt`` sind die Angaben, wie sie das Erfassen erwartet: Beträge als Text, Daten nach\nISO 8601. ``null``, wenn er sich nicht lesen lässt; übernehmen lässt er sich dann nicht,\nverwerfen schon.",
+        "properties": {
+          "akte_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Akte Id"
+          },
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "art": {
+            "title": "Art",
+            "type": "string"
+          },
+          "glaeubiger_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Glaeubiger Id"
+          },
+          "glaeubiger_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Glaeubiger Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "inhalt": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inhalt"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "akte_id",
+          "glaeubiger_id",
+          "glaeubiger_name",
+          "angelegt_am",
+          "inhalt"
+        ],
+        "title": "OffenerVorschlagAusgabe",
+        "type": "object"
+      },
       "Parameter": {
         "additionalProperties": false,
         "description": "Aktenparameter (Kap. 5.1) mit den Voreinstellungen des Fachkonzepts.",
@@ -11512,6 +11589,116 @@
         "summary": "Aendere Einen Vertreter",
         "tags": [
           "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/vorschlaege": {
+      "get": {
+        "description": "Offene Vorschläge der angemeldeten Person (Kap. 11.1); andere sehen sie nicht.",
+        "operationId": "liste_vorschlaege_api_verbindlichkeiten_vorschlaege_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OffenerVorschlagAusgabe"
+                  },
+                  "title": "Response Liste Vorschlaege Api Verbindlichkeiten Vorschlaege Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Vorschlaege",
+        "tags": [
+          "verbindlichkeiten",
+          "vorschlaege"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/vorschlaege/{vorschlag_id}/uebernehmen": {
+      "post": {
+        "description": "Vorschlag übernehmen: dieselbe Logik wie das Erfassen (Kap. 11.1, S5).\n\nAntwortet mit der ID dessen, was angelegt wurde. Scheitert das Erfassen, kommt seine Meldung\nmit seinem Status zurück, und der Vorschlag bleibt offen.",
+        "operationId": "uebernimm_vorschlag_api_verbindlichkeiten_vorschlaege__vorschlag_id__uebernehmen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vorschlag_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vorschlag Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uebernimm Vorschlag",
+        "tags": [
+          "verbindlichkeiten",
+          "vorschlaege"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/vorschlaege/{vorschlag_id}/verwerfen": {
+      "post": {
+        "description": "Vorschlag verwerfen; er ändert nichts und verschwindet aus der Liste (Kap. 11.1).",
+        "operationId": "verwirf_vorschlag_api_verbindlichkeiten_vorschlaege__vorschlag_id__verwerfen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vorschlag_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vorschlag Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verwirf Vorschlag",
+        "tags": [
+          "verbindlichkeiten",
+          "vorschlaege"
         ]
       }
     },

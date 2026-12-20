@@ -28,7 +28,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.kern.db import Basis
 
-AKTIONEN: Final = ("anlegen", "aendern", "loeschen")
+ANLEGEN: Final = "anlegen"
+"""Aktion beim Anlegen; mit dem Zugang eines Sprachmodells für jeden Vorschlag (E-64)."""
+AKTIONEN: Final = (ANLEGEN, "aendern", "loeschen")
 """Aktionen, die Trigger eintragen; Module melden ihre Tabellen mit diesen an."""
 WIEDERHERSTELLEN: Final = "wiederherstellen"
 """Aktion, die nur die Wiederherstellung selbst einträgt, mit dem Zugang ``wiederherstellung``:

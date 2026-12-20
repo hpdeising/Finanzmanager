@@ -22,6 +22,8 @@
 // Anmeldung), treibt die App ihn über jeder Seite in Abschnitten an und zeigt danach den Hinweis
 // zur neuen Sicherung (E-52).
 // Angemeldet warnt sie über jeder Seite, wenn die Sicherung ausbleibt (Kap. 11.1).
+// #/vorschlaege zeigt die offenen Vorschläge eines Sprachmodells; solange es welche gibt, weist
+// ein Hinweis über jeder anderen Seite darauf hin (Kap. 11.1, M9c).
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, beiAbgelaufenerSitzung, setzeCsrfToken, type Schemas } from "./kern/api/client";
@@ -50,6 +52,7 @@ import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
 import { Chronik } from "./module/verbindlichkeiten/Chronik";
 import { Schreiben, vergissAbsenderImBrowser } from "./module/verbindlichkeiten/Schreiben";
 import { Vertreter } from "./module/verbindlichkeiten/Vertreter";
+import { Vorschlaege, VorschlaegeHinweis } from "./module/verbindlichkeiten/Vorschlaege";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
 // Registriert die Dashboard-Widgets des Moduls beim Kern.
 import "./module/verbindlichkeiten/widgets";
@@ -236,6 +239,8 @@ export function App() {
     seite = <Glaeubiger id={glaeubiger[1]} />;
   } else if (vertreter?.[1]) {
     seite = <Vertreter id={vertreter[1]} />;
+  } else if (hash === "#/vorschlaege") {
+    seite = <Vorschlaege />;
   } else if (hash === "#/liquiditaet") {
     seite = <Liquiditaet />;
   } else if (hash === "#/importe") {
@@ -273,6 +278,8 @@ export function App() {
     angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
       <ZurueckgekehrtWarnung key={behalten} />
     ) : null;
+  const vorschlaege =
+    angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? <VorschlaegeHinweis /> : null;
   const schluesselwechsel =
     wechsel && angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
       <Schluesselwechsel fertig={wechselFertig} />
@@ -281,6 +288,7 @@ export function App() {
     <Rahmen angemeldet={angemeldet}>
       {warnung}
       {zurueckgekehrt}
+      {vorschlaege}
       {schluesselwechsel}
       {hinweis}
       {seite}

@@ -7,6 +7,9 @@ die Entität die Seite, zu der die Verknüpfung gehört: die Akte, auch beim Akt
 Beleg das Ereignis; beim Dokument am Gläubiger der Gläubiger. Eine Wiedervorlage hängt an einer
 Akte oder an einem Gläubiger und steht unter ihrer eigenen ID, ebenso ein Herkunftsschlüssel.
 Eine Festschreibung steht unter ihrer Akte, jede ihrer Buchungen unter der Festschreibung.
+Bei einem Vorschlag eines Sprachmodells protokolliert der Trigger nur Änderungen: Übernehmen,
+Verwerfen und Schlüsselwechsel. Das Anlegen schreibt der MCP-Server mit Zugang
+``sprachmodell`` (Kap. 11.1, M9c).
 """
 
 from app.kern.audit import REGISTER, Protokolliert
@@ -31,5 +34,6 @@ for _eintrag in (
     Protokolliert("herkunft"),
     Protokolliert("festschreibung", entitaet="akte_id"),
     Protokolliert("festschreibung_buchung", entitaet="festschreibung_id"),
+    Protokolliert("vorschlag", aktionen=frozenset({"aendern"})),
 ):
     REGISTER.melde_an(_eintrag)
