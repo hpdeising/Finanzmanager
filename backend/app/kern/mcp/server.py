@@ -18,6 +18,8 @@ Technische Festlegungen im Rahmen von E-64 (Review vom 19.12.2026), Sicherheitsp
 - Der Zugang handelt für die Person, höchstens mit der Stufe „lesen“ und ohne Rechte eines
   Verwalters (E-54). Kein Werkzeug ändert eine fachliche Tabelle (S4); Vorschläge (S5) kommen
   mit einem späteren Schritt.
+- Die Stammdaten lädt der Prozess beim Start wie die Web-API; eine kaputte Datei verhindert den
+  Start (Kap. 7).
 - Protokolle gehen nach stderr (stdout trägt das Protokoll MCP). Ein Werkzeugaufruf erscheint
   nur mit Name, Dauer und Ergebnis; keine Argumente, keine Inhalte, kein Token.
 """
@@ -44,13 +46,20 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.audit import LESEN, SPRACHMODELL, AuditEintrag, handle_als
 from app.kern.db.engine import erzeuge_engine, sitzungsfabrik
-from app.kern.mcp import REGISTER, Aufruf, Ergebnis, Werkzeugregister
+from app.kern.mcp import REGISTER, Aufruf, Ergebnis, NichtGefundenError, Werkzeugregister
 from app.kern.module import lade_module
 from app.kern.sicherheit.modelle import Benutzer, SprachmodellZugang
 from app.kern.sicherheit.person import person
 from app.kern.sicherheit.schluessel import normalisiere_zugangstoken, zugangstoken_hash
 from app.kern.sicherheit.schluesselbund import aktuelle_schluesselversion, schluesselbund
 from app.kern.sicherheit.sprachmodell import oeffne_zugang
+from app.kern.stammdaten import (
+    lade_auskunfteien,
+    lade_basiszinsreihe,
+    lade_feiertagskalender,
+    lade_vollstreckungsgerichte,
+)
+from app.kern.web.abhaengigkeiten import Stammdaten
 
 TOKEN_VARIABLE: Final = "FINANZMANAGER_MCP_TOKEN"  # noqa: S105 - Name, kein Token
 PROTOKOLL: Final = logging.getLogger("finanzmanager.mcp")
@@ -73,6 +82,7 @@ KENNZEICHNUNG: Final = (
 )
 UNBEKANNT: Final = "Unbekanntes Werkzeug."
 UNGUELTIG: Final = "Ungültige Eingabe."
+NICHT_GEFUNDEN: Final = "Nicht gefunden."
 FEHLGESCHLAGEN: Final = "Der Aufruf ist fehlgeschlagen."
 
 
@@ -119,6 +129,16 @@ def _fehler(meldung: str) -> types.CallToolResult:
     return types.CallToolResult(content=[types.TextContent(text=meldung)], is_error=True)
 
 
+def lade_stammdaten() -> Stammdaten:
+    """Stammdaten wie beim Start der Web-API (Kap. 7); eine kaputte Datei ist ein Fehler."""
+    return Stammdaten(
+        basiszinsreihe=lade_basiszinsreihe(),
+        feiertage=lade_feiertagskalender(),
+        vollstreckungsgerichte=lade_vollstreckungsgerichte(),
+        auskunfteien=lade_auskunfteien(),
+    )
+
+
 def _hash(zugangstoken: str) -> str | None:
     kanonisch = normalisiere_zugangstoken(zugangstoken)
     return None if kanonisch is None else zugangstoken_hash(kanonisch)
@@ -140,6 +160,7 @@ class Verbindung:
     dek: bytes
     schluesselversion: int
     token_hash: str
+    stammdaten: Stammdaten
     beendet: bool = False
 
     @classmethod
@@ -149,8 +170,12 @@ class Verbindung:
         zugangstoken: str,
         *,
         register: Werkzeugregister = REGISTER,
+        stammdaten: Stammdaten | None = None,
     ) -> "Verbindung | None":
-        """Verbindung zum Token öffnen; ``None`` bei jedem Fehlschlag, ohne Grund."""
+        """Verbindung zum Token öffnen; ``None`` bei jedem Fehlschlag, ohne Grund.
+
+        Ohne ``stammdaten`` lädt sie die Stammdaten selbst.
+        """
         token_hash = _hash(zugangstoken)
         if token_hash is None:
             return None
@@ -168,6 +193,7 @@ class Verbindung:
             dek=zugang.dek,
             schluesselversion=zugang.schluesselversion,
             token_hash=token_hash,
+            stammdaten=stammdaten or lade_stammdaten(),
         )
 
     def _gilt_noch(self, session: Session) -> bool:
@@ -202,6 +228,9 @@ class Verbindung:
         except UngueltigeEingabeError:
             ergebnis = "ungueltig"
             return _fehler(UNGUELTIG)
+        except NichtGefundenError:
+            ergebnis = "nicht_gefunden"
+            return _fehler(NICHT_GEFUNDEN)
         except Exception:  # kein Inhalt nach außen oder ins Protokoll
             return _fehler(FEHLGESCHLAGEN)
         finally:
@@ -231,6 +260,7 @@ class Verbindung:
                 # Keine Rechte eines Verwalters, auch wenn die Person Verwalter ist (Kap. 11.1).
                 person=replace(person(session, self.benutzer_id), verwalter=False),
                 schluesselbund=schluesselbund(session, self.haushalt_id, self.dek),
+                stammdaten=self.stammdaten,
             )
             ergebnis = werkzeug.ausfuehren(session, aufruf, eingabe)
             if not ergebnis.gelesen:
@@ -316,8 +346,11 @@ def main() -> int:
     richte_protokolle_ein()
     zugangstoken = os.environ.pop(TOKEN_VARIABLE, "")
     lade_module()
+    stammdaten = lade_stammdaten()
     fabrik = sitzungsfabrik(erzeuge_engine())
-    verbindung = Verbindung.oeffne(fabrik, zugangstoken) if zugangstoken else None
+    verbindung = (
+        Verbindung.oeffne(fabrik, zugangstoken, stammdaten=stammdaten) if zugangstoken else None
+    )
     del zugangstoken
     if verbindung is None:
         PROTOKOLL.info("verbindung=abgelehnt")

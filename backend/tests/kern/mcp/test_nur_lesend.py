@@ -11,6 +11,9 @@ seiner Beispiele auf. Vorher und nachher vergleicht er den Bestand:
 
 Erlaubt sind nur neue Zeilen in ``audit_log`` und ``vorschlag``. Ein Werkzeug ohne Beispiel lässt
 das Register nicht zu; ein neues Werkzeug läuft so ohne weiteres Zutun durch diesen Test.
+
+Damit die Werkzeuge der Akten Beispiele haben, besitzt die Person die Beispielakte des Moduls
+Verbindlichkeiten (erfundene Daten).
 """
 
 from typing import Final
@@ -23,6 +26,7 @@ from app.kern.audit import handle_als
 from app.kern.mcp import REGISTER
 from app.kern.module import lade_module
 from app.kern.sicherheit.person import person
+from app.module.verbindlichkeiten.beispiel import lege_beispielakte_an
 from tests.kern.mcp.conftest import Freigeschaltet, oeffne, rufe, text_von
 
 ERLAUBT: Final = frozenset({"audit_log", "vorschlag"})
@@ -33,6 +37,14 @@ Zaehler = dict[str, tuple[int, int, int]]
 @pytest.fixture(autouse=True, scope="module")
 def module_geladen() -> None:
     lade_module()
+
+
+@pytest.fixture
+def mit_akte(fabrik: sessionmaker[Session], zugang: Freigeschaltet) -> Freigeschaltet:
+    with fabrik() as session:
+        lege_beispielakte_an(session, haushalt_id=zugang.haushalt_id)
+        session.commit()
+    return zugang
 
 
 def _zaehler(session: Session) -> Zaehler:
@@ -73,21 +85,21 @@ def _bestand(fabrik: sessionmaker[Session]) -> tuple[Zaehler, dict[str, str]]:
 
 
 def test_jedes_werkzeug_hat_ein_beispiel(
-    fabrik: sessionmaker[Session], zugang: Freigeschaltet
+    fabrik: sessionmaker[Session], mit_akte: Freigeschaltet
 ) -> None:
     assert REGISTER.werkzeuge(), "Kein Werkzeug angemeldet"
     with fabrik() as session:
-        eigene = person(session, zugang.benutzer_id)
+        eigene = person(session, mit_akte.benutzer_id)
         for werkzeug in REGISTER.werkzeuge():
             assert werkzeug.beispiele(session, eigene), werkzeug.name
 
 
 def test_kein_werkzeug_aendert_eine_fachliche_tabelle(
-    fabrik: sessionmaker[Session], zugang: Freigeschaltet
+    fabrik: sessionmaker[Session], mit_akte: Freigeschaltet
 ) -> None:
-    verbindung = oeffne(fabrik, zugang.token)
+    verbindung = oeffne(fabrik, mit_akte.token)
     with fabrik() as session:
-        eigene = person(session, zugang.benutzer_id)
+        eigene = person(session, mit_akte.benutzer_id)
         aufrufe = [
             (werkzeug.name, dict(beispiel))
             for werkzeug in REGISTER.werkzeuge()
