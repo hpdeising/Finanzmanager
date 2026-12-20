@@ -76,7 +76,6 @@ export function FehlendeAngaben({
       <h2 className="kern-heading-medium" id="was-fehlt">
         Was fehlt
       </h2>
-      {/* Vorschlag, noch nicht freigegeben. */}
       <p className="kern-body">
         Diese Akte wurde mit ihrem Stand übernommen. Ergänze, was fehlt, und trage Zahlungen aus dem
         Schriftverkehr nach. Bis die Akte als vollständig markiert ist, lässt sie sich nicht

@@ -177,7 +177,6 @@ export function festschreibungSperre(
   akte: Schemas["AkteDetail"],
   geltend: Schemas["BestandteilAusgabe"][],
 ): string | null {
-  // Vorschlag, noch nicht freigegeben.
   if (akte.status?.merkmale.includes("stand_uebernommen")) {
     return (
       "Diese Akte wurde mit ihrem Stand übernommen. Festschreiben kannst du sie, sobald sie als" +

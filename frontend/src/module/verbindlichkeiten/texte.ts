@@ -21,12 +21,10 @@ export const MERKMAL: Record<Schemas["Merkmal"], string> = {
   ruhend: "Ruht",
   vergleich_offen: "Vergleich angeboten",
   vergleich_vereinbart: "Vergleich vereinbart",
-  // Vorschlag (E-65), vom Maintainer noch nicht freigegeben.
   stand_uebernommen: "Stand übernommen",
 };
 
-// Art einer Buchung der Festschreibung (Kap. 5.2 Schritt 7). Vorschlag, vom Maintainer noch
-// nicht freigegeben.
+// Art einer Buchung der Festschreibung (Kap. 5.2 Schritt 7).
 type Festschreibungsart = Schemas["FestschreibungsbuchungAusgabe"]["art"];
 export const FESTSCHREIBUNGSART: Record<Festschreibungsart, string> = {
   zinslauf: "Zinsen",
@@ -106,14 +104,13 @@ export const EREIGNISTYP: Record<Schemas["Ereignistyp"], string> = {
   vergleich_vereinbart: "Vergleich vereinbart",
   vergleich_gescheitert: "Vergleich gescheitert",
   erlass: "Erlass",
-  // Vorschläge (E-65), vom Maintainer noch nicht freigegeben.
   stand_uebernommen: "Stand übernommen",
   als_vollstaendig_markiert: "Als vollständig markiert",
   erledigt_uebernommen: "Als erledigt übernommen",
   nebenforderung_aufgeteilt: "Nebenforderung aufgeteilt",
 };
 
-// Was einer mit Stand übernommenen Akte fehlt (E-65). Vorschläge, noch nicht freigegeben.
+// Was einer mit Stand übernommenen Akte fehlt (E-65).
 export const FEHLANGABE: Record<Schemas["Fehlangabe"], string> = {
   aufteilung: "Aufteilung der Nebenforderung in Kosten und Zinsen",
   zinsregel: "Zinsregel der Hauptforderung",
@@ -124,7 +121,7 @@ export const FEHLANGABE: Record<Schemas["Fehlangabe"], string> = {
   zustellung: "Datum der Zustellung",
 };
 
-// Was der Verjährung fehlt (E-65). Vorschläge, noch nicht freigegeben.
+// Was der Verjährung fehlt (E-65).
 export const FEHLEND: Record<Schemas["Fehlend"], string> = {
   aufteilung: "erst nach Aufteilung",
   faelligkeit: "Datum fehlt: Fälligkeit",

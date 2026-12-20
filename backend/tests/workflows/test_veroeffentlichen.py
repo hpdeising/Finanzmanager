@@ -243,13 +243,9 @@ def test_text_der_vierten_vorabversion() -> None:
 
 
 def test_text_der_fuenften_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a4 neu ist, vor allem die
-    Verhandlungsakte, Liquidität und Übernahme, was beim Update von v0.1.0a4 zu beachten ist,
-    und was lesbar gespeichert bleibt."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a5"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text nennt, was seit v0.1.0a4 neu ist, vor allem die Verhandlungsakte, Liquidität und
+    Übernahme, was beim Update von v0.1.0a4 zu beachten ist, und was lesbar gespeichert bleibt."""
+    text = (VERSIONEN / "v0.1.0a5.md").read_text(encoding="utf-8")
     aenderungen = text.split("## Änderungen seit v0.1.0a4", 1)[1].split(
         "## Update von v0.1.0a4", 1
     )[0]
@@ -285,6 +281,44 @@ def test_text_der_fuenften_vorabversion() -> None:
     assert "Die Übernahme läuft nur im Terminal" in grenzen
     assert "Die Erkennung von BitLocker ist auf echter Hardware nicht geprüft." in grenzen
     assert "IPv6" in grenzen
+
+
+def test_text_der_sechsten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a5 neu ist, dass das Update
+    dieselben Voraussetzungen hat, und die neuen Einschränkungen (Basiszinssatz ab 2027,
+    Sprachmodelle als Vorschau). Die Einschränkung zur Warnung vor der Verjährung entfällt."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a6"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen = text.split("## Änderungen seit v0.1.0a5", 1)[1].split(
+        "## Update von v0.1.0a5", 1
+    )[0]
+    for thema in (
+        "Layout „Haushaltsbuch“",
+        "Übernahme mit Stand",
+        "Festschreibung",
+        "Warnung vor dem Ende der Verjährung",
+        "Zugang für Sprachmodelle (Vorschau)",
+        "Lizenzhinweise",
+    ):
+        assert f"- {thema}:" in aenderungen, thema
+    assert "`haushalt`" in aenderungen
+    assert "komprimiert" in aenderungen
+    update = text.split("## Update von v0.1.0a5", 1)[1].split("## Installation", 1)[0]
+    assert "Docker Engine 25 und Docker Compose 2.24" in update
+    assert "`update.sh`" in update
+    assert "finanzmanager-v0.1.0a6.tar.gz" in text
+    assert "0.1.0a5.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "Der Basiszinssatz ab dem 01.01.2027 fehlt noch." in grenzen
+    assert "Der Zugang für Sprachmodelle ist eine Vorschau." in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "Die Übernahme läuft nur im Terminal" in grenzen
+    assert "IPv6" in grenzen
+    assert "Verjährung" not in grenzen
 
 
 # --- Vorprüfung --------------------------------------------------------------------------------
