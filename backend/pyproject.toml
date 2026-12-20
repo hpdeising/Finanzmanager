@@ -13,12 +13,17 @@ dependencies = [
     "defusedxml>=0.7.1",
     "docxtpl>=0.20.2",
     "fastapi>=0.165.0",
+    "mcp>=2.4.0",
     "psycopg>=3.3.6",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.3",
     "sqlalchemy>=2.1.4",
     "uvicorn>=0.54.0",
 ]
+
+# MCP-Server für Sprachmodelle, nur stdio im Backend-Container (Fachkonzept 11.1, E-64).
+[project.scripts]
+finanzmanager-mcp = "app.kern.mcp.server:main"
 
 # Die libpq bringt psycopg nicht selbst mit (E-48, schließt T-02):
 # - c: C-Erweiterung, gebaut gegen die libpq des Systems; so im Docker-Image, mit libpq5 aus

@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Register der Werkzeuge des MCP-Servers (Fachkonzept 11.1, E-64; M9c).
+
+Kern und Module melden ihre Werkzeuge hier an, so wie Router, Texte und Widgets; der Kern
+importiert dafür kein Modul. Ein Werkzeug liest nur (S4). Es bekommt die Person des Zugangs
+und den Schlüsselbund und liefert:
+
+- ``daten``: das Ergebnis. Beträge als Text, Daten nach ISO 8601, wie in der API.
+- ``inhalte_dritter``: Texte, die nicht vom Programm stammen (Schriftverkehr, Notizen,
+  Einschätzung, Rechtsgrund, Bezeichnungen von Dokumenten). Der Server stellt sie in ein eigenes
+  Feld mit der Kennzeichnung als nicht vertrauenswürdige Daten.
+- ``gelesen``: die gelesenen Entitäten. Für jede schreibt der Server einen Eintrag ``lesen`` mit
+  Zugang ``sprachmodell`` ins Audit-Log, in derselben Transaktion.
+
+``beispiele`` liefert Eingaben, mit denen der Test „nur lesend“ (S4) jedes angemeldete Werkzeug
+aufruft. Ohne Beispiel nimmt das Register ein Werkzeug nicht an.
+"""
+
+import re
+import uuid
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Final
+
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.kern.sicherheit.person import Person
+from app.kern.sicherheit.schluesselbund import Schluesselbund
+
+_NAME: Final = re.compile(r"[a-z][a-z0-9_]{0,63}")
+
+
+@dataclass(frozen=True, slots=True)
+class Gelesen:
+    """Eine gelesene Entität, wie im Audit-Log: Tabelle und ID."""
+
+    entitaet_typ: str
+    entitaet_id: uuid.UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Ergebnis:
+    """Antwort eines Werkzeugs, bevor der Server Kennzeichnung und Abgrenzung dazusetzt."""
+
+    daten: Mapping[str, Any]
+    gelesen: Sequence[Gelesen]
+    inhalte_dritter: Mapping[str, Any] = field(default_factory=dict[str, Any])
+
+
+@dataclass(frozen=True, slots=True)
+class Aufruf:
+    """Was ein Werkzeug über den Zugang weiß: Person (höchstens Stufe „lesen“) und Schlüssel."""
+
+    person: Person
+    schluesselbund: Schluesselbund
+
+
+@dataclass(frozen=True, slots=True)
+class Werkzeug:
+    """Ein lesendes Werkzeug.
+
+    ``eingabe`` ist ein Pydantic-Modell mit ``extra="forbid"``; aus ihm entsteht das Schema, das
+    die MCP-App sieht, und mit ihm prüft der Server die Argumente.
+    """
+
+    name: str
+    beschreibung: str
+    eingabe: type[BaseModel]
+    ausfuehren: Callable[[Session, Aufruf, Any], Ergebnis]
+    beispiele: Callable[[Session, Person], Sequence[Mapping[str, Any]]]
+
+    def __post_init__(self) -> None:
+        if _NAME.fullmatch(self.name) is None:
+            msg = f"Ungültiger Name eines Werkzeugs: {self.name!r}."
+            raise ValueError(msg)
+        if self.eingabe.model_config.get("extra") != "forbid":
+            msg = f"Die Eingabe des Werkzeugs {self.name} muss unbekannte Felder abweisen."
+            raise ValueError(msg)
+
+
+class Werkzeugregister:
+    """Angemeldete Werkzeuge; dieselbe Anmeldung zweimal ist harmlos, eine andere ein Fehler."""
+
+    def __init__(self) -> None:
+        self._werkzeuge: dict[str, Werkzeug] = {}
+
+    def melde_an(self, werkzeug: Werkzeug) -> None:
+        vorhanden = self._werkzeuge.get(werkzeug.name)
+        if vorhanden is not None and vorhanden != werkzeug:
+            msg = f"Das Werkzeug {werkzeug.name} ist schon anders angemeldet."
+            raise ValueError(msg)
+        self._werkzeuge[werkzeug.name] = werkzeug
+
+    def werkzeug(self, name: str) -> Werkzeug | None:
+        return self._werkzeuge.get(name)
+
+    def werkzeuge(self) -> tuple[Werkzeug, ...]:
+        return tuple(sorted(self._werkzeuge.values(), key=lambda w: w.name))
+
+
+# Das Register des laufenden Prozesses; Kern und Module melden sich beim Import an.
+REGISTER: Final = Werkzeugregister()

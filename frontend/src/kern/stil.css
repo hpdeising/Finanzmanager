@@ -90,6 +90,14 @@ body {
   overflow: auto;
 }
 
+/* Eintrag für die Konfiguration einer MCP-App: Zeilen bleiben, das lange Token bricht um. */
+.fm-konfiguration {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
 /* Akte: Überblick und Bestandteile neben Ereignissen und Zahlungen, ab 1200 px (Breite in em,
    gemessen an der Schriftgröße des Browsers, damit der Zoom die Spalten auflöst). */
 .fm-spalten {

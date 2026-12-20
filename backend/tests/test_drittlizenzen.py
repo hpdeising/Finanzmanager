@@ -27,6 +27,28 @@ def test_docxtpl_bekommt_den_text_aus_dem_ursprungsprojekt() -> None:
     assert "Version 2.1, February 1999" in docxtpl.text
 
 
+def test_rpds_py_bringt_die_texte_der_eingebauten_rust_teile_mit() -> None:
+    """Die native Bibliothek von rpds-py enthält Rust-Crates und Teile der Standardbibliothek.
+
+    Ihre Texte kommen nach dem eigenen Lizenztext des Pakets (CLAUDE.md, Abschnitt Lizenzen).
+    """
+    [rpds] = [h for h in lizenzhinweise() if h.name.lower() == "rpds-py"]
+    eigener = rpds.text.index("Copyright (c) 2023 Julian Berman")
+    for crate in (
+        "archery 1.2.3",
+        "rpds 1.2.1",
+        "libc 0.2.177",
+        "once_cell 1.21.3",
+        "pyo3 0.29.3",
+        "pyo3-ffi 0.29.3",
+        "smallvec 1.15.1",
+        "triomphe 0.1.16",
+    ):
+        assert rpds.text.index(f"=== Rust-Crate {crate} (") > eigener
+    assert "Copyright notices for The Rust Standard Library" in rpds.text
+    assert "HERKUNFT" not in rpds.text
+
+
 def test_binary_wheel_gehoert_nicht_zur_laufzeit() -> None:
     """E-48: psycopg-binary gibt es nur für Entwicklung und Tests (Gruppe dev)."""
     namen = {h.name.lower() for h in lizenzhinweise()}
