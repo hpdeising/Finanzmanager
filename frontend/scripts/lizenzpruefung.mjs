@@ -19,6 +19,7 @@ export const SPDX_FAMILIE = {
   "OLDAP-2.8": "OLDAP-2.8",
   "OFL-1.1": "OFL-1.1",
   Zlib: "Zlib",
+  "Unicode-3.0": "Unicode-3.0",
   "LGPL-2.1-only": "LGPL",
   "LGPL-2.1-or-later": "LGPL",
   "LGPL-3.0-only": "LGPL",

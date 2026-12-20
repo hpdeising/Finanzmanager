@@ -95,10 +95,8 @@ unverändert, je Crate mit einer Kopfzeile `=== Rust-Crate … ===`.
 
 **Unicode-3.0:** 15 der Crates (`icu_*`, `litemap`, `tinystr`, `writeable`, `yoke`, `zerofrom`,
 `zerovec`, ICU4X des Unicode-Konsortiums) stehen allein unter der Lizenz Unicode-3.0. Sie kommen
-über `url` → `idna` → `idna_adapter` in die Bibliothek. Unicode-3.0 steht nicht auf der Liste in
-CLAUDE.md. Die Texte stehen trotzdem hier, weil die Bibliothek sie enthält; ob die Liste ergänzt
-wird oder E-20 diese Crates als Teil der Bibliothek von `pydantic-core` (MIT) abdeckt, entscheidet
-der Maintainer.
+über `url` → `idna` → `idna_adapter` in die Bibliothek. Unicode-3.0 steht seit der Entscheidung
+des Maintainers vom 20.12.2026 auf der Liste in CLAUDE.md (Fachkonzept E-20).
 
 Nur beim Kompilieren laufen außerdem diese Crates; sie sind nicht in der Bibliothek enthalten:
 - `autocfg 1.3.0` (Apache-2.0 OR MIT)
