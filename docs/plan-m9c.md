@@ -67,7 +67,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
   - S4 und S5: noch kein Werkzeug.
 - **Abhängigkeiten:** keine.
 
-### PR 3 – MCP-Server im Kern (dieser PR)
+### PR 3 – MCP-Server im Kern (erledigt)
 
 - **Ziel:**
   - SDK aufnehmen.
@@ -86,7 +86,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
 - **Sicherheitsprüfung:** S1–S5 vollständig; S5 noch ohne Vorschläge.
 - **Abhängigkeiten:** `mcp` und die in Abschnitt 2 genannten, mit den Crate-Lizenzen von `rpds-py` und `THIRD-PARTY-LICENSES`.
 
-### PR 4 – Lesende Werkzeuge Verbindlichkeiten
+### PR 4 – Lesende Werkzeuge Verbindlichkeiten (dieser PR)
 
 - **Ziel:** `akten`, `akte`, `berechnung`, `chronik`, `glaeubiger`, `wiedervorlagen` mit denselben Rechten und Abfragen wie die API (keine zweite Logik).
 - **Grundlage:** E-54, E-57, E-62, Kap. 5 (Berechnung), Kap. 11.1 (Rechte).

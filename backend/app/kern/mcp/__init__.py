@@ -5,6 +5,23 @@ Module melden ihre Werkzeuge über ``REGISTER`` an. Den Server startet ``server.
 """
 
 from app.kern.mcp.haushalt import HAUSHALT  # meldet das Werkzeug des Kerns an
-from app.kern.mcp.register import REGISTER, Aufruf, Ergebnis, Gelesen, Werkzeug, Werkzeugregister
+from app.kern.mcp.register import (
+    REGISTER,
+    Aufruf,
+    Ergebnis,
+    Gelesen,
+    NichtGefundenError,
+    Werkzeug,
+    Werkzeugregister,
+)
 
-__all__ = ["HAUSHALT", "REGISTER", "Aufruf", "Ergebnis", "Gelesen", "Werkzeug", "Werkzeugregister"]
+__all__ = [
+    "HAUSHALT",
+    "REGISTER",
+    "Aufruf",
+    "Ergebnis",
+    "Gelesen",
+    "NichtGefundenError",
+    "Werkzeug",
+    "Werkzeugregister",
+]

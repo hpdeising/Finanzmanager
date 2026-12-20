@@ -14,6 +14,9 @@ und den Schlüsselbund und liefert:
 
 ``beispiele`` liefert Eingaben, mit denen der Test „nur lesend“ (S4) jedes angemeldete Werkzeug
 aufruft. Ohne Beispiel nimmt das Register ein Werkzeug nicht an.
+
+Findet ein Werkzeug die verlangte Entität nicht, oder sieht die Person sie nicht, wirft es
+``NichtGefundenError``; der Server antwortet dann in beiden Fällen gleich, wie die API mit 404.
 """
 
 import re
@@ -27,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from app.kern.sicherheit.person import Person
 from app.kern.sicherheit.schluesselbund import Schluesselbund
+from app.kern.web.abhaengigkeiten import Stammdaten
 
 _NAME: Final = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
@@ -50,10 +54,16 @@ class Ergebnis:
 
 @dataclass(frozen=True, slots=True)
 class Aufruf:
-    """Was ein Werkzeug über den Zugang weiß: Person (höchstens Stufe „lesen“) und Schlüssel."""
+    """Was ein Werkzeug über den Zugang weiß: Person (höchstens Stufe „lesen“) und Schlüssel,
+    dazu die beim Start geladenen Stammdaten (Kap. 7)."""
 
     person: Person
     schluesselbund: Schluesselbund
+    stammdaten: Stammdaten
+
+
+class NichtGefundenError(Exception):
+    """Die verlangte Entität gibt es nicht, oder die Person sieht sie nicht; ohne Unterschied."""
 
 
 @dataclass(frozen=True, slots=True)

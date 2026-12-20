@@ -14,6 +14,7 @@ from typing import Annotated, Final
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from app.kern.import_ import (
     LaufAbgeschlossenError,
@@ -25,7 +26,7 @@ from app.kern.import_ import (
 )
 from app.kern.ledger import EingabeUngueltigError as LedgerEingabeError
 from app.kern.ledger import KontoBelegtError, StornoNichtMoeglichError
-from app.kern.sicherheit import schluesselbund_des_benutzers
+from app.kern.sicherheit import Person, Schluesselbund, schluesselbund_des_benutzers
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import (
     AngemeldetAbh,
@@ -277,6 +278,11 @@ def _fachfehler() -> Generator[None]:
 def liste_glaeubiger(session: Sitzung, person: PersonAbh) -> list[GlaeubigerAusgabe]:
     """Gläubiger des Haushalts; in ``haushalt_getrennt`` nur die eigenen und die der sichtbaren
     Akten (Kap. 11.1, Rechte)."""
+    return glaeubiger_liste(session, person)
+
+
+def glaeubiger_liste(session: Session, person: Person) -> list[GlaeubigerAusgabe]:
+    """Gläubiger, die die Person sieht, nach Name; für API und Werkzeuge (Kap. 11.1, Rechte)."""
     zeilen = session.scalars(
         select(Glaeubiger).where(glaeubiger_sichtbar(person)).order_by(Glaeubiger.name)
     )
@@ -314,13 +320,26 @@ def lies_einen_glaeubiger(
     """
     antwort.headers["Cache-Control"] = "no-store"
     with _fachfehler():
-        bearbeiten = pruefe_glaeubiger(session, person, glaeubiger_id)
-        daten = lies_glaeubiger(
+        return glaeubiger_detail(
             session,
-            haushalt_id=person.haushalt_id,
-            glaeubiger_id=glaeubiger_id,
-            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            person,
+            glaeubiger_id,
+            schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
         )
+
+
+def glaeubiger_detail(
+    session: Session, person: Person, glaeubiger_id: uuid.UUID, bund: Schluesselbund
+) -> GlaeubigerDetail:
+    """Ein Gläubiger, den die Person sieht, mit entschlüsselter Notiz; für API und Werkzeuge.
+
+    Raises:
+        GlaeubigerUnbekanntError: wenn die Person ihn nicht sieht.
+    """
+    bearbeiten = pruefe_glaeubiger(session, person, glaeubiger_id)
+    daten = lies_glaeubiger(
+        session, haushalt_id=person.haushalt_id, glaeubiger_id=glaeubiger_id, bund=bund
+    )
     angaben = daten.angaben
     return GlaeubigerDetail(
         id=daten.id,
@@ -444,12 +463,30 @@ def chronik_am_glaeubiger(
     """
     antwort.headers["Cache-Control"] = "no-store"
     with _fachfehler():
-        eintraege = eintraege_am_glaeubiger(
+        return chronik_des_glaeubigers(
             session,
-            person=person,
-            glaeubiger_id=glaeubiger_id,
-            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            person,
+            glaeubiger_id,
+            abfrage,
+            schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
         )
+
+
+def chronik_des_glaeubigers(
+    session: Session,
+    person: Person,
+    glaeubiger_id: uuid.UUID,
+    abfrage: ChronikAbfrage,
+    bund: Schluesselbund,
+) -> list[ChronikEintrag]:
+    """Schriftverkehr am Gläubiger, den die Person sieht (E-57); für API und Werkzeuge.
+
+    Raises:
+        GlaeubigerUnbekanntError: wenn die Person den Gläubiger nicht sieht.
+    """
+    eintraege = eintraege_am_glaeubiger(
+        session, person=person, glaeubiger_id=glaeubiger_id, bund=bund
+    )
     richtungen = set(abfrage.richtungen)
     return [
         ChronikEintrag(
@@ -508,13 +545,26 @@ def wiedervorlagen_der_akte_route(
     """
     antwort.headers["Cache-Control"] = "no-store"
     with _fachfehler():
-        pruefe_recht(session, person, akte_id, "lesen")
-        daten = wiedervorlagen_der_akte(
+        return wiedervorlagen_akte(
             session,
-            haushalt_id=person.haushalt_id,
-            akte_id=akte_id,
-            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            person,
+            akte_id,
+            schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
         )
+
+
+def wiedervorlagen_akte(
+    session: Session, person: Person, akte_id: uuid.UUID, bund: Schluesselbund
+) -> list[WiedervorlageAusgabe]:
+    """Wiedervorlagen der Akte ab Stufe ``lesen`` (E-57); für API und Werkzeuge.
+
+    Raises:
+        AkteUnbekanntError: wenn die Person die Akte nicht sieht.
+    """
+    pruefe_recht(session, person, akte_id, "lesen")
+    daten = wiedervorlagen_der_akte(
+        session, haushalt_id=person.haushalt_id, akte_id=akte_id, bund=bund
+    )
     return _wiedervorlagen_ausgabe(daten)
 
 
@@ -599,12 +649,25 @@ def wiedervorlagen_am_glaeubiger_route(
     """
     antwort.headers["Cache-Control"] = "no-store"
     with _fachfehler():
-        daten = wiedervorlagen_am_glaeubiger(
+        return wiedervorlagen_glaeubiger(
             session,
-            person=person,
-            glaeubiger_id=glaeubiger_id,
-            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            person,
+            glaeubiger_id,
+            schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
         )
+
+
+def wiedervorlagen_glaeubiger(
+    session: Session, person: Person, glaeubiger_id: uuid.UUID, bund: Schluesselbund
+) -> list[WiedervorlageAusgabe]:
+    """Wiedervorlagen am Gläubiger, die die Person sieht (E-57); für API und Werkzeuge.
+
+    Raises:
+        GlaeubigerUnbekanntError: wenn die Person den Gläubiger nicht sieht.
+    """
+    daten = wiedervorlagen_am_glaeubiger(
+        session, person=person, glaeubiger_id=glaeubiger_id, bund=bund
+    )
     return _wiedervorlagen_ausgabe(daten)
 
 
@@ -781,7 +844,21 @@ def liste_akten(
     haben keine Restschuld (E-46). Ruhende Akten stehen am Ende, sonst bleibt die Reihenfolge
     (E-57).
     """
-    tag = stichtag or heute()
+    return akten_zeilen(
+        session, person, stammdaten, stichtag or heute(), auch_irrtuemliche=auch_irrtuemliche
+    )
+
+
+def akten_zeilen(
+    session: Session,
+    person: Person,
+    stammdaten: Stammdaten,
+    tag: date,
+    *,
+    auch_irrtuemliche: bool = False,
+) -> list[AktenZeile]:
+    """Akten, die die Person sieht, mit Status und Restschuld zum ``tag``; für API und
+    Werkzeuge (Kap. 11.1, Rechte; E-46, E-57)."""
     zeilen: list[AktenZeile] = []
     haushalt_id = person.haushalt_id
     meine = stufen(session, person)
@@ -854,15 +931,27 @@ def lies_akte(
 ) -> AkteDetail:
     """Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag; ab Stufe ``lesen``."""
     with _fachfehler():
-        meine = pruefe_recht(session, person, akte_id, "lesen")
-        haushalt_id = person.haushalt_id
-        inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
-        was = loeschung(session, haushalt_id=haushalt_id, akte_id=akte_id)
-        irrtum = irrtuemlich(session, haushalt_id=haushalt_id, akte_id=akte_id)
-        genannt = _genannte_vertreter(session, haushalt_id, inhalt)
+        return akte_detail(session, person, stammdaten, akte_id, stichtag or heute())
+
+
+def akte_detail(
+    session: Session, person: Person, stammdaten: Stammdaten, akte_id: uuid.UUID, tag: date
+) -> AkteDetail:
+    """Akte mit Berechnung, Fristen, Verjährung und Status zum ``tag``, ab Stufe ``lesen``; für
+    API und Werkzeuge. Gerechnet wird bei jeder Abfrage neu (E-21).
+
+    Raises:
+        AkteUnbekanntError: wenn die Person die Akte nicht sieht.
+    """
+    meine = pruefe_recht(session, person, akte_id, "lesen")
+    haushalt_id = person.haushalt_id
+    inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    was = loeschung(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    irrtum = irrtuemlich(session, haushalt_id=haushalt_id, akte_id=akte_id)
+    genannt = _genannte_vertreter(session, haushalt_id, inhalt)
     return _detail(
         inhalt,
-        stichtag or heute(),
+        tag,
         stammdaten,
         LoeschungAusgabe(
             moeglich=was.moeglich,
@@ -897,13 +986,25 @@ def lies_texte(
     """
     antwort.headers["Cache-Control"] = "no-store"
     with _fachfehler():
-        pruefe_recht(session, person, akte_id, "lesen")
-        texte = lies_aktentexte(
+        return aktentexte(
             session,
-            haushalt_id=person.haushalt_id,
-            akte_id=akte_id,
-            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            person,
+            akte_id,
+            schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
         )
+
+
+def aktentexte(
+    session: Session, person: Person, akte_id: uuid.UUID, bund: Schluesselbund
+) -> AktentexteAusgabe:
+    """Rechtsgrund, Notiz und Einschätzung ab Stufe ``lesen`` (E-57, E-62); für API und
+    Werkzeuge.
+
+    Raises:
+        AkteUnbekanntError: wenn die Person die Akte nicht sieht.
+    """
+    pruefe_recht(session, person, akte_id, "lesen")
+    texte = lies_aktentexte(session, haushalt_id=person.haushalt_id, akte_id=akte_id, bund=bund)
     return AktentexteAusgabe(
         rechtsgrund=texte.rechtsgrund,
         notiz=texte.notiz,
@@ -1164,14 +1265,31 @@ def chronik(
     """
     antwort.headers["Cache-Control"] = "no-store"
     with _fachfehler():
-        pruefe_recht(session, person, akte_id, "lesen")
-        inhalt = lade_akte(session, haushalt_id=person.haushalt_id, akte_id=akte_id)
-        texte = texte_der_akte(
+        return chronik_der_akte(
             session,
-            haushalt_id=person.haushalt_id,
-            akte_id=akte_id,
-            bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+            person,
+            akte_id,
+            abfrage,
+            schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
         )
+
+
+def chronik_der_akte(
+    session: Session,
+    person: Person,
+    akte_id: uuid.UUID,
+    abfrage: ChronikAbfrage,
+    bund: Schluesselbund,
+) -> list[ChronikEintrag]:
+    """Alle Ereignisse der Akte nach Datum und Uhrzeit ab Stufe ``lesen`` (E-57); für API und
+    Werkzeuge.
+
+    Raises:
+        AkteUnbekanntError: wenn die Person die Akte nicht sieht.
+    """
+    pruefe_recht(session, person, akte_id, "lesen")
+    inhalt = lade_akte(session, haushalt_id=person.haushalt_id, akte_id=akte_id)
+    texte = texte_der_akte(session, haushalt_id=person.haushalt_id, akte_id=akte_id, bund=bund)
     richtungen = set(abfrage.richtungen)
     eintraege: list[ChronikEintrag] = []
     for e in inhalt.erfasst:
