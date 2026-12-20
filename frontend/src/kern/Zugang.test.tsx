@@ -10,6 +10,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// Der Abschnitt für Sprachmodelle fragt beim Laden seinen Stand ab (M9c).
+const AUS = { "GET /api/zugang/sprachmodell": { freigeschaltet: false, seit: null } };
+
 const SITZUNG = {
   eingerichtet: true,
   angemeldet: true,
@@ -33,12 +36,13 @@ function aendern(wiederholung = "Bratkartoffeln-mit-Ei") {
 
 describe("Zugang", () => {
   it("ändert das Passwort und übernimmt die neue Sitzung", async () => {
-    const attrappe = bildeApiNach({ "POST /api/zugang/passwort": SITZUNG });
+    const attrappe = bildeApiNach({ ...AUS, "POST /api/zugang/passwort": SITZUNG });
     const geaendert = vi.fn();
     render(<Zugang geaendert={geaendert} neuerSchluessel={() => {}} />);
     aendern();
     await waitFor(() => expect(geaendert).toHaveBeenCalledWith(SITZUNG));
-    expect(JSON.parse(await anfragen(attrappe)[0]!.text())).toEqual({
+    const post = anfragen(attrappe).find((a) => a.method === "POST")!;
+    expect(JSON.parse(await post.text())).toEqual({
       passwort: "Kartoffelsalat-42",
       neues_passwort: "Bratkartoffeln-mit-Ei",
     });
@@ -47,15 +51,16 @@ describe("Zugang", () => {
   });
 
   it("prüft die Wiederholung, bevor es sendet", () => {
-    const attrappe = bildeApiNach({});
+    const attrappe = bildeApiNach(AUS);
     render(<Zugang geaendert={() => {}} neuerSchluessel={() => {}} />);
     aendern("Bratkartoffeln-ohne-Ei");
     expect(screen.getByRole("alert").textContent).toContain("stimmen nicht überein");
-    expect(attrappe).not.toHaveBeenCalled();
+    expect(anfragen(attrappe).filter((a) => a.method === "POST")).toEqual([]);
   });
 
   it("meldet ein falsches bisheriges Passwort", async () => {
     bildeApiNach({
+      ...AUS,
       "POST /api/zugang/passwort": new Response(
         JSON.stringify({ detail: "Das Passwort stimmt nicht." }),
         { status: 403, headers: { "Content-Type": "application/json" } },
@@ -70,6 +75,7 @@ describe("Zugang", () => {
 
   it("erzeugt einen neuen Wiederherstellungsschlüssel", async () => {
     bildeApiNach({
+      ...AUS,
       "POST /api/zugang/wiederherstellungsschluessel": {
         wiederherstellungsschluessel: "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567",
       },
@@ -88,7 +94,7 @@ describe("Zugang", () => {
   });
 
   it("hat keine automatisch erkennbaren Barrieren", async () => {
-    bildeApiNach({});
+    bildeApiNach(AUS);
     const { container } = render(<Zugang geaendert={() => {}} neuerSchluessel={() => {}} />);
     expect(await barrieren(container)).toEqual([]);
   });

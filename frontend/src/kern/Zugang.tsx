@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Eigener Zugang (Fachkonzept 11.1, E-42): Passwort ändern und einen neuen
 // Wiederherstellungsschlüssel erzeugen. Ein neues Passwort beendet alle Sitzungen; diese
-// bekommt eine neue, deren CSRF-Token die App übernimmt.
+// bekommt eine neue, deren CSRF-Token die App übernimmt. Darunter der Zugang für
+// Sprachmodelle (M9c).
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
 import { PASSWORT_MINDESTLAENGE } from "./Einrichtung";
 import { Meldung } from "./Meldung";
+import { SprachmodellZugang } from "./SprachmodellZugang";
 import { NeuerSchluessel } from "./Wiederherstellung";
 
 export function Zugang({
@@ -124,6 +126,7 @@ export function Zugang({
           <NeuerSchluessel erzeugt={neuerSchluessel} />
         </div>
       </div>
+      <SprachmodellZugang />
     </section>
   );
 }

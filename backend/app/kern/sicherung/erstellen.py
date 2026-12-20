@@ -107,11 +107,13 @@ def _kopf(verbindung: Connection, zeitpunkt: datetime, dokumente: int) -> Kopf:
         )
         raise SicherungNichtMoeglichError(msg)
     # Die Umschläge der aktiven Benutzer (E-56); entfernte Benutzer öffnen neue Sicherungen nicht.
+    # Den Umschlag eines Sprachmodells trägt der Kopf nicht: Ein Zugangstoken öffnet nie eine
+    # Sicherung (Fachkonzept 11.1, M9c).
     aktiv = (Benutzer.haushalt_id == haushalt_id) & Benutzer.deaktiviert_am.is_(None)
     umschlaege = verbindung.execute(
         select(SchluesselUmschlag)
         .join(Benutzer, Benutzer.id == SchluesselUmschlag.benutzer_id)
-        .where(aktiv)
+        .where(aktiv, SchluesselUmschlag.art != "sprachmodell")
         .order_by(SchluesselUmschlag.benutzer_id, SchluesselUmschlag.art)
     ).all()
     dek_umschlaege = verbindung.execute(

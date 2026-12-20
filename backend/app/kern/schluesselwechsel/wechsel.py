@@ -51,6 +51,7 @@ from app.kern.sicherheit.modelle import (
     SchluesselUmschlag,
     Schluesselwechsel,
     Sitzung,
+    SprachmodellZugang,
 )
 from app.kern.sicherheit.schluessel import neuer_dek, umschliesse_fuer_sitzung
 from app.kern.sicherheit.schluesselbund import (
@@ -136,7 +137,16 @@ def _sperre_zugang(session: Session, benutzer: Benutzer, zeitpunkt: datetime) ->
     """Schritt 1 von E-52: Zugang sperren, Zeile behalten."""
     benutzer.deaktiviert_am = zeitpunkt
     benutzer.heimnetz_gesperrt_bis = None
-    for tabelle in (Sitzung, GeraeteSperre, Fehlversuch, DekUmschlag, SchluesselUmschlag):
+    # Den Zugang eines Sprachmodells (M9c) ausdrücklich vor seinem Umschlag: Die Kaskade sähe
+    # das Audit-Log nicht.
+    for tabelle in (
+        Sitzung,
+        GeraeteSperre,
+        Fehlversuch,
+        DekUmschlag,
+        SprachmodellZugang,
+        SchluesselUmschlag,
+    ):
         session.execute(delete(tabelle).where(tabelle.benutzer_id == benutzer.id))
     session.execute(delete(Benutzerschluessel).where(Benutzerschluessel.benutzer_id == benutzer.id))
     session.flush()

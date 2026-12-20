@@ -57,6 +57,7 @@ from app.kern.sicherheit.schluessel import (
     oeffne_dek_mit,
     zusatzdaten,
 )
+from app.kern.sicherheit.sprachmodell import schalte_alle_ab
 from app.kern.sicherung.erstellen import server_hauptversion
 from app.kern.sicherung.format import Kopf, SicherungUngueltigError, info
 from app.kern.sicherung.format import oeffne as oeffne_archiv
@@ -275,14 +276,17 @@ def _bereite_umschalten_vor(
     handelnder: uuid.UUID,
     zurueck: list[Rueckkehr],
 ) -> None:
-    """Stand aus dem laufenden Bestand übernehmen (``stand.py``) und die Wiederherstellung ins
-    Audit-Log eintragen (``rueckkehr.py``), in einer Transaktion der Prüfdatenbank."""
+    """Stand aus dem laufenden Bestand übernehmen (``stand.py``), die Wiederherstellung ins
+    Audit-Log eintragen (``rueckkehr.py``) und alle Zugänge von Sprachmodellen abschalten, in
+    einer Transaktion der Prüfdatenbank. Eine ältere Sicherung bringt so keinen widerrufenen
+    Zugang zurück (Fachkonzept 11.1, M9c)."""
     live = erzeuge_engine(live_url)
     pruef = erzeuge_engine(pruef_url)
     try:
         with live.connect() as von, pruef.begin() as nach:
             uebernimm_stand(von, nach)
             vermerke(nach, haushalt_id=haushalt_id, handelnder=handelnder, zurueck=zurueck)
+            schalte_alle_ab(nach)
     finally:
         live.dispose()
         pruef.dispose()

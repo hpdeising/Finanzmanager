@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Benutzer, Sitzung, Schlüsselumschläge und Sperre je Gerät (Fachkonzept 4.5, 11.1).
 
-Migrationen 0006, 0007, 0017, 0018, 0020, 0021 und 0022. Kern-Tabellen; sie verweisen nur auf
+Migrationen 0006, 0007, 0017, 0018, 0020, 0021, 0022 und 0038. Kern-Tabellen; sie verweisen nur auf
 Kern-Tabellen (E-17). Die Rechte der Laufzeitrolle setzt die Migration: Benutzer werden nie
 gelöscht, an ihnen ändern sich nur Passwort-Hash, die Sperre des Heimnetzes, Verwalter und
 deaktiviert am; an einer Sitzung nur der Zeitpunkt der letzten Aktivität und, beim
 Schlüsselwechsel, der umschlossene DEK. Ein Schlüsselumschlag wird neu umschlossen oder
-bestätigt und nur beim Entfernen seines Benutzers gelöscht (E-52).
+bestätigt und nur beim Entfernen seines Benutzers gelöscht (E-52); der Umschlag des Zugangs
+eines Sprachmodells auch beim Widerruf und den anderen Wegen, die den Zugang beenden (M9c).
 Sperren je Gerät und Fehlversuche legt die Laufzeitrolle an und löscht sie wieder.
 """
 
@@ -105,7 +106,8 @@ class Sitzung(Basis):
 
 
 class SchluesselUmschlag(Basis):
-    """Schlüssel eines Benutzers, umschlossen mit Passwort oder Wiederherstellungsschlüssel.
+    """Schlüssel eines Benutzers, umschlossen mit Passwort, Wiederherstellungsschlüssel oder ab
+    M9c dem Zugangstoken eines Sprachmodells (``sprachmodell``, Fachkonzept 11.1, E-64).
 
     ``inhalt`` sagt, was umschlossen ist: bis M9 der DEK (``dek``), ab M9a der private Schlüssel
     des Benutzers (``privat``, E-51). Umschläge aus der Zeit vor M9a stellt die erste Anmeldung
@@ -114,7 +116,7 @@ class SchluesselUmschlag(Basis):
 
     __tablename__ = "schluessel_umschlag"
     __table_args__ = (
-        CheckConstraint("art IN ('passwort', 'wiederherstellung')", name="art"),
+        CheckConstraint("art IN ('passwort', 'wiederherstellung', 'sprachmodell')", name="art"),
         CheckConstraint("inhalt IN ('dek', 'privat')", name="inhalt"),
         CheckConstraint("octet_length(salz) = 16", name="salz_laenge"),
         CheckConstraint("octet_length(umschlag) = 60", name="umschlag_laenge"),
@@ -126,14 +128,22 @@ class SchluesselUmschlag(Basis):
             "art = 'wiederherstellung' OR bestaetigt_am IS NULL",
             name="bestaetigt_nur_wiederherstellung",
         ),
+        CheckConstraint(
+            "(art = 'sprachmodell') = (kdf_speicher IS NULL)"
+            " AND (kdf_speicher IS NULL) = (kdf_durchlaeufe IS NULL)"
+            " AND (kdf_speicher IS NULL) = (kdf_parallel IS NULL)",
+            name="kdf_nur_mit_argon2",
+        ),
+        CheckConstraint("art <> 'sprachmodell' OR inhalt = 'privat'", name="sprachmodell_privat"),
     )
 
     benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), primary_key=True)
     art: Mapped[str] = mapped_column(Text, primary_key=True)
     salz: Mapped[bytes] = mapped_column(LargeBinary)
-    kdf_speicher: Mapped[int] = mapped_column(Integer)
-    kdf_durchlaeufe: Mapped[int] = mapped_column(Integer)
-    kdf_parallel: Mapped[int] = mapped_column(Integer)
+    kdf_speicher: Mapped[int | None] = mapped_column(Integer)
+    """Parameter von Argon2id; leer nur bei ``sprachmodell`` (HKDF-SHA256, Migration 0038)."""
+    kdf_durchlaeufe: Mapped[int | None] = mapped_column(Integer)
+    kdf_parallel: Mapped[int | None] = mapped_column(Integer)
     inhalt: Mapped[str] = mapped_column(Text)
     umschlag: Mapped[bytes] = mapped_column(LargeBinary)
     umschlossen_am: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -287,3 +297,30 @@ class Schluesselwechsel(Basis):
     alter_dek: Mapped[bytes | None] = mapped_column(LargeBinary)
     begonnen_am: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     beendet_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SprachmodellZugang(Basis):
+    """Zugang eines Sprachmodells für eine Person (Fachkonzept 4.5, 11.1; E-64, M9c).
+
+    Höchstens einer je Benutzer. Gespeichert ist nur der SHA-256 des Zugangstokens, nie das
+    Token. Der Zugang hängt an seinem Umschlag in ``schluessel_umschlag`` (Art
+    ``sprachmodell``); mit dem Umschlag verschwindet er (``ON DELETE CASCADE``).
+    """
+
+    __tablename__ = "sprachmodell_zugang"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["benutzer_id", "art"],
+            ["schluessel_umschlag.benutzer_id", "schluessel_umschlag.art"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("art = 'sprachmodell'", name="art"),
+        CheckConstraint("token_hash ~ '^[0-9a-f]{64}$'", name="token_hash"),
+    )
+
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    art: Mapped[str] = mapped_column(Text, server_default=sql_text("'sprachmodell'"))
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

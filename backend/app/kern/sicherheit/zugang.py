@@ -19,6 +19,9 @@ Entscheidungen vom 08.12.2026 (E-42) und 13.12.2026 (E-51, E-56):
   alle Sitzungen enden. Die Sperre nach Fehlversuchen gilt auch für diesen Weg.
 - Ein angemeldeter Benutzer erzeugt mit seinem Passwort einen neuen
   Wiederherstellungsschlüssel; der alte gilt sofort nicht mehr.
+- Ab M9c endet mit „Passwort vergessen“ der Zugang eines Sprachmodells (Fachkonzept 11.1,
+  technische Festlegung im Rahmen von E-64): Dann könnte jemand anderes das Konto übernommen
+  haben. Ein Passwortwechsel mit dem bisherigen Passwort lässt ihn bestehen.
 
 Alle Funktionen committen nicht; das tut der Aufrufer (bei Fehlversuchen auch im Fehlerfall).
 """
@@ -29,7 +32,7 @@ from datetime import datetime
 from typing import cast
 
 from argon2 import PasswordHasher
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.kern.sicherheit.anmeldung import (
@@ -44,6 +47,7 @@ from app.kern.sicherheit.modelle import (
     Benutzerschluessel,
     DekUmschlag,
     SchluesselUmschlag,
+    SprachmodellZugang,
 )
 from app.kern.sicherheit.passwort import pruefe_passwortregeln
 from app.kern.sicherheit.schluessel import (
@@ -96,6 +100,14 @@ def _umschlag(session: Session, benutzer_id: uuid.UUID, art: Art) -> SchluesselU
 
 
 def _parameter(umschlag: SchluesselUmschlag) -> KdfParameter:
+    """Parameter von Argon2id; nur Umschläge für Passwort und Wiederherstellungsschlüssel."""
+    if (
+        umschlag.kdf_speicher is None
+        or umschlag.kdf_durchlaeufe is None
+        or umschlag.kdf_parallel is None
+    ):
+        msg = "Der Umschlag ist nicht mit Argon2id abgeleitet."
+        raise RuntimeError(msg)
     return KdfParameter(
         speicher=umschlag.kdf_speicher,
         durchlaeufe=umschlag.kdf_durchlaeufe,
@@ -174,6 +186,59 @@ def _dek(session: Session, benutzer: Benutzer, geoeffnet: _Geoeffnet) -> tuple[b
         msg = "Der Haushaltsschlüssel des Benutzers lässt sich nicht öffnen."
         raise RuntimeError(msg)
     return dek, zeile.schluesselversion
+
+
+def dek_mit_privatem_schluessel(
+    session: Session, benutzer: Benutzer, privat: bytes
+) -> tuple[bytes, int]:
+    """DEK der neuesten Schlüsselversion und diese Version, geöffnet mit dem privaten Schlüssel
+    des Benutzers (E-51, E-52); etwa für den Zugang eines Sprachmodells (M9c).
+
+    Raises:
+        RuntimeError: wenn der Benutzer keinen passenden HPKE-Umschlag hat (Datenfehler).
+    """
+    return _dek(session, benutzer, _Geoeffnet(inhalt="privat", roh=privat))
+
+
+def privater_schluessel_mit_passwort(
+    session: Session, benutzer_id: uuid.UUID, passwort: str
+) -> bytes:
+    """Privater Schlüssel des Benutzers aus dem Umschlag seines Passworts.
+
+    ``passwort`` ist das geltende Passwort; der Aufrufer prüft es vorher (``pruefe_passwort``).
+
+    Raises:
+        RuntimeError: wenn der Umschlag nicht passt oder noch den DEK aus der Zeit vor M9a
+            umschließt; die Anmeldung stellt ihn um, ein angemeldeter Benutzer hat ihn also
+            schon umgestellt (Datenfehler).
+    """
+    geoeffnet = _mit_passwort(session, benutzer_id, passwort)
+    if geoeffnet.inhalt != "privat":
+        raise RuntimeError(SCHLUESSEL_PASST_NICHT)
+    return geoeffnet.roh
+
+
+def beende_sprachmodell_zugang(session: Session, benutzer_id: uuid.UUID) -> bool:
+    """Zugang eines Sprachmodells beenden: erst den Zugang samt Hash des Tokens, dann den
+    Umschlag löschen. ``True``, wenn es einen Zugang gab.
+
+    Fachkonzept 11.1, technische Festlegungen im Rahmen von E-64: Widerruf, „Passwort
+    vergessen“; beim Entfernen löscht der Schlüsselwechsel alle Umschläge (E-52), und der
+    Zugang geht mit (``ON DELETE CASCADE``, Migration 0038). Die Kaskade führt PostgreSQL als
+    Eigentümer der Tabelle aus; das Audit-Log sähe sie nicht. Deshalb löscht diese Funktion
+    den Zugang ausdrücklich, damit beide Einträge unter der Person stehen.
+    """
+    session.execute(delete(SprachmodellZugang).where(SprachmodellZugang.benutzer_id == benutzer_id))
+    geloescht = session.execute(
+        delete(SchluesselUmschlag)
+        .where(
+            SchluesselUmschlag.benutzer_id == benutzer_id,
+            SchluesselUmschlag.art == "sprachmodell",
+        )
+        .returning(SchluesselUmschlag.benutzer_id)
+    ).first()
+    session.flush()
+    return geloescht is not None
 
 
 def stelle_dek_zu(
@@ -499,7 +564,8 @@ def setze_passwort_zurueck(
     ``None`` bei jedem Fehlschlag; Sperre und Zähler je Gerät wie bei der Anmeldung (E-42).
     Bei Erfolg umschließt das neue Passwort, was der Wiederherstellungsschlüssel umschloss (den
     privaten Schlüssel, vor der ersten Anmeldung nach M9a noch den DEK). Alle Sitzungen enden,
-    und die Sicherung des Wiederherstellungsschlüssels gilt als bestätigt.
+    die Sicherung des Wiederherstellungsschlüssels gilt als bestätigt, und der Zugang eines
+    Sprachmodells endet (M9c).
 
     Raises:
         PasswortUngueltigError: wenn das neue Passwort die Regeln nicht erfüllt; geprüft wird
@@ -546,4 +612,5 @@ def setze_passwort_zurueck(
     umschlag = _umschlag(session, benutzer.id, "wiederherstellung")
     if umschlag is not None and umschlag.bestaetigt_am is None:
         umschlag.bestaetigt_am = zeitpunkt
+    beende_sprachmodell_zugang(session, benutzer.id)
     return benutzer, Zugang(dek=dek, schluesselversion=version)

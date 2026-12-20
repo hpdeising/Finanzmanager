@@ -64,7 +64,8 @@ class Protokollregister:
 REGISTER: Final = Protokollregister()
 
 # Tabellen des Kerns (Kap. 11.1): Benutzer, Betriebsart, Passwörter und
-# Wiederherstellungsschlüssel (nur „geändert“), Dokumente und Importe. Der Haushalt entsteht
+# Wiederherstellungsschlüssel (nur „geändert“), Zugänge von Sprachmodellen (Freischalten und
+# Widerruf, M9c), Dokumente und Importe. Der Haushalt entsteht
 # einmal bei der Einrichtung; protokolliert wird seine Änderung, etwa der Betriebsart.
 for _eintrag in (
     Protokolliert("haushalt", aktionen=frozenset({"aendern"})),
@@ -72,6 +73,7 @@ for _eintrag in (
     Protokolliert("schluessel_umschlag", entitaet="benutzer_id"),
     Protokolliert("benutzerschluessel", entitaet="benutzer_id"),
     Protokolliert("dek_umschlag", entitaet="benutzer_id"),
+    Protokolliert("sprachmodell_zugang", entitaet="benutzer_id"),
     Protokolliert("einladung"),
     Protokolliert("schluesselwechsel"),
     Protokolliert("dokument"),
