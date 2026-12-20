@@ -30,6 +30,7 @@ SPDX_FAMILIE: dict[str, str] = {
     "OLDAP-2.8": "OLDAP-2.8",
     "OFL-1.1": "OFL-1.1",
     "Zlib": "Zlib",
+    "Unicode-3.0": "Unicode-3.0",
     "LGPL-2.1-only": "LGPL",
     "LGPL-2.1-or-later": "LGPL",
     "LGPL-3.0-only": "LGPL",
@@ -211,6 +212,13 @@ def test_zlib_ist_erlaubt(erlaubt: frozenset[str]) -> None:
     assert erlaubt_nach_spdx("Zlib", erlaubt)
     assert erlaubt_nach_klassifikatoren(["zlib/libpng License"], erlaubt)
     assert not erlaubt_nach_spdx("Zlib", BEISPIEL_ERLAUBT)
+
+
+def test_unicode_3_0_ist_erlaubt(erlaubt: frozenset[str]) -> None:
+    """Entscheidung vom 20.12.2026: Unicode-3.0 steht auf der Liste in CLAUDE.md (für die
+    ICU4X-Crates in der nativen Bibliothek von pydantic-core)."""
+    assert erlaubt_nach_spdx("Unicode-3.0", erlaubt)
+    assert not erlaubt_nach_spdx("Unicode-3.0", BEISPIEL_ERLAUBT)
 
 
 def test_mit_0_ist_erlaubt(erlaubt: frozenset[str]) -> None:

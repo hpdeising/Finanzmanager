@@ -21,9 +21,13 @@ WURZEL: Final = "finanzmanager"
 ERGAENZUNGEN: Final = Path(__file__).resolve().parents[3] / "lizenzen"
 """Lizenztexte, die ein Paket nicht mitliefert, je Paket ein Ordner (normierter Name).
 
-Sie kommen nach den Texten aus den Metadaten, etwa die der Rust-Crates in ``rpds-py``.
+Sie kommen nach den Texten aus den Metadaten, etwa die der Rust-Crates in ``rpds-py``,
+``pydantic-core`` und ``cryptography``.
 """
 HERKUNFT: Final = "HERKUNFT.md"
+GEMEINSAM: Final = ERGAENZUNGEN / "_gemeinsam"
+"""Texte, die mehrere Pakete brauchen; ein Paketname kann nicht mit ``_`` beginnen."""
+VERWEIS: Final = ".verweis"
 _ANFORDERUNG = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?")
 _EXTRA = re.compile(r"""extra\s*==\s*["']([^"']+)["']""")
 _LIZENZDATEI = re.compile(r"(licen[cs]e|copying|notice)", re.IGNORECASE)
@@ -73,10 +77,24 @@ def _ergaenzung(name: str) -> list[str]:
     if not ordner.is_dir():
         return []
     return [
-        pfad.read_text(encoding="utf-8")
+        _inhalt(pfad)
         for pfad in sorted(ordner.iterdir())
         if pfad.is_file() and pfad.name != HERKUNFT
     ]
+
+
+def _inhalt(pfad: Path) -> str:
+    """Text einer Ergänzung; eine Datei ``*.verweis`` nennt eine Datei unter ``_gemeinsam/``.
+
+    So liegt ein Text, den mehrere Pakete brauchen (etwa der Hinweis der Rust-Standardbibliothek
+    einer Fassung), nur einmal im Repository und erscheint trotzdem bei jedem Paket vollständig.
+    """
+    if pfad.suffix != VERWEIS:
+        return pfad.read_text(encoding="utf-8")
+    ziel = (ERGAENZUNGEN / pfad.read_text(encoding="utf-8").strip()).resolve()
+    if ziel.parent != GEMEINSAM.resolve():
+        raise ValueError(f"Verweis zeigt nicht nach {GEMEINSAM.name}/: {pfad.name}")
+    return ziel.read_text(encoding="utf-8")
 
 
 def _abhaengigkeiten(dist: Distribution, extras: set[str]) -> list[tuple[str, set[str]]]:

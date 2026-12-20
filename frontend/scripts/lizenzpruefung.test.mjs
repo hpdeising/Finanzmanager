@@ -57,6 +57,13 @@ describe("erlaubtNachSpdx", () => {
     expect(erlaubteFamilien(liste).has("Zlib")).toBe(true);
   });
 
+  it("Unicode-3.0 nur, wenn die Liste es nennt (Entscheidung vom 20.12.2026)", () => {
+    expect(erlaubtNachSpdx("Unicode-3.0", BEISPIEL)).toBe(false);
+    expect(erlaubtNachSpdx("Unicode-3.0", new Set([...BEISPIEL, "Unicode-3.0"]))).toBe(true);
+    const liste = readFileSync(new URL("../../CLAUDE.md", import.meta.url), "utf8");
+    expect(erlaubteFamilien(liste).has("Unicode-3.0")).toBe(true);
+  });
+
   it("die Liste in CLAUDE.md nennt 0BSD und OFL-1.1", () => {
     const erlaubt = erlaubteFamilien(readFileSync(new URL("../../CLAUDE.md", import.meta.url), "utf8"));
     expect(erlaubt.has("0BSD")).toBe(true);
