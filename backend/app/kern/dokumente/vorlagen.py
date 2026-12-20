@@ -19,6 +19,7 @@ import zipfile
 from collections.abc import Mapping
 from pathlib import Path
 
+from docx import Document
 from docxtpl import DocxTemplate  # pyright: ignore[reportMissingTypeStubs]
 from jinja2 import StrictUndefined, TemplateError, UndefinedError
 from jinja2.exceptions import SecurityError
@@ -60,3 +61,17 @@ def fuelle_vorlage(vorlage: Path, kontext: Mapping[str, object]) -> bytes:
         msg = f"Vorlage {vorlage.name} ist kein lesbares Word-Dokument."
         raise VorlagenError(msg) from None
     return ausgabe.getvalue()
+
+
+def text_aus_word(dokument: bytes) -> str:
+    """Text eines Word-Dokuments, je Absatz eine Zeile; etwa für den Entwurf eines Schreibens
+    als Text (Kap. 9, E-64).
+
+    Wirft ``VorlagenError``, wenn die Bytes kein lesbares Word-Dokument sind.
+    """
+    try:
+        absaetze = Document(io.BytesIO(dokument)).paragraphs
+    except (zipfile.BadZipFile, KeyError, ValueError):
+        msg = "Kein lesbares Word-Dokument."
+        raise VorlagenError(msg) from None
+    return "\n".join(absatz.text for absatz in absaetze)

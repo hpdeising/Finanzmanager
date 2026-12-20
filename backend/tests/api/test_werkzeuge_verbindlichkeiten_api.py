@@ -136,7 +136,15 @@ def test_alle_werkzeuge_des_moduls_sind_angemeldet(bestand: Bestand) -> None:
             return [w.name for w in (await client.list_tools()).tools]
 
     namen = anyio.run(liste)
-    assert {"akten", "akte", "berechnung", "chronik", "glaeubiger", "wiedervorlagen"} <= set(namen)
+    assert {
+        "akten",
+        "akte",
+        "berechnung",
+        "chronik",
+        "glaeubiger",
+        "wiedervorlagen",
+        "schreiben_entwerfen",
+    } <= set(namen)
 
 
 def test_berechnung_gleich_der_api_fuer_den_golden_fall(bestand: Bestand) -> None:

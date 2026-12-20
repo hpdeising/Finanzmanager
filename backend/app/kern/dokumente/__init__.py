@@ -28,7 +28,7 @@ from app.kern.dokumente.register import (
     Vorlage,
     Vorlagenregister,
 )
-from app.kern.dokumente.vorlagen import VorlagenError, fuelle_vorlage
+from app.kern.dokumente.vorlagen import VorlagenError, fuelle_vorlage, text_aus_word
 
 __all__ = [
     "ABLAGE_VARIABLE",
@@ -57,4 +57,5 @@ __all__ = [
     "lies_dokument",
     "loesche_dokument",
     "normalisiere_dateiname",
+    "text_aus_word",
 ]

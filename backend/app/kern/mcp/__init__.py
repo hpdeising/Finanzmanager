@@ -8,6 +8,7 @@ from app.kern.mcp.haushalt import HAUSHALT  # meldet das Werkzeug des Kerns an
 from app.kern.mcp.register import (
     REGISTER,
     Aufruf,
+    EingabeAbgelehntError,
     Ergebnis,
     Gelesen,
     NichtGefundenError,
@@ -19,6 +20,7 @@ __all__ = [
     "HAUSHALT",
     "REGISTER",
     "Aufruf",
+    "EingabeAbgelehntError",
     "Ergebnis",
     "Gelesen",
     "NichtGefundenError",

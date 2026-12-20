@@ -17,6 +17,8 @@ aufruft. Ohne Beispiel nimmt das Register ein Werkzeug nicht an.
 
 Findet ein Werkzeug die verlangte Entität nicht, oder sieht die Person sie nicht, wirft es
 ``NichtGefundenError``; der Server antwortet dann in beiden Fällen gleich, wie die API mit 404.
+Passt eine Eingabe fachlich nicht, wirft es ``EingabeAbgelehntError`` mit einer Meldung für die
+App, wie die API mit 422.
 """
 
 import re
@@ -64,6 +66,14 @@ class Aufruf:
 
 class NichtGefundenError(Exception):
     """Die verlangte Entität gibt es nicht, oder die Person sieht sie nicht; ohne Unterschied."""
+
+
+class EingabeAbgelehntError(Exception):
+    """Die Eingabe passt zum Schema, aber nicht fachlich, etwa ein fehlendes Pflichtfeld.
+
+    Die Meldung geht an die App, damit das Modell die Eingabe berichtigen kann; ins Protokoll
+    kommt sie nicht. Sie nennt nur Namen von Feldern, keine Werte aus der Datenbank.
+    """
 
 
 @dataclass(frozen=True, slots=True)

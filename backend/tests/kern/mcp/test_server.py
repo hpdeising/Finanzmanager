@@ -25,7 +25,15 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.audit import AuditEintrag
-from app.kern.mcp import REGISTER, Aufruf, Ergebnis, Gelesen, Werkzeug, Werkzeugregister
+from app.kern.mcp import (
+    REGISTER,
+    Aufruf,
+    EingabeAbgelehntError,
+    Ergebnis,
+    Gelesen,
+    Werkzeug,
+    Werkzeugregister,
+)
 from app.kern.mcp import server as mcp_server
 from app.kern.mcp.server import (
     ABGELEHNT,
@@ -368,6 +376,26 @@ def test_fehler_eines_werkzeugs_verraten_keinen_inhalt(
     assert ergebnis.is_error
     assert text_von(ergebnis) == FEHLGESCHLAGEN
     assert "Aktenzeichen" not in caplog.text
+
+
+def test_fachlich_abgelehnte_eingabe_nennt_die_meldung_nur_der_app(
+    fabrik: sessionmaker[Session], zugang: Freigeschaltet, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Die Meldung hilft dem Modell, die Eingabe zu berichtigen; ins Protokoll kommt sie nicht,
+    und ohne Antwort gibt es keinen Eintrag „lesen“."""
+
+    def ausfuehren(_s: Session, _a: Aufruf, _e: OhneEingabe) -> Ergebnis:
+        msg = "Monatliche Rate fehlt."
+        raise EingabeAbgelehntError(msg)
+
+    caplog.set_level(logging.DEBUG)
+    ergebnis = rufe(mit_werkzeug(fabrik, zugang, ausfuehren), "probe")
+
+    assert ergebnis.is_error
+    assert text_von(ergebnis) == "Monatliche Rate fehlt."
+    assert "Rate" not in caplog.text
+    assert "ergebnis=eingabe_abgelehnt" in caplog.text
+    assert lese_eintraege(fabrik, zugang.benutzer_id) == []
 
 
 # --- Protokolle ----------------------------------------------------------------------------------

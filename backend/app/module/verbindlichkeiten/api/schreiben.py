@@ -17,16 +17,18 @@ from typing import Annotated, Final, Literal
 from fastapi import APIRouter, HTTPException, Path, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.kern.dokumente import DokumentUngueltigError, PdfError, fuelle_vorlage
+from app.kern.sicherheit import Person
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import (
     AngemeldetAbh,
-    HaushaltId,
     OptionaleAblage,
     PdfDienst,
     PersonAbh,
     Sitzung,
+    Stammdaten,
     StammdatenAbh,
 )
 from app.kern.zeit import heute
@@ -34,6 +36,7 @@ from app.module.verbindlichkeiten.akten import (
     Akteninhalt,
     AkteUnbekanntError,
     KeinRechtError,
+    Stufe,
     erstes_zeichen,
     lade_akte,
     lege_aktendokument_an,
@@ -229,22 +232,16 @@ def vergiss_gemerkten_absender(session: Sitzung, anmeldung: AngemeldetAbh) -> No
     vergiss_absender(session, benutzer_id=anmeldung.benutzer_id)
 
 
-@router.get("/akten/{akte_id}/schreiben/{nummer}")
-def lies_vorbelegung(
-    akte_id: uuid.UUID,
-    nummer: Nummer,
-    session: Sitzung,
-    haushalt_id: HaushaltId,
-    person: PersonAbh,
-    stammdaten: StammdatenAbh,
+def vorbelegung_der_akte(
+    session: Session, person: Person, stammdaten: Stammdaten, akte_id: uuid.UUID, art: Schreibenart
 ) -> VorbelegungAusgabe:
-    """Empfänger zur Auswahl und vorbelegte Felder; alles änderbar. Ab Stufe ``lesen``."""
-    art = _art(nummer)
-    try:
-        pruefe_recht(session, person, akte_id, "lesen")
-        inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
-    except AkteUnbekanntError as fehler:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
+    """Empfänger zur Auswahl und vorbelegte Felder des Schreibens ``art``; ab Stufe ``lesen``.
+
+    Raises:
+        AkteUnbekanntError: wenn es die Akte nicht gibt oder die Person sie nicht sieht.
+    """
+    pruefe_recht(session, person, akte_id, "lesen")
+    inhalt = lade_akte(session, haushalt_id=person.haushalt_id, akte_id=akte_id)
     tag = heute()
     glaeubiger, vertreter = _parteien(session, inhalt, tag)
     try:
@@ -291,6 +288,64 @@ def lies_vorbelegung(
     )
 
 
+def schreiben_als_word(
+    session: Session,
+    person: Person,
+    akte_id: uuid.UUID,
+    art: Schreibenart,
+    eingabe: SchreibenEingabe,
+    *,
+    stufe: Stufe = "lesen",
+) -> bytes:
+    """Das Schreiben ``art`` als Word-Dokument, gefüllt mit den Angaben aus ``eingabe``.
+
+    Es entsteht nur im Speicher: ohne Ablage und ohne Ereignis (Kap. 9). ``stufe`` ist die
+    Stufe, die die Person an der Akte mindestens braucht.
+
+    Raises:
+        AkteUnbekanntError: wenn es die Akte nicht gibt oder die Person sie nicht sieht.
+        KeinRechtError: wenn ihre Stufe nicht reicht.
+        EingabeUngueltigError: bei fehlender Bestätigung und unbekannten, fehlenden oder
+            ungültigen Angaben.
+    """
+    pruefe_recht(session, person, akte_id, stufe)
+    inhalt = lade_akte(session, haushalt_id=person.haushalt_id, akte_id=akte_id)
+    zeichen = eingabe.zeichen
+    if zeichen is None:
+        glaeubiger, vertreter = _parteien(session, inhalt, heute())
+        zeichen = (vertreter or glaeubiger).zeichen
+    werte = kontext(
+        art,
+        akte=Aktenangaben(
+            inhalt.kopf.glaeubiger_name,
+            zeichen,
+            behaupteter_titel=any(t.nachweis is Nachweis.BEHAUPTET for t in inhalt.titel),
+        ),
+        absender=eingabe.absender.als_anschrift(),
+        empfaenger=eingabe.empfaenger.als_anschrift(),
+        felder=eingabe.felder,
+        heute=heute(),
+        bestaetigt=eingabe.bestaetigt,
+    )
+    return fuelle_vorlage(art.vorlage.pfad(), werte)
+
+
+@router.get("/akten/{akte_id}/schreiben/{nummer}")
+def lies_vorbelegung(
+    akte_id: uuid.UUID,
+    nummer: Nummer,
+    session: Sitzung,
+    person: PersonAbh,
+    stammdaten: StammdatenAbh,
+) -> VorbelegungAusgabe:
+    """Empfänger zur Auswahl und vorbelegte Felder; alles änderbar. Ab Stufe ``lesen``."""
+    art = _art(nummer)
+    try:
+        return vorbelegung_der_akte(session, person, stammdaten, akte_id, art)
+    except AkteUnbekanntError as fehler:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
+
+
 @router.post(
     "/akten/{akte_id}/schreiben/{nummer}",
     response_class=Response,
@@ -334,30 +389,13 @@ def erzeuge_schreiben(
             "Abgelegt wird nur das PDF; das Word-Dokument gibt es nur zum Herunterladen.",
         )
     try:
-        pruefe_recht(session, person, akte_id, "bearbeiten" if ablegen else "lesen")
-        inhalt = lade_akte(session, haushalt_id=haushalt_id, akte_id=akte_id)
+        dokument = schreiben_als_word(
+            session, person, akte_id, art, eingabe, stufe="bearbeiten" if ablegen else "lesen"
+        )
     except AkteUnbekanntError as fehler:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
     except KeinRechtError as fehler:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from fehler
-    zeichen = eingabe.zeichen
-    if zeichen is None:
-        glaeubiger, vertreter = _parteien(session, inhalt, heute())
-        zeichen = (vertreter or glaeubiger).zeichen
-    try:
-        werte = kontext(
-            art,
-            akte=Aktenangaben(
-                inhalt.kopf.glaeubiger_name,
-                zeichen,
-                behaupteter_titel=any(t.nachweis is Nachweis.BEHAUPTET for t in inhalt.titel),
-            ),
-            absender=eingabe.absender.als_anschrift(),
-            empfaenger=eingabe.empfaenger.als_anschrift(),
-            felder=eingabe.felder,
-            heute=heute(),
-            bestaetigt=eingabe.bestaetigt,
-        )
     except EingabeUngueltigError as fehler:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
     if format == "pdf" and pdf is None:
@@ -369,7 +407,6 @@ def erzeuge_schreiben(
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "Für Dokumente ist kein Speicherort eingerichtet."
         )
-    dokument = fuelle_vorlage(art.vorlage.pfad(), werte)
     if format == "pdf" and pdf is not None:
         try:
             dokument = pdf.docx_zu_pdf(dokument)
