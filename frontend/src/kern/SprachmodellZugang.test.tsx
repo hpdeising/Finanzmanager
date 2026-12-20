@@ -52,11 +52,47 @@ describe("Zugang für Sprachmodelle", () => {
     expect(screen.getByRole("button", { name: "Neues Zugangstoken erzeugen" })).toBeTruthy();
   });
 
+  it("zeigt mit dem Token einen fertigen Eintrag für die MCP-App, das Token nur in env", async () => {
+    bildeApiNach({
+      [`GET ${PFAD}`]: AUS,
+      [`POST ${PFAD}`]: { zugangstoken: TOKEN, seit: SEIT },
+    });
+    const { container } = render(<SprachmodellZugang />);
+    await screen.findByText("Der Zugang ist aus.");
+    passwort();
+    fireEvent.click(screen.getByRole("button", { name: "Zugang freischalten" }));
+    await screen.findByText(TOKEN);
+    const block = container.querySelector("pre.fm-konfiguration");
+    expect(block).not.toBeNull();
+    const eintrag = JSON.parse(block!.textContent ?? "") as {
+      mcpServers: {
+        finanzmanager: { command: string; args: string[]; env: Record<string, string> };
+      };
+    };
+    const server = eintrag.mcpServers.finanzmanager;
+    expect(server.command).toBe("docker");
+    expect(server.args).toEqual([
+      "compose",
+      "-f",
+      "<Installationsverzeichnis>/docker-compose.yml",
+      "exec",
+      "-T",
+      "-e",
+      "FINANZMANAGER_MCP_TOKEN",
+      "backend",
+      "finanzmanager-mcp",
+    ]);
+    expect(server.env).toEqual({ FINANZMANAGER_MCP_TOKEN: TOKEN });
+    expect(server.args.join(" ")).not.toContain(TOKEN);
+    expect(screen.getByText(/Ersetze/).textContent).toContain("<Installationsverzeichnis>");
+  });
+
   it("zeigt bei bestehendem Zugang kein Token, nur den Stand", async () => {
     bildeApiNach({ [`GET ${PFAD}`]: AN });
     render(<SprachmodellZugang />);
     expect(await screen.findByText(/freigeschaltet seit/)).toBeTruthy();
     expect(screen.queryByText("Dein Zugangstoken:")).toBeNull();
+    expect(document.querySelector("pre.fm-konfiguration")).toBeNull();
     expect(screen.getByText(/ersetzt das bisherige/)).toBeTruthy();
   });
 

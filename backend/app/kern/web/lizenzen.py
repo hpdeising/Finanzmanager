@@ -5,8 +5,9 @@ Ausgangspunkt sind die Abhängigkeiten des Pakets ``finanzmanager`` samt der ins
 Extras (im Image ``c``, E-48), rekursiv; Entwicklungswerkzeuge gehören nicht dazu. Ob die
 Lizenzen erlaubt sind, prüft ``tests/test_lizenzen.py``; hier werden sie nur angezeigt.
 
-Den Lizenztext liefert das Paket in seinen Metadaten. Fehlt er dort, kommt er aus
-``backend/lizenzen/<paket>/`` (Herkunft in der ``HERKUNFT.md`` daneben). Dieselben Hinweise
+Den Lizenztext liefert das Paket in seinen Metadaten. Was dort fehlt, ergänzt
+``backend/lizenzen/<paket>/`` (Herkunft in der ``HERKUNFT.md`` daneben): den ganzen Text, wenn das
+Paket keinen mitbringt, oder die Texte eingebauter nativer Bibliotheken. Dieselben Hinweise
 schreibt ``lizenzdatei.py`` beim Bau des Images in ``THIRD-PARTY-LICENSES``.
 """
 
@@ -18,7 +19,10 @@ from typing import Final
 
 WURZEL: Final = "finanzmanager"
 ERGAENZUNGEN: Final = Path(__file__).resolve().parents[3] / "lizenzen"
-"""Lizenztexte, die ein Paket nicht mitliefert, je Paket ein Ordner (normierter Name)."""
+"""Lizenztexte, die ein Paket nicht mitliefert, je Paket ein Ordner (normierter Name).
+
+Sie kommen nach den Texten aus den Metadaten, etwa die der Rust-Crates in ``rpds-py``.
+"""
 HERKUNFT: Final = "HERKUNFT.md"
 _ANFORDERUNG = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?")
 _EXTRA = re.compile(r"""extra\s*==\s*["']([^"']+)["']""")
@@ -60,8 +64,7 @@ def _text(dist: Distribution) -> str:
                 texte.append(datei.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError):
                 continue
-    if not texte:
-        texte = _ergaenzung(str(dist.metadata["Name"]))
+    texte.extend(_ergaenzung(str(dist.metadata["Name"])))
     return "\n\n".join(texte)
 
 

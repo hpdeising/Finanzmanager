@@ -33,6 +33,8 @@ M9c braucht das offizielle MCP-SDK für Python (E-64). Stand der Prüfung 19.12.
 
 Schon vorhanden: `anyio`, `httpx2`, `starlette`, `uvicorn`, `pydantic`, `cryptography`. Im Frontend kommt keine neue Abhängigkeit dazu. Lizenzen, die hier nicht stehen, prüft der PR, der das SDK aufnimmt, erneut gegen die dann gesperrten Versionen.
 
+Nachgeprüft mit PR 3 gegen `backend/uv.lock`: Die Pakete oben kommen in den gesperrten Versionen (`attrs` 26.1.0, `jsonschema` 4.26.0, `jsonschema-specifications` 2025.9.1, `mcp` und `mcp-types` 2.4.0, `pyjwt` 2.15.1, `python-multipart` 0.0.37, `referencing` 0.37.0, `rpds-py` 2026.9.1, `sse-starlette` 4.0.1). Aus der Gruppe `dev` werden zur Laufzeit: `httpx2` und `httpcore2` 2.18.1 (BSD-3-Clause), `truststore` 0.10.5 (MIT), dazu `h11` und `idna`, die schon über andere Pakete zur Laufzeit gehörten. Nur auf anderen Plattformen, nicht im Linux-Image: `pywin32` 312 (PSF-2.0, Windows) und `httpx2-jsfetch` 1.0 (BSD-3-Clause, Emscripten). Die eingebauten Crates von `rpds-py` und ihre Texte stehen in `backend/lizenzen/rpds-py/HERKUNFT.md`.
+
 ## 3 Reihenfolge der PRs
 
 Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. Er nennt Ziel, Grundlage, Tests und die Sicherheitsprüfung S1–S5 aus Kap. 11.1 des Fachkonzepts.
@@ -41,7 +43,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
 
 - Die technischen Festlegungen im Rahmen von E-64 (Review vom 19.12.2026) stehen in Kap. 3, 4.5, 11.1 und 13 des Fachkonzepts. Diese Datei behält nur Tests, Abhängigkeiten und die Reihenfolge der PRs.
 
-### PR 2 – Zugang freischalten und widerrufen (dieser PR)
+### PR 2 – Zugang freischalten und widerrufen (erledigt)
 
 - **Ziel:**
   - Migration: Art `sprachmodell` in `schluessel_umschlag`, Tabelle `sprachmodell_zugang` (Benutzer, SHA-256 des Tokens, angelegt am), Zugang `sprachmodell` und Aktion `lesen` im Audit-Log mit Constraint.
@@ -65,7 +67,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
   - S4 und S5: noch kein Werkzeug.
 - **Abhängigkeiten:** keine.
 
-### PR 3 – MCP-Server im Kern
+### PR 3 – MCP-Server im Kern (dieser PR)
 
 - **Ziel:**
   - SDK aufnehmen.

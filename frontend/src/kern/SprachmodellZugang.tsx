@@ -4,8 +4,13 @@
 // Zugangstoken zeigt die Seite genau einmal; der Server kennt danach nur seinen Hash. Ein neues
 // Freischalten ersetzt den Zugang, Widerrufen beendet ihn.
 //
-// Wortlaute dieses Abschnitts: Vorschlag (M9c), noch nicht entschieden. Den fertigen Eintrag für
-// die Konfiguration einer MCP-App zeigt die Seite erst, wenn es den MCP-Server gibt.
+// Mit dem Token zeigt die Seite einen fertigen Eintrag für die Konfiguration einer MCP-App: Die
+// App startet den MCP-Server über stdio im laufenden Backend-Container (docker compose exec). Das
+// Token steht darin nur in "env"; docker compose reicht es mit "-e NAME" ohne Wert weiter, so
+// erscheint es in keiner Befehlszeile und keiner Prozessliste. Den Weg über SSH von einem anderen
+// Rechner beschreibt die Seite erst mit M9c PR 8.
+//
+// Wortlaute dieses Abschnitts: Vorschlag (M9c), noch nicht entschieden.
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
@@ -13,6 +18,33 @@ import { formatiereZeitpunkt } from "./datum";
 import { Meldung } from "./Meldung";
 
 type Stand = Schemas["SprachmodellAusgabe"];
+
+export const TOKEN_VARIABLE = "FINANZMANAGER_MCP_TOKEN";
+export const INSTALLATIONSVERZEICHNIS = "<Installationsverzeichnis>";
+
+/** Eintrag „mcpServers“ im üblichen JSON-Format der MCP-Apps (Fachkonzept 11.1, Transport). */
+export function konfigurationseintrag(token: string): string {
+  const eintrag = {
+    mcpServers: {
+      finanzmanager: {
+        command: "docker",
+        args: [
+          "compose",
+          "-f",
+          `${INSTALLATIONSVERZEICHNIS}/docker-compose.yml`,
+          "exec",
+          "-T",
+          "-e",
+          TOKEN_VARIABLE,
+          "backend",
+          "finanzmanager-mcp",
+        ],
+        env: { [TOKEN_VARIABLE]: token },
+      },
+    },
+  };
+  return JSON.stringify(eintrag, null, 2);
+}
 
 export function SprachmodellZugang() {
   const [stand, setStand] = useState<Stand | null>(null);
@@ -106,6 +138,18 @@ export function SprachmodellZugang() {
             Trag es in der App ein, die das Sprachmodell nutzt. Es wird nur dieses eine Mal
             angezeigt. Wer es kennt, kann deine Daten lesen; geh damit um wie mit deinem Passwort.
           </p>
+          <p className="kern-body" id="sprachmodell-konfiguration-hinweis">
+            Eintrag für die Konfiguration der App, mit dem Token. Ersetze{" "}
+            <code>{INSTALLATIONSVERZEICHNIS}</code> durch den Ordner, in dem der Finanzmanager
+            installiert ist. Die App muss auf diesem Rechner laufen.
+          </p>
+          <pre
+            className="fm-konfiguration"
+            aria-describedby="sprachmodell-konfiguration-hinweis"
+            tabIndex={0}
+          >
+            <code>{konfigurationseintrag(token)}</code>
+          </pre>
         </div>
       )}
       {stand && (

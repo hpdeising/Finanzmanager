@@ -366,8 +366,10 @@ def test_lizenzen_des_servers(client: TestClient) -> None:
         assert paket in eintraege, paket
         assert eintraege[paket]["lizenz"] != "keine Angabe"
         assert eintraege[paket]["text"], paket
-    for werkzeug in ("pytest", "ruff", "pyright", "hypothesis", "httpx2"):
+    for werkzeug in ("pytest", "ruff", "pyright", "hypothesis"):
         assert werkzeug not in eintraege, werkzeug
+    # httpx2 war nur für Tests da; seit M9c braucht das MCP-SDK es zur Laufzeit.
+    assert eintraege["httpx2"]["text"]
 
 
 def test_bestandteil_ohne_entstehungstag(eingerichtet: TestClient) -> None:
