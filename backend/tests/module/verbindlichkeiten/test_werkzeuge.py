@@ -97,3 +97,18 @@ def test_getrennter_haushalt_mit_freigabe_zum_lesen(session: Session) -> None:
     assert _rufe(session, jonas, "berechnung", akte_id=str(akte_id)).gelesen == (
         Gelesen("akte", akte_id),
     )
+
+
+def test_schreiben_entwerfen_fremde_akte_wie_fehlende(session: Session) -> None:
+    _, jonas, akte_id = haushalt_mit_akte(session, "haushalt_getrennt")
+    absender = {"name": "Jonas Beispiel", "ort": "Beispielstadt"}
+    for akte in (akte_id, uuid.uuid4()):
+        with pytest.raises(NichtGefundenError):
+            _rufe(
+                session,
+                jonas,
+                "schreiben_entwerfen",
+                akte_id=str(akte),
+                nummer="V-01",
+                absender=absender,
+            )

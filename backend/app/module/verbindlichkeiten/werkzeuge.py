@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Lesende Werkzeuge des Moduls für den MCP-Server (Fachkonzept 11.1, E-64; M9c, PR 4).
+"""Werkzeuge des Moduls für den MCP-Server (Fachkonzept 11.1, E-64; M9c, PR 4 und 5).
 
-``akten``, ``akte``, ``berechnung``, ``chronik``, ``glaeubiger`` und ``wiedervorlagen``. Jedes
-Werkzeug ruft dieselbe Funktion wie die Route der API auf, mit denselben Rechten; eine zweite
-Logik gibt es nicht. Die Antwort ist die der API als JSON: Beträge als Text, Daten nach ISO 8601.
+Lesend: ``akten``, ``akte``, ``berechnung``, ``chronik``, ``glaeubiger`` und
+``wiedervorlagen``. Dazu ``schreiben_entwerfen``: ein Schreiben aus Kap. 9 als Text, wie mit der
+Stufe „lesen“, ohne Ablage und ohne Ereignis. Jedes Werkzeug ruft dieselbe Funktion wie die
+Route der API auf, mit denselben Rechten; eine zweite Logik gibt es nicht. Die Antwort ist die
+der API als JSON: Beträge als Text, Daten nach ISO 8601.
 
 Inhalte Dritter stehen nicht in ``daten``, sondern in ``inhalte_dritter``, je Entität unter
 ihrer ID; der Server kennzeichnet sie als nicht vertrauenswürdige Daten. Das sind der Text des
@@ -21,13 +23,22 @@ import uuid
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import date
-from typing import Any, Self
+from typing import Any, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.kern.mcp import REGISTER, Aufruf, Ergebnis, Gelesen, NichtGefundenError, Werkzeug
+from app.kern.dokumente import text_aus_word
+from app.kern.mcp import (
+    REGISTER,
+    Aufruf,
+    EingabeAbgelehntError,
+    Ergebnis,
+    Gelesen,
+    NichtGefundenError,
+    Werkzeug,
+)
 from app.kern.sicherheit import Person
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
@@ -48,8 +59,23 @@ from app.module.verbindlichkeiten.api.routen import (
     wiedervorlagen_glaeubiger,
 )
 from app.module.verbindlichkeiten.api.schemas import ChronikAbfrage
+from app.module.verbindlichkeiten.api.schreiben import (
+    EmpfaengervorschlagAusgabe,
+    PostanschriftDaten,
+    SchreibenEingabe,
+    schreiben_als_word,
+    vorbelegung_der_akte,
+)
 from app.module.verbindlichkeiten.db import Glaeubiger
-from app.module.verbindlichkeiten.domain import Schriftrichtung
+from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Schriftrichtung
+from app.module.verbindlichkeiten.schreiben import (
+    SCHREIBEN,
+    Empfaengerart,
+    Feldtyp,
+    Schreibenart,
+    lies_absender,
+    schreibenart,
+)
 
 
 class _Eingabe(BaseModel):
@@ -96,6 +122,64 @@ class GlaeubigerEingabe(_Eingabe):
     glaeubiger_id: uuid.UUID | None = Field(
         default=None, description="Ohne Angabe die Liste der Gläubiger, mit Angabe einer."
     )
+
+
+class AnschriftEingabe(PostanschriftDaten):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SchreibenEntwurfEingabe(_Eingabe):
+    akte_id: uuid.UUID
+    nummer: str = Field(
+        pattern=r"^V-0[1-6]$",
+        description="Das Schreiben: "
+        + "; ".join(f"{art.nummer} {art.titel}" for art in SCHREIBEN)
+        + ".",
+    )
+    empfaenger: str | None = Field(
+        default=None,
+        max_length=100,
+        description=(
+            "Kennung eines vorgeschlagenen Empfängers aus empfaenger_vorschlaege der Antwort;"
+            " ohne Angabe der vorausgewählte."
+        ),
+    )
+    empfaenger_anschrift: AnschriftEingabe | None = Field(
+        default=None, description="Eine eigene Anschrift statt eines vorgeschlagenen Empfängers."
+    )
+    felder: dict[str, str | bool] = Field(
+        default_factory=dict[str, str | bool],
+        max_length=20,
+        description=(
+            "Angaben zum Schreiben nach seinen Feldern; sie ersetzen die vorbelegten Werte."
+            " Beträge als Text mit Punkt (50.00), Daten als JJJJ-MM-TT."
+        ),
+    )
+    zeichen: str | None = Field(
+        default=None,
+        max_length=300,
+        description=(
+            "„Ihr Zeichen“, nur in Schreiben an den Gläubiger; leer heißt keines. Ohne Angabe"
+            " das Aktenzeichen des gewählten Empfängers."
+        ),
+    )
+    absender: AnschriftEingabe | None = Field(
+        default=None, description="Ohne Angabe der Absender, den sich die Person gemerkt hat."
+    )
+    bestaetigt: bool = Field(
+        default=False,
+        description=(
+            "Nur setzen, wenn die Person den Hinweis des Schreibens ausdrücklich bestätigt hat;"
+            " ihn verlangt V-06."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _ein_empfaenger(self) -> Self:
+        if self.empfaenger is not None and self.empfaenger_anschrift is not None:
+            msg = "Höchstens eines von empfaenger und empfaenger_anschrift angeben."
+            raise ValueError(msg)
+        return self
 
 
 @contextmanager
@@ -260,6 +344,114 @@ def lies_wiedervorlagen(
     return Ergebnis(daten={"wiedervorlagen": daten}, gelesen=(gelesen,), inhalte_dritter=dritte)
 
 
+def _empfaenger(
+    eingabe: SchreibenEntwurfEingabe, vorschlaege: Sequence[EmpfaengervorschlagAusgabe]
+) -> tuple[PostanschriftDaten, EmpfaengervorschlagAusgabe | None]:
+    """Empfänger wie in der Oberfläche: eigene Anschrift, gewählter oder vorausgewählter."""
+    if eingabe.empfaenger_anschrift is not None:
+        return eingabe.empfaenger_anschrift, None
+    if eingabe.empfaenger is not None:
+        vorschlag = next((v for v in vorschlaege if v.kennung == eingabe.empfaenger), None)
+        if vorschlag is None:
+            kennungen = ", ".join(v.kennung for v in vorschlaege)
+            msg = f"Unbekannter Empfänger; vorgeschlagen sind: {kennungen}."
+            raise EingabeAbgelehntError(msg)
+    else:
+        vorschlag = next((v for v in vorschlaege if v.vorausgewaehlt), None)
+        if vorschlag is None:
+            msg = "Kein Empfänger vorausgewählt; empfaenger oder empfaenger_anschrift angeben."
+            raise EingabeAbgelehntError(msg)
+    return vorschlag.anschrift, vorschlag
+
+
+def _zeichen(
+    art: Schreibenart,
+    eingabe: SchreibenEntwurfEingabe,
+    vorschlag: EmpfaengervorschlagAusgabe | None,
+) -> str:
+    """„Ihr Zeichen“ wie in der Oberfläche: nur an den Gläubiger, sonst keines (Kap. 9, E-59)."""
+    if art.empfaenger is not Empfaengerart.GLAEUBIGER:
+        return ""
+    if eingabe.zeichen is not None:
+        return eingabe.zeichen.strip()
+    return (vorschlag.zeichen if vorschlag is not None else None) or ""
+
+
+def entwirf_schreiben(
+    session: Session, aufruf: Aufruf, eingabe: SchreibenEntwurfEingabe
+) -> Ergebnis:
+    """Ein Schreiben aus Kap. 9 als Text, wie ``POST /akten/{id}/schreiben/{nummer}`` mit der
+    Stufe „lesen“: dasselbe Dokument, ohne Ablage, ohne PDF und ohne Ereignis (E-64).
+
+    Felder, Empfänger und „Ihr Zeichen“ belegt das Werkzeug vor wie die Oberfläche; Angaben in
+    der Eingabe gehen vor. Der Absender ist ohne Angabe der gemerkte (E-47).
+    """
+    art = schreibenart(eingabe.nummer)
+    person = aufruf.person
+    with _nicht_gefunden():
+        belegung = vorbelegung_der_akte(session, person, aufruf.stammdaten, eingabe.akte_id, art)
+    gelesen = [Gelesen("akte", eingabe.akte_id)]
+    absender = eingabe.absender
+    if absender is None:
+        gemerkt = lies_absender(
+            session, benutzer_id=person.benutzer_id, dek=aufruf.schluesselbund.dek
+        )
+        if gemerkt is None:
+            msg = "Kein Absender gemerkt; absender angeben."
+            raise EingabeAbgelehntError(msg)
+        absender = PostanschriftDaten.von(gemerkt)
+        gelesen.append(Gelesen("absender", person.benutzer_id))
+    empfaenger, vorschlag = _empfaenger(eingabe, belegung.empfaenger)
+    felder: dict[str, str | bool] = {
+        f.name: belegung.felder.get(f.name, False if f.typ is Feldtyp.JA_NEIN else "")
+        for f in art.felder
+    }
+    felder.update(eingabe.felder)
+    try:
+        with _nicht_gefunden():
+            dokument = schreiben_als_word(
+                session,
+                person,
+                eingabe.akte_id,
+                art,
+                SchreibenEingabe(
+                    absender=absender,
+                    empfaenger=empfaenger,
+                    felder=felder,
+                    bestaetigt=eingabe.bestaetigt,
+                    zeichen=_zeichen(art, eingabe, vorschlag),
+                ),
+            )
+    except EingabeUngueltigError as fehler:
+        msg = str(fehler)
+        if art.bestaetigung is not None and not eingabe.bestaetigt:
+            msg = f"{msg} Hinweis: {art.bestaetigung}"
+        raise EingabeAbgelehntError(msg) from None
+    return Ergebnis(
+        daten={
+            "akte_id": str(eingabe.akte_id),
+            "nummer": art.nummer,
+            "titel": art.titel,
+            "grundlage": art.grundlage,
+            "empfaenger": None if vorschlag is None else vorschlag.kennung,
+            "empfaenger_vorschlaege": [_json(v) for v in belegung.empfaenger],
+            "felder": [
+                {
+                    "name": f.name,
+                    "beschriftung": f.beschriftung,
+                    "typ": f.typ.value,
+                    "pflicht": f.pflicht,
+                    "wert": felder.get(f.name),
+                }
+                for f in art.felder
+            ],
+            "bestaetigung": art.bestaetigung,
+            "text": text_aus_word(dokument),
+        },
+        gelesen=gelesen,
+    )
+
+
 # --- Beispiele für den Test „nur lesend“ (S4) ----------------------------------------------------
 
 
@@ -303,6 +495,14 @@ def _beispiele_akten(_session: Session, _person: Person) -> Sequence[Mapping[str
 def _beispiele_glaeubiger(session: Session, person: Person) -> Sequence[Mapping[str, Any]]:
     glaeubiger_id = _erster_glaeubiger(session, person)
     return ({},) if glaeubiger_id is None else ({}, {"glaeubiger_id": str(glaeubiger_id)})
+
+
+_ABSENDER: Final = {
+    "name": "Erika Beispiel",
+    "zeilen": ["Musterweg 1"],
+    "plz": "12345",
+    "ort": "Beispielstadt",
+}
 
 
 AKTEN = Werkzeug(
@@ -368,5 +568,33 @@ WIEDERVORLAGEN = Werkzeug(
     beispiele=_akte_oder_glaeubiger,
 )
 
-for _werkzeug in (AKTEN, AKTE, BERECHNUNG, CHRONIK, GLAEUBIGER, WIEDERVORLAGEN):
+SCHREIBEN_ENTWERFEN = Werkzeug(
+    name="schreiben_entwerfen",
+    beschreibung=(
+        "Entwurf eines Schreibens zu einer Akte als Text, nur zum Lesen: wird weder abgelegt"
+        " noch versendet und ändert nichts. Empfänger, Felder und „Ihr Zeichen“ sind vorbelegt"
+        " wie in der Oberfläche; die Antwort nennt die Felder und die vorgeschlagenen Empfänger."
+    ),
+    eingabe=SchreibenEntwurfEingabe,
+    ausfuehren=entwirf_schreiben,
+    beispiele=_mit_akte(
+        {"nummer": "V-01", "absender": _ABSENDER},
+        {
+            "nummer": "V-02",
+            "absender": _ABSENDER,
+            "felder": {"rate": "50.00", "beginn": "2027-01-01"},
+            "empfaenger": "glaeubiger",
+        },
+    ),
+)
+
+for _werkzeug in (
+    AKTEN,
+    AKTE,
+    BERECHNUNG,
+    CHRONIK,
+    GLAEUBIGER,
+    WIEDERVORLAGEN,
+    SCHREIBEN_ENTWERFEN,
+):
     REGISTER.melde_an(_werkzeug)

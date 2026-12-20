@@ -86,7 +86,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
 - **Sicherheitsprüfung:** S1–S5 vollständig; S5 noch ohne Vorschläge.
 - **Abhängigkeiten:** `mcp` und die in Abschnitt 2 genannten, mit den Crate-Lizenzen von `rpds-py` und `THIRD-PARTY-LICENSES`.
 
-### PR 4 – Lesende Werkzeuge Verbindlichkeiten (dieser PR)
+### PR 4 – Lesende Werkzeuge Verbindlichkeiten (erledigt)
 
 - **Ziel:** `akten`, `akte`, `berechnung`, `chronik`, `glaeubiger`, `wiedervorlagen` mit denselben Rechten und Abfragen wie die API (keine zweite Logik).
 - **Grundlage:** E-54, E-57, E-62, Kap. 5 (Berechnung), Kap. 11.1 (Rechte).
@@ -97,7 +97,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
   - Audit je gelesener Entität.
 - **Sicherheitsprüfung:** S1–S4; S5 nicht berührt.
 
-### PR 5 – Schreiben entwerfen
+### PR 5 – Schreiben entwerfen (dieser PR)
 
 - **Ziel:** `schreiben_entwerfen` wie die Stufe „lesen“: Entwurf ohne Ablage und ohne Ereignis, Antwort als Text.
 - **Grundlage:** E-64 („Schreiben entwerfen“), Kap. 9.

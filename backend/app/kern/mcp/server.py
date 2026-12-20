@@ -46,7 +46,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.audit import LESEN, SPRACHMODELL, AuditEintrag, handle_als
 from app.kern.db.engine import erzeuge_engine, sitzungsfabrik
-from app.kern.mcp import REGISTER, Aufruf, Ergebnis, NichtGefundenError, Werkzeugregister
+from app.kern.mcp import (
+    REGISTER,
+    Aufruf,
+    EingabeAbgelehntError,
+    Ergebnis,
+    NichtGefundenError,
+    Werkzeugregister,
+)
 from app.kern.module import lade_module
 from app.kern.sicherheit.modelle import Benutzer, SprachmodellZugang
 from app.kern.sicherheit.person import person
@@ -231,6 +238,9 @@ class Verbindung:
         except NichtGefundenError:
             ergebnis = "nicht_gefunden"
             return _fehler(NICHT_GEFUNDEN)
+        except EingabeAbgelehntError as fehler:
+            ergebnis = "eingabe_abgelehnt"
+            return _fehler(str(fehler))
         except Exception:  # kein Inhalt nach außen oder ins Protokoll
             return _fehler(FEHLGESCHLAGEN)
         finally:
