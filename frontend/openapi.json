@@ -4470,6 +4470,32 @@
         "title": "SitzungAusgabe",
         "type": "object"
       },
+      "SprachmodellAusgabe": {
+        "description": "Stand des Zugangs eines Sprachmodells; ``seit`` leer, wenn er aus ist.",
+        "properties": {
+          "freigeschaltet": {
+            "title": "Freigeschaltet",
+            "type": "boolean"
+          },
+          "seit": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seit"
+          }
+        },
+        "required": [
+          "freigeschaltet"
+        ],
+        "title": "SprachmodellAusgabe",
+        "type": "object"
+      },
       "StandAusgabe": {
         "description": "Ein Stand mit entschlüsselter Notiz (E-62).",
         "properties": {
@@ -6292,6 +6318,26 @@
           "betrag"
         ],
         "title": "ZinszuwachsZeile",
+        "type": "object"
+      },
+      "ZugangstokenAusgabe": {
+        "description": "Das neue Zugangstoken; der Server gibt es nur dieses eine Mal heraus.",
+        "properties": {
+          "seit": {
+            "format": "date-time",
+            "title": "Seit",
+            "type": "string"
+          },
+          "zugangstoken": {
+            "title": "Zugangstoken",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zugangstoken",
+          "seit"
+        ],
+        "title": "ZugangstokenAusgabe",
         "type": "object"
       },
       "ZuordnungEingabe": {
@@ -11506,6 +11552,81 @@
           }
         },
         "summary": "Aendere Eigenes Passwort",
+        "tags": [
+          "zugang"
+        ]
+      }
+    },
+    "/api/zugang/sprachmodell": {
+      "delete": {
+        "description": "Eigenen Zugang eines Sprachmodells widerrufen: Umschlag und Hash des Tokens werden\ngelöscht. Ohne Zugang ändert sich nichts; die Antwort ist dieselbe.",
+        "operationId": "widerrufe_sprachmodell_api_zugang_sprachmodell_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Widerrufe Sprachmodell",
+        "tags": [
+          "zugang"
+        ]
+      },
+      "get": {
+        "description": "Ob der eigene Zugang eines Sprachmodells besteht und seit wann (Fachkonzept 11.1).",
+        "operationId": "stand_sprachmodell_api_zugang_sprachmodell_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SprachmodellAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stand Sprachmodell",
+        "tags": [
+          "zugang"
+        ]
+      },
+      "post": {
+        "description": "Eigenen Zugang eines Sprachmodells freischalten; ein bestehender wird ersetzt, sein Token\ngilt sofort nicht mehr (Fachkonzept 11.1, technische Festlegungen im Rahmen von E-64).\n\nDas Passwort öffnet den privaten Schlüssel, den das neue Token zusätzlich umschließt.",
+        "operationId": "schalte_sprachmodell_frei_api_zugang_sprachmodell_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswortEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZugangstokenAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schalte Sprachmodell Frei",
         "tags": [
           "zugang"
         ]

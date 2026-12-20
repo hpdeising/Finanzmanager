@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Wiederherstellungsschlüssel, Passwort ändern und vergessen über die Schnittstelle (E-42).
+"""Wiederherstellungsschlüssel, Passwort ändern und vergessen über die Schnittstelle (E-42);
+Zugang eines Sprachmodells (M9c).
 
 Jeder Test läuft in einer äußeren Transaktion, die am Ende zurückgerollt wird. Alle Namen sind
 erfunden.
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api import erzeuge_app
 from app.kern.haushalt import lege_haushalt_an
 from app.kern.sicherheit import ADRESS_HEADER, SPERRE_NACH, GeraeteSperre, lege_benutzer_an
+from app.kern.sicherheit.sprachmodell import oeffne_zugang
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.kern.web.anmeldung import FEHLSCHLAG_WIEDERHERSTELLUNG
 from tests.anmeldung import ANMELDENAME, EINMALCODE, GUENSTIG, PASSWORT, melde_an
@@ -242,3 +244,80 @@ def test_kurzes_neues_passwort(client: TestClient, schluessel: str) -> None:
     antwort = vergessen(client, schluessel, "kurz")
     assert antwort.status_code == 422
     assert anmeldung(client, PASSWORT) == 200
+
+
+# --- Zugang eines Sprachmodells (M9c) ------------------------------------------------------------
+
+S = f"{Z}/sprachmodell"
+
+
+def stand(client: TestClient) -> dict[str, Any]:
+    antwort = client.get(S)
+    assert antwort.status_code == 200, antwort.text
+    return antwort.json()
+
+
+def oeffnet(client: TestClient, token: str) -> bool:
+    fabrik = cast("sessionmaker[Session]", cast(FastAPI, client.app).state.sitzungen)
+    with fabrik() as session:
+        return oeffne_zugang(session, token) is not None
+
+
+def test_sprachmodell_freischalten_und_widerrufen(client: TestClient, schluessel: str) -> None:
+    assert stand(client) == {"freigeschaltet": False, "seit": None}
+    antwort = client.post(S, json={"passwort": PASSWORT})
+    assert antwort.status_code == 201, antwort.text
+    token = antwort.json()["zugangstoken"]
+    assert len(token) == 64
+    assert oeffnet(client, token)
+    daten = stand(client)
+    assert daten["freigeschaltet"] is True
+    assert daten["seit"] == antwort.json()["seit"]
+    # Das Token gibt der Server kein zweites Mal heraus.
+    assert token not in client.get(S).text
+    assert token not in client.get("/api/sitzung").text
+    assert client.delete(S).status_code == 204
+    assert stand(client) == {"freigeschaltet": False, "seit": None}
+    assert not oeffnet(client, token)
+    # Ein zweiter Widerruf antwortet gleich.
+    assert client.delete(S).status_code == 204
+
+
+def test_sprachmodell_nur_mit_passwort(client: TestClient, schluessel: str) -> None:
+    assert client.post(S, json={"passwort": "falsches Passwort"}).status_code == 403
+    assert stand(client)["freigeschaltet"] is False
+
+
+def test_sprachmodell_neu_freischalten_ersetzt(client: TestClient, schluessel: str) -> None:
+    alt = client.post(S, json={"passwort": PASSWORT}).json()["zugangstoken"]
+    neu = client.post(S, json={"passwort": PASSWORT}).json()["zugangstoken"]
+    assert alt != neu
+    assert not oeffnet(client, alt)
+    assert oeffnet(client, neu)
+
+
+def test_sprachmodell_braucht_csrf_token_und_sitzung(client: TestClient, schluessel: str) -> None:
+    client.headers.pop(CSRF_HEADER)
+    assert client.post(S, json={"passwort": PASSWORT}).status_code == 403
+    assert client.delete(S).status_code == 403
+    client.cookies.clear()
+    assert client.get(S).status_code == 401
+
+
+def test_passwort_vergessen_beendet_den_zugang_des_sprachmodells(
+    client: TestClient, schluessel: str
+) -> None:
+    token = client.post(S, json={"passwort": PASSWORT}).json()["zugangstoken"]
+    assert vergessen(client, schluessel).status_code == 200
+    assert not oeffnet(client, token)
+    melde_an(client, passwort=NEU)
+    assert stand(client)["freigeschaltet"] is False
+
+
+def test_passwort_aendern_laesst_den_zugang_des_sprachmodells(
+    client: TestClient, schluessel: str
+) -> None:
+    token = client.post(S, json={"passwort": PASSWORT}).json()["zugangstoken"]
+    antwort = client.post(f"{Z}/passwort", json={"passwort": PASSWORT, "neues_passwort": NEU})
+    assert antwort.status_code == 200, antwort.text
+    assert oeffnet(client, token)

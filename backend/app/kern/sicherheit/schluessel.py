@@ -27,6 +27,7 @@ Logs oder Meldungen.
 """
 
 import base64
+import hashlib
 import os
 import re
 import secrets
@@ -72,6 +73,9 @@ DEK_UMSCHLAG_LAENGE: Final = SCHLUESSEL_LAENGE + DEK_LAENGE + TAG_LAENGE
 ERSTE_SCHLUESSELVERSION: Final = 1
 
 Art = Literal["passwort", "wiederherstellung"]
+"""Arten eines Umschlags, die mit Argon2id abgeleitet sind."""
+UmschlagArt = Literal["passwort", "wiederherstellung", "sprachmodell"]
+"""Alle Arten eines Umschlags; ``sprachmodell`` ab M9c, abgeleitet mit HKDF-SHA256 (E-64)."""
 Inhalt = Literal["dek", "privat"]
 """Was ein Umschlag umschließt: den DEK (bis M9) oder den privaten Schlüssel (ab M9a)."""
 
@@ -114,7 +118,7 @@ def leite_ab(geheimnis: str, salz: bytes, parameter: KdfParameter) -> bytes:
     )
 
 
-def zusatzdaten(art: Art, benutzer_id: uuid.UUID, inhalt: Inhalt = "dek") -> bytes:
+def zusatzdaten(art: UmschlagArt, benutzer_id: uuid.UUID, inhalt: Inhalt = "dek") -> bytes:
     """Zusatzdaten eines Umschlags: Inhalt, Art und Benutzer.
 
     Ein Umschlag des DEK gilt so nicht als Umschlag des privaten Schlüssels und umgekehrt.
@@ -192,6 +196,46 @@ def normalisiere_wiederherstellungsschluessel(eingabe: str) -> str | None:
     """
     zeichen = _TRENNER.sub("", eingabe).upper().translate(_VERWECHSLUNGEN)
     return zeichen if _BASE32.fullmatch(zeichen) else None
+
+
+# --- Zugangstoken eines Sprachmodells (M9c, E-64) -----------------------------------------------
+
+ZUGANGSTOKEN_BYTES: Final = 32  # 256 Bit, 52 Zeichen Base32
+_ZUGANGSTOKEN: Final = re.compile(r"[A-Z2-7]{52}")
+_ZUGANGSTOKEN_INFO: Final = b"finanzmanager/sprachmodell/benutzerschluessel"
+
+
+def neues_zugangstoken() -> str:
+    """256 Bit Zufall, Base32 in Gruppen zu vier Zeichen wie der Wiederherstellungsschlüssel."""
+    zeichen = base64.b32encode(secrets.token_bytes(ZUGANGSTOKEN_BYTES)).decode("ascii")
+    zeichen = zeichen.rstrip("=")
+    return "-".join(zeichen[i : i + _GRUPPE] for i in range(0, len(zeichen), _GRUPPE))
+
+
+def normalisiere_zugangstoken(eingabe: str) -> str | None:
+    """Kanonische Form eines Zugangstokens (ohne Trenner, groß); ``None`` bei falschem Format.
+
+    Wie beim Wiederherstellungsschlüssel zählen Leerzeichen und Bindestriche nicht, und 0, 1, 8
+    werden als O, I, B gelesen.
+    """
+    zeichen = _TRENNER.sub("", eingabe).upper().translate(_VERWECHSLUNGEN)
+    return zeichen if _ZUGANGSTOKEN.fullmatch(zeichen) else None
+
+
+def zugangstoken_hash(kanonisch: str) -> str:
+    """SHA-256 der kanonischen Form, hexadezimal; nur er wird gespeichert, nie das Token."""
+    return hashlib.sha256(kanonisch.encode("ascii")).hexdigest()
+
+
+def leite_aus_zugangstoken_ab(kanonisch: str, salz: bytes) -> bytes:
+    """Schlüssel mit 256 Bit aus dem Zugangstoken (HKDF-SHA256 mit eigenem Salz).
+
+    Das Token ist schon 256 Bit Zufall; eine Dehnung mit Argon2id wie beim Passwort bringt
+    nichts (Fachkonzept 11.1, technische Festlegung im Rahmen von E-64).
+    """
+    roh = base64.b32decode(kanonisch + "=" * (-len(kanonisch) % 8))
+    hkdf = HKDF(algorithm=SHA256(), length=DEK_LAENGE, salt=salz, info=_ZUGANGSTOKEN_INFO)
+    return hkdf.derive(roh)
 
 
 # --- Sitzung ------------------------------------------------------------------------------------

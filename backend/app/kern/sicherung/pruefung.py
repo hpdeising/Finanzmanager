@@ -89,11 +89,14 @@ def pruefe_umschlaege(verbindung: Connection, kopf: Kopf) -> list[str]:
         ).scalars()
     )
     # Je Benutzer und Art in derselben Form wie im Kopf; was der Kopf nicht trägt (etwa
-    # ``umschlossen_am``), zählt nicht.
+    # ``umschlossen_am`` oder den Umschlag eines Sprachmodells, M9c), zählt nicht. Zugänge von
+    # Sprachmodellen schaltet die Wiederherstellung ohnehin ab.
     in_der_datenbank = {
         (u.benutzer_id, u.art): UmschlagKopf.model_validate(u, from_attributes=True)
         for u in verbindung.execute(
-            select(SchluesselUmschlag).where(SchluesselUmschlag.benutzer_id.in_(aktiv))
+            select(SchluesselUmschlag).where(
+                SchluesselUmschlag.benutzer_id.in_(aktiv), SchluesselUmschlag.art != "sprachmodell"
+            )
         )
     }
     im_kopf = {(u.benutzer_id, u.art): u for u in kopf.umschlaege}

@@ -34,9 +34,14 @@ WIEDERHERSTELLEN: Final = "wiederherstellen"
 """Aktion, die nur die Wiederherstellung selbst einträgt, mit dem Zugang ``wiederherstellung``:
 einmal für den Haushalt und je Benutzer, den sie nach seinem Entfernen zurückbringt
 (Fachkonzept 11.1, E-56; Migration 0023)."""
-# Arten des Zugangs. Die Anmeldung einer Person und die Wiederherstellung einer Sicherung; ein
-# Zugang einer KI-App (E-64) kommt als weiterer Wert dazu.
-ZUGAENGE: Final = ("anmeldung", "wiederherstellung")
+LESEN: Final = "lesen"
+"""Aktion, die nur der Zugang eines Sprachmodells einträgt, für jeden lesenden Werkzeugaufruf
+(Fachkonzept 11.1, E-64; Migration 0038). Lesende Zugriffe von Personen stehen nicht darin
+(P-24)."""
+SPRACHMODELL: Final = "sprachmodell"
+# Arten des Zugangs: die Anmeldung einer Person, die Wiederherstellung einer Sicherung und ab M9c
+# der Zugang eines Sprachmodells (E-64).
+ZUGAENGE: Final = ("anmeldung", "wiederherstellung", SPRACHMODELL)
 
 
 def _werte_in(spalte: str, werte: tuple[str, ...]) -> str:
@@ -51,11 +56,16 @@ class AuditEintrag(Basis):
         ForeignKeyConstraint(
             ["benutzer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
         ),
-        CheckConstraint(_werte_in("aktion", (*AKTIONEN, WIEDERHERSTELLEN)), name="aktion"),
+        CheckConstraint(_werte_in("aktion", (*AKTIONEN, WIEDERHERSTELLEN, LESEN)), name="aktion"),
         CheckConstraint(_werte_in("zugang", ZUGAENGE), name="zugang"),
         CheckConstraint(
             "(aktion = 'wiederherstellen') = (zugang = 'wiederherstellung')",
             name="wiederherstellung",
+        ),
+        CheckConstraint(
+            "(aktion <> 'lesen' OR zugang = 'sprachmodell')"
+            " AND (zugang <> 'sprachmodell' OR aktion IN ('lesen', 'anlegen'))",
+            name="sprachmodell",
         ),
         CheckConstraint(
             "(aktion = 'aendern') = (felder IS NOT NULL)"

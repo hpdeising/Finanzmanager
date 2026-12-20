@@ -41,7 +41,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
 
 - Die technischen Festlegungen im Rahmen von E-64 (Review vom 19.12.2026) stehen in Kap. 3, 4.5, 11.1 und 13 des Fachkonzepts. Diese Datei behält nur Tests, Abhängigkeiten und die Reihenfolge der PRs.
 
-### PR 2 – Zugang freischalten und widerrufen
+### PR 2 – Zugang freischalten und widerrufen (dieser PR)
 
 - **Ziel:**
   - Migration: Art `sprachmodell` in `schluessel_umschlag`, Tabelle `sprachmodell_zugang` (Benutzer, SHA-256 des Tokens, angelegt am), Zugang `sprachmodell` und Aktion `lesen` im Audit-Log mit Constraint.

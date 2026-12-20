@@ -54,6 +54,7 @@ from app.kern.sicherheit.modelle import (
     SchluesselUmschlag,
     Schluesselwechsel,
     Sitzung,
+    SprachmodellZugang,
 )
 from app.kern.sicherheit.passwort import (
     MINDESTLAENGE,
@@ -120,6 +121,7 @@ __all__ = [
     "Schluesselbund",
     "Schluesselwechsel",
     "Sitzung",
+    "SprachmodellZugang",
     "Zugang",
     "aendere_passwort",
     "aktuelle_schluesselversion",

@@ -245,7 +245,8 @@ def test_eigentuemerrolle_schreibt_nichts(owner_engine: Engine) -> None:
         ("aendern", None, "ck_audit_log_felder_nur_bei_aenderung"),
         ("aendern", "{}", "ck_audit_log_felder_nur_bei_aenderung"),
         ("anlegen", "{name}", "ck_audit_log_felder_nur_bei_aenderung"),
-        ("lesen", None, "ck_audit_log_aktion"),
+        # Seit 0038 gibt es ``lesen``, aber nur mit dem Zugang eines Sprachmodells (M9c).
+        ("lesen", None, "ck_audit_log_sprachmodell"),
     ],
 )
 def test_pruefungen(session: Session, aktion: str, felder: str | None, regel: str) -> None:
@@ -264,7 +265,7 @@ def test_pruefungen(session: Session, aktion: str, felder: str | None, regel: st
 
 
 def test_nur_bekannte_zugaenge(session: Session) -> None:
-    """Platz für weitere Arten des Zugangs (M9c); bis dahin nur die Anmeldung."""
+    """Nur die bekannten Arten des Zugangs; seit 0038 auch ``sprachmodell`` (M9c)."""
     haushalt_id = roh_haushalt(session)
     erika = person(session, haushalt_id)
     with pytest.raises(DBAPIError) as fehler:
