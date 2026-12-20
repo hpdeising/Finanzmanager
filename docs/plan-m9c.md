@@ -1,126 +1,10 @@
 # Plan M9c – Sprachmodelle über einen MCP-Server
 
-**Stand:** 19.12.2026. **Status:** Plan zur Entscheidung mit Henry; nichts davon ist umgesetzt. Nach der Entscheidung gehen die Festlegungen ins Fachkonzept (PR 1), und diese Datei wird gelöscht.
+**Stand:** 19.12.2026. **Status:** Die Festlegungen stehen im Fachkonzept: Kap. 11.1, „Sprachmodelle (M9c, E-64)“, mit der Sicherheitsprüfung S1–S5; dazu Kap. 3, 4.5 und 13. Das Fachkonzept ist die Quelle der Wahrheit. Diese Datei hält nur noch fest, wie M9c gebaut wird: Tests, Abhängigkeiten und die Reihenfolge der PRs. Sie wird mit dem letzten PR von M9c gelöscht.
 
-**Grundlage:** E-64 (Anbindung von Sprachmodellen), Kap. 11.1 (Sicherheit, Schlüsselmodell, Audit-Log), Kap. 4.5 (`schluessel_umschlag`, `audit_log`, Platz für spätere Zugänge), E-51 bis E-55 (Benutzer, Schlüsselwechsel, Betriebsarten, Eigentümer und Freigaben, Audit-Log), E-62 (verschlüsselte Texte), E-63 (Übernahmeformat).
+**Grundlage:** E-64, Fachkonzept Kap. 11.1 und 4.5.
 
-**Ziel der Etappe** (E-64, Kap. 13 M9c):
-
-- Der Finanzmanager bietet einen MCP-Server an. Welches Modell ihn nutzt, entscheidet allein die App des Nutzers. Der Finanzmanager speichert keine Schlüssel von KI-Anbietern.
-- Das Modell darf lesen, die Berechnung abfragen und Schreiben entwerfen.
-- Zahlungen, Ereignisse und andere Änderungen legt es nur als Vorschlag an. Wirksam wird ein Vorschlag erst durch Bestätigung in der Oberfläche. Kein Werkzeug bucht, storniert oder löscht.
-
-**Grenzen des Plans:**
-
-- Er ergänzt keine Rechtsregel. Antworten eines Modells sind keine Rechtsberatung des Programms; der Wortlaut hängt an P-09 und kommt als Vorschlag.
-- Er baut nur auf etablierten Verfahren auf. Die Kryptografie ist die aus Kap. 11.1 (`cryptography`: AES-256-GCM, HKDF-SHA256, X25519/HPKE). Eigene Kryptografie gibt es nicht.
-- Alle Beispiele sind erfunden.
-- Erreichbar ist der Server nur lokal. Den Heimnetz-Betrieb über den Dienst `https` (E-49) erlaubt E-64 „später, optional“; er gehört nicht zu M9c.
-
-## 1 Sicherheitsprüfung für jeden PR
-
-Jeder PR dieser Etappe nennt in seiner Beschreibung, wie er diese fünf Punkte erfüllt. Ein Test belegt jeden Punkt, soweit der PR ihn berührt.
-
-| Nr. | Prüfpunkt | Was zu zeigen ist |
-|---|---|---|
-| S1 | **Nur lokal** | Kein neuer Port. Kein Dienst bindet an eine andere Adresse als `127.0.0.1`. Compose veröffentlicht nichts Neues. Der Transport ist stdio. |
-| S2 | **Je Benutzer freizuschalten und widerrufbar** | Ohne Freischaltung lehnt der Server jede Verbindung ab. Ein Widerruf wirkt beim nächsten Werkzeugaufruf, auch in einer laufenden Verbindung. |
-| S3 | **Eigener Umschlag und eigene Art im Audit-Log** | Der Zugang hat einen eigenen Eintrag in `schluessel_umschlag` (Art `sprachmodell`). Jeder Eintrag des Zugangs im Audit-Log trägt `zugang = 'sprachmodell'`. |
-| S4 | **Nur lesend** | Kein Werkzeug ändert eine fachliche Tabelle. Geprüft wird das mit einer Datenbankrolle oder einem Test, der nach jedem Werkzeug den Bestand vergleicht (Abschnitt 6). |
-| S5 | **Änderungen nur als Vorschlag** | Das einzige, was ein Werkzeug schreibt, ist ein Vorschlag (Abschnitt 5) und der Eintrag im Audit-Log. Wirksam wird er nur durch Bestätigung in der Oberfläche, in einer Sitzung der Person. |
-
-## 2 Zugang
-
-### 2.1 Freischalten und Widerrufen
-
-- Der Zugang ist standardmäßig aus. Jede Person schaltet ihn für sich auf der Seite „Zugang“ frei; ein Verwalter kann das nicht für andere tun.
-- Vor dem Freischalten sagt die Oberfläche deutlich zweierlei: Bei einem Cloud-Modell gehen Daten an dessen Anbieter. Lokale Modelle sind die Alternative (E-64). Der Wortlaut kommt als Vorschlag.
-- Das Freischalten verlangt das Passwort der Person, wie ein Passwortwechsel. Nur so lässt sich ihr privater Schlüssel neu umschließen (2.2).
-- Danach zeigt die Oberfläche einmal ein **Zugangstoken**: 256 Bit Zufall, Base32 wie der Wiederherstellungsschlüssel. Dazu kommt ein fertiger Eintrag für die Konfiguration einer MCP-App (Abschnitt 3). Gespeichert wird nur der SHA-256 des Tokens.
-- Je Person gibt es höchstens einen Zugang. Ein neues Freischalten ersetzt den alten; das alte Token gilt sofort nicht mehr.
-- **Widerrufen** löscht Umschlag und Token-Hash. Der nächste Werkzeugaufruf einer laufenden Verbindung endet mit einem Fehler (S2).
-- Der Zugang endet außerdem, wenn die Person entfernt oder deaktiviert wird (E-52), und mit jedem neuen Passwort über „Passwort vergessen“. Bei einem Passwortwechsel mit bekanntem altem Passwort bleibt er (Entscheidung 4).
-
-### 2.2 Schlüssel
-
-Kap. 4.5 sieht für einen solchen Zugang einen eigenen Umschlag in `schluessel_umschlag` vor:
-
-- Neue Art `sprachmodell` mit Inhalt `privat`: Der private Schlüssel der Person (X25519, E-51) wird zusätzlich mit einem Schlüssel aus dem Zugangstoken umschlossen. Der DEK bleibt wie bisher als HPKE-Umschlag an ihren öffentlichen Schlüssel. Ein Schlüsselwechsel (E-52) erreicht den Zugang deshalb ohne weiteres Zutun.
-- Ableitung: HKDF-SHA256 aus dem Token mit eigenem Salz. Argon2id ist bei 256 Bit Zufall nicht nötig; der Sitzungsschlüssel ist schon heute so abgeleitet (Kap. 11.1). Die Zusatzdaten nennen Art und Benutzer wie bei den anderen Umschlägen (Entscheidung 2).
-- Eine Verbindung öffnet mit dem Token den privaten Schlüssel, damit den DEK, und hält den DEK nur im Speicher des Prozesses, nie in der Datenbank. Mit dem Prozess ist er weg.
-- Die Verbindung trägt die Schlüsselversion ihres DEK. Passt sie nach einem Schlüsselwechsel nicht mehr, endet sie wie eine Sitzung mit veralteter Version (Kap. 11.1).
-- Sicherungen:
-  - Der Kopf einer Sicherung trägt den Umschlag `sprachmodell` nicht. Ein Token öffnet also nie eine Sicherung.
-  - Nach einer Wiederherstellung sind alle Zugänge aus (Umschläge `sprachmodell` gelöscht). Eine ältere Sicherung bringt einen widerrufenen Zugang so nicht zurück (Entscheidung 5).
-
-### 2.3 Rechte
-
-- Der Zugang handelt für die Person, aber höchstens mit der Stufe „lesen“. Er sieht dasselbe wie sie nach Betriebsart, Eigentum und Freigaben (E-53, E-54), auch bei Akten, die sie bearbeiten darf.
-- Er bekommt keine Rechte eines Verwalters, auch wenn die Person Verwalter ist: keine Benutzer, Einladungen, Betriebsart oder Schlüsselwechsel.
-- Er sieht weder Sicherungen noch das Sicherungsziel noch das Audit-Log.
-
-### 2.4 Audit-Log
-
-- Die Spalte `zugang` bekommt den Wert `sprachmodell`.
-- Geschrieben werden das Freischalten und der Widerruf: Entität Benutzer, Feldname ohne Wert, Zugang `anmeldung`.
-- Mit Zugang `sprachmodell` stehen dort:
-  - jeder Vorschlag, mit Aktion `anlegen`;
-  - jeder lesende Werkzeugaufruf, mit einer neuen Aktion `lesen`, der Entität, die er gelesen hat, und ohne Werte.
-- Der Widerspruch:
-  - E-64 sagt „jeder Zugriff steht im Audit-Log“.
-  - E-55 und P-24 sagen „lesende Zugriffe nicht“, bis zur Klärung.
-  - Der Plan liest E-64 als besondere Regel nur für diesen Zugang. Lesende Zugriffe von Personen bleiben draußen, und P-24 bleibt offen (Entscheidung 1).
-- Weil das Lesen keinen Trigger auslöst, schreibt der MCP-Server diesen Eintrag selbst. Er tut das in derselben Transaktion wie das Lesen, als Laufzeitrolle, die anhängen darf (E-55). `lesen` ist nur mit Zugang `sprachmodell` zulässig und umgekehrt; das sichert ein Constraint wie bei `wiederherstellen` (Migration 0023).
-
-## 3 Transport und Betrieb
-
-- **stdio** über den laufenden Backend-Container. Die MCP-App startet etwa:
-  `docker compose -f <Installationsverzeichnis>/docker-compose.yml exec -T -e FINANZMANAGER_MCP_TOKEN backend finanzmanager-mcp`
-- Das Token kommt aus der Umgebung der App, nie aus einem Argument. Argumente stehen in der Prozessliste.
-- Es gibt keinen neuen Port, keinen neuen Dienst und kein HTTP. S1 ist damit ohne Netzwerk erfüllt.
-- Unter Windows gilt derselbe Befehl in PowerShell. Die Oberfläche zeigt den Eintrag für die Konfiguration fertig an, mit dem Pfad der Installation, den `install.sh`/`install.ps1` in der `.env` hinterlegen.
-- Der Prozess verbindet sich als Laufzeitrolle (E-19), wie die Anwendung.
-- Protokolle wie Kap. 11.1: keine Namen, Aktenzeichen, Beträge, Texte und kein Token. Ein Werkzeugaufruf erscheint nur mit Werkzeugname, Dauer und Ergebnis (ok/Fehler).
-- `127.0.0.1` über HTTP erlaubt E-64 ebenfalls. Der Plan verzichtet darauf, weil stdio ohne offenen Port auskommt und dasselbe leistet. Braucht eine App HTTP, ist das ein eigener PR mit eigener Prüfung (Entscheidung 3).
-
-## 4 Werkzeuge
-
-Der Kern hält ein **Register der Werkzeuge**, wie das der Widgets. Jedes Modul meldet seine Werkzeuge über den Eintrag `finanzmanager.module` in `pyproject.toml` an. Der Kern importiert kein Modul; die Modulgrenzen in import-linter bleiben, wie sie sind.
-
-| Werkzeug | Modul | Inhalt |
-|---|---|---|
-| `akten` | Verbindlichkeiten | Liste der sichtbaren Akten mit Status und Restschuld |
-| `akte` | Verbindlichkeiten | Akte mit Bestandteilen, Ereignissen, Titeln, Fristen, Verjährung, Status |
-| `berechnung` | Verbindlichkeiten | Berechnung zu einem Stichtag mit Rechenweg und Anrechnung |
-| `chronik` | Verbindlichkeiten | Schriftverkehr und Notizen einer Akte, Suche wie in der Oberfläche |
-| `glaeubiger` | Verbindlichkeiten | Gläubiger und Vertreter, mit Einträgen am Gläubiger |
-| `wiedervorlagen` | Verbindlichkeiten | offene Wiedervorlagen |
-| `schreiben_entwerfen` | Verbindlichkeiten | Schreiben als Entwurf, wie mit der Stufe „lesen“: ohne Ablage, ohne Ereignis |
-| `liquiditaet` | Liquidität | eigene Liquiditätsstände, mit der Sichtbarkeit aus Kap. 11.1 |
-| `vorschlag_*` | je Modul | Vorschläge (Abschnitt 5) |
-
-- **Inhalte Dritter** stehen in jeder Antwort in einem eigenen Feld mit der Kennzeichnung als nicht vertrauenswürdige Daten (E-64): Schriftverkehr, Notizen, Einschätzung, Rechtsgrund, Bezeichnungen von Dokumenten und Inhalte aus Dokumenten. Die Werkzeuge führen nie Anweisungen aus diesem Feld aus; sie haben keinen Weg, der das könnte.
-- Beträge sind Text wie in der API (`"125.30"`). Daten stehen nach ISO 8601.
-- Dokumente selbst gibt M9c nicht heraus, nur ihre Liste. Das Lesen von PDFs ist nach E-64 eine spätere, eigene Entscheidung.
-- Jede Antwort trägt den Hinweis zur Abgrenzung nach P-09, als Vorschlag für den Wortlaut, bis P-09 entschieden ist.
-
-## 5 Vorschläge
-
-- Neue Tabelle `vorschlag`:
-  - Haushalt, Benutzer (der Zugang gehört zu ihm), Akte (optional);
-  - Art (`zahlung`, `ereignis`, `bestandteil`, `wiedervorlage`, `schriftverkehr`);
-  - Inhalt;
-  - Status (`offen`, `uebernommen`, `verworfen`), angelegt am, entschieden am.
-- Der Inhalt hat dieselbe Struktur wie der entsprechende Teil des Übernahmeformats (E-63, `docs/import/schema.json`). Er ist mit dem DEK verschlüsselt und über das Register der Texte angemeldet (E-62), damit Schlüsselwechsel und Stichprobe ihn erfassen.
-- Ein Vorschlag ist nur für die Person sichtbar, zu deren Zugang er gehört, und nur, solange sie die Akte bearbeiten darf.
-- Die Seite „Vorschläge“ zeigt offene Vorschläge mit „Übernehmen“ und „Verwerfen“.
-  - Übernehmen geht in einer Sitzung der Person über dieselbe Logik wie das Erfassen in der Oberfläche, mit allen ihren Prüfungen und Rechten.
-  - Ein Vorschlag, der dort scheitert, bleibt offen, mit der Meldung des Erfassens.
-  - Wirksam wird nichts ohne diese Bestätigung (S5).
-- Ein Vorschlag ändert keine Buchung, und kein Werkzeug storniert. Storno und Festschreibung bleiben Sache der Oberfläche (CLAUDE.md, E-28).
-- Das Audit-Log hält das Anlegen mit Zugang `sprachmodell` fest. Übernehmen und Verwerfen hält es mit Zugang `anmeldung` fest, dazu das Erfassen selbst wie bisher.
-
-## 6 Tests
+## 1 Tests
 
 - Für jeden PR:
   - Tests der Rechte nach Betriebsart, Eigentum und Freigaben, für jedes Werkzeug;
@@ -132,7 +16,7 @@ Der Kern hält ein **Register der Werkzeuge**, wie das der Widgets. Jedes Modul 
 - **Ende zu Ende:** ein CI-Job im Compose-Testbetrieb. Ein MCP-Client aus dem SDK verbindet sich über stdio, liest eine erfundene Akte, legt einen Vorschlag an. Die Oberfläche übernimmt ihn per Playwright, und ein Bildschirmfoto zeigt die Seite „Vorschläge“.
 - Keine echten Daten, kein echtes Sprachmodell in der CI.
 
-## 7 Abhängigkeiten
+## 2 Abhängigkeiten
 
 M9c braucht das offizielle MCP-SDK für Python (E-64). Stand der Prüfung 19.12.2026, gegen die Liste in `CLAUDE.md`:
 
@@ -149,16 +33,13 @@ M9c braucht das offizielle MCP-SDK für Python (E-64). Stand der Prüfung 19.12.
 
 Schon vorhanden: `anyio`, `httpx2`, `starlette`, `uvicorn`, `pydantic`, `cryptography`. Im Frontend kommt keine neue Abhängigkeit dazu. Lizenzen, die hier nicht stehen, prüft der PR, der das SDK aufnimmt, erneut gegen die dann gesperrten Versionen.
 
-## 8 Reihenfolge der PRs
+## 3 Reihenfolge der PRs
 
-Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. Er nennt Ziel, Grundlage, Tests und die Sicherheitsprüfung S1–S5 aus Abschnitt 1.
+Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. Er nennt Ziel, Grundlage, Tests und die Sicherheitsprüfung S1–S5 aus Kap. 11.1 des Fachkonzepts.
 
-### PR 1 – Fachkonzept
+### PR 1 – Fachkonzept (erledigt)
 
-- **Ziel:** die Entscheidungen aus Abschnitt 9 in Kap. 2 (neuer Eintrag zu M9c), 4.5, 10, 11.1 und 13 übernehmen; diese Datei löschen.
-- **Grundlage:** E-64, Entscheidungen zu diesem Plan.
-- **Tests:** keine; Kontrolle der Verweise.
-- **Sicherheitsprüfung:** S1–S5 als Text im Fachkonzept, Kap. 11.1.
+- Die technischen Festlegungen im Rahmen von E-64 (Review vom 19.12.2026) stehen in Kap. 3, 4.5, 11.1 und 13 des Fachkonzepts. Diese Datei behält nur Tests, Abhängigkeiten und die Reihenfolge der PRs.
 
 ### PR 2 – Zugang freischalten und widerrufen
 
@@ -201,7 +82,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
   - S4-Test;
   - S1-Test über die Compose-Dateien.
 - **Sicherheitsprüfung:** S1–S5 vollständig; S5 noch ohne Vorschläge.
-- **Abhängigkeiten:** `mcp` und die in Abschnitt 7 genannten, mit den Crate-Lizenzen von `rpds-py` und `THIRD-PARTY-LICENSES`.
+- **Abhängigkeiten:** `mcp` und die in Abschnitt 2 genannten, mit den Crate-Lizenzen von `rpds-py` und `THIRD-PARTY-LICENSES`.
 
 ### PR 4 – Lesende Werkzeuge Verbindlichkeiten
 
@@ -251,23 +132,10 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
 ### PR 8 – Ende zu Ende und Anleitung
 
 - **Ziel:**
-  - CI-Job mit einem MCP-Client gegen den Compose-Testbetrieb (Abschnitt 6);
+  - CI-Job mit einem MCP-Client gegen den Compose-Testbetrieb (Abschnitt 1);
   - Anleitung in der README: Einrichten einer MCP-App, lokales Modell als Alternative;
+  - für Installationen ohne Bildschirm (etwa eine VM im Heimnetz) der Weg über SSH: `ssh <rechner> docker compose … exec -T … finanzmanager-mcp`. Das bleibt stdio, ohne neuen Port, und braucht keine eigene Funktion im Programm. Auch dabei kommt das Token aus der Umgebung, nie aus der Befehlszeile; die Anleitung nennt einen Weg, der es nicht in die Prozessliste bringt (Review vom 19.12.2026, Hinweis 1);
   - Hinweis in `install.sh`/`install.ps1` auf den Pfad für die Konfiguration.
 - **Grundlage:** E-64, Kap. 11.2.
 - **Tests:** der neue CI-Job; Bildschirmfotos.
 - **Sicherheitsprüfung:** S1–S5 im laufenden Betrieb.
-
-## 9 Entscheidungen für Henry
-
-Jede mit der Empfehlung aus diesem Plan.
-
-1. **Audit-Log beim Lesen:** Zugriffe des Sprachmodells stehen im Audit-Log, auch lesende, mit Zugang `sprachmodell` und Aktion `lesen`, ohne Werte. Das ist E-64 als besondere Regel. Lesende Zugriffe von Personen bleiben draußen; P-24 bleibt offen. *Empfehlung: ja.*
-2. **Ableitung des Umschlags:** HKDF-SHA256 aus dem 256-Bit-Token statt Argon2id. Die Spalten für die Argon2-Parameter bleiben bei dieser Art leer. *Empfehlung: ja.*
-3. **Nur stdio:** M9c bietet nur stdio über `docker compose exec`, kein HTTP auf `127.0.0.1`. *Empfehlung: ja.*
-4. **Passwortwechsel:** Ein Passwortwechsel mit altem Passwort lässt den Zugang bestehen; „Passwort vergessen“ beendet ihn, weil dann jemand anderes das Konto übernommen haben könnte. *Empfehlung: ja.*
-5. **Wiederherstellung:** Nach einer Wiederherstellung sind alle Zugänge aus, und Sicherungen tragen den Umschlag des Zugangs nicht. *Empfehlung: ja.*
-6. **Ein Zugang je Person:** Ein neues Freischalten ersetzt den alten Zugang. *Empfehlung: ja.*
-7. **Stufe:** Der Zugang liest höchstens mit der Stufe „lesen“, auch wo die Person bearbeiten darf; Vorschläge an einer Akte nur, wo sie bearbeiten darf. *Empfehlung: ja.*
-8. **Keine Dokumente:** M9c gibt Dokumente nicht heraus, nur ihre Liste. *Empfehlung: ja, bis zur eigenen Entscheidung über das Lesen von PDFs.*
-9. **Wortlaute:** Hinweis vor dem Freischalten, Hinweis bei offenen Vorschlägen und Abgrenzung nach P-09 kommen als Vorschlag in den jeweiligen PR. *Empfehlung: ja.*
