@@ -4,6 +4,7 @@
 from app.kern.audit.handelnde import BENUTZER_EINSTELLUNG, handle_als
 from app.kern.audit.modelle import (
     AKTIONEN,
+    ANLEGEN,
     LESEN,
     SPRACHMODELL,
     WIEDERHERSTELLEN,
@@ -14,6 +15,7 @@ from app.kern.audit.register import REGISTER, Protokolliert, Protokollregister
 
 __all__ = [
     "AKTIONEN",
+    "ANLEGEN",
     "BENUTZER_EINSTELLUNG",
     "LESEN",
     "REGISTER",

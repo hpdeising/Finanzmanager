@@ -155,6 +155,8 @@ def test_haushalt_mit_eigener_person_und_abgrenzung(
 def test_werkzeuge_sind_als_lesend_gekennzeichnet(
     fabrik: sessionmaker[Session], zugang: Freigeschaltet
 ) -> None:
+    """Lesend gekennzeichnet ist jedes Werkzeug, das keinen Vorschlag anlegt; keines zerstört."""
+
     async def ablauf() -> types.ListToolsResult:
         async with Client(baue_server(oeffne(fabrik, zugang.token))) as client:
             return await client.list_tools()
@@ -162,8 +164,10 @@ def test_werkzeuge_sind_als_lesend_gekennzeichnet(
     werkzeuge = anyio.run(ablauf).tools
     assert "haushalt" in {w.name for w in werkzeuge}
     for werkzeug in werkzeuge:
+        angemeldet = REGISTER.werkzeug(werkzeug.name)
+        assert angemeldet is not None
         assert werkzeug.annotations is not None
-        assert werkzeug.annotations.read_only_hint is True
+        assert werkzeug.annotations.read_only_hint is not angemeldet.legt_vorschlag_an
         assert werkzeug.annotations.destructive_hint is False
         assert werkzeug.input_schema["additionalProperties"] is False
 

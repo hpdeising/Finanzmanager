@@ -7,6 +7,12 @@ Stufe „lesen“, ohne Ablage und ohne Ereignis. Jedes Werkzeug ruft dieselbe F
 Route der API auf, mit denselben Rechten; eine zweite Logik gibt es nicht. Die Antwort ist die
 der API als JSON: Beträge als Text, Daten nach ISO 8601.
 
+Vorschläge (PR 6, S5): ``vorschlag_zahlung``, ``vorschlag_ereignis``,
+``vorschlag_wiedervorlage`` und ``vorschlag_schriftverkehr`` legen nur einen Vorschlag an. Die
+Eingabe ist die des Erfassens in der Oberfläche; wirksam wird sie erst, wenn die Person den
+Vorschlag auf der Seite „Vorschläge“ übernimmt. An einer Akte nur, wo die Person bearbeiten
+darf; am Gläubiger, wo sie ihn sieht. Ins Audit-Log kommt der Vorschlag mit Aktion ``anlegen``.
+
 Inhalte Dritter stehen nicht in ``daten``, sondern in ``inhalte_dritter``, je Entität unter
 ihrer ID; der Server kennzeichnet sie als nicht vertrauenswürdige Daten. Das sind der Text des
 Schriftverkehrs, die Notizen an Akte, Gläubiger und Wiedervorlage, Rechtsgrund und Einschätzung.
@@ -44,9 +50,11 @@ from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
     GlaeubigerUnbekanntError,
+    KeinRechtError,
     akten,
     glaeubiger_sichtbar,
 )
+from app.module.verbindlichkeiten.api import umwandlung
 from app.module.verbindlichkeiten.api.routen import (
     akte_detail,
     akten_zeilen,
@@ -58,7 +66,13 @@ from app.module.verbindlichkeiten.api.routen import (
     wiedervorlagen_akte,
     wiedervorlagen_glaeubiger,
 )
-from app.module.verbindlichkeiten.api.schemas import ChronikAbfrage
+from app.module.verbindlichkeiten.api.schemas import (
+    ChronikAbfrage,
+    EreignisEingabe,
+    SchriftverkehrEingabe,
+    WiedervorlageEingabe,
+    ZahlungEingabe,
+)
 from app.module.verbindlichkeiten.api.schreiben import (
     EmpfaengervorschlagAusgabe,
     PostanschriftDaten,
@@ -66,8 +80,18 @@ from app.module.verbindlichkeiten.api.schreiben import (
     schreiben_als_word,
     vorbelegung_der_akte,
 )
+from app.module.verbindlichkeiten.api.vorschlaege import (
+    SchriftverkehrVorschlag,
+    Vorschlagsart,
+    WiedervorlageVorschlag,
+    lege_vorschlag_an,
+)
 from app.module.verbindlichkeiten.db import Glaeubiger
-from app.module.verbindlichkeiten.domain import EingabeUngueltigError, Schriftrichtung
+from app.module.verbindlichkeiten.domain import (
+    EingabeUngueltigError,
+    Ereignistyp,
+    Schriftrichtung,
+)
 from app.module.verbindlichkeiten.schreiben import (
     SCHREIBEN,
     Empfaengerart,
@@ -180,6 +204,43 @@ class SchreibenEntwurfEingabe(_Eingabe):
             msg = "Höchstens eines von empfaenger und empfaenger_anschrift angeben."
             raise ValueError(msg)
         return self
+
+
+class ZahlungVorschlagEingabe(ZahlungEingabe):
+    akte_id: uuid.UUID
+
+
+class EreignisVorschlagEingabe(EreignisEingabe):
+    akte_id: uuid.UUID
+
+
+class WiedervorlageVorschlagEingabe(WiedervorlageEingabe):
+    akte_id: uuid.UUID | None = None
+    glaeubiger_id: uuid.UUID | None = None
+
+
+class SchriftverkehrVorschlagEingabe(SchriftverkehrEingabe):
+    akte_id: uuid.UUID | None = None
+    glaeubiger_id: uuid.UUID | None = None
+
+
+# Ereignisse, die ein Vorschlag nicht anlegt: Zahlung und Schriftverkehr haben eigene
+# Werkzeuge; die übrigen entstehen nur über eigene Aktionen der Oberfläche oder die Übernahme.
+_NICHT_ALS_EREIGNIS: Final = frozenset(
+    {
+        Ereignistyp.ZAHLUNG,
+        Ereignistyp.SCHRIFTVERKEHR,
+        Ereignistyp.AKTE_IRRTUEMLICH,
+        Ereignistyp.STAND_UEBERNOMMEN,
+        Ereignistyp.ERLEDIGT_UEBERNOMMEN,
+        Ereignistyp.ALS_VOLLSTAENDIG_MARKIERT,
+        Ereignistyp.NEBENFORDERUNG_AUFGETEILT,
+    }
+)
+_HINWEIS_VORSCHLAG: Final = (
+    "Nur ein Vorschlag: Er wird erst wirksam, wenn die Person ihn in der Oberfläche auf der"
+    " Seite „Vorschläge“ übernimmt."
+)
 
 
 @contextmanager
@@ -452,6 +513,86 @@ def entwirf_schreiben(
     )
 
 
+def _schlage_vor(
+    session: Session,
+    aufruf: Aufruf,
+    *,
+    art: Vorschlagsart,
+    akte_id: uuid.UUID | None,
+    inhalt: BaseModel,
+) -> Ergebnis:
+    """Vorschlag anlegen und als angelegt melden; sonst ändert sich nichts (S5)."""
+    try:
+        with _nicht_gefunden():
+            vorschlag_id = lege_vorschlag_an(
+                session,
+                aufruf.person,
+                aufruf.schluesselbund,
+                art=art,
+                akte_id=akte_id,
+                inhalt=inhalt,
+            )
+    except (KeinRechtError, EingabeUngueltigError) as fehler:
+        raise EingabeAbgelehntError(str(fehler)) from None
+    return Ergebnis(
+        daten={"vorschlag_id": str(vorschlag_id), "status": "offen", "hinweis": _HINWEIS_VORSCHLAG},
+        gelesen=(),
+        angelegt=(Gelesen("vorschlag", vorschlag_id),),
+    )
+
+
+def schlage_zahlung_vor(
+    session: Session, aufruf: Aufruf, eingabe: ZahlungVorschlagEingabe
+) -> Ergebnis:
+    """Zahlung als Vorschlag, wie ``POST /akten/{id}/zahlungen`` (Kap. 4.3, 11.1)."""
+    inhalt = ZahlungEingabe.model_validate(eingabe.model_dump(exclude={"akte_id"}))
+    return _schlage_vor(session, aufruf, art="zahlung", akte_id=eingabe.akte_id, inhalt=inhalt)
+
+
+def schlage_ereignis_vor(
+    session: Session, aufruf: Aufruf, eingabe: EreignisVorschlagEingabe
+) -> Ergebnis:
+    """Ereignis als Vorschlag, wie ``POST /akten/{id}/ereignisse``, mit derselben Prüfung je
+    Typ (Kap. 4.5, 11.1)."""
+    if eingabe.typ in _NICHT_ALS_EREIGNIS:
+        msg = "Dieser Typ lässt sich nicht als Ereignis vorschlagen."
+        raise EingabeAbgelehntError(msg)
+    inhalt = EreignisEingabe.model_validate(eingabe.model_dump(exclude={"akte_id"}))
+    try:
+        umwandlung.ereignis(inhalt, vertreter_id=inhalt.vertreter_id, titel_id=inhalt.titel_id)
+    except EingabeUngueltigError as fehler:
+        raise EingabeAbgelehntError(str(fehler)) from None
+    return _schlage_vor(session, aufruf, art="ereignis", akte_id=eingabe.akte_id, inhalt=inhalt)
+
+
+def schlage_wiedervorlage_vor(
+    session: Session, aufruf: Aufruf, eingabe: WiedervorlageVorschlagEingabe
+) -> Ergebnis:
+    """Wiedervorlage als Vorschlag, an der Akte oder am Gläubiger (Kap. 4.5, 11.1; E-57)."""
+    inhalt = WiedervorlageVorschlag.model_validate(eingabe.model_dump(exclude={"akte_id"}))
+    try:
+        umwandlung.wiedervorlage(inhalt)
+    except EingabeUngueltigError as fehler:
+        raise EingabeAbgelehntError(str(fehler)) from None
+    return _schlage_vor(
+        session, aufruf, art="wiedervorlage", akte_id=eingabe.akte_id, inhalt=inhalt
+    )
+
+
+def schlage_schriftverkehr_vor(
+    session: Session, aufruf: Aufruf, eingabe: SchriftverkehrVorschlagEingabe
+) -> Ergebnis:
+    """Schriftverkehr als Vorschlag, an der Akte oder am Gläubiger (Kap. 4.5, 11.1; E-57)."""
+    inhalt = SchriftverkehrVorschlag.model_validate(eingabe.model_dump(exclude={"akte_id"}))
+    try:
+        umwandlung.schriftverkehr(inhalt)
+    except EingabeUngueltigError as fehler:
+        raise EingabeAbgelehntError(str(fehler)) from None
+    return _schlage_vor(
+        session, aufruf, art="schriftverkehr", akte_id=eingabe.akte_id, inhalt=inhalt
+    )
+
+
 # --- Beispiele für den Test „nur lesend“ (S4) ----------------------------------------------------
 
 
@@ -588,6 +729,62 @@ SCHREIBEN_ENTWERFEN = Werkzeug(
     ),
 )
 
+_NUR_VORSCHLAG: Final = (
+    " Legt nur einen Vorschlag an; wirksam erst, wenn die Person ihn in der Oberfläche übernimmt."
+)
+
+
+def _vorschlag_akte_oder_glaeubiger(
+    *angaben: Mapping[str, Any],
+) -> Beispiele:
+    def beispiele(session: Session, person: Person) -> Sequence[Mapping[str, Any]]:
+        ziele = _akte_oder_glaeubiger(session, person)
+        return tuple({**ziel, **a} for ziel in ziele for a in angaben)
+
+    return beispiele
+
+
+VORSCHLAG_ZAHLUNG = Werkzeug(
+    name="vorschlag_zahlung",
+    beschreibung='Zahlung an eine Akte mit Datum und Betrag (Text, etwa "50.00").' + _NUR_VORSCHLAG,
+    eingabe=ZahlungVorschlagEingabe,
+    ausfuehren=schlage_zahlung_vor,
+    beispiele=_mit_akte({"datum": "2025-09-01", "betrag": "50.00"}),
+    legt_vorschlag_an=True,
+)
+VORSCHLAG_EREIGNIS = Werkzeug(
+    name="vorschlag_ereignis",
+    beschreibung="Ereignis einer Akte, etwa eine Zustellung, ein Anerkenntnis oder ein"
+    " Ratenplan; geprüft je Typ wie beim Erfassen. Zahlungen und Schriftverkehr haben eigene"
+    " Werkzeuge." + _NUR_VORSCHLAG,
+    eingabe=EreignisVorschlagEingabe,
+    ausfuehren=schlage_ereignis_vor,
+    beispiele=_mit_akte({"typ": "anerkenntnis", "datum": "2025-09-01"}),
+    legt_vorschlag_an=True,
+)
+VORSCHLAG_WIEDERVORLAGE = Werkzeug(
+    name="vorschlag_wiedervorlage",
+    beschreibung="Wiedervorlage an einer Akte oder einem Gläubiger: Betreff, Kategorie,"
+    " fällig am, optional eine Notiz." + _NUR_VORSCHLAG,
+    eingabe=WiedervorlageVorschlagEingabe,
+    ausfuehren=schlage_wiedervorlage_vor,
+    beispiele=_vorschlag_akte_oder_glaeubiger(
+        {"betreff": "Antwort prüfen", "kategorie": "wiedervorlage", "faellig_am": "2025-10-01"}
+    ),
+    legt_vorschlag_an=True,
+)
+VORSCHLAG_SCHRIFTVERKEHR = Werkzeug(
+    name="vorschlag_schriftverkehr",
+    beschreibung="Schriftverkehr an einer Akte oder einem Gläubiger: Datum, Richtung"
+    " (eingehend, ausgehend, intern), optional Art und Uhrzeit, dazu der Text." + _NUR_VORSCHLAG,
+    eingabe=SchriftverkehrVorschlagEingabe,
+    ausfuehren=schlage_schriftverkehr_vor,
+    beispiele=_vorschlag_akte_oder_glaeubiger(
+        {"datum": "2025-09-01", "richtung": "eingehend", "art": "Brief", "text": "Erfunden."}
+    ),
+    legt_vorschlag_an=True,
+)
+
 for _werkzeug in (
     AKTEN,
     AKTE,
@@ -596,5 +793,9 @@ for _werkzeug in (
     GLAEUBIGER,
     WIEDERVORLAGEN,
     SCHREIBEN_ENTWERFEN,
+    VORSCHLAG_ZAHLUNG,
+    VORSCHLAG_EREIGNIS,
+    VORSCHLAG_WIEDERVORLAGE,
+    VORSCHLAG_SCHRIFTVERKEHR,
 ):
     REGISTER.melde_an(_werkzeug)

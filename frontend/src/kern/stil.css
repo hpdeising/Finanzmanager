@@ -33,8 +33,20 @@ body {
   margin-bottom: 1.5rem;
 }
 
-.fm-zurueckgekehrt {
+.fm-zurueckgekehrt,
+.fm-vorschlaege-hinweis {
   margin-bottom: 1.5rem;
+}
+
+/* Vorschläge eines Sprachmodells: je Vorschlag ein Block mit Abstand, ohne Aufzählungszeichen. */
+.fm-vorschlaege {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.fm-vorschlag + .fm-vorschlag {
+  margin-top: 2rem;
 }
 
 /* Fließtext auf eine lesbare Zeilenlänge begrenzen; Tabellen, Formulare und Kacheln nutzen

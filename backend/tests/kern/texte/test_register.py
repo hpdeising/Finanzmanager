@@ -177,6 +177,7 @@ def test_befehle_des_kerns_laden_die_module() -> None:
         "('liquiditaet.liquiditaetsstand', 'verbindlichkeiten.absender', 'verbindlichkeiten.akte', "
         "'verbindlichkeiten.akte_dokument', 'verbindlichkeiten.ereignis', "
         "'verbindlichkeiten.glaeubiger', 'verbindlichkeiten.glaeubiger_dokument', "
-        "'verbindlichkeiten.vertreter', 'verbindlichkeiten.wiedervorlage')",
+        "'verbindlichkeiten.vertreter', 'verbindlichkeiten.vorschlag', "
+        "'verbindlichkeiten.wiedervorlage')",
     ]
     assert GRUPPE == "finanzmanager.module"

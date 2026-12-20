@@ -144,6 +144,10 @@ def test_alle_werkzeuge_des_moduls_sind_angemeldet(bestand: Bestand) -> None:
         "glaeubiger",
         "wiedervorlagen",
         "schreiben_entwerfen",
+        "vorschlag_zahlung",
+        "vorschlag_ereignis",
+        "vorschlag_wiedervorlage",
+        "vorschlag_schriftverkehr",
     } <= set(namen)
 
 

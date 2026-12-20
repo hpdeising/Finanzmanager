@@ -2,8 +2,9 @@
 """Register der Werkzeuge des MCP-Servers (Fachkonzept 11.1, E-64; M9c).
 
 Kern und Module melden ihre Werkzeuge hier an, so wie Router, Texte und Widgets; der Kern
-importiert dafür kein Modul. Ein Werkzeug liest nur (S4). Es bekommt die Person des Zugangs
-und den Schlüsselbund und liefert:
+importiert dafür kein Modul. Ein Werkzeug liest nur (S4); ändern darf es nur, indem es einen
+Vorschlag anlegt (S5), und dann trägt es ``legt_vorschlag_an``. Es bekommt die Person des
+Zugangs und den Schlüsselbund und liefert:
 
 - ``daten``: das Ergebnis. Beträge als Text, Daten nach ISO 8601, wie in der API.
 - ``inhalte_dritter``: Texte, die nicht vom Programm stammen (Schriftverkehr, Notizen,
@@ -11,6 +12,8 @@ und den Schlüsselbund und liefert:
   Feld mit der Kennzeichnung als nicht vertrauenswürdige Daten.
 - ``gelesen``: die gelesenen Entitäten. Für jede schreibt der Server einen Eintrag ``lesen`` mit
   Zugang ``sprachmodell`` ins Audit-Log, in derselben Transaktion.
+- ``angelegt``: die angelegten Vorschläge. Für jeden schreibt der Server einen Eintrag
+  ``anlegen`` mit Zugang ``sprachmodell``. Ein Ergebnis nennt mindestens eine Entität.
 
 ``beispiele`` liefert Eingaben, mit denen der Test „nur lesend“ (S4) jedes angemeldete Werkzeug
 aufruft. Ohne Beispiel nimmt das Register ein Werkzeug nicht an.
@@ -52,6 +55,7 @@ class Ergebnis:
     daten: Mapping[str, Any]
     gelesen: Sequence[Gelesen]
     inhalte_dritter: Mapping[str, Any] = field(default_factory=dict[str, Any])
+    angelegt: Sequence[Gelesen] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +82,7 @@ class EingabeAbgelehntError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class Werkzeug:
-    """Ein lesendes Werkzeug.
+    """Ein lesendes Werkzeug, oder eines, das einen Vorschlag anlegt (``legt_vorschlag_an``).
 
     ``eingabe`` ist ein Pydantic-Modell mit ``extra="forbid"``; aus ihm entsteht das Schema, das
     die MCP-App sieht, und mit ihm prüft der Server die Argumente.
@@ -89,6 +93,7 @@ class Werkzeug:
     eingabe: type[BaseModel]
     ausfuehren: Callable[[Session, Aufruf, Any], Ergebnis]
     beispiele: Callable[[Session, Person], Sequence[Mapping[str, Any]]]
+    legt_vorschlag_an: bool = False
 
     def __post_init__(self) -> None:
         if _NAME.fullmatch(self.name) is None:

@@ -19,6 +19,8 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
   ``verbindlichkeiten/absender/<Benutzer>/<Version>`` verschlüsselt, ohne Spalte in den
   Zusatzdaten; er bleibt lesbar und kommt beim nächsten Merken oder Schlüsselwechsel ins neue
   Format.
+- ``vorschlag``: der Inhalt eines Vorschlags eines Sprachmodells (M9c, E-64), eine Zeile je
+  Vorschlag; er gehört zum Haushalt der Zeile.
 """
 
 import uuid
@@ -44,6 +46,7 @@ from app.module.verbindlichkeiten.db.modelle import (
     Glaeubiger,
     GlaeubigerDokument,
     Vertreter,
+    Vorschlag,
     WiedervorlageZeile,
 )
 
@@ -85,6 +88,10 @@ def _vertreter_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
 
 def _wiedervorlage_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
     return WiedervorlageZeile.haushalt_id == haushalt_id
+
+
+def _vorschlag_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return Vorschlag.haushalt_id == haushalt_id
 
 
 def _glaeubiger_nachtrag(session: Session, haushalt_id: uuid.UUID, bund: Schluesselbund) -> None:
@@ -155,6 +162,13 @@ ABSENDER: Final = Texttabelle(
     altes_format=_absender_altes_format,
 )
 
+VORSCHLAG: Final = Texttabelle(
+    kennung="verbindlichkeiten.vorschlag",
+    modell=Vorschlag,
+    spalten=("inhalt",),
+    haushalt=_vorschlag_im_haushalt,
+)
+
 REGISTER.melde_an(AKTE)
 REGISTER.melde_an(GLAEUBIGER)
 REGISTER.melde_an(VERTRETER)
@@ -163,3 +177,4 @@ REGISTER.melde_an(WIEDERVORLAGE)
 REGISTER.melde_an(AKTENDOKUMENT)
 REGISTER.melde_an(GLAEUBIGERDOKUMENT)
 REGISTER.melde_an(ABSENDER)
+REGISTER.melde_an(VORSCHLAG)

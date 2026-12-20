@@ -97,7 +97,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
   - Audit je gelesener Entität.
 - **Sicherheitsprüfung:** S1–S4; S5 nicht berührt.
 
-### PR 5 – Schreiben entwerfen (dieser PR)
+### PR 5 – Schreiben entwerfen (erledigt)
 
 - **Ziel:** `schreiben_entwerfen` wie die Stufe „lesen“: Entwurf ohne Ablage und ohne Ereignis, Antwort als Text.
 - **Grundlage:** E-64 („Schreiben entwerfen“), Kap. 9.
@@ -106,7 +106,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
   - keine Ablage, kein Ereignis (S4-Test).
 - **Sicherheitsprüfung:** S1–S4.
 
-### PR 6 – Vorschläge
+### PR 6 – Vorschläge (dieser PR)
 
 - **Ziel:**
   - Tabelle `vorschlag` mit verschlüsseltem Inhalt nach dem Übernahmeformat;
