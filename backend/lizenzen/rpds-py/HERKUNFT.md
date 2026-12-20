@@ -36,16 +36,17 @@ sind nicht in der Bibliothek enthalten.
 
 ## Rust-Standardbibliothek
 
-Die Bibliothek enthält Teile der Rust-Standardbibliothek. Das Rust-Projekt erklärt sie als
-„Apache-2.0 OR MIT“, mit Ausnahmen für einzelne Dateien und mitgelieferte Crates, die sein
-Hinweis vollständig aufzählt. `2-rust-standardbibliothek.txt` ist dieser Hinweis
-(`share/doc/rust/COPYRIGHT-library.html` aus Rust 1.97.0, SHA-256
-`0a65bb747c49c7bb816cbc7188319bd6e4e8d08091c1190b8a3c0971c47968ed`), mit einer Kopfzeile und von
-HTML in Text umgewandelt, Wortlaut unverändert. Mit welcher Rust-Fassung das Wheel gebaut wurde,
-steht nicht im Paket; der Hinweis ändert sich zwischen Fassungen selten.
+Die Bibliothek enthält Teile der Rust-Standardbibliothek. Das Wheel ist mit Rust 1.99.0 gebaut
+(Commit von rustc in der Bibliothek: `b940084d…`). Der Hinweis dieser Fassung liegt unter
+`../_gemeinsam/rust-standardbibliothek-1.99.0.txt`, auf den `2-rust-standardbibliothek.verweis`
+zeigt; Herkunft in `../_gemeinsam/HERKUNFT.md`. Zuerst stand hier der Hinweis aus Rust 1.97.0;
+die Fassung des Wheels war damals nicht nachgeprüft.
 
 ## Bei einer neuen Version
 
 Crates mit `cargo metadata --locked` aus dem neuen sdist neu bestimmen, Lizenzen gegen die Liste
-in CLAUDE.md prüfen, die Texte erneuern und diese Datei anpassen. Steht eine Lizenz nicht auf der
-Liste: nicht aufnehmen, sondern den Maintainer fragen.
+in CLAUDE.md prüfen, die Texte erneuern und diese Datei anpassen. Die Fassung von Rust steht als
+Commit in der Bibliothek; passt der Hinweis unter `_gemeinsam/` nicht, kommt der neue dazu.
+`tests/test_drittlizenzen.py` (`RUST_PAKETE`) schlägt fehl, bis Version und Commit dort
+nachgetragen sind. Steht eine Lizenz nicht auf der Liste: nicht aufnehmen, sondern den Maintainer
+fragen.

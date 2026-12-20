@@ -6,12 +6,19 @@ Paket, das der Server zur Laufzeit nutzt, der Lizenztext mitkommt (E-20), und da
 für das Docker-Image alles enthält (E-48).
 """
 
+import re
+from dataclasses import dataclass
+from importlib.metadata import distribution
 from pathlib import Path
 
 import pytest
 
-from app.kern.web import lizenzdatei
+from app.kern.web import lizenzdatei, lizenzen
 from app.kern.web.lizenzen import Lizenzhinweis, lizenzhinweise
+
+
+def normiert(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def test_jedes_laufzeitpaket_hat_einen_lizenztext() -> None:
@@ -27,26 +34,107 @@ def test_docxtpl_bekommt_den_text_aus_dem_ursprungsprojekt() -> None:
     assert "Version 2.1, February 1999" in docxtpl.text
 
 
-def test_rpds_py_bringt_die_texte_der_eingebauten_rust_teile_mit() -> None:
-    """Die native Bibliothek von rpds-py enthält Rust-Crates und Teile der Standardbibliothek.
+@dataclass(frozen=True)
+class RustTeile:
+    """Was die Ergänzung unter ``backend/lizenzen/<paket>/`` abdeckt (siehe HERKUNFT.md dort)."""
 
-    Ihre Texte kommen nach dem eigenen Lizenztext des Pakets (CLAUDE.md, Abschnitt Lizenzen).
+    version: str
+    rustc: str
+    """Commit von rustc, der in der Bibliothek steht, und die Fassung dazu."""
+    eigener_text: str
+    crates: tuple[str, ...]
+    weitere: tuple[str, ...] = ()
+    standardbibliothek: str = ""
+    """Fassung des Hinweises, wenn sie von der Fassung von rustc abweicht."""
+
+
+RUST_PAKETE: dict[str, RustTeile] = {
+    "rpds-py": RustTeile(
+        version="2026.9.1",
+        rustc="b940084d7eb6a299eb4bfeb8e34901bc051e7ac4 1.99.0",
+        eigener_text="Copyright (c) 2023 Julian Berman",
+        crates=("archery 1.2.3", "rpds 1.2.1", "pyo3 0.29.3", "triomphe 0.1.16"),
+    ),
+    "pydantic-core": RustTeile(
+        version="2.50.5",
+        rustc="0ef1bc386059596dada8fb65b50425aab2ea637a 1.100.0",
+        eigener_text="Copyright (c) 2022 Samuel Colvin",
+        crates=("jiter 0.19.0", "pyo3 0.30.1", "icu_normalizer 1.5.0", "zmij 1.0.6"),
+    ),
+    "cryptography": RustTeile(
+        version="51.0.1",
+        rustc="20ddd01716a87c0fcf06ae4752d85a4abc15bcdf 1.100.1",
+        eigener_text="found in LICENSE.APACHE or LICENSE.BSD",
+        crates=("asn1 0.25.1", "openssl 0.10.82", "pyo3 0.30.1", "self_cell 1.3.0"),
+        weitere=("=== OpenSSL 4.1.1 (Apache-2.0), statisch eingebaut ===",),
+        # Der Hinweis aus 1.100.1 ist Byte für Byte der aus 1.100.0.
+        standardbibliothek="1.100.0",
+    ),
+}
+
+
+def _rustc_commits(name: str) -> set[str]:
+    """Commits von rustc in den nativen Bibliotheken eines installierten Pakets."""
+    commits: set[str] = set()
+    for datei in distribution(name).files or []:
+        if datei.suffix in {".so", ".pyd"}:
+            commits |= {
+                m.decode()
+                for m in re.findall(
+                    rb"/rustc/([0-9a-f]{40})", Path(str(datei.locate())).read_bytes()
+                )
+            }
+    return commits
+
+
+@pytest.mark.parametrize("paket", sorted(RUST_PAKETE))
+def test_texte_der_eingebauten_rust_teile_kommen_mit(paket: str) -> None:
+    """Native Bibliotheken aus Rust enthalten Crates und Teile der Standardbibliothek.
+
+    Ihre Texte kommen nach dem eigenen Lizenztext des Pakets (CLAUDE.md, Abschnitt Lizenzen),
+    der Hinweis der Standardbibliothek in der Fassung, mit der das Wheel gebaut ist.
     """
-    [rpds] = [h for h in lizenzhinweise() if h.name.lower() == "rpds-py"]
-    eigener = rpds.text.index("Copyright (c) 2023 Julian Berman")
-    for crate in (
-        "archery 1.2.3",
-        "rpds 1.2.1",
-        "libc 0.2.177",
-        "once_cell 1.21.3",
-        "pyo3 0.29.3",
-        "pyo3-ffi 0.29.3",
-        "smallvec 1.15.1",
-        "triomphe 0.1.16",
-    ):
-        assert rpds.text.index(f"=== Rust-Crate {crate} (") > eigener
-    assert "Copyright notices for The Rust Standard Library" in rpds.text
-    assert "HERKUNFT" not in rpds.text
+    teile = RUST_PAKETE[paket]
+    [hinweis] = [h for h in lizenzhinweise() if normiert(h.name) == paket]
+    assert hinweis.version == teile.version, (
+        f"{paket} ist jetzt {hinweis.version}: Texte nach backend/lizenzen/{paket}/HERKUNFT.md "
+        "neu bestimmen und RUST_PAKETE anpassen"
+    )
+    commit, fassung = teile.rustc.split()
+    assert _rustc_commits(paket) == {commit}
+    eigener = hinweis.text.index(teile.eigener_text)
+    for crate in teile.crates:
+        assert hinweis.text.index(f"=== Rust-Crate {crate} (") > eigener
+    for kopf in teile.weitere:
+        assert hinweis.text.index(kopf) > eigener
+    fassung = teile.standardbibliothek or fassung
+    assert f"=== Rust-Standardbibliothek {fassung} (" in hinweis.text
+    assert "Copyright notices for The Rust Standard Library" in hinweis.text
+    assert "HERKUNFT" not in hinweis.text
+
+
+def test_jedes_laufzeitpaket_mit_rust_ist_erfasst() -> None:
+    """Kommt ein Paket mit Rust-Bibliothek hinzu, fehlen sonst unbemerkt die Texte der Crates."""
+    mit_rust = {normiert(h.name) for h in lizenzhinweise() if _rustc_commits(h.name)}
+    assert mit_rust == set(RUST_PAKETE)
+
+
+def test_verweis_fuehrt_nur_nach_gemeinsam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gemeinsam = tmp_path / "_gemeinsam"
+    gemeinsam.mkdir()
+    (gemeinsam / "text.txt").write_text("geteilter Text\n", encoding="utf-8")
+    (tmp_path / "geheim.txt").write_text("nicht erreichbar\n", encoding="utf-8")
+    paket = tmp_path / "paket"
+    paket.mkdir()
+    monkeypatch.setattr(lizenzen, "ERGAENZUNGEN", tmp_path)
+    monkeypatch.setattr(lizenzen, "GEMEINSAM", gemeinsam)
+
+    (paket / "1.verweis").write_text("_gemeinsam/text.txt\n", encoding="utf-8")
+    assert lizenzen._ergaenzung("paket") == ["geteilter Text\n"]  # pyright: ignore[reportPrivateUsage]
+
+    (paket / "1.verweis").write_text("_gemeinsam/../geheim.txt\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="_gemeinsam"):
+        lizenzen._ergaenzung("paket")  # pyright: ignore[reportPrivateUsage]
 
 
 def test_binary_wheel_gehoert_nicht_zur_laufzeit() -> None:
