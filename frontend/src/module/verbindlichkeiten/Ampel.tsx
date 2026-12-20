@@ -22,8 +22,8 @@ export function Ampel({ ampel }: { ampel: Schemas["Ampel"] }) {
 /**
  * Tage bis zum Ende, wie sie das Backend liefert: 0 ist der letzte Tag, danach negativ.
  *
- * „abgelaufen“ ist ein Vorschlag für den Wortlaut, den der Maintainer entscheidet: Das Widget
- * zeigt nur Fristen, die heute oder später enden, und hatte dafür bisher keinen Text.
+ * „abgelaufen“: Das Widget zeigt nur Fristen, die heute oder später enden, und hatte dafür bisher
+ * keinen Text.
  */
 export function restTage(tage: number): string {
   if (tage < 0) {

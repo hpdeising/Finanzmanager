@@ -9,8 +9,6 @@
 // Token steht darin nur in "env"; docker compose reicht es mit "-e NAME" ohne Wert weiter, so
 // erscheint es in keiner Befehlszeile und keiner Prozessliste. Den Weg über SSH von einem anderen
 // Rechner beschreibt die Seite erst mit M9c PR 8.
-//
-// Wortlaute dieses Abschnitts: Vorschlag (M9c), noch nicht entschieden.
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";

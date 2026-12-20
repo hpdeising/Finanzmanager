@@ -187,7 +187,6 @@ export function Festschreibungen({
             className="kern-stack"
             aria-label="Festschreiben"
           >
-            {/* Vorschlag, noch nicht freigegeben. */}
             <p className="kern-body">
               Festschreiben bucht Zinsen, Anrechnung und Erlass bis zum Stichtag und sperrt diesen
               Zeitraum. Das lässt sich nicht rückgängig machen. Was du danach im Zeitraum noch

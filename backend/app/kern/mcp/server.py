@@ -55,8 +55,8 @@ from app.kern.sicherheit.sprachmodell import oeffne_zugang
 TOKEN_VARIABLE: Final = "FINANZMANAGER_MCP_TOKEN"  # noqa: S105 - Name, kein Token
 PROTOKOLL: Final = logging.getLogger("finanzmanager.mcp")
 
-# Wortlaute: Vorschlag (M9c). Die Abgrenzung hängt an P-09 und wird mit dessen Entscheidung
-# ersetzt; bis dahin steht sie nur hier.
+# Die Abgrenzung hängt an P-09 und wird mit dessen Entscheidung ersetzt; bis dahin steht sie nur
+# hier.
 ABGELEHNT: Final = (
     "Kein gültiger Zugang. Bitte den Zugang eines Sprachmodells auf der Seite „Zugang“"
     " freischalten und das neue Token in der MCP-App eintragen."

@@ -110,7 +110,6 @@ export function Rahmen({
 
   return (
     <>
-      {/* Vorschlag für den Wortlaut: „Zum Inhalt“. */}
       <a className="fm-sprunglink" href="#inhalt" onClick={zumInhalt}>
         Zum Inhalt
       </a>
