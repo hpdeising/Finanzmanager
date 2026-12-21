@@ -3,6 +3,7 @@
 // gleiche dunkle Blöcke und keine Variable der Schicht ohne Wert in tokens.css.
 import { describe, expect, it } from "vitest";
 
+import gestaltung from "../../../../docs/design/haushaltsbuch/gestaltung.md?raw";
 import schicht from "./schicht.css?raw";
 import tokens from "./tokens.css?raw";
 
@@ -110,6 +111,96 @@ describe.each([
 ])("Kontraste im Thema %s", (_thema, werte) => {
   it.each(PAARE)("%s auf %s erreicht %s:1", (vorne, hinten, soll) => {
     expect(kontrast(farbe(werte, vorne), farbe(werte, hinten))).toBeGreaterThanOrEqual(soll);
+  });
+});
+
+/** Kontrast auf eine Stelle abgeschnitten, wie in gestaltung.md: „15,2:1“. */
+function alsText(verhaeltnis: number): string {
+  return `${(Math.floor(verhaeltnis * 10) / 10).toFixed(1).replace(".", ",")}:1`;
+}
+
+describe("gestaltung.md stimmt mit tokens.css überein", () => {
+  const kontraste = [
+    ...gestaltung.matchAll(
+      /^\| `(fm-[a-z0-9-]+)` \| `(fm-[a-z0-9-]+)` \| [^|]+ \| [0-9,]+:1 \| ([0-9,]+:1) \| ([0-9,]+:1) \|$/gm,
+    ),
+  ];
+  const benannt = [
+    ...gestaltung.matchAll(
+      /^\| `(--fm-[a-z0-9-]+)` \| `[a-z0-9-]+` (#[0-9a-f]{6}) \| `[a-z0-9-]+` (#[0-9a-f]{6}) \|/gm,
+    ),
+  ];
+
+  it("nennt jedes geprüfte Paar und jede benannte Farbe", () => {
+    expect(kontraste.length).toBe(30);
+    expect(benannt.length).toBe(25);
+  });
+
+  it.each(kontraste.map((t) => [t[1] ?? "", t[2] ?? "", t[3], t[4]] as const))(
+    "Kontrast %s auf %s: hell %s, dunkel %s",
+    (vorne, hinten, hell, dunkel) => {
+      const rechne = (werte: Werte) =>
+        alsText(kontrast(farbe(werte, `--${vorne}`), farbe(werte, `--${hinten}`)));
+      expect([rechne(HELL), rechne(DUNKEL)]).toEqual([hell, dunkel]);
+    },
+  );
+
+  it.each(benannt.map((t) => [t[1] ?? "", t[2], t[3]] as const))(
+    "%s ist hell %s und dunkel %s",
+    (name, hell, dunkel) => {
+      expect([farbe(HELL, name), farbe(DUNKEL, name)]).toEqual([hell, dunkel]);
+    },
+  );
+});
+
+// Neutrale Farben: Grund, Flächen, Text, Linien, Hinweis (Wunsch vom 21.12.2026, kein Braun).
+const NEUTRAL = [
+  "--fm-grund",
+  "--fm-flaeche",
+  "--fm-flaeche-versenkt",
+  "--fm-text",
+  "--fm-text-leise",
+  "--fm-linie",
+  "--fm-linie-stark",
+  "--fm-fokus",
+  "--fm-bahn",
+  "--fm-hinweis",
+  "--fm-hinweis-flaeche",
+  "--fm-raster",
+];
+
+function kanaele(hex: string): [rot: number, gruen: number, blau: number] {
+  return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)) as [
+    number,
+    number,
+    number,
+  ];
+}
+
+describe.each([
+  ["hell", HELL],
+  ["dunkel", DUNKEL],
+])("Neutrale Farben im Thema %s", (_thema, werte) => {
+  it.each(NEUTRAL)("%s ist ein kühles Grau, kein warmes Papier", (name) => {
+    const [rot, gruen, blau] = kanaele(farbe(werte, name));
+    // Kühl heißt: Blau mindestens so stark wie Rot und Grün; Braun hätte mehr Rot als Blau.
+    expect(blau).toBeGreaterThanOrEqual(rot);
+    expect(blau).toBeGreaterThanOrEqual(gruen);
+  });
+});
+
+describe("Bernstein im dunklen Thema", () => {
+  it("ist keine Fläche, nur Rand, Symbol und Wort", () => {
+    for (const [name, wert] of DUNKEL_SYSTEM) {
+      if (name.endsWith("-flaeche")) {
+        expect(wert, name).not.toContain("bernstein");
+      }
+    }
+    expect(DUNKEL_SYSTEM.get("--fm-frist")).toContain("bernstein");
+  });
+
+  it("zeigt die zweite Reihe in #e9a034", () => {
+    expect(farbe(DUNKEL, "--fm-reihe-2")).toBe("#e9a034");
   });
 });
 
