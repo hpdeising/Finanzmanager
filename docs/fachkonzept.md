@@ -782,25 +782,29 @@ Jeder Entwurf trägt den Vermerk „Vor Versand prüfen“. V-06 wird nur nach a
 
 | Widget | Inhalt |
 |---|---|
-| Restschuld | Summe über alle Akten, aufgeteilt in Hauptforderung, Zinsen, Kosten; nicht aufgeteilte Nebenforderungen in einer eigenen Zeile, nur wenn es sie gibt. Erledigt übernommene Akten zählen nicht (E-65) |
-| Fristen | Nächste Fristen mit Ampel; Notfristen stehen immer oben |
-| Raten | Fortschritt je Akte, Warnung „Rate deckt Zinszuwachs nicht“ |
-| Zinszuwachs | Zinszuwachs pro Monat über alle Akten |
-| Status | Akten nach Status |
-| Nachwirkung | Offene Aufgaben, Löschdaten |
 | Sicherung (Kern, M9) | Zeitpunkt der letzten Sicherung; Warnung, wenn sie ausbleibt (Kap. 11.1) |
+| Fristen | Nächste Fristen mit Ampel; Notfristen stehen immer oben |
 | Wiedervorlagen (M9b) | Offene Wiedervorlagen an Akten und Gläubigern, überfällige oben; getrennt von den Fristen (E-57) |
+| Nachwirkung | Offene Aufgaben, Löschdaten |
+| Restschuld | Summe über alle Akten, aufgeteilt in Hauptforderung, Zinsen, Kosten; nicht aufgeteilte Nebenforderungen in einer eigenen Zeile, nur wenn es sie gibt. Erledigt übernommene Akten zählen nicht (E-65) |
+| Raten | Fortschritt je Akte, Warnung „Rate deckt Zinszuwachs nicht“ |
+| Zinszuwachs | Zinszuwachs pro Monat über alle Akten; je Akte nur Akten, bei denen Zinsen laufen |
+| Status | Akten nach Status |
 | Liquidität (Modul Liquidität, M9b) | Jüngster eigener Liquiditätsstand, ohne Auswertung (E-61) |
+
+Die Reihenfolge der Tabelle ist die der Übersicht (Entscheidung vom 21.12.2026): Was man tun muss, steht über dem, was man wissen will.
 
 Architektur: Widgets sind registrierte Komponenten mit eigener API-Abfrage. Spätere Module melden eigene Widgets an, ohne dass das Dashboard geändert wird. Jedes Diagramm hat eine gleichwertige Tabellenansicht (Barrierefreiheit).
 
-**Umsetzung (nachgezogen aus M5):** Der Kern führt ein Register der Widgets (Kennung `<modul>.<name>`, Titel, Pfad der Abfrage, Reihenfolge) und liefert es unter `/api/dashboard`; das Modul Verbindlichkeiten meldet seine sieben Widgets dort an und beantwortet ihre Abfragen unter `/api/verbindlichkeiten/dashboard`. Ausgewertet wird bei jeder Abfrage zum heutigen Tag; eine Akte ohne Berechnung (etwa ohne Stammdaten) fehlt in den Summen und wird gezählt. Eine als irrtümlich angelegt geschlossene Akte fehlt ganz (E-46). Die Oberfläche zeigt jedes Widget als Tabelle, Farben stehen immer auch als Text da. Festlegungen:
+**Umsetzung (nachgezogen aus M5):** Der Kern führt ein Register der Widgets (Kennung `<modul>.<name>`, Titel, Pfad der Abfrage, Reihenfolge, breit) und liefert es unter `/api/dashboard`; das Modul Verbindlichkeiten meldet seine sieben Widgets dort an und beantwortet ihre Abfragen unter `/api/verbindlichkeiten/dashboard`. Ausgewertet wird bei jeder Abfrage zum heutigen Tag; eine Akte ohne Berechnung (etwa ohne Stammdaten) fehlt in den Summen und wird gezählt. Eine als irrtümlich angelegt geschlossene Akte fehlt ganz (E-46). Die Oberfläche zeigt jedes Widget als Tabelle, Farben stehen immer auch als Text da. Festlegungen:
+
+- **Anordnung (Festlegung vom 21.12.2026):** Die Reihenfolge der Tabelle oben entsteht allein aus der Reihenfolge im Register; der Rahmen des Dashboards im Kern kennt kein Modul und stellt kein Widget nach vorn. Ein Widget mit einer Tabelle aus mehr als zwei Spalten meldet sich als breit an (Fristen, Wiedervorlagen, Nachwirkung, Raten) und nimmt im Raster zwei Spalten ein, wo zwei nebeneinander passen; in einer schmalen Kachel stehen die Zellen jeder Zeile untereinander, mit der Spalte davor. Kacheln einer Zeile werden nicht auf die höchste gestreckt. Betreff und Aktenbezeichnung stehen in den Listen höchstens auf zwei Zeilen, dann mit Auslassung; der ganze Text bleibt für Screenreader und beim Darüberfahren erreichbar. Kein Text wird am Rand einer Kachel abgeschnitten, auch nicht bei 390 px Breite.
 
 - **Fristen:** Fristen aus Kap. 5.4, die heute oder später enden, höchstens zehn; Notfristen oben, sonst nach Fristende. Ampel aus den Warnstufen: gelb ab der ersten, rot ab der zweiten Warnstufe und am letzten Tag; eine Frist mit nur einer Warnstufe (Information) bleibt bis zum letzten Tag gelb. Rot schon ab der zweiten Warnstufe schützt den Schuldner (E-36). Die Verjährung steht in der Akte, nicht in diesem Widget.
 - **Raten:** Akten mit Zahlungen, laufendem Ratenplan oder vereinbartem Vergleich mit Rate (E-58); die Rate des Vergleichs steht neben der des Ratenplans. Fortschritt ist der Anteil des Gezahlten an Gezahltem und Restschuld, in ganzen Prozent abgeschnitten. Die Warnung „Rate deckt Zinszuwachs nicht“ (Kap. 5.3) vergleicht die letzte Zahlung mit den Zinsen der Abschnitte seit der vorigen Zahlung; ohne vorige Zahlung keine Warnung.
-- **Zinszuwachs:** Zinsen, die beim heutigen Stand in 30 Tagen auflaufen: je Bestandteil Basis × Jahressatz × 30 / Tagesbasis aus dem Abschnitt, der den heutigen Tag enthält, ohne Zwischenrundung, je Akte auf Cent gerundet; künftige Zahlungen, Satzwechsel und Teilungen bleiben außer Betracht.
+- **Zinszuwachs:** Zinsen, die beim heutigen Stand in 30 Tagen auflaufen: je Bestandteil Basis × Jahressatz × 30 / Tagesbasis aus dem Abschnitt, der den heutigen Tag enthält, ohne Zwischenrundung, je Akte auf Cent gerundet; künftige Zahlungen, Satzwechsel und Teilungen bleiben außer Betracht. Die Tabelle je Akte nennt nur Akten mit einem Zinszuwachs über 0,00 € (Festlegung vom 21.12.2026); gibt es keine, steht dort „Bei keiner Akte laufen derzeit Zinsen.“ (Vorschlag für den Wortlaut). Die Summe und die Zahl der Akten ohne Berechnung bleiben.
 - **Nachwirkung:** offene Nachwirkungs-Aufgaben aller Akten (Kap. 6) und das Ende der Eintragung im Schuldnerverzeichnis von Amts wegen (§ 882e Abs. 1 ZPO), solange eine Akte eingetragen ist. Löschdaten der Auskunfteien sind zurückgestellt (Kap. 5.4) und erscheinen als Aufgabe ohne Datum.
-- **Wiedervorlagen (M9b, E-57):** alle offenen Wiedervorlagen an sichtbaren Akten und an Gläubigern, deren Einträge die Person sieht (Kap. 11.1), nach fällig am, überfällige oben. Stand je Eintrag: überfällig nach dem Tag, heute fällig am Tag selbst, bald fällig in den 7 Tagen davor, sonst offen. Die Notiz steht nicht im Widget. Ohne Ampel aus Kap. 5.4 und ohne Verbindung zu den berechneten Fristen.
+- **Wiedervorlagen (M9b, E-57):** alle offenen Wiedervorlagen an sichtbaren Akten und an Gläubigern, deren Einträge die Person sieht (Kap. 11.1), nach fällig am, überfällige oben. Stand je Eintrag: überfällig nach dem Tag, heute fällig am Tag selbst, bald fällig in den 7 Tagen davor, sonst offen. Die Notiz steht nicht im Widget. Ohne Ampel aus Kap. 5.4 und ohne Verbindung zu den berechneten Fristen. Technische Festlegung (21.12.2026): Die Abfrage liefert alle offenen Wiedervorlagen; das Widget zeigt die ersten zehn in dieser Reihenfolge und darunter einen Knopf „Alle N anzeigen“, danach „Weniger anzeigen“, mit `aria-expanded`; der Fokus bleibt auf dem Knopf. Bei höchstens zehn Einträgen gibt es keinen Knopf.
 - **Liquidität (M9b, E-61):** Das Modul Liquidität meldet sein Widget beim Kern an und beantwortet die Abfrage unter `/api/liquiditaet/dashboard/stand`. Es zeigt den Stand mit dem jüngsten Stichtag unter den eigenen Ständen der Person, mit den drei Werten und ohne Notiz; Stände anderer zeigt es nicht, auch in `haushalt_gemeinsam` nicht. Ohne eigenen Stand verweist es auf das Erfassen. Es rechnet nichts.
 
 ---

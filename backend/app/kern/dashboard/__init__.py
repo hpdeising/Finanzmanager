@@ -16,12 +16,18 @@ KENNUNG: Final = re.compile(r"[a-z_]+\.[a-z_]+")
 
 @dataclass(frozen=True, slots=True)
 class Widget:
-    """Ein Widget: ``kennung`` ist ``<modul>.<name>`` (E-17), ``pfad`` die eigene Abfrage."""
+    """Ein Widget: ``kennung`` ist ``<modul>.<name>`` (E-17), ``pfad`` die eigene Abfrage.
+
+    ``breit`` meldet ein Widget mit breiter Tabelle; die Übersicht gibt ihm im Raster zwei
+    Spalten, wo zwei nebeneinander passen. Das Modul entscheidet das bei der Anmeldung, weil der
+    Rahmen des Dashboards kein Modul kennt.
+    """
 
     kennung: str
     titel: str
     pfad: str
     reihenfolge: int
+    breit: bool = False
 
     def __post_init__(self) -> None:
         if KENNUNG.fullmatch(self.kennung) is None:

@@ -17,15 +17,18 @@ from app.api import erzeuge_app
 from tests.anmeldung import GUENSTIG, richte_ein
 
 V = "/api/verbindlichkeiten"
+# Was man tun muss, vor dem, was man wissen will (Kap. 10, Festlegung vom 21.12.2026).
 WIDGETS = [
-    "restschuld",
     "fristen",
+    "wiedervorlagen",
+    "nachwirkung",
+    "restschuld",
     "raten",
     "zinszuwachs",
     "status",
-    "nachwirkung",
-    "wiedervorlagen",
 ]
+# Widgets mit einer Tabelle aus mehr als zwei Spalten (Annahme zu „mehrspaltig“).
+BREIT = {"fristen", "wiedervorlagen", "nachwirkung", "raten"}
 
 
 @pytest.fixture
@@ -82,6 +85,9 @@ def test_widgets_sind_beim_kern_angemeldet(client: TestClient) -> None:
         "/api/liquiditaet/dashboard/stand",
     ]
     assert widgets[0]["titel"] == "Sicherung"
+    assert [w["kennung"] for w in widgets if w["breit"]] == [
+        f"verbindlichkeiten.{n}" for n in WIDGETS if n in BREIT
+    ]
     for widget in widgets:
         lies(client, widget["pfad"])
 
@@ -107,10 +113,24 @@ def test_zinszuwachs_und_raten(client: TestClient) -> None:
     zuwachs = lies(client, f"{V}/dashboard/zinszuwachs", stichtag="2025-06-30")
     assert zuwachs["gesamt"] == "4.11"
     assert zuwachs["je_akte"][0]["akte"]["id"] == akte_id
+    assert zuwachs["nicht_berechnet"] == 0
     (rate,) = lies(client, f"{V}/dashboard/raten", stichtag="2025-06-30")
     assert rate["gezahlt"] == "20.00"
     assert rate["laufende_rate"] == "10.00"
     assert rate["deckt_zinszuwachs_nicht"] is True
+
+
+def test_zinszuwachs_ohne_zinsen(client: TestClient) -> None:
+    """Eine Akte ohne Zinsregel fehlt in der Liste je Akte; die Summe bleibt 0,00 €."""
+    glaeubiger = client.post(f"{V}/glaeubiger", json={"name": "Muster Inkasso"}).json()["id"]
+    akte_id = client.post(f"{V}/akten", json={"glaeubiger_id": glaeubiger}).json()["id"]
+    antwort = client.post(
+        f"{V}/akten/{akte_id}/bestandteile",
+        json={"kennung": "hauptforderung", "art": "hauptforderung", "betrag": "500.00"},
+    )
+    assert antwort.status_code == 201, antwort.text
+    zuwachs = lies(client, f"{V}/dashboard/zinszuwachs", stichtag="2025-06-30")
+    assert zuwachs == {"gesamt": "0.00", "je_akte": [], "nicht_berechnet": 0}
 
 
 def test_fristen_mit_ampel(client: TestClient) -> None:

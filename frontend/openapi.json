@@ -5879,6 +5879,11 @@
       },
       "WidgetAusgabe": {
         "properties": {
+          "breit": {
+            "description": "Breite Tabelle: im Raster zwei Spalten, wo sie passen.",
+            "title": "Breit",
+            "type": "boolean"
+          },
           "kennung": {
             "title": "Kennung",
             "type": "string"
@@ -5895,7 +5900,8 @@
         "required": [
           "kennung",
           "titel",
-          "pfad"
+          "pfad",
+          "breit"
         ],
         "title": "WidgetAusgabe",
         "type": "object"
@@ -6362,16 +6368,22 @@
             "type": "string"
           },
           "je_akte": {
+            "description": "Nur Akten mit Zinszuwachs über 0,00 €; leer, wenn bei keiner Zinsen laufen.",
             "items": {
               "$ref": "#/components/schemas/ZinszuwachsZeile"
             },
             "title": "Je Akte",
             "type": "array"
+          },
+          "nicht_berechnet": {
+            "title": "Nicht Berechnet",
+            "type": "integer"
           }
         },
         "required": [
           "gesamt",
-          "je_akte"
+          "je_akte",
+          "nicht_berechnet"
         ],
         "title": "ZinszuwachsWidget",
         "type": "object"

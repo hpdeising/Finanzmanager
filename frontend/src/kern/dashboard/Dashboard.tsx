@@ -31,7 +31,12 @@ export function Dashboard() {
           const Komponente = widgetKomponente(widget.kennung);
           const id = `widget-${widget.kennung.replace(".", "-")}`;
           return (
-            <section key={widget.kennung} className="kern-stack fm-widget" aria-labelledby={id}>
+            // Ob ein Widget breit ist, meldet das Modul an; der Rahmen kennt kein Modul.
+            <section
+              key={widget.kennung}
+              className={widget.breit ? "kern-stack fm-widget fm-breit" : "kern-stack fm-widget"}
+              aria-labelledby={id}
+            >
               <h2 className="kern-heading-medium" id={id}>
                 {widget.titel}
               </h2>

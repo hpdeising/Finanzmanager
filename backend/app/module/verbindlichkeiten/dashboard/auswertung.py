@@ -158,8 +158,11 @@ class Zinszuwachs:
 
 @dataclass(frozen=True, slots=True)
 class Zinszuwachssumme:
+    """Summe über alle berechneten Akten; ``je_akte`` nur Akten mit Zinszuwachs über 0,00 €."""
+
     gesamt: Decimal
     je_akte: tuple[Zinszuwachs, ...]
+    nicht_berechnet: int
 
 
 def zinszuwachs_pro_monat(ergebnis: Ergebnis, heute: date) -> Decimal:
@@ -181,13 +184,21 @@ def zinszuwachs_pro_monat(ergebnis: Ergebnis, heute: date) -> Decimal:
 
 
 def zinszuwachs(staende: Sequence[Aktenstand], heute: date) -> Zinszuwachssumme:
-    """Zinszuwachs pro Monat über alle Akten (Kap. 10); die Summe der je Akte gerundeten Werte."""
-    je_akte = tuple(
+    """Zinszuwachs pro Monat über alle Akten (Kap. 10); die Summe der je Akte gerundeten Werte.
+
+    Je Akte stehen nur Akten, bei denen Zinsen laufen, also mit einem Betrag über 0,00 €
+    (Festlegung vom 21.12.2026); eine Akte ohne Berechnung fehlt in der Summe und wird gezählt.
+    """
+    alle = tuple(
         Zinszuwachs(s.akte, zinszuwachs_pro_monat(s.ergebnis, heute))
         for s in staende
         if s.ergebnis is not None
     )
-    return Zinszuwachssumme(sum((z.betrag for z in je_akte), NULL), je_akte)
+    return Zinszuwachssumme(
+        gesamt=sum((z.betrag for z in alle), NULL),
+        je_akte=tuple(z for z in alle if z.betrag > NULL),
+        nicht_berechnet=sum(1 for s in staende if s.ergebnis is None),
+    )
 
 
 # --- Raten -------------------------------------------------------------------------------------

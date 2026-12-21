@@ -295,5 +295,75 @@ main.fm-inhalt:focus {
   display: grid;
   gap: var(--fm-abstand-6);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr));
+  /* Jede Karte so hoch wie ihr Inhalt, nicht so hoch wie die höchste ihrer Zeile. */
   align-items: start;
+  container-type: inline-size;
+}
+
+/* Ein Widget mit breiter Tabelle (fm-breit, angemeldet vom Modul) nimmt zwei Spalten, sobald
+   zwei nebeneinander passen: 2 × 34rem und die Lücke. Darunter bleibt es bei einer Spalte;
+   „span 2“ legte dort sonst eine zweite Spalte an, die über den Rand ragt. */
+@container (min-width: 70rem) {
+  .fm-widgets > .fm-breit {
+    grid-column: span 2;
+  }
+}
+
+/* Eine Kachel ist der Bezug für ihre Tabellen: ist sie schmal, ordnen sie sich um. */
+.fm-widget {
+  container: kachel / inline-size;
+}
+
+/* Breite Tabellen in einer schmalen Kachel, etwa bei 390 px: Jede Zeile wird ein Block, ihre
+   Zellen stehen untereinander, mit der Spalte davor (data-spalte). So schneidet keine Spalte am
+   Rand der Kachel ab. Die Tabelle bleibt eine Tabelle; der Kopf bleibt für Screenreader, die
+   Bezeichnung davor ist nur zu sehen. */
+@container kachel (max-width: 44rem) {
+  .fm-breit .kern-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .fm-breit .kern-table,
+  .fm-breit .kern-table caption,
+  .fm-breit .kern-table tbody,
+  .fm-breit .kern-table tr,
+  .fm-breit .kern-table tbody th,
+  .fm-breit .kern-table td {
+    display: block;
+  }
+
+  .fm-breit .kern-table tr {
+    padding-block: var(--fm-abstand-3);
+    border-bottom: var(--fm-strich) solid var(--fm-linie);
+  }
+
+  .fm-inhalt .fm-breit .kern-table tbody th,
+  .fm-inhalt .fm-breit .kern-table td {
+    padding: 0.125rem 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .fm-breit .kern-table td[data-spalte]::before {
+    content: attr(data-spalte) ": ";
+    content: attr(data-spalte) ": " / "";
+    font-weight: 600;
+  }
+}
+
+/* Betreff und Aktenbezeichnung in den Listen der Übersicht: höchstens zwei Zeilen, dann eine
+   Auslassung. Der ganze Text bleibt im Dokument (Screenreader) und im title (Darüberfahren);
+   ein langes Wort bricht um, statt über den Rand der Karte zu ragen. */
+.fm-zwei-zeilen {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }

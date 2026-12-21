@@ -17,8 +17,8 @@ describe("Dashboard", () => {
   it("zeigt angemeldete Widgets in der Reihenfolge des Kerns", async () => {
     bildeApiNach({
       "/api/dashboard": [
-        { kennung: "test.bekannt", titel: "Bekannt", pfad: "/api/test/bekannt" },
-        { kennung: "test.fremd", titel: "Fremd", pfad: "/api/test/fremd" },
+        { kennung: "test.bekannt", titel: "Bekannt", pfad: "/api/test/bekannt", breit: false },
+        { kennung: "test.fremd", titel: "Fremd", pfad: "/api/test/fremd", breit: false },
       ],
     });
     render(<Dashboard />);
@@ -28,9 +28,28 @@ describe("Dashboard", () => {
     expect(screen.getByText(/Für dieses Widget fehlt die Anzeige/)).toBeTruthy();
   });
 
+  it("ordnet nach dem Register und setzt fm-breit, wo das Modul es anmeldet", async () => {
+    bildeApiNach({
+      "/api/dashboard": [
+        { kennung: "test.c", titel: "Tun", pfad: "/api/test/c", breit: true },
+        { kennung: "test.a", titel: "Wissen", pfad: "/api/test/a", breit: false },
+        { kennung: "test.b", titel: "Breit", pfad: "/api/test/b", breit: true },
+      ],
+    });
+    render(<Dashboard />);
+    await screen.findByRole("heading", { name: "Tun" });
+    const kacheln = [...document.querySelectorAll(".fm-widgets > .fm-widget")];
+    expect(kacheln.map((k) => k.querySelector("h2")?.textContent)).toEqual([
+      "Tun",
+      "Wissen",
+      "Breit",
+    ]);
+    expect(kacheln.map((k) => k.classList.contains("fm-breit"))).toEqual([true, false, true]);
+  });
+
   it("hat keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({
-      "/api/dashboard": [{ kennung: "test.bekannt", titel: "Bekannt", pfad: "/api/test/bekannt" }],
+      "/api/dashboard": [{ kennung: "test.bekannt", titel: "Bekannt", pfad: "/api/test/bekannt", breit: false }],
     });
     const { container } = render(<Dashboard />);
     await screen.findByRole("heading", { name: "Bekannt" });
