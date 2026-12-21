@@ -92,7 +92,7 @@
         "notiz": {
           "anyOf": [
             {
-              "maxLength": 20000,
+              "maxLength": 17998,
               "type": "string"
             },
             {
@@ -189,7 +189,8 @@
       "description": "Aktenzeichen; ``vertreter`` nennt den Vertreter nur und immer bei der Stelle\n``vertreter``.",
       "properties": {
         "aktenzeichen": {
-          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^\\x00-\\x1f]*[^\\s\\x00-\\x1f\\x85][^\\x00-\\x1f]*$",
           "title": "Aktenzeichen",
           "type": "string"
         },
@@ -281,6 +282,7 @@
           "title": "Kenntnis Am"
         },
         "kennung": {
+          "maxLength": 300,
           "minLength": 1,
           "title": "Kennung",
           "type": "string"
@@ -341,7 +343,8 @@
           "title": "Bezeichnung"
         },
         "datei": {
-          "pattern": "^dokumente/[^/]{1,255}$",
+          "maxLength": 265,
+          "pattern": "^dokumente/[^\\S\\x00-\\x1f\\x7f-\\x9f]*(?:[^/\\\\\\x00-\\x1f\\x7f-\\x9f\\s][^/\\\\\\x00-\\x1f\\x7f-\\x9f]+[^/\\\\\\x00-\\x1f\\x7f-\\x9f\\s]|[^/\\\\\\x00-\\x1f\\x7f-\\x9f\\s.][^/\\\\\\x00-\\x1f\\x7f-\\x9f\\s]|[^/\\\\\\x00-\\x1f\\x7f-\\x9f\\s][^/\\\\\\x00-\\x1f\\x7f-\\x9f\\s.]|[^/\\\\\\x00-\\x1f\\x7f-\\x9f\\s.])[^\\S\\x00-\\x1f\\x7f-\\x9f]*$",
           "title": "Datei",
           "type": "string"
         },
@@ -472,6 +475,8 @@
         "bestandteile": {
           "description": "Nur bei erlass mit Umfang betrag, optional: die Kennungen der Bestandteile, auf die der Erlass verteilt wird; ohne Angabe nach der Anrechnungsregel der Akte (E-58, P-27).",
           "items": {
+            "maxLength": 300,
+            "minLength": 1,
             "type": "string"
           },
           "title": "Bestandteile",
@@ -526,6 +531,8 @@
         "dr_aktenzeichen": {
           "anyOf": [
             {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
               "type": "string"
             },
             {
@@ -538,6 +545,7 @@
         "gericht_land": {
           "anyOf": [
             {
+              "pattern": "^(?:BB|BE|BW|BY|HB|HE|HH|MV|NI|NW|RP|SH|SL|SN|ST|TH)$",
               "type": "string"
             },
             {
@@ -550,6 +558,8 @@
         "gerichtsvollzieher": {
           "anyOf": [
             {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
               "type": "string"
             },
             {
@@ -835,7 +845,7 @@
           "title": "Iban"
         },
         "name": {
-          "minLength": 1,
+          "pattern": "[^\\s\\x1c-\\x1f\\x85]",
           "title": "Name",
           "type": "string"
         },
@@ -972,6 +982,8 @@
         "art": {
           "anyOf": [
             {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
               "type": "string"
             },
             {
@@ -1003,6 +1015,7 @@
         },
         "text": {
           "maxLength": 10000,
+          "pattern": "[^\\s\\x1c-\\x1f\\x85]",
           "title": "Text",
           "type": "string"
         },
@@ -1160,6 +1173,8 @@
         "aktenzeichen": {
           "anyOf": [
             {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
               "type": "string"
             },
             {
@@ -1189,6 +1204,7 @@
         "land": {
           "anyOf": [
             {
+              "pattern": "^(?:BB|BE|BW|BY|HB|HE|HH|MV|NI|NW|RP|SH|SL|SN|ST|TH)$",
               "type": "string"
             },
             {
@@ -1211,6 +1227,8 @@
         "stelle": {
           "anyOf": [
             {
+              "maxLength": 300,
+              "pattern": "^[^\\x00-\\x1f]*$",
               "type": "string"
             },
             {
@@ -1268,6 +1286,7 @@
           "anyOf": [
             {
               "maxLength": 2000,
+              "pattern": "[^\\s\\x1c-\\x1f\\x85]",
               "type": "string"
             },
             {
@@ -1358,7 +1377,8 @@
           "type": "string"
         },
         "name": {
-          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^\\x00-\\x1f]*[^\\s\\x00-\\x1f\\x85][^\\x00-\\x1f]*$",
           "title": "Name",
           "type": "string"
         },
@@ -1413,6 +1433,8 @@
       "properties": {
         "betreff": {
           "description": "Eine Zeile bis 300 Zeichen.",
+          "maxLength": 300,
+          "pattern": "^[^\\x00-\\x1f]*[^\\s\\x00-\\x1f\\x85][^\\x00-\\x1f]*$",
           "title": "Betreff",
           "type": "string"
         },

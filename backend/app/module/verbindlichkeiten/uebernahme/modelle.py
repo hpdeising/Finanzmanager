@@ -9,6 +9,9 @@ als in der Schnittstelle:
   der Akte (Titel, Dokument), nie als ID.
 - Beträge stehen als Text mit höchstens zwei Nachkommastellen, Zinssätze als Text in Prozent,
   Daten als ``JJJJ-MM-TT`` (``PAKETKONFIG``). Unbekannte Felder brechen ab.
+- Längen, Zeichenvorrat und Pflicht eines Texts, die sonst erst beim Schreiben geprüft werden,
+  stehen schon im Modell und damit im Schema. Ein Paket, das das Schema besteht, scheitert
+  nicht mehr an ihnen.
 
 Ereignisse prüft schon das Modell je Typ mit derselben Umwandlung wie die Route
 (``api.umwandlung``); Vertreter und Titel stehen dabei für die Prüfung als Platzhalter, ob es
@@ -22,6 +25,7 @@ from typing import Annotated, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints, model_validator
 
+from app.kern.stammdaten.feiertage import LAENDER
 from app.kern.uebernahme import PAKETKONFIG, Archivdatei, Betrag, Herkunftsschluessel, Prozent
 from app.module.verbindlichkeiten.akten.texte import LAENGE
 from app.module.verbindlichkeiten.api import umwandlung
@@ -32,6 +36,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     BestandteilEingabe,
     EreignisAngaben,
     GlaeubigerAenderung,
+    Kontaktzeile,
     Parameter,
     SchriftverkehrEingabe,
     TitelEingabe,
@@ -40,10 +45,15 @@ from app.module.verbindlichkeiten.api.schemas import (
     ZahlungEingabe,
     ZinsregelSchema,
 )
-from app.module.verbindlichkeiten.domain import Ereignistyp, Schriftstueck
+from app.module.verbindlichkeiten.db import ZEILE
+from app.module.verbindlichkeiten.domain import TEXT_SCHRIFTVERKEHR, Ereignistyp, Schriftstueck
 
 BEGRUENDUNG: Final = 2_000
 """Höchstzahl der Zeichen einer Begründung zur Gegenprobe (Entwurf des Schemas, E-63)."""
+NOTIZ_AKTE: Final = LAENGE["notiz"] - BEGRUENDUNG - len("\n\n")
+"""Höchstzahl der Zeichen der Notiz einer Akte im Paket. Die Begründung zur Gegenprobe kommt
+nach einer Leerzeile in die Notiz, und beide zusammen haben höchstens ``LAENGE["notiz"]``
+Zeichen; so passt jede Begründung dazu."""
 _PLATZHALTER: Final = uuid.UUID(int=0)
 _NICHT_IM_EREIGNIS: Final = {
     Ereignistyp.ZAHLUNG: "Zahlungen stehen unter zahlungen, nicht unter ereignisse.",
@@ -59,6 +69,26 @@ _NICHT_IM_EREIGNIS: Final = {
         "stehen sie als Bestandteile im Paket."
     ),
 }
+
+EINE_ZEILE: Final = r"^[^\x00-\x1f]*$"
+"""Eine Zeile ohne Steuerzeichen."""
+EINE_ZEILE_NICHT_LEER: Final = r"^[^\x00-\x1f]*[^\s\x00-\x1f\x85][^\x00-\x1f]*$"
+r"""Eine Zeile ohne Steuerzeichen mit mindestens einem Zeichen, das kein Leerraum ist.
+
+``\x85`` steht eigens da: Python schneidet es als Leerraum ab, ``\s`` in JavaScript kennt es
+nicht."""
+NICHT_LEER: Final = r"[^\s\x1c-\x1f\x85]"
+r"""Mindestens ein Zeichen, das kein Leerraum ist; Zeilenumbrüche sind erlaubt. ``\x1c`` bis
+``\x1f`` und ``\x85`` aus demselben Grund wie oben."""
+
+Zeile = Annotated[str, StringConstraints(max_length=ZEILE, pattern=EINE_ZEILE)]
+"""Eine Zeile bis ``ZEILE`` Zeichen ohne Steuerzeichen; leer heißt „fehlt“."""
+Pflichtzeile = Annotated[str, StringConstraints(max_length=ZEILE, pattern=EINE_ZEILE_NICHT_LEER)]
+"""Eine Zeile bis ``ZEILE`` Zeichen ohne Steuerzeichen, nicht leer."""
+Kennung = Annotated[str, StringConstraints(min_length=1, max_length=ZEILE)]
+"""Kennung eines Bestandteils; die Grenze hält den Index der Datenbank ein."""
+Land = Annotated[str, StringConstraints(pattern=f"^(?:{'|'.join(sorted(LAENDER))})$")]
+"""Kürzel eines Landes, wie es die Feiertage kennen."""
 
 Schluessel = Annotated[
     str, StringConstraints(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f]*$")
@@ -77,6 +107,7 @@ class GlaeubigerPaket(GlaeubigerAenderung):
     model_config = PAKETKONFIG
 
     herkunft: Herkunftsschluessel
+    name: Annotated[str, StringConstraints(pattern=NICHT_LEER)]
 
 
 class VertreterPaket(VertreterAenderung):
@@ -85,6 +116,7 @@ class VertreterPaket(VertreterAenderung):
     model_config = PAKETKONFIG
 
     herkunft: Herkunftsschluessel
+    name: Pflichtzeile
 
 
 class ParameterPaket(Parameter):
@@ -98,6 +130,7 @@ class AktenzeichenPaket(AktenzeichenAngaben):
     model_config = PAKETKONFIG
 
     vertreter: Herkunftsschluessel | None = None
+    aktenzeichen: Pflichtzeile
 
 
 class TitelPaket(TitelEingabe):
@@ -106,6 +139,15 @@ class TitelPaket(TitelEingabe):
     model_config = PAKETKONFIG
 
     schluessel: Schluessel
+    stelle: Zeile | None = Field(
+        default=None, description=TitelEingabe.model_fields["stelle"].description
+    )
+    aktenzeichen: Zeile | None = Field(
+        default=None, description=TitelEingabe.model_fields["aktenzeichen"].description
+    )
+    land: Land | None = Field(
+        default=None, description=TitelEingabe.model_fields["land"].description
+    )
 
 
 class ZinsregelPaket(ZinsregelSchema):
@@ -118,6 +160,7 @@ class ZinsregelPaket(ZinsregelSchema):
 class BestandteilPaket(BestandteilEingabe):
     model_config = PAKETKONFIG
 
+    kennung: Kennung
     betrag: Betrag
     # Pydantic engt das Feld ein; jede ZinsregelPaket ist ein ZinsregelSchema.
     zinsregeln: list[ZinsregelPaket] = Field(  # pyright: ignore[reportIncompatibleVariableOverride]
@@ -162,6 +205,19 @@ class EreignisPaket(EreignisAngaben):
         "der Schlüssel des Titels der Akte (E-59).",
     )
     belege: Belege = Field(default_factory=list[str])
+    gericht_land: Land | None = Field(
+        default=None, description=EreignisAngaben.model_fields["gericht_land"].description
+    )
+    dr_aktenzeichen: Kontaktzeile = Field(
+        default=None, description=EreignisAngaben.model_fields["dr_aktenzeichen"].description
+    )
+    gerichtsvollzieher: Kontaktzeile = Field(
+        default=None, description=EreignisAngaben.model_fields["gerichtsvollzieher"].description
+    )
+    bestandteile: list[Kennung] = Field(
+        default_factory=list[str],
+        description=EreignisAngaben.model_fields["bestandteile"].description,
+    )
 
     @model_validator(mode="after")
     def _pruefe(self) -> Self:
@@ -180,6 +236,10 @@ class SchriftverkehrPaket(SchriftverkehrEingabe):
     model_config = PAKETKONFIG
 
     belege: Belege = Field(default_factory=list[str])
+    art: Kontaktzeile = Field(
+        default=None, description=SchriftverkehrEingabe.model_fields["art"].description
+    )
+    text: str = Field(max_length=TEXT_SCHRIFTVERKEHR, pattern=NICHT_LEER)
 
     @model_validator(mode="after")
     def _pruefe(self) -> Self:
@@ -189,6 +249,10 @@ class SchriftverkehrPaket(SchriftverkehrEingabe):
 
 class WiedervorlagePaket(WiedervorlageEingabe):
     model_config = PAKETKONFIG
+
+    betreff: Pflichtzeile = Field(
+        description=WiedervorlageEingabe.model_fields["betreff"].description
+    )
 
     @model_validator(mode="after")
     def _pruefe(self) -> Self:
@@ -233,7 +297,7 @@ class Vergleichswert(BaseModel):
     stichtag: date
     restschuld: Betrag
     abweichung_bestaetigt: bool = False
-    begruendung: str | None = Field(default=None, max_length=BEGRUENDUNG)
+    begruendung: str | None = Field(default=None, max_length=BEGRUENDUNG, pattern=NICHT_LEER)
 
     @model_validator(mode="after")
     def _pruefe(self) -> Self:
@@ -275,6 +339,7 @@ class AktePaket(AktentexteEingabe):
 
     herkunft: Herkunftsschluessel
     glaeubiger: Herkunftsschluessel
+    notiz: str | None = Field(default=None, max_length=NOTIZ_AKTE)
     eroeffnet_am: date | None = None
     verbraucherdarlehen: bool = False
     oeffentlich_rechtlich: bool = False

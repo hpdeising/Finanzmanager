@@ -15,6 +15,8 @@ Ein Übernahmepaket ist ein ZIP-Archiv:
 - `paket.json` nach `schema.json`
 - `dokumente/<Name>` mit den Dateien, auf die `paket.json` verweist (PDF, JPEG oder PNG bis 20 MiB)
 
+Längen, Zeichenvorrat und Pflicht eines Texts stehen im Schema: Ein Paket, das das Schema besteht, scheitert nicht daran, dass ein Text zu lang ist, Steuerzeichen enthält oder nur aus Leerraum besteht. Ebenso stehen dort die Dateinamen unter `dokumente/` und die Kürzel der Länder. Die Notiz einer Akte hat im Paket höchstens 17.998 Zeichen, damit eine Begründung zur Gegenprobe (bis 2.000 Zeichen) nach einer Leerzeile noch in die Notiz passt. Ein Test sichert das für jedes freie Textfeld des Schemas ab.
+
 Regeln, die das Schema allein nicht ausdrückt:
 
 - Welche Angaben ein Ereignis je Typ trägt, prüft das Programm wie die API, mit denselben Modellen und denselben Meldungen. Unbekannte Felder und Werte brechen ab; nichts wird stillschweigend verworfen.

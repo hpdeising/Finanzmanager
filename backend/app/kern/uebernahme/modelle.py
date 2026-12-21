@@ -27,7 +27,19 @@ from pydantic import (
 
 from app.kern.geld import betrag
 
-DATEI_MUSTER: Final = r"^dokumente/[^/]{1,255}$"
+_ZEICHEN: Final = r"[^/\\\x00-\x1f\x7f-\x9f]"
+_SICHTBAR: Final = r"[^/\\\x00-\x1f\x7f-\x9f\s]"
+_KEIN_PUNKT: Final = r"[^/\\\x00-\x1f\x7f-\x9f\s.]"
+_RAND: Final = r"[^\S\x00-\x1f\x7f-\x9f]"
+DATEI_MUSTER: Final = (
+    rf"^dokumente/{_RAND}*(?:{_SICHTBAR}{_ZEICHEN}+{_SICHTBAR}|{_KEIN_PUNKT}{_SICHTBAR}"
+    rf"|{_SICHTBAR}{_KEIN_PUNKT}|{_KEIN_PUNKT}){_RAND}*$"
+)
+"""Datei unter ``dokumente/`` nach den Regeln des Archivs (``archiv``) und der Ablage
+(``normalisiere_dateiname``): ohne Schrägstrich, Backslash und Steuerzeichen; ohne Leerraum am
+Rand nicht leer, nicht ``.`` und nicht ``..``. Die Länge begrenzt ``DATEI_LAENGE``. Ohne
+Lookahead, weil Pydantic Muster mit der Regex-Bibliothek von Rust prüft."""
+DATEI_LAENGE: Final = len("dokumente/") + 255
 SHA256_MUSTER: Final = r"^[0-9a-f]{64}$"
 BETRAG_MUSTER: Final = r"^[0-9]{1,15}(\.[0-9]{1,2})?$"
 PROZENT_MUSTER: Final = r"^-?[0-9]{1,3}(\.[0-9]{1,4})?$"
@@ -82,5 +94,5 @@ class Archivdatei(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    datei: Annotated[str, StringConstraints(pattern=DATEI_MUSTER)]
+    datei: Annotated[str, StringConstraints(max_length=DATEI_LAENGE, pattern=DATEI_MUSTER)]
     sha256: Annotated[str, StringConstraints(pattern=SHA256_MUSTER)]
