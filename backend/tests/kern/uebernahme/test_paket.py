@@ -21,6 +21,7 @@ from app.kern.uebernahme import (
     schema,
     zeiger,
 )
+from app.kern.uebernahme.modelle import DATEI_MUSTER
 from tests.kern.uebernahme.testmodul import (
     GRUPPEN,
     PDF,
@@ -240,6 +241,7 @@ def test_schema_setzt_sich_aus_rahmen_und_abschnitten_zusammen() -> None:
     assert set(erzeugt["required"]) == {"format", "fassung", "gruppen"}
     beleg_schema = erzeugt["$defs"]["Beleg"]
     assert beleg_schema["additionalProperties"] is False
-    assert beleg_schema["properties"]["datei"]["pattern"] == "^dokumente/[^/]{1,255}$"
+    assert beleg_schema["properties"]["datei"]["pattern"] == DATEI_MUSTER
+    assert beleg_schema["properties"]["datei"]["maxLength"] == len("dokumente/") + 255
     assert beleg_schema["properties"]["sha256"]["pattern"] == "^[0-9a-f]{64}$"
     json.dumps(erzeugt)  # als JSON darstellbar
