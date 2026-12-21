@@ -5,7 +5,7 @@
 // Erledigt wird eine Wiedervorlage mit einem Datum; löschen lässt sich ein falsch angelegter
 // Eintrag. An der Akte folgt sie deren Rechten; am Gläubiger gehört sie dem, der sie anlegt, und
 // in einem getrennten Haushalt sieht nur er sie. Die Notiz wird verschlüsselt gespeichert.
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
@@ -26,7 +26,16 @@ type Entwurf = {
 };
 type Bearbeitung = { id: string | null; entwurf: Entwurf; nichtLesbar: boolean };
 /** Genau eines: die Akte (mit Stufe) oder der Gläubiger. */
-type Ort = { akteId: string; bearbeiten: boolean } | { glaeubigerId: string };
+type Ort =
+  | {
+      akteId: string;
+      bearbeiten: boolean;
+      /** Ändert sich, wenn die Akte neu geladen ist, etwa nach „Wiedervorlage anlegen“. */
+      stand?: unknown;
+      /** Nach jeder Änderung, damit die Akte ihre Zahlen im Kopf neu lädt. */
+      geaendert?: () => void;
+    }
+  | { glaeubigerId: string };
 
 /** Grenzen in Zeichen wie im Backend (Kap. 4.5). */
 export const BETREFF_LAENGE = 300;
@@ -79,6 +88,136 @@ export function StandBadge({ stand }: { stand: Stand }) {
   );
 }
 
+/** Die Felder einer Wiedervorlage, für das Ändern in der Liste und das Anlegen im Dialog. */
+function WiedervorlageFelder({
+  kennung,
+  entwurf,
+  setze,
+  erstesFeld,
+}: {
+  kennung: string;
+  entwurf: Entwurf;
+  setze: (teil: Partial<Entwurf>) => void;
+  erstesFeld?: RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    <>
+      <div className="kern-form-input">
+        <label className="kern-label" htmlFor={`${kennung}-betreff`}>
+          Betreff
+        </label>
+        <input
+          id={`${kennung}-betreff`}
+          ref={erstesFeld}
+          className="kern-form-input__input"
+          required
+          maxLength={BETREFF_LAENGE}
+          value={entwurf.betreff}
+          onChange={(e) => setze({ betreff: e.target.value })}
+        />
+      </div>
+      <div className="fm-formular">
+        <div className="kern-form-input">
+          <label className="kern-label" htmlFor={`${kennung}-kategorie`}>
+            Kategorie
+          </label>
+          <div className="kern-form-input__select-wrapper">
+            <select
+              id={`${kennung}-kategorie`}
+              className="kern-form-input__select"
+              value={entwurf.kategorie}
+              onChange={(e) => setze({ kategorie: e.target.value as Kategorie })}
+            >
+              {KATEGORIEN.map((k) => (
+                <option key={k} value={k}>
+                  {WIEDERVORLAGEKATEGORIE[k]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="kern-form-input">
+          <label className="kern-label" htmlFor={`${kennung}-faellig`}>
+            Fällig am
+          </label>
+          <input
+            id={`${kennung}-faellig`}
+            type="date"
+            className="kern-form-input__input"
+            required
+            value={entwurf.faellig_am}
+            onChange={(e) => setze({ faellig_am: e.target.value })}
+          />
+        </div>
+        <div className="kern-form-input">
+          <label className="kern-label" htmlFor={`${kennung}-erledigt`}>
+            Erledigt am <span className="kern-label__optional">(optional)</span>
+          </label>
+          <input
+            id={`${kennung}-erledigt`}
+            type="date"
+            className="kern-form-input__input"
+            value={entwurf.erledigt_am}
+            onChange={(e) => setze({ erledigt_am: e.target.value })}
+          />
+        </div>
+      </div>
+      <div className="kern-form-input">
+        <label className="kern-label" htmlFor={`${kennung}-notiz`}>
+          Notiz <span className="kern-label__optional">(optional)</span>
+        </label>
+        <div className="kern-hint" id={`${kennung}-notiz-hinweis`}>
+          Bis 20.000 Zeichen. Sie wird verschlüsselt gespeichert; der Betreff nicht.
+        </div>
+        <textarea
+          id={`${kennung}-notiz`}
+          className="kern-form-input__input"
+          rows={4}
+          maxLength={NOTIZ_LAENGE}
+          aria-describedby={`${kennung}-notiz-hinweis`}
+          value={entwurf.notiz}
+          onChange={(e) => setze({ notiz: e.target.value })}
+        />
+      </div>
+    </>
+  );
+}
+
+/**
+ * Neue Wiedervorlage an der Akte, für den Dialog „Wiedervorlage anlegen“ der Aktenseite. Nach
+ * dem Speichern meldet ``fertig`` den Erfolg; schließen und neu laden übernimmt der Aufrufer.
+ */
+export function NeueWiedervorlage({ akteId, fertig }: { akteId: string; fertig: () => void }) {
+  const [entwurf, setEntwurf] = useState<Entwurf>(leererEntwurf);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const setze = (teil: Partial<Entwurf>) => setEntwurf({ ...entwurf, ...teil });
+
+  async function speichere(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    const { error } = await api.POST("/api/verbindlichkeiten/akten/{akte_id}/wiedervorlagen", {
+      params: { path: { akte_id: akteId } },
+      body: eingabe(entwurf),
+    });
+    if (error) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    fertig();
+  }
+
+  return (
+    <form className="kern-stack" onSubmit={(e) => void speichere(e)}>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <WiedervorlageFelder kennung="neue-wiedervorlage" entwurf={entwurf} setze={setze} />
+      <div className="fm-aktionen">
+        <button type="submit" className="kern-btn kern-btn--primary">
+          <span className="kern-label">Speichern</span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function Wiedervorlagen(ort: Ort) {
   const amGlaeubiger = "glaeubigerId" in ort;
   const bearbeiten = amGlaeubiger || ort.bearbeiten;
@@ -111,7 +250,16 @@ export function Wiedervorlagen(ort: Ort) {
       setEintraege(data);
     });
   }, [amGlaeubiger, schluessel]);
-  useEffect(lade, [lade]);
+  const stand = amGlaeubiger ? undefined : ort.stand;
+  useEffect(lade, [lade, stand]);
+  /** Nach einer Änderung: die Liste und, an der Akte, die Zahlen im Kopf neu laden. */
+  const nachAenderung = () => {
+    if (!amGlaeubiger && ort.geaendert) {
+      ort.geaendert();
+    } else {
+      lade();
+    }
+  };
 
   async function sende(id: string | null, body: Schemas["WiedervorlageEingabe"]) {
     if (amGlaeubiger) {
@@ -145,8 +293,13 @@ export function Wiedervorlagen(ort: Ort) {
   function aendere(w: Ausgabe) {
     setGespeichert(false);
     setBearbeitung({ id: w.id, entwurf: entwurfAus(w), nichtLesbar: w.notiz_nicht_lesbar });
-    erstesFeld.current?.focus();
+    setFokus((n) => n + 1);
   }
+  // Das Formular erscheint an der Akte erst mit „Ändern“; den Fokus bekommt es danach.
+  const [fokus, setFokus] = useState(0);
+  useEffect(() => {
+    if (fokus > 0) erstesFeld.current?.focus();
+  }, [fokus]);
 
   async function speichere(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -158,7 +311,7 @@ export function Wiedervorlagen(ort: Ort) {
     setFehler(null);
     setGespeichert(true);
     brichAb();
-    lade();
+    nachAenderung();
   }
 
   async function erledige(w: Ausgabe) {
@@ -170,7 +323,7 @@ export function Wiedervorlagen(ort: Ort) {
     }
     setFehler(null);
     setGespeichert(false);
-    lade();
+    nachAenderung();
   }
 
   async function loesche(id: string) {
@@ -190,7 +343,7 @@ export function Wiedervorlagen(ort: Ort) {
     }
     setGespeichert(false);
     if (bearbeitung.id === id) brichAb();
-    lade();
+    nachAenderung();
   }
 
   const setze = (teil: Partial<Entwurf>) =>
@@ -280,7 +433,9 @@ export function Wiedervorlagen(ort: Ort) {
           </table>
         </div>
       )}
-      {bearbeiten && (
+      {/* An der Akte legt der Dialog „Wiedervorlage anlegen“ im Kopf an; hier steht das
+          Formular nur zum Ändern. */}
+      {bearbeiten && (amGlaeubiger || bearbeitung.id !== null) && (
         <>
           <h3 className="kern-heading-small">
             {bearbeitung.id === null ? "Wiedervorlage eintragen" : "Wiedervorlage ändern"}
@@ -293,83 +448,12 @@ export function Wiedervorlagen(ort: Ort) {
             </Meldung>
           )}
           <form className="kern-stack" onSubmit={(e) => void speichere(e)}>
-            <div className="kern-form-input">
-              <label className="kern-label" htmlFor={`${kennung}-betreff`}>
-                Betreff
-              </label>
-              <input
-                id={`${kennung}-betreff`}
-                ref={erstesFeld}
-                className="kern-form-input__input"
-                required
-                maxLength={BETREFF_LAENGE}
-                value={entwurf.betreff}
-                onChange={(e) => setze({ betreff: e.target.value })}
-              />
-            </div>
-            <div className="fm-formular">
-              <div className="kern-form-input">
-                <label className="kern-label" htmlFor={`${kennung}-kategorie`}>
-                  Kategorie
-                </label>
-                <div className="kern-form-input__select-wrapper">
-                  <select
-                    id={`${kennung}-kategorie`}
-                    className="kern-form-input__select"
-                    value={entwurf.kategorie}
-                    onChange={(e) => setze({ kategorie: e.target.value as Kategorie })}
-                  >
-                    {KATEGORIEN.map((k) => (
-                      <option key={k} value={k}>
-                        {WIEDERVORLAGEKATEGORIE[k]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="kern-form-input">
-                <label className="kern-label" htmlFor={`${kennung}-faellig`}>
-                  Fällig am
-                </label>
-                <input
-                  id={`${kennung}-faellig`}
-                  type="date"
-                  className="kern-form-input__input"
-                  required
-                  value={entwurf.faellig_am}
-                  onChange={(e) => setze({ faellig_am: e.target.value })}
-                />
-              </div>
-              <div className="kern-form-input">
-                <label className="kern-label" htmlFor={`${kennung}-erledigt`}>
-                  Erledigt am <span className="kern-label__optional">(optional)</span>
-                </label>
-                <input
-                  id={`${kennung}-erledigt`}
-                  type="date"
-                  className="kern-form-input__input"
-                  value={entwurf.erledigt_am}
-                  onChange={(e) => setze({ erledigt_am: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="kern-form-input">
-              <label className="kern-label" htmlFor={`${kennung}-notiz`}>
-                Notiz <span className="kern-label__optional">(optional)</span>
-              </label>
-              <div className="kern-hint" id={`${kennung}-notiz-hinweis`}>
-                Bis 20.000 Zeichen. Sie wird verschlüsselt gespeichert; der Betreff nicht.
-              </div>
-              <textarea
-                id={`${kennung}-notiz`}
-                className="kern-form-input__input"
-                rows={4}
-                maxLength={NOTIZ_LAENGE}
-                aria-describedby={`${kennung}-notiz-hinweis`}
-                value={entwurf.notiz}
-                onChange={(e) => setze({ notiz: e.target.value })}
-              />
-            </div>
+            <WiedervorlageFelder
+              kennung={kennung}
+              entwurf={entwurf}
+              setze={setze}
+              erstesFeld={erstesFeld}
+            />
             <div className="fm-aktionen">
               <button type="submit" className="kern-btn kern-btn--primary">
                 <span className="kern-label">Speichern</span>

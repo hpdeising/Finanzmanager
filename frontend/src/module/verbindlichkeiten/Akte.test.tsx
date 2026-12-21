@@ -1,105 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
 import { Akte } from "./Akte";
+import { DETAIL, ID } from "./testakte";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-const ID = "0b6c1e9e-8a8f-4c55-9a55-1f0d6f3c2b11";
-const DETAIL = {
-  id: ID,
-  stichtag: "2025-06-30",
-  glaeubiger_id: "5d0f4a3e-1c2b-4a9d-8e7f-6a5b4c3d2e1f",
-  glaeubiger_name: "Muster Inkasso",
-  aktenzeichen: [
-    {
-      id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
-      stelle: "glaeubiger",
-      aktenzeichen: "AZ-7",
-      vertreter: null,
-    },
-  ],
-  vertreter: null,
-  titel: [],
-  eroeffnet_am: "2024-03-01",
-  verbraucherdarlehen: false,
-  oeffentlich_rechtlich: false,
-  parameter: {
-    anrechnung: "bgb_367",
-    reihenfolge: null,
-    tageszaehlung: "act_365",
-    zinsbeginn: "genannter_tag",
-    zahltag: "alter_betrag",
-    teilung: "kalender",
-    teilungstage: [],
-  },
-  bestandteile: [
-    {
-      kennung: "hauptforderung",
-      art: "hauptforderung",
-      betrag: "1000.00",
-      entstanden_am: "2024-01-15",
-      faellig_am: null,
-      kenntnis_am: null,
-      zinsregeln: [],
-      aufgeteilt_am: null,
-    },
-  ],
-  ereignisse: [
-    {
-      id: "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
-      typ: "zahlung",
-      datum: "2025-02-03",
-      versaeumnisurteil: false,
-      bekanntgabe_am: null,
-      gericht_land: null,
-      betrag: "150.00",
-      storniert: false,
-    },
-  ],
-  berechnung: {
-    hauptforderung: "850.00",
-    zinsen: "12.34",
-    kosten: "0.00",
-    restschuld: "862.34",
-    ueberzahlung: "0.00",
-    nebenforderung: "0.00",
-    abschnitte: [],
-  },
-  fristen: [
-    {
-      name: "Widerspruch gegen Mahnbescheid",
-      norm: "§ 692 Abs. 1 Nr. 3, § 694 Abs. 1 ZPO",
-      ausloeser: "zustellung_mahnbescheid",
-      ende: "2025-03-17",
-      art: "prozessual",
-      warnstufen: [],
-      hinweis: null,
-    },
-  ],
-  verjaehrung: [],
-  verjaehrung_ohne_behauptete_titel: null,
-  verjaehrung_pflichthinweis: "Verjährung tritt nicht von selbst ein.",
-  hinweis_oeffentlich_rechtlich: null,
-  status: {
-    status: "mahnverfahren",
-    merkmale: [],
-    aufgaben: [],
-    ausgeglichen_am: null,
-    hinweise: [],
-    warnungen: [],
-  },
-  hinweise: [],
-  loeschung: { moeglich: false, ereignisse: 1, dokumente: 0, wiedervorlagen: 0, glaeubiger: true },
-  irrtuemlich: { geschlossen: false, moeglich: true, stornos: 3, grund: null },
-  stufe: "eigentuemer",
-  fehlende_angaben: null,
-};
 const OHNE_BUCHUNGEN = {
   ...DETAIL,
   bestandteile: [],
@@ -137,12 +48,14 @@ const IRRTUEMLICH = {
 describe("Akte", () => {
   it("zeigt Restschuld, Status, Fristen und Zahlungen", async () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
-    render(<Akte id={ID} />);
+    const { rerender } = render(<Akte id={ID} />);
     expect(await screen.findByRole("heading", { name: "Muster Inkasso" })).toBeTruthy();
-    expect(screen.getByText("862,34 €")).toBeTruthy();
+    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34 €");
     expect(screen.getByText("Mahnverfahren")).toBeTruthy();
     expect(screen.getByText("17.03.2025")).toBeTruthy();
+    rerender(<Akte id={ID} reiter="verlauf" />);
     expect(screen.getByRole("button", { name: "Stornieren" })).toBeTruthy();
+    rerender(<Akte id={ID} reiter="forderung" />);
     expect(screen.getByText("Verjährung tritt nicht von selbst ein.")).toBeTruthy();
   });
 
@@ -163,7 +76,7 @@ describe("Akte", () => {
       ],
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitBestandteilen });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="forderung" />);
     const tabelle = (await screen.findByText("Bestandteile der Akte")).closest("table");
     expect(tabelle).toBeTruthy();
     const kopf = [...(tabelle?.querySelectorAll("thead th") ?? [])].map((z) => z.textContent);
@@ -219,7 +132,7 @@ describe("Akte", () => {
         ],
       },
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="forderung" />);
     const mit = (await screen.findByText("Verjährung mit dem behaupteten Titel")).closest("table");
     const ohne = screen.getByText("Verjährung ohne den behaupteten Titel").closest("table");
     expect(mit?.textContent).toContain("17.05.2052");
@@ -305,7 +218,7 @@ describe("Akte", () => {
           ],
         },
       });
-      render(<Akte id={ID} />);
+      render(<Akte id={ID} reiter="forderung" />);
       const mit = (await screen.findByText("Verjährung mit dem behaupteten Titel")).closest(
         "table",
       );
@@ -333,7 +246,7 @@ describe("Akte", () => {
           verjaehrung_ohne_behauptete_titel: [zinsen],
         },
       });
-      render(<Akte id={ID} />);
+      render(<Akte id={ID} reiter="forderung" />);
       const mit = (await screen.findByText("Verjährung mit dem behaupteten Titel")).closest(
         "table",
       );
@@ -358,7 +271,7 @@ describe("Akte", () => {
           verjaehrung_ohne_behauptete_titel: [offen],
         },
       });
-      render(<Akte id={ID} />);
+      render(<Akte id={ID} reiter="forderung" />);
       const mit = (await screen.findByText("Verjährung mit dem behaupteten Titel")).closest(
         "table",
       );
@@ -385,16 +298,20 @@ describe("Akte", () => {
         status: 204,
       }),
     });
-    const { container } = render(<Akte id={ID} />);
-    expect(await screen.findAllByText(hinweis)).toHaveLength(2);
+    const { container, rerender } = render(<Akte id={ID} />);
+    // Im Überblick statt der Fristen, in der Forderung statt der Verjährung.
+    expect(await screen.findAllByText(hinweis)).toHaveLength(1);
     expect(screen.getByText(/· öffentlich-rechtlich/)).toBeTruthy();
     expect(screen.queryByText("17.03.2025")).toBeNull();
     expect(screen.queryByText("Keine Fristen.")).toBeNull();
-    expect(screen.queryByText("Verjährung tritt nicht von selbst ein.")).toBeNull();
     // Restschuld und Status wie bei jeder Akte.
-    expect(screen.getByText("862,34 €")).toBeTruthy();
+    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34 €");
     expect(screen.getByText("Mahnverfahren")).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
+    rerender(<Akte id={ID} reiter="forderung" />);
+    expect(screen.getAllByText(hinweis)).toHaveLength(1);
+    expect(screen.queryByText("Verjährung tritt nicht von selbst ein.")).toBeNull();
+    rerender(<Akte id={ID} reiter="einstellungen" />);
     fireEvent.click(
       screen.getByRole("button", { name: "Kennzeichen „öffentlich-rechtlich“ entfernen" }),
     );
@@ -412,7 +329,7 @@ describe("Akte", () => {
         status: 204,
       }),
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="einstellungen" />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Als öffentlich-rechtlich kennzeichnen" }),
     );
@@ -424,7 +341,7 @@ describe("Akte", () => {
       [`/api/verbindlichkeiten/akten/${ID}`]: { ...DETAIL, stufe: "lesen" },
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="einstellungen" />);
     expect(await screen.findByText(/Du darfst sie nur lesen/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /öffentlich-rechtlich/ })).toBeNull();
   });
@@ -458,7 +375,7 @@ describe("Akte", () => {
         ],
       },
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="forderung" />);
     const tabelle = (await screen.findByText("Verjährung je Gegenstand")).closest("table");
     const zeilen = [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((z) =>
       [...z.children].slice(0, 3).map((zelle) => zelle.textContent),
@@ -524,7 +441,7 @@ describe("Akte", () => {
       ],
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitVerjaehrung });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="forderung" />);
     const tabelle = (await screen.findByText("Verjährung je Gegenstand")).closest("table");
     expect(tabelle).toBeTruthy();
     const zeilen = [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((zeile) =>
@@ -553,7 +470,7 @@ describe("Akte", () => {
         nicht_lesbar: [],
       },
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="notizen" />);
     expect(await screen.findByText(/eröffnet am 01\.03\.2024/)).toBeTruthy();
     expect(await screen.findByText("Werkvertrag")).toBeTruthy();
     expect(
@@ -599,8 +516,8 @@ describe("Akte", () => {
       ],
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitSchriftverkehr });
-    render(<Akte id={ID} />);
-    const link = await screen.findByRole("link", { name: "Chronik und Schriftverkehr" });
+    render(<Akte id={ID} reiter="verlauf" />);
+    const link = await screen.findByRole("link", { name: "Chronik" });
     expect(link.getAttribute("href")).toBe(`#/akten/${ID}/chronik`);
     expect(screen.getByText(/Ein Schriftverkehr steht/).textContent).toBe(
       "Ein Schriftverkehr steht in der Chronik.",
@@ -630,7 +547,7 @@ describe("Akte", () => {
       ],
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitRatenplan });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="verlauf" />);
     expect(await screen.findByText("Rate 50,00 €")).toBeTruthy();
   });
 
@@ -660,10 +577,11 @@ describe("Akte", () => {
       },
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: bestritten });
-    render(<Akte id={ID} />);
+    const { rerender } = render(<Akte id={ID} />);
     expect(
       await screen.findByText("Bestritten (teilweise bestritten: 250,50 €, seit 01.03.2025)"),
     ).toBeTruthy();
+    rerender(<Akte id={ID} reiter="verlauf" />);
     // Angabe, keine Rechengröße: in der Spalte Betrag steht nichts.
     const zeile = screen.getByText("teilweise bestritten: 250,50 €").closest("tr")!;
     expect(zeile.querySelector(".kern-table__cell--numeric")!.textContent).toBe("–");
@@ -718,13 +636,14 @@ describe("Akte", () => {
       },
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: vergleich });
-    render(<Akte id={ID} />);
+    const { rerender } = render(<Akte id={ID} />);
     expect(
       await screen.findByText(
         "Vergleich angeboten (600,00 €, vom Gläubiger, gültig bis 31.07.2025, seit 01.03.2025), " +
           "Vergleich vereinbart (550,00 €, zahlbar bis 31.12.2025, Rate 50,00 €, seit 01.04.2025)",
       ),
     ).toBeTruthy();
+    rerender(<Akte id={ID} reiter="verlauf" />);
     const angebot = screen.getByText("vom Gläubiger, gültig bis 31.07.2025").closest("tr")!;
     expect(angebot.querySelector(".kern-table__cell--numeric")!.textContent).toBe("600,00 €");
     const vereinbart = screen.getByText("zahlbar bis 31.12.2025, Rate 50,00 €").closest("tr")!;
@@ -751,7 +670,7 @@ describe("Akte", () => {
       ],
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: erlass });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="verlauf" />);
     const zeile = (await screen.findByText("ein Betrag, nur auf: Hauptforderung")).closest("tr")!;
     expect(zeile.textContent).toContain("Erlass");
     expect(zeile.querySelector(".kern-table__cell--numeric")!.textContent).toBe("50,00 €");
@@ -832,7 +751,8 @@ describe("Akte", () => {
     const ruhend = { ...DETAIL, status: { ...DETAIL.status, merkmale: ["ruhend"] } };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: ruhend });
     render(<Akte id={ID} />);
-    expect(await screen.findByText("Ruht")).toBeTruthy();
+    // Als Etikett im Kopf und unter den Merkmalen.
+    expect(await screen.findAllByText("Ruht")).toHaveLength(2);
     expect(screen.getByText(/Fristen und Verjährung laufen weiter/)).toBeTruthy();
     // Die Fristen stehen weiter da.
     expect(screen.getByText("17.03.2025")).toBeTruthy();
@@ -859,7 +779,7 @@ describe("Akte", () => {
       ],
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitEintragung });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="verlauf" />);
     expect(
       await screen.findByText(
         "Bekanntgabe 04.03.2025 · DR II 123/26 · Gerichtsvollzieherin Beispiel",
@@ -905,17 +825,18 @@ describe("Akte", () => {
         status: 204,
       }),
     });
-    render(<Akte id={ID} />);
+    const { rerender } = render(<Akte id={ID} reiter="forderung" />);
     expect(await screen.findByRole("heading", { name: "Vertreter und Aktenzeichen" })).toBeTruthy();
-    expect(screen.getByText(/Aktenzeichen AZ-7/)).toBeTruthy();
+    expect(screen.getByText(/Aktenzeichen des Gläubigers AZ-7/)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Beispiel Forderungsdienst" });
     expect(link.getAttribute("href")).toBe(`#/vertreter/${inkasso.id}`);
     expect(screen.getByText("INK-99/25")).toBeTruthy();
     expect(screen.getByText(/Vertreter: Beispiel Forderungsdienst/)).toBeTruthy();
-    // Der Vertreterwechsel nennt den neuen Vertreter in der Ereignisliste.
-    expect(screen.getAllByText("Beispiel Forderungsdienst").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Aktenzeichen INK-99/25 löschen" }));
     await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(true));
+    // Der Vertreterwechsel nennt den neuen Vertreter in der Ereignisliste.
+    rerender(<Akte id={ID} reiter="verlauf" />);
+    expect(screen.getByText("Beispiel Forderungsdienst", { selector: "span" })).toBeTruthy();
   });
 
   it("zeigt die Titel und an der Zustellung den Titel, auf den sie verweist", async () => {
@@ -951,17 +872,18 @@ describe("Akte", () => {
         ],
       },
     });
-    render(<Akte id={ID} />);
+    const { rerender } = render(<Akte id={ID} reiter="forderung" />);
     expect(await screen.findByRole("heading", { name: "Titel" })).toBeTruthy();
-    // Einmal im Abschnitt „Titel“, einmal an der Zustellung.
-    expect(
-      screen.getAllByText("Vollstreckungsbescheid · Amtsgericht Beispielstadt · 25-0000001-0-1"),
-    ).toHaveLength(2);
+    // Einmal im Abschnitt „Titel“, einmal an der Zustellung im Verlauf.
+    const text = "Vollstreckungsbescheid · Amtsgericht Beispielstadt · 25-0000001-0-1";
+    expect(screen.getAllByText(text)).toHaveLength(1);
+    rerender(<Akte id={ID} reiter="verlauf" />);
+    expect(screen.getAllByText(text)).toHaveLength(1);
   });
 
   it("nennt ohne Vertreter den Gläubiger als Schreibenden", async () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="forderung" />);
     expect(
       await screen.findByText("Kein Vertreter am Stichtag – der Gläubiger schreibt selbst."),
     ).toBeTruthy();
@@ -978,7 +900,7 @@ describe("Akte", () => {
       "/api/verbindlichkeiten/vertreter": [inkasso],
       [`POST /api/verbindlichkeiten/akten/${ID}/aktenzeichen`]: { id: "z1" },
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="forderung" />);
     const formular = await screen.findByRole("form", { name: "Aktenzeichen hinzufügen" });
     expect(formular).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Stelle"), { target: { value: "vertreter" } });
@@ -1008,9 +930,11 @@ describe("Akte", () => {
       [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="dokumente" />);
     expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
     expect(await screen.findByText("Zu dieser Akte gibt es noch keine Dokumente.")).toBeTruthy();
+    // Hochgeladen wird über den Dialog im Kopf, nicht in der Liste.
+    expect(screen.queryByRole("form", { name: "Dokument hochladen" })).toBeNull();
   });
 
   it("löscht eine Akte mit Buchungen nicht, sondern verweist aufs Schließen", async () => {
@@ -1018,7 +942,7 @@ describe("Akte", () => {
       [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="einstellungen" />);
     expect(await screen.findByRole("heading", { name: "Akte löschen" })).toBeTruthy();
     expect(screen.getByText(/Diese Akte hat Buchungen/).textContent).toContain(
       "Ereignis „Akte geschlossen“",
@@ -1033,7 +957,7 @@ describe("Akte", () => {
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
       [`DELETE /api/verbindlichkeiten/akten/${ID}`]: new Response(null, { status: 204 }),
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="einstellungen" />);
     fireEvent.click(await screen.findByRole("button", { name: "Akte löschen" }));
     const frage = screen.getByRole("group", { name: /endgültig löschen\?/ });
     expect(frage.textContent).toContain("1 Ereignis");
@@ -1060,7 +984,7 @@ describe("Akte", () => {
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
       [`POST /api/verbindlichkeiten/akten/${ID}/irrtuemlich`]: new Response(null, { status: 204 }),
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="einstellungen" />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Als irrtümlich angelegt schließen" }),
     );
@@ -1091,7 +1015,7 @@ describe("Akte", () => {
       },
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="einstellungen" />);
     expect(await screen.findByText(grund)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
   });
@@ -1101,7 +1025,7 @@ describe("Akte", () => {
       [`/api/verbindlichkeiten/akten/${ID}`]: OHNE_BUCHUNGEN,
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="einstellungen" />);
     await screen.findByRole("button", { name: "Akte löschen" });
     expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
   });
@@ -1111,21 +1035,27 @@ describe("Akte", () => {
       [`/api/verbindlichkeiten/akten/${ID}`]: IRRTUEMLICH,
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    render(<Akte id={ID} />);
+    const { rerender } = render(<Akte id={ID} />);
     expect(
       await screen.findByText(/Diese Akte ist als irrtümlich angelegt geschlossen/),
     ).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Zahlung erfassen" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Ereignis erfassen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Bestandteil hinzufügen" })).toBeNull();
+    // Keine Knopfleiste zum Erfassen.
+    expect(screen.queryByRole("group", { name: "Erfassen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Zahlung erfassen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ereignis erfassen" })).toBeNull();
+    rerender(<Akte id={ID} reiter="verlauf" />);
     expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
+    rerender(<Akte id={ID} reiter="einstellungen" />);
     expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
+    rerender(<Akte id={ID} reiter="forderung" />);
+    expect(screen.queryByRole("button", { name: "Bestandteil hinzufügen" })).toBeNull();
     // Aktenzeichen bleiben pflegbar, damit Post sich der Akte weiter zuordnen lässt (E-59).
     expect(screen.getByRole("form", { name: "Aktenzeichen hinzufügen" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Aktenzeichen AZ-7 löschen" })).toBeTruthy();
     // Titel ebenso: Sie sind Angaben des Nutzers wie die Aktenzeichen.
     expect(screen.getByRole("form", { name: "Titel hinzufügen" })).toBeTruthy();
+    rerender(<Akte id={ID} reiter="dokumente" />);
     // Dokumente bleiben les- und löschbar (P-10). Gewartet wird, bis die Liste geladen ist;
     // sonst fragt sie erst nach dem Test an, wenn fetch schon nicht mehr nachgebildet ist.
     expect(await screen.findByRole("heading", { name: "Dokumente" })).toBeTruthy();
@@ -1141,26 +1071,37 @@ describe("Akte", () => {
       },
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    render(<Akte id={ID} />);
+    const { rerender } = render(<Akte id={ID} />);
     expect(await screen.findByText(/Du darfst sie nur lesen/)).toBeTruthy();
-    expect(screen.getByText("862,34 €")).toBeTruthy();
-    for (const formular of [
-      "Bestandteil",
-      "Zahlung",
-      "Ereignis",
-      "Dokument hochladen",
-      "Aktenzeichen hinzufügen",
-      "Titel hinzufügen",
-    ]) {
-      expect(screen.queryByRole("form", { name: formular })).toBeNull();
-    }
-    expect(screen.queryByRole("button", { name: "Aktenzeichen AZ-7 löschen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Akte löschen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Wer sieht diese Akte?" })).toBeNull();
+    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34 €");
+    // Ohne Recht zum Bearbeiten keine Knöpfe zum Erfassen.
+    expect(screen.queryByRole("group", { name: "Erfassen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /erfassen|anlegen|eintragen|hochladen/ })).toBeNull();
     // Schreiben als Entwurf gehen auch mit „lesen“.
-    expect(screen.getByRole("link", { name: /Schreiben/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Schreiben entwerfen" })).toBeTruthy();
+    for (const reiter of ["verlauf", "forderung", "dokumente", "einstellungen"] as const) {
+      rerender(<Akte id={ID} reiter={reiter} />);
+      for (const formular of [
+        "Bestandteil",
+        "Zahlung",
+        "Ereignis",
+        "Dokument hochladen",
+        "Aktenzeichen hinzufügen",
+        "Titel hinzufügen",
+      ]) {
+        expect(screen.queryByRole("form", { name: formular })).toBeNull();
+      }
+      expect(screen.queryByRole("button", { name: "Aktenzeichen AZ-7 löschen" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Akte löschen" })).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" }),
+      ).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Wer sieht diese Akte?" })).toBeNull();
+    }
+    // Erst nach dem Laden der Liste enden, sonst fragt sie nach dem Test an.
+    rerender(<Akte id={ID} reiter="dokumente" />);
+    expect(await screen.findByText("Zu dieser Akte gibt es noch keine Dokumente.")).toBeTruthy();
   });
 
   it("lässt mit der Stufe „bearbeiten“ erfassen, aber nicht löschen oder freigeben", async () => {
@@ -1168,12 +1109,22 @@ describe("Akte", () => {
       [`/api/verbindlichkeiten/akten/${ID}`]: { ...DETAIL, stufe: "bearbeiten" },
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    render(<Akte id={ID} />);
+    const { rerender } = render(<Akte id={ID} />);
     expect(await screen.findByText(/Du darfst sie lesen und bearbeiten/)).toBeTruthy();
-    for (const formular of ["Bestandteil", "Zahlung", "Ereignis", "Dokument hochladen"]) {
-      expect(screen.getByRole("form", { name: formular })).toBeTruthy();
+    for (const knopf of [
+      "Zahlung erfassen",
+      "Ereignis erfassen",
+      "Wiedervorlage anlegen",
+      "Schriftverkehr eintragen",
+      "Dokument hochladen",
+    ]) {
+      expect(screen.getByRole("button", { name: knopf })).toBeTruthy();
     }
+    rerender(<Akte id={ID} reiter="forderung" />);
+    expect(screen.getByRole("form", { name: "Bestandteil" })).toBeTruthy();
+    rerender(<Akte id={ID} reiter="verlauf" />);
     expect(screen.getByRole("button", { name: "Stornieren" })).toBeTruthy();
+    rerender(<Akte id={ID} reiter="einstellungen" />);
     expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Wer sieht diese Akte?" })).toBeNull();
   });
@@ -1195,7 +1146,7 @@ describe("Akte", () => {
         status: 204,
       }),
     });
-    render(<Akte id={ID} />);
+    render(<Akte id={ID} reiter="einstellungen" />);
     expect(await screen.findByRole("heading", { name: "Wer sieht diese Akte?" })).toBeTruthy();
     expect(screen.queryByText(/Diese Akte gehört einer anderen Person/)).toBeNull();
     fireEvent.change(await screen.findByLabelText("Neue Eigentümerin oder neuer Eigentümer"), {
@@ -1268,7 +1219,7 @@ describe("Akte", () => {
 
     it("zeigt Nebenforderung, was fehlt, und die Verjährung erst nach Aufteilung", async () => {
       bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: UEBERNOMMEN });
-      render(<Akte id={ID} />);
+      const { rerender } = render(<Akte id={ID} />);
       await screen.findByRole("heading", { name: "Muster Inkasso" });
       expect(
         screen.getByText("Nebenforderung, noch nicht aufgeteilt", {
@@ -1277,14 +1228,16 @@ describe("Akte", () => {
       ).toBeTruthy();
       expect(screen.getByText("250,00 €", { selector: "dd" })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "Was fehlt" })).toBeTruthy();
-      expect(screen.getByText("erst nach Aufteilung")).toBeTruthy();
       expect(
         screen.getByRole("button", { name: "Als vollständig markieren" }),
       ).toBeTruthy();
+      rerender(<Akte id={ID} reiter="forderung" />);
+      expect(screen.getByText("erst nach Aufteilung")).toBeTruthy();
       expect(
         screen.getByRole("button", { name: "Nebenforderung aufteilen" }),
       ).toBeTruthy();
       // Das Ereignis der Übernahme bleibt; es lässt sich nicht löschen.
+      rerender(<Akte id={ID} reiter="verlauf" />);
       expect(
         screen.getByText("Stand übernommen", { selector: "td" }),
       ).toBeTruthy();
@@ -1302,7 +1255,7 @@ describe("Akte", () => {
           fehlende_angaben: [],
         },
       });
-      render(<Akte id={ID} />);
+      render(<Akte id={ID} reiter="forderung" />);
       expect(
         await screen.findByText(
           "Nebenforderung, noch nicht aufgeteilt: aufgeteilt am 10.06.2025",
@@ -1326,13 +1279,186 @@ describe("Akte", () => {
     });
   });
 
+  describe("Kopf, Knopfleiste und Reiter (Entwurf vom 21.12.2026)", () => {
+    it("hat je Reiter eine eigene Adresse und markiert den aktuellen", async () => {
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: {
+          ...DETAIL,
+          kopf: { ...DETAIL.kopf, verlauf: 12, dokumente: 1 },
+        },
+        [`/api/verbindlichkeiten/akten/${ID}/wiedervorlagen`]: [],
+      });
+      const { rerender } = render(<Akte id={ID} />);
+      const leiste = await screen.findByRole("navigation", { name: "Bereiche der Akte" });
+      const links = within(leiste).getAllByRole("link");
+      expect(links.map((a) => a.getAttribute("href"))).toEqual([
+        `#/akten/${ID}`,
+        `#/akten/${ID}/verlauf`,
+        `#/akten/${ID}/wiedervorlagen`,
+        `#/akten/${ID}/forderung`,
+        `#/akten/${ID}/notizen`,
+        `#/akten/${ID}/dokumente`,
+        `#/akten/${ID}/einstellungen`,
+      ]);
+      // Zahlen an Verlauf und Dokumente, bei 0 offenen Wiedervorlagen keine.
+      expect(links.map((a) => a.textContent)).toEqual([
+        "Überblick",
+        "Verlauf12 Einträge",
+        "Wiedervorlagen",
+        "Forderung",
+        "Notizen",
+        "Dokumente1 Eintrag",
+        "Einstellungen",
+      ]);
+      expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toEqual([links[0]]);
+      rerender(<Akte id={ID} reiter="wiedervorlagen" />);
+      const aktuell = within(screen.getByRole("navigation", { name: "Bereiche der Akte" }))
+        .getAllByRole("link")
+        .filter((a) => a.getAttribute("aria-current") === "page");
+      expect(aktuell.map((a) => a.textContent)).toEqual(["Wiedervorlagen"]);
+      expect(await screen.findByText("Keine Wiedervorlagen.")).toBeTruthy();
+    });
+
+    it("zeigt in den Kurzangaben, was das Backend liefert, und verlinkt den Reiter", async () => {
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: {
+          ...DETAIL,
+          kopf: {
+            ...DETAIL.kopf,
+            wiedervorlagen: {
+              offen: 3,
+              ueberfaellig: 2,
+              erste_betreff: "Antwort auf das Ratenangebot",
+              erste_faellig_am: "2025-05-02",
+              erste_stand: "ueberfaellig",
+            },
+            verjaehrung: {
+              ...DETAIL.kopf.verjaehrung,
+              stand: "berechnet",
+              ende: "2027-12-31",
+              ampel: "gruen",
+              tage_bis: 914,
+              art: "hauptforderung",
+            },
+            fehlende_angaben: 2,
+          },
+        },
+      });
+      render(<Akte id={ID} />);
+      const wv = (await screen.findByText("2 überfällig")).closest("a")!;
+      expect(wv.getAttribute("href")).toBe(`#/akten/${ID}/wiedervorlagen`);
+      expect(wv.textContent).toContain("Älteste: Antwort auf das Ratenangebot");
+      const vj = screen.getByText("31.12.2027").closest("a")!;
+      expect(vj.getAttribute("href")).toBe(`#/akten/${ID}/forderung?ziel=verjaehrung`);
+      expect(vj.textContent).toContain("Frühestes Ende, Hauptforderung");
+      const wf = screen.getByText("2 Angaben").closest("a")!;
+      expect(wf.getAttribute("href")).toBe(`#/akten/${ID}?ziel=was-fehlt`);
+      // Keine internen Kennungen im Kopf.
+      const kopf = document.querySelector(".fm-aktenkopf")!;
+      expect(kopf.textContent).not.toContain("hauptforderung");
+    });
+
+    it("öffnet Zahlung erfassen als Dialog und schließt ihn mit Escape", async () => {
+      bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
+      render(<Akte id={ID} />);
+      const knopf = await screen.findByRole("button", { name: "Zahlung erfassen" });
+      expect(knopf.className).toContain("kern-btn--primary");
+      expect(screen.queryByRole("form", { name: "Zahlung" })).toBeNull();
+      fireEvent.click(knopf);
+      const dialog = document.querySelector("dialog")!;
+      expect(dialog.open).toBe(true);
+      expect(within(dialog).getByRole("form", { name: "Zahlung" })).toBeTruthy();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      expect(document.querySelector("dialog")).toBeNull();
+      expect(document.activeElement).toBe(knopf);
+    });
+
+    it("erfasst Schriftverkehr im Dialog und bietet danach das Anerkenntnis an (E-57)", async () => {
+      const attrappe = bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+        [`POST /api/verbindlichkeiten/akten/${ID}/schriftverkehr`]: { id: "s1" },
+      });
+      render(<Akte id={ID} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Schriftverkehr eintragen" }));
+      const dialog = document.querySelector("dialog")!;
+      fireEvent.change(within(dialog).getByLabelText("Datum"), {
+        target: { value: "2025-03-05" },
+      });
+      fireEvent.change(within(dialog).getByRole("textbox", { name: /^Text/ }), {
+        target: { value: "Erfundener Brief." },
+      });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+      expect(
+        await within(dialog).findByRole("button", { name: "Als Anerkenntnis erfassen" }),
+      ).toBeTruthy();
+      // Erfasst wird das Anerkenntnis erst auf Klick.
+      expect(
+        anfragen(attrappe).filter((a) => new URL(a.url).pathname.endsWith("/ereignisse")),
+      ).toEqual([]);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Fertig" }));
+      expect(document.querySelector("dialog")).toBeNull();
+    });
+
+    it("lädt nach „Wiedervorlage anlegen“ die Liste im Reiter und die Akte neu", async () => {
+      const liste = `/api/verbindlichkeiten/akten/${ID}/wiedervorlagen`;
+      const attrappe = bildeApiNach({
+        [`GET /api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+        [`GET ${liste}`]: [],
+        [`POST ${liste}`]: { id: "w1" },
+      });
+      render(<Akte id={ID} reiter="wiedervorlagen" />);
+      await screen.findByText("Keine Wiedervorlagen.");
+      const abrufe = (pfad: string) =>
+        anfragen(attrappe).filter(
+          (a) => a.method === "GET" && new URL(a.url).pathname === pfad,
+        ).length;
+      expect(abrufe(liste)).toBe(1);
+      fireEvent.click(screen.getByRole("button", { name: "Wiedervorlage anlegen" }));
+      const dialog = document.querySelector("dialog")!;
+      fireEvent.change(within(dialog).getByLabelText("Betreff"), {
+        target: { value: "Erfundene Rückfrage" },
+      });
+      fireEvent.change(within(dialog).getByLabelText("Fällig am"), {
+        target: { value: "2025-07-15" },
+      });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+      await waitFor(() => expect(abrufe(liste)).toBe(2));
+      expect(abrufe(`/api/verbindlichkeiten/akten/${ID}`)).toBe(2);
+      expect(document.querySelector("dialog")).toBeNull();
+    });
+
+    it("springt aus „Was fehlt“ zum Abschnitt und setzt den Fokus dorthin", async () => {
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: {
+          ...DETAIL,
+          status: { ...DETAIL.status, merkmale: ["stand_uebernommen"] },
+          fehlende_angaben: [
+            { angabe: "titel", bestandteil: null, titel_id: null, ereignis_id: null },
+          ],
+          kopf: { ...DETAIL.kopf, fehlende_angaben: 1 },
+        },
+      });
+      render(<Akte id={ID} reiter="ueberblick" ziel="was-fehlt" />);
+      await screen.findByRole("heading", { name: "Was fehlt" });
+      await waitFor(() => expect(document.activeElement?.id).toBe("was-fehlt"));
+      expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    });
+  });
+
   it("hat keine automatisch erkennbaren Barrieren", async () => {
     bildeApiNach({
       [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
       [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
     });
-    const { container } = render(<Akte id={ID} />);
+    const { container, rerender } = render(<Akte id={ID} />);
     await screen.findByRole("heading", { name: "Muster Inkasso" });
+    expect(await barrieren(container)).toEqual([]);
+    for (const reiter of ["verlauf", "forderung", "einstellungen"] as const) {
+      rerender(<Akte id={ID} reiter={reiter} />);
+      expect(await barrieren(container), reiter).toEqual([]);
+    }
+    rerender(<Akte id={ID} reiter="dokumente" />);
     await screen.findByText("Zu dieser Akte gibt es noch keine Dokumente.");
     expect(await barrieren(container)).toEqual([]);
   });

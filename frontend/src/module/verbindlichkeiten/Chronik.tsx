@@ -45,7 +45,7 @@ function beschreibung(e: Eintrag): string {
 }
 
 export function Chronik({ akteId }: { akteId: string }) {
-  const [akte, setAkte] = useState<Schemas["AkteDetail"] | null>(null);
+  const [akte, setAkte] = useState<Schemas["AkteSeite"] | null>(null);
   const [eintraege, setEintraege] = useState<Eintrag[] | null>(null);
   const [abfrage, setAbfrage] = useState<Abfrage>(OHNE_FILTER);
   const [fehler, setFehler] = useState<string | null>(null);

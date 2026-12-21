@@ -10,7 +10,7 @@ Stand des Schriftstücks (E-60, ``akten.schriftstuecke``).
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.kern.dokumente import (
@@ -98,6 +98,17 @@ def dokumente_der_akte(
         aktendokument(dokument, zuordnung, _belegte_ereignisse(session, dokument.id), bund)
         for dokument, zuordnung in zeilen
     ]
+
+
+def anzahl_dokumente(session: Session, *, akte_id: uuid.UUID) -> int:
+    """Anzahl der Dokumente der Akte, für den Reiter der Aktenseite; Haushalt und Stufe
+    ``lesen`` prüft der Aufrufer."""
+    return (
+        session.scalar(
+            select(func.count()).select_from(AkteDokument).where(AkteDokument.akte_id == akte_id)
+        )
+        or 0
+    )
 
 
 def aktendokument(

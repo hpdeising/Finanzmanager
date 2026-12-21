@@ -16,7 +16,7 @@ import {
   type VertreterWahl,
 } from "./Vertreter";
 
-type Detail = Schemas["AkteDetail"];
+type Detail = Schemas["AkteSeite"];
 type Stelle = Schemas["Stelle"];
 
 /** Wem ein Aktenzeichen gehört, in einer Zeile: die Stelle, beim Vertreter mit Namen. */

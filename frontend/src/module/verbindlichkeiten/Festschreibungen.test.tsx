@@ -153,7 +153,7 @@ describe("festschreibungSperre (E-65)", () => {
   const teil = (art: Schemas["Bestandteilart"]) =>
     ({ kennung: art, art }) as Schemas["BestandteilAusgabe"];
   const akte = (merkmale: string[]) =>
-    ({ status: { merkmale } }) as unknown as Schemas["AkteDetail"];
+    ({ status: { merkmale } }) as unknown as Schemas["AkteSeite"];
 
   it("sperrt bei Stand übernommen", () => {
     expect(festschreibungSperre(akte(["stand_uebernommen"]), [])).toMatch(/vollständig markiert/);

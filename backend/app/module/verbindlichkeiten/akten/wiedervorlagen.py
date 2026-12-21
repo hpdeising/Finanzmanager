@@ -228,6 +228,24 @@ def wiedervorlagen_der_akte(
     return [_daten(zeile, bund) for zeile in zeilen]
 
 
+def offene_der_akte(session: Session, *, akte_id: uuid.UUID) -> list[tuple[str, date]]:
+    """Betreff und Fälligkeit der offenen Wiedervorlagen der Akte, nach Fälligkeit (E-57).
+
+    Ohne Notiz, für den Kopf der Aktenseite; Haushalt und Stufe ``lesen`` prüft der Aufrufer.
+    """
+    zeilen = session.execute(
+        select(WiedervorlageZeile.betreff, WiedervorlageZeile.faellig_am)
+        .where(
+            WiedervorlageZeile.akte_id == akte_id,
+            WiedervorlageZeile.erledigt_am.is_(None),
+        )
+        .order_by(
+            WiedervorlageZeile.faellig_am, WiedervorlageZeile.angelegt_am, WiedervorlageZeile.id
+        )
+    ).all()
+    return [(betreff, faellig_am) for betreff, faellig_am in zeilen]
+
+
 def aendere_wiedervorlage_der_akte(
     session: Session,
     *,

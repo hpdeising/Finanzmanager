@@ -12,7 +12,7 @@ import { Meldung } from "../../kern/Meldung";
 import { ZEILE } from "./Glaeubiger";
 import { NACHWEIS, TITELART } from "./texte";
 
-type Detail = Schemas["AkteDetail"];
+type Detail = Schemas["AkteSeite"];
 type Titelausgabe = Schemas["TitelAusgabe"];
 type Titeleingabe = Schemas["TitelEingabe"];
 type Titelart = Schemas["Titelart"];

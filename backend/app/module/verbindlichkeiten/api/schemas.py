@@ -834,6 +834,70 @@ class AkteDetail(BaseModel):
     stufe: Stufe = Field(description="Was der angemeldete Benutzer an der Akte darf (E-54).")
 
 
+class KopfWiedervorlagen(BaseModel):
+    """Offene Wiedervorlagen der Akte für den Kopf der Aktenseite, ohne Notiz (E-57)."""
+
+    offen: int = Field(description="Anzahl der offenen Wiedervorlagen.")
+    ueberfaellig: int = Field(description="Davon heute überfällig.")
+    erste_betreff: str | None = Field(
+        description="Betreff der offenen Wiedervorlage, die zuerst fällig ist oder war: bei "
+        "überfälligen die älteste. null ohne offene Wiedervorlage."
+    )
+    erste_faellig_am: date | None
+    erste_stand: Wiedervorlagestand | None
+
+
+class KopfVerjaehrung(BaseModel):
+    """Verjährung in einer Angabe für den Kopf der Aktenseite (Kap. 5.5).
+
+    Die Angabe fasst ``verjaehrung`` (und bei einem behaupteten Titel auch
+    ``verjaehrung_ohne_behauptete_titel``) zusammen und rechnet nichts Neues.
+    """
+
+    stand: Literal["berechnet", "ungeklaert", "fehlt", "nicht_berechnet", "keine"] = Field(
+        description=(
+            "``berechnet``: mindestens ein Ende steht fest; ``ungeklaert``: ebenso, aber ein Titel"
+            " ist nur behauptet, das Ende ist das frühere beider Varianten; ``fehlt``: kein Ende,"
+            " weil Angaben fehlen; ``nicht_berechnet``: keine Verjährung berechnet (öffentlich-"
+            "rechtlich, ohne Bundesland oder Stammdaten, siehe ``hinweise``); ``keine``: nichts"
+            " zu berechnen."
+        )
+    )
+    ende: date | None = Field(description="Das früheste Ende aller Gegenstände.")
+    ampel: Ampel | None
+    tage_bis: int | None
+    art: Bestandteilart | None = Field(description="Art des Bestandteils mit dem frühesten Ende.")
+    fehlt: Fehlend | None = Field(
+        description="Was einem Gegenstand ohne Ende fehlt; der erste solche Gegenstand."
+    )
+    fehlt_art: Bestandteilart | None = Field(description="Art des Bestandteils, dem es fehlt.")
+    oeffentlich_rechtlich: bool = Field(
+        description="Nicht berechnet, weil die Forderung öffentlich-rechtlich ist (Kap. 5.5)."
+    )
+
+
+class Aktenkopf(BaseModel):
+    """Kurzangaben im Kopf der Aktenseite und Zahlen an ihren Reitern.
+
+    Die Oberfläche rechnet nichts; sie zeigt diese Angaben nur an.
+    """
+
+    wiedervorlagen: KopfWiedervorlagen
+    verjaehrung: KopfVerjaehrung
+    fehlende_angaben: int | None = Field(
+        description="Anzahl der fehlenden Angaben einer mit Stand übernommenen Akte (E-65); "
+        "null, wenn sie nicht mit Stand übernommen ist oder schon als vollständig markiert."
+    )
+    verlauf: int = Field(description="Anzahl der Einträge im Verlauf: alle Ereignisse der Akte.")
+    dokumente: int = Field(description="Anzahl der Dokumente der Akte.")
+
+
+class AkteSeite(AkteDetail):
+    """Eine Akte wie ``AkteDetail``, dazu der Kopf der Aktenseite (nur in der Web-API)."""
+
+    kopf: Aktenkopf
+
+
 # --- Freigaben (Kap. 11.1, Rechte; E-54) ------------------------------------------------------
 
 

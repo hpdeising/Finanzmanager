@@ -367,3 +367,401 @@ main.fm-inhalt:focus {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+
+/* ---- Aktenseite (Entwurf vom 21.12.2026) -------------------------------------------------- */
+
+/* Schrift und kleine Bausteine des Entwurfs. */
+.fm-leise {
+  color: var(--fm-text-leise);
+}
+
+.fm-klein {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.fm-beschriftung {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fm-abstand-1);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--fm-text-leise);
+}
+
+.fm-kennzahl {
+  font-size: 2.75rem;
+  line-height: 3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-link {
+  color: var(--fm-aktion);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.fm-symbol {
+  flex: none;
+  width: var(--fm-symbol);
+  height: var(--fm-symbol);
+}
+
+.fm-frist-farbe {
+  color: var(--fm-frist);
+}
+
+.fm-neben {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fm-abstand-3) var(--fm-abstand-4);
+}
+
+.fm-neben--eng {
+  gap: var(--fm-abstand-2);
+}
+
+.fm-stapel-eng {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-2);
+  min-width: 0;
+}
+
+/* Ein Knopf, der wie ein Link aussieht, etwa „Anderen Stichtag wählen“. */
+.fm-textknopf {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  /* Mindestens 24 × 24 CSS-Pixel (WCAG 2.2, 2.5.8): 2rem bei 12px Wurzel. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--fm-aktion);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+/* Etikett: Rand und Wort, im dunklen Thema ohne Fläche in Bernstein (tokens.css). */
+.fm-etiketten {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-inhalt .fm-etiketten li {
+  max-width: none;
+}
+
+.fm-etikett {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fm-abstand-1);
+  padding: var(--fm-abstand-1) var(--fm-abstand-3);
+  border: var(--fm-strich) solid var(--fm-linie-stark);
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-flaeche-versenkt);
+  color: var(--fm-text);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fm-etikett .fm-symbol {
+  width: 1rem;
+  height: 1rem;
+}
+
+.fm-etikett--frist {
+  background: var(--fm-frist-flaeche);
+  border-color: var(--fm-frist);
+}
+
+.fm-etikett--frist .fm-symbol {
+  color: var(--fm-frist);
+}
+
+/* Lange Texte kürzen; der ganze Text bleibt im Dokument. */
+.fm-kurz-1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* Pfad über dem Kopf. */
+.fm-pfad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-2);
+  align-items: center;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--fm-text-leise);
+}
+
+/* Kopf der Akte: Name links, Restschuld rechts; darunter Kurzangaben und Knopfleiste. */
+.fm-inhalt section.fm-aktenkopf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-5);
+}
+
+.fm-aktenkopf__oben {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-5);
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.fm-aktenkopf__name {
+  display: flex;
+  gap: var(--fm-abstand-4);
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 28rem;
+}
+
+.fm-aktenkopf__name h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fm-aktenkopf__name p {
+  margin: 0;
+}
+
+.fm-aktenkopf__summe {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--fm-abstand-1);
+  text-align: right;
+}
+
+.fm-monogramm {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-aktion-flaeche);
+  color: var(--fm-aktion);
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+
+/* Kurzangaben: drei Felder nebeneinander, die Hinweise darunter über die ganze Breite. */
+.fm-kurz {
+  display: grid;
+  gap: var(--fm-abstand-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.fm-kurz__feld {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-1);
+  min-width: 0;
+  padding: var(--fm-abstand-3) var(--fm-abstand-4);
+  border: var(--fm-strich) solid var(--fm-linie);
+  border-radius: var(--fm-radius);
+  background: var(--fm-flaeche-versenkt);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.fm-kurz__feld:hover {
+  border-color: var(--fm-linie-stark);
+}
+
+.fm-kurz__feld--ganz {
+  grid-column: 1 / -1;
+}
+
+.fm-kurz__wert {
+  font-weight: 700;
+}
+
+.fm-hinweisliste {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+/* Knopfleiste: „Zahlung erfassen“ zuerst und gefüllt. */
+.fm-aktionsleiste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-2);
+}
+
+.fm-aktionsleiste .kern-btn {
+  gap: var(--fm-abstand-2);
+}
+
+/* Reiter: jeder mit eigener Adresse; der aktuelle trägt aria-current. */
+.fm-reiter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--fm-abstand-1);
+  border-bottom: var(--fm-strich) solid var(--fm-linie);
+}
+
+.fm-reiter__eintrag {
+  /* Bezug für den Text nur für Screenreader an der Zahl: Sonst liegt er außerhalb der
+     waagerecht scrollenden Leiste und macht die Seite breiter. */
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fm-abstand-2);
+  min-height: var(--fm-ziel);
+  padding: 0 var(--fm-abstand-4);
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  color: var(--fm-text-leise);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.fm-reiter__eintrag:hover {
+  color: var(--fm-text);
+}
+
+.fm-reiter__eintrag[aria-current="page"] {
+  color: var(--fm-aktion);
+  border-bottom-color: var(--fm-aktion);
+}
+
+.fm-reiter__zahl {
+  padding: 0 0.4rem;
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-flaeche-versenkt);
+  color: var(--fm-text-leise);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-reiterinhalt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-5);
+}
+
+/* Was die Akte schließt oder löscht, steht abgesetzt am Ende der Einstellungen. */
+.fm-abseits {
+  margin-top: var(--fm-abstand-6);
+  padding-top: var(--fm-abstand-5);
+  border-top: var(--fm-strich-daten) solid var(--fm-linie);
+}
+
+/* Dialog: höchstens 34rem breit, Schleier dahinter. */
+.kern-dialog.fm-dialog {
+  width: min(100% - 2rem, 34rem);
+  max-width: none;
+  border: var(--fm-strich) solid var(--fm-linie);
+  background: var(--fm-flaeche);
+  color: var(--fm-text);
+}
+
+.fm-dialog::backdrop {
+  background: var(--fm-schleier);
+}
+
+.fm-dialog .kern-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fm-abstand-3);
+}
+
+.fm-akte a:focus-visible,
+.fm-akte button:focus-visible,
+.fm-dialog a:focus-visible,
+.fm-dialog button:focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+/* Schmale Fenster: Seitenleiste als kompakte Leiste oben, Reiter waagerecht scrollbar. */
+@media (max-width: 47.99em) {
+  .fm-leiste {
+    padding: var(--fm-abstand-3);
+  }
+
+  .fm-leiste nav {
+    gap: var(--fm-abstand-3);
+  }
+
+  .fm-leiste__liste {
+    gap: var(--fm-abstand-1);
+  }
+
+  .fm-leiste__eintrag {
+    padding: 0 var(--fm-abstand-2);
+    gap: var(--fm-abstand-2);
+  }
+
+  .fm-leiste__fuss {
+    padding-top: var(--fm-abstand-2);
+  }
+
+  .fm-reiter {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .fm-reiter__eintrag {
+    white-space: nowrap;
+  }
+}
+
+/* Sehr schmal (Handy): Restschuld links, kein Monogramm, Knöpfe in zwei Spalten. */
+@media (max-width: 35.99em) {
+  .fm-aktenkopf__summe {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .fm-aktenkopf__name > .fm-monogramm {
+    display: none;
+  }
+
+  .fm-aktionsleiste {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .fm-aktionsleiste .kern-btn {
+    width: 100%;
+    min-width: 0;
+    padding-inline: var(--fm-abstand-2);
+    white-space: normal;
+    text-align: center;
+  }
+
+  .fm-aktionsleiste > .kern-btn--primary {
+    grid-column: 1 / -1;
+  }
+
+  .fm-inhalt section.fm-aktenkopf {
+    padding: var(--fm-abstand-4);
+  }
+}
