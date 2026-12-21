@@ -334,6 +334,9 @@ def test_erste_installation(inst: Installation, tmp_path: Path) -> None:
     ]
     assert "Der Finanzmanager läuft: http://127.0.0.1:8080" in lauf.aus
     assert "Wiederherstellungsschlüssel" in lauf.aus
+    # Pfad für die Konfiguration einer MCP-App (M9c): der Ordner der Installation.
+    assert f"<Installationsverzeichnis> ist dieser Ordner:\n  {inst.ordner}\n" in lauf.aus
+    assert "README, Abschnitt „Sprachmodelle anbinden (MCP)“" in lauf.aus
     # Einmalcode der Einrichtung (Fachkonzept 11.2): in der .env und nur im Terminal.
     codes = werte["FINANZMANAGER_EINMALCODE"]
     assert len(codes) == 1

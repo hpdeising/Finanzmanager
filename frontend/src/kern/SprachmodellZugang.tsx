@@ -7,8 +7,8 @@
 // Mit dem Token zeigt die Seite einen fertigen Eintrag für die Konfiguration einer MCP-App: Die
 // App startet den MCP-Server über stdio im laufenden Backend-Container (docker compose exec). Das
 // Token steht darin nur in "env"; docker compose reicht es mit "-e NAME" ohne Wert weiter, so
-// erscheint es in keiner Befehlszeile und keiner Prozessliste. Den Weg über SSH von einem anderen
-// Rechner beschreibt die Seite erst mit M9c PR 8.
+// erscheint es in keiner Befehlszeile und keiner Prozessliste. Für den Weg über SSH von einem
+// anderen Rechner verweist die Seite auf die Anleitung in der README (Wortlaut: Vorschlag, M9c).
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
@@ -139,7 +139,10 @@ export function SprachmodellZugang() {
           <p className="kern-body" id="sprachmodell-konfiguration-hinweis">
             Eintrag für die Konfiguration der App, mit dem Token. Ersetze{" "}
             <code>{INSTALLATIONSVERZEICHNIS}</code> durch den Ordner, in dem der Finanzmanager
-            installiert ist. Die App muss auf diesem Rechner laufen.
+            installiert ist. So läuft die App auf diesem Rechner. Läuft der Finanzmanager auf
+            einem anderen Rechner, etwa ohne Bildschirm im Heimnetz, startet die App den Befehl
+            über SSH; wie das geht, ohne dass das Token in einer Befehlszeile steht, beschreibt die
+            Anleitung im Abschnitt „Sprachmodelle anbinden (MCP)“.
           </p>
           <pre
             className="fm-konfiguration"

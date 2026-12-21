@@ -85,6 +85,9 @@ describe("Zugang für Sprachmodelle", () => {
     expect(server.env).toEqual({ FINANZMANAGER_MCP_TOKEN: TOKEN });
     expect(server.args.join(" ")).not.toContain(TOKEN);
     expect(screen.getByText(/Ersetze/).textContent).toContain("<Installationsverzeichnis>");
+    expect(screen.getByText(/Ersetze/).textContent).toContain(
+      "Abschnitt „Sprachmodelle anbinden (MCP)“",
+    );
   });
 
   it("zeigt bei bestehendem Zugang kein Token, nur den Stand", async () => {

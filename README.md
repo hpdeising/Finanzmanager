@@ -174,6 +174,50 @@ Das Stammzertifikat ist nicht auf einen Namen beschränkt: Wer den privaten Schl
 
 **Firewall:** Docker öffnet den HTTPS-Port an der Firewall des Rechners vorbei, unter Linux etwa an `ufw`: Eine Regel dort, die den Port sperrt, wirkt nicht. Die Grenze zum Internet ist der Router; deshalb dort keine Portfreigabe für den Finanzmanager einrichten. Alle übrigen Dienste veröffentlicht der Finanzmanager weiterhin nicht oder nur an `127.0.0.1`.
 
+## Sprachmodelle anbinden (MCP)
+
+Auf Wunsch liest eine App mit einem Sprachmodell deine Akten über den MCP-Server des Finanzmanagers: Sie fragt Restschuld und Berechnung ab, entwirft Schreiben und schlägt Zahlungen, Ereignisse, Wiedervorlagen oder Schriftverkehr vor. Ändern kann sie nichts: Ein Vorschlag wirkt erst, wenn du ihn auf der Seite „Vorschläge“ übernimmst. Jeder Zugriff steht im Audit-Log. Welches Modell die App nutzt, entscheidet allein die App. Bei einem Modell in der Cloud gehen die gelesenen Daten an dessen Anbieter; mit einem lokalen Modell in einer App, die MCP über stdio unterstützt, bleiben sie auf deinen Rechnern. Der Finanzmanager speichert keine Schlüssel von KI-Anbietern und öffnet keinen Port dafür.
+
+**Freischalten:** Der Zugang ist aus, bis du ihn auf der Seite „Zugang“ im Abschnitt „Zugang für Sprachmodelle“ mit deinem Passwort freischaltest; jede Person nur für sich. Die Seite zeigt das Zugangstoken genau einmal und dazu einen fertigen Eintrag für die Konfiguration der App. Wer das Token kennt, kann deine Daten lesen; geh damit um wie mit deinem Passwort. Auf derselben Seite widerrufst du den Zugang; das Token gilt dann sofort nicht mehr, auch in einer laufenden Verbindung.
+
+**App auf demselben Rechner:** Den Eintrag aus der Seite „Zugang“ in die Konfigurationsdatei der App übernehmen (bei den meisten Apps der Abschnitt `mcpServers`) und `<Installationsverzeichnis>` durch den Ordner des Finanzmanagers ersetzen; `install.sh` und `install.ps1` nennen ihn am Ende. Unter Windows den Pfad mit `/` schreiben, etwa `C:/Users/erika/finanzmanager/docker-compose.yml`, dann braucht er in der JSON-Datei keine Maskierung. Die App startet damit `docker compose … exec -T -e FINANZMANAGER_MCP_TOKEN backend finanzmanager-mcp`. Das Token steht nur unter `env`; `-e FINANZMANAGER_MCP_TOKEN` ohne Wert reicht es aus der Umgebung weiter, deshalb steht es in keiner Befehlszeile und in keiner Prozessliste.
+
+**Über SSH, etwa für eine VM ohne Bildschirm:** Läuft der Finanzmanager auf einem anderen Rechner im Heimnetz, startet die App denselben Befehl über SSH. Das bleibt stdio, ohne neuen Port; der Rechner braucht nur den SSH-Dienst, den er für die Verwaltung ohnehin hat. Das Token bleibt in der Konfiguration der App, SSH bringt es verschlüsselt als Umgebungsvariable mit (`SendEnv`), und der SSH-Dienst gibt es an den Befehl weiter (`AcceptEnv`).
+
+1. Auf dem Rechner mit dem Finanzmanager einmal erlauben, dass der SSH-Dienst diese eine Variable annimmt (Debian und Ubuntu; auf anderen Systemen heißt der Dienst oft `sshd`, oder die Zeile gehört in `/etc/ssh/sshd_config`):
+
+   ```sh
+   echo 'AcceptEnv FINANZMANAGER_MCP_TOKEN' | sudo tee /etc/ssh/sshd_config.d/finanzmanager-mcp.conf
+   sudo systemctl try-reload-or-restart ssh
+   ```
+
+   `sudo sshd -T | grep -i acceptenv` zeigt danach `FINANZMANAGER_MCP_TOKEN`.
+2. Auf dem Rechner mit der App eine Anmeldung per Schlüssel einrichten, denn die App kann kein Passwort eintippen: `ssh-keygen -t ed25519`, dann `ssh-copy-id erika@finanzen.fritz.box`. Einmal von Hand verbinden und den Fingerabdruck des Rechners bestätigen. Der Benutzer auf dem Rechner braucht dieselben Rechte an Docker wie bei der Installation. Die Probe muss ohne jede Rückfrage durchlaufen:
+
+   ```sh
+   ssh -T erika@finanzen.fritz.box docker compose -f /home/erika/finanzmanager/docker-compose.yml ps
+   ```
+
+3. In der Konfiguration der App statt des Eintrags von der Seite „Zugang“ diesen, mit deinem Rechner, deinem Ordner und dem Token:
+
+   ```json
+   {
+     "mcpServers": {
+       "finanzmanager": {
+         "command": "ssh",
+         "args": [
+           "-o", "SendEnv=FINANZMANAGER_MCP_TOKEN", "-T", "erika@finanzen.fritz.box",
+           "docker", "compose", "-f", "/home/erika/finanzmanager/docker-compose.yml",
+           "exec", "-T", "-e", "FINANZMANAGER_MCP_TOKEN", "backend", "finanzmanager-mcp"
+         ],
+         "env": { "FINANZMANAGER_MCP_TOKEN": "<Zugangstoken>" }
+       }
+     }
+   }
+   ```
+
+So steht das Token auf keinem der beiden Rechner in einer Befehlszeile und damit nicht in der Prozessliste (`ps`). Schreib es deshalb nie in den Befehl, etwa als `FINANZMANAGER_MCP_TOKEN=… docker compose …` hinter `ssh`: Dann stünde es in der Befehlszeile der Shell auf dem Rechner. Leg es auch nicht in einer Datei auf dem Rechner mit dem Finanzmanager ab: Das Token öffnet deinen privaten Schlüssel, und dort liegen schon die verschlüsselten Daten. Antwortet die App mit „Kein gültiger Zugang“, fehlt meist die Zeile `AcceptEnv` oder `SendEnv`, oder der Zugang wurde widerrufen oder neu freigeschaltet. Den ganzen Weg, direkt und über SSH, prüft die CI im Job „Ende zu Ende (Sprachmodell)“.
+
 ## Fehlersuche
 
 **Netz `10.207.52.240/29` belegt:** Der Finanzmanager legt immer, auch ohne Heimnetz-Betrieb, ein Docker-Netz mit dem festen Bereich `10.207.52.240/29` an (Adressen `10.207.52.240` bis `10.207.52.247`). Der Bereich ist fest, weil die Oberfläche die Adresse des HTTPS-Dienstes kennen muss (Sperre je Gerät).
