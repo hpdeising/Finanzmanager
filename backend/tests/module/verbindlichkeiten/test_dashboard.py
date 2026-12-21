@@ -206,6 +206,18 @@ def test_zinszuwachs_ueber_alle_akten() -> None:
     )
     assert gesamt.gesamt == D("4.11") + D("8.22")
     assert [z.betrag for z in gesamt.je_akte] == [D("4.11"), D("8.22")]
+    assert gesamt.nicht_berechnet == 1
+
+
+def test_zinszuwachs_je_akte_nur_ueber_null() -> None:
+    """Akten ohne laufende Zinsen fehlen in der Liste je Akte; Summe und Zählung bleiben."""
+    ohne_zinsen = (Bestandteil("kosten", Bestandteilart.KOSTEN_VERFAHREN, D("50"), []),)
+    gesamt = zinszuwachs([stand(bestandteile=ohne_zinsen), stand(), stand(berechnet=False)], HEUTE)
+    assert gesamt.gesamt == D("4.11")
+    assert [z.betrag for z in gesamt.je_akte] == [D("4.11")]
+    assert gesamt.nicht_berechnet == 1
+    leer = zinszuwachs([stand(bestandteile=ohne_zinsen)], HEUTE)
+    assert (leer.gesamt, leer.je_akte, leer.nicht_berechnet) == (D("0.00"), (), 0)
 
 
 # --- Raten -------------------------------------------------------------------------------------

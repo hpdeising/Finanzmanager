@@ -41,6 +41,14 @@
 // die leere Seite. Ob die Zahlung danach erfasst ist, prüft die CI über die API. Die CI ruft es
 // so im Job „Ende zu Ende (Sprachmodell)“ auf.
 //
+// Mit FM_MASSENFALL=1 nimmt das Skript nur die Übersicht mit echten Datenmengen auf (Kap. 10):
+// Es legt über die Schnittstelle einen erfundenen Massenfall an, 42 Akten ohne Zinsregel und 46
+// offene Wiedervorlagen, 40 davon überfällig, mit Betreffs bis 300 Zeichen. Bei 1920, 1366 und
+// 390 px prüft es die Reihenfolge der Widgets, fm-breit, dass keine Karte gestreckt ist, kein
+// gekürzter Text über zwei Zeilen geht, keine Kachel abschneidet, das Widget Zinszuwachs keine
+// Akte ohne Zinsen nennt und Wiedervorlagen nur zehn zeigt; bei 1366 px klappt es alle auf und
+// wieder zu und prüft aria-expanded und den Fokus. Die CI ruft es so zuletzt auf.
+//
 // Geprüft wird, unabhängig von den Fotos:
 // - Die Wurzel hat 75 % der Schriftgröße des Browsers (bei der Vorgabe 16 px also 12 px).
 // - Bei 320 CSS-Pixeln Breite scrollen Übersicht und Akte nicht waagerecht (WCAG 2.2, 1.4.10);
@@ -84,6 +92,7 @@ const ZWEITE = process.env.FM_ZWEITE_PERSON ?? "";
 const ZWEITES_PASSWORT = process.env.FM_ZWEITES_PASSWORT ?? "";
 const NUR_RUECKKEHR = process.env.FM_RUECKKEHR === "1";
 const NUR_VORSCHLAEGE = process.env.FM_VORSCHLAEGE === "1";
+const NUR_MASSENFALL = process.env.FM_MASSENFALL === "1";
 
 /** Breiten der Fotos: großer Bildschirm, Notebook, Handy. */
 export const GROESSEN = [
@@ -1488,6 +1497,235 @@ async function vorschlaege(browser) {
   process.stdout.write("Vorschläge übernommen und verworfen, aufgenommen.\n");
 }
 
+/** Größe des erfundenen Massenfalls: Akten ohne Zinsregel und offene Wiedervorlagen. */
+const MASSENFALL = { akten: 42, wiedervorlagen: 46, ueberfaellig: 40 };
+
+/** Reihenfolge der Widgets auf der Übersicht (Fachkonzept Kap. 10). */
+const REIHENFOLGE = [
+  "Sicherung",
+  "Fristen",
+  "Wiedervorlagen",
+  "Nachwirkung",
+  "Restschuld",
+  "Raten",
+  "Zinszuwachs",
+  "Status",
+  "Liquidität",
+];
+
+/** Widgets mit einer Tabelle aus mehr als zwei Spalten; sie tragen fm-breit. */
+const BREIT = ["Fristen", "Wiedervorlagen", "Nachwirkung", "Raten"];
+
+/** Erfundene Gläubiger des Massenfalls, darunter ein sehr langer Name. */
+const MASSENGLAEUBIGER = [
+  "Beispiel Forderungsmanagement GmbH",
+  "Muster Inkasso AG",
+  "Erste Beispielhafte Forderungsmanagement- und Inkassogesellschaft für Testzwecke mbH & Co. KG",
+  "Testversand Beispielstadt",
+  "Musterwerke Energie und Wasser",
+  "Beispielbank Kreditabteilung",
+  "Fantasie Mobilfunk Deutschland",
+];
+
+/** Bausteine erfundener Betreffs; einer mit einem sehr langen Wort ohne Trennstelle. */
+const BAUSTEINE = [
+  "Antwort auf das Schreiben zur Forderungsaufstellung abwarten",
+  "Nachweis über die Abtretung der Forderung angefordert, ohne Nachweis keine Zahlung",
+  "Kontoauszüge für den Zeitraum der Ratenzahlung heraussuchen und belegen",
+  "Forderungsaufstellungsnachforderungsschreibenzustellungsnachweisanforderung",
+  "Rückruf der Sachbearbeitung zur Höhe der Inkassokosten",
+];
+
+/** Erfundener Betreff; jeder vierte ist genau 300 Zeichen lang, die Grenze des Felds. */
+function massenbetreff(nummer) {
+  if (nummer % 4 === 0) {
+    let text = `${nummer + 1}. `;
+    for (let i = nummer; text.length < 300; i++) {
+      text += `${BAUSTEINE[i % BAUSTEINE.length]}; `;
+    }
+    return text.slice(0, 300).trimEnd();
+  }
+  const anzahl = (nummer % 4) - 1;
+  return [nummer, nummer + 1, nummer + 2]
+    .slice(0, anzahl + 1)
+    .map((i) => BAUSTEINE[i % BAUSTEINE.length])
+    .join("; ");
+}
+
+/**
+ * Legt den erfundenen Massenfall über die Schnittstelle an, wie die Oberfläche es täte: Akten
+ * ohne Zinsregel, deren Zinszuwachs 0,00 € ist, und offene, meist überfällige Wiedervorlagen
+ * mit Betreffs bis 300 Zeichen.
+ */
+async function legeMassenfallAn(browser) {
+  const kontext = await browser.newContext(DEUTSCH);
+  const anfrage = kontext.request;
+  const anmeldung = await anfrage.post(`${ADRESSE}/api/anmeldung`, {
+    data: { anmeldename: ANMELDENAME, passwort: PASSWORT },
+  });
+  if (!anmeldung.ok()) {
+    throw new Error(`Anmeldung für den Massenfall: ${anmeldung.status()}`);
+  }
+  const csrf = (await anmeldung.json()).csrf_token;
+  const sende = async (pfad, daten) => {
+    const antwort = await anfrage.post(`${ADRESSE}${pfad}`, {
+      data: daten,
+      headers: { "X-CSRF-Token": csrf },
+    });
+    if (!antwort.ok()) {
+      throw new Error(`POST ${pfad}: ${antwort.status()}`);
+    }
+    return (await antwort.json()).id;
+  };
+  const V = "/api/verbindlichkeiten";
+  const glaeubiger = [];
+  for (const name of MASSENGLAEUBIGER) {
+    glaeubiger.push(await sende(`${V}/glaeubiger`, { name }));
+  }
+  const akten = [];
+  for (let i = 0; i < MASSENFALL.akten; i++) {
+    const akte = await sende(`${V}/akten`, {
+      glaeubiger_id: glaeubiger[i % glaeubiger.length],
+      aktenzeichen_glaeubiger: `MF-${String(i + 1).padStart(4, "0")}/2026`,
+    });
+    await sende(`${V}/akten/${akte}/bestandteile`, {
+      kennung: "hauptforderung",
+      art: "hauptforderung",
+      betrag: (120 + i * 37.5).toFixed(2),
+      zinsregeln: [],
+    });
+    akten.push(akte);
+  }
+  const kategorien = ["wiedervorlage", "frist_gegenseite", "eigene_frist", "kontrolle"];
+  // Die meisten überfällig, die übrigen heute, bald oder später fällig.
+  const spaeter = [0, 2, 5, 12, 30, 60];
+  for (let i = 0; i < MASSENFALL.wiedervorlagen; i++) {
+    const tage =
+      i < MASSENFALL.ueberfaellig ? -(1 + 3 * i) : spaeter[i - MASSENFALL.ueberfaellig];
+    await sende(`${V}/akten/${akten[i % akten.length]}/wiedervorlagen`, {
+      betreff: massenbetreff(i),
+      kategorie: kategorien[i % kategorien.length],
+      faellig_am: tagAb(tage),
+    });
+  }
+  await kontext.close();
+  process.stdout.write(
+    `Massenfall angelegt: ${MASSENFALL.akten} Akten, ${MASSENFALL.wiedervorlagen} Wiedervorlagen.\n`,
+  );
+}
+
+/**
+ * Titel der Kacheln, ob sie breit sind, der leere Raum unter ihrem Inhalt (mehr als ein Pixel
+ * heißt: gestreckt) und gekürzte Texte, die über zwei Zeilen gehen oder keinen title tragen.
+ */
+async function kachelnDerUebersicht(seite) {
+  return seite.evaluate(() => {
+    const kacheln = [...document.querySelectorAll(".fm-widget")].map((k) => {
+      const stil = getComputedStyle(k);
+      const kind = k.lastElementChild;
+      const letztes = kind
+        ? kind.getBoundingClientRect().bottom + parseFloat(getComputedStyle(kind).marginBottom)
+        : 0;
+      return {
+        titel: k.querySelector("h2")?.textContent ?? "?",
+        breit: k.classList.contains("fm-breit"),
+        leer:
+          k.getBoundingClientRect().bottom -
+          letztes -
+          parseFloat(stil.paddingBottom) -
+          parseFloat(stil.borderBottomWidth),
+      };
+    });
+    const zuHoch = [];
+    for (const text of document.querySelectorAll(".fm-widget .fm-zwei-zeilen")) {
+      const zeile = parseFloat(getComputedStyle(text).lineHeight);
+      if (text.getBoundingClientRect().height > 2 * zeile + 1) {
+        zuHoch.push(text.textContent.slice(0, 40));
+      }
+      if (text.getAttribute("title") !== text.textContent) {
+        zuHoch.push(`title fehlt: ${text.textContent.slice(0, 40)}`);
+      }
+    }
+    return { kacheln, zuHoch };
+  });
+}
+
+/**
+ * Übersicht mit dem Massenfall (Fachkonzept Kap. 10): Reihenfolge, breite Kacheln, Kürzung
+ * langer Texte, nur zehn Wiedervorlagen mit Knopf zum Aufklappen und Zinszuwachs ohne die Akten
+ * ohne Zinsen. Fotos bei 1920, 1366 und 390 px; aufgeklappt bei 1366 px.
+ */
+async function massenfall(browser) {
+  await legeMassenfallAn(browser);
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await ruhig(seite);
+    const kachel = seite.getByRole("region", { name: "Wiedervorlagen", exact: true });
+    const knopf = kachel.getByRole("button", { name: /^Alle \d+ anzeigen$/ });
+    await knopf.waitFor();
+    const zeilen = kachel.locator("tbody tr");
+    if ((await zeilen.count()) !== 10) {
+      melde(`Massenfall bei ${groesse.name}: ${await zeilen.count()} statt 10 Wiedervorlagen`);
+    }
+    if ((await knopf.getAttribute("aria-expanded")) !== "false") {
+      melde(`Massenfall bei ${groesse.name}: aria-expanded vor dem Aufklappen nicht false`);
+    }
+    const zins = seite.getByRole("region", { name: "Zinszuwachs", exact: true });
+    if ((await zins.getByText(/MF-\d{4}/).count()) > 0) {
+      melde(`Massenfall bei ${groesse.name}: Zinszuwachs nennt Akten ohne Zinsen`);
+    }
+    const { kacheln, zuHoch } = await kachelnDerUebersicht(seite);
+    const titel = kacheln.map((k) => k.titel);
+    if (titel.join("|") !== REIHENFOLGE.join("|")) {
+      melde(`Massenfall bei ${groesse.name}: Reihenfolge ${titel.join(", ")}`);
+    }
+    const breit = kacheln.filter((k) => k.breit).map((k) => k.titel);
+    if (breit.join("|") !== BREIT.join("|")) {
+      melde(`Massenfall bei ${groesse.name}: fm-breit an ${breit.join(", ")}`);
+    }
+    // Keine Kachel ist höher als ihr Inhalt, auch neben einer höheren in derselben Zeile.
+    for (const k of kacheln) {
+      if (k.leer > 1) {
+        melde(`Massenfall bei ${groesse.name}: Kachel „${k.titel}“ um ${k.leer} px gestreckt`);
+      }
+    }
+    for (const text of zuHoch) {
+      melde(`Massenfall bei ${groesse.name}: über zwei Zeilen: ${text}`);
+    }
+    for (const fund of await kachelBefunde(seite)) {
+      melde(`Massenfall bei ${groesse.name}: ${fund}`);
+    }
+    await foto(seite, groesse, "uebersicht-massenfall");
+    if (groesse.name === "1366x768") {
+      const anzahl = Number((await knopf.textContent()).match(/\d+/)[0]);
+      await knopf.click();
+      const zu = kachel.getByRole("button", { name: "Weniger anzeigen" });
+      await zu.waitFor();
+      const alle = await zeilen.count();
+      if (alle !== anzahl || alle < MASSENFALL.wiedervorlagen) {
+        melde(`Massenfall: aufgeklappt ${alle} statt ${anzahl} Wiedervorlagen`);
+      }
+      const fokus = await seite.evaluate(() => document.activeElement?.textContent ?? "");
+      if (fokus !== "Weniger anzeigen" || (await zu.getAttribute("aria-expanded")) !== "true") {
+        melde(`Massenfall: nach dem Aufklappen Fokus auf „${fokus}“`);
+      }
+      await foto(seite, groesse, "uebersicht-massenfall-alle");
+      await zu.click();
+      await knopf.waitFor();
+      const danach = await seite.evaluate(() => document.activeElement?.textContent ?? "");
+      if (!/^Alle \d+ anzeigen$/.test(danach) || (await zeilen.count()) !== 10) {
+        melde(`Massenfall: nach dem Zuklappen Fokus auf „${danach}“`);
+      }
+    }
+    for (const text of konsole) {
+      melde(`Konsole beim Massenfall (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+  process.stdout.write("Übersicht mit dem Massenfall aufgenommen.\n");
+}
+
 async function main() {
   if (!PASSWORT) {
     throw new Error("FM_PASSWORT fehlt.");
@@ -1506,6 +1744,8 @@ async function main() {
       await rueckkehr(browser);
     } else if (NUR_VORSCHLAEGE) {
       await vorschlaege(browser);
+    } else if (NUR_MASSENFALL) {
+      await massenfall(browser);
     } else {
       await alleSeiten(browser);
     }

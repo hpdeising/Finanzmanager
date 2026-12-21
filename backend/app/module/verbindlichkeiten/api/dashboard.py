@@ -57,21 +57,31 @@ PFAD: Final = "/api/verbindlichkeiten/dashboard"
 
 router = APIRouter(prefix=PFAD, tags=["verbindlichkeiten", "dashboard"])
 
-for _reihenfolge, (_name, _titel) in enumerate(
+# Was man tun muss, steht über dem, was man wissen will (Kap. 10): erst Fristen, Wiedervorlagen
+# und Nachwirkung, dann die Beträge und der Status. Das Widget „Sicherung“ des Kerns steht davor,
+# das des Moduls Liquidität danach. ``breit`` tragen die Widgets mit einer Tabelle aus mehr als
+# zwei Spalten; sie nehmen im Raster der Übersicht zwei Spalten ein, wo zwei nebeneinander passen.
+for _reihenfolge, (_name, _titel, _breit) in enumerate(
     (
-        ("restschuld", "Restschuld"),
-        ("fristen", "Fristen"),
-        ("raten", "Raten"),
-        ("zinszuwachs", "Zinszuwachs"),
-        ("status", "Status"),
-        ("nachwirkung", "Nachwirkung"),
+        ("fristen", "Fristen", True),
         # Titel des Widgets.
-        ("wiedervorlagen", "Wiedervorlagen"),
+        ("wiedervorlagen", "Wiedervorlagen", True),
+        ("nachwirkung", "Nachwirkung", True),
+        ("restschuld", "Restschuld", False),
+        ("raten", "Raten", True),
+        ("zinszuwachs", "Zinszuwachs", False),
+        ("status", "Status", False),
     ),
     start=1,
 ):
     REGISTER.melde_an(
-        Widget(f"verbindlichkeiten.{_name}", _titel, f"{PFAD}/{_name}", reihenfolge=_reihenfolge)
+        Widget(
+            f"verbindlichkeiten.{_name}",
+            _titel,
+            f"{PFAD}/{_name}",
+            reihenfolge=_reihenfolge,
+            breit=_breit,
+        )
     )
 
 Stichtag = Annotated[date | None, Query(description="Stichtag; ohne Angabe heute")]
@@ -220,7 +230,10 @@ class ZinszuwachsWidget(BaseModel):
     """Zinsen, die beim heutigen Stand in 30 Tagen auflaufen, je Akte und zusammen."""
 
     gesamt: Betragstext
-    je_akte: list[ZinszuwachsZeile]
+    je_akte: list[ZinszuwachsZeile] = Field(
+        description="Nur Akten mit Zinszuwachs über 0,00 €; leer, wenn bei keiner Zinsen laufen."
+    )
+    nicht_berechnet: int
 
 
 class StatusAnzahl(BaseModel):
@@ -341,6 +354,7 @@ def zinszuwachs_widget(
     return ZinszuwachsWidget(
         gesamt=z.gesamt,
         je_akte=[ZinszuwachsZeile(akte=_verweis(e.akte), betrag=e.betrag) for e in z.je_akte],
+        nicht_berechnet=z.nicht_berechnet,
     )
 
 

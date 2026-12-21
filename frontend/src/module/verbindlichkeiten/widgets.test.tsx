@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { widgetKomponente } from "../../kern/dashboard/register";
@@ -50,7 +50,11 @@ const ANTWORTEN = {
       deckt_zinszuwachs_nicht: true,
     },
   ],
-  [`${D}/zinszuwachs`]: { gesamt: "4.11", je_akte: [{ akte: AKTE, betrag: "4.11" }] },
+  [`${D}/zinszuwachs`]: {
+    gesamt: "4.11",
+    je_akte: [{ akte: AKTE, betrag: "4.11" }],
+    nicht_berechnet: 0,
+  },
   [`${D}/status`]: { anzahl: [{ status: "tituliert", anzahl: 2 }], nicht_berechnet: 0 },
   [`${D}/nachwirkung`]: {
     aufgaben: [
@@ -158,6 +162,18 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     expect((await screen.findAllByText("4,11 €")).length).toBe(2);
   });
 
+  it("Zinszuwachs ohne laufende Zinsen: ein Satz statt der Tabelle, Summe und Zählung bleiben", async () => {
+    const Zinszuwachs = widgetKomponente("verbindlichkeiten.zinszuwachs")!;
+    bildeApiNach({
+      [`${D}/zinszuwachs`]: { gesamt: "0.00", je_akte: [], nicht_berechnet: 2 },
+    });
+    render(<Zinszuwachs titel="zinszuwachs" pfad={`${D}/zinszuwachs`} />);
+    expect(await screen.findByText("Bei keiner Akte laufen derzeit Zinsen.")).toBeTruthy();
+    expect(screen.getByText("0,00 €")).toBeTruthy();
+    expect(screen.getByText(/2 Akten ohne Berechnung/)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
   it("Akten nach Status", async () => {
     zeige("status");
     expect(await screen.findByText("Tituliert")).toBeTruthy();
@@ -197,6 +213,26 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     expect(screen.getByText(/eingetragen, keine berechneten Fristen/)).toBeTruthy();
   });
 
+  it("Betreff und Akte höchstens zwei Zeilen; der ganze Text bleibt lesbar und im title", async () => {
+    zeige("wiedervorlagen");
+    const betreff = await screen.findByText("Antwort zum Vergleichsangebot");
+    expect(betreff.className).toBe("fm-zwei-zeilen");
+    expect(betreff.getAttribute("title")).toBe("Antwort zum Vergleichsangebot");
+    const link = screen.getByRole("link", { name: "Muster Inkasso (AZ-7)" });
+    expect(link.querySelector(".fm-zwei-zeilen")?.getAttribute("title")).toBe(
+      "Muster Inkasso (AZ-7)",
+    );
+  });
+
+  it("breite Tabellen nennen die Spalte an der Zelle, für schmale Kacheln", async () => {
+    zeige("wiedervorlagen");
+    await screen.findByText("Überfällig");
+    const spalten = [...document.querySelectorAll("tbody tr:first-child td")].map((td) =>
+      td.getAttribute("data-spalte"),
+    );
+    expect(spalten).toEqual([null, null, "Akte oder Gläubiger", "Fällig am"]);
+  });
+
   it.each([
     "restschuld",
     "fristen",
@@ -209,6 +245,69 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     const { container } = zeige(name);
     await screen.findAllByText(/./);
     await new Promise((r) => setTimeout(r, 20));
+    expect(await barrieren(container)).toEqual([]);
+  });
+});
+
+function wiedervorlagen(anzahl: number) {
+  return Array.from({ length: anzahl }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    betreff: `Erfundene Wiedervorlage ${i + 1}`,
+    kategorie: "wiedervorlage",
+    faellig_am: "2025-06-01",
+    stand: "ueberfaellig",
+    tage_bis: -30 + i,
+    akte: AKTE,
+    glaeubiger: { id: "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", name: "Muster Inkasso" },
+  }));
+}
+
+function zeigeWiedervorlagen(anzahl: number) {
+  const Wiedervorlagen = widgetKomponente("verbindlichkeiten.wiedervorlagen")!;
+  bildeApiNach({ [`${D}/wiedervorlagen`]: wiedervorlagen(anzahl) });
+  return render(<Wiedervorlagen titel="wiedervorlagen" pfad={`${D}/wiedervorlagen`} />);
+}
+
+const zeilen = () => document.querySelectorAll("tbody tr").length;
+
+describe("Widget Wiedervorlagen mit vielen Einträgen", () => {
+  it("zeigt die ersten zehn und klappt alle auf und wieder zu; der Fokus bleibt am Knopf", async () => {
+    zeigeWiedervorlagen(12);
+    const knopf = await screen.findByRole("button", { name: "Alle 12 anzeigen" });
+    expect(zeilen()).toBe(10);
+    // Die ersten zehn in der Reihenfolge der Abfrage (Kap. 10).
+    expect(screen.getByText("Erfundene Wiedervorlage 1")).toBeTruthy();
+    expect(screen.getByText("Erfundene Wiedervorlage 10")).toBeTruthy();
+    expect(screen.queryByText("Erfundene Wiedervorlage 11")).toBeNull();
+    expect(knopf.getAttribute("aria-expanded")).toBe("false");
+    const tabelle = document.getElementById(knopf.getAttribute("aria-controls")!);
+    expect(tabelle?.querySelector("table")).toBeTruthy();
+
+    knopf.focus();
+    fireEvent.click(knopf);
+    expect(await screen.findByRole("button", { name: "Weniger anzeigen" })).toBe(knopf);
+    expect(zeilen()).toBe(12);
+    expect(knopf.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(knopf);
+
+    fireEvent.click(knopf);
+    expect(await screen.findByRole("button", { name: "Alle 12 anzeigen" })).toBe(knopf);
+    expect(zeilen()).toBe(10);
+    expect(knopf.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(knopf);
+  });
+
+  it("zeigt genau zehn ohne Knopf", async () => {
+    zeigeWiedervorlagen(10);
+    await screen.findByText("Erfundene Wiedervorlage 10");
+    expect(zeilen()).toBe(10);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("hat aufgeklappt keine automatisch erkennbaren Barrieren", async () => {
+    const { container } = zeigeWiedervorlagen(11);
+    fireEvent.click(await screen.findByRole("button", { name: "Alle 11 anzeigen" }));
+    await screen.findByRole("button", { name: "Weniger anzeigen" });
     expect(await barrieren(container)).toEqual([]);
   });
 });

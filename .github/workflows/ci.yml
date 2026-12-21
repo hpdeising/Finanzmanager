@@ -1370,6 +1370,20 @@ jobs:
             FM_PASSWORT=Testbetrieb-Passwort-1 FM_ZWEITE_PERSON=jonas \
             FM_AUSGABE="$RUNNER_TEMP/bildschirmfotos" node scripts/bildschirmfotos.mjs
 
+      # Übersicht mit echten Datenmengen (Fachkonzept Kap. 10): ein erfundener Massenfall aus
+      # Akten ohne Zinsregel und offenen, meist überfälligen Wiedervorlagen mit Betreffs bis
+      # 300 Zeichen. Das Skript legt ihn über die Schnittstelle an und fotografiert die
+      # Übersicht bei 1920, 1366 und 390 px. Zuletzt, weil er alle späteren Fotos änderte.
+      - name: Übersicht mit Massenfall aufnehmen
+        working-directory: frontend
+        env:
+          FM_MASSENFALL: "1"
+          FM_ADRESSE: http://127.0.0.1:8080
+          FM_ANMELDENAME: erika
+          FM_PASSWORT: Testbetrieb-Passwort-1
+          FM_AUSGABE: ${{ runner.temp }}/bildschirmfotos
+        run: node scripts/bildschirmfotos.mjs
+
       - name: Bildschirmfotos ablegen
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

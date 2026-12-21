@@ -13,7 +13,7 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.dashboard import REGISTER
 from app.kern.haushalt import Betriebsart, Haushalt, lege_haushalt_an
@@ -68,6 +68,7 @@ class WidgetAusgabe(BaseModel):
     kennung: str
     titel: str
     pfad: str
+    breit: bool = Field(description="Breite Tabelle: im Raster zwei Spalten, wo sie passen.")
 
 
 class HaushaltEingabe(BaseModel):
@@ -121,7 +122,8 @@ def lizenzen() -> list[Lizenz]:
 def dashboard() -> list[WidgetAusgabe]:
     """Angemeldete Widgets in ihrer Reihenfolge (Fachkonzept Kap. 10)."""
     return [
-        WidgetAusgabe(kennung=w.kennung, titel=w.titel, pfad=w.pfad) for w in REGISTER.widgets()
+        WidgetAusgabe(kennung=w.kennung, titel=w.titel, pfad=w.pfad, breit=w.breit)
+        for w in REGISTER.widgets()
     ]
 
 

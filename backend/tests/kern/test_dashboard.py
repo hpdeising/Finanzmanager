@@ -18,6 +18,16 @@ def test_anmelden_und_sortieren() -> None:
     assert [w.kennung for w in register.widgets()] == ["test.a", "test.c", "test.b"]
 
 
+def test_breit_meldet_das_modul_an() -> None:
+    """Ohne Angabe ist ein Widget schmal; ``breit`` kommt mit der Anmeldung (Kap. 10)."""
+    register = Widgetregister()
+    register.melde_an(Widget("test.a", "A", "/api/test/a", reihenfolge=1))
+    register.melde_an(Widget("test.b", "B", "/api/test/b", reihenfolge=2, breit=True))
+    assert [w.breit for w in register.widgets()] == [False, True]
+    with pytest.raises(ValueError, match="schon"):
+        register.melde_an(Widget("test.a", "A", "/api/test/a", reihenfolge=1, breit=True))
+
+
 def test_gleiche_anmeldung_zweimal_ist_harmlos() -> None:
     register = Widgetregister()
     widget = Widget("test.a", "A", "/api/test/a", reihenfolge=10)

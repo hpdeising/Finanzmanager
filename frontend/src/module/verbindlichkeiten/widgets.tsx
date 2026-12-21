@@ -2,7 +2,7 @@
 // Dashboard-Widgets des Moduls Verbindlichkeiten (Fachkonzept Kap. 10). Jedes Widget fragt
 // seine Daten selbst ab und zeigt sie als Tabelle; Farben stehen immer auch als Text da.
 // Der Import dieser Datei registriert die Komponenten beim Kern.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { registriereWidget } from "../../kern/dashboard/register";
@@ -38,12 +38,25 @@ function Zustand({ fehler, children }: { fehler: string | null; children: ReactN
   return <>{children ?? <p className="kern-body">Lädt …</p>}</>;
 }
 
+/** Ein langer Text in einer Liste der Übersicht: höchstens zwei Zeilen, dann Auslassung. Der
+ *  ganze Text bleibt im Dokument, für Screenreader, und erscheint beim Darüberfahren. */
+function ZweiZeilen({ text }: { text: string }) {
+  return (
+    <span className="fm-zwei-zeilen" title={text}>
+      {text}
+    </span>
+  );
+}
+
 function AkteLink({ akte }: { akte: Schemas["AkteVerweis"] }) {
+  const name = akte.aktenzeichen
+    ? `${akte.glaeubiger_name} (${akte.aktenzeichen})`
+    : akte.glaeubiger_name;
   return (
     <a className="kern-link" href={`#/akten/${akte.id}`}>
       {/* Ein Element im Link: Als Flex-Container (stil.css, Zielgröße) stellte er Name und
-          Aktenzeichen sonst nebeneinander statt im Fließtext. */}
-      <span>
+          Aktenzeichen sonst nebeneinander statt im Fließtext. Höchstens zwei Zeilen. */}
+      <span className="fm-zwei-zeilen" title={name}>
         {akte.glaeubiger_name}
         {akte.aktenzeichen && (
           <>
@@ -60,13 +73,15 @@ function Tabelle({
   titel,
   kopf,
   children,
+  id,
 }: {
   titel: string;
   kopf: ReactNode;
   children: ReactNode;
+  id?: string;
 }) {
   return (
-    <div className="kern-table-responsive">
+    <div className="kern-table-responsive" id={id}>
       <table className="kern-table">
         <caption className="kern-title">{titel}</caption>
         <thead className="kern-table__header">
@@ -161,16 +176,16 @@ function Fristen() {
             {daten.map((e) => {
               return (
                 <tr key={`${e.akte.id}-${e.frist.name}-${e.frist.ende}`}>
-                  <td className={ZELLE}>
+                  <td className={ZELLE} data-spalte="Ampel">
                     <Ampel ampel={e.ampel} />
                   </td>
                   <td className={ZELLE}>
                     {e.frist.name} ({FRISTART[e.frist.art]}, {e.frist.norm})
                   </td>
-                  <td className={ZELLE}>
+                  <td className={ZELLE} data-spalte="Akte">
                     <AkteLink akte={e.akte} />
                   </td>
-                  <td className={ZELLE}>
+                  <td className={ZELLE} data-spalte="Ende">
                     {formatiereDatum(e.frist.ende)}, {restTage(e.tage_bis)}
                   </td>
                 </tr>
@@ -216,15 +231,17 @@ function Raten() {
                 <td className={ZELLE}>
                   <AkteLink akte={r.akte} />
                 </td>
-                <td className={ZAHL}>
+                <td className={ZAHL} data-spalte="Gezahlt">
                   {formatiereBetrag(r.gezahlt)}
                   <span className="fm-zeile fm-fortschritt">
                     <progress max={100} value={r.fortschritt} aria-hidden="true" />{" "}
                     <span>{r.fortschritt} %</span>
                   </span>
                 </td>
-                <td className={ZAHL}>{formatiereBetrag(r.restschuld)}</td>
-                <td className={ZAHL}>
+                <td className={ZAHL} data-spalte="Restschuld">
+                  {formatiereBetrag(r.restschuld)}
+                </td>
+                <td className={ZAHL} data-spalte="Rate">
                   {r.laufende_rate && formatiereBetrag(r.laufende_rate)}
                   {!r.laufende_rate && !r.vergleichsrate && "–"}
                   {r.vergleichsrate && (
@@ -262,7 +279,11 @@ function Zinszuwachs() {
             Beim heutigen Stand laufen in 30 Tagen rund{" "}
             <strong>{formatiereBetrag(daten.gesamt)}</strong> Zinsen auf.
           </p>
-          {daten.je_akte.length > 0 && (
+          {/* Die Liste nennt nur Akten, bei denen Zinsen laufen (Kap. 10); der Satz ohne
+              Akte ist ein Vorschlag für den Wortlaut. */}
+          {daten.je_akte.length === 0 ? (
+            <p className="kern-body">Bei keiner Akte laufen derzeit Zinsen.</p>
+          ) : (
             <Tabelle
               titel="Zinszuwachs pro Monat je Akte"
               kopf={
@@ -283,6 +304,12 @@ function Zinszuwachs() {
                 </tr>
               ))}
             </Tabelle>
+          )}
+          {daten.nicht_berechnet > 0 && (
+            <p className="kern-body kern-body--small">
+              {ohneBerechnung(daten.nicht_berechnet)}, etwa weil Stammdaten fehlen; sie fehlen
+              in der Summe.
+            </p>
           )}
         </>
       )}
@@ -359,10 +386,12 @@ function Nachwirkung() {
                   <td className={ZELLE}>
                     {AUFGABE[a.typ]} ({a.norm}){a.information ? ", Information" : ""}
                   </td>
-                  <td className={ZELLE}>
+                  <td className={ZELLE} data-spalte="Akte">
                     <AkteLink akte={a.akte} />
                   </td>
-                  <td className={ZELLE}>{formatiereDatum(a.faellig_ab)}</td>
+                  <td className={ZELLE} data-spalte="Fällig ab">
+                    {formatiereDatum(a.faellig_ab)}
+                  </td>
                 </tr>
               ))}
             </Tabelle>
@@ -382,7 +411,7 @@ function Nachwirkung() {
                   <td className={ZELLE}>
                     <AkteLink akte={l.akte} />
                   </td>
-                  <td className={ZELLE}>
+                  <td className={ZELLE} data-spalte="Gelöscht am">
                     {formatiereDatum(l.tag)} ({l.norm})
                   </td>
                 </tr>
@@ -405,55 +434,86 @@ function bisFaellig(tage: number): string {
   return tage === -1 ? "seit 1 Tag" : `seit ${-tage} Tagen`;
 }
 
+/** So viele Wiedervorlagen zeigt das Widget, bis die Person alle aufklappt (Kap. 10). */
+export const WIEDERVORLAGEN_ZUERST = 10;
+
 function Wiedervorlagen() {
   const { daten, fehler } = useDaten(() =>
     api.GET("/api/verbindlichkeiten/dashboard/wiedervorlagen"),
   );
+  const [alle, setAlle] = useState(false);
+  const knopf = useRef<HTMLButtonElement>(null);
+  const tabelle = useId();
+  // Nach dem Zuklappen rückt der Knopf nach oben; er behält den Fokus und bleibt im Blick.
+  useEffect(() => {
+    if (!alle && document.activeElement === knopf.current) {
+      knopf.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [alle]);
+  if (!daten) {
+    return <Zustand fehler={fehler}>{null}</Zustand>;
+  }
+  if (daten.length === 0) {
+    return <p className="kern-body">Keine offenen Wiedervorlagen.</p>;
+  }
+  const sichtbar = alle ? daten : daten.slice(0, WIEDERVORLAGEN_ZUERST);
   return (
-    <Zustand fehler={fehler}>
-      {daten &&
-        (daten.length === 0 ? (
-          <p className="kern-body">Keine offenen Wiedervorlagen.</p>
-        ) : (
-          <Tabelle
-            titel="Offene Wiedervorlagen, überfällige oben; eingetragen, keine berechneten Fristen"
-            kopf={
-              <>
-                <th scope="col">Stand</th>
-                <th scope="col">Wiedervorlage</th>
-                <th scope="col">Akte oder Gläubiger</th>
-                <th scope="col">Fällig am</th>
-              </>
-            }
-          >
-            {daten.map((w) => (
-              <tr key={w.id}>
-                <td className={ZELLE}>
-                  <StandBadge stand={w.stand} />
-                </td>
-                <td className={ZELLE}>
-                  {w.betreff}
-                  <span className="fm-zeile kern-body kern-body--small">
-                    {WIEDERVORLAGEKATEGORIE[w.kategorie]}
-                  </span>
-                </td>
-                <td className={ZELLE}>
-                  {w.akte ? (
-                    <AkteLink akte={w.akte} />
-                  ) : (
-                    <a className="kern-link" href={`#/glaeubiger/${w.glaeubiger.id}`}>
-                      <span>{w.glaeubiger.name} (am Gläubiger)</span>
-                    </a>
-                  )}
-                </td>
-                <td className={ZELLE}>
-                  {formatiereDatum(w.faellig_am)}, {bisFaellig(w.tage_bis)}
-                </td>
-              </tr>
-            ))}
-          </Tabelle>
+    <>
+      <Tabelle
+        id={tabelle}
+        titel="Offene Wiedervorlagen, überfällige oben; eingetragen, keine berechneten Fristen"
+        kopf={
+          <>
+            <th scope="col">Stand</th>
+            <th scope="col">Wiedervorlage</th>
+            <th scope="col">Akte oder Gläubiger</th>
+            <th scope="col">Fällig am</th>
+          </>
+        }
+      >
+        {sichtbar.map((w) => (
+          <tr key={w.id}>
+            <td className={ZELLE}>
+              <StandBadge stand={w.stand} />
+            </td>
+            <td className={ZELLE}>
+              <ZweiZeilen text={w.betreff} />
+              <span className="fm-zeile kern-body kern-body--small">
+                {WIEDERVORLAGEKATEGORIE[w.kategorie]}
+              </span>
+            </td>
+            <td className={ZELLE} data-spalte="Akte oder Gläubiger">
+              {w.akte ? (
+                <AkteLink akte={w.akte} />
+              ) : (
+                <a className="kern-link" href={`#/glaeubiger/${w.glaeubiger.id}`}>
+                  <ZweiZeilen text={`${w.glaeubiger.name} (am Gläubiger)`} />
+                </a>
+              )}
+            </td>
+            <td className={ZELLE} data-spalte="Fällig am">
+              {formatiereDatum(w.faellig_am)}, {bisFaellig(w.tage_bis)}
+            </td>
+          </tr>
         ))}
-    </Zustand>
+      </Tabelle>
+      {daten.length > WIEDERVORLAGEN_ZUERST && (
+        <p>
+          <button
+            ref={knopf}
+            type="button"
+            className="kern-btn kern-btn--tertiary"
+            aria-expanded={alle}
+            aria-controls={tabelle}
+            onClick={() => setAlle(!alle)}
+          >
+            <span className="kern-label">
+              {alle ? "Weniger anzeigen" : `Alle ${daten.length} anzeigen`}
+            </span>
+          </button>
+        </p>
+      )}
+    </>
   );
 }
 
