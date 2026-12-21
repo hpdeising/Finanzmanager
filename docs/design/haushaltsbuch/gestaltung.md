@@ -29,9 +29,9 @@ Die Datei stammt aus dem Branch `design/haushaltsbuch`. Seit dem 21.12.2026 steh
 | Skala | Stufen |
 |---|---|
 | `fm-grau-…` | 0 `#ffffff`, 50 `#f8f9fb`, 100 `#f1f3f6`, 200 `#e3e6eb`, 400 `#9aa2ae`, 500 `#6b7380`, 600 `#4b5260`, 800 `#2c323c`, 850 `#252a33`, 900 `#191d24`, 950 `#0f1217` |
-| `fm-blau-…` | 50 `#ecf4fe`, 100 `#d7e8ff`, 200 `#b3d2fb`, 300 `#89b7f2`, 400 `#5a97e5`, 500 `#2877d3`, 600 `#005bb3`, 700 `#00468d`, 800 `#002f63`, 900 `#001e44` |
+| `fm-blau-…` | 50 `#ecf4fe`, 100 `#d7e8ff`, 200 `#b3d2fb`, 300 `#89b7f2`, 400 `#5a97e5`, 500 `#2877d3`, 600 `#005bb3`, 700 `#00468d`, 800 `#002f63`, 850 `#0b2a52`, 900 `#001e44` |
 | `fm-bernstein-…` | 50 `#fff4e0`, 100 `#ffe1bd`, 300 `#f9b966`, 400 `#e9a034`, 500 `#d78c00`, 600 `#ab6f01`, 700 `#8a5300`, 900 `#3c2607` |
-| `fm-koralle-…` | 50 `#feeeeb`, 100 `#fedbd6`, 300 `#f39d92`, 500 `#e04d41`, 600 `#c02c26`, 700 `#99231d`, 900 `#4a130f` |
+| `fm-koralle-…` | 50 `#feeeeb`, 100 `#fedbd6`, 300 `#f39d92`, 500 `#e04d41`, 600 `#c02c26`, 700 `#99231d`, 900 `#4a130f`, 950 `#3b1f24` |
 | `fm-beere-…` | 100 `#fbdae8`, 300 `#eba6c6`, 400 `#d771a4`, 500 `#c74c8e`, 700 `#7e2757` |
 
 ### Benannte Farben
@@ -47,16 +47,16 @@ Die Datei stammt aus dem Branch `design/haushaltsbuch`. Seit dem 21.12.2026 steh
 | `--fm-linie-stark` | `grau-500` #6b7380 | `grau-500` #6b7380 | Rahmen von Feldern, Kästchen und dem leisen Knopf. |
 | `--fm-aktion` | `blau-700` #00468d | `blau-300` #89b7f2 | Alles Bedienbare: Füllung des Hauptknopfs, Links, Symbol und Wort des gewählten Eintrags. |
 | `--fm-auf-aktion` | `grau-0` #ffffff | `grau-950` #0f1217 | Beschriftung und Symbol auf `--fm-aktion`. |
-| `--fm-aktion-flaeche` | `blau-50` #ecf4fe | `blau-900` #001e44 | Zarte blaue Fläche: gewählter Eintrag der Seitenleiste, aktiver Schritt, Monogramm. |
+| `--fm-aktion-flaeche` | `blau-50` #ecf4fe | `blau-850` #0b2a52 | Zarte blaue Fläche: gewählter Eintrag der Seitenleiste, aktiver Schritt, Monogramm. |
 | `--fm-fokus` | `grau-900` #191d24 | `grau-50` #f8f9fb | Fokusring, 3 px, mit 2 px Abstand. |
 | `--fm-geschafft` | `blau-500` #2877d3 | `blau-400` #5a97e5 | Der gefüllte Teil von Balken und Ring. Nie als Textfarbe. |
 | `--fm-bahn` | `grau-200` #e3e6eb | `grau-800` #2c323c | Der offene Teil von Balken und Ring. |
 | `--fm-erledigt` | `blau-600` #005bb3 | `blau-300` #89b7f2 | Symbol und Rand der Meldung „Erledigt“ und des Etiketts für Erledigtes. |
-| `--fm-erledigt-flaeche` | `blau-50` #ecf4fe | `blau-900` #001e44 | Fläche der Meldung „Erledigt“; Text darauf in `--fm-text`. |
+| `--fm-erledigt-flaeche` | `blau-50` #ecf4fe | `blau-850` #0b2a52 | Fläche der Meldung „Erledigt“; Text darauf in `--fm-text`. |
 | `--fm-frist` | `bernstein-700` #8a5300 | `bernstein-300` #f9b966 | Symbol, Rand und Knoten für Fristen und Warnungen; gelbe Stufe der Ampel. |
 | `--fm-frist-flaeche` | `bernstein-50` #fff4e0 | `grau-850` #252a33 | Fläche der Meldung „Achtung“ und des Etiketts dazu; Text darauf in `--fm-text`. |
 | `--fm-fehler` | `koralle-600` #c02c26 | `koralle-300` #f39d92 | Symbol und Rand von Fehlern; rote Stufe der Ampel. |
-| `--fm-fehler-flaeche` | `koralle-50` #feeeeb | `koralle-900` #4a130f | Fläche der Fehlermeldung; Text darauf in `--fm-text`. |
+| `--fm-fehler-flaeche` | `koralle-50` #feeeeb | `koralle-950` #3b1f24 | Fläche der Fehlermeldung; Text darauf in `--fm-text`. |
 | `--fm-hinweis` | `grau-600` #4b5260 | `grau-400` #9aa2ae | Symbol und Rand der Meldung „Hinweis“: bewusst grau, weil ein Hinweis nichts verlangt. |
 | `--fm-hinweis-flaeche` | `grau-50` #f8f9fb | `grau-850` #252a33 | Fläche der Meldung „Hinweis“; Text darauf in `fm-text`. |
 | `--fm-reihe-1` | `blau-500` #2877d3 | `blau-400` #5a97e5 | Erste Datenreihe in Diagrammen, etwa die Hauptforderung in der Zusammensetzung. |
@@ -78,12 +78,12 @@ Gerechnet nach WCAG 2.1 (relative Leuchtdichte), auf eine Stelle abgeschnitten. 
 | `fm-text-leise` | `fm-flaeche-versenkt` | Text | 4,5:1 | 7,4:1 | 5,5:1 |
 | `fm-aktion` | `fm-flaeche` | Text | 4,5:1 | 9,2:1 | 8,1:1 |
 | `fm-aktion` | `fm-grund` | Text | 4,5:1 | 8,3:1 | 9,0:1 |
-| `fm-aktion` | `fm-aktion-flaeche` | Text | 4,5:1 | 8,3:1 | 7,9:1 |
+| `fm-aktion` | `fm-aktion-flaeche` | Text | 4,5:1 | 8,3:1 | 6,8:1 |
 | `fm-auf-aktion` | `fm-aktion` | Text | 4,5:1 | 9,2:1 | 9,0:1 |
-| `fm-text` | `fm-aktion-flaeche` | Text | 4,5:1 | 15,2:1 | 15,7:1 |
-| `fm-text` | `fm-erledigt-flaeche` | Text | 4,5:1 | 15,2:1 | 15,7:1 |
+| `fm-text` | `fm-aktion-flaeche` | Text | 4,5:1 | 15,2:1 | 13,5:1 |
+| `fm-text` | `fm-erledigt-flaeche` | Text | 4,5:1 | 15,2:1 | 13,5:1 |
 | `fm-text` | `fm-frist-flaeche` | Text | 4,5:1 | 15,5:1 | 13,6:1 |
-| `fm-text` | `fm-fehler-flaeche` | Text | 4,5:1 | 15,0:1 | 14,3:1 |
+| `fm-text` | `fm-fehler-flaeche` | Text | 4,5:1 | 15,0:1 | 14,1:1 |
 | `fm-text` | `fm-hinweis-flaeche` | Text | 4,5:1 | 16,0:1 | 13,6:1 |
 | `fm-fehler` | `fm-flaeche` | Text | 4,5:1 | 5,7:1 | 8,0:1 |
 | `fm-linie-stark` | `fm-flaeche` | Rand | 3,0:1 | 4,7:1 | 3,5:1 |
@@ -92,10 +92,10 @@ Gerechnet nach WCAG 2.1 (relative Leuchtdichte), auf eine Stelle abgeschnitten. 
 | `fm-fokus` | `fm-grund` | Fokusring | 3,0:1 | 15,2:1 | 17,8:1 |
 | `fm-geschafft` | `fm-bahn` | Füllung | 3,0:1 | 3,5:1 | 4,2:1 |
 | `fm-geschafft` | `fm-flaeche` | Füllung | 3,0:1 | 4,4:1 | 5,6:1 |
-| `fm-erledigt` | `fm-erledigt-flaeche` | Symbol, Rand | 3,0:1 | 6,0:1 | 7,9:1 |
+| `fm-erledigt` | `fm-erledigt-flaeche` | Symbol, Rand | 3,0:1 | 6,0:1 | 6,8:1 |
 | `fm-frist` | `fm-frist-flaeche` | Symbol, Rand | 3,0:1 | 5,8:1 | 8,3:1 |
 | `fm-frist` | `fm-flaeche` | Symbol, Rand | 3,0:1 | 6,3:1 | 9,7:1 |
-| `fm-fehler` | `fm-fehler-flaeche` | Symbol, Rand | 3,0:1 | 5,1:1 | 7,2:1 |
+| `fm-fehler` | `fm-fehler-flaeche` | Symbol, Rand | 3,0:1 | 5,1:1 | 7,1:1 |
 | `fm-hinweis` | `fm-hinweis-flaeche` | Symbol, Rand | 3,0:1 | 7,4:1 | 5,5:1 |
 | `fm-reihe-1` | `fm-flaeche` | Datenfarbe | 3,0:1 | 4,4:1 | 5,6:1 |
 | `fm-reihe-2` | `fm-flaeche` | Datenfarbe | 3,0:1 | 4,1:1 | 7,6:1 |

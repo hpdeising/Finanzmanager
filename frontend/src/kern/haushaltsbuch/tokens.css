@@ -2,8 +2,9 @@
 /* Finanzmanager – Haushaltsbuch: Farben, Schrift und Maße als Variablen (--fm-…).
    Übernommen aus dem Entwurf im Branch design/haushaltsbuch (docs/design/haushaltsbuch/stil/
    tokens.css). Farben seit dem 21.12.2026 abweichend: kühles Grau statt warmem Papier, im
-   dunklen Thema Bernstein nie als Fläche und die zweite Reihe #e9a034 (Werte aus dem Entwurf
-   der Aktenseite). Die Kontraste nach WCAG 2.1 AA und die Tabellen in
+   dunklen Thema Bernstein nie als Fläche, die zweite Reihe #e9a034 und die Flächen von Aktion,
+   Erledigt und Fehler ohne Braun (Werte aus dem Entwurf der Aktenseite). Die Kontraste nach
+   WCAG 2.1 AA und die Tabellen in
    docs/design/haushaltsbuch/gestaltung.md prüft haushaltsbuch.test.ts.
    Bauteile verwenden nur die benannten Farben, nie die Skalen.
    Maße in rem: Die Wurzelschrift bleibt 75 % (stil.css). Der Entwurf rechnet mit 100 %; seine
@@ -38,6 +39,7 @@
   --fm-blau-600: #005bb3;
   --fm-blau-700: #00468d;
   --fm-blau-800: #002f63;
+  --fm-blau-850: #0b2a52;
   --fm-blau-900: #001e44;
   /* Skala Bernstein */
   --fm-bernstein-50: #fff4e0;
@@ -56,6 +58,7 @@
   --fm-koralle-600: #c02c26;
   --fm-koralle-700: #99231d;
   --fm-koralle-900: #4a130f;
+  --fm-koralle-950: #3b1f24;
   /* Skala Beere */
   --fm-beere-100: #fbdae8;
   --fm-beere-300: #eba6c6;
@@ -141,16 +144,16 @@
     --fm-linie-stark: var(--fm-grau-500);
     --fm-aktion: var(--fm-blau-300);
     --fm-auf-aktion: var(--fm-grau-950);
-    --fm-aktion-flaeche: var(--fm-blau-900);
+    --fm-aktion-flaeche: var(--fm-blau-850);
     --fm-fokus: var(--fm-grau-50);
     --fm-geschafft: var(--fm-blau-400);
     --fm-bahn: var(--fm-grau-800);
     --fm-erledigt: var(--fm-blau-300);
-    --fm-erledigt-flaeche: var(--fm-blau-900);
+    --fm-erledigt-flaeche: var(--fm-blau-850);
     --fm-frist: var(--fm-bernstein-300);
     --fm-frist-flaeche: var(--fm-grau-850);
     --fm-fehler: var(--fm-koralle-300);
-    --fm-fehler-flaeche: var(--fm-koralle-900);
+    --fm-fehler-flaeche: var(--fm-koralle-950);
     --fm-hinweis: var(--fm-grau-400);
     --fm-hinweis-flaeche: var(--fm-grau-850);
     --fm-reihe-1: var(--fm-blau-400);
@@ -175,16 +178,16 @@
   --fm-linie-stark: var(--fm-grau-500);
   --fm-aktion: var(--fm-blau-300);
   --fm-auf-aktion: var(--fm-grau-950);
-  --fm-aktion-flaeche: var(--fm-blau-900);
+  --fm-aktion-flaeche: var(--fm-blau-850);
   --fm-fokus: var(--fm-grau-50);
   --fm-geschafft: var(--fm-blau-400);
   --fm-bahn: var(--fm-grau-800);
   --fm-erledigt: var(--fm-blau-300);
-  --fm-erledigt-flaeche: var(--fm-blau-900);
+  --fm-erledigt-flaeche: var(--fm-blau-850);
   --fm-frist: var(--fm-bernstein-300);
   --fm-frist-flaeche: var(--fm-grau-850);
   --fm-fehler: var(--fm-koralle-300);
-  --fm-fehler-flaeche: var(--fm-koralle-900);
+  --fm-fehler-flaeche: var(--fm-koralle-950);
   --fm-hinweis: var(--fm-grau-400);
   --fm-hinweis-flaeche: var(--fm-grau-850);
   --fm-reihe-1: var(--fm-blau-400);
