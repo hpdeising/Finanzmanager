@@ -108,7 +108,8 @@ def test_protokolle_suchen_jeden_geschuetzten_wert() -> None:
     # sshd und im Audit-Log, ohne Rücksicht auf Groß- und Kleinschreibung; ein Treffer nennt
     # den Wert nicht.
     assert "docker compose logs --no-color >" in pruefung
-    assert '"$ARBEIT"/*.err "$ARBEIT/ssh/sshd.log"' in pruefung
+    assert 'cat "$ARBEIT"/*.err >>' in pruefung
+    assert 'sudo cat "$ARBEIT/ssh/sshd.log" >>' in pruefung
     assert "FROM audit_log" in pruefung
     assert "zugang = 'sprachmodell' AND aktion = 'lesen'" in pruefung
     assert "grep -qiF --" in pruefung

@@ -331,7 +331,9 @@ schritt_protokolle() {
     test -s "$(a protokolle.txt)"
     grep -q 'finanzmanager.mcp werkzeug=akte dauer_ms=[0-9]* ergebnis=ok' "$(a mcp-direkt.err)" \
         || fehler "Das Protokoll des MCP-Servers fehlt in der Mitschrift."
-    cat "$ARBEIT"/*.err "$ARBEIT/ssh/sshd.log" >> "$(a protokolle.txt)"
+    cat "$ARBEIT"/*.err >> "$(a protokolle.txt)"
+    # Der sshd läuft mit sudo und schreibt sein Protokoll als root.
+    sudo cat "$ARBEIT/ssh/sshd.log" >> "$(a protokolle.txt)"
     docker compose exec -T db psql -U postgres -d finanzmanager -tAc \
         'COPY (SELECT * FROM audit_log) TO STDOUT' > "$(a audit.txt)"
     # S3: Jeder Zugriff des Sprachmodells steht im Audit-Log, mit eigenem Zugang.
