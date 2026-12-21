@@ -28,6 +28,7 @@ class Freigeschaltet:
     benutzer_id: uuid.UUID
     haushalt_id: uuid.UUID
     token: str
+    dek: bytes
 
 
 @pytest.fixture
@@ -46,10 +47,10 @@ def fabrik(app_engine: Engine) -> Iterator[sessionmaker[Session]]:
 @pytest.fixture
 def zugang(fabrik: sessionmaker[Session]) -> Freigeschaltet:
     with fabrik() as session:
-        benutzer, _, _ = mit_schluessel(session)
+        benutzer, dek, _ = mit_schluessel(session)
         token = freischalten(session, benutzer)
         session.commit()
-        return Freigeschaltet(benutzer.id, benutzer.haushalt_id, token)
+        return Freigeschaltet(benutzer.id, benutzer.haushalt_id, token, dek)
 
 
 def oeffne(fabrik: sessionmaker[Session], token: str, **kwargs: Any) -> Verbindung:

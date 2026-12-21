@@ -13,9 +13,12 @@ Erlaubt sind nur neue Zeilen in ``audit_log`` und ``vorschlag``. Ein Werkzeug oh
 das Register nicht zu; ein neues Werkzeug läuft so ohne weiteres Zutun durch diesen Test.
 
 Damit die Werkzeuge der Akten Beispiele haben, besitzt die Person die Beispielakte des Moduls
-Verbindlichkeiten (erfundene Daten).
+Verbindlichkeiten, und damit das Werkzeug ``liquiditaet`` einen Stand mit Notiz liest, einen
+Liquiditätsstand (erfundene Daten).
 """
 
+from datetime import date
+from decimal import Decimal
 from typing import Final
 
 import pytest
@@ -25,7 +28,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.kern.audit import handle_als
 from app.kern.mcp import REGISTER
 from app.kern.module import lade_module
+from app.kern.sicherheit import schluesselbund_des_benutzers
 from app.kern.sicherheit.person import person
+from app.module.liquiditaet.staende import Standangaben, lege_stand_an
 from app.module.verbindlichkeiten.beispiel import lege_beispielakte_an
 from tests.kern.mcp.conftest import Freigeschaltet, oeffne, rufe, text_von
 
@@ -43,6 +48,17 @@ def module_geladen() -> None:
 def mit_akte(fabrik: sessionmaker[Session], zugang: Freigeschaltet) -> Freigeschaltet:
     with fabrik() as session:
         lege_beispielakte_an(session, haushalt_id=zugang.haushalt_id)
+        handle_als(session, zugang.benutzer_id)
+        lege_stand_an(
+            session,
+            person=person(session, zugang.benutzer_id),
+            bund=schluesselbund_des_benutzers(session, zugang.benutzer_id, zugang.dek),
+            angaben=Standangaben(
+                stichtag=date(2026, 11, 30),
+                pfaendbares_einkommen=Decimal("120.50"),
+                notiz="Erfundene Notiz.",
+            ),
+        )
         session.commit()
     return zugang
 

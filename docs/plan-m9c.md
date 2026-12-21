@@ -106,7 +106,7 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
   - keine Ablage, kein Ereignis (S4-Test).
 - **Sicherheitsprüfung:** S1–S4.
 
-### PR 6 – Vorschläge (dieser PR)
+### PR 6 – Vorschläge (erledigt)
 
 - **Ziel:**
   - Tabelle `vorschlag` mit verschlüsseltem Inhalt nach dem Übernahmeformat;
@@ -124,9 +124,9 @@ Jeder PR beginnt erst, wenn der vorige gemergt und die CI auf `main` grün ist. 
   - Oberflächentests, Bildschirmfoto.
 - **Sicherheitsprüfung:** S1–S5, Schwerpunkt S5.
 
-### PR 7 – Liquidität
+### PR 7 – Liquidität (dieser PR)
 
-- **Ziel:** Werkzeug `liquiditaet` für eigene Stände mit der Sichtbarkeit aus Kap. 11.1.
+- **Ziel:** Werkzeug `liquiditaet` für die Stände mit der Sichtbarkeit aus Kap. 11.1, also auch fremde Stände außerhalb von `haushalt_getrennt` (Fachkonzept geht vor).
 - **Grundlage:** E-61, E-64.
 - **Tests:** Sichtbarkeit je Betriebsart, S4-Test.
 - **Sicherheitsprüfung:** S1–S4.

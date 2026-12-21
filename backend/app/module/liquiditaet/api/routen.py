@@ -13,9 +13,10 @@ from contextlib import contextmanager
 from typing import Final
 
 from fastapi import APIRouter, HTTPException, Response, status
+from sqlalchemy.orm import Session
 
 from app.kern.dashboard import REGISTER, Widget
-from app.kern.sicherheit import schluesselbund_des_benutzers
+from app.kern.sicherheit import Person, Schluesselbund, schluesselbund_des_benutzers
 from app.kern.web import AngemeldetAbh, PersonAbh, Sitzung
 from app.module.liquiditaet.api.schemas import (
     Angelegt,
@@ -80,11 +81,21 @@ def liste_staende(
     zuerst. In ``haushalt_getrennt`` nur die eigenen. Die Antwort landet in keinem
     Zwischenspeicher."""
     antwort.headers["Cache-Control"] = "no-store"
-    daten = staende(
+    return staende_ausgabe(
         session,
-        person=person,
-        bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        person,
+        schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
     )
+
+
+def staende_ausgabe(session: Session, person: Person, bund: Schluesselbund) -> list[StandAusgabe]:
+    """Die Antwort von ``GET /staende``: alle Stände, die die Person sieht (Kap. 11.1, E-61).
+
+    Die Route und das Werkzeug ``liquiditaet`` des MCP-Servers rufen dieselbe Funktion auf
+    (E-64); die Route baut den Schlüsselbund aus der Sitzung, das Werkzeug nimmt den der
+    Verbindung.
+    """
+    daten = staende(session, person=person, bund=bund)
     return [
         StandAusgabe(
             id=d.id,
