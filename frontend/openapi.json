@@ -106,8 +106,51 @@
         "title": "AbsenderAusgabe",
         "type": "object"
       },
-      "AkteDetail": {
-        "description": "Eine Akte mit allem, was zum Stichtag aus ihren Eingaben folgt.\n\nEin Teil, der sich nicht berechnen lässt (etwa ohne Bundesland oder Stammdaten), fehlt;\nder Grund steht in ``hinweise``.",
+      "AkteEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "aktenzeichen_glaeubiger": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wird das erste Aktenzeichen der Akte, Stelle Gläubiger (E-59).",
+            "title": "Aktenzeichen Glaeubiger"
+          },
+          "glaeubiger_id": {
+            "format": "uuid",
+            "title": "Glaeubiger Id",
+            "type": "string"
+          },
+          "oeffentlich_rechtlich": {
+            "default": false,
+            "description": "Öffentlich-rechtliche Forderung: keine Fristen und keine Verjährung, nur ein Hinweis (E-59, P-26).",
+            "title": "Oeffentlich Rechtlich",
+            "type": "boolean"
+          },
+          "parameter": {
+            "$ref": "#/components/schemas/Parameter"
+          },
+          "verbraucherdarlehen": {
+            "default": false,
+            "title": "Verbraucherdarlehen",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "glaeubiger_id"
+        ],
+        "title": "AkteEingabe",
+        "type": "object"
+      },
+      "AkteSeite": {
+        "description": "Eine Akte wie ``AkteDetail``, dazu der Kopf der Aktenseite (nur in der Web-API).",
         "properties": {
           "aktenzeichen": {
             "description": "Alle Aktenzeichen der Akte in der Reihenfolge der Erfassung (E-59).",
@@ -211,6 +254,9 @@
           },
           "irrtuemlich": {
             "$ref": "#/components/schemas/IrrtuemlichAusgabe"
+          },
+          "kopf": {
+            "$ref": "#/components/schemas/Aktenkopf"
           },
           "loeschung": {
             "$ref": "#/components/schemas/LoeschungAusgabe"
@@ -329,52 +375,10 @@
           "hinweise",
           "loeschung",
           "irrtuemlich",
-          "stufe"
+          "stufe",
+          "kopf"
         ],
-        "title": "AkteDetail",
-        "type": "object"
-      },
-      "AkteEingabe": {
-        "additionalProperties": false,
-        "properties": {
-          "aktenzeichen_glaeubiger": {
-            "anyOf": [
-              {
-                "maxLength": 300,
-                "pattern": "^[^\\x00-\\x1f]*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Wird das erste Aktenzeichen der Akte, Stelle Gläubiger (E-59).",
-            "title": "Aktenzeichen Glaeubiger"
-          },
-          "glaeubiger_id": {
-            "format": "uuid",
-            "title": "Glaeubiger Id",
-            "type": "string"
-          },
-          "oeffentlich_rechtlich": {
-            "default": false,
-            "description": "Öffentlich-rechtliche Forderung: keine Fristen und keine Verjährung, nur ein Hinweis (E-59, P-26).",
-            "title": "Oeffentlich Rechtlich",
-            "type": "boolean"
-          },
-          "parameter": {
-            "$ref": "#/components/schemas/Parameter"
-          },
-          "verbraucherdarlehen": {
-            "default": false,
-            "title": "Verbraucherdarlehen",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "glaeubiger_id"
-        ],
-        "title": "AkteEingabe",
+        "title": "AkteSeite",
         "type": "object"
       },
       "AkteVerweis": {
@@ -519,6 +523,48 @@
           "ruhend"
         ],
         "title": "AktenZeile",
+        "type": "object"
+      },
+      "Aktenkopf": {
+        "description": "Kurzangaben im Kopf der Aktenseite und Zahlen an ihren Reitern.\n\nDie Oberfläche rechnet nichts; sie zeigt diese Angaben nur an.",
+        "properties": {
+          "dokumente": {
+            "description": "Anzahl der Dokumente der Akte.",
+            "title": "Dokumente",
+            "type": "integer"
+          },
+          "fehlende_angaben": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Anzahl der fehlenden Angaben einer mit Stand übernommenen Akte (E-65); null, wenn sie nicht mit Stand übernommen ist oder schon als vollständig markiert.",
+            "title": "Fehlende Angaben"
+          },
+          "verjaehrung": {
+            "$ref": "#/components/schemas/KopfVerjaehrung"
+          },
+          "verlauf": {
+            "description": "Anzahl der Einträge im Verlauf: alle Ereignisse der Akte.",
+            "title": "Verlauf",
+            "type": "integer"
+          },
+          "wiedervorlagen": {
+            "$ref": "#/components/schemas/KopfWiedervorlagen"
+          }
+        },
+        "required": [
+          "wiedervorlagen",
+          "verjaehrung",
+          "fehlende_angaben",
+          "verlauf",
+          "dokumente"
+        ],
+        "title": "Aktenkopf",
         "type": "object"
       },
       "AktentexteAusgabe": {
@@ -3390,6 +3436,165 @@
           "grund"
         ],
         "title": "IrrtuemlichAusgabe",
+        "type": "object"
+      },
+      "KopfVerjaehrung": {
+        "description": "Verjährung in einer Angabe für den Kopf der Aktenseite (Kap. 5.5).\n\nDie Angabe fasst ``verjaehrung`` (und bei einem behaupteten Titel auch\n``verjaehrung_ohne_behauptete_titel``) zusammen und rechnet nichts Neues.",
+        "properties": {
+          "ampel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ampel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bestandteilart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Art des Bestandteils mit dem frühesten Ende."
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Das früheste Ende aller Gegenstände.",
+            "title": "Ende"
+          },
+          "fehlt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fehlend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Was einem Gegenstand ohne Ende fehlt; der erste solche Gegenstand."
+          },
+          "fehlt_art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bestandteilart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Art des Bestandteils, dem es fehlt."
+          },
+          "oeffentlich_rechtlich": {
+            "description": "Nicht berechnet, weil die Forderung öffentlich-rechtlich ist (Kap. 5.5).",
+            "title": "Oeffentlich Rechtlich",
+            "type": "boolean"
+          },
+          "stand": {
+            "description": "``berechnet``: mindestens ein Ende steht fest; ``ungeklaert``: ebenso, aber ein Titel ist nur behauptet, das Ende ist das frühere beider Varianten; ``fehlt``: kein Ende, weil Angaben fehlen; ``nicht_berechnet``: keine Verjährung berechnet (öffentlich-rechtlich, ohne Bundesland oder Stammdaten, siehe ``hinweise``); ``keine``: nichts zu berechnen.",
+            "enum": [
+              "berechnet",
+              "ungeklaert",
+              "fehlt",
+              "nicht_berechnet",
+              "keine"
+            ],
+            "title": "Stand",
+            "type": "string"
+          },
+          "tage_bis": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tage Bis"
+          }
+        },
+        "required": [
+          "stand",
+          "ende",
+          "ampel",
+          "tage_bis",
+          "art",
+          "fehlt",
+          "fehlt_art",
+          "oeffentlich_rechtlich"
+        ],
+        "title": "KopfVerjaehrung",
+        "type": "object"
+      },
+      "KopfWiedervorlagen": {
+        "description": "Offene Wiedervorlagen der Akte für den Kopf der Aktenseite, ohne Notiz (E-57).",
+        "properties": {
+          "erste_betreff": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Betreff der offenen Wiedervorlage, die zuerst fällig ist oder war: bei überfälligen die älteste. null ohne offene Wiedervorlage.",
+            "title": "Erste Betreff"
+          },
+          "erste_faellig_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erste Faellig Am"
+          },
+          "erste_stand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Wiedervorlagestand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offen": {
+            "description": "Anzahl der offenen Wiedervorlagen.",
+            "title": "Offen",
+            "type": "integer"
+          },
+          "ueberfaellig": {
+            "description": "Davon heute überfällig.",
+            "title": "Ueberfaellig",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offen",
+          "ueberfaellig",
+          "erste_betreff",
+          "erste_faellig_am",
+          "erste_stand"
+        ],
+        "title": "KopfWiedervorlagen",
         "type": "object"
       },
       "LaufAusgabe": {
@@ -7798,7 +8003,7 @@
         ]
       },
       "get": {
-        "description": "Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag; ab Stufe ``lesen``.",
+        "description": "Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag, dazu der Kopf der\nAktenseite; ab Stufe ``lesen``.",
         "operationId": "lies_akte_api_verbindlichkeiten_akten__akte_id__get",
         "parameters": [
           {
@@ -7836,7 +8041,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AkteDetail"
+                  "$ref": "#/components/schemas/AkteSeite"
                 }
               }
             },

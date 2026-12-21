@@ -110,11 +110,17 @@ const DATEINAME = "Kontoauszug_Girokonto_2026-11_Beispielbank_Seite_1_von_2.xml"
 /** Breiten, bei denen die Kacheln der Übersicht ohne Scrollen auskommen müssen. */
 const KACHELN_OHNE_SCROLLEN = ["1920x1080", "1366x768"];
 
+/** Reiter der Aktenseite außer dem Überblick, der die Adresse der Akte selbst hat. */
+const REITER = ["verlauf", "wiedervorlagen", "forderung", "notizen", "dokumente", "einstellungen"];
+
 /** Seiten mit Anmeldung, in dieser Reihenfolge fotografiert. */
 const SEITEN = [
   { name: "uebersicht", hash: "#/", ueberschrift: "Übersicht" },
   { name: "aktenliste", hash: "#/akten", ueberschrift: "Akten" },
-  { name: "akte", hash: null, ueberschrift: null, datei: "#d-datei" },
+  // Die Aktenseite mit jedem Reiter (Entwurf vom 21.12.2026); die Dateiauswahl im Dialog.
+  { name: "akte", hash: null, ueberschrift: null },
+  ...REITER.map((reiter) => ({ name: `akte-${reiter}`, hash: null, reiter })),
+  { name: "akte-dialog-dokument", hash: null, dialog: "Dokument hochladen", datei: "#d-datei" },
   { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen", datei: "#i-datei" },
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
   { name: "haushalt", hash: "#/haushalt", ueberschrift: "Haushalt" },
@@ -284,6 +290,38 @@ async function oeffne(seite, adresse, ueberschrift) {
   });
 }
 
+/**
+ * Öffnet einen Dialog aus der Knopfleiste „Erfassen“ der Aktenseite und gibt ihn zurück. Die
+ * Formulare zum Erfassen stehen seit dem Entwurf vom 21.12.2026 nur noch im Dialog.
+ */
+async function dialogAus(seite, knopf) {
+  await seite.getByRole("group", { name: "Erfassen" }).getByRole("button", { name: knopf }).click();
+  const dialog = seite.locator("dialog[open]");
+  await dialog.waitFor();
+  return dialog;
+}
+
+/** Formular „Ereignis“ im Dialog „Ereignis erfassen“. */
+async function ereignisDialog(seite) {
+  return (await dialogAus(seite, "Ereignis erfassen")).getByRole("form", { name: "Ereignis" });
+}
+
+/** Ereignis im Dialog erfassen; nach dem Speichern schließt der Dialog. */
+async function erfasseEreignis(seite, formular) {
+  await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+  await seite.locator("dialog").waitFor({ state: "detached" });
+}
+
+/** Eintrag im Reiter „Verlauf“ löschen. */
+async function loescheImVerlauf(seite, akte, texte) {
+  await oeffne(seite, `${akte}/verlauf`, null);
+  for (const text of texte) {
+    const zeile = seite.getByRole("row").filter({ hasText: text });
+    await zeile.getByRole("button", { name: "Löschen" }).click();
+    await zeile.waitFor({ state: "detached" });
+  }
+}
+
 /** Bis alle Abfragen beantwortet sind und „Lädt …“ verschwunden ist. */
 async function ruhig(seite) {
   await seite.waitForLoadState("networkidle");
@@ -398,7 +436,11 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
 async function foto(seite, groesse, name) {
   await seite.waitForLoadState("networkidle");
   pruefeNetz(seite, `vor dem Foto ${name} bei ${groesse.name}`);
+  // Das Foto der ganzen Seite verschiebt in Chromium die Scrollposition, wenn ein Abschnitt am
+  // Ende der Seite steht; der nächste Klick träfe dann daneben. Deshalb danach zurück.
+  const y = await seite.evaluate(() => window.scrollY);
   await seite.screenshot({ path: join(AUSGABE, `${groesse.name}-${name}.png`), fullPage: true });
+  await seite.evaluate((zurueck) => window.scrollTo(window.scrollX, zurueck), y);
   for (const fund of await zuKleineZiele(seite)) {
     melde(`${name} bei ${groesse.name}: Ziel zu klein: ${fund}`);
   }
@@ -479,7 +521,7 @@ async function aktentexte(browser, akte) {
   for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, akte, null);
+    await oeffne(seite, `${akte}/notizen`, null);
     const bereich = seite.getByRole("region", { name: "Rechtsgrund, Notiz und Einschätzung" });
     await bereich.getByRole("button", { name: "Bearbeiten" }).click();
     for (const [feld, text] of Object.entries(AKTENTEXTE)) {
@@ -555,10 +597,10 @@ async function vertreterAblauf(browser, akte) {
   for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, akte, null);
+    await oeffne(seite, `${akte}/forderung`, null);
     const abschnitt = seite.getByRole("region", { name: "Vertreter und Aktenzeichen" });
     if (!angelegt) {
-      const ereignis = seite.getByRole("form", { name: "Ereignis" });
+      const ereignis = await ereignisDialog(seite);
       await ereignis.getByRole("combobox", { name: "Ereignis" }).selectOption("vertreterwechsel");
       await ereignis.getByLabel("Datum").fill("2025-02-01");
       await ereignis.getByLabel("Vertreter", { exact: true }).selectOption("neu");
@@ -566,7 +608,7 @@ async function vertreterAblauf(browser, akte) {
       await ereignis.getByLabel("Art des Vertreters").selectOption("inkasso");
       await ereignis.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "vertreterwechsel-erfassen");
-      await ereignis.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await erfasseEreignis(seite, ereignis);
       await abschnitt.getByRole("link", { name: VERTRETER.name }).waitFor();
 
       const neu = seite.getByRole("form", { name: "Aktenzeichen hinzufügen" });
@@ -627,7 +669,7 @@ async function titelAblauf(browser, akte) {
   for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, akte, null);
+    await oeffne(seite, `${akte}/forderung`, null);
     const abschnitt = seite.getByRole("region", { name: "Titel", exact: true });
     if (!angelegt) {
       const neu = seite.getByRole("form", { name: "Titel hinzufügen" });
@@ -656,7 +698,7 @@ async function titelAblauf(browser, akte) {
       await aendern.getByRole("button", { name: "Titel speichern" }).click();
       await abschnitt.getByText("liegt vor").waitFor();
 
-      const ereignis = seite.getByRole("form", { name: "Ereignis" });
+      const ereignis = await ereignisDialog(seite);
       await ereignis
         .getByRole("combobox", { name: "Ereignis" })
         .selectOption("zustellung_vollstreckungsbescheid");
@@ -664,19 +706,17 @@ async function titelAblauf(browser, akte) {
       await ereignis.getByLabel(/^Titel/).selectOption({ index: 1 });
       await ereignis.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignis-mit-titel-erfassen");
-      await ereignis.getByRole("button", { name: "Ereignis erfassen" }).click();
-      await seite
-        .getByRole("region", { name: "Ereignisse und Zahlungen" })
-        .getByRole("table")
-        .getByText(new RegExp(TITEL.aktenzeichen))
-        .waitFor();
+      await erfasseEreignis(seite, ereignis);
     }
     await abschnitt.scrollIntoViewIfNeeded();
     await foto(seite, groesse, "akte-titel");
     if (groesse.name !== "390x844") {
+      await oeffne(seite, `${akte}/verlauf`, null);
       const ereignisse = seite.getByRole("region", { name: "Ereignisse und Zahlungen" });
+      await ereignisse.getByRole("table").getByText(new RegExp(TITEL.aktenzeichen)).waitFor();
       await ereignisse.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignisse-mit-titel");
+      await oeffne(seite, `${akte}/forderung`, null);
     }
     // Ist der Titel, auf den die Zustellung verweist, nur behauptet, steht die Verjährung als
     // ungeklärt da (Kap. 5.5). Danach liegt er wieder vor, damit die übrigen Fotos gleich bleiben.
@@ -717,12 +757,17 @@ async function oeffentlichAblauf(browser, akte) {
   for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, akte, null);
+    await oeffne(seite, `${akte}/einstellungen`, null);
     await seite.getByRole("button", { name: "Als öffentlich-rechtlich kennzeichnen" }).click();
+    await seite
+      .getByRole("button", { name: "Kennzeichen „öffentlich-rechtlich“ entfernen" })
+      .waitFor();
+    await oeffne(seite, akte, null);
     const fristen = seite.getByRole("region", { name: "Fristen", exact: true });
     await fristen.getByText(/weder Verjährung noch Rechtsbehelfsfristen/).waitFor();
     await fristen.scrollIntoViewIfNeeded();
     await foto(seite, groesse, "akte-oeffentlich-rechtlich");
+    await oeffne(seite, `${akte}/einstellungen`, null);
     await seite
       .getByRole("button", { name: "Kennzeichen „öffentlich-rechtlich“ entfernen" })
       .click();
@@ -762,7 +807,8 @@ async function verjaehrungAmpelAblauf(browser) {
       await seite.getByLabel(/^Aktenzeichen des Gläubigers/).fill(AMPEL_AKTE.aktenzeichen);
       await seite.getByRole("button", { name: "Akte anlegen" }).click();
       await seite.waitForURL(/#\/akten\/[^/]+$/);
-      adresse = seite.url();
+      adresse = `${seite.url()}/forderung`;
+      await oeffne(seite, adresse, null);
       const bestandteil = seite.getByRole("form", { name: "Bestandteil" });
       await bestandteil.getByLabel("Betrag in Euro").fill(AMPEL_AKTE.betrag);
       await bestandteil.getByLabel(/^Entstanden am/).fill(AMPEL_AKTE.faellig);
@@ -773,6 +819,7 @@ async function verjaehrungAmpelAblauf(browser) {
     }
     const verjaehrung = seite.getByRole("region", { name: "Verjährung", exact: true });
     await verjaehrung.getByText(AMPEL_AKTE.ende).first().waitFor();
+    await seite.getByRole("button", { name: "Anderen Stichtag wählen" }).click();
     await seite.getByLabel("Stichtag", { exact: true }).fill(AMPEL_AKTE.stichtag);
     await verjaehrung.getByText(`${AMPEL_AKTE.ende}, noch 10 Tage`).waitFor();
     await verjaehrung.getByText("Gelb", { exact: true }).waitFor();
@@ -876,34 +923,31 @@ async function ruhenBestreitenAblauf(browser, akte) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
     await oeffne(seite, akte, null);
-    const formular = seite.getByRole("form", { name: "Ereignis" });
     if (i === 0) {
+      let formular = await ereignisDialog(seite);
       await formular.getByLabel("Ereignis").selectOption("forderung_bestritten");
       await formular.getByLabel("Datum", { exact: true }).fill("2026-11-02");
       await formular.getByLabel("Umfang").selectOption("teilweise");
       await formular.getByLabel(/^Bestrittener Betrag/).fill("120,00");
       await formular.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignis-bestreiten");
-      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
-      await seite.getByRole("row").filter({ hasText: "teilweise bestritten" }).waitFor();
+      await erfasseEreignis(seite, formular);
+      formular = await ereignisDialog(seite);
       await formular.getByLabel("Ereignis").selectOption("akte_ruht");
       await formular.getByLabel("Datum", { exact: true }).fill("2026-11-10");
-      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await erfasseEreignis(seite, formular);
     }
     await seite.getByText(/Die Akte ruht/).waitFor();
     await seite.getByText(/Bestritten \(teilweise bestritten: 120,00/).waitFor();
-    await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+    await seite.getByRole("heading", { name: "Woraus besteht die Restschuld?" }).scrollIntoViewIfNeeded();
     await foto(seite, groesse, "akte-ruht-bestritten");
     await oeffne(seite, `${ADRESSE}/#/akten`, "Akten");
     await seite.locator("table .kern-badge").filter({ hasText: "ruht" }).waitFor();
     await foto(seite, groesse, "aktenliste-ruht");
     if (i === groessen.length - 1) {
+      await loescheImVerlauf(seite, akte, ["Akte ruht", "teilweise bestritten"]);
       await oeffne(seite, akte, null);
-      for (const text of ["Akte ruht", "teilweise bestritten"]) {
-        const zeile = seite.getByRole("row").filter({ hasText: text });
-        await zeile.getByRole("button", { name: "Löschen" }).click();
-        await zeile.waitFor({ state: "detached" });
-      }
+      await ruhig(seite);
       if ((await seite.getByText(/Die Akte ruht/).count()) > 0) {
         melde("Ruhen: Nach dem Löschen ruht die Akte noch");
       }
@@ -926,8 +970,8 @@ async function vergleichAblauf(browser, akte) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
     await oeffne(seite, akte, null);
-    const formular = seite.getByRole("form", { name: "Ereignis" });
     if (i === 0) {
+      let formular = await ereignisDialog(seite);
       await formular.getByLabel("Ereignis").selectOption("vergleich_angeboten");
       await formular.getByLabel("Datum", { exact: true }).fill(tagAb(-10));
       await formular.getByLabel("Angeboten von").selectOption("schuldner");
@@ -935,10 +979,11 @@ async function vergleichAblauf(browser, akte) {
       await formular.getByLabel(/^Gültig bis/).fill(tagAb(20));
       await formular.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignis-vergleich-angeboten");
-      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await erfasseEreignis(seite, formular);
       await seite.getByText(/Vergleich angeboten \(450,00 €, vom Schuldner/).waitFor();
-      await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+      await seite.getByRole("heading", { name: "Woraus besteht die Restschuld?" }).scrollIntoViewIfNeeded();
       await foto(seite, groesse, "akte-vergleich-angeboten");
+      formular = await ereignisDialog(seite);
       await formular.getByLabel("Ereignis").selectOption("vergleich_vereinbart");
       await formular.getByLabel("Datum", { exact: true }).fill(tagAb(-3));
       await formular.getByLabel("Betrag des Vergleichs in Euro").fill("500,00");
@@ -946,24 +991,21 @@ async function vergleichAblauf(browser, akte) {
       await formular.getByLabel(/^Rate in Euro/).fill("25,00");
       await formular.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignis-vergleich-vereinbart");
-      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await erfasseEreignis(seite, formular);
     }
     await seite.getByText(/Vergleich vereinbart \(500,00 €, zahlbar bis/).waitFor();
     if ((await seite.getByText(/Vergleich angeboten \(/).count()) > 0) {
       melde("Vergleich: Nach der Vereinbarung steht das Angebot noch als Merkmal da");
     }
-    await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+    await seite.getByRole("heading", { name: "Woraus besteht die Restschuld?" }).scrollIntoViewIfNeeded();
     await foto(seite, groesse, "akte-vergleich-vereinbart");
     await oeffne(seite, `${ADRESSE}/#/`, "Übersicht");
     await seite.getByText("Vergleich: 25,00 €").waitFor();
     await foto(seite, groesse, "uebersicht-vergleichsrate");
     if (i === groessen.length - 1) {
+      await loescheImVerlauf(seite, akte, ["Vergleich vereinbart", "Vergleich angeboten"]);
       await oeffne(seite, akte, null);
-      for (const text of ["Vergleich vereinbart", "Vergleich angeboten"]) {
-        const zeile = seite.getByRole("row").filter({ hasText: text });
-        await zeile.getByRole("button", { name: "Löschen" }).click();
-        await zeile.waitFor({ state: "detached" });
-      }
+      await ruhig(seite);
       if ((await seite.getByText(/Vergleich (angeboten|vereinbart) \(/).count()) > 0) {
         melde("Vergleich: Nach dem Löschen steht noch ein Merkmal des Vergleichs da");
       }
@@ -987,8 +1029,8 @@ async function erlassAblauf(browser, akte) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
     await oeffne(seite, akte, null);
-    const formular = seite.getByRole("form", { name: "Ereignis" });
     if (i === 0) {
+      let formular = await ereignisDialog(seite);
       await formular.getByLabel("Ereignis").selectOption("erlass");
       await formular.getByLabel("Datum", { exact: true }).fill(tagAb(-20));
       await formular.getByLabel("Erlassen wird").selectOption("betrag");
@@ -997,38 +1039,42 @@ async function erlassAblauf(browser, akte) {
       await formular.getByLabel("Hauptforderung", { exact: true }).check();
       await formular.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignis-erlass-betrag");
-      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
-      await seite.getByText("ein Betrag, nur auf: Hauptforderung").waitFor();
+      await erfasseEreignis(seite, formular);
+      formular = await ereignisDialog(seite);
       await formular.getByLabel("Ereignis").selectOption("vergleich_vereinbart");
       await formular.getByLabel("Datum", { exact: true }).fill("2025-03-01");
       await formular.getByLabel("Betrag des Vergleichs in Euro").fill("700,00");
       await formular.getByLabel("Zahlbar bis").fill("2025-12-31");
-      await formular.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await erfasseEreignis(seite, formular);
       const vorschlag = seite.getByText(/Vorschlag: den Rest erlassen/);
       await vorschlag.waitFor();
-      await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+      await seite.getByRole("heading", { name: "Woraus besteht die Restschuld?" }).scrollIntoViewIfNeeded();
       await foto(seite, groesse, "akte-erlass-vorschlag");
       await seite.getByLabel("Tag des Erlasses").fill(tagAb(-1));
       await seite.getByRole("button", { name: "Rest erlassen" }).click();
       await vorschlag.waitFor({ state: "detached" });
     }
-    await seite.getByText("der ganze Rest").waitFor();
+    await ruhig(seite);
     if ((await seite.getByText(/Vergleich vereinbart \(/).count()) > 0) {
       melde("Erlass: Nach dem Erlass des Rests steht die Vereinbarung noch als Merkmal da");
     }
-    await seite.getByRole("heading", { name: /^Überblick/ }).scrollIntoViewIfNeeded();
+    await seite.getByRole("heading", { name: "Woraus besteht die Restschuld?" }).scrollIntoViewIfNeeded();
     await foto(seite, groesse, "akte-erlass-rest");
-    await seite
+    await oeffne(seite, `${akte}/verlauf`, null);
+    const rest = seite
       .getByRole("region", { name: "Ereignisse und Zahlungen" })
-      .getByText("der ganze Rest")
-      .scrollIntoViewIfNeeded();
+      .getByText("der ganze Rest");
+    await rest.waitFor();
+    await rest.scrollIntoViewIfNeeded();
     await foto(seite, groesse, "akte-erlass-ereignisse");
     if (i === groessen.length - 1) {
-      for (const text of ["der ganze Rest", "Vergleich vereinbart", "ein Betrag, nur auf"]) {
-        const zeile = seite.getByRole("row").filter({ hasText: text });
-        await zeile.getByRole("button", { name: "Löschen" }).click();
-        await zeile.waitFor({ state: "detached" });
-      }
+      await loescheImVerlauf(seite, akte, [
+        "der ganze Rest",
+        "Vergleich vereinbart",
+        "ein Betrag, nur auf",
+      ]);
+      await oeffne(seite, akte, null);
+      await ruhig(seite);
       if ((await seite.getByText(/Vorschlag: den Rest erlassen/).count()) > 0) {
         melde("Erlass: Nach dem Löschen steht noch der Vorschlag da");
       }
@@ -1126,17 +1172,18 @@ async function schriftstueckAblauf(browser, akte) {
   for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, akte, null);
+    await oeffne(seite, `${akte}/dokumente`, null);
     const dokumente = seite.getByRole("region", { name: "Dokumente", exact: true });
     await dokumente.waitFor();
     if (!angelegt) {
-      await dokumente.getByLabel("Datei").setInputFiles({
+      const dialog = await dialogAus(seite, "Dokument hochladen");
+      await dialog.getByLabel("Datei").setInputFiles({
         name: SCHRIFTSTUECK.datei,
         mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.7\n% Beispiel\n"),
       });
-      await dokumente.getByRole("button", { name: "Hochladen" }).click();
-      await dokumente.getByText("Das Dokument ist gespeichert.").waitFor();
+      await dialog.getByRole("button", { name: "Hochladen" }).click();
+      await dialog.waitFor({ state: "detached" });
       await dokumente
         .getByRole("button", { name: `Angaben ändern: ${SCHRIFTSTUECK.datei}` })
         .click();
@@ -1192,14 +1239,16 @@ const WIEDERVORLAGEN = [
   },
 ];
 
-async function trageEin(bereich, w) {
+async function trageEin(bereich, w, liste = bereich) {
   await bereich.getByLabel("Betreff").fill(w.betreff);
   await bereich.getByLabel("Kategorie").selectOption(w.kategorie);
   await bereich.getByLabel("Fällig am").fill(tagAb(w.tage));
   await bereich.getByLabel(/^Notiz/).fill(w.notiz ?? "");
   await bereich.getByRole("button", { name: "Speichern" }).click();
-  await bereich.getByText("Gespeichert.").waitFor();
-  await bereich.getByRole("cell").filter({ hasText: w.betreff }).waitFor();
+  if (liste === bereich) {
+    await bereich.getByText("Gespeichert.").waitFor();
+  }
+  await liste.getByRole("cell").filter({ hasText: w.betreff }).waitFor();
 }
 
 /**
@@ -1211,7 +1260,7 @@ async function festschreibungAblauf(browser, akte) {
   for (const [i, groesse] of GROESSEN.entries()) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, akte, null);
+    await oeffne(seite, `${akte}/forderung`, null);
     const bereich = seite.getByRole("region", { name: "Festschreibungen", exact: true });
     if (i === 0) {
       await bereich.getByRole("button", { name: "Festschreiben", exact: true }).click();
@@ -1237,11 +1286,17 @@ async function wiedervorlagenAblauf(browser, akte) {
   for (const [i, groesse] of GROESSEN.entries()) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, akte, null);
+    await oeffne(seite, `${akte}/wiedervorlagen`, null);
     const anAkte = seite.getByRole("region", { name: "Wiedervorlagen", exact: true });
     if (i === 0) {
       for (const w of WIEDERVORLAGEN.filter((w) => w.ort === "akte")) {
-        await trageEin(anAkte, w);
+        const dialog = await dialogAus(seite, "Wiedervorlage anlegen");
+        if (w.notiz) {
+          await dialog.getByLabel("Betreff").waitFor();
+          await foto(seite, groesse, "akte-wiedervorlage-anlegen");
+        }
+        await trageEin(dialog, w, anAkte);
+        await dialog.waitFor({ state: "detached" });
       }
     }
     await anAkte.getByText("Überfällig", { exact: true }).waitFor();
@@ -1297,7 +1352,7 @@ async function mehrerePersonen(browser, akte) {
   await seite.getByRole("heading", { name: "Betriebsart: Getrennt" }).waitFor();
 
   // Freigabe „lesen“ an der Beispielakte.
-  await oeffne(seite, akte, null);
+  await oeffne(seite, `${akte}/einstellungen`, null);
   await seite.getByLabel("Person", { exact: true }).selectOption({ label: ZWEITE });
   await seite.getByRole("button", { name: "Freigeben", exact: true }).click();
   await seite.getByRole("rowheader", { name: ZWEITE }).waitFor();
@@ -1308,24 +1363,32 @@ async function mehrerePersonen(browser, akte) {
   await anmelden(zweite.seite, ZWEITE, ZWEITES_PASSWORT);
   await oeffne(zweite.seite, akte, null);
   await zweite.seite.getByText(/Du darfst sie nur lesen/).waitFor();
-  for (const formular of ["Zahlung", "Ereignis", "Bestandteil", "Dokument hochladen"]) {
-    if ((await zweite.seite.getByRole("form", { name: formular }).count()) > 0) {
-      melde(`Akte mit „lesen“: Formular „${formular}“ sichtbar`);
-    }
+  // Ohne Recht zum Bearbeiten keine Knopfleiste und in keinem Reiter ein Formular.
+  if ((await zweite.seite.getByRole("group", { name: "Erfassen" }).count()) > 0) {
+    melde("Akte mit „lesen“: Knopfleiste „Erfassen“ sichtbar");
   }
+  await foto(zweite.seite, groesse, "akte-nur-lesen");
+  await oeffne(zweite.seite, `${akte}/forderung`, null);
+  if ((await zweite.seite.getByRole("form", { name: "Bestandteil" }).count()) > 0) {
+    melde("Akte mit „lesen“: Formular „Bestandteil“ sichtbar");
+  }
+  await oeffne(zweite.seite, `${akte}/verlauf`, null);
+  await ruhig(zweite.seite);
   if ((await zweite.seite.getByRole("button", { name: "Stornieren" }).count()) > 0) {
     melde("Akte mit „lesen“: „Stornieren“ sichtbar");
   }
+  await oeffne(zweite.seite, `${akte}/dokumente`, null);
   await zweite.seite.getByText(SCHRIFTSTUECK.bezeichnung).waitFor();
   if ((await zweite.seite.getByRole("button", { name: /^Angaben ändern/ }).count()) > 0) {
     melde("Akte mit „lesen“: Angaben eines Schriftstücks änderbar");
   }
+  await oeffne(zweite.seite, `${akte}/notizen`, null);
   const texte = zweite.seite.getByRole("region", { name: "Rechtsgrund, Notiz und Einschätzung" });
   await texte.getByText(AKTENTEXTE.Rechtsgrund).waitFor();
   if ((await texte.getByRole("button", { name: "Bearbeiten" }).count()) > 0) {
     melde("Akte mit „lesen“: Texte der Akte bearbeitbar");
   }
-  await foto(zweite.seite, groesse, "akte-nur-lesen");
+  await foto(zweite.seite, groesse, "akte-nur-lesen-notizen");
   // Die Chronik liest sie mit den Texten, erfassen und ändern kann sie nichts.
   await oeffne(zweite.seite, `${akte}/chronik`, "Chronik");
   await zweite.seite.getByText(SCHRIFTVERKEHR[1].text).waitFor();
@@ -1335,7 +1398,8 @@ async function mehrerePersonen(browser, akte) {
     }
   }
   await foto(zweite.seite, groesse, "chronik-nur-lesen");
-  await oeffne(zweite.seite, akte, null);
+  // Von der Forderung aus, damit nach dem Zurück der Vertreter verlinkt ist.
+  await oeffne(zweite.seite, `${akte}/forderung`, null);
   // Den Gläubiger sieht sie über die Akte, ändern kann sie ihn nicht.
   await zweite.seite.getByRole("link", { name: "Angaben zum Gläubiger" }).click();
   await zweite.seite.getByText(/Ändern kann ihn nur, wer ihn angelegt hat/).waitFor();
@@ -1798,7 +1862,14 @@ async function alleSeiten(browser) {
     zustand ??= await kontext.storageState();
 
     for (const s of SEITEN) {
-      await oeffne(seite, s.hash ? `${ADRESSE}/${s.hash}` : akte, s.ueberschrift);
+      await oeffne(
+        seite,
+        s.hash ? `${ADRESSE}/${s.hash}` : s.reiter ? `${akte}/${s.reiter}` : akte,
+        s.ueberschrift,
+      );
+      if (s.dialog) {
+        await dialogAus(seite, s.dialog);
+      }
       if (s.datei) {
         await seite.locator(s.datei).setInputFiles({
           name: DATEINAME,
@@ -1854,6 +1925,9 @@ async function alleSeiten(browser) {
     groesse.zustand = zustand;
     await pruefeUmbruch(browser, `${ADRESSE}/#/`, "Übersicht", "Übersicht", groesse);
     await pruefeUmbruch(browser, akte, "Akte", null, groesse);
+    for (const reiter of REITER) {
+      await pruefeUmbruch(browser, `${akte}/${reiter}`, `Akte, Reiter ${reiter}`, null, groesse);
+    }
   }
 
   if (ZWEITE && ZWEITES_PASSWORT) {

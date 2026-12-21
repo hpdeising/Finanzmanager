@@ -23,6 +23,7 @@ import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { AkteIrrtuemlich } from "./AkteIrrtuemlich";
 import { Ampel, restTage } from "./Ampel";
+import { Aktenkopf, type Reiter } from "./Aktenkopf";
 import { AkteLoeschen } from "./AkteLoeschen";
 import { Aktentexte } from "./Aktentexte";
 import { VertreterUndAktenzeichen } from "./Aktenzeichen";
@@ -32,7 +33,7 @@ import { Festschreibungen } from "./Festschreibungen";
 import { Aufteilung, FehlendeAngaben } from "./StandUebernommen";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
-import { BestandteilFormular, EreignisFormular, ZahlungFormular } from "./formulare";
+import { BestandteilFormular } from "./formulare";
 import {
   AUFGABE,
   BESTANDTEILART,
@@ -42,14 +43,13 @@ import {
   FEHLEND,
   FRISTART,
   MERKMAL,
-  STATUS,
   VERGLEICHSPARTEI,
   ZINSREGELTYP,
 } from "./texte";
 import { Titel, titelText } from "./Titel";
 import { Wiedervorlagen } from "./Wiedervorlagen";
 
-type Detail = Schemas["AkteDetail"];
+type Detail = Schemas["AkteSeite"];
 
 /**
  * Angaben zur Eintragungsanordnung, zum Vertreterwechsel, zum Vergleich, zum Erlass oder der
@@ -174,7 +174,7 @@ function merkmalsangaben(m: Schemas["Merkmal"], s: Schemas["StatusAusgabe"]): st
  * prüft dasselbe; hier steht der Grund, bevor jemand es versucht.
  */
 export function festschreibungSperre(
-  akte: Schemas["AkteDetail"],
+  akte: Schemas["AkteSeite"],
   geltend: Schemas["BestandteilAusgabe"][],
 ): string | null {
   if (akte.status?.merkmale.includes("stand_uebernommen")) {
@@ -481,7 +481,17 @@ function Bestandteile({
   );
 }
 
-export function Akte({ id }: { id: string }) {
+/** Abschnitte der Aktenseite je Reiter (Entwurf vom 21.12.2026). */
+export function Akte({
+  id,
+  reiter = "ueberblick",
+  ziel,
+}: {
+  id: string;
+  reiter?: Reiter;
+  /** Kennung eines Elements, zu dem die Seite nach dem Laden springt, etwa „was-fehlt“. */
+  ziel?: string | undefined;
+}) {
   const [stichtag, setStichtag] = useState(heute());
   const [akte, setAkte] = useState<Detail | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -501,6 +511,18 @@ export function Akte({ id }: { id: string }) {
       });
   }, [id, stichtag]);
   useEffect(lade, [lade]);
+
+  const geladen = akte !== null;
+  useEffect(() => {
+    if (!geladen || !ziel) return;
+    const element = document.getElementById(ziel);
+    if (element === null) return;
+    if (!element.matches("a[href], button, input, select, textarea, [tabindex]")) {
+      element.setAttribute("tabindex", "-1");
+    }
+    element.scrollIntoView?.({ block: "start" });
+    element.focus();
+  }, [geladen, reiter, ziel]);
 
   async function storniere(ereignisId: string) {
     const { error } = await api.POST(
@@ -539,41 +561,15 @@ export function Akte({ id }: { id: string }) {
   const geltend = akte.bestandteile.filter((t) => !t.aufgeteilt_am);
 
   return (
-    <article className="kern-stack">
-      <hgroup className="kern-hgroup">
-        <h1 className="kern-heading-large">{akte.glaeubiger_name}</h1>
-        <p className="kern-subline">
-          Aktenzeichen{" "}
-          {akte.aktenzeichen.find((z) => z.stelle === "glaeubiger")?.aktenzeichen ?? "–"}
-          {` · eröffnet am ${formatiereDatum(akte.eroeffnet_am)}`}
-          {akte.verbraucherdarlehen ? " · Verbraucherdarlehen" : ""}
-          {akte.oeffentlich_rechtlich ? " · öffentlich-rechtlich" : ""}
-        </p>
-      </hgroup>
-      <p className="kern-body">
-        <a className="kern-link" href={`#/glaeubiger/${akte.glaeubiger_id}`}>
-          Angaben zum Gläubiger
-        </a>
-      </p>
-      <p className="kern-body">
-        <a className="kern-link" href={`#/akten/${id}/schreiben`}>
-          Schreiben entwerfen
-        </a>{" "}
-        (Forderungsaufstellung, Ratenangebot, Quittung, Löschung, Datenkopie, Verjährung)
-      </p>
-      <p className="kern-body">
-        <a className="kern-link" href={`#/akten/${id}/chronik`}>
-          Chronik und Schriftverkehr
-        </a>{" "}
-        (alle Ereignisse nach Datum, Briefe, Anrufe und Vermerke)
-      </p>
-      <OeffentlichRechtlich
-        akteId={id}
-        wert={akte.oeffentlich_rechtlich}
-        bearbeiten={akte.stufe !== "lesen"}
-        fertig={lade}
+    <article className="kern-stack fm-akte">
+      <Aktenkopf
+        akte={akte}
+        reiter={reiter}
+        stichtag={stichtag}
+        setStichtag={setStichtag}
+        bearbeitbar={bearbeitbar}
+        lade={lade}
       />
-      {akte.stufe !== "eigentuemer" && <FremdeAkte stufe={akte.stufe} />}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {gesperrt && (
         <Meldung art="info">
@@ -583,33 +579,14 @@ export function Akte({ id }: { id: string }) {
         </Meldung>
       )}
 
-      <div className="kern-form-input fm-feld-schmal">
-        <label className="kern-label" htmlFor="stichtag">
-          Stichtag
-        </label>
-        <input
-          id="stichtag"
-          type="date"
-          className="kern-form-input__input"
-          value={stichtag}
-          onChange={(e) => e.target.value && setStichtag(e.target.value)}
-        />
-      </div>
-
-      {akte.hinweise.map((hinweis) => (
-        <Meldung art="warning" key={hinweis}>
-          {hinweis}
-        </Meldung>
-      ))}
-
-      <div className="fm-spalten">
-        <div className="kern-stack">
-          <section aria-labelledby="ueberblick" className="kern-stack">
-            <h2 className="kern-heading-medium" id="ueberblick">
-              Überblick zum {formatiereDatum(akte.stichtag)}
+      {reiter === "ueberblick" && (
+        <div className="fm-reiterinhalt">
+          {akte.stufe !== "eigentuemer" && <FremdeAkte stufe={akte.stufe} />}
+          <section aria-labelledby="zusammensetzung" className="kern-stack">
+            <h2 className="kern-heading-medium" id="zusammensetzung">
+              Woraus besteht die Restschuld?
             </h2>
             <dl className="kern-description-list">
-              <Zeile name="Status" wert={s ? STATUS[s.status] : "nicht berechenbar"} />
               {b && (
                 <>
                   <Zeile name="Restschuld" wert={formatiereBetrag(b.restschuld)} />
@@ -641,27 +618,11 @@ export function Akte({ id }: { id: string }) {
                 steht sie am Ende.
               </Meldung>
             )}
-            {s?.hinweise.map((h) => (
-              <Meldung art="warning" key={h}>
-                {h}
-              </Meldung>
-            ))}
-            {s?.warnungen.map((w) => (
-              <Meldung art="warning" key={w}>
-                {w}
-              </Meldung>
-            ))}
           </section>
 
           {akte.fehlende_angaben && (
             <FehlendeAngaben akte={akte} bearbeiten={bearbeitbar} fertig={lade} />
           )}
-
-          <Aktentexte akteId={id} bearbeiten={akte.stufe !== "lesen"} />
-
-          <VertreterUndAktenzeichen akte={akte} fertig={lade} />
-
-          <Titel akte={akte} fertig={lade} />
 
           {s && s.aufgaben.length > 0 && (
             <section aria-labelledby="aufgaben" className="kern-stack">
@@ -683,38 +644,63 @@ export function Akte({ id }: { id: string }) {
             </section>
           )}
 
-          <section aria-labelledby="bestandteile" className="kern-stack">
-            <h2 className="kern-heading-medium" id="bestandteile">
-              Bestandteile
+          <section aria-labelledby="fristen" className="kern-stack">
+            <h2 className="kern-heading-medium" id="fristen">
+              Fristen
             </h2>
-            {akte.bestandteile.length > 0 && (
-              <Bestandteile
-                akteId={id}
-                bestandteile={akte.bestandteile}
-                bearbeiten={bearbeitbar}
-                fertig={lade}
-              />
+            {akte.hinweis_oeffentlich_rechtlich ? (
+              <Meldung art="info">{akte.hinweis_oeffentlich_rechtlich}</Meldung>
+            ) : akte.fristen && akte.fristen.length > 0 ? (
+              <div className="kern-table-responsive">
+                <table className="kern-table">
+                  <thead className="kern-table__header">
+                    <tr>
+                      <th scope="col">Frist</th>
+                      <th scope="col">Ende</th>
+                      <th scope="col">Art</th>
+                      <th scope="col">Norm</th>
+                      <th scope="col">Hinweis</th>
+                    </tr>
+                  </thead>
+                  <tbody className="kern-table__body">
+                    {akte.fristen.map((f) => (
+                      <tr key={`${f.name}-${f.ende}`}>
+                        <td className="kern-table__cell">{f.name}</td>
+                        <td className="kern-table__cell">{formatiereDatum(f.ende)}</td>
+                        <td className="kern-table__cell">{FRISTART[f.art]}</td>
+                        <td className="kern-table__cell">{f.norm}</td>
+                        <td className="kern-table__cell">{f.hinweis ?? "–"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="kern-body">Keine Fristen.</p>
             )}
-            {bearbeitbar && <BestandteilFormular akteId={id} fertig={lade} />}
           </section>
+
         </div>
-        <div className="kern-stack">
+      )}
+
+      {reiter === "verlauf" && (
+        <div className="fm-reiterinhalt">
           <section aria-labelledby="ereignisse" className="kern-stack">
             <h2 className="kern-heading-medium" id="ereignisse">
               Ereignisse und Zahlungen
             </h2>
-            {schriftverkehr > 0 && (
-              <p className="kern-body">
-                {schriftverkehr === 1
-                  ? "Ein Schriftverkehr steht"
-                  : `${schriftverkehr} Einträge Schriftverkehr stehen`}{" "}
-                in der{" "}
-                <a className="kern-link" href={`#/akten/${id}/chronik`}>
-                  Chronik
-                </a>
-                .
-              </p>
-            )}
+            <p className="kern-body">
+              {schriftverkehr === 1
+                ? "Ein Schriftverkehr steht"
+                : schriftverkehr > 1
+                  ? `${schriftverkehr} Einträge Schriftverkehr stehen`
+                  : "Briefe, Anrufe und Vermerke stehen"}{" "}
+              in der{" "}
+              <a className="kern-link" href={`#/akten/${id}/chronik`}>
+                Chronik
+              </a>
+              .
+            </p>
             {wirksam.length > 0 && (
               <div className="kern-table-responsive">
                 <table className="kern-table">
@@ -786,173 +772,179 @@ export function Akte({ id }: { id: string }) {
                 </table>
               </div>
             )}
-            {bearbeitbar && (
-              <>
-                <h3 className="kern-heading-small">Zahlung erfassen</h3>
-                <ZahlungFormular akteId={id} fertig={lade} />
-                <h3 className="kern-heading-small">Ereignis erfassen</h3>
-                <EreignisFormular
-                  akteId={id}
-                  titel={akte.titel}
-                  bestandteile={geltend}
-                  fertig={lade}
-                />
-              </>
-            )}
           </section>
         </div>
-      </div>
+      )}
 
-      <section aria-labelledby="fristen" className="kern-stack">
-        <h2 className="kern-heading-medium" id="fristen">
-          Fristen
-        </h2>
-        {akte.hinweis_oeffentlich_rechtlich ? (
-          <Meldung art="info">{akte.hinweis_oeffentlich_rechtlich}</Meldung>
-        ) : akte.fristen && akte.fristen.length > 0 ? (
-          <div className="kern-table-responsive">
-            <table className="kern-table">
-              <thead className="kern-table__header">
-                <tr>
-                  <th scope="col">Frist</th>
-                  <th scope="col">Ende</th>
-                  <th scope="col">Art</th>
-                  <th scope="col">Norm</th>
-                  <th scope="col">Hinweis</th>
-                </tr>
-              </thead>
-              <tbody className="kern-table__body">
-                {akte.fristen.map((f) => (
-                  <tr key={`${f.name}-${f.ende}`}>
-                    <td className="kern-table__cell">{f.name}</td>
-                    <td className="kern-table__cell">{formatiereDatum(f.ende)}</td>
-                    <td className="kern-table__cell">{FRISTART[f.art]}</td>
-                    <td className="kern-table__cell">{f.norm}</td>
-                    <td className="kern-table__cell">{f.hinweis ?? "–"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="kern-body">Keine Fristen.</p>
-        )}
-      </section>
+      {reiter === "wiedervorlagen" && (
+        <div className="fm-reiterinhalt">
+          <Wiedervorlagen akteId={id} bearbeiten={bearbeitbar} stand={akte} geaendert={lade} />
+        </div>
+      )}
 
-      <Wiedervorlagen akteId={id} bearbeiten={bearbeitbar} />
+      {reiter === "forderung" && (
+        <div className="fm-reiterinhalt">
+          <section aria-labelledby="bestandteile" className="kern-stack">
+            <h2 className="kern-heading-medium" id="bestandteile">
+              Bestandteile
+            </h2>
+            {akte.bestandteile.length > 0 && (
+              <Bestandteile
+                akteId={id}
+                bestandteile={akte.bestandteile}
+                bearbeiten={bearbeitbar}
+                fertig={lade}
+              />
+            )}
+            {bearbeitbar && <BestandteilFormular akteId={id} fertig={lade} />}
+          </section>
 
-      <section aria-labelledby="verjaehrung" className="kern-stack">
-        <h2 className="kern-heading-medium" id="verjaehrung">
-          Verjährung
-        </h2>
-        <Meldung art="info">
-          {akte.hinweis_oeffentlich_rechtlich ?? akte.verjaehrung_pflichthinweis}
-        </Meldung>
-        {akte.verjaehrung_ohne_behauptete_titel ? (
-          <UngeklaerteVerjaehrung
+          <section aria-labelledby="verjaehrung" className="kern-stack">
+            <h2 className="kern-heading-medium" id="verjaehrung">
+              Verjährung
+            </h2>
+            <Meldung art="info">
+              {akte.hinweis_oeffentlich_rechtlich ?? akte.verjaehrung_pflichthinweis}
+            </Meldung>
+            {akte.verjaehrung_ohne_behauptete_titel ? (
+              <UngeklaerteVerjaehrung
+                akteId={id}
+                mit={akte.verjaehrung ?? []}
+                ohne={akte.verjaehrung_ohne_behauptete_titel}
+                bestandteile={akte.bestandteile}
+              />
+            ) : (
+              akte.verjaehrung &&
+              akte.verjaehrung.length > 0 && (
+                <VerjaehrungTabelle
+                  eintraege={akte.verjaehrung}
+                  bestandteile={akte.bestandteile}
+                  beschriftung="Verjährung je Gegenstand"
+                />
+              )
+            )}
+          </section>
+
+
+          <Titel akte={akte} fertig={lade} />
+
+          <VertreterUndAktenzeichen akte={akte} fertig={lade} />
+
+          <Festschreibungen
             akteId={id}
-            mit={akte.verjaehrung ?? []}
-            ohne={akte.verjaehrung_ohne_behauptete_titel}
-            bestandteile={akte.bestandteile}
+            bearbeiten={bearbeitbar}
+            sperre={festschreibungSperre(akte, geltend)}
+            fertig={lade}
           />
-        ) : (
-          akte.verjaehrung &&
-          akte.verjaehrung.length > 0 && (
-            <VerjaehrungTabelle
-              eintraege={akte.verjaehrung}
-              bestandteile={akte.bestandteile}
-              beschriftung="Verjährung je Gegenstand"
+
+          {b && b.abschnitte.length > 0 && (
+            <details className="kern-details">
+              <summary className="kern-details__header">
+                <span className="kern-title">Rechenweg der Zinsen</span>
+              </summary>
+              <div className="kern-details__body kern-table-responsive">
+                <table className="kern-table kern-table--small">
+                  <thead className="kern-table__header">
+                    <tr>
+                      <th scope="col">Bestandteil</th>
+                      <th scope="col">Von</th>
+                      <th scope="col">Bis</th>
+                      <th scope="col" className="kern-table__header--numeric">
+                        Tage
+                      </th>
+                      <th scope="col" className="kern-table__header--numeric">
+                        Basis
+                      </th>
+                      <th scope="col" className="kern-table__header--numeric">
+                        Satz in %
+                      </th>
+                      <th scope="col" className="kern-table__header--numeric">
+                        Zins
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="kern-table__body">
+                    {b.abschnitte.map((a) => (
+                      <tr key={`${a.bestandteil}-${a.von}`}>
+                        <td className="kern-table__cell">{a.bestandteil}</td>
+                        <td className="kern-table__cell">{formatiereDatum(a.von)}</td>
+                        <td className="kern-table__cell">{formatiereDatum(a.bis)}</td>
+                        <td className="kern-table__cell kern-table__cell--numeric">{a.tage}</td>
+                        <td className="kern-table__cell kern-table__cell--numeric">
+                          {formatiereBetrag(a.basis)}
+                        </td>
+                        <td className="kern-table__cell kern-table__cell--numeric">
+                          {a.satz.replace(".", ",")}
+                        </td>
+                        <td className="kern-table__cell kern-table__cell--numeric">
+                          {formatiereBetrag(a.zins)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+        </div>
+      )}
+
+      {reiter === "notizen" && (
+        <div className="fm-reiterinhalt">
+          <Aktentexte akteId={id} bearbeiten={akte.stufe !== "lesen"} />
+        </div>
+      )}
+
+      {reiter === "dokumente" && (
+        <div className="fm-reiterinhalt">
+          <Dokumente
+            akteId={id}
+            ereignisse={akte.ereignisse}
+            bearbeiten={akte.stufe !== "lesen"}
+            hochladen={false}
+          />
+        </div>
+      )}
+
+      {reiter === "einstellungen" && (
+        <div className="fm-reiterinhalt">
+          {akte.stufe !== "eigentuemer" && <FremdeAkte stufe={akte.stufe} />}
+          <OeffentlichRechtlich
+            akteId={id}
+            wert={akte.oeffentlich_rechtlich}
+            bearbeiten={akte.stufe !== "lesen"}
+            fertig={lade}
+          />
+          {eigentuemer && (
+            <Freigaben
+              akteId={id}
+              uebertragen={(eigene) => {
+                if (eigene === "keine") {
+                  window.location.hash = "#/akten";
+                } else {
+                  lade();
+                }
+              }}
             />
-          )
-        )}
-      </section>
-
-      <Festschreibungen
-        akteId={id}
-        bearbeiten={bearbeitbar}
-        sperre={festschreibungSperre(akte, geltend)}
-        fertig={lade}
-      />
-
-      <Dokumente akteId={id} ereignisse={akte.ereignisse} bearbeiten={akte.stufe !== "lesen"} />
-
-      {eigentuemer && (
-        <Freigaben
-          akteId={id}
-          uebertragen={(eigene) => {
-            if (eigene === "keine") {
-              window.location.hash = "#/akten";
-            } else {
-              lade();
-            }
-          }}
-        />
-      )}
-
-      {!gesperrt && eigentuemer && (
-        <AkteLoeschen
-          akteId={id}
-          glaeubigerName={akte.glaeubiger_name}
-          loeschung={akte.loeschung}
-        />
-      )}
-      {!gesperrt && eigentuemer && !akte.loeschung.moeglich && (
-        <AkteIrrtuemlich
-          akteId={id}
-          glaeubigerName={akte.glaeubiger_name}
-          irrtuemlich={akte.irrtuemlich}
-          fertig={lade}
-        />
-      )}
-
-      {b && b.abschnitte.length > 0 && (
-        <details className="kern-details">
-          <summary className="kern-details__header">
-            <span className="kern-title">Rechenweg der Zinsen</span>
-          </summary>
-          <div className="kern-details__body kern-table-responsive">
-            <table className="kern-table kern-table--small">
-              <thead className="kern-table__header">
-                <tr>
-                  <th scope="col">Bestandteil</th>
-                  <th scope="col">Von</th>
-                  <th scope="col">Bis</th>
-                  <th scope="col" className="kern-table__header--numeric">
-                    Tage
-                  </th>
-                  <th scope="col" className="kern-table__header--numeric">
-                    Basis
-                  </th>
-                  <th scope="col" className="kern-table__header--numeric">
-                    Satz in %
-                  </th>
-                  <th scope="col" className="kern-table__header--numeric">
-                    Zins
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="kern-table__body">
-                {b.abschnitte.map((a) => (
-                  <tr key={`${a.bestandteil}-${a.von}`}>
-                    <td className="kern-table__cell">{a.bestandteil}</td>
-                    <td className="kern-table__cell">{formatiereDatum(a.von)}</td>
-                    <td className="kern-table__cell">{formatiereDatum(a.bis)}</td>
-                    <td className="kern-table__cell kern-table__cell--numeric">{a.tage}</td>
-                    <td className="kern-table__cell kern-table__cell--numeric">
-                      {formatiereBetrag(a.basis)}
-                    </td>
-                    <td className="kern-table__cell kern-table__cell--numeric">
-                      {a.satz.replace(".", ",")}
-                    </td>
-                    <td className="kern-table__cell kern-table__cell--numeric">
-                      {formatiereBetrag(a.zins)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+          )}
+          {!gesperrt && eigentuemer && (
+            <div className="fm-abseits kern-stack">
+              <AkteLoeschen
+                akteId={id}
+                glaeubigerName={akte.glaeubiger_name}
+                loeschung={akte.loeschung}
+              />
+              {!akte.loeschung.moeglich && (
+                <AkteIrrtuemlich
+                  akteId={id}
+                  glaeubigerName={akte.glaeubiger_name}
+                  irrtuemlich={akte.irrtuemlich}
+                  fertig={lade}
+                />
+              )}
+            </div>
+          )}
+        </div>
       )}
     </article>
   );

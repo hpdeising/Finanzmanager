@@ -34,7 +34,7 @@ const BEHAUPTET: Schemas["TitelAusgabe"] = {
 };
 
 function akte(titel: Schemas["TitelAusgabe"][], stufe = "eigentuemer") {
-  return { id: AKTE, titel, stufe } as unknown as Schemas["AkteDetail"];
+  return { id: AKTE, titel, stufe } as unknown as Schemas["AkteSeite"];
 }
 
 describe("Titel", () => {

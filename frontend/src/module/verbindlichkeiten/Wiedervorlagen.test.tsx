@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { heute } from "../../kern/datum";
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
-import { Wiedervorlagen } from "./Wiedervorlagen";
+import { NeueWiedervorlage, Wiedervorlagen } from "./Wiedervorlagen";
 
 afterEach(() => {
   cleanup();
@@ -81,11 +81,15 @@ describe("Wiedervorlagen", () => {
     ]);
     // Erledigen nur für offene, deren Notiz sich öffnen lässt.
     expect(screen.getAllByRole("button", { name: "Erledigt" })).toHaveLength(1);
+    // Neue Wiedervorlagen der Akte kommen über den Dialog im Kopf, nicht über die Liste.
+    expect(screen.queryByLabelText("Kategorie")).toBeNull();
+    expect(await barrieren(document.body)).toEqual([]);
+    cleanup();
+    render(<NeueWiedervorlage akteId={AKTE} fertig={() => undefined} />);
     const kategorien = [...screen.getByLabelText("Kategorie").querySelectorAll("option")].map(
       (o) => o.textContent ?? "",
     );
     expect(kategorien.filter((k) => /Frist/.test(k) && !/[Ee]ingetragen/.test(k))).toEqual([]);
-    expect(await barrieren(document.body)).toEqual([]);
   });
 
   it("zeigt ohne Recht zum Bearbeiten nur die Liste", async () => {
@@ -198,11 +202,12 @@ describe("Wiedervorlagen", () => {
         { status: 409, headers: { "Content-Type": "application/json" } },
       ),
     });
-    render(<Wiedervorlagen akteId={AKTE} bearbeiten />);
-    await screen.findByText("Antwort zum Ratenangebot");
+    const fertig = vi.fn();
+    render(<NeueWiedervorlage akteId={AKTE} fertig={fertig} />);
     fireEvent.change(screen.getByLabelText("Betreff"), { target: { value: "Neu" } });
     fireEvent.change(screen.getByLabelText("Fällig am"), { target: { value: "2025-07-15" } });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText(/irrtümlich angelegt geschlossen/)).toBeTruthy();
+    expect(fertig).not.toHaveBeenCalled();
   });
 });

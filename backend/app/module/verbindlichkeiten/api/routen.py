@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from datetime import date, time
-from typing import Annotated, Final
+from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import select
@@ -69,6 +69,7 @@ from app.module.verbindlichkeiten.akten import (
     aendere_wiedervorlage_der_akte,
     akten,
     akten_entfernter,
+    anzahl_dokumente,
     eintraege_am_glaeubiger,
     entziehe,
     erfasse_ereignis,
@@ -103,6 +104,7 @@ from app.module.verbindlichkeiten.akten import (
     loesche_wiedervorlage_der_akte,
     loeschung,
     markiere_vollstaendig,
+    offene_der_akte,
     pruefe_glaeubiger,
     pruefe_recht,
     pruefe_vertreter,
@@ -127,11 +129,13 @@ from app.module.verbindlichkeiten.api.schemas import (
     AkteDetail,
     AkteEingabe,
     AktenEntfernterAusgabe,
+    Aktenkopf,
     AktentexteAusgabe,
     AktentexteEingabe,
     AktenzeichenAusgabe,
     AktenzeichenEingabe,
     AktenZeile,
+    AkteSeite,
     Angelegt,
     AufgabeAusgabe,
     AufteilungEingabe,
@@ -158,6 +162,8 @@ from app.module.verbindlichkeiten.api.schemas import (
     GlaeubigerDetail,
     GlaeubigerEingabe,
     IrrtuemlichAusgabe,
+    KopfVerjaehrung,
+    KopfWiedervorlagen,
     LoeschungAusgabe,
     OeffentlichRechtlichEingabe,
     Parameter,
@@ -193,6 +199,7 @@ from app.module.verbindlichkeiten.domain import (
     Ereignistyp,
     Nachweis,
     Vertreterart,
+    Wiedervorlagestand,
     Zahlung,
     fristen_berechnen,
     passt_zur_suche,
@@ -928,10 +935,72 @@ def lies_akte(
     person: PersonAbh,
     stammdaten: StammdatenAbh,
     stichtag: Stichtag = None,
-) -> AkteDetail:
-    """Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag; ab Stufe ``lesen``."""
+) -> AkteSeite:
+    """Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag, dazu der Kopf der
+    Aktenseite; ab Stufe ``lesen``."""
     with _fachfehler():
-        return akte_detail(session, person, stammdaten, akte_id, stichtag or heute())
+        detail = akte_detail(session, person, stammdaten, akte_id, stichtag or heute())
+        return AkteSeite(
+            **dict(detail),
+            kopf=Aktenkopf(
+                wiedervorlagen=_kopf_wiedervorlagen(offene_der_akte(session, akte_id=akte_id)),
+                verjaehrung=_kopf_verjaehrung(detail),
+                fehlende_angaben=(
+                    len(detail.fehlende_angaben) if detail.fehlende_angaben is not None else None
+                ),
+                verlauf=len(detail.ereignisse),
+                dokumente=anzahl_dokumente(session, akte_id=akte_id),
+            ),
+        )
+
+
+def _kopf_wiedervorlagen(offene: list[tuple[str, date]]) -> KopfWiedervorlagen:
+    """Offene Wiedervorlagen der Akte in Zahlen, mit der zuerst fälligen; der Stand gilt heute
+    wie in der Liste der Wiedervorlagen (E-57). Keine Norm."""
+    tag = heute()
+    staende = [stand_der_wiedervorlage(faellig_am, None, tag) for _, faellig_am in offene]
+    erste = offene[0] if offene else None
+    return KopfWiedervorlagen(
+        offen=len(offene),
+        ueberfaellig=staende.count(Wiedervorlagestand.UEBERFAELLIG),
+        erste_betreff=erste[0] if erste else None,
+        erste_faellig_am=erste[1] if erste else None,
+        erste_stand=staende[0] if staende else None,
+    )
+
+
+def _kopf_verjaehrung(detail: AkteDetail) -> KopfVerjaehrung:
+    """Die Verjährung in einer Angabe: das früheste Ende aller Gegenstände, bei einem nur
+    behaupteten Titel das frühere beider Varianten, weil bis zur Klärung das frühere Ende zählt
+    (Kap. 5.5, P-28). Rechnet nichts Neues; Ende, Ampel und Tage stammen aus ``verjaehrung``.
+    """
+    art = {b.kennung: b.art for b in detail.bestandteile}
+    ohne = detail.verjaehrung_ohne_behauptete_titel
+    eintraege = [*(detail.verjaehrung or []), *(ohne or [])]
+    mit_ende = sorted(
+        (v for v in eintraege if v.ende is not None), key=lambda v: (v.ende, v.gegenstand)
+    )
+    fehlend = next((v for v in eintraege if v.ende is None and v.fehlt is not None), None)
+    frueh = mit_ende[0] if mit_ende else None
+    stand: Literal["berechnet", "ungeklaert", "fehlt", "nicht_berechnet", "keine"]
+    if detail.verjaehrung is None:
+        stand = "nicht_berechnet"
+    elif frueh is not None:
+        stand = "ungeklaert" if ohne is not None else "berechnet"
+    elif fehlend is not None:
+        stand = "fehlt"
+    else:
+        stand = "keine"
+    return KopfVerjaehrung(
+        stand=stand,
+        ende=frueh.ende if frueh else None,
+        ampel=frueh.ampel if frueh else None,
+        tage_bis=frueh.tage_bis if frueh else None,
+        art=art.get(frueh.bestandteil) if frueh else None,
+        fehlt=fehlend.fehlt if fehlend else None,
+        fehlt_art=art.get(fehlend.bestandteil) if fehlend else None,
+        oeffentlich_rechtlich=detail.hinweis_oeffentlich_rechtlich is not None,
+    )
 
 
 def akte_detail(

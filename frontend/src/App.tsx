@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Seitenwahl über den Hash der Adresse: #/ ist die Übersicht (Dashboard), #/akten die
-// Aktenliste, #/akten/<id> eine Akte, #/akten/<id>/schreiben ihre Schreiben,
+// Aktenliste, #/akten/<id> eine Akte mit dem Reiter „Überblick“, #/akten/<id>/<reiter> ein
+// anderer Reiter der Akte (verlauf, wiedervorlagen, forderung, notizen, dokumente,
+// einstellungen), dahinter optional ?ziel=<kennung> für einen Sprung auf der Seite,
+// #/akten/<id>/schreiben ihre Schreiben,
 // #/akten/<id>/chronik ihre Chronik mit dem Schriftverkehr, #/importe der
 // Import, #/importe/<id> ein Importlauf, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
@@ -46,6 +49,7 @@ import { Zugang } from "./kern/Zugang";
 import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
 import { Liquiditaet } from "./module/liquiditaet/Liquiditaet";
 import { Akte } from "./module/verbindlichkeiten/Akte";
+import { istReiter } from "./module/verbindlichkeiten/Aktenkopf";
 import { Glaeubiger } from "./module/verbindlichkeiten/Glaeubiger";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
@@ -183,7 +187,8 @@ export function App() {
     });
   }, [uebernimm]);
 
-  const akte = /^#\/akten\/([0-9a-f-]{36})$/.exec(hash);
+  const akte = /^#\/akten\/([0-9a-f-]{36})(?:\/([a-z]+))?(?:\?ziel=([\w-]+))?$/.exec(hash);
+  const reiter = akte ? (akte[2] ?? "ueberblick") : null;
   const schreiben = /^#\/akten\/([0-9a-f-]{36})\/schreiben$/.exec(hash);
   const chronik = /^#\/akten\/([0-9a-f-]{36})\/chronik$/.exec(hash);
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
@@ -229,8 +234,8 @@ export function App() {
     );
   } else if (hash === "#/akten") {
     seite = <Aktenliste />;
-  } else if (akte?.[1]) {
-    seite = <Akte id={akte[1]} />;
+  } else if (akte?.[1] && istReiter(reiter)) {
+    seite = <Akte id={akte[1]} reiter={reiter} ziel={akte[3]} />;
   } else if (schreiben?.[1]) {
     seite = <Schreiben akteId={schreiben[1]} />;
   } else if (chronik?.[1]) {

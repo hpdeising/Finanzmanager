@@ -33,7 +33,7 @@ const HAUPTFORDERUNG: Schemas["BestandteilAusgabe"] = {
 function akte(
   fehlend: Schemas["FehlendeAngabeAusgabe"][],
   stufe = "eigentuemer",
-): Schemas["AkteDetail"] {
+): Schemas["AkteSeite"] {
   return {
     id: AKTE,
     stufe,
@@ -41,7 +41,7 @@ function akte(
     titel: [{ id: TITEL, art: "vollstreckungsbescheid" }],
     ereignisse: [],
     fehlende_angaben: fehlend,
-  } as unknown as Schemas["AkteDetail"];
+  } as unknown as Schemas["AkteSeite"];
 }
 
 const LEER = { bestandteil: null, titel_id: null, ereignis_id: null };

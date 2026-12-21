@@ -91,6 +91,8 @@
   --fm-raster: var(--fm-grau-200);
   --fm-schatten-1: 0 1px 2px rgba(25, 29, 36, 0.06), 0 2px 8px rgba(25, 29, 36, 0.06);
   --fm-schatten-2: 0 4px 12px rgba(25, 29, 36, 0.1), 0 12px 32px rgba(25, 29, 36, 0.1);
+  /* Schleier hinter einem Dialog (Entwurf der Aktenseite) */
+  --fm-schleier: rgba(25, 29, 36, 0.45);
 
   /* Schrift */
   --fm-schrift:
@@ -157,6 +159,7 @@
     --fm-raster: var(--fm-grau-800);
     --fm-schatten-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
     --fm-schatten-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.4);
+    --fm-schleier: rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -190,6 +193,7 @@
   --fm-raster: var(--fm-grau-800);
   --fm-schatten-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
   --fm-schatten-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.4);
+  --fm-schleier: rgba(0, 0, 0, 0.6);
 }
 
 :root[data-theme="light"] {

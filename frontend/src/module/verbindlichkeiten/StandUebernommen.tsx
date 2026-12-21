@@ -11,7 +11,7 @@ import { betragAusEingabe, formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { BESTANDTEILART, EREIGNISTYP, FEHLANGABE, TITELART } from "./texte";
 
-type Detail = Schemas["AkteDetail"];
+type Detail = Schemas["AkteSeite"];
 
 /** Die Arten, in die eine Nebenforderung aufgeteilt wird: Kosten und Zinsen. */
 export const TEILARTEN = [

@@ -197,15 +197,112 @@ function ereignisText(e: Ereignis): string {
 
 type Ort = { akteId: string; glaeubigerId?: never } | { glaeubigerId: string; akteId?: never };
 
+/**
+ * Ein Dokument hochladen, optional als Beleg zu einem Ereignis (E-43): in der Liste der
+ * Dokumente und im Dialog „Dokument hochladen“ der Aktenseite. ``fertig`` meldet den Erfolg.
+ */
+export function DokumentHochladen({
+  ereignisse,
+  fertig,
+  ...ort
+}: Ort & { ereignisse: Ereignis[]; fertig: () => void }) {
+  const { akteId, glaeubigerId } = ort;
+  const ablage = useMemo(
+    () => (akteId !== undefined ? aktenablage(akteId) : glaeubigerablage(glaeubigerId)),
+    [akteId, glaeubigerId],
+  );
+  const [datei, setDatei] = useState<File | null>(null);
+  // Neuer Schlüssel leert das Dateifeld nach dem Hochladen.
+  const [dateifeld, setDateifeld] = useState(0);
+  const [belegZu, setBelegZu] = useState("");
+  const [sendet, setSendet] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+
+  async function hochladen(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    if (datei === null) {
+      setFehler("Bitte eine Datei wählen.");
+      return;
+    }
+    if (datei.size > HOECHSTGROESSE) {
+      setFehler("Die Datei ist größer als 20 MiB.");
+      return;
+    }
+    setSendet(true);
+    const { error } = await ablage.hochladen(datei, belegZu);
+    setSendet(false);
+    if (error) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    setFehler(null);
+    setDatei(null);
+    setBelegZu("");
+    setDateifeld((n) => n + 1);
+    fertig();
+  }
+
+  return (
+    <form onSubmit={(e) => void hochladen(e)} className="kern-stack" aria-label="Dokument hochladen">
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <div className="fm-formular">
+        <div className="kern-form-input fm-feld-datei">
+          <label className="kern-label" htmlFor="d-datei">
+            Datei
+          </label>
+          <input
+            key={dateifeld}
+            id="d-datei"
+            type="file"
+            className="kern-form-input__input"
+            accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+            onChange={(e) => setDatei(e.target.files?.[0] ?? null)}
+          />
+        </div>
+        {ereignisse.length > 0 && (
+          <div className="kern-form-input">
+            <label className="kern-label" htmlFor="d-beleg">
+              Beleg zu Ereignis <span className="kern-label__optional">(optional)</span>
+            </label>
+            <div className="kern-form-input__select-wrapper">
+              <select
+                id="d-beleg"
+                className="kern-form-input__select"
+                value={belegZu}
+                onChange={(e) => setBelegZu(e.target.value)}
+              >
+                <option value="">Kein Beleg</option>
+                {ereignisse.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {ereignisText(e)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+        <div className="fm-formular__absenden">
+          <button type="submit" className="kern-btn kern-btn--primary" disabled={sendet}>
+            <span className="kern-label">Hochladen</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 export function Dokumente({
   ereignisse,
   bearbeiten = true,
+  hochladen = true,
   onVersand,
   ...ort
 }: Ort & {
   ereignisse: Ereignis[];
   /** Hochladen, Löschen, Angaben ändern und Belege zuordnen; ohne nur Ansehen (Stufe „lesen“). */
   bearbeiten?: boolean;
+  /** Das Formular zum Hochladen in der Liste; die Aktenseite lädt über ihren Dialog hoch. */
+  hochladen?: boolean;
   /**
    * Öffnet das Formular für einen ausgehenden Schriftverkehr mit dem Tag des Versands. Ohne
    * verweist die Oberfläche an der Akte auf die Chronik.
@@ -220,11 +317,6 @@ export function Dokumente({
   const [dokumente, setDokumente] = useState<Dokument[]>([]);
   const [fehler, setFehler] = useState<string | null>(null);
   const [erledigt, setErledigt] = useState<string | null>(null);
-  const [datei, setDatei] = useState<File | null>(null);
-  // Neuer Schlüssel leert das Dateifeld nach dem Hochladen.
-  const [dateifeld, setDateifeld] = useState(0);
-  const [belegZu, setBelegZu] = useState("");
-  const [sendet, setSendet] = useState(false);
   const [zuordnungDokument, setZuordnungDokument] = useState("");
   const [zuordnungEreignis, setZuordnungEreignis] = useState("");
   const [zuLoeschen, setZuLoeschen] = useState<Dokument | null>(null);
@@ -265,32 +357,6 @@ export function Dokumente({
   const belegeNachEreignis = ereignisse
     .map((e) => [e.id, dokumente.filter((d) => d.belegt.includes(e.id))] as const)
     .filter(([, belege]) => belege.length > 0);
-
-  async function hochladen(ereignis: FormEvent) {
-    ereignis.preventDefault();
-    setErledigt(null);
-    if (datei === null) {
-      setFehler("Bitte eine Datei wählen.");
-      return;
-    }
-    if (datei.size > HOECHSTGROESSE) {
-      setFehler("Die Datei ist größer als 20 MiB.");
-      return;
-    }
-    setSendet(true);
-    const { error } = await ablage.hochladen(datei, belegZu);
-    setSendet(false);
-    if (error) {
-      setFehler(fehlertext(error));
-      return;
-    }
-    setFehler(null);
-    setErledigt("Das Dokument ist gespeichert.");
-    setDatei(null);
-    setBelegZu("");
-    setDateifeld((n) => n + 1);
-    lade();
-  }
 
   async function zuordnen(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -596,57 +662,18 @@ export function Dokumente({
         </>
       )}
 
-      {bearbeiten && (
+      {bearbeiten && hochladen && (
         <>
           <h3 className="kern-heading-small">Dokument hochladen</h3>
-          <form
-            onSubmit={(e) => void hochladen(e)}
-            className="kern-stack"
-            aria-label="Dokument hochladen"
-          >
-            <div className="fm-formular">
-              <div className="kern-form-input fm-feld-datei">
-                <label className="kern-label" htmlFor="d-datei">
-                  Datei
-                </label>
-                <input
-                  key={dateifeld}
-                  id="d-datei"
-                  type="file"
-                  className="kern-form-input__input"
-                  accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
-                  onChange={(e) => setDatei(e.target.files?.[0] ?? null)}
-                />
-              </div>
-              {ereignisse.length > 0 && (
-                <div className="kern-form-input">
-                  <label className="kern-label" htmlFor="d-beleg">
-                    Beleg zu Ereignis <span className="kern-label__optional">(optional)</span>
-                  </label>
-                  <div className="kern-form-input__select-wrapper">
-                    <select
-                      id="d-beleg"
-                      className="kern-form-input__select"
-                      value={belegZu}
-                      onChange={(e) => setBelegZu(e.target.value)}
-                    >
-                      <option value="">Kein Beleg</option>
-                      {ereignisse.map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {ereignisText(e)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
-              <div className="fm-formular__absenden">
-                <button type="submit" className="kern-btn kern-btn--primary" disabled={sendet}>
-                  <span className="kern-label">Hochladen</span>
-                </button>
-              </div>
-            </div>
-          </form>
+          <DokumentHochladen
+            {...ort}
+            ereignisse={ereignisse}
+            fertig={() => {
+              setFehler(null);
+              setErledigt("Das Dokument ist gespeichert.");
+              lade();
+            }}
+          />
         </>
       )}
 

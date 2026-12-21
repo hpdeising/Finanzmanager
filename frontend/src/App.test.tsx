@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { api, setzeCsrfToken } from "./kern/api/client";
 import { NACH_DEM_UPDATE } from "./kern/Wiederherstellung";
+import { DETAIL, ID } from "./module/verbindlichkeiten/testakte";
 import { anfragen, bildeApiNach } from "./testhilfen";
 
 afterEach(() => {
@@ -36,6 +37,30 @@ function sicherungsHinweis(): HTMLElement | null {
 }
 
 describe("App", () => {
+  it("öffnet jeden Reiter der Akte unter seiner Adresse (Entwurf vom 21.12.2026)", async () => {
+    bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+    });
+    window.location.hash = `#/akten/${ID}/forderung`;
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Bestandteile" })).toBeTruthy();
+    const aktuell = () =>
+      screen
+        .getByRole("navigation", { name: "Bereiche der Akte" })
+        .querySelector('[aria-current="page"]')?.textContent;
+    expect(aktuell()).toBe("Forderung");
+    window.location.hash = `#/akten/${ID}/einstellungen`;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "Akte löschen" })).toBeTruthy();
+    expect(aktuell()).toBe("Einstellungen");
+    // Der Überblick behält die bisherige Adresse der Akte.
+    window.location.hash = `#/akten/${ID}`;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(aktuell()).toBe("Überblick"));
+    expect(screen.queryByRole("heading", { name: "Akte löschen" })).toBeNull();
+  });
+
   it("richtet vor allem anderen den Haushalt ein", async () => {
     bildeApiNach({ "/api/sitzung": { eingerichtet: false, angemeldet: false } });
     render(<App />);
