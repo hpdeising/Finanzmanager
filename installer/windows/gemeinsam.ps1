@@ -454,8 +454,19 @@ function Invoke-FmInstallation {
     Write-Host "Dort legst du den Haushalt und deinen Zugang an. Den Wiederherstellungsschluessel zeigt"
     Write-Host "die Oberflaeche einmal; schreib ihn auf und bewahre ihn getrennt vom Rechner auf."
     Show-FmSchlusshinweis
+    Show-FmSprachmodellHinweis
     Write-Host ""
     Invoke-FmProbe -Ziel $Ziel -Adresse $adresse -Einmalcode $einmalcode
+}
+
+# Pfad fuer die Konfiguration einer MCP-App (M9c, Fachkonzept 11.1, E-64): der Ordner dieser
+# Installation, mit Schraegstrichen, damit er ohne Maskierung in die JSON-Datei der App passt.
+# Wortlaut: Vorschlag (M9c PR 8).
+function Show-FmSprachmodellHinweis {
+    Write-Host "Sprachmodelle (optional, bis zum Freischalten aus): Den Eintrag fuer die MCP-App zeigt"
+    Write-Host "die Seite 'Zugang' nach dem Freischalten. <Installationsverzeichnis> ist dieser Ordner:"
+    Write-Host "  $($script:FmOrdner -replace '\\', '/')"
+    Write-Host "Von einem anderen Rechner ueber SSH: README, Abschnitt 'Sprachmodelle anbinden (MCP)'."
 }
 
 # Beweis, dass der aufgeschriebene Wiederherstellungsschluessel die Sicherung oeffnet (Kap. 11.1):

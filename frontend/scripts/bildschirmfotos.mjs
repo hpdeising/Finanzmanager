@@ -34,6 +34,13 @@
 // Rückfrage zum Behalten und die Seite danach, ohne Hinweis (E-56, Entscheidung vom 15.12.2026).
 // Die CI ruft es so nach der Wiederherstellung auf.
 //
+// Mit FM_VORSCHLAEGE=1 nimmt das Skript nur die Vorschläge eines Sprachmodells auf (M9c, E-64):
+// Ein MCP-Client hat zwei Zahlungen über 25,00 € vorgeschlagen, eine über stdio direkt und eine
+// über SSH. Es fotografiert den Hinweis auf der Übersicht und die Seite „Vorschläge“ bei 1366
+// und 390 px, übernimmt bei 1366 px den ersten Vorschlag, verwirft den zweiten und fotografiert
+// die leere Seite. Ob die Zahlung danach erfasst ist, prüft die CI über die API. Die CI ruft es
+// so im Job „Ende zu Ende (Sprachmodell)“ auf.
+//
 // Geprüft wird, unabhängig von den Fotos:
 // - Die Wurzel hat 75 % der Schriftgröße des Browsers (bei der Vorgabe 16 px also 12 px).
 // - Bei 320 CSS-Pixeln Breite scrollen Übersicht und Akte nicht waagerecht (WCAG 2.2, 1.4.10);
@@ -76,6 +83,7 @@ const AUSGABE = process.env.FM_AUSGABE ?? "bildschirmfotos";
 const ZWEITE = process.env.FM_ZWEITE_PERSON ?? "";
 const ZWEITES_PASSWORT = process.env.FM_ZWEITES_PASSWORT ?? "";
 const NUR_RUECKKEHR = process.env.FM_RUECKKEHR === "1";
+const NUR_VORSCHLAEGE = process.env.FM_VORSCHLAEGE === "1";
 
 /** Breiten der Fotos: großer Bildschirm, Notebook, Handy. */
 export const GROESSEN = [
@@ -1433,6 +1441,53 @@ async function rueckkehr(browser) {
   process.stdout.write("Rückkehr und Behalten aufgenommen.\n");
 }
 
+/**
+ * Vorschläge eines Sprachmodells (Fachkonzept 11.1, E-64): Hinweis, Liste, Übernehmen und
+ * Verwerfen. Erwartet genau zwei offene Vorschläge einer Zahlung über 25,00 €.
+ */
+async function vorschlaege(browser) {
+  const titel = /^Zahlung, vorgeschlagen am /;
+  // Erst das Handy, nur ansehen; danach entscheidet die Person bei 1366 px.
+  for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080").reverse()) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await seite
+      .getByRole("region", { name: "Offene Vorschläge" })
+      .getByText("2 Vorschläge eines Sprachmodells warten auf deine Entscheidung.")
+      .waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "uebersicht-vorschlaege-hinweis");
+    await oeffne(seite, `${ADRESSE}/#/vorschlaege`, "Vorschläge");
+    await ruhig(seite);
+    const eintraege = seite.getByRole("region", { name: titel });
+    const anzahl = await eintraege.count();
+    if (anzahl !== 2) {
+      melde(`Vorschläge (${groesse.name}): ${anzahl} statt 2 offene Vorschläge`);
+    }
+    for (const eintrag of await eintraege.all()) {
+      if ((await eintrag.getByText("25,00 €").count()) === 0) {
+        melde(`Vorschläge (${groesse.name}): Betrag 25,00 € fehlt`);
+      }
+    }
+    await foto(seite, groesse, "vorschlaege");
+    if (groesse.name === "1366x768") {
+      await eintraege.first().getByRole("button", { name: "Übernehmen" }).click();
+      await eintraege.nth(1).waitFor({ state: "detached" });
+      await ruhig(seite);
+      await foto(seite, groesse, "vorschlaege-nach-dem-uebernehmen");
+      await eintraege.first().getByRole("button", { name: "Verwerfen" }).click();
+      await seite.getByText("Es gibt keine offenen Vorschläge.").waitFor();
+      await ruhig(seite);
+      await foto(seite, groesse, "vorschlaege-leer");
+    }
+    for (const text of konsole) {
+      melde(`Konsole bei den Vorschlägen (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+  process.stdout.write("Vorschläge übernommen und verworfen, aufgenommen.\n");
+}
+
 async function main() {
   if (!PASSWORT) {
     throw new Error("FM_PASSWORT fehlt.");
@@ -1449,6 +1504,8 @@ async function main() {
   try {
     if (NUR_RUECKKEHR) {
       await rueckkehr(browser);
+    } else if (NUR_VORSCHLAEGE) {
+      await vorschlaege(browser);
     } else {
       await alleSeiten(browser);
     }

@@ -272,6 +272,8 @@ Describe "Windows-Installer, gemeinsamer Teil" {
             $lauf.Ausgabe | Should -Match "Einmalcode fuer die Einrichtung des Haushalts: $code"
             $lauf.Ausgabe | Should -Match "4\. Erreichbarkeit festlegen"
             $lauf.Ausgabe | Should -Match "HINWEIS: Ob diese Ordner verschluesselt liegen"
+            $lauf.Ausgabe | Should -Match "<Installationsverzeichnis> ist dieser Ordner:"
+            $lauf.Ausgabe | Should -Match "Sprachmodelle anbinden \(MCP\)"
             $lauf.Ausgabe | Should -Match "7\. Wiederherstellungsprobe"
             $lauf.Ausgabe | Should -Match "wiederherstellen\.ps1 -NurPruefen -NurSchluessel"
         }

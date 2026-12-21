@@ -334,6 +334,16 @@ https_startfehler() {
         "  $PLATTFORM_SKRIPT --netz lokal"
 }
 
+# Pfad für die Konfiguration einer MCP-App (M9c, Fachkonzept 11.1, E-64): der Ordner dieser
+# Installation. Der Zugang selbst bleibt aus, bis die Person ihn auf der Seite „Zugang“
+# freischaltet. Wortlaut: Vorschlag (M9c PR 8).
+sprachmodell_hinweis() {
+    echo "Sprachmodelle (optional, bis zum Freischalten aus): Den Eintrag für die MCP-App zeigt"
+    echo "die Seite „Zugang“ nach dem Freischalten. <Installationsverzeichnis> ist dieser Ordner:"
+    echo "  $(pwd)"
+    echo "Von einem anderen Rechner über SSH: README, Abschnitt „Sprachmodelle anbinden (MCP)“."
+}
+
 # Adresse, Stammzertifikat und Abschnitt der README für die Geräte (E-49).
 heimnetz_hinweise() {
     echo "Im Heimnetz erreichbar, nur über HTTPS: $adresse"
@@ -729,6 +739,7 @@ installieren() {
     echo "die Oberfläche einmal; schreib ihn auf und bewahre ihn getrennt vom Rechner auf."
     [ "$netz" = lokal ] || heimnetz_hinweise
     schlusshinweise
+    sprachmodell_hinweis
     echo
     wiederherstellungsprobe
     if [ "$netz" = heimnetz ]; then
