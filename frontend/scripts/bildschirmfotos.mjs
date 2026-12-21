@@ -19,11 +19,12 @@
 // dessen Aktenzeichen und fotografiert den Abschnitt an der Akte, die Seite des Vertreters und
 // ein Schreiben, das den Vertreter als Empfänger vorschlägt; die zweite Person sieht den
 // Vertreter über die Akte nur lesend. Zuletzt legt es einen behaupteten Titel an, ändert ihn
-// auf „liegt vor“ und erfasst eine Zustellung, die auf ihn verweist. In der Chronik der Akte
-// erfasst es zwei Einträge Schriftverkehr, fotografiert Formular, Angebot nach dem Speichern,
-// Liste und Suche und prüft dort Breite und Zielgrößen; die zweite Person sieht die Chronik nur
-// lesend. Auf der Seite des Gläubigers erfasst es einen Schriftverkehr am Gläubiger mit einem
-// Dokument als Beleg; im getrennten Haushalt sieht die zweite Person diesen Eintrag nicht.
+// auf „liegt vor“ und erfasst eine Zustellung, die auf ihn verweist. Über „Schriftverkehr
+// eintragen“ erfasst es zwei Einträge, fotografiert Formular, Angebot nach dem Speichern, den
+// Verlauf und die Suche und prüft dort Breite und Zielgrößen; die zweite Person sieht den
+// Verlauf nur lesend. Die alte Adresse der Chronik leitet auf den Verlauf. Auf der Seite des
+// Gläubigers erfasst es einen Schriftverkehr am Gläubiger mit einem Dokument als Beleg; im
+// getrennten Haushalt sieht die zweite Person diesen Eintrag nicht.
 // Auf der Seite Liquidität erfasst es einen Stand und fotografiert Formular, Liste und die
 // Übersicht mit dem Widget des jüngsten eigenen Stands. Ganz zuletzt legt es eine zweite,
 // erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
@@ -316,9 +317,11 @@ async function erfasseEreignis(seite, formular) {
 async function loescheImVerlauf(seite, akte, texte) {
   await oeffne(seite, `${akte}/verlauf`, null);
   for (const text of texte) {
-    const zeile = seite.getByRole("row").filter({ hasText: text });
-    await zeile.getByRole("button", { name: "Löschen" }).click();
-    await zeile.waitFor({ state: "detached" });
+    const punkt = seite.locator(".fm-zeitstrahl__punkt").filter({ hasText: text }).first();
+    await punkt.getByRole("button", { name: "Löschen" }).click();
+    await seite.locator(".fm-zeitstrahl__punkt").filter({ hasText: text }).first().waitFor({
+      state: "detached",
+    });
   }
 }
 
@@ -712,8 +715,8 @@ async function titelAblauf(browser, akte) {
     await foto(seite, groesse, "akte-titel");
     if (groesse.name !== "390x844") {
       await oeffne(seite, `${akte}/verlauf`, null);
-      const ereignisse = seite.getByRole("region", { name: "Ereignisse und Zahlungen" });
-      await ereignisse.getByRole("table").getByText(new RegExp(TITEL.aktenzeichen)).waitFor();
+      const ereignisse = seite.getByRole("region", { name: "Verlauf", exact: true });
+      await ereignisse.getByText(new RegExp(TITEL.aktenzeichen)).first().waitFor();
       await ereignisse.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignisse-mit-titel");
       await oeffne(seite, `${akte}/forderung`, null);
@@ -763,7 +766,7 @@ async function oeffentlichAblauf(browser, akte) {
       .getByRole("button", { name: "Kennzeichen „öffentlich-rechtlich“ entfernen" })
       .waitFor();
     await oeffne(seite, akte, null);
-    const fristen = seite.getByRole("region", { name: "Fristen", exact: true });
+    const fristen = seite.getByRole("region", { name: "Was steht an?" });
     await fristen.getByText(/weder Verjährung noch Rechtsbehelfsfristen/).waitFor();
     await fristen.scrollIntoViewIfNeeded();
     await foto(seite, groesse, "akte-oeffentlich-rechtlich");
@@ -853,26 +856,28 @@ const SCHRIFTVERKEHR = [
 ];
 
 /**
- * Schriftverkehr in der Chronik der Akte (Fachkonzept Kap. 4.5, E-57, E-62). Die Einträge legt
- * nur der erste Durchgang an; das Angebot nach dem Speichern bleibt unbenutzt, damit Fristen und
- * Verjährung der Beispielakte für die übrigen Fotos gleich bleiben.
+ * Schriftverkehr im Verlauf der Akte (Fachkonzept Kap. 4.5, E-57, E-62). Die Einträge legt nur
+ * der erste Durchgang über „Schriftverkehr eintragen“ an; das Angebot nach dem Speichern bleibt
+ * unbenutzt, damit Fristen und Verjährung der Beispielakte für die übrigen Fotos gleich bleiben.
+ * Der erste Durchgang öffnet die alte Adresse der Chronik und prüft die Weiterleitung.
  */
 async function chronikAblauf(browser, akte) {
   let angelegt = false;
   for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, `${akte}/chronik`, "Chronik");
     if (!angelegt) {
-      const formular = seite.getByRole("region", { name: "Schriftverkehr erfassen" });
+      await seite.goto(`${akte}/chronik`);
+      await seite.waitForURL(/\/verlauf$/);
+      await seite.getByRole("heading", { name: "Verlauf", exact: true }).waitFor();
       for (const [i, eintrag] of SCHRIFTVERKEHR.entries()) {
+        const formular = await dialogAus(seite, "Schriftverkehr eintragen");
         await formular.getByLabel("Datum").fill(eintrag.datum);
         await formular.getByLabel(/^Uhrzeit/).fill(eintrag.uhrzeit);
         await formular.getByLabel("Richtung").selectOption(eintrag.richtung);
         await formular.getByLabel(/^Art/).fill(eintrag.art);
         await formular.getByLabel(/^Text/).fill(eintrag.text);
         if (i === 0) {
-          await formular.scrollIntoViewIfNeeded();
           await foto(seite, groesse, "schriftverkehr-erfassen");
         }
         await formular.getByRole("button", { name: "Speichern" }).click();
@@ -880,33 +885,48 @@ async function chronikAblauf(browser, akte) {
         if (i === 0) {
           await foto(seite, groesse, "schriftverkehr-angebot");
         }
+        await formular.getByRole("button", { name: "Fertig" }).click();
+        await seite.locator("dialog").waitFor({ state: "detached" });
       }
       angelegt = true;
+    } else {
+      await oeffne(seite, `${akte}/verlauf`, null);
     }
-    const liste = seite.getByRole("region", { name: "Einträge" });
-    await liste.getByText(SCHRIFTVERKEHR[1].art).waitFor();
-    await liste.scrollIntoViewIfNeeded();
-    await foto(seite, groesse, "akte-chronik");
+    const liste = seite.getByRole("region", { name: "Verlauf", exact: true });
+    const filter = seite.getByRole("region", { name: "Suchen und filtern" });
+    await liste.getByText(SCHRIFTVERKEHR[1].text).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "akte-verlauf");
     for (const fund of await zuKleineZiele(seite)) {
-      melde(`Chronik bei ${groesse.name}: Ziel zu klein: ${fund}`);
+      melde(`Verlauf bei ${groesse.name}: Ziel zu klein: ${fund}`);
     }
     const mehr = await ueberstand(seite);
     if (mehr > 0) {
-      melde(`Chronik bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+      melde(`Verlauf bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
     }
     if (groesse.name === "1366x768") {
-      await liste.getByLabel("Ausgehend").check();
-      await liste.getByLabel(/^Suche im Schriftverkehr/).fill("raten");
-      await liste.getByRole("button", { name: "Anzeigen" }).click();
-      await liste.getByRole("button", { name: "Alle zeigen" }).waitFor();
+      await filter.getByLabel("Ausgehend").check();
+      await filter.getByLabel(/^Suche im Schriftverkehr/).fill("raten");
+      await filter.getByRole("button", { name: "Anzeigen" }).click();
+      await filter.getByRole("button", { name: "Alle zeigen" }).waitFor();
       await ruhig(seite);
-      if ((await liste.getByText(SCHRIFTVERKEHR[0].art, { exact: true }).count()) > 0) {
-        melde("Chronik: Die Suche zeigt auch den Brief");
+      // „Alle zeigen“ erscheint schon beim Absenden; die Antwort kann danach kommen.
+      const brief = liste.getByText(/Schreiben des Inkassobüros/);
+      await brief.waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined);
+      if ((await brief.count()) > 0) {
+        melde("Verlauf: Die Suche zeigt auch den Brief");
       }
-      await foto(seite, groesse, "chronik-suche");
+      await foto(seite, groesse, "verlauf-suche");
+      await filter.getByRole("button", { name: "Alle zeigen" }).click();
+      await ruhig(seite);
+      await filter.getByRole("button", { name: /^Zahlungen/ }).click();
+      if ((await liste.getByText(SCHRIFTVERKEHR[1].text).count()) > 0) {
+        melde("Verlauf: Die Auswahl „Zahlungen“ zeigt Schriftverkehr");
+      }
+      await foto(seite, groesse, "verlauf-zahlungen");
     }
     for (const text of konsole) {
-      melde(`Konsole bei der Chronik (${groesse.name}): ${text}`);
+      melde(`Konsole beim Verlauf (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -1062,8 +1082,8 @@ async function erlassAblauf(browser, akte) {
     await foto(seite, groesse, "akte-erlass-rest");
     await oeffne(seite, `${akte}/verlauf`, null);
     const rest = seite
-      .getByRole("region", { name: "Ereignisse und Zahlungen" })
-      .getByText("der ganze Rest");
+      .getByRole("region", { name: "Verlauf", exact: true })
+      .getByText(/der ganze Rest/);
     await rest.waitFor();
     await rest.scrollIntoViewIfNeeded();
     await foto(seite, groesse, "akte-erlass-ereignisse");
@@ -1195,7 +1215,7 @@ async function schriftstueckAblauf(browser, akte) {
       await foto(seite, groesse, "schriftstueck-angaben");
       await dokumente.getByRole("button", { name: "Angaben speichern" }).click();
       await dokumente.getByText("Die Angaben sind gespeichert.").waitFor();
-      await dokumente.getByRole("link", { name: "Zur Chronik" }).waitFor();
+      await dokumente.getByRole("link", { name: "Zum Verlauf" }).waitFor();
       await ruhig(seite);
       await dokumente.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "schriftstueck-versand-angebot");
@@ -1389,15 +1409,15 @@ async function mehrerePersonen(browser, akte) {
     melde("Akte mit „lesen“: Texte der Akte bearbeitbar");
   }
   await foto(zweite.seite, groesse, "akte-nur-lesen-notizen");
-  // Die Chronik liest sie mit den Texten, erfassen und ändern kann sie nichts.
-  await oeffne(zweite.seite, `${akte}/chronik`, "Chronik");
+  // Den Verlauf liest sie mit den Texten, erfassen und ändern kann sie nichts.
+  await oeffne(zweite.seite, `${akte}/verlauf`, null);
   await zweite.seite.getByText(SCHRIFTVERKEHR[1].text).waitFor();
-  for (const name of ["Ändern", "Löschen", "Speichern"]) {
+  for (const name of ["Ändern", "Löschen", "Stornieren", "Speichern"]) {
     if ((await zweite.seite.getByRole("button", { name }).count()) > 0) {
-      melde(`Chronik mit „lesen“: „${name}“ sichtbar`);
+      melde(`Verlauf mit „lesen“: „${name}“ sichtbar`);
     }
   }
-  await foto(zweite.seite, groesse, "chronik-nur-lesen");
+  await foto(zweite.seite, groesse, "verlauf-nur-lesen");
   // Von der Forderung aus, damit nach dem Zurück der Vertreter verlinkt ist.
   await oeffne(zweite.seite, `${akte}/forderung`, null);
   // Den Gläubiger sieht sie über die Akte, ändern kann sie ihn nicht.

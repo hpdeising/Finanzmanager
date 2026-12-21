@@ -312,11 +312,11 @@ describe("Dokumente", () => {
     });
     expect(screen.queryByRole("button", { name: "Angaben speichern" })).toBeNull();
 
-    // Angeboten, nicht erfasst (Kap. 9): Es geht keine Anfrage an Chronik oder Schriftverkehr.
+    // Angeboten, nicht erfasst (Kap. 9): Es geht keine Anfrage an Verlauf oder Schriftverkehr.
     const angebot = screen.getByRole("group", { name: /Versendet am 03\.12\.2026/ });
     expect(angebot.textContent).toContain("als ausgehenden Schriftverkehr erfassen");
-    const link = screen.getByRole("link", { name: "Zur Chronik" });
-    expect(link.getAttribute("href")).toBe(`#/akten/${AKTE}/chronik`);
+    const link = screen.getByRole("link", { name: "Zum Verlauf" });
+    expect(link.getAttribute("href")).toBe(`#/akten/${AKTE}/verlauf`);
     expect(anfragen(attrappe).every((a) => ["GET", "PUT"].includes(a.method))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Nicht erfassen" }));
     expect(screen.queryByRole("group", { name: /Versendet am/ })).toBeNull();

@@ -43,6 +43,17 @@ export function bezugText(f: Schemas["FehlendeAngabeAusgabe"], akte: Detail): st
   return "";
 }
 
+/** Wo im Reiter „Forderung“ eine fehlende Angabe ergänzt wird. */
+const FEHLT_BEI: Record<Schemas["Fehlangabe"], string> = {
+  aufteilung: "bestandteile",
+  zinsregel: "bestandteile",
+  entstehung: "bestandteile",
+  faelligkeit: "bestandteile",
+  titel_stelle: "titel",
+  titel_aktenzeichen: "titel",
+  zustellung: "titel",
+};
+
 /**
  * Was einer mit Stand übernommenen Akte fehlt, berechnet vom Programm (E-65), dazu der Hinweis,
  * Zahlungen aus dem Schriftverkehr nachzutragen, und die Aktion „Als vollständig markieren“.
@@ -72,24 +83,35 @@ export function FehlendeAngaben({
   }
 
   return (
-    <section aria-labelledby="was-fehlt" className="kern-stack">
+    <section aria-labelledby="was-fehlt" className="kern-stack fm-f-fehlt">
       <h2 className="kern-heading-medium" id="was-fehlt">
         Was fehlt
       </h2>
-      <p className="kern-body">
+      <p className="fm-klein fm-leise">
         Diese Akte wurde mit ihrem Stand übernommen. Ergänze, was fehlt, und trage Zahlungen aus dem
         Schriftverkehr nach. Bis die Akte als vollständig markiert ist, lässt sie sich nicht
         festschreiben.
       </p>
       {fehlend.length > 0 ? (
-        <ul className="kern-list">
+        <ul className="fm-pruefliste">
           {fehlend.map((f, i) => {
             // Bei der Aufteilung sagt die Angabe schon, worum es geht.
             const bezug = f.angabe === "aufteilung" ? "" : bezugText(f, akte);
+            const text = FEHLANGABE[f.angabe] + (bezug ? ` (${bezug})` : "");
             return (
               <li key={i}>
-                {FEHLANGABE[f.angabe]}
-                {bezug ? ` (${bezug})` : ""}
+                <span className="fm-neben fm-neben--eng fm-pruefliste__text">
+                  <span className="fm-kreis" aria-hidden="true" />
+                  <span>{text}</span>
+                </span>
+                {bearbeiten && (
+                  <a
+                    className="kern-link fm-klein"
+                    href={`#/akten/${akte.id}/forderung?ziel=${FEHLT_BEI[f.angabe]}`}
+                  >
+                    Ergänzen<span className="kern-sr-only">: {text}</span>
+                  </a>
+                )}
               </li>
             );
           })}

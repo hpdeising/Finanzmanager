@@ -34,7 +34,7 @@ type Ereignis = { id: string; typ: Schemas["EreignisAusgabe"]["typ"]; datum: str
 type Antwort<T> = Promise<{ data?: T; error?: unknown }>;
 
 /** Wo die Dokumente liegen: an einer Akte oder an einem Gläubiger (E-57, nie an beiden). */
-type Ablage = {
+export type Ablage = {
   liste: () => Antwort<Dokument[]>;
   hochladen: (datei: File, ereignisId: string) => Antwort<unknown>;
   zuordnen: (ereignisId: string, dokumentId: string) => Antwort<unknown>;
@@ -55,7 +55,7 @@ function sendung(datei: File) {
   };
 }
 
-function aktenablage(akte_id: string): Ablage {
+export function aktenablage(akte_id: string): Ablage {
   const basis = "/api/verbindlichkeiten/akten";
   return {
     liste: () => api.GET(`${basis}/{akte_id}/dokumente`, { params: { path: { akte_id } } }),
@@ -305,7 +305,7 @@ export function Dokumente({
   hochladen?: boolean;
   /**
    * Öffnet das Formular für einen ausgehenden Schriftverkehr mit dem Tag des Versands. Ohne
-   * verweist die Oberfläche an der Akte auf die Chronik.
+   * verweist die Oberfläche an der Akte auf den Verlauf.
    */
   onVersand?: (datum: string) => void;
 }) {
@@ -464,8 +464,8 @@ export function Dokumente({
               </button>
             ) : (
               akteId !== undefined && (
-                <a className="kern-link" href={`#/akten/${akteId}/chronik`}>
-                  Zur Chronik
+                <a className="kern-link" href={`#/akten/${akteId}/verlauf`}>
+                  Zum Verlauf
                 </a>
               )
             )}

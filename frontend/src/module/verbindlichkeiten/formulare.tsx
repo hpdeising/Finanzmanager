@@ -209,7 +209,7 @@ export function BestandteilFormular({ akteId, fertig }: { akteId: string; fertig
 }
 
 // Eine Zahlung entsteht mit ihrer Buchung, „akte_irrtuemlich“ über die eigene Aktion (E-46),
-// ein Schriftverkehr mit seinem Text in der Chronik (E-57). Die Ereignisse der Übernahme mit
+// ein Schriftverkehr mit seinem Text über „Schriftverkehr eintragen“ (E-57). Die Ereignisse der Übernahme mit
 // Stand setzt die Übernahme oder ihre eigene Aktion (E-65).
 type Eigen =
   | "zahlung"

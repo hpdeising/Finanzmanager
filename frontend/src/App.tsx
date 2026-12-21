@@ -4,7 +4,7 @@
 // anderer Reiter der Akte (verlauf, wiedervorlagen, forderung, notizen, dokumente,
 // einstellungen), dahinter optional ?ziel=<kennung> für einen Sprung auf der Seite,
 // #/akten/<id>/schreiben ihre Schreiben,
-// #/akten/<id>/chronik ihre Chronik mit dem Schriftverkehr, #/importe der
+// #/akten/<id>/chronik leitet auf den Verlauf der Akte (früher die Chronik), #/importe der
 // Import, #/importe/<id> ein Importlauf, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
@@ -53,7 +53,6 @@ import { istReiter } from "./module/verbindlichkeiten/Aktenkopf";
 import { Glaeubiger } from "./module/verbindlichkeiten/Glaeubiger";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
-import { Chronik } from "./module/verbindlichkeiten/Chronik";
 import { Schreiben, vergissAbsenderImBrowser } from "./module/verbindlichkeiten/Schreiben";
 import { Vertreter } from "./module/verbindlichkeiten/Vertreter";
 import { Vorschlaege, VorschlaegeHinweis } from "./module/verbindlichkeiten/Vorschlaege";
@@ -71,6 +70,14 @@ function useHash(): string {
     return () => window.removeEventListener("hashchange", neu);
   }, []);
   return hash;
+}
+
+/** Alte Adresse: ersetzt sie durch die neue, sodass „Zurück“ im Browser nicht wieder hierher führt. */
+function Weiterleitung({ ziel }: { ziel: string }) {
+  useEffect(() => {
+    window.location.replace(ziel);
+  }, [ziel]);
+  return null;
 }
 
 export function App() {
@@ -239,7 +246,7 @@ export function App() {
   } else if (schreiben?.[1]) {
     seite = <Schreiben akteId={schreiben[1]} />;
   } else if (chronik?.[1]) {
-    seite = <Chronik akteId={chronik[1]} />;
+    seite = <Weiterleitung ziel={`#/akten/${chronik[1]}/verlauf`} />;
   } else if (glaeubiger?.[1]) {
     seite = <Glaeubiger id={glaeubiger[1]} />;
   } else if (vertreter?.[1]) {

@@ -2,9 +2,50 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
+import { anfragen, barrieren, bildeApiNach as bildeApiNachRoh } from "../../testhilfen";
 import { Akte } from "./Akte";
 import { DETAIL, ID } from "./testakte";
+
+type Ereignis = {
+  id: string;
+  typ: string;
+  datum: string | null;
+  uhrzeit?: string | null;
+  richtung?: string | null;
+  art?: string | null;
+  betrag?: string | null;
+  storniert?: boolean;
+};
+
+/**
+ * Wie ``bildeApiNach``; dazu der Verlauf aus den Ereignissen der Akte, wie ihn der Server
+ * liefert, und leere Listen für Dokumente und Wiedervorlagen, wo der Test nichts anderes sagt.
+ */
+function bildeApiNach(antworten: Parameters<typeof bildeApiNachRoh>[0]) {
+  const basis = `/api/verbindlichkeiten/akten/${ID}`;
+  const akte = antworten[basis] as { ereignisse?: Ereignis[] } | undefined;
+  // Aufsteigend nach Datum und Uhrzeit, ohne Uhrzeit zuerst, wie der Server (E-57).
+  const folge = (e: Ereignis) => `${e.datum ?? "9999-99-99"} ${e.uhrzeit ?? ""}`;
+  const geordnet = [...(akte?.ereignisse ?? [])].sort((a, b) => (folge(a) < folge(b) ? -1 : 1));
+  const verlauf = geordnet.map((e) => ({
+    id: e.id,
+    typ: e.typ,
+    datum: e.datum,
+    uhrzeit: e.uhrzeit ?? null,
+    richtung: e.richtung ?? null,
+    art: e.art ?? null,
+    text: e.typ === "schriftverkehr" ? "Erfundener Text" : null,
+    nicht_lesbar: false,
+    betrag: e.betrag ?? null,
+    storniert: e.storniert ?? false,
+  }));
+  return bildeApiNachRoh({
+    [`POST ${basis}/chronik`]: verlauf,
+    [`${basis}/dokumente`]: [],
+    [`${basis}/wiedervorlagen`]: [],
+    ...antworten,
+  });
+}
 
 afterEach(() => {
   cleanup();
@@ -52,9 +93,9 @@ describe("Akte", () => {
     expect(await screen.findByRole("heading", { name: "Muster Inkasso" })).toBeTruthy();
     expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34 €");
     expect(screen.getByText("Mahnverfahren")).toBeTruthy();
-    expect(screen.getByText("17.03.2025")).toBeTruthy();
+    expect(screen.getByText("Ende 17.03.2025")).toBeTruthy();
     rerender(<Akte id={ID} reiter="verlauf" />);
-    expect(screen.getByRole("button", { name: "Stornieren" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Stornieren" })).toBeTruthy();
     rerender(<Akte id={ID} reiter="forderung" />);
     expect(screen.getByText("Verjährung tritt nicht von selbst ein.")).toBeTruthy();
   });
@@ -492,7 +533,7 @@ describe("Akte", () => {
     expect(link.getAttribute("href")).toBe(`#/akten/${ID}/schreiben`);
   });
 
-  it("verlinkt die Chronik; Schriftverkehr steht dort, nicht in der Tabelle", async () => {
+  it("zeigt Schriftverkehr, Ereignisse und Zahlungen in einem Verlauf", async () => {
     const mitSchriftverkehr = {
       ...DETAIL,
       ereignisse: [
@@ -517,15 +558,16 @@ describe("Akte", () => {
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: mitSchriftverkehr });
     render(<Akte id={ID} reiter="verlauf" />);
-    const link = await screen.findByRole("link", { name: "Chronik" });
-    expect(link.getAttribute("href")).toBe(`#/akten/${ID}/chronik`);
-    expect(screen.getByText(/Ein Schriftverkehr steht/).textContent).toBe(
-      "Ein Schriftverkehr steht in der Chronik.",
-    );
-    expect(screen.getByText("04.03.2025, 14:05 Uhr")).toBeTruthy();
-    const tabelle = screen.getByText("04.03.2025, 14:05 Uhr").closest("table")!;
-    expect(tabelle.textContent).not.toContain("Schriftverkehr");
-    expect(tabelle.querySelectorAll("tbody tr")).toHaveLength(2);
+    // Ein Zeitstrahl für alles, das Neueste oben; keine eigene Seite „Chronik“ mehr.
+    await screen.findByText("04.03.2025, 14:05 Uhr");
+    const punkte = [...document.querySelectorAll(".fm-zeitstrahl__punkt")];
+    expect(punkte.map((p) => p.querySelector("h3")?.textContent)).toEqual([
+      "Anerkenntnis",
+      "Schriftverkehr",
+      "Zahlung",
+    ]);
+    expect(punkte[1]!.textContent).toContain("Eingehend · Brief");
+    expect(screen.queryByRole("link", { name: "Chronik" })).toBeNull();
   });
 
   it("zeigt die Rate eines Ratenplans", async () => {
@@ -582,9 +624,9 @@ describe("Akte", () => {
       await screen.findByText("Bestritten (teilweise bestritten: 250,50 €, seit 01.03.2025)"),
     ).toBeTruthy();
     rerender(<Akte id={ID} reiter="verlauf" />);
-    // Angabe, keine Rechengröße: in der Spalte Betrag steht nichts.
-    const zeile = screen.getByText("teilweise bestritten: 250,50 €").closest("tr")!;
-    expect(zeile.querySelector(".kern-table__cell--numeric")!.textContent).toBe("–");
+    // Angabe, keine Rechengröße: Vor den Angaben steht kein Betrag.
+    const text = await screen.findByText("teilweise bestritten: 250,50 €", { selector: "p" });
+    expect(text.closest("li")!.querySelector("h3")!.textContent).toBe("Forderung bestritten");
   });
 
   it("zeigt Angebot und Vereinbarung eines Vergleichs am Merkmal und am Ereignis (E-58)", async () => {
@@ -644,10 +686,13 @@ describe("Akte", () => {
       ),
     ).toBeTruthy();
     rerender(<Akte id={ID} reiter="verlauf" />);
-    const angebot = screen.getByText("vom Gläubiger, gültig bis 31.07.2025").closest("tr")!;
-    expect(angebot.querySelector(".kern-table__cell--numeric")!.textContent).toBe("600,00 €");
-    const vereinbart = screen.getByText("zahlbar bis 31.12.2025, Rate 50,00 €").closest("tr")!;
-    expect(vereinbart.querySelector(".kern-table__cell--numeric")!.textContent).toBe("550,00 €");
+    // Der Betrag des Vergleichs vor seinen Angaben.
+    expect(
+      await screen.findByText("600,00 € · vom Gläubiger, gültig bis 31.07.2025", { selector: "p" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("550,00 € · zahlbar bis 31.12.2025, Rate 50,00 €", { selector: "p" }),
+    ).toBeTruthy();
   });
 
   it("zeigt Umfang und Bestandteile eines Erlasses am Ereignis (E-58)", async () => {
@@ -671,9 +716,10 @@ describe("Akte", () => {
     };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: erlass });
     render(<Akte id={ID} reiter="verlauf" />);
-    const zeile = (await screen.findByText("ein Betrag, nur auf: Hauptforderung")).closest("tr")!;
-    expect(zeile.textContent).toContain("Erlass");
-    expect(zeile.querySelector(".kern-table__cell--numeric")!.textContent).toBe("50,00 €");
+    const text = await screen.findByText("50,00 € · ein Betrag, nur auf: Hauptforderung", {
+      selector: "p",
+    });
+    expect(text.closest("li")!.querySelector("h3")!.textContent).toBe("Erlass");
   });
 
   it("schlägt nach bezahltem Vergleich den Erlass des Rests vor und bucht erst auf Klick", async () => {
@@ -697,13 +743,18 @@ describe("Akte", () => {
     });
     render(<Akte id={ID} />);
     expect(await screen.findByText(/Vorschlag: den Rest erlassen/)).toBeTruthy();
-    expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
+    // Den Verlauf fragt die Seite mit POST ab; gebucht ist noch nichts.
+    const gebucht = () =>
+      anfragen(attrappe).some((a) => a.method === "POST" && !a.url.endsWith("/chronik"));
+    expect(gebucht()).toBe(false);
     const datum = screen.getByLabelText("Tag des Erlasses") as HTMLInputElement;
     expect(datum.value).toBe("2025-06-30");
     fireEvent.change(datum, { target: { value: "2025-06-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Rest erlassen" }));
-    await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(true));
-    const post = anfragen(attrappe).find((a) => a.method === "POST");
+    await waitFor(() => expect(gebucht()).toBe(true));
+    const post = anfragen(attrappe).find(
+      (a) => a.method === "POST" && !a.url.endsWith("/chronik"),
+    );
     expect(JSON.parse(await post!.text())).toEqual({
       typ: "erlass",
       datum: "2025-06-01",
@@ -755,7 +806,7 @@ describe("Akte", () => {
     expect(await screen.findAllByText("Ruht")).toHaveLength(2);
     expect(screen.getByText(/Fristen und Verjährung laufen weiter/)).toBeTruthy();
     // Die Fristen stehen weiter da.
-    expect(screen.getByText("17.03.2025")).toBeTruthy();
+    expect(screen.getByText("Ende 17.03.2025")).toBeTruthy();
   });
 
   it("zeigt die Angaben zur Eintragungsanordnung", async () => {
@@ -836,7 +887,7 @@ describe("Akte", () => {
     await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(true));
     // Der Vertreterwechsel nennt den neuen Vertreter in der Ereignisliste.
     rerender(<Akte id={ID} reiter="verlauf" />);
-    expect(screen.getByText("Beispiel Forderungsdienst", { selector: "span" })).toBeTruthy();
+    expect(await screen.findByText("Beispiel Forderungsdienst", { selector: "p" })).toBeTruthy();
   });
 
   it("zeigt die Titel und an der Zustellung den Titel, auf den sie verweist", async () => {
@@ -878,7 +929,7 @@ describe("Akte", () => {
     const text = "Vollstreckungsbescheid · Amtsgericht Beispielstadt · 25-0000001-0-1";
     expect(screen.getAllByText(text)).toHaveLength(1);
     rerender(<Akte id={ID} reiter="verlauf" />);
-    expect(screen.getAllByText(text)).toHaveLength(1);
+    expect(await screen.findAllByText(text)).toHaveLength(1);
   });
 
   it("nennt ohne Vertreter den Gläubiger als Schreibenden", async () => {
@@ -991,7 +1042,10 @@ describe("Akte", () => {
     const frage = screen.getByRole("group", { name: /als irrtümlich angelegt schließen\?/ });
     expect(frage.textContent).toContain("3 Buchungen werden storniert");
     expect(frage.textContent).toContain("Die Buchungen bleiben sichtbar");
-    expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
+    // Den Verlauf fragt die Seite mit POST ab; gebucht ist noch nichts.
+    const gebucht = () =>
+      anfragen(attrappe).some((a) => a.method === "POST" && !a.url.endsWith("/chronik"));
+    expect(gebucht()).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByRole("group", { name: /als irrtümlich angelegt schließen\?/ })).toBeNull();
@@ -1123,7 +1177,7 @@ describe("Akte", () => {
     rerender(<Akte id={ID} reiter="forderung" />);
     expect(screen.getByRole("form", { name: "Bestandteil" })).toBeTruthy();
     rerender(<Akte id={ID} reiter="verlauf" />);
-    expect(screen.getByRole("button", { name: "Stornieren" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Stornieren" })).toBeTruthy();
     rerender(<Akte id={ID} reiter="einstellungen" />);
     expect(screen.queryByRole("button", { name: "Als irrtümlich angelegt schließen" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Wer sieht diese Akte?" })).toBeNull();
@@ -1239,7 +1293,7 @@ describe("Akte", () => {
       // Das Ereignis der Übernahme bleibt; es lässt sich nicht löschen.
       rerender(<Akte id={ID} reiter="verlauf" />);
       expect(
-        screen.getByText("Stand übernommen", { selector: "td" }),
+        await screen.findByText("Stand übernommen", { selector: "h3" }),
       ).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
     });
@@ -1443,6 +1497,29 @@ describe("Akte", () => {
       await screen.findByRole("heading", { name: "Was fehlt" });
       await waitFor(() => expect(document.activeElement?.id).toBe("was-fehlt"));
       expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    });
+
+    it("springt zu einer Wiedervorlage, auch wenn die Liste erst nach der Akte lädt", async () => {
+      const wv = "6e5d4c3b-2a19-4807-b6f5-e4d3c2b1a098";
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+        [`/api/verbindlichkeiten/akten/${ID}/wiedervorlagen`]: [
+          {
+            id: wv,
+            betreff: "Erfundener Betreff",
+            kategorie: "wiedervorlage",
+            faellig_am: "2025-06-28",
+            erledigt_am: null,
+            notiz: null,
+            notiz_nicht_lesbar: false,
+            stand: "offen",
+            angelegt_am: "2025-06-01T10:00:00Z",
+          },
+        ],
+      });
+      render(<Akte id={ID} reiter="wiedervorlagen" ziel={`wv-${wv}`} />);
+      await screen.findByText("Erfundener Betreff");
+      await waitFor(() => expect(document.activeElement?.id).toBe(`wv-${wv}`));
     });
   });
 

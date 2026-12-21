@@ -76,6 +76,11 @@ function eingabe(entwurf: Entwurf): Schemas["WiedervorlageEingabe"] {
   };
 }
 
+/** Rumpf, der eine Wiedervorlage heute erledigt und alles andere lässt, wie es ist. */
+export function erledigtEingabe(w: Ausgabe): Schemas["WiedervorlageEingabe"] {
+  return eingabe({ ...entwurfAus(w), erledigt_am: heute() });
+}
+
 export function StandBadge({ stand }: { stand: Stand }) {
   const klasse = STAND_KLASSE[stand];
   const text = WIEDERVORLAGESTAND[stand];
@@ -316,7 +321,7 @@ export function Wiedervorlagen(ort: Ort) {
 
   async function erledige(w: Ausgabe) {
     // Eine Notiz, die sich nicht öffnen lässt, ginge beim Erledigen verloren: erst ändern.
-    const { error } = await sende(w.id, eingabe({ ...entwurfAus(w), erledigt_am: heute() }));
+    const { error } = await sende(w.id, erledigtEingabe(w));
     if (error) {
       setFehler(fehlertext(error));
       return;
@@ -387,7 +392,7 @@ export function Wiedervorlagen(ort: Ort) {
             </thead>
             <tbody className="kern-table__body">
               {eintraege.map((w) => (
-                <tr key={w.id}>
+                <tr key={w.id} id={`wv-${w.id}`}>
                   <td className="kern-table__cell">{formatiereDatum(w.faellig_am)}</td>
                   <td className="kern-table__cell">
                     {w.betreff}

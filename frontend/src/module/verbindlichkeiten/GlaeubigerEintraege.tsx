@@ -2,7 +2,7 @@
 // Schriftverkehr am Gläubiger (Fachkonzept Kap. 4.5, E-57): Einträge, die keine Akte betreffen,
 // etwa eine Auskunft nach Art. 15 DSGVO oder ein Brief zu allen Forderungen zugleich. Sie
 // gehören dem, der sie anlegt; in einem getrennten Haushalt sieht nur er sie. Filter und Suche
-// wie in der Chronik einer Akte; die Dokumente dazu liegen am Gläubiger, nie an einer Akte.
+// wie im Verlauf einer Akte; die Dokumente dazu liegen am Gläubiger, nie an einer Akte.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext } from "../../kern/api/client";
