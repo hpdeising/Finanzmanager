@@ -32,13 +32,19 @@ PAKET = re.compile(r"^(\S+) ([0-9]\S*) \(.+\)$")
 RUST_CRATE = re.compile(r"^=== Rust-Crate (\S+) (\S+)", re.M)
 EINGEBAUT = re.compile(r"^=== (\S+) (\S+) \(.+\), statisch eingebaut ===$", re.M)
 LIBPQ = re.compile(r"^PostgreSQL ([0-9.]+): libpq ", re.M)
-# Bibliotheken ohne eigenen Abschnitt „=== …, statisch eingebaut ===“: Hinweise stehen anderswo.
-# rust-std hat eine eigene Überschrift, lxml und PyYAML bringen ihre Texte selbst mit, python und
-# die Werkzeuge aus dem PostgreSQL-Image sind keine Bibliotheken eines Pakets.
+# Ohne eigenen Abschnitt „=== …, statisch eingebaut ===“, je mit Grund:
 OHNE_ABSCHNITT = frozenset(
     {
-        *("libexslt", "libiconv", "libxml2", "libxslt", "libyaml", "zlib"),
-        *("libpq", "pg_dump", "pg_restore", "python", "rust-std"),
+        # Aus dem PostgreSQL-Image, nicht aus einem Wheel; eigene Überschriften. Die Fassung der
+        # libpq prüft pruefe_backend.
+        *("libpq", "pg_dump", "pg_restore"),
+        # Der Interpreter aus dem Basis-Image, keine eingebaute Bibliothek. Sein Lizenztext liegt im
+        # Image unter /usr/local/lib/python3.12/LICENSE.txt.
+        "python",
+        # Eigene Überschrift „=== Rust-Standardbibliothek …“. Ihre Fassung darf abweichen, wenn der
+        # Hinweis derselbe ist (backend/lizenzen/_gemeinsam/HERKUNFT.md); das prüft
+        # backend/tests/test_drittlizenzen.py.
+        "rust-std",
     }
 )
 # Schrift in @kern-ux/native unter eigener Lizenz (frontend/lizenzen/fira-sans/HERKUNFT.md).

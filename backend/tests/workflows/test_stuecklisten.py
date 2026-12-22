@@ -135,7 +135,13 @@ def test_jede_eingebaute_bibliothek_hat_ihren_lizenztext() -> None:
     stueckliste.pruefe_eingebaute(purls, texte)
 
 
-@pytest.mark.parametrize("name", ["libffi", "libargon2", "OpenSSL"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("libffi", "libargon2", "OpenSSL", "libyaml"),
+        *("libxml2", "libxslt", "libexslt", "zlib", "libiconv"),
+    ],
+)
 def test_fehlender_lizenztext_einer_bibliothek_faellt_auf(name: str) -> None:
     purls, texte = _laufzeit()
     ohne = texte.replace(f"=== {name} ", "=== ")
