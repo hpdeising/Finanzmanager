@@ -48,6 +48,7 @@ case "$1 $2" in
         echo "${ATTRAPPE_COMPOSE_FASSUNG-2.31.0-desktop.2}"
         ;;
     "version --format") echo "${ATTRAPPE_ENGINE-27.4.0}" ;;
+    "compose exec") echo "${ATTRAPPE_EINGERICHTET-False}" ;;
     "info --format")
         [ "${ATTRAPPE_INFO:-ok}" = ok ] || exit 1
         echo "${ATTRAPPE_SYSTEM:-Docker Desktop}"
@@ -154,6 +155,17 @@ def starte(inst: Installation, *args: str, eingabe: str = "", **umgebung: str) -
         timeout=30,
     )
     return Lauf(code=ergebnis.returncode, aus=ergebnis.stdout, fehler=ergebnis.stderr)
+
+
+@pytest.mark.parametrize(("antwort", "gezeigt"), [("True", False), ("False", True), ("", True)])
+def test_einmalcode_nur_bis_zur_einrichtung(
+    inst: Installation, antwort: str, gezeigt: bool
+) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_EINGERICHTET=antwort)
+    assert lauf.code == 0, lauf.fehler
+    assert ("Einmalcode für die Einrichtung des Haushalts: " in lauf.aus) is gezeigt
+    assert ("Dort legst du den Haushalt" in lauf.aus) is gezeigt
+    assert ("nur für die Ersteinrichtung" in lauf.aus) is (antwort == "")
 
 
 def test_installation(inst: Installation) -> None:

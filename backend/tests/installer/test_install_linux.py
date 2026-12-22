@@ -67,6 +67,16 @@ case "$1" in
                 echo "bilder $backend $frontend" >> "$PROTOKOLL"
                 [ "${ATTRAPPE_UP:-ok}" = ok ] || exit 1
                 ;;
+            exec)
+                # Wie das echte „exec -T“ liest es die Standardeingabe leer.
+                cat > /dev/null
+                case "$*" in
+                    *"/api/sitzung"*'["eingerichtet"]'*) ;;
+                    *) exit 2 ;;
+                esac
+                [ "${ATTRAPPE_EINGERICHTET-False}" != kaputt ] || exit 1
+                echo "${ATTRAPPE_EINGERICHTET-False}"
+                ;;
         esac
         ;;
     version) echo "${ATTRAPPE_ENGINE-27.3.1}" ;;
@@ -124,6 +134,8 @@ MARKIERUNG = "finanzmanager-sicherungsziel.txt"
 # Einmalcode der Einrichtung (Fachkonzept 11.2): drei Gruppen zu vier Zeichen ohne 0, 1, I, O.
 EINMALCODE = re.compile(r"[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}")
 CODE = "MNPQ-RSTU-VWXY"
+EINRICHTUNGSHINWEIS = "Dort legst du den Haushalt und deinen Zugang an."
+NUR_ERSTEINRICHTUNG = "Der Einmalcode gilt\nnur für die Ersteinrichtung"
 
 
 @dataclass
@@ -443,6 +455,42 @@ def test_einmalcode_aus_der_umgebung_kommt_in_die_env(inst: Installation) -> Non
     assert f"Einmalcode für die Einrichtung des Haushalts: {CODE}\n" in lauf.aus
 
 
+def test_eingerichteter_haushalt_ohne_einmalcode(inst: Installation) -> None:
+    """Ist der Haushalt eingerichtet, nennt install.sh weder den Code noch die Einrichtung; in
+    der .env bleibt der Code unverändert. So ruft auch das Update install.sh auf."""
+    assert starte(inst, "--ohne-rueckfragen").code == 0
+    vorher = inst.env_werte()["FINANZMANAGER_EINMALCODE"]
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_EINGERICHTET="True")
+    assert lauf.code == 0, lauf.fehler
+    assert "Der Finanzmanager läuft: http://127.0.0.1:8080" in lauf.aus
+    assert "Einmalcode" not in lauf.aus
+    assert vorher[0] not in lauf.aus
+    assert EINRICHTUNGSHINWEIS not in lauf.aus
+    assert NUR_ERSTEINRICHTUNG not in lauf.aus
+    assert inst.env_werte()["FINANZMANAGER_EINMALCODE"] == vorher
+
+
+def test_haushalt_noch_nicht_eingerichtet(inst: Installation) -> None:
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_EINGERICHTET="False")
+    assert lauf.code == 0, lauf.fehler
+    code = inst.env_werte()["FINANZMANAGER_EINMALCODE"][0]
+    assert f"Einmalcode für die Einrichtung des Haushalts: {code}\n" in lauf.aus
+    assert EINRICHTUNGSHINWEIS in lauf.aus
+    assert NUR_ERSTEINRICHTUNG not in lauf.aus
+
+
+@pytest.mark.parametrize("antwort", ["kaputt", "", "null"])
+def test_haushalt_unklar_zeigt_den_einmalcode_mit_zusatz(inst: Installation, antwort: str) -> None:
+    """Antwortet das Backend nicht oder anders als erwartet, bleibt es beim Code, mit dem Satz,
+    dass er nur für die Ersteinrichtung gilt."""
+    lauf = starte(inst, "--ohne-rueckfragen", ATTRAPPE_EINGERICHTET=antwort)
+    assert lauf.code == 0, lauf.fehler
+    code = inst.env_werte()["FINANZMANAGER_EINMALCODE"][0]
+    assert f"Einmalcode für die Einrichtung des Haushalts: {code}\n" in lauf.aus
+    assert EINRICHTUNGSHINWEIS in lauf.aus
+    assert NUR_ERSTEINRICHTUNG in lauf.aus
+
+
 def test_einmalcode_ist_je_installation_zufaellig(tmp_path: Path) -> None:
     codes: set[str] = set()
     for nummer in range(2):
@@ -630,10 +678,12 @@ def test_veroeffentlichte_fassung_laedt_die_images(inst: Installation) -> None:
     assert werte["FINANZMANAGER_FRONTEND_BILD"] == [FRONTEND_BILD]
     assert werte["FINANZMANAGER_QUELLCODE_URL"] == [QUELLCODE_URL]
     compose = [a.split(" | ")[0] for a in inst.aufrufe() if a.startswith("docker compose ")]
-    assert compose[-2:] == [
+    assert compose[-3:-1] == [
         "docker compose pull --quiet",
         "docker compose up --no-build --detach --wait",
     ]
+    # Danach nur noch die Frage, ob der Haushalt eingerichtet ist.
+    assert "/api/sitzung" in compose[-1]
     assert inst.aufrufe().count(f"bilder {BACKEND_BILD} {FRONTEND_BILD}") == 2
 
 

@@ -83,7 +83,7 @@ BeforeAll {
 
     $script:Umgebung = @("PATH", "ATTRAPPE_PROTOKOLL", "ATTRAPPE_INFO", "ATTRAPPE_ZIEL", "ATTRAPPE_SICHERN",
         "ATTRAPPE_WIEDERHERSTELLEN", "ATTRAPPE_FASSUNG", "ATTRAPPE_EINRICHTUNG", "ATTRAPPE_UP",
-        "ATTRAPPE_PULL", "FINANZMANAGER_SICHERUNGSZIEL", "FINANZMANAGER_SICHERUNG_UHRZEIT",
+        "ATTRAPPE_EINGERICHTET", "ATTRAPPE_PULL", "FINANZMANAGER_SICHERUNGSZIEL", "FINANZMANAGER_SICHERUNG_UHRZEIT",
         "FINANZMANAGER_EINMALCODE", "FINANZMANAGER_PORT", "COMPOSE_PROFILES",
         "FINANZMANAGER_BACKEND_BILD", "FINANZMANAGER_FRONTEND_BILD")
 }
@@ -303,6 +303,24 @@ Describe "Windows-Installer, gemeinsamer Teil" {
             Read-Env "POSTGRES_PASSWORT" | Should -Be "alt"
         }
 
+        It "zeigt Einmalcode und Einrichtung bei <Fall>: <Gezeigt>" -ForEach @(
+            @{ Fall = "eingerichtetem Haushalt"; Antwort = "True"; Gezeigt = $false; Zusatz = $false }
+            @{ Fall = "noch nicht eingerichtetem Haushalt"; Antwort = "False"; Gezeigt = $true; Zusatz = $false }
+            @{ Fall = "unklarer Antwort"; Antwort = "null"; Gezeigt = $true; Zusatz = $true }
+            @{ Fall = "gescheiterter Abfrage"; Antwort = "kaputt"; Gezeigt = $true; Zusatz = $true }
+        ) {
+            $env:ATTRAPPE_EINGERICHTET = $Antwort
+            $lauf = Invoke-Skript "install.ps1" @("-OhneRueckfragen")
+            $lauf.Code | Should -Be 0
+            $code = Read-Env "FINANZMANAGER_EINMALCODE"
+            $code | Should -MatchExactly $Einmalcode
+            $lauf.Ausgabe | Should -Match "Der Finanzmanager laeuft: http://127\.0\.0\.1:8080"
+            $lauf.Ausgabe.Contains($code) | Should -Be $Gezeigt
+            $lauf.Ausgabe.Contains("Einmalcode fuer die Einrichtung") | Should -Be $Gezeigt
+            $lauf.Ausgabe.Contains("Dort legst du den Haushalt") | Should -Be $Gezeigt
+            $lauf.Ausgabe.Contains("nur fuer die Ersteinrichtung") | Should -Be $Zusatz
+        }
+
         It "laedt die Images aus bilder.env und baut nicht" {
             Write-Bilder $Ordner
             $lauf = Invoke-Skript "install.ps1" @("-OhneRueckfragen")
@@ -427,6 +445,18 @@ Describe "Windows-Installer, gemeinsamer Teil" {
             $laden | Should -BeGreaterThan $sichern
             $protokoll | Should -Contain "docker compose up --no-build --detach --wait"
             $protokoll | Should -Contain "plattform nur-benutzer $(Join-Path $Ordner '.aktualisierung')"
+        }
+
+        It "zeigt nach dem Update den Einmalcode nur ohne eingerichteten Haushalt (<Antwort>)" -ForEach @(
+            @{ Antwort = "True"; Gezeigt = $false }
+            @{ Antwort = "False"; Gezeigt = $true }
+        ) {
+            $env:ATTRAPPE_FASSUNG = "9.9.9"
+            $env:ATTRAPPE_EINGERICHTET = $Antwort
+            $lauf = Invoke-Skript "update.ps1" @($Archiv)
+            $lauf.Code | Should -Be 0
+            $lauf.Ausgabe.Contains("Einmalcode fuer die Einrichtung") | Should -Be $Gezeigt
+            $lauf.Ausgabe.Contains("Dort legst du den Haushalt") | Should -Be $Gezeigt
         }
 
         It "kehrt zurueck und spielt die Sicherung zurueck, wenn die neue Fassung schon migriert hat" {

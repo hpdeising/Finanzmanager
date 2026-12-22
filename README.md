@@ -81,7 +81,7 @@ Ist Port 8080 belegt, in der `.env` eine Zeile `FINANZMANAGER_PORT=8081` ergänz
 3. fragt es, ob der Finanzmanager nur auf diesem Rechner (1, Vorgabe) oder im Heimnetz über HTTPS (2) erreichbar sein soll, und im Heimnetz nach Rechnername, IP-Adresse, Port und Zertifikat (siehe „Betrieb im Heimnetz“),
 4. startet es die Container. Liegt eine `bilder.env` bei, wie im Archiv einer veröffentlichten Fassung, lädt Docker die Images von `ghcr.io` über ihren festen Digest; sonst, etwa in einem Git-Klon, baut es sie aus dem Quellcode wie beim Ausprobieren. Mit `--aus-quellcode` baut es auch dann selbst, wenn eine `bilder.env` beiliegt,
 5. prüft es, ob Datenbank und `.env` auf einem mit LUKS verschlüsselten Laufwerk liegen, und warnt, wenn nicht,
-6. zeigt es den Einmalcode an und bittet dich, im Browser damit den Haushalt, deinen Zugang und den Wiederherstellungsschlüssel anzulegen wie beim Ausprobieren (Schritt 4). Mit der Bestätigung des Schlüssels sichert der Finanzmanager zum ersten Mal; darauf wartet das Skript. Dann fragt es nach deinem aufgeschriebenen Wiederherstellungsschlüssel, ohne ihn anzuzeigen, und prüft damit die erste Sicherung wie `./wiederherstellen.sh --nur-pruefen --nur-schluessel`. Öffnet der Schlüssel sie nicht, endet das Skript mit Fehler: Dann den Schlüssel prüfen. Mit Strg+C brichst du jederzeit ab; das Skript nennt dann den Befehl für die Probe später. Ist der Haushalt schon eingerichtet, bietet es die Probe über die jüngste Sicherung an.
+6. zeigt es, solange der Haushalt noch nicht eingerichtet ist, den Einmalcode an und bittet dich, im Browser damit den Haushalt, deinen Zugang und den Wiederherstellungsschlüssel anzulegen wie beim Ausprobieren (Schritt 4). Mit der Bestätigung des Schlüssels sichert der Finanzmanager zum ersten Mal; darauf wartet das Skript. Dann fragt es nach deinem aufgeschriebenen Wiederherstellungsschlüssel, ohne ihn anzuzeigen, und prüft damit die erste Sicherung wie `./wiederherstellen.sh --nur-pruefen --nur-schluessel`. Öffnet der Schlüssel sie nicht, endet das Skript mit Fehler: Dann den Schlüssel prüfen. Mit Strg+C brichst du jederzeit ab; das Skript nennt dann den Befehl für die Probe später. Ist der Haushalt schon eingerichtet, bietet es die Probe über die jüngste Sicherung an.
 
 Ziel, Uhrzeit und Erreichbarkeit änderst du, indem du das Skript noch einmal startest. Ohne Rückfragen, etwa für eigene Skripte: `installer/linux/install.sh --ohne-rueckfragen --ziel /media/platte/finanzmanager --uhrzeit 02:00`; die Probe entfällt dann, und das Skript nennt den Befehl dafür. Eine veröffentlichte Fassung startest du nach dem Stoppen wieder mit `docker compose up --detach` oder mit `install.sh`, nicht mit `ausprobieren.sh`: Das baut aus dem Quellcode und scheitert an den Images mit Digest.
 
@@ -153,7 +153,7 @@ installer/linux/install.sh --ohne-rueckfragen --netz heimnetz --rechnername fina
 
 `--https-port` wählt einen anderen Port als 443, `--zertifikat ORDNER` eigene Zertifikatsdateien (siehe unten), `--ip keine` entfernt die IP-Adresse wieder. Zurück auf „nur dieser Rechner“ mit `--netz lokal` (oder `1` bei der Rückfrage): Das Skript hält den HTTPS-Dienst an und entfernt ihn. Datenbank, Dokumente und Sicherungen fasst ein Wechsel nie an, und `update.sh` behält die Wahl. Am Ende nennt das Skript die Adresse, etwa `https://finanzen.fritz.box`, und den Pfad des Stammzertifikats. Auf dem Rechner selbst bleibt zusätzlich `http://127.0.0.1:8080` erreichbar, von anderen Geräten nicht.
 
-**Einmalcode für die Einrichtung:** Den Haushalt anlegen kann nur, wer den Einmalcode kennt, den `install.sh` im Terminal anzeigt. Ein anderes Gerät im Heimnetz, das die Adresse erreicht, kann ihn also nicht vor dir anlegen. Gib den Code nicht weiter und tippe ihn nur auf einem Gerät ein, dem du traust. Mit der Einrichtung verfällt er.
+**Einmalcode für die Einrichtung:** Den Haushalt anlegen kann nur, wer den Einmalcode kennt, den `install.sh` bis zur Einrichtung im Terminal anzeigt. Ein anderes Gerät im Heimnetz, das die Adresse erreicht, kann ihn also nicht vor dir anlegen. Gib den Code nicht weiter und tippe ihn nur auf einem Gerät ein, dem du traust. Mit der Einrichtung verfällt er.
 
 **Sperre je Gerät:** Fünf falsche Passwörter sperren die Anmeldung für 15 Minuten, aber nur auf dem Gerät, von dem sie kamen. Erst mehr als 50 Fehlversuche in 15 Minuten sperren alle Geräte im Heimnetz, nie den Browser auf dem Rechner mit dem Finanzmanager. Das Gerät erkennt der Finanzmanager an seiner Adresse. Geräte, die über IPv6 zugreifen, zählen zusammen als ein Gerät; unter macOS gibt Docker Desktop die Adresse nicht immer weiter, dann zählen alle Geräte im Heimnetz als eines.
 
@@ -198,6 +198,20 @@ Auf Wunsch liest eine App mit einem Sprachmodell deine Akten über den MCP-Serve
    ssh -T erika@finanzen.fritz.box docker compose -f /home/erika/finanzmanager/docker-compose.yml ps
    ```
 
+   **Unter Windows** gibt es `ssh-copy-id` nicht. In PowerShell legst du stattdessen einen eigenen Schlüssel nur für diesen Zweck an und hinterlegst ihn auf dem Rechner mit dem Finanzmanager; dabei fragt `ssh` einmal nach dem Fingerabdruck und nach deinem Passwort dort:
+
+   ```powershell
+   New-Item -ItemType Directory -Force $HOME\.ssh | Out-Null
+   ssh-keygen -t ed25519 -f $HOME\.ssh\finanzmanager-mcp
+   Get-Content $HOME\.ssh\finanzmanager-mcp.pub | ssh erika@finanzen.fritz.box "umask 077; mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys"
+   ```
+
+   Die Frage nach der Passphrase beantwortest du zweimal mit der Eingabetaste, denn auch die kann die App nicht eintippen. **Achtung:** Ein Schlüssel ohne Passphrase gibt jedem, der die Datei hat, Zugriff auf den Rechner mit dem Finanzmanager, mit allen Rechten deines Benutzers dort. Kopiere `finanzmanager-mcp` deshalb nirgendwohin, auch nicht in einen Cloud-Speicher; brauchst du ihn nicht mehr oder ist er in fremde Hände geraten, lösch seine Zeile in `~/.ssh/authorized_keys` auf dem Rechner mit dem Finanzmanager. Die Probe nennt den Schlüssel und verbietet jede Rückfrage:
+
+   ```powershell
+   ssh -i $HOME\.ssh\finanzmanager-mcp -o BatchMode=yes -T erika@finanzen.fritz.box docker compose -f /home/erika/finanzmanager/docker-compose.yml ps
+   ```
+
 3. In der Konfiguration der App statt des Eintrags von der Seite „Zugang“ diesen, mit deinem Rechner, deinem Ordner und dem Token:
 
    ```json
@@ -214,6 +228,17 @@ Auf Wunsch liest eine App mit einem Sprachmodell deine Akten über den MCP-Serve
        }
      }
    }
+   ```
+
+   Unter Windows kommen der Schlüssel und das Verbot von Rückfragen an den Anfang von `args`. Den Pfad mit `/` schreiben, dann braucht er in der JSON-Datei keine Maskierung; ohne `BatchMode=yes` wartete die App bei einem Fehler still auf eine Antwort, die niemand geben kann:
+
+   ```json
+   "args": [
+     "-i", "C:/Users/erika/.ssh/finanzmanager-mcp", "-o", "BatchMode=yes",
+     "-o", "SendEnv=FINANZMANAGER_MCP_TOKEN", "-T", "erika@finanzen.fritz.box",
+     "docker", "compose", "-f", "/home/erika/finanzmanager/docker-compose.yml",
+     "exec", "-T", "-e", "FINANZMANAGER_MCP_TOKEN", "backend", "finanzmanager-mcp"
+   ]
    ```
 
 So steht das Token auf keinem der beiden Rechner in einer Befehlszeile und damit nicht in der Prozessliste (`ps`). Schreib es deshalb nie in den Befehl, etwa als `FINANZMANAGER_MCP_TOKEN=… docker compose …` hinter `ssh`: Dann stünde es in der Befehlszeile der Shell auf dem Rechner. Leg es auch nicht in einer Datei auf dem Rechner mit dem Finanzmanager ab: Das Token öffnet deinen privaten Schlüssel, und dort liegen schon die verschlüsselten Daten. Antwortet die App mit „Kein gültiger Zugang“, fehlt meist die Zeile `AcceptEnv` oder `SendEnv`, oder der Zugang wurde widerrufen oder neu freigeschaltet. Den ganzen Weg, direkt und über SSH, prüft die CI im Job „Ende zu Ende (Sprachmodell)“.

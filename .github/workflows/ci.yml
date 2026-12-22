@@ -379,6 +379,10 @@ jobs:
           grep -F "Sicherungen täglich um 04:15 Uhr nach $FINANZMANAGER_SICHERUNGSZIEL" "$RUNNER_TEMP/install.log"
           grep -E "WARNUNG: Nicht verschlüsselt|HINWEIS: Ob diese Ordner" "$RUNNER_TEMP/install.log"
           grep -F "Der Finanzmanager läuft: http://127.0.0.1:8080" "$RUNNER_TEMP/install.log"
+          # Der Haushalt ist noch nicht eingerichtet: Einmalcode ohne den Zusatz für „unklar“.
+          code="$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env | tail -n 1)"
+          grep -qxF "Einmalcode für die Einrichtung des Haushalts: $code" "$RUNNER_TEMP/install.log"
+          if grep -qF "nur für die Ersteinrichtung" "$RUNNER_TEMP/install.log"; then exit 1; fi
           test ! -e sicherungen
 
       # install.ps1 (Fachkonzept 11.2) mit pwsh auf demselben Testbetrieb: der gemeinsame Teil
@@ -399,6 +403,9 @@ jobs:
           test "$(stat -c '%a' .env)" = 600
           grep -F "Sicherungen taeglich um 04:15 Uhr nach $FINANZMANAGER_SICHERUNGSZIEL" "$RUNNER_TEMP/install-ps1.log"
           grep -F "Der Finanzmanager laeuft: http://127.0.0.1:8080" "$RUNNER_TEMP/install-ps1.log"
+          code="$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env | tail -n 1)"
+          grep -qxF "Einmalcode fuer die Einrichtung des Haushalts: $code" "$RUNNER_TEMP/install-ps1.log"
+          if grep -qF "nur fuer die Ersteinrichtung" "$RUNNER_TEMP/install-ps1.log"; then exit 1; fi
           grep -F "wiederherstellen.ps1 -NurPruefen -NurSchluessel" "$RUNNER_TEMP/install-ps1.log"
           test ! -e sicherungen
           test "$(ls -A "$FINANZMANAGER_SICHERUNGSZIEL")" = finanzmanager-sicherungsziel.txt
@@ -885,6 +892,8 @@ jobs:
             "$RUNNER_TEMP/installer-probe.log"
           probe "$(cat "$RUNNER_TEMP/schluessel")" || { cat "$RUNNER_TEMP/installer-probe.log"; exit 1; }
           grep -q "7. Wiederherstellungsprobe" "$RUNNER_TEMP/installer-probe.log"
+          # Bei eingerichtetem Haushalt kein Einmalcode mehr (Fachkonzept 11.2, Schritt 7).
+          if grep -q "Einmalcode" "$RUNNER_TEMP/installer-probe.log"; then exit 1; fi
           grep -q "Probe bestanden: Dein Wiederherstellungsschlüssel öffnet die Sicherung." \
             "$RUNNER_TEMP/installer-probe.log"
           if grep -qF "$(cat "$RUNNER_TEMP/schluessel")" "$RUNNER_TEMP/installer-probe.log"; then
@@ -922,6 +931,7 @@ jobs:
           probe "$(cat "$RUNNER_TEMP/schluessel")" || { cat "$RUNNER_TEMP/installer-ps1-probe.log"; exit 1; }
           cat "$RUNNER_TEMP/installer-ps1-probe.log"
           grep -q "7. Wiederherstellungsprobe" "$RUNNER_TEMP/installer-ps1-probe.log"
+          if grep -q "Einmalcode" "$RUNNER_TEMP/installer-ps1-probe.log"; then exit 1; fi
           grep -q "Probe bestanden: Dein Wiederherstellungsschluessel oeffnet die Sicherung." \
             "$RUNNER_TEMP/installer-ps1-probe.log"
           if grep -qF "$(cat "$RUNNER_TEMP/schluessel")" "$RUNNER_TEMP/installer-ps1-probe.log"; then

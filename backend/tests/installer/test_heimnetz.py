@@ -403,7 +403,8 @@ def test_zurueck_auf_lokal_entfernt_den_https_dienst(inst: Installation) -> None
     assert "Der Finanzmanager läuft: http://127.0.0.1:8080" in lauf.aus
     assert "Der HTTPS-Dienst für das Heimnetz ist angehalten und entfernt." in lauf.aus
     assert "Betrieb im Heimnetz" not in lauf.aus
-    assert not any("backend python" in a for a in aufrufe[rm:])
+    # Keine HTTPS-Prüfung mehr; die Frage nach dem Haushalt (/api/sitzung) bleibt im Backend.
+    assert not any("backend python" in a and "/api/sitzung" not in a for a in aufrufe[rm:])
 
     # Und wieder ins Heimnetz: die bisherigen Angaben gelten.
     lauf = heimnetz(inst, "--ohne-rueckfragen", "--netz", "heimnetz")

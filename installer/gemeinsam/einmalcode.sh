@@ -25,6 +25,17 @@ einmalcode_der_installation() {
     fi
 }
 
+# Ob der Haushalt der laufenden Installation schon eingerichtet ist: ja, nein oder unbekannt.
+# Das Backend sagt es ohne Anmeldung (/api/sitzung). Gefragt wird im Container, damit weder Port
+# noch Zertifikat stören; die Standardeingabe bleibt für die Rückfragen des Skripts.
+haushalt_eingerichtet() {
+    case "$(docker compose exec -T backend python -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/sitzung", timeout=10))["eingerichtet"])' 2> /dev/null < /dev/null || true)" in
+        True) echo ja ;;
+        False) echo nein ;;
+        *) echo unbekannt ;;
+    esac
+}
+
 zeige_einmalcode() {
     echo "Einmalcode für die Einrichtung des Haushalts: $1"
     echo "Die Oberfläche fragt danach, bis der Haushalt eingerichtet ist. Gib ihn nicht weiter."

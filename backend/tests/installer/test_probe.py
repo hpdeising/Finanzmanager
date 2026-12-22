@@ -201,6 +201,37 @@ def test_erneuter_aufruf_bietet_die_probe_an(inst: Installation, antwort: str) -
     assert "Probe bestanden" in lauf.aus
 
 
+def test_warten_bei_eingerichtetem_haushalt_ohne_einmalcode(inst: Installation) -> None:
+    """Neues Ziel oder Abbruch vor der ersten Sicherung: Der Haushalt steht schon, eine Sicherung
+    fehlt noch. Dann nennt das Skript, wie sie entsteht, statt die Einrichtung zu verlangen."""
+    lauf = im_terminal(
+        inst,
+        eingabe=f"\n\n\n{SCHLUESSEL}\n",
+        ATTRAPPE_SICHERUNG_NACH="2",
+        ATTRAPPE_EINGERICHTET="True",
+    )
+    assert lauf.code == 0, lauf.fehler
+    assert inst.env_werte()["FINANZMANAGER_EINMALCODE"][0] not in lauf.aus
+    assert "Leg jetzt im Browser" not in lauf.aus
+    assert "Der Haushalt ist eingerichtet, aber in ./sicherungen liegt noch keine" in lauf.aus
+    assert "./sichern.sh" in lauf.aus
+    assert wartezyklen(inst) == 2
+    assert "Probe bestanden" in lauf.aus
+
+
+def test_warten_bei_unklarem_haushalt_mit_zusatz(inst: Installation) -> None:
+    lauf = im_terminal(
+        inst,
+        eingabe=f"\n\n\n{SCHLUESSEL}\n",
+        ATTRAPPE_SICHERUNG_NACH="1",
+        ATTRAPPE_EINGERICHTET="kaputt",
+    )
+    assert lauf.code == 0, lauf.fehler
+    code = inst.env_werte()["FINANZMANAGER_EINMALCODE"][0]
+    assert f"Einmalcode {code}" in lauf.aus
+    assert "   Der Einmalcode gilt nur für die Ersteinrichtung.\n" in lauf.aus
+
+
 def test_erneuter_aufruf_ohne_probe(inst: Installation) -> None:
     lege_sicherung_an(inst)
     lauf = im_terminal(inst, eingabe="\n\n\nn\n")

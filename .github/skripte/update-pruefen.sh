@@ -117,6 +117,17 @@ bestaetige() {
     warte_auf_sicherung "$(jq -r .sicherungsauftrag "$ARBEIT/bestaetigung.json")" "$1"
 }
 
+# Der Haushalt ist eingerichtet: Das Update zeigt weder den Einmalcode noch den Hinweis zur
+# Einrichtung. $1: Ausgabe des Updates. Auszuführen im Installationsordner.
+ohne_einmalcode() {
+    local code
+    code="$(sed -n 's/^FINANZMANAGER_EINMALCODE=//p' .env | tail -n 1)"
+    [ -n "$code" ] || fehler "Kein Einmalcode in der .env."
+    if grep -qF -e "$code" -e Einmalcode -e "Dort legst du den Haushalt" "$1"; then
+        fehler "Das Update zeigt den Einmalcode, obwohl der Haushalt eingerichtet ist."
+    fi
+}
+
 # Kopf einer Sicherung. Die Datei gehört dem Container (Rechte 600); lesen nur mit sudo.
 kopf() {
     sudo tar -xOf "$1" kopf.json
@@ -360,6 +371,7 @@ schritt_update() {
     installer/linux/update.sh "$ARBEIT/testfassung/finanzmanager-$neu.tar.gz" < /dev/null \
         | tee "$ARBEIT/update.log"
     grep -F "Aktualisiert auf $neu." "$ARBEIT/update.log"
+    ohne_einmalcode "$ARBEIT/update.log"
     test ! -e .aktualisierung
     grep PASSWORT= .env | cmp - "$ARBEIT/passwoerter"
     # Die neuen Images laufen, und die Migrationen des aktuellen Stands sind angewandt.
@@ -530,6 +542,7 @@ schritt_windows_update() {
     pwsh -NoProfile -File installer/windows/update.ps1 "$ARBEIT/windows/finanzmanager-$neu.tar.gz" \
         < /dev/null | tee "$ARBEIT/windows-update.log"
     grep -F "Aktualisiert auf $neu." "$ARBEIT/windows-update.log"
+    ohne_einmalcode "$ARBEIT/windows-update.log"
     test ! -e .aktualisierung
     grep PASSWORT= .env | cmp - "$ARBEIT/passwoerter"
     grep -Fx "FINANZMANAGER_BACKEND_BILD=$(cat "$ARBEIT/neu-backend")" .env
