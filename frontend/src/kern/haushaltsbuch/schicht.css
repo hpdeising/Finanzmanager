@@ -396,6 +396,12 @@ main.fm-inhalt:focus {
   padding: 0;
 }
 
+/* Ein Stand wie „Bald fällig“ bleibt auf einer Zeile, sonst wüchse die Zeile über zwei
+   Textzeilen. Die lange Warnung der Raten bricht weiter um (fm-badge-umbruch, stil.css). */
+.fm-uebersicht .kern-badge:not(.fm-badge-umbruch) {
+  white-space: nowrap;
+}
+
 /* Kleine, leise Angabe: die Erklärung über einer Tabelle, die Kategorie unter dem Betreff. */
 .fm-nebenangabe {
   font-size: 1rem;

@@ -1421,10 +1421,12 @@ async function wiedervorlagenAblauf(browser, akte) {
     await oeffne(seite, `${ADRESSE}/#/`, "Übersicht");
     const kachel = seite.getByRole("region", { name: "Wiedervorlagen", exact: true });
     await kachel.getByText("Überfällig", { exact: true }).waitFor();
-    if (KACHELN_OHNE_SCROLLEN.includes(groesse.name)) {
-      for (const fund of await kachelBefunde(seite)) {
-        melde(`Übersicht mit Wiedervorlagen bei ${groesse.name}: ${fund}`);
-      }
+    await ruhig(seite);
+    for (const fund of [
+      ...(await anordnungsBefunde(seite)),
+      ...(KACHELN_OHNE_SCROLLEN.includes(groesse.name) ? await kachelBefunde(seite) : []),
+    ]) {
+      melde(`Übersicht mit Wiedervorlagen bei ${groesse.name}: ${fund}`);
     }
     await foto(seite, groesse, "uebersicht-wiedervorlagen");
     for (const text of konsole) {
