@@ -531,17 +531,22 @@ describe("App", () => {
   it("wartet nicht endlos auf den Stand der Sicherung", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const uebrige = bildeApiNach({ "/api/sitzung": ANGEMELDET, "/api/dashboard": [] });
-    vi.stubGlobal("fetch", (anfrage: Request) =>
-      new URL(anfrage.url).pathname === "/api/sicherungsstand"
-        ? new Promise<Response>(() => undefined)
-        : uebrige(anfrage),
-    );
+    let gefragt = false;
+    vi.stubGlobal("fetch", (anfrage: Request) => {
+      if (new URL(anfrage.url).pathname !== "/api/sicherungsstand") {
+        return uebrige(anfrage);
+      }
+      gefragt = true;
+      return new Promise<Response>(() => undefined);
+    });
     render(<App />);
     await screen.findByText("Angemeldet als erika");
+    // Die Höchstwartezeit läuft ab der Frage nach dem Stand, nicht schon ab der Kopfzeile.
+    await waitFor(() => expect(gefragt).toBe(true));
     act(() => vi.advanceTimersByTime(WARTEN_HOECHSTENS - 2_000));
     expect(screen.queryByRole("heading", { name: "Übersicht" })).toBeNull();
     act(() => vi.advanceTimersByTime(2_000));
-    expect(screen.getByRole("heading", { name: "Übersicht" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Übersicht" })).toBeTruthy();
   });
 
   it("warnt nicht ohne Anmeldung", async () => {
