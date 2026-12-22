@@ -9,6 +9,7 @@
 #   ATTRAPPE_SICHERN       Exit-Code von sichern (Vorgabe 0)
 #   ATTRAPPE_WIEDERHERSTELLEN  Exit-Code von wiederherstellen (Vorgabe 0)
 #   ATTRAPPE_FASSUNG       Fassung, die das Backend meldet
+#   ATTRAPPE_EINGERICHTET  Antwort auf /api/sitzung (Vorgabe False); "kaputt": Exit-Code 1
 #   ATTRAPPE_EINRICHTUNG   Image des Dienstes einrichtung (docker inspect)
 #   ATTRAPPE_UP            Exit-Code von compose up (Vorgabe 0)
 #   ATTRAPPE_PULL          Exit-Code von compose pull (Vorgabe 0)
@@ -48,6 +49,11 @@ switch -Wildcard ($text) {
         exit $status
     }
     "*app.kern.sicherung wiederherstellen*" { exit (Get-Vorgabe $env:ATTRAPPE_WIEDERHERSTELLEN 0) }
+    "compose exec -T backend python*/api/sitzung*" {
+        if ($env:ATTRAPPE_EINGERICHTET -eq "kaputt") { exit 1 }
+        if ($env:ATTRAPPE_EINGERICHTET) { Write-Output $env:ATTRAPPE_EINGERICHTET } else { Write-Output "False" }
+        exit 0
+    }
     "compose exec -T backend python*" { Write-Output $env:ATTRAPPE_FASSUNG; exit 0 }
     "compose exec -T frontend*" { exit 0 }
     "compose ps --all --quiet einrichtung*" { Write-Output "einrichtung-1"; exit 0 }

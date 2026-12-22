@@ -4,6 +4,9 @@
 
 const BETRAG = /^(-?)(\d+)(?:\.(\d+))?$/;
 
+/** Geschütztes Leerzeichen: Betrag und Währung bleiben beim Umbruch einer Zeile zusammen. */
+const GESCHUETZT = "\u00a0";
+
 /** "1234.5" → "1.234,50 €"; mehr als zwei Nachkommastellen bleiben erhalten. */
 export function formatiereBetrag(text: string): string {
   const treffer = BETRAG.exec(text);
@@ -13,7 +16,7 @@ export function formatiereBetrag(text: string): string {
   const [, vorzeichen = "", ganz = "0", nachkomma = ""] = treffer;
   const gruppen = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const stellen = nachkomma.padEnd(2, "0");
-  return `${vorzeichen === "-" ? "−" : ""}${gruppen},${stellen} €`;
+  return `${vorzeichen === "-" ? "−" : ""}${gruppen},${stellen}${GESCHUETZT}€`;
 }
 
 const EINGABE = /^\d{1,15}(?:,\d{1,4})?$/;

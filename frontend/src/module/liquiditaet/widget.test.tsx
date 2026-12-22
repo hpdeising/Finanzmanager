@@ -36,7 +36,7 @@ describe("Widget jüngster eigener Stand", () => {
     ).toBeTruthy();
     const werte = [...container.querySelectorAll("tbody tr")].map((tr) => tr.textContent);
     expect(werte).toEqual([
-      "Pfändbares Einkommen je Monat450,00 €",
+      "Pfändbares Einkommen je Monat450,00\u00a0€",
       "Einmalsumme–",
       "Quote Insolvenzplan7 %",
     ]);

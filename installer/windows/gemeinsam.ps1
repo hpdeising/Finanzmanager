@@ -449,14 +449,36 @@ function Invoke-FmInstallation {
 
     Write-Host ""
     Write-Host "Der Finanzmanager laeuft: $adresse"
-    Write-Host "Einmalcode fuer die Einrichtung des Haushalts: $einmalcode"
-    Write-Host "Die Oberflaeche fragt danach, bis der Haushalt eingerichtet ist. Gib ihn nicht weiter."
-    Write-Host "Dort legst du den Haushalt und deinen Zugang an. Den Wiederherstellungsschluessel zeigt"
-    Write-Host "die Oberflaeche einmal; schreib ihn auf und bewahre ihn getrennt vom Rechner auf."
+    # Einmalcode und Hinweis zur Einrichtung nur, solange es noch etwas einzurichten gibt, auch im
+    # Update, das install.ps1 aufruft. Wortlaut der Zusaetze: Vorschlag.
+    $eingerichtet = Get-FmHaushaltEingerichtet
+    if ($eingerichtet -ne "ja") {
+        Write-Host "Einmalcode fuer die Einrichtung des Haushalts: $einmalcode"
+        Write-Host "Die Oberflaeche fragt danach, bis der Haushalt eingerichtet ist. Gib ihn nicht weiter."
+        Write-Host "Dort legst du den Haushalt und deinen Zugang an. Den Wiederherstellungsschluessel zeigt"
+        Write-Host "die Oberflaeche einmal; schreib ihn auf und bewahre ihn getrennt vom Rechner auf."
+    }
+    if ($eingerichtet -eq "unbekannt") {
+        Write-Host "Ob der Haushalt schon eingerichtet ist, liess sich nicht feststellen. Der Einmalcode gilt"
+        Write-Host "nur fuer die Ersteinrichtung; danach brauchst du ihn nicht mehr."
+    }
     Show-FmSchlusshinweis
     Show-FmSprachmodellHinweis
     Write-Host ""
-    Invoke-FmProbe -Ziel $Ziel -Adresse $adresse -Einmalcode $einmalcode
+    Invoke-FmProbe -Ziel $Ziel -Adresse $adresse -Einmalcode $einmalcode -Eingerichtet $eingerichtet
+}
+
+# Ob der Haushalt der laufenden Installation schon eingerichtet ist: ja, nein oder unbekannt. Das
+# Backend sagt es ohne Anmeldung (/api/sitzung). Wie installer/gemeinsam/einmalcode.sh.
+function Get-FmHaushaltEingerichtet {
+    $antwort = Invoke-FmNativ {
+        docker compose exec -T backend python -c "import json, urllib.request; print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/sitzung', timeout=10))['eingerichtet'])" 2>$null
+    }
+    switch ("$(@($antwort)[0])".Trim()) {
+        "True" { "ja" }
+        "False" { "nein" }
+        default { "unbekannt" }
+    }
 }
 
 # Pfad fuer die Konfiguration einer MCP-App (M9c, Fachkonzept 11.1, E-64): der Ordner dieser
@@ -474,7 +496,7 @@ function Show-FmSprachmodellHinweis {
 # Schluessel geht ueber die Tastatur ohne Echo an den Dienst werkzeug (wiederherstellen.ps1), nie
 # als Argument und nie in eine Datei. Ohne Rueckfragen oder ohne Terminal entfaellt die Probe.
 function Invoke-FmProbe {
-    param([string]$Ziel, [string]$Adresse, [string]$Einmalcode)
+    param([string]$Ziel, [string]$Adresse, [string]$Einmalcode, [string]$Eingerichtet)
     $probe = "powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 -NurPruefen -NurSchluessel"
     Write-Host "7. Wiederherstellungsprobe"
     if ($script:FmOhneRueckfragen -or [Console]::IsInputRedirected) {
@@ -494,9 +516,20 @@ function Invoke-FmProbe {
                 return
             }
         } else {
-            Write-Host "   Leg jetzt im Browser ($Adresse) den Haushalt und deinen Zugang an, mit dem"
-            Write-Host "   Einmalcode $Einmalcode, und bestaetige den Wiederherstellungsschluessel. Danach"
-            Write-Host "   sichert der Finanzmanager zum ersten Mal nach $Ziel; darauf wartet das Skript."
+            if ($Eingerichtet -eq "ja") {
+                Write-Host "   Der Haushalt ist eingerichtet, aber in $Ziel liegt noch keine Sicherung;"
+                Write-Host "   darauf wartet das Skript. Ist dein Wiederherstellungsschluessel noch nicht bestaetigt,"
+                Write-Host "   hol das im Browser ($Adresse) nach; danach sichert der Finanzmanager von selbst."
+                Write-Host "   Sonst sicherst du sofort in einem zweiten Fenster in diesem Ordner:"
+                Write-Host "   powershell -ExecutionPolicy Bypass -File .\sichern.ps1"
+            } else {
+                Write-Host "   Leg jetzt im Browser ($Adresse) den Haushalt und deinen Zugang an, mit dem"
+                Write-Host "   Einmalcode $Einmalcode, und bestaetige den Wiederherstellungsschluessel. Danach"
+                Write-Host "   sichert der Finanzmanager zum ersten Mal nach $Ziel; darauf wartet das Skript."
+                if ($Eingerichtet -ne "nein") {
+                    Write-Host "   Der Einmalcode gilt nur fuer die Ersteinrichtung."
+                }
+            }
             Write-Host "   Abbrechen mit Strg+C; die Probe dann spaeter mit: $probe"
             while (-not $name) {
                 Start-Sleep -Seconds 5

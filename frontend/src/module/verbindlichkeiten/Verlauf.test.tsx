@@ -107,7 +107,7 @@ describe("Verlauf", () => {
     await screen.findByText("05.03.2024, 09:30 Uhr");
     expect(punkte().map((p) => p.textContent)).toEqual([
       "07.03.2025SchriftverkehrIntern (eigener Vermerk)nicht lesbar",
-      "03.02.2025Zahlung150,00 €",
+      "03.02.2025Zahlung150,00\u00a0€",
       `05.03.2024, 09:30 UhrSchriftverkehrEingehend · Brief${BRIEF.text}`,
     ]);
     // Der Text behält seine Umbrüche und ist auf zwei Zeilen gekürzt.
@@ -191,7 +191,7 @@ describe("Verlauf", () => {
     ]);
     fireEvent.click(within(gruppe).getByRole("button", { name: /^Zahlungen/ }));
     expect(punkte()).toHaveLength(1);
-    expect(punkte()[0]!.textContent).toContain("150,00 €");
+    expect(punkte()[0]!.textContent).toContain("150,00\u00a0€");
     expect(
       within(gruppe).getByRole("button", { name: /^Zahlungen/ }).getAttribute("aria-pressed"),
     ).toBe("true");

@@ -130,7 +130,7 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     const kopf = screen.getAllByRole("columnheader").map((z) => z.textContent);
     expect(kopf).toEqual(["Akte", "Gezahlt", "Restschuld", "Rate"]);
     const gezahlt = screen.getByText("20 %").closest("td");
-    expect(gezahlt?.textContent).toContain("200,00 €");
+    expect(gezahlt?.textContent).toContain("200,00\u00a0€");
     // Name und Aktenzeichen bilden einen Link; das Aktenzeichen trennt nicht am Bindestrich.
     const link = screen.getByRole("link", { name: "Muster Inkasso (AZ-7)" });
     expect(link.querySelector(".fm-ungetrennt")?.textContent).toBe("(AZ-7)");
@@ -154,12 +154,16 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     render(<Raten titel="raten" pfad={`${D}/raten`} />);
     const zelle = (await screen.findByText(/Vergleich: 25,00 €/)).closest("td")!;
     // Kein Strich, wenn die Rate des Vergleichs dasteht.
-    expect(zelle.textContent).toBe("Vergleich: 25,00 €");
+    expect(zelle.textContent).toBe("Vergleich: 25,00\u00a0€");
   });
 
   it("Zinszuwachs pro Monat", async () => {
     zeige("zinszuwachs");
     expect((await screen.findAllByText("4,11 €")).length).toBe(2);
+    // Im Satz bleiben Betrag und Währung beim Umbruch zusammen (geschütztes Leerzeichen).
+    expect(screen.getByText(/^Beim heutigen Stand/).textContent).toBe(
+      "Beim heutigen Stand laufen in 30 Tagen rund 4,11\u00a0€ Zinsen auf.",
+    );
   });
 
   it("Zinszuwachs ohne laufende Zinsen: ein Satz statt der Tabelle, Summe und Zählung bleiben", async () => {

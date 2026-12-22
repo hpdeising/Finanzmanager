@@ -734,9 +734,18 @@ installieren() {
 
     echo
     echo "Der Finanzmanager läuft: $adresse"
-    zeige_einmalcode "$einmalcode"
-    echo "Dort legst du den Haushalt und deinen Zugang an. Den Wiederherstellungsschlüssel zeigt"
-    echo "die Oberfläche einmal; schreib ihn auf und bewahre ihn getrennt vom Rechner auf."
+    # Einmalcode und Hinweis zur Einrichtung nur, solange es noch etwas einzurichten gibt, auch
+    # im Update, das dieses Skript aufruft. Wortlaut der Zusätze: Vorschlag.
+    eingerichtet="$(haushalt_eingerichtet)"
+    if [ "$eingerichtet" != ja ]; then
+        zeige_einmalcode "$einmalcode"
+        echo "Dort legst du den Haushalt und deinen Zugang an. Den Wiederherstellungsschlüssel zeigt"
+        echo "die Oberfläche einmal; schreib ihn auf und bewahre ihn getrennt vom Rechner auf."
+    fi
+    if [ "$eingerichtet" = unbekannt ]; then
+        echo "Ob der Haushalt schon eingerichtet ist, ließ sich nicht feststellen. Der Einmalcode gilt"
+        echo "nur für die Ersteinrichtung; danach brauchst du ihn nicht mehr."
+    fi
     [ "$netz" = lokal ] || heimnetz_hinweise
     schlusshinweise
     sprachmodell_hinweis
@@ -782,9 +791,18 @@ wiederherstellungsprobe() {
                 ;;
         esac
     else
-        echo "   Leg jetzt im Browser ($adresse) den Haushalt und deinen Zugang an, mit dem"
-        echo "   Einmalcode $einmalcode, und bestätige den Wiederherstellungsschlüssel. Danach"
-        echo "   sichert der Finanzmanager zum ersten Mal nach $ziel; darauf wartet das Skript."
+        if [ "$eingerichtet" = ja ]; then
+            echo "   Der Haushalt ist eingerichtet, aber in $ziel liegt noch keine Sicherung;"
+            echo "   darauf wartet das Skript. Ist dein Wiederherstellungsschlüssel noch nicht bestätigt,"
+            echo "   hol das im Browser ($adresse) nach; danach sichert der Finanzmanager von selbst."
+            echo "   Sonst sicherst du sofort in einem zweiten Terminal in diesem Ordner: ./sichern.sh"
+        else
+            echo "   Leg jetzt im Browser ($adresse) den Haushalt und deinen Zugang an, mit dem"
+            echo "   Einmalcode $einmalcode, und bestätige den Wiederherstellungsschlüssel. Danach"
+            echo "   sichert der Finanzmanager zum ersten Mal nach $ziel; darauf wartet das Skript."
+            [ "$eingerichtet" = nein ] \
+                || echo "   Der Einmalcode gilt nur für die Ersteinrichtung."
+        fi
         if [ "$netz" = heimnetz ]; then
             echo "   Der Browser darf auf einem anderen Gerät im Heimnetz laufen; das Skript wartet hier"
             echo "   trotzdem auf die Sicherung."
