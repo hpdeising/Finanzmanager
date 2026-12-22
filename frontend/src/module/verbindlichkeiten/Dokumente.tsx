@@ -317,7 +317,9 @@ export function Dokumente({
     () => (akteId !== undefined ? aktenablage(akteId) : glaeubigerablage(glaeubigerId)),
     [akteId, glaeubigerId],
   );
-  const [dokumente, setDokumente] = useState<Dokument[]>([]);
+  // null, bis die erste Antwort da ist: Bis dahin steht „Lädt …“ statt „noch keine Dokumente“.
+  const [geladen, setGeladen] = useState<Dokument[] | null>(null);
+  const dokumente = geladen ?? [];
   const [fehler, setFehler] = useState<string | null>(null);
   const [erledigt, setErledigt] = useState<string | null>(null);
   const [zuordnungDokument, setZuordnungDokument] = useState("");
@@ -334,7 +336,7 @@ export function Dokumente({
       if (error || !data) {
         setFehler(fehlertext(error));
       } else {
-        setDokumente(data);
+        setGeladen(data);
       }
     });
   }, [ablage]);
@@ -595,7 +597,9 @@ export function Dokumente({
         </div>
       )}
 
-      {dokumente.length > 0 ? (
+      {geladen === null ? (
+        !fehler && <p className="kern-body">Lädt …</p>
+      ) : dokumente.length > 0 ? (
         <>
           {aktuelle.length > 0 && <ul className="fm-dokuliste">{aktuelle.map(eintrag)}</ul>}
           {gegenstandslose.length > 0 && (

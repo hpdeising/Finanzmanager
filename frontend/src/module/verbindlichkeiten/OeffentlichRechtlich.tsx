@@ -41,11 +41,12 @@ export function OeffentlichRechtlich({
       <h2 className="kern-heading-medium" id="oeffentlich-rechtlich">
         Öffentlich-rechtliche Forderung
       </h2>
-      {/* Wortlaut nach E-59; Vorschlag. */}
+      {/* Nach E-59 und Kap. 5.4, 9; Vorschlag. Der Satz gilt für beide Einstellungen von P-26
+          (nur_hinweis, wie_jede_akte) und entscheidet den Prüfpunkt nicht. */}
       <p className="fm-klein fm-leise">
-        Für eine öffentlich-rechtliche Forderung berechnet das Programm weder Verjährung noch
-        Rechtsbehelfsfristen, sondern zeigt einen Hinweis. Zinsen, Anrechnung und Restschuld
-        rechnet es wie bei jeder Akte.
+        Für eine öffentlich-rechtliche Forderung zeigt das Programm je nach Einstellung statt
+        Verjährung und Rechtsbehelfsfristen einen Hinweis oder berechnet beide wie bei jeder
+        Akte. Zinsen, Anrechnung und Restschuld rechnet es immer wie bei jeder Akte.
       </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <div>

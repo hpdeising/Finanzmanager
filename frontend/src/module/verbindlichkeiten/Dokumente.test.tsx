@@ -81,6 +81,15 @@ describe("Dokumente", () => {
     expect(screen.getAllByText("Entwurf")).toHaveLength(1);
   });
 
+  it("zeigt „Lädt …“, bis die Liste da ist, nicht „noch keine Dokumente“", async () => {
+    bildeApiNach({ [`${BASIS}/dokumente`]: [DOKUMENT] });
+    render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    expect(screen.getByText("Lädt …")).toBeTruthy();
+    expect(screen.queryByText("Zu dieser Akte gibt es noch keine Dokumente.")).toBeNull();
+    await screen.findByRole("link", { name: "Kontoauszug Februar.pdf" });
+    expect(screen.queryByText("Lädt …")).toBeNull();
+  });
+
   it("sagt, wenn es noch keine Dokumente gibt", async () => {
     bildeApiNach({ [`${BASIS}/dokumente`]: [] });
     render(<Dokumente akteId={AKTE} ereignisse={[]} />);
