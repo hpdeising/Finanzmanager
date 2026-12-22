@@ -481,6 +481,51 @@ describe("App", () => {
     expect(screen.getByRole("region", { name: "Warnung zur Sicherung" })).toBeTruthy();
   });
 
+  it("zeigt die Übersicht erst, wenn der Stand der Sicherung feststeht, unter der Warnung", async () => {
+    const api = bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "/api/dashboard": [
+        {
+          kennung: "kern.sicherung",
+          titel: "Sicherung",
+          pfad: "/api/sicherungsstand",
+          bereich: "system",
+          modulname: null,
+        },
+      ],
+    });
+    const antworte = api.getMockImplementation()!;
+    let gib = (_: Response) => undefined as void;
+    const stand = new Promise<Response>((fertig) => {
+      gib = fertig;
+    });
+    api.mockImplementation((anfrage) =>
+      new URL(anfrage.url).pathname === "/api/sicherungsstand"
+        ? stand.then((antwort) => antwort.clone())
+        : antworte(anfrage),
+    );
+    render(<App />);
+    await screen.findByText("Angemeldet als erika");
+    expect(screen.queryByRole("heading", { name: "Übersicht" })).toBeNull();
+    gib(
+      new Response(
+        JSON.stringify({
+          letzte_sicherung: null,
+          letzter_versuch: null,
+          ergebnis: null,
+          warnung: "keine",
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const kachel = await screen.findByText("Letzte Sicherung: noch keine");
+    const warnung = screen.getByRole("region", { name: "Warnung zur Sicherung" });
+    const spalten = kachel.closest(".fm-uebersicht__spalten")!;
+    // Die Warnung steht außerhalb der Spalten und vor ihnen.
+    expect(spalten.contains(warnung)).toBe(false);
+    expect(warnung.compareDocumentPosition(spalten)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("warnt nicht ohne Anmeldung", async () => {
     const attrappe = bildeApiNach({ "/api/sitzung": { eingerichtet: true, angemeldet: false } });
     render(<App />);

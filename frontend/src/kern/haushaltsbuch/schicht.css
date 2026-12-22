@@ -267,7 +267,7 @@ main.fm-inhalt:focus {
 
 /* ---- Karten ------------------------------------------------------------------------------- */
 
-/* Jede Kachel der Übersicht und jeder äußerste Abschnitt mit eigener Überschrift ist eine
+/* Jede Karte der Übersicht und jeder äußerste Abschnitt mit eigener Überschrift ist eine
    Karte auf dem Papiergrund; Abschnitte darin bleiben flach. */
 .fm-widget,
 .fm-inhalt section[aria-labelledby]:not(section[aria-labelledby] section) {
@@ -288,38 +288,143 @@ main.fm-inhalt:focus {
   box-shadow: var(--fm-schatten-2);
 }
 
-/* Übersicht: Kacheln nebeneinander. Leiste und Innenabstand der Karte nehmen Breite; damit die
-   Tabellen darin nicht abschneiden, ist eine Kachel mindestens 34rem breit: bei 1920 px drei,
-   bei 1366 px zwei nebeneinander. */
-.fm-widgets {
-  display: grid;
-  gap: var(--fm-abstand-6);
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr));
-  /* Jede Karte so hoch wie ihr Inhalt, nicht so hoch wie die höchste ihrer Zeile. */
-  align-items: start;
-  container-type: inline-size;
+/* Übersicht (Fachkonzept Kap. 10): links rund zwei Drittel, rechts ein Drittel, sobald der Inhalt
+   mindestens 70rem breit ist (13 zu 7, damit rechts bei 1366 px Titel und Satz in eine Zeile
+   passen). Jede Spalte beginnt oben und ist so lang wie ihr Inhalt; darunter
+   steht die linke über der rechten. Die Reihenfolge ist immer die im Dokument. */
+.fm-uebersicht {
+  container: uebersicht / inline-size;
 }
 
-/* Ein Widget mit breiter Tabelle (fm-breit, angemeldet vom Modul) nimmt zwei Spalten, sobald
-   zwei nebeneinander passen: 2 × 34rem und die Lücke. Darunter bleibt es bei einer Spalte;
-   „span 2“ legte dort sonst eine zweite Spalte an, die über den Rand ragt. */
-@container (min-width: 70rem) {
-  .fm-widgets > .fm-breit {
-    grid-column: span 2;
+.fm-uebersicht__spalten {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fm-abstand-5);
+  align-items: start;
+}
+
+.fm-uebersicht__spalte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-5);
+  min-width: 0;
+}
+
+/* Was unter einem ladenden Widget steht, erscheint erst mit dessen Inhalt; so verschiebt sich
+   nichts, was schon zu sehen ist. In einer Spalte gilt das auch für die rechte. */
+.fm-uebersicht .fm-wartet,
+.fm-uebersicht__links.fm-laedt + .fm-uebersicht__rechts {
+  display: none;
+}
+
+@container uebersicht (min-width: 70rem) {
+  .fm-uebersicht__spalten--zwei {
+    grid-template-columns: minmax(0, 13fr) minmax(0, 7fr);
+  }
+
+  .fm-uebersicht__links.fm-laedt + .fm-uebersicht__rechts {
+    display: flex;
   }
 }
 
-/* Eine Kachel ist der Bezug für ihre Tabellen: ist sie schmal, ordnen sie sich um. */
+/* Der Platz für den Rollbalken bleibt frei, damit die Seite nicht schmaler wird, sobald sie beim
+   Laden länger wird als das Fenster. Schmale Fenster rollen ohnehin. */
+@media (min-width: 48em) {
+  html:has(.fm-uebersicht) {
+    scrollbar-gutter: stable;
+  }
+}
+
+/* Über der Übersicht nimmt die Warnung zur Sicherung die volle Breite beider Spalten. */
+.fm-inhalt:has(.fm-uebersicht) .fm-sicherungswarnung .kern-alert {
+  max-width: none;
+}
+
+/* Eine Karte der Übersicht; sie ist der Bezug für ihre Tabellen: ist sie schmal, ordnen sie sich
+   um. */
 .fm-widget {
   container: kachel / inline-size;
 }
 
-/* Breite Tabellen in einer schmalen Kachel, etwa bei 390 px: Jede Zeile wird ein Block, ihre
-   Zellen stehen untereinander, mit der Spalte davor (data-spalte). So schneidet keine Spalte am
-   Rand der Kachel ab. Die Tabelle bleibt eine Tabelle; der Kopf bleibt für Screenreader, die
-   Bezeichnung davor ist nur zu sehen. */
+.fm-widget,
+.fm-widget__abschnitt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-2);
+}
+
+.fm-uebersicht__spalte > .fm-widget {
+  padding-block: var(--fm-abstand-4);
+}
+
+.fm-inhalt .fm-widget p {
+  margin: 0;
+}
+
+/* Titel und Satz ohne den Ausgleich von KERN für die Grundlinie, damit der Titel beim Laden und
+   danach auf derselben Höhe steht. */
+.fm-widget > h2,
+.fm-widget__abschnitt > h3,
+.fm-inhalt .fm-widget__satz {
+  padding: 0;
+}
+
+/* Ein Widget, das nur einen Satz zeigt, bleibt flach: Titel und Satz in einer Zeile. */
+.fm-widget:has(> .fm-widget__satz),
+.fm-widget__abschnitt:has(> .fm-widget__satz) {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0 var(--fm-abstand-3);
+}
+
+/* Die Gruppe eines Moduls ist eine Karte; ihre Widgets sind Abschnitte darin. */
+.fm-widget--gruppe {
+  gap: var(--fm-abstand-4);
+}
+
+/* Tabellen der Übersicht stehen dicht; Schriftgrößen bleiben die des Design-Systems. */
+.fm-uebersicht .kern-table th,
+.fm-uebersicht .kern-table td {
+  padding-block: 0.375rem;
+}
+
+/* Ein Link über zwei Zeilen macht die Zeile nicht höher als zwei Zeilen Text; einer über eine
+   Zeile steht auf der Höhe seiner Nachbarn, die Zielgröße (stil.css) bleibt. */
+.fm-uebersicht .kern-table a.kern-link {
+  align-items: flex-start;
+  vertical-align: top;
+  padding: 0;
+}
+
+/* Kleine, leise Angabe: die Erklärung über einer Tabelle, die Kategorie unter dem Betreff. */
+.fm-nebenangabe {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  color: var(--fm-text-leise);
+}
+
+/* Relativ, damit der Teil nur für Screenreader darin bleibt. */
+.fm-tabellentitel {
+  position: relative;
+  text-align: start;
+  padding: 0 0.375rem var(--fm-abstand-1);
+}
+
+/* Die Erklärung setzt den Titel für Screenreader fort; allein sichtbar beginnt sie groß. */
+.fm-tabellentitel__erklaerung {
+  display: inline-block;
+}
+
+.fm-tabellentitel__erklaerung::first-letter {
+  text-transform: uppercase;
+}
+
+/* Breite Tabellen der linken Spalte in einer schmalen Karte, etwa bei 390 px: Jede Zeile wird ein
+   Block, ihre Zellen stehen untereinander, mit der Spalte davor (data-spalte). So schneidet keine
+   Spalte am Rand der Karte ab. Die Tabelle bleibt eine Tabelle; der Kopf bleibt für Screenreader,
+   die Bezeichnung davor ist nur zu sehen. */
 @container kachel (max-width: 44rem) {
-  .fm-breit .kern-table thead {
+  .fm-uebersicht__links .kern-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -328,37 +433,40 @@ main.fm-inhalt:focus {
     white-space: nowrap;
   }
 
-  .fm-breit .kern-table,
-  .fm-breit .kern-table caption,
-  .fm-breit .kern-table tbody,
-  .fm-breit .kern-table tr,
-  .fm-breit .kern-table tbody th,
-  .fm-breit .kern-table td {
+  .fm-uebersicht__links .kern-table,
+  .fm-uebersicht__links .kern-table caption,
+  .fm-uebersicht__links .kern-table tbody,
+  .fm-uebersicht__links .kern-table tr,
+  .fm-uebersicht__links .kern-table tbody th,
+  .fm-uebersicht__links .kern-table td {
     display: block;
   }
 
-  .fm-breit .kern-table tr {
-    padding-block: var(--fm-abstand-3);
+  .fm-uebersicht__links .kern-table tr {
+    padding-block: var(--fm-abstand-2);
     border-bottom: var(--fm-strich) solid var(--fm-linie);
   }
 
-  .fm-inhalt .fm-breit .kern-table tbody th,
-  .fm-inhalt .fm-breit .kern-table td {
+  .fm-inhalt .fm-uebersicht__links .kern-table tbody th,
+  .fm-inhalt .fm-uebersicht__links .kern-table td {
     padding: 0.125rem 0;
     border: 0;
+    box-shadow: none;
     text-align: start;
   }
 
-  .fm-breit .kern-table td[data-spalte]::before {
+  .fm-uebersicht__links .kern-table td[data-spalte]::before {
     content: attr(data-spalte) ": ";
     content: attr(data-spalte) ": " / "";
     font-weight: 600;
   }
 }
 
-/* Betreff und Aktenbezeichnung in den Listen der Übersicht: höchstens zwei Zeilen, dann eine
-   Auslassung. Der ganze Text bleibt im Dokument (Screenreader) und im title (Darüberfahren);
-   ein langes Wort bricht um, statt über den Rand der Karte zu ragen. */
+/* Aktenbezeichnung in den Listen der Übersicht: höchstens zwei Zeilen, dann eine Auslassung; der
+   Betreff und der Name einer Wiedervorlage je eine Zeile, weil darunter die Kategorie und das
+   Aktenzeichen stehen. Der ganze Text bleibt im Dokument (Screenreader) und im title
+   (Darüberfahren); ein langes Wort bricht um, statt über den Rand der Karte zu ragen. */
+.fm-eine-zeile,
 .fm-zwei-zeilen {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -366,6 +474,11 @@ main.fm-inhalt:focus {
   line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+.fm-eine-zeile {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
 /* ---- Aktenseite (Entwurf vom 21.12.2026) -------------------------------------------------- */

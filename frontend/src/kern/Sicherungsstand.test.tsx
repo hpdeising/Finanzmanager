@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../testhilfen";
@@ -122,11 +123,40 @@ describe("Warnung über allen Seiten", () => {
     await waitFor(() => expect(anfragen(attrappe)).toHaveLength(2));
   });
 
-  it("zeigt nichts, wenn der Server den Stand nicht liefert", async () => {
+  it("zeigt nichts, wenn der Server den Stand nicht liefert, und meldet die Prüfung", async () => {
     const attrappe = bildeApiNach({});
-    render(<SicherungsWarnung />);
-    await waitFor(() => expect(anfragen(attrappe)).toHaveLength(1));
+    const geprueft = vi.fn();
+    render(<SicherungsWarnung geprueft={geprueft} />);
+    // Die Übersicht wartet darauf; sie erscheint auch ohne Antwort zum Stand.
+    await waitFor(() => expect(geprueft).toHaveBeenCalled());
+    expect(anfragen(attrappe)).toHaveLength(1);
     expect(banner()).toBeNull();
+  });
+
+  it("meldet die Prüfung erst mit einer Antwort, die sie auch zeigt", async () => {
+    // Im StrictMode fragt der erste, gleich wieder abgebaute Aufbau ebenfalls; seine Antwort zählt
+    // nicht. Meldete er die Prüfung, erschiene die Übersicht vor der Warnung und rutschte.
+    const antworten: ((antwort: Response) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((antworte) => antworten.push(antworte))),
+    );
+    const antwort = () => Response.json({ ...OK, warnung: "veraltet" });
+    const geprueft = vi.fn();
+    render(
+      <StrictMode>
+        <SicherungsWarnung geprueft={geprueft} />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(antworten).toHaveLength(2));
+    await act(async () => {
+      antworten[0]?.(antwort());
+      await new Promise((fertig) => setTimeout(fertig, 20));
+    });
+    expect(geprueft).not.toHaveBeenCalled();
+    antworten[1]?.(antwort());
+    await waitFor(() => expect(banner()).not.toBeNull());
+    await waitFor(() => expect(geprueft).toHaveBeenCalled());
   });
 
   it("hat keine automatisch erkennbaren Barrieren", async () => {
@@ -148,6 +178,7 @@ describe("Widget „Sicherung“ im Dashboard", () => {
     expect(
       await screen.findByText(`Letzte Sicherung: ${formatiereZeitpunkt(LETZTE)}`),
     ).toBeTruthy();
+    expect(screen.getByText(/^Letzte Sicherung/).className).toContain("fm-widget__satz");
     expect(screen.queryByText(/sichern\.sh/)).toBeNull();
   });
 

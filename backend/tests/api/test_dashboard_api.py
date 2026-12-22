@@ -6,6 +6,7 @@ Beträge sind erfunden.
 """
 
 from collections.abc import Iterator
+from importlib import import_module
 from typing import Any
 
 import pytest
@@ -14,21 +15,23 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
 from app.api import erzeuge_app
+from app.kern.dashboard import REGISTER, Bereich, Widget, Widgetregister
 from tests.anmeldung import GUENSTIG, richte_ein
 
 V = "/api/verbindlichkeiten"
-# Was man tun muss, vor dem, was man wissen will (Kap. 10, Festlegung vom 21.12.2026).
+# Bereich, Kennung und Pfad in der Reihenfolge der Übersicht (Kap. 10, Festlegung vom
+# 22.12.2026).
 WIDGETS = [
-    "fristen",
-    "wiedervorlagen",
-    "nachwirkung",
-    "restschuld",
-    "raten",
-    "zinszuwachs",
-    "status",
+    ("aufgaben", "verbindlichkeiten.fristen", f"{V}/dashboard/fristen"),
+    ("aufgaben", "verbindlichkeiten.wiedervorlagen", f"{V}/dashboard/wiedervorlagen"),
+    ("aufgaben", "verbindlichkeiten.nachwirkung", f"{V}/dashboard/nachwirkung"),
+    ("tabelle", "verbindlichkeiten.raten", f"{V}/dashboard/raten"),
+    ("lage", "liquiditaet.stand", "/api/liquiditaet/dashboard/stand"),
+    ("modul", "verbindlichkeiten.restschuld", f"{V}/dashboard/restschuld"),
+    ("modul", "verbindlichkeiten.zinszuwachs", f"{V}/dashboard/zinszuwachs"),
+    ("modul", "verbindlichkeiten.status", f"{V}/dashboard/status"),
+    ("system", "kern.sicherung", "/api/sicherungsstand"),
 ]
-# Widgets mit einer Tabelle aus mehr als zwei Spalten (Annahme zu „mehrspaltig“).
-BREIT = {"fristen", "wiedervorlagen", "nachwirkung", "raten"}
 
 
 @pytest.fixture
@@ -72,24 +75,37 @@ def lies(client: TestClient, pfad: str, **parameter: str) -> Any:
 
 
 def test_widgets_sind_beim_kern_angemeldet(client: TestClient) -> None:
-    """Zuerst das Widget „Sicherung“ des Kerns (Kap. 11.1), dann die der Module."""
+    """Links Aufgaben und Tabellen, rechts Lage, Gruppe je Modul und zuletzt die Sicherung."""
     widgets = lies(client, "/api/dashboard")
-    assert [w["kennung"] for w in widgets] == [
-        "kern.sicherung",
-        *(f"verbindlichkeiten.{n}" for n in WIDGETS),
-        "liquiditaet.stand",
-    ]
-    assert [w["pfad"] for w in widgets] == [
-        "/api/sicherungsstand",
-        *(f"{V}/dashboard/{n}" for n in WIDGETS),
-        "/api/liquiditaet/dashboard/stand",
-    ]
-    assert widgets[0]["titel"] == "Sicherung"
-    assert [w["kennung"] for w in widgets if w["breit"]] == [
-        f"verbindlichkeiten.{n}" for n in WIDGETS if n in BREIT
-    ]
+    assert [(w["bereich"], w["kennung"], w["pfad"]) for w in widgets] == WIDGETS
+    assert widgets[-1]["titel"] == "Sicherung"
     for widget in widgets:
+        erwartet = "Verbindlichkeiten" if widget["bereich"] == "modul" else None
+        assert widget["modulname"] == erwartet
         lies(client, widget["pfad"])
+
+
+def test_neues_modul_braucht_keine_aenderung_am_kern(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ein erfundenes Modul erscheint allein durch seine Anmeldung in der Übersicht."""
+    register = Widgetregister()
+    for vorhanden in REGISTER.widgets():
+        register.melde_an(vorhanden)
+    register.melde_an(
+        Widget("sparziele.stand", "Stand", "/api/sparziele/stand", 200, Bereich.MODUL, "Sparziele")
+    )
+    # app.kern.web führt unter dem Namen „router“ den APIRouter; hier zählt das Python-Modul.
+    monkeypatch.setattr(import_module("app.kern.web.router"), "REGISTER", register)
+    widgets = lies(client, "/api/dashboard")
+    assert [w["kennung"] for w in widgets if w["bereich"] in ("modul", "system")] == [
+        "verbindlichkeiten.restschuld",
+        "verbindlichkeiten.zinszuwachs",
+        "verbindlichkeiten.status",
+        "sparziele.stand",
+        "kern.sicherung",
+    ]
+    assert widgets[-2]["modulname"] == "Sparziele"
 
 
 def test_restschuld_und_status(client: TestClient) -> None:

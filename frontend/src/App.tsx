@@ -96,6 +96,10 @@ export function App() {
   // Zählt, wie oft der Verwalter eine zurückgekehrte Person behalten hat; das Banner fragt dann
   // sofort neu, statt bis zur nächsten Minute zu warten (E-56).
   const [behalten, setBehalten] = useState(0);
+  // Erst wenn feststeht, ob über der Seite die Warnung zur Sicherung steht, erscheint die
+  // Übersicht; sonst rutschte sie beim Laden nach unten (Kap. 10).
+  const [sicherungGeprueft, setSicherungGeprueft] = useState(false);
+  const geprueft = useCallback(() => setSicherungGeprueft(true), []);
 
   const uebernimm = useCallback((neu: Schemas["SitzungAusgabe"]) => {
     setzeCsrfToken(neu.csrf_token ?? null);
@@ -201,7 +205,7 @@ export function App() {
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
   const glaeubiger = /^#\/glaeubiger\/([0-9a-f-]{36})$/.exec(hash);
   const vertreter = /^#\/vertreter\/([0-9a-f-]{36})$/.exec(hash);
-  let seite = <Dashboard />;
+  let seite = sicherungGeprueft ? <Dashboard /> : <p className="kern-body">Lädt …</p>;
   if (hash === "#/lizenzen") {
     seite = <Lizenzen />;
   } else if (fehler) {
@@ -285,7 +289,9 @@ export function App() {
       />
     ) : null;
   const warnung =
-    angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? <SicherungsWarnung /> : null;
+    angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
+      <SicherungsWarnung geprueft={geprueft} />
+    ) : null;
   const zurueckgekehrt =
     angemeldet && sitzung?.wiederherstellung_bestaetigt !== false ? (
       <ZurueckgekehrtWarnung key={behalten} />

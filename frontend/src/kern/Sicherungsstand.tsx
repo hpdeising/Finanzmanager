@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
+import { WidgetLaedt, WidgetSatz } from "./dashboard/bausteine";
 import { registriereWidget, type WidgetEigenschaften } from "./dashboard/register";
 import { formatiereZeitpunkt } from "./datum";
 import { Meldung } from "./Meldung";
@@ -41,17 +42,32 @@ function Rat() {
   );
 }
 
-export function SicherungsWarnung({ abstand = ABSTAND }: { abstand?: number }) {
+/** ``geprueft`` meldet nach jeder Antwort, dass feststeht, ob die Warnung zu sehen ist. */
+export function SicherungsWarnung({
+  abstand = ABSTAND,
+  geprueft,
+}: {
+  abstand?: number;
+  geprueft?: () => void;
+}) {
   const [stand, setStand] = useState<Stand | null>(null);
 
   useEffect(() => {
     let aktiv = true;
     function frage() {
-      void api.GET("/api/sicherungsstand").then(({ data }) => {
-        if (aktiv) {
-          setStand(data ?? null);
-        }
-      });
+      void api
+        .GET("/api/sicherungsstand")
+        .then(({ data }) => {
+          if (aktiv) {
+            setStand(data ?? null);
+          }
+        })
+        .finally(() => {
+          // Die Antwort einer abgebauten Warnung zählt nicht; sie steht nirgends.
+          if (aktiv) {
+            geprueft?.();
+          }
+        });
     }
     frage();
     const zeitgeber = setInterval(frage, abstand);
@@ -61,7 +77,7 @@ export function SicherungsWarnung({ abstand = ABSTAND }: { abstand?: number }) {
       clearInterval(zeitgeber);
       window.removeEventListener("hashchange", frage);
     };
-  }, [abstand]);
+  }, [abstand, geprueft]);
 
   if (!stand?.warnung) {
     return null;
@@ -95,11 +111,11 @@ export function SicherungWidget({ pfad }: WidgetEigenschaften) {
     return <Meldung art="danger">{fehler}</Meldung>;
   }
   if (!stand) {
-    return <p className="kern-body">Lädt …</p>;
+    return <WidgetLaedt />;
   }
   // Bleibt die Sicherung aus, warnt das Banner über der Seite (SicherungsWarnung); das Widget
   // zeigt nur den Stand, keinen zweiten Warnkasten.
-  return <p className="kern-body">{letzteSicherung(stand)}</p>;
+  return <WidgetSatz>{letzteSicherung(stand)}</WidgetSatz>;
 }
 
 registriereWidget("kern.sicherung", SicherungWidget);

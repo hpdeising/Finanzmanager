@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import { Tabellentitel, WidgetLaedt, WidgetSatz } from "../../kern/dashboard/bausteine";
 import { registriereWidget } from "../../kern/dashboard/register";
 import { formatiereDatum } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
@@ -35,16 +36,43 @@ function Zustand({ fehler, children }: { fehler: string | null; children: ReactN
   if (fehler) {
     return <Meldung art="danger">{fehler}</Meldung>;
   }
-  return <>{children ?? <p className="kern-body">Lädt …</p>}</>;
+  return <>{children ?? <WidgetLaedt />}</>;
 }
 
-/** Ein langer Text in einer Liste der Übersicht: höchstens zwei Zeilen, dann Auslassung. Der
- *  ganze Text bleibt im Dokument, für Screenreader, und erscheint beim Darüberfahren. */
-function ZweiZeilen({ text }: { text: string }) {
+/** Der Betreff in der Liste der Wiedervorlagen: eine Zeile, darunter steht die Kategorie. */
+function EineZeile({ text }: { text: string }) {
   return (
-    <span className="fm-zwei-zeilen" title={text}>
+    <span className="fm-eine-zeile" title={text}>
       {text}
     </span>
+  );
+}
+
+/** Akte oder Gläubiger einer Wiedervorlage: der Name auf einer Zeile, das Aktenzeichen oder „am
+ *  Gläubiger“ auf der zweiten. So nimmt die Auslassung nur dem Namen etwas weg; der ganze Text
+ *  bleibt im Dokument, für Screenreader, und erscheint beim Darüberfahren. */
+function VerweisZweizeilig({
+  ziel,
+  name,
+  zusatz,
+}: {
+  ziel: string;
+  name: string;
+  zusatz: string | null;
+}) {
+  const klammer = zusatz && `(${zusatz})`;
+  return (
+    <a className="kern-link" href={ziel}>
+      <span title={klammer ? `${name} ${klammer}` : name}>
+        <span className="fm-eine-zeile">{name}</span>
+        {klammer && (
+          <>
+            {" "}
+            <span className="fm-eine-zeile">{klammer}</span>
+          </>
+        )}
+      </span>
+    </a>
   );
 }
 
@@ -71,11 +99,14 @@ function AkteLink({ akte }: { akte: Schemas["AkteVerweis"] }) {
 
 function Tabelle({
   titel,
+  erklaerung,
   kopf,
   children,
   id,
 }: {
-  titel: string;
+  /** Nur für Screenreader; zu sehen ist die Erklärung, wo es eine gibt. */
+  titel?: string;
+  erklaerung?: string;
   kopf: ReactNode;
   children: ReactNode;
   id?: string;
@@ -83,7 +114,7 @@ function Tabelle({
   return (
     <div className="kern-table-responsive" id={id}>
       <table className="kern-table">
-        <caption className="kern-title">{titel}</caption>
+        <Tabellentitel titel={titel} erklaerung={erklaerung} />
         <thead className="kern-table__header">
           <tr>{kopf}</tr>
         </thead>
@@ -160,10 +191,11 @@ function Fristen() {
     <Zustand fehler={fehler}>
       {daten &&
         (daten.length === 0 ? (
-          <p className="kern-body">Keine anstehenden Fristen.</p>
+          <WidgetSatz>Keine anstehenden Fristen.</WidgetSatz>
         ) : (
           <Tabelle
-            titel="Nächste Fristen; Notfristen stehen immer oben"
+            titel="Nächste Fristen;"
+            erklaerung="Notfristen stehen immer oben"
             kopf={
               <>
                 <th scope="col">Ampel</th>
@@ -205,12 +237,12 @@ function Raten() {
     <Zustand fehler={fehler}>
       {daten &&
         (daten.length === 0 ? (
-          <p className="kern-body">
+          <WidgetSatz>
             Keine Akte mit Zahlungen, laufendem Ratenplan oder vereinbartem Vergleich mit Rate.
-          </p>
+          </WidgetSatz>
         ) : (
           <Tabelle
-            titel="Fortschritt je Akte: Anteil des Gezahlten an Gezahltem und Restschuld"
+            erklaerung="Fortschritt je Akte: Anteil des Gezahlten an Gezahltem und Restschuld"
             kopf={
               <>
                 <th scope="col">Akte</th>
@@ -326,7 +358,11 @@ function StatusVerteilung() {
       {daten && (
         <>
           {daten.anzahl.length === 0 ? (
-            <p className="kern-body">Noch keine Akte.</p>
+            daten.nicht_berechnet === 0 ? (
+              <WidgetSatz>Noch keine Akte.</WidgetSatz>
+            ) : (
+              <p className="kern-body">Noch keine Akte.</p>
+            )
           ) : (
             <Tabelle
               titel="Akten nach Status"
@@ -369,7 +405,11 @@ function Nachwirkung() {
       {daten && (
         <>
           {daten.aufgaben.length === 0 ? (
-            <p className="kern-body">Keine offenen Aufgaben.</p>
+            daten.loeschdaten.length === 0 ? (
+              <WidgetSatz>Keine offenen Aufgaben.</WidgetSatz>
+            ) : (
+              <p className="kern-body">Keine offenen Aufgaben.</p>
+            )
           ) : (
             <Tabelle
               titel="Offene Nachwirkungs-Aufgaben"
@@ -398,7 +438,7 @@ function Nachwirkung() {
           )}
           {daten.loeschdaten.length > 0 && (
             <Tabelle
-              titel="Löschdaten im Schuldnerverzeichnis"
+              erklaerung="Löschdaten im Schuldnerverzeichnis"
               kopf={
                 <>
                   <th scope="col">Akte</th>
@@ -454,14 +494,15 @@ function Wiedervorlagen() {
     return <Zustand fehler={fehler}>{null}</Zustand>;
   }
   if (daten.length === 0) {
-    return <p className="kern-body">Keine offenen Wiedervorlagen.</p>;
+    return <WidgetSatz>Keine offenen Wiedervorlagen.</WidgetSatz>;
   }
   const sichtbar = alle ? daten : daten.slice(0, WIEDERVORLAGEN_ZUERST);
   return (
     <>
       <Tabelle
         id={tabelle}
-        titel="Offene Wiedervorlagen, überfällige oben; eingetragen, keine berechneten Fristen"
+        titel="Offene Wiedervorlagen, überfällige oben;"
+        erklaerung="eingetragen, keine berechneten Fristen"
         kopf={
           <>
             <th scope="col">Stand</th>
@@ -477,22 +518,29 @@ function Wiedervorlagen() {
               <StandBadge stand={w.stand} />
             </td>
             <td className={ZELLE}>
-              <ZweiZeilen text={w.betreff} />
-              <span className="fm-zeile kern-body kern-body--small">
+              <EineZeile text={w.betreff} />
+              <span className="fm-zeile fm-nebenangabe">
                 {WIEDERVORLAGEKATEGORIE[w.kategorie]}
               </span>
             </td>
             <td className={ZELLE} data-spalte="Akte oder Gläubiger">
               {w.akte ? (
-                <AkteLink akte={w.akte} />
+                <VerweisZweizeilig
+                  ziel={`#/akten/${w.akte.id}`}
+                  name={w.akte.glaeubiger_name}
+                  zusatz={w.akte.aktenzeichen}
+                />
               ) : (
-                <a className="kern-link" href={`#/glaeubiger/${w.glaeubiger.id}`}>
-                  <ZweiZeilen text={`${w.glaeubiger.name} (am Gläubiger)`} />
-                </a>
+                <VerweisZweizeilig
+                  ziel={`#/glaeubiger/${w.glaeubiger.id}`}
+                  name={w.glaeubiger.name}
+                  zusatz="am Gläubiger"
+                />
               )}
             </td>
             <td className={ZELLE} data-spalte="Fällig am">
-              {formatiereDatum(w.faellig_am)}, {bisFaellig(w.tage_bis)}
+              <span className="fm-ungetrennt">{formatiereDatum(w.faellig_am)},</span>{" "}
+              <span className="fm-ungetrennt">{bisFaellig(w.tage_bis)}</span>
             </td>
           </tr>
         ))}

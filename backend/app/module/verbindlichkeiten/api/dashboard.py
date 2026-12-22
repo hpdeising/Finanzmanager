@@ -16,7 +16,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.kern.dashboard import REGISTER, Widget
+from app.kern.dashboard import REGISTER, Bereich, Widget
 from app.kern.sicherheit import Person
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import Betragstext, PersonAbh, Sitzung, Stammdaten, StammdatenAbh
@@ -57,20 +57,21 @@ PFAD: Final = "/api/verbindlichkeiten/dashboard"
 
 router = APIRouter(prefix=PFAD, tags=["verbindlichkeiten", "dashboard"])
 
-# Was man tun muss, steht über dem, was man wissen will (Kap. 10): erst Fristen, Wiedervorlagen
-# und Nachwirkung, dann die Beträge und der Status. Das Widget „Sicherung“ des Kerns steht davor,
-# das des Moduls Liquidität danach. ``breit`` tragen die Widgets mit einer Tabelle aus mehr als
-# zwei Spalten; sie nehmen im Raster der Übersicht zwei Spalten ein, wo zwei nebeneinander passen.
-for _reihenfolge, (_name, _titel, _breit) in enumerate(
+# Überschrift der Gruppe des Moduls in der Übersicht (Kap. 1.3, 10).
+MODULNAME: Final = "Verbindlichkeiten"
+
+# Jedes Widget meldet seinen Platz in der Übersicht selbst an (Kap. 10, Festlegung vom
+# 22.12.2026): was zu tun ist bei den Aufgaben, die breite Tabelle der Raten darunter, Summen und
+# Status nur in der Gruppe des Moduls. Kein Modul stellt seine Summe nach vorn.
+for _reihenfolge, (_name, _titel, _bereich) in enumerate(
     (
-        ("fristen", "Fristen", True),
-        # Titel des Widgets.
-        ("wiedervorlagen", "Wiedervorlagen", True),
-        ("nachwirkung", "Nachwirkung", True),
-        ("restschuld", "Restschuld", False),
-        ("raten", "Raten", True),
-        ("zinszuwachs", "Zinszuwachs", False),
-        ("status", "Status", False),
+        ("fristen", "Fristen", Bereich.AUFGABEN),
+        ("wiedervorlagen", "Wiedervorlagen", Bereich.AUFGABEN),
+        ("nachwirkung", "Nachwirkung", Bereich.AUFGABEN),
+        ("raten", "Raten", Bereich.TABELLE),
+        ("restschuld", "Restschuld", Bereich.MODUL),
+        ("zinszuwachs", "Zinszuwachs", Bereich.MODUL),
+        ("status", "Status", Bereich.MODUL),
     ),
     start=1,
 ):
@@ -80,7 +81,8 @@ for _reihenfolge, (_name, _titel, _breit) in enumerate(
             _titel,
             f"{PFAD}/{_name}",
             reihenfolge=_reihenfolge,
-            breit=_breit,
+            bereich=_bereich,
+            modulname=MODULNAME if _bereich is Bereich.MODUL else None,
         )
     )
 

@@ -15,7 +15,7 @@ from typing import Final
 from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
-from app.kern.dashboard import REGISTER, Widget
+from app.kern.dashboard import REGISTER, Bereich, Widget
 from app.kern.sicherheit import Person, Schluesselbund, schluesselbund_des_benutzers
 from app.kern.web import AngemeldetAbh, PersonAbh, Sitzung
 from app.module.liquiditaet.api.schemas import (
@@ -43,9 +43,10 @@ WIDGET: Final = f"{PFAD}/dashboard/stand"
 
 router = APIRouter(prefix=PFAD, tags=["liquiditaet"])
 
-# Titel des Widgets. Die Reihenfolge
-# stellt es hinter die Widgets anderer Module, ohne sie zu kennen.
-REGISTER.melde_an(Widget("liquiditaet.stand", "Liquidität", WIDGET, reihenfolge=100))
+# Titel des Widgets. Der Stand gehört zur Finanzlage über alle Module (Kap. 10).
+REGISTER.melde_an(
+    Widget("liquiditaet.stand", "Liquidität", WIDGET, reihenfolge=100, bereich=Bereich.LAGE)
+)
 
 
 @contextmanager

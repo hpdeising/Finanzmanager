@@ -5,29 +5,52 @@ Widgets sind registrierte Komponenten mit eigener API-Abfrage. Ein Modul meldet 
 beim Kern an (CLAUDE.md, Modulgrenzen); das Dashboard kennt keine Fachlogik und wird für ein
 neues Widget nicht geändert. Die Oberfläche fragt die Liste ab und zeigt die Widgets, für die
 ein Modul eine Komponente registriert hat.
+
+Jedes Widget meldet einen Bereich an; nur danach ordnet die Übersicht (Kap. 10, Festlegung vom
+22.12.2026). Sie gehört der ganzen Finanzverwaltung: Was nur ein Modul betrifft, steht im Bereich
+``modul`` in der Gruppe dieses Moduls.
 """
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Final
 
 KENNUNG: Final = re.compile(r"[a-z_]+\.[a-z_]+")
+
+
+class Bereich(StrEnum):
+    """Bereiche der Übersicht in ihrer Reihenfolge (Fachkonzept Kap. 10).
+
+    ``aufgaben`` und ``tabelle`` stehen links, ``lage``, ``modul`` und ``system`` rechts; in einer
+    Spalte stehen sie in dieser Reihenfolge untereinander.
+    """
+
+    AUFGABEN = "aufgaben"
+    TABELLE = "tabelle"
+    LAGE = "lage"
+    MODUL = "modul"
+    SYSTEM = "system"
+
+
+_RANG: Final = {bereich: rang for rang, bereich in enumerate(Bereich)}
 
 
 @dataclass(frozen=True, slots=True)
 class Widget:
     """Ein Widget: ``kennung`` ist ``<modul>.<name>`` (E-17), ``pfad`` die eigene Abfrage.
 
-    ``breit`` meldet ein Widget mit breiter Tabelle; die Übersicht gibt ihm im Raster zwei
-    Spalten, wo zwei nebeneinander passen. Das Modul entscheidet das bei der Anmeldung, weil der
-    Rahmen des Dashboards kein Modul kennt.
+    ``bereich`` ordnet das Widget in der Übersicht ein; das Modul entscheidet das bei der
+    Anmeldung, weil der Rahmen des Dashboards kein Modul kennt. ``modulname`` ist die Überschrift
+    der Gruppe des Moduls; ihn nennt jedes Widget im Bereich ``modul`` und nur dort.
     """
 
     kennung: str
     titel: str
     pfad: str
     reihenfolge: int
-    breit: bool = False
+    bereich: Bereich
+    modulname: str | None = None
 
     def __post_init__(self) -> None:
         if KENNUNG.fullmatch(self.kennung) is None:
@@ -36,6 +59,14 @@ class Widget:
         if not self.pfad.startswith("/api/"):
             msg = "Pfad der Abfrage muss unter /api/ liegen."
             raise ValueError(msg)
+        if (self.bereich is Bereich.MODUL) != bool(self.modulname):
+            msg = "Den Modulnamen nennt ein Widget im Bereich modul, und nur dort."
+            raise ValueError(msg)
+
+    @property
+    def modul(self) -> str:
+        """Erster Teil der Kennung."""
+        return self.kennung.partition(".")[0]
 
 
 class Widgetregister:
@@ -49,14 +80,33 @@ class Widgetregister:
         if vorhanden is not None and vorhanden != widget:
             msg = f"Ein anderes Widget ist unter {widget.kennung} schon angemeldet."
             raise ValueError(msg)
+        if widget.modulname is not None and any(
+            w.modul == widget.modul and w.modulname not in (None, widget.modulname)
+            for w in self._widgets.values()
+        ):
+            msg = f"Das Modul {widget.modul} ist schon unter einem anderen Namen angemeldet."
+            raise ValueError(msg)
         self._widgets[widget.kennung] = widget
 
     def widgets(self) -> tuple[Widget, ...]:
-        """Alle Widgets nach Reihenfolge, bei Gleichstand nach Kennung."""
-        return tuple(sorted(self._widgets.values(), key=lambda w: (w.reihenfolge, w.kennung)))
+        """Alle Widgets nach Bereich, darin nach Reihenfolge, bei Gleichstand nach Kennung.
+
+        Im Bereich ``modul`` bleiben die Widgets eines Moduls beisammen; vorn steht das Modul mit
+        der kleinsten Reihenfolge.
+        """
+        gruppen: dict[str, int] = {}
+        for w in self._widgets.values():
+            if w.bereich is Bereich.MODUL:
+                gruppen[w.modul] = min(w.reihenfolge, gruppen.get(w.modul, w.reihenfolge))
+
+        def schluessel(w: Widget) -> tuple[int, int, str, int, str]:
+            rang, modul = (gruppen[w.modul], w.modul) if w.bereich is Bereich.MODUL else (0, "")
+            return (_RANG[w.bereich], rang, modul, w.reihenfolge, w.kennung)
+
+        return tuple(sorted(self._widgets.values(), key=schluessel))
 
 
 # Das Register der laufenden Anwendung; Module melden sich beim Import an.
 REGISTER: Final = Widgetregister()
 
-__all__ = ["REGISTER", "Widget", "Widgetregister"]
+__all__ = ["REGISTER", "Bereich", "Widget", "Widgetregister"]
