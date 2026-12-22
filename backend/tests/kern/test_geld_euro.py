@@ -24,7 +24,7 @@ from app.kern.geld import als_euro_text
     ],
 )
 def test_deutsche_schreibweise(wert: str, erwartet: str) -> None:
-    assert als_euro_text(Decimal(wert)) == erwartet
+    assert als_euro_text(Decimal(wert)) == erwartet.replace(" €", "\u00a0€")
 
 
 @pytest.mark.parametrize("wert", ["0.001", "12.345"])

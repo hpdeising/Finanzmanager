@@ -197,8 +197,8 @@ describe("Überblick", () => {
     const zus = karte("Woraus besteht die Restschuld?");
     const balken = within(zus).getByRole("img");
     expect(balken.getAttribute("aria-label")).toBe(
-      "Zusammensetzung der Restschuld: Hauptforderung 850,00 €, Zinsen 12,34 €, " +
-        "Nebenforderung, noch nicht aufgeteilt 40,00 €",
+      "Zusammensetzung der Restschuld: Hauptforderung 850,00\u00a0€, Zinsen 12,34\u00a0€, " +
+        "Nebenforderung, noch nicht aufgeteilt 40,00\u00a0€",
     );
     // Teile über null, im Verhältnis ihrer Beträge, wie sie der Server liefert.
     const teile = [...balken.querySelectorAll<HTMLElement>(".fm-anteile__teil")];
@@ -217,12 +217,12 @@ describe("Überblick", () => {
         [...z.children].map((c) => c.textContent),
       ),
     ).toEqual([
-      ["Hauptforderung", "850,00 €"],
-      ["Zinsen", "12,34 €"],
-      ["Kosten", "0,00 €"],
-      ["Nebenforderung, noch nicht aufgeteilt", "40,00 €"],
-      ["Überzahlung", "0,00 €"],
-      ["Restschuld", "902,34 €"],
+      ["Hauptforderung", "850,00\u00a0€"],
+      ["Zinsen", "12,34\u00a0€"],
+      ["Kosten", "0,00\u00a0€"],
+      ["Nebenforderung, noch nicht aufgeteilt", "40,00\u00a0€"],
+      ["Überzahlung", "0,00\u00a0€"],
+      ["Restschuld", "902,34\u00a0€"],
     ]);
     expect(tabelle.closest("details")?.querySelector("summary")?.textContent).toBe("Als Tabelle");
   });

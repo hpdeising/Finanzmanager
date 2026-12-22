@@ -77,7 +77,7 @@ def test_ohne_aktenzeichen() -> None:
 
 def test_rate_und_datum_in_deutscher_schreibweise() -> None:
     werte = baue("V-02", {"rate": "1250.5", "beginn": "2027-01-15"})
-    assert werte["rate"] == "1.250,50 €"
+    assert werte["rate"] == "1.250,50\u00a0€"
     assert werte["beginn"] == "15.01.2027"
 
 

@@ -141,7 +141,7 @@ def _fristen(
                 Dauer(1, Einheit.MONATE),
                 Fristart.NOTFRIST,
                 tag,
-                "Nur bei Beschwer über 600 € oder Zulassung der Berufung.",
+                "Nur bei Beschwer über 600\u00a0€ oder Zulassung der Berufung.",
             )
         ], []
     if typ is Ereignistyp.EINTRAGUNGSANORDNUNG:

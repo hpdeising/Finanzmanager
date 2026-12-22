@@ -124,6 +124,9 @@ def als_text(wert: Decimal) -> str:
 def als_euro_text(wert: Decimal) -> str:
     """Betrag in deutscher Schreibweise für Schreiben, z. B. ``1.234,56 €``.
 
+    Zwischen Betrag und Währung steht ein geschütztes Leerzeichen (U+00A0), damit der Umbruch
+    einer Zeile sie nicht trennt.
+
     Es wird nicht gerundet: Ein Betrag mit mehr als zwei Nachkommastellen (ohne abschließende
     Nullen) ist ein Fehler, damit ein Schreiben keinen anderen Betrag nennt als erfasst.
     """
@@ -139,7 +142,7 @@ def als_euro_text(wert: Decimal) -> str:
         gruppen.insert(0, ganz[-3:])
         ganz = ganz[:-3]
     gruppen.insert(0, ganz)
-    return f"{vorzeichen}{'.'.join(gruppen)},{nachkomma} €"
+    return f"{vorzeichen}{'.'.join(gruppen)},{nachkomma}\u00a0€"
 
 
 def ohne_nullen(wert: Decimal) -> Decimal:

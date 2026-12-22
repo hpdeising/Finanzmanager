@@ -156,7 +156,7 @@ def test_entwurf_mit_feldern_gleich_dem_der_oberflaeche(bestand: Bestand) -> Non
         felder=felder,
     )
     assert {f["name"]: f["wert"] for f in daten["felder"]} == felder
-    assert "Raten von 50,00 €" in daten["text"]
+    assert "Raten von 50,00\u00a0€" in daten["text"]
 
 
 def test_eigener_empfaenger(bestand: Bestand) -> None:

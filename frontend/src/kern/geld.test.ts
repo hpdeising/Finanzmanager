@@ -12,7 +12,12 @@ describe("formatiereBetrag", () => {
     ["12.3456", "12,3456 €"],
     ["7", "7,00 €"],
   ])("%s → %s", (text, erwartet) => {
-    expect(formatiereBetrag(text)).toBe(erwartet);
+    expect(formatiereBetrag(text)).toBe(erwartet.replace(" €", "\u00a0€"));
+  });
+
+  it("trennt Betrag und Währung nur durch ein geschütztes Leerzeichen", () => {
+    expect(formatiereBetrag("9.32")).toBe("9,32\u00a0€");
+    expect(formatiereBetrag("-1234.5")).not.toMatch(/ /);
   });
 });
 

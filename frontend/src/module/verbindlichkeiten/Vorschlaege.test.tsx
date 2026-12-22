@@ -49,7 +49,7 @@ describe("angaben", () => {
   it("nennt die Angaben einer Zahlung mit deutschem Datum und Betrag", () => {
     expect(angaben("zahlung", { datum: "2025-09-01", betrag: "50.00" })).toEqual([
       ["Datum", "01.09.2025"],
-      ["Betrag", "50,00 €"],
+      ["Betrag", "50,00\u00a0€"],
     ]);
   });
 

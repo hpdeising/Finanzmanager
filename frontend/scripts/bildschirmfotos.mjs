@@ -1064,7 +1064,7 @@ async function vergleichAblauf(browser, akte) {
       await formular.scrollIntoViewIfNeeded();
       await foto(seite, groesse, "ereignis-vergleich-angeboten");
       await erfasseEreignis(seite, formular);
-      await seite.getByText(/Vergleich angeboten \(450,00 €, vom Schuldner/).waitFor();
+      await seite.getByText(/Vergleich angeboten \(450,00\s€, vom Schuldner/).waitFor();
       await seite.getByRole("heading", { name: "Woraus besteht die Restschuld?" }).scrollIntoViewIfNeeded();
       await foto(seite, groesse, "akte-vergleich-angeboten");
       formular = await ereignisDialog(seite);
@@ -1077,7 +1077,7 @@ async function vergleichAblauf(browser, akte) {
       await foto(seite, groesse, "ereignis-vergleich-vereinbart");
       await erfasseEreignis(seite, formular);
     }
-    await seite.getByText(/Vergleich vereinbart \(500,00 €, zahlbar bis/).waitFor();
+    await seite.getByText(/Vergleich vereinbart \(500,00\s€, zahlbar bis/).waitFor();
     if ((await seite.getByText(/Vergleich angeboten \(/).count()) > 0) {
       melde("Vergleich: Nach der Vereinbarung steht das Angebot noch als Merkmal da");
     }

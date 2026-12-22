@@ -92,7 +92,7 @@ describe("Akte", () => {
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
     const { rerender } = render(<Akte id={ID} />);
     expect(await screen.findByRole("heading", { name: "Muster Inkasso" })).toBeTruthy();
-    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34 €");
+    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34\u00a0€");
     expect(screen.getByText("Mahnverfahren")).toBeTruthy();
     // Die Frist der Testakte ist abgelaufen: im Überblick nicht mehr, in der Forderung schon.
     expect(screen.queryByText("Ende 17.03.2025")).toBeNull();
@@ -133,10 +133,10 @@ describe("Akte", () => {
       [...zeile.children].map((z) => z.textContent),
     );
     expect(zeilen).toEqual([
-      ["Hauptforderung", "1.000,00 €", "15.01.2024", "–", "–"],
+      ["Hauptforderung", "1.000,00\u00a0€", "15.01.2024", "–", "–"],
       [
         "Vorgerichtliche Kostenkosten-mahnung-2",
-        "45,50 €",
+        "45,50\u00a0€",
         "–",
         "01.03.2024",
         "Fester Jahreszins laut Titel oder Vertrag: 4,5 % ab 02.03.2024",
@@ -353,7 +353,7 @@ describe("Akte", () => {
     expect(screen.queryByText("17.03.2025")).toBeNull();
     expect(screen.queryByText("Keine Fristen.")).toBeNull();
     // Restschuld und Status wie bei jeder Akte.
-    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34 €");
+    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34\u00a0€");
     expect(screen.getByText("Mahnverfahren")).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
     rerender(<Akte id={ID} reiter="forderung" />);
@@ -1136,7 +1136,7 @@ describe("Akte", () => {
     });
     const { rerender } = render(<Akte id={ID} />);
     expect(await screen.findByText(/Du darfst sie nur lesen/)).toBeTruthy();
-    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34 €");
+    expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34\u00a0€");
     // Ohne Recht zum Bearbeiten keine Knöpfe zum Erfassen.
     expect(screen.queryByRole("group", { name: "Erfassen" })).toBeNull();
     expect(screen.queryByRole("button", { name: /erfassen|anlegen|eintragen|hochladen/ })).toBeNull();

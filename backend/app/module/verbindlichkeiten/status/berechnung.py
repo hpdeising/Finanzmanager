@@ -174,7 +174,9 @@ def status_berechnen(
     ausgeglichen_am = _ausgleichstag(ergebnis)
     if ausgeglichen_am is None:
         if schliessen:
-            warnungen.append("Die Akte ist nicht geschlossen: Die Restschuld liegt über 0,00 €.")
+            warnungen.append(
+                "Die Akte ist nicht geschlossen: Die Restschuld liegt über 0,00\u00a0€."
+            )
         return Statusergebnis(grundstatus, merkmale, warnungen=tuple(warnungen))
 
     aufgaben = _aufgaben(erfasst, ausgeglichen_am, grundstatus, stichtag)

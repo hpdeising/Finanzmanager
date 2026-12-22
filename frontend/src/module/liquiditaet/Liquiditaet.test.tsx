@@ -66,9 +66,9 @@ describe("Liquiditaet", () => {
     const { container } = render(<Liquiditaet />);
     await screen.findByText("30.11.2026");
     expect(zeilen()).toEqual([
-      ["30.11.2026", "450,50 €", "1.500,00 €", "12,5 %", EIGEN.notiz],
+      ["30.11.2026", "450,50\u00a0€", "1.500,00\u00a0€", "12,5 %", EIGEN.notiz],
       ["31.10.2026", "–", "–", "–", "Nur eine Notiz"],
-      ["30.09.2026", "450,50 €", "1.500,00 €", "–", "nicht lesbar"],
+      ["30.09.2026", "450,50\u00a0€", "1.500,00\u00a0€", "–", "nicht lesbar"],
     ]);
     expect(await barrieren(container)).toEqual([]);
   });
