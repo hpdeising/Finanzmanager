@@ -7,7 +7,9 @@
 #   - finanzmanager-<tag>.tar.gz.sha256,
 #   - bilder.env: die Images mit festem Digest und der Link auf den Quellcode des Tags,
 #   - finanzmanager-backend-<tag>.cdx.json und finanzmanager-frontend-<tag>.cdx.json: die
-#     Stücklisten (SBOM, CycloneDX) der beiden Images.
+#     Stücklisten (SBOM, CycloneDX) der beiden Images,
+#   - die Quellarchive der Bibliotheken unter LGPL im Backend-Image und was der Bau von lxml dazu
+#     braucht, unverändert (Fachkonzept 11.3); Liste: .github/skripte/quellarchive.toml.
 # installer/linux/install.sh übernimmt bilder.env in die .env; Compose lädt dann die Images
 # über ihren Digest, statt zu bauen.
 #
@@ -20,14 +22,15 @@
 #   - Actions → Veröffentlichen → Run workflow, veroeffentlichen=false: Probelauf, legt nichts ab.
 #   - Dasselbe mit veroeffentlichen=true, nur auf main: Der Tag ist v<Fassung aus
 #     backend/pyproject.toml> und darf noch nicht existieren; die CI auf genau diesem Commit muss
-#     grün sein. Erst nach der Prüfung der Images setzt der Lauf den Tag mit GITHUB_TOKEN auf
-#     den geprüften Commit, legt die Images ab und legt das Release an. Ein Tag von GITHUB_TOKEN
-#     löst keinen zweiten Lauf aus.
+#     grün sein. Erst nach der Prüfung der Images und der Quellarchive setzt der Lauf den Tag mit
+#     GITHUB_TOKEN auf den geprüften Commit, legt die Images ab und legt das Release an. Ein Tag
+#     von GITHUB_TOKEN löst keinen zweiten Lauf aus.
 #   - Ein Tag v* von Hand: wie bisher, mit denselben Prüfungen außer der auf einen neuen Tag.
 # Die Vorprüfung steht in .github/skripte/vorpruefung.sh, Bauen und Prüfen in
 # .github/actions/images-pruefen, das Hochladen in .github/skripte/images-hochladen.sh, die
-# Stücklisten in .github/skripte/stuecklisten.sh; der Probelauf erzeugt und prüft sie auch, signiert
-# aber nichts. Den Text des Releases nimmt der Lauf aus docs/versionen/<tag>.md, wenn es die Datei gibt.
+# Stücklisten in .github/skripte/stuecklisten.sh, die Quellarchive in .github/skripte/quellarchive.sh;
+# der Probelauf erzeugt, lädt und prüft beide auch, signiert aber nichts. Den Text des Releases
+# nimmt der Lauf aus docs/versionen/<tag>.md, wenn es die Datei gibt.
 #
 # Nach der ersten Veröffentlichung sind die beiden Pakete unter ghcr.io privat; einmal in den
 # Paket-Einstellungen auf öffentlich stellen, sonst kann niemand sie laden.
@@ -102,6 +105,14 @@ jobs:
           backend: ${{ needs.vorpruefung.outputs.backend }}
           frontend: ${{ needs.vorpruefung.outputs.frontend }}
 
+      # Quelltexte der Bibliotheken unter LGPL (Fachkonzept 11.3): Fassungen mit dem Image
+      # vergleichen, laden, Prüfsummen prüfen.
+      - name: Quellarchive laden und prüfen
+        env:
+          TAG: ${{ needs.vorpruefung.outputs.tag }}
+          BACKEND: ${{ needs.vorpruefung.outputs.backend }}
+        run: .github/skripte/quellarchive.sh "$BACKEND:$TAG" quellarchive
+
       - name: Stücklisten erzeugen
         env:
           TAG: ${{ needs.vorpruefung.outputs.tag }}
@@ -115,6 +126,14 @@ jobs:
         with:
           name: stuecklisten
           path: stuecklisten
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Quellarchive aufbewahren
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quellarchive
+          path: quellarchive
           if-no-files-found: error
           retention-days: 30
 
@@ -147,6 +166,12 @@ jobs:
           tag: ${{ needs.vorpruefung.outputs.tag }}
           backend: ${{ needs.vorpruefung.outputs.backend }}
           frontend: ${{ needs.vorpruefung.outputs.frontend }}
+
+      # Quelltexte der Bibliotheken unter LGPL (Fachkonzept 11.3): Fassungen mit dem Image
+      # vergleichen, laden, Prüfsummen prüfen. Vor dem Tag: Scheitert es, entsteht weder Tag noch
+      # Release, und eine Wiederholung lädt neu.
+      - name: Quellarchive laden und prüfen
+        run: .github/skripte/quellarchive.sh "$BACKEND:$TAG" quellarchive
 
       # Erst nach bestandener Prüfung: der Tag auf genau den geprüften Commit. Gibt es ihn schon
       # auf diesem Commit (Wiederholung eines gescheiterten Laufs), geht es weiter; zeigt er
@@ -239,4 +264,4 @@ jobs:
             text=(--notes "Installation: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh, installer/macos/install.sh oder installer/windows/install.ps1 starten (README, „Installieren unter Linux“, „Installieren unter macOS“ und „Installieren unter Windows“). Aktualisieren: installer/linux/update.sh, installer/macos/update.sh oder installer/windows/update.ps1 mit dem Archiv aufrufen.")
           fi
           gh release create "$TAG" "$archiv" "$archiv.sha256" bilder.env stuecklisten/*.cdx.json \
-            --verify-tag --title "Finanzmanager $TAG" "${vorab[@]}" "${text[@]}"
+            quellarchive/* --verify-tag --title "Finanzmanager $TAG" "${vorab[@]}" "${text[@]}"

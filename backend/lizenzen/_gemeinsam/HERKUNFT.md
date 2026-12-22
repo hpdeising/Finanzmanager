@@ -6,6 +6,12 @@ Pakets nennt die Datei hier; auf der Seite „Lizenzen“ und in `THIRD-PARTY-LI
 trotzdem vollständig bei jedem Paket (`app/kern/web/lizenzen.py`). Ein Verweis darf nur auf eine
 Datei in diesem Ordner zeigen.
 
+## Hinweis auf den Quelltext
+
+`quelltext-am-release.txt` ist kein Lizenztext, sondern ein eigener Hinweis für die Pakete unter
+LGPL (`psycopg`, `psycopg-c`, `docxtpl`; Fachkonzept 11.3). Für `{{RELEASE}}` setzt
+`app/kern/web/lizenzen.py` die Adresse des Releases ein.
+
 ## Hinweis der Rust-Standardbibliothek
 
 Jede in Rust gebaute Bibliothek enthält Teile der Rust-Standardbibliothek. Das Rust-Projekt erklärt
