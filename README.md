@@ -135,6 +135,26 @@ Es arbeitet wie `update.sh` (siehe „Aktualisieren“ unter Linux): Prüfsumme,
 
 **Sichern und Wiederherstellen:** wie unter „Ausprobieren“ beschrieben, mit `powershell -ExecutionPolicy Bypass -File .\sichern.ps1` und `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 <Ziel>\<Datei>`. Die Probe mit dem aufgeschriebenen Wiederherstellungsschlüssel über die jüngste Sicherung: `powershell -ExecutionPolicy Bypass -File .\wiederherstellen.ps1 -NurPruefen -NurSchluessel`.
 
+## Signatur und Stückliste prüfen
+
+Freiwillig, für alle, die es genau wissen wollen: Ab der Fassung nach v0.1.0a7 sind die beiden Images signiert, und am Release hängt je Image eine Stückliste (SBOM, Format CycloneDX). Installation und Update prüfen beides noch nicht selbst. Du brauchst die [GitHub CLI](https://cli.github.com/) (`gh`), angemeldet mit `gh auth login`.
+
+**Signatur:** Sie belegt, dass ein Image in diesem Repository vom Workflow „Veröffentlichen“ gebaut wurde und seither unverändert ist. Die beiden Images stehen mit ihrem Digest in der `bilder.env` am Release und nach der Installation in der `.env`, als `FINANZMANAGER_BACKEND_BILD` und `FINANZMANAGER_FRONTEND_BILD`. Setz den Wert für `<Image>` ein, einmal je Image:
+
+```sh
+gh attestation verify "oci://<Image>" --repo hpdeising/Finanzmanager --signer-workflow hpdeising/Finanzmanager/.github/workflows/veroeffentlichen.yml
+```
+
+Endet der Befehl mit einem Fehler, das Image nicht verwenden.
+
+**Stückliste:** `finanzmanager-backend-<Fassung>.cdx.json` und `finanzmanager-frontend-<Fassung>.cdx.json` nennen die Python- und npm-Pakete, die eingebauten nativen Bibliotheken und die Pakete des Basis-Images. Beide sind genauso signiert:
+
+```sh
+gh attestation verify finanzmanager-backend-<Fassung>.cdx.json --repo hpdeising/Finanzmanager --signer-workflow hpdeising/Finanzmanager/.github/workflows/veroeffentlichen.yml
+```
+
+Zu welchem Image eine Stückliste gehört, sagt der Digest unter `metadata.component.hashes`; er gleicht dem in der `bilder.env`.
+
 ## Betrieb im Heimnetz
 
 Auf Wunsch öffnest du den Finanzmanager auch von Laptop, Tablet oder Telefon im eigenen Heimnetz, nur verschlüsselt über HTTPS. Den Weg ins Internet öffnet der Finanzmanager nicht; richte dafür auch keine Portfreigabe im Router ein. Unter Windows gibt es das noch nicht; dort bleibt der Finanzmanager an `127.0.0.1`.
@@ -267,8 +287,10 @@ Siehe [CONTRIBUTING.md](CONTRIBUTING.md). Jeder Commit braucht einen DCO-Sign-of
 
 Eine Fassung veröffentlichen die Maintainer über GitHub: unter Actions den Workflow „Veröffentlichen“ wählen, „Run workflow“ auf `main`.
 
-- **Probelauf** (Häkchen „veroeffentlichen“ aus, die Vorgabe): Der Lauf baut Backend und Oberfläche mit der Fassung aus `backend/pyproject.toml`. Er prüft die Lizenzhinweise Dritter in den Images und startet sie im Testbetrieb: Migrationen, Oberfläche und `/api/info` mit dieser Fassung. Abgelegt wird nichts.
-- **Veröffentlichen** (Häkchen an, nur auf `main`): Vorher prüft der Lauf, dass es den Tag `v<Fassung>` noch nicht gibt und die CI auf genau diesem Commit grün ist. Dann macht er dieselben Prüfungen wie der Probelauf. Danach setzt er den Tag auf den geprüften Commit, legt die Images unter ghcr.io ab und legt das Release mit Archiv, Prüfsumme und `bilder.env` an. Fassungen mit `a`, `b` oder `rc` erscheinen als Vorabversion.
+- **Probelauf** (Häkchen „veroeffentlichen“ aus, die Vorgabe): Der Lauf baut Backend und Oberfläche mit der Fassung aus `backend/pyproject.toml`. Er prüft die Lizenzhinweise Dritter in den Images und startet sie im Testbetrieb: Migrationen, Oberfläche und `/api/info` mit dieser Fassung. Danach erzeugt und prüft er die Stücklisten; sie hängen 30 Tage als Artefakt `stuecklisten` am Lauf. Veröffentlicht und signiert wird nichts.
+- **Veröffentlichen** (Häkchen an, nur auf `main`): Vorher prüft der Lauf, dass es den Tag `v<Fassung>` noch nicht gibt und die CI auf genau diesem Commit grün ist. Dann macht er dieselben Prüfungen wie der Probelauf. Danach setzt er den Tag auf den geprüften Commit, legt die Images unter ghcr.io ab, erzeugt die Stücklisten, signiert Images und Stücklisten und legt das Release mit Archiv, Prüfsumme, `bilder.env` und Stücklisten an. Scheitert ein Schritt, entsteht kein Release; „Re-run failed jobs“ wiederholt den Lauf auf demselben Stand. Fassungen mit `a`, `b` oder `rc` erscheinen als Vorabversion.
+
+Mach vor dem Veröffentlichen einen Probelauf auf demselben Stand: Eine Lücke in den Stücklisten fällt dann auf, bevor der Tag gesetzt ist. Nennt der Lauf nativen Code „ohne Angabe, was darin steckt“, hat ein Python-Paket eine Bibliothek ohne eigene Stückliste dazubekommen; sie gehört in `.github/skripte/stueckliste_nativ.py`.
 
 Vorher die Fassung in `backend/pyproject.toml` erhöhen, mit `uv lock` und neu erzeugter `frontend/openapi.json`. Den Text des Releases legst du als `docs/versionen/v<Fassung>.md` an; fehlt die Datei, steht dort nur ein allgemeiner Hinweis zur Installation. Ein Tag `v<Fassung>`, von Hand auf einen Stand von `main` gesetzt, löst denselben Lauf ebenfalls aus.
 

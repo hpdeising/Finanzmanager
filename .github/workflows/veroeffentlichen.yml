@@ -5,9 +5,16 @@
 # und danach unter ghcr.io abgelegt. Das Release trägt
 #   - finanzmanager-<tag>.tar.gz: der Quellcode des Tags samt bilder.env,
 #   - finanzmanager-<tag>.tar.gz.sha256,
-#   - bilder.env: die Images mit festem Digest und der Link auf den Quellcode des Tags.
+#   - bilder.env: die Images mit festem Digest und der Link auf den Quellcode des Tags,
+#   - finanzmanager-backend-<tag>.cdx.json und finanzmanager-frontend-<tag>.cdx.json: die
+#     Stücklisten (SBOM, CycloneDX) der beiden Images.
 # installer/linux/install.sh übernimmt bilder.env in die .env; Compose lädt dann die Images
-# über ihren Digest, statt zu bauen. SBOM und Signatur folgen mit M10.
+# über ihren Digest, statt zu bauen.
+#
+# Signiert werden beide Images über ihren Digest und die Stücklisten (Fachkonzept 11.3, E-16),
+# mit der Attestierung von GitHub über Sigstore: Der Lauf weist sich mit seinem OIDC-Token aus und
+# bekommt dafür ein Zertifikat für wenige Minuten. Einen dauerhaften Schlüssel gibt es nicht.
+# Prüfen: README, „Signatur und Stückliste prüfen“.
 #
 # Auslöser (README, „Veröffentlichen“):
 #   - Actions → Veröffentlichen → Run workflow, veroeffentlichen=false: Probelauf, legt nichts ab.
@@ -18,8 +25,9 @@
 #     löst keinen zweiten Lauf aus.
 #   - Ein Tag v* von Hand: wie bisher, mit denselben Prüfungen außer der auf einen neuen Tag.
 # Die Vorprüfung steht in .github/skripte/vorpruefung.sh, Bauen und Prüfen in
-# .github/actions/images-pruefen, das Hochladen in .github/skripte/images-hochladen.sh. Den Text
-# des Releases nimmt der Lauf aus docs/versionen/<tag>.md, wenn es die Datei gibt.
+# .github/actions/images-pruefen, das Hochladen in .github/skripte/images-hochladen.sh, die
+# Stücklisten in .github/skripte/stuecklisten.sh; der Probelauf erzeugt und prüft sie auch, signiert
+# aber nichts. Den Text des Releases nimmt der Lauf aus docs/versionen/<tag>.md, wenn es die Datei gibt.
 #
 # Nach der ersten Veröffentlichung sind die beiden Pakete unter ghcr.io privat; einmal in den
 # Paket-Einstellungen auf öffentlich stellen, sonst kann niemand sie laden.
@@ -94,7 +102,24 @@ jobs:
           backend: ${{ needs.vorpruefung.outputs.backend }}
           frontend: ${{ needs.vorpruefung.outputs.frontend }}
 
-  # Nur dieser Job darf schreiben: Tag (contents), Images (packages) und Release (contents).
+      - name: Stücklisten erzeugen
+        env:
+          TAG: ${{ needs.vorpruefung.outputs.tag }}
+          BACKEND: ${{ needs.vorpruefung.outputs.backend }}
+          FRONTEND: ${{ needs.vorpruefung.outputs.frontend }}
+        run: .github/skripte/stuecklisten.sh "$TAG" "$BACKEND" "$FRONTEND" stuecklisten
+
+      # Zum Ansehen; an kein Release gehängt und nicht signiert.
+      - name: Stücklisten aufbewahren
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stuecklisten
+          path: stuecklisten
+          if-no-files-found: error
+          retention-days: 30
+
+  # Nur dieser Job darf schreiben: Tag (contents), Images (packages) und Release (contents). Zum
+  # Signieren kommen id-token (Ausweis des Laufs bei Sigstore) und attestations (Ablage bei GitHub).
   veroeffentlichen:
     name: Images und Release
     needs: vorpruefung
@@ -104,6 +129,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
     env:
       TAG: ${{ needs.vorpruefung.outputs.tag }}
       BACKEND: ${{ needs.vorpruefung.outputs.backend }}
@@ -143,6 +170,7 @@ jobs:
       # Ein gescheitertes Hochladen wiederholt das Skript, bis zu fünf Versuche je Image, mit
       # denselben geprüften Images. Höchstens 7,5 Minuten Pause; das passt in die 45 Minuten.
       - name: Images ablegen
+        id: ablegen
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -162,7 +190,36 @@ jobs:
             echo "FINANZMANAGER_QUELLCODE_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$TAG"
           } > bilder.env
           cat bilder.env
+          {
+            echo "backend_digest=${backend_bild#*@}"
+            echo "frontend_digest=${frontend_bild#*@}"
+          } >> "$GITHUB_OUTPUT"
           docker logout ghcr.io
+
+      # Ab hier bricht jeder Fehler ab, bevor ein Release entsteht. Eine Wiederholung des Laufs
+      # baut, lädt hoch und signiert neu; ältere Signaturen gelten nur für ihren eigenen Digest.
+      - name: Stücklisten erzeugen
+        env:
+          BACKEND_DIGEST: ${{ steps.ablegen.outputs.backend_digest }}
+          FRONTEND_DIGEST: ${{ steps.ablegen.outputs.frontend_digest }}
+        run: .github/skripte/stuecklisten.sh "$TAG" "$BACKEND" "$FRONTEND" stuecklisten
+
+      - name: Backend signieren
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.BACKEND }}
+          subject-digest: ${{ steps.ablegen.outputs.backend_digest }}
+
+      - name: Oberfläche signieren
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.FRONTEND }}
+          subject-digest: ${{ steps.ablegen.outputs.frontend_digest }}
+
+      - name: Stücklisten signieren
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: stuecklisten/*.cdx.json
 
       # Text des Releases aus docs/versionen/<tag>.md, sonst der allgemeine Hinweis.
       - name: Release anlegen
@@ -181,5 +238,5 @@ jobs:
           else
             text=(--notes "Installation: Archiv laden, mit der .sha256-Datei prüfen, entpacken und installer/linux/install.sh, installer/macos/install.sh oder installer/windows/install.ps1 starten (README, „Installieren unter Linux“, „Installieren unter macOS“ und „Installieren unter Windows“). Aktualisieren: installer/linux/update.sh, installer/macos/update.sh oder installer/windows/update.ps1 mit dem Archiv aufrufen.")
           fi
-          gh release create "$TAG" "$archiv" "$archiv.sha256" bilder.env \
+          gh release create "$TAG" "$archiv" "$archiv.sha256" bilder.env stuecklisten/*.cdx.json \
             --verify-tag --title "Finanzmanager $TAG" "${vorab[@]}" "${text[@]}"
