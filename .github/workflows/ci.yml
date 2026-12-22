@@ -536,7 +536,11 @@ jobs:
           grep -q '^docxtpl .* (LGPL-2.1-only)$' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
           grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
           grep -q '^PostgreSQL 18: pg_dump und pg_restore' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          grep -Eq '^PostgreSQL [0-9]+\.[0-9]+: libpq für pg_dump' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
           grep -q 'PostgreSQL Global Development Group' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          # Eingebaute Bibliotheken in C: libffi in cffi, libargon2 in argon2-cffi-bindings.
+          grep -q '^=== libffi 3\.' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          grep -q '^=== libargon2 ' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
           # Native Bibliotheken aus Rust (rpds-py, pydantic-core, cryptography): eingebaute Crates,
           # das statisch gelinkte OpenSSL in cryptography und die Rust-Standardbibliothek je Fassung.
           grep -q '^=== Rust-Crate pyo3 ' "$RUNNER_TEMP/THIRD-PARTY-LICENSES"

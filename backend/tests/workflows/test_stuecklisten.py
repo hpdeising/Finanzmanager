@@ -21,6 +21,8 @@ from typing import Any, cast
 import pytest
 import yaml
 
+from app.kern.web.lizenzen import lizenzhinweise
+
 REPO = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO / ".github" / "workflows" / "veroeffentlichen.yml"
 SKRIPTE = REPO / ".github" / "skripte"
@@ -113,9 +115,33 @@ def test_native_bibliotheken_der_installierten_pakete() -> None:
         ("pyyaml", "libyaml"),
     ):
         assert re.fullmatch(r"\d+(\.\d+)+", gefunden[paket, name] or ""), (paket, name)
-    # Diese Wheels nennen die Fassung nirgends; sie bleibt offen.
-    assert gefunden["cffi", "libffi"] is None
-    assert gefunden["argon2-cffi-bindings", "libargon2"] is None
+    # Diese Wheels nennen die Fassung nirgends; belegt ist sie in backend/lizenzen/.
+    assert gefunden["cffi", "libffi"] == "3.4.6"
+    assert gefunden["argon2-cffi-bindings", "libargon2"] == "20190702-27-gf57e61e"
+
+
+def _laufzeit() -> tuple[set[str], str]:
+    """Eingebaute Bibliotheken und Lizenztexte der Laufzeitpakete dieser Umgebung."""
+    hinweise = lizenzhinweise()
+    pakete = [metadata.distribution(hinweis.name) for hinweis in hinweise]
+    purls = {str(b["purl"]).split("?")[0] for _, b in nativ.aus_paketen(pakete)}
+    return purls, "\n".join(hinweis.text for hinweis in hinweise)
+
+
+def test_jede_eingebaute_bibliothek_hat_ihren_lizenztext() -> None:
+    """Mit den echten Paketen und Texten, in beide Richtungen und mit gleicher Fassung."""
+    purls, texte = _laufzeit()
+    assert {"pkg:generic/libffi@3.4.6", "pkg:generic/openssl@4.1.1"} <= purls
+    stueckliste.pruefe_eingebaute(purls, texte)
+
+
+@pytest.mark.parametrize("name", ["libffi", "libargon2", "OpenSSL"])
+def test_fehlender_lizenztext_einer_bibliothek_faellt_auf(name: str) -> None:
+    purls, texte = _laufzeit()
+    ohne = texte.replace(f"=== {name} ", "=== ")
+    assert ohne != texte
+    with pytest.raises(stueckliste.StuecklisteError, match=f"fehlt der Text zu: {name.lower()}@"):
+        stueckliste.pruefe_eingebaute(purls, ohne)
 
 
 def test_eingetragene_pakete_gibt_es_noch() -> None:
@@ -191,7 +217,9 @@ SYFT_BACKEND = (
 )
 LIZENZEN_BACKEND = (
     _titel("pydantic_core 2.0 (MIT)")
-    + "=== Rust-Crate pyo3 0.30.1 (MIT) ===\n=== OpenSSL 4.1.1: LICENSE.txt ===\n"
+    + "=== Rust-Crate pyo3 0.30.1 (MIT) ===\n"
+    + "=== OpenSSL 4.1.1 (Apache-2.0), statisch eingebaut ===\n"
+    + _titel("PostgreSQL 18.7: libpq für pg_dump (aus dem PostgreSQL-Image)")
 )
 NATIV = [
     {"paket": "pydantic-core", "baustein": {"name": "pyo3", "purl": "pkg:cargo/pyo3@0.30.1"}},
@@ -298,7 +326,25 @@ def test_ohne_digest_nennt_die_stueckliste_keinen(tmp_path: Path) -> None:
     [
         (SYFT_BACKEND, LIZENZEN_BACKEND + _titel("neu 1.0 (MIT)"), NATIV, "pkg:pypi/neu@1.0"),
         (SYFT_BACKEND, LIZENZEN_BACKEND, NATIV[1:], "pkg:cargo/pyo3@0.30.1"),
-        (SYFT_BACKEND, LIZENZEN_BACKEND, [NATIV[0], *NATIV[2:]], "pkg:generic/openssl@4.1.1"),
+        (SYFT_BACKEND, LIZENZEN_BACKEND, [NATIV[0], *NATIV[2:]], "(Text da): openssl@4.1.1"),
+        (
+            SYFT_BACKEND,
+            LIZENZEN_BACKEND.replace("OpenSSL 4.1.1", "OpenSSL 4.1.0"),
+            NATIV,
+            "fehlt der Text zu: openssl@4.1.1",
+        ),
+        (
+            SYFT_BACKEND,
+            LIZENZEN_BACKEND.replace("PostgreSQL 18.7: libpq", "PostgreSQL 18: libpq"),
+            NATIV,
+            "pkg:generic/libpq@18",
+        ),
+        (
+            SYFT_BACKEND,
+            LIZENZEN_BACKEND.replace("PostgreSQL 18.7: libpq", "libpq"),
+            NATIV,
+            "nennt die libpq von pg_dump nicht",
+        ),
         (SYFT_BACKEND, LIZENZEN_BACKEND, NATIV[:-1], "pkg:generic/libpq"),
         (SYFT_BACKEND[:-1], LIZENZEN_BACKEND, NATIV, "pkg:deb/debian/libpq5"),
         (SYFT_BACKEND[1:], LIZENZEN_BACKEND, NATIV, "pydantic-core enthält native Bibliotheken"),

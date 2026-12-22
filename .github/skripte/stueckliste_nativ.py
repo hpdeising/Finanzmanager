@@ -62,11 +62,11 @@ def _libyaml() -> str:
 
 
 # Pakete, die fremde Bibliotheken enthalten, aber keine Stückliste mitbringen: Name, Lizenz laut
-# Ursprungsprojekt (E-20) und wie sich die Fassung erfragen lässt. None: Das Wheel nennt sie
-# nirgends; dann bleibt sie offen, statt geraten zu werden.
-OHNE_STUECKLISTE: dict[str, list[tuple[str, str, Callable[[], str] | None]]] = {
-    "argon2-cffi-bindings": [("libargon2", "CC0-1.0 OR Apache-2.0", None)],
-    "cffi": [("libffi", "MIT", None)],
+# Ursprungsprojekt (E-20) und wie sich die Fassung erfragen lässt. Ein Text statt einer Funktion:
+# Das Wheel nennt sie nirgends; sie ist in backend/lizenzen/<paket>/HERKUNFT.md belegt.
+OHNE_STUECKLISTE: dict[str, list[tuple[str, str, Callable[[], str] | str]]] = {
+    "argon2-cffi-bindings": [("libargon2", "CC0-1.0 OR Apache-2.0", "20190702-27-gf57e61e")],
+    "cffi": [("libffi", "MIT", "3.4.6")],
     "lxml": [
         ("libxml2", "MIT", lambda: _punkte("lxml.etree", "LIBXML_VERSION")),
         ("libxslt", "MIT", lambda: _punkte("lxml.etree", "LIBXSLT_VERSION")),
@@ -91,14 +91,15 @@ def normal(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _generisch(name: str, fassung: str | None, lizenz: str, quelle: str) -> Baustein:
-    baustein: Baustein = {"type": "library", "name": name}
-    if fassung is not None:
-        baustein["version"] = fassung
-    baustein["purl"] = f"pkg:generic/{name}" + (f"@{fassung}" if fassung else "")
-    baustein["licenses"] = [{"expression": lizenz}]
-    baustein["properties"] = [{"name": "finanzmanager:quelle", "value": quelle}]
-    return baustein
+def _generisch(name: str, fassung: str, lizenz: str, quelle: str) -> Baustein:
+    return {
+        "type": "library",
+        "name": name,
+        "version": fassung,
+        "purl": f"pkg:generic/{name}@{fassung}",
+        "licenses": [{"expression": lizenz}],
+        "properties": [{"name": "finanzmanager:quelle", "value": quelle}],
+    }
 
 
 def _aus_stueckliste(datei: Path) -> list[Baustein]:
@@ -132,9 +133,11 @@ def aus_paketen(pakete: Iterable[metadata.Distribution]) -> list[tuple[str, Baus
         for liste in sorted(listen):
             gefunden += [(name, baustein) for baustein in _aus_stueckliste(liste)]
         for lib, lizenz, fassung in OHNE_STUECKLISTE.get(name, []):
-            wert = fassung() if fassung else None
-            quelle = "Angabe der Bibliothek" if wert else "Fassung im Wheel nicht angegeben"
-            gefunden.append((name, _generisch(lib, wert, lizenz, quelle)))
+            if isinstance(fassung, str):
+                quelle = f"Fassung laut backend/lizenzen/{name}/HERKUNFT.md"
+                gefunden.append((name, _generisch(lib, fassung, lizenz, quelle)))
+            else:
+                gefunden.append((name, _generisch(lib, fassung(), lizenz, "Angabe der Bibliothek")))
         rustc = {m[1].decode() for pfad in native for m in RUSTC.finditer(pfad.read_bytes())}
         gefunden += [
             (name, _generisch("rust-std", wert, "MIT OR Apache-2.0", "rustc in der Bibliothek"))
