@@ -284,13 +284,10 @@ def test_text_der_fuenften_vorabversion() -> None:
 
 
 def test_text_der_sechsten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a5 neu ist, dass das Update
-    dieselben Voraussetzungen hat, und die neuen Einschränkungen (Basiszinssatz ab 2027,
-    Sprachmodelle als Vorschau). Die Einschränkung zur Warnung vor der Verjährung entfällt."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a6"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text nennt, was seit v0.1.0a5 neu ist, dass das Update dieselben Voraussetzungen hat,
+    und die neuen Einschränkungen (Basiszinssatz ab 2027, Sprachmodelle als Vorschau). Die
+    Einschränkung zur Warnung vor der Verjährung entfällt."""
+    text = (VERSIONEN / "v0.1.0a6.md").read_text(encoding="utf-8")
     aenderungen = text.split("## Änderungen seit v0.1.0a5", 1)[1].split(
         "## Update von v0.1.0a5", 1
     )[0]
@@ -319,6 +316,46 @@ def test_text_der_sechsten_vorabversion() -> None:
     assert "Die Übernahme läuft nur im Terminal" in grenzen
     assert "IPv6" in grenzen
     assert "Verjährung" not in grenzen
+
+
+def test_text_der_siebten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a6 neu ist, dass ein schon
+    freigeschalteter Zugang für Sprachmodelle nach dem Update mehr liest, und dass der
+    Basiszinssatz ab 2027 weiter fehlt. Die Einschränkung „nur eine Vorschau“ entfällt."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a7"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen = text.split("## Änderungen seit v0.1.0a6", 1)[1].split(
+        "## Update von v0.1.0a6", 1
+    )[0]
+    for thema in (
+        "Werkzeuge für Sprachmodelle",
+        "Vorschläge eines Sprachmodells",
+        "Sprachmodelle über SSH",
+        "Neue Übersicht",
+        "Neue Aktenseite",
+        "Kühles Grau statt warmem Papier",
+        "Grenzen des Imports",
+    ):
+        assert f"- {thema}:" in aenderungen, thema
+    assert "Seite „Vorschläge“" in aenderungen
+    assert "`docs/import/schema.json`" in aenderungen
+    update = text.split("## Update von v0.1.0a6", 1)[1].split("## Installation", 1)[0]
+    assert "Docker Engine 25 und Docker Compose 2.24" in update
+    assert "`update.sh`" in update
+    assert "gilt nach dem Update weiter" in update
+    assert "17.998 Zeichen" in update
+    assert "finanzmanager-v0.1.0a7.tar.gz" in text
+    assert "0.1.0a6.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "Der Basiszinssatz ab dem 01.01.2027 fehlt noch." in grenzen
+    assert "Vorschau" not in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "Die Übernahme läuft nur im Terminal" in grenzen
+    assert "IPv6" in grenzen
 
 
 # --- Vorprüfung --------------------------------------------------------------------------------
