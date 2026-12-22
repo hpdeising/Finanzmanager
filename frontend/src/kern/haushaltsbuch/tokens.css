@@ -91,6 +91,9 @@
   --fm-reihe-1: var(--fm-blau-500);
   --fm-reihe-2: var(--fm-bernstein-600);
   --fm-reihe-3: var(--fm-beere-500);
+  /* Nicht aufgeteilte Nebenforderung im Balken: schraffiert (Entwurf der Aktenseite; hell eine
+     Stufe dunkler als dort, damit sie wie die Reihenfarben 3:1 auf der Fläche erreicht) */
+  --fm-offen-teil: var(--fm-grau-500);
   --fm-raster: var(--fm-grau-200);
   --fm-schatten-1: 0 1px 2px rgba(25, 29, 36, 0.06), 0 2px 8px rgba(25, 29, 36, 0.06);
   --fm-schatten-2: 0 4px 12px rgba(25, 29, 36, 0.1), 0 12px 32px rgba(25, 29, 36, 0.1);
@@ -159,6 +162,7 @@
     --fm-reihe-1: var(--fm-blau-400);
     --fm-reihe-2: var(--fm-bernstein-400);
     --fm-reihe-3: var(--fm-beere-400);
+    --fm-offen-teil: var(--fm-grau-500);
     --fm-raster: var(--fm-grau-800);
     --fm-schatten-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
     --fm-schatten-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.4);
@@ -193,6 +197,7 @@
   --fm-reihe-1: var(--fm-blau-400);
   --fm-reihe-2: var(--fm-bernstein-400);
   --fm-reihe-3: var(--fm-beere-400);
+  --fm-offen-teil: var(--fm-grau-500);
   --fm-raster: var(--fm-grau-800);
   --fm-schatten-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3);
   --fm-schatten-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.4);

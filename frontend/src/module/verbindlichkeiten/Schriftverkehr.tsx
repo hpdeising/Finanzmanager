@@ -74,11 +74,14 @@ export function Suche({
   onAbfrage,
   legende,
   ohneAuswahl,
+  bezeichnung = "Chronik filtern",
 }: {
   abfrage: Abfrage;
   onAbfrage: (abfrage: Abfrage) => void;
   legende: string;
   ohneAuswahl: string;
+  /** Name der Suche für Screenreader. */
+  bezeichnung?: string;
 }) {
   const [filter, setFilter] = useState<Abfrage>(abfrage);
 
@@ -100,7 +103,7 @@ export function Suche({
   }
 
   return (
-    <form role="search" aria-label="Chronik filtern" className="kern-stack" onSubmit={suche}>
+    <form role="search" aria-label={bezeichnung} className="kern-stack" onSubmit={suche}>
       <fieldset className="kern-fieldset">
         <legend className="kern-label">{legende}</legend>
         <div className="kern-hint" id="chronik-richtung-hinweis">

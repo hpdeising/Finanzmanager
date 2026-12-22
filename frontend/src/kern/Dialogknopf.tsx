@@ -14,6 +14,7 @@ export function Dialogknopf({
   titel = text,
   Symbol,
   haupt = false,
+  klein = false,
   children,
 }: {
   /** Aufschrift des Knopfs. */
@@ -23,6 +24,8 @@ export function Dialogknopf({
   Symbol?: LucideIcon;
   /** Hauptknopf der Leiste (gefüllt); sonst ein Nebenknopf. */
   haupt?: boolean;
+  /** Kleiner, flacher Knopf, etwa „Ändern“ an einem Eintrag einer Liste. */
+  klein?: boolean;
   /** Inhalt des Dialogs; ``schliessen`` schließt ihn, etwa nach dem Speichern. */
   children: (schliessen: () => void) => ReactNode;
 }) {
@@ -54,7 +57,13 @@ export function Dialogknopf({
       <button
         ref={knopf}
         type="button"
-        className={`kern-btn ${haupt ? "kern-btn--primary" : "kern-btn--secondary"}`}
+        className={`kern-btn ${
+          haupt
+            ? "kern-btn--primary"
+            : klein
+              ? "kern-btn--tertiary kern-btn--small"
+              : "kern-btn--secondary"
+        }`}
         aria-haspopup="dialog"
         onClick={() => setOffen(true)}
       >

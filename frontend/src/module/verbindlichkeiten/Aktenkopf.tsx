@@ -205,7 +205,7 @@ function WasFehltKurz({ anzahl }: { anzahl: number | null }) {
 /**
  * Schriftverkehr im Dialog erfassen. Nach dem Speichern bietet der Dialog an, ihn zusätzlich
  * als Anerkenntnis oder letzte Verfahrenshandlung zu erfassen; erfasst wird das nur auf Klick
- * (E-57), wie in der Chronik.
+ * (E-57).
  */
 function NeuerSchriftverkehr({
   akteId,

@@ -431,6 +431,16 @@ main.fm-inhalt:focus {
   min-width: 0;
 }
 
+/* Ein Link, der allein steht und nicht im Fließtext, etwa „Ganzen Verlauf ansehen“: mindestens
+   24 × 24 CSS-Pixel (WCAG 2.2, 2.5.8). Relativ, damit ein Text nur für Screenreader darin
+   bleibt und die Seite nicht verbreitert. */
+.fm-linkziel {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+}
+
 /* Ein Knopf, der wie ein Link aussieht, etwa „Anderen Stichtag wählen“. */
 .fm-textknopf {
   border: 0;
@@ -699,6 +709,368 @@ a.fm-kurz__feld:hover {
   outline-offset: 2px;
 }
 
+/* Lange Texte auf zwei oder sechs Zeilen kürzen; „Ganzen Text anzeigen“ hebt das auf. */
+.fm-kurz-2,
+.fm-kurz-6 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.fm-kurz-2 {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.fm-kurz-6 {
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}
+
+.fm-titel-klein {
+  font-size: 1.1667rem;
+  line-height: 1.5;
+  font-weight: 700;
+  margin: 0;
+}
+
+.fm-zwischen {
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+/* Überblick: links, was ansteht; rechts Zusammensetzung und was fehlt; darunter, was zuletzt
+   passiert ist. Ab 100em drei Spalten, unter 60em eine. */
+.fm-ueberblick {
+  display: grid;
+  gap: var(--fm-abstand-5);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-areas:
+    "an zus"
+    "an fehlt"
+    "zul zul";
+}
+
+.fm-ueberblick > .fm-f-an {
+  grid-area: an;
+}
+
+.fm-ueberblick > .fm-f-zus {
+  grid-area: zus;
+}
+
+.fm-ueberblick > .fm-f-fehlt {
+  grid-area: fehlt;
+}
+
+.fm-ueberblick > .fm-f-zul {
+  grid-area: zul;
+}
+
+@media (min-width: 100em) {
+  .fm-ueberblick {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1.4fr);
+    grid-template-areas:
+      "an zus zul"
+      "an fehlt zul";
+  }
+}
+
+@media (max-width: 59.99em) {
+  .fm-ueberblick {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "an" "zus" "fehlt" "zul";
+  }
+}
+
+/* Liste im Überblick: Einträge durch Linien getrennt. */
+.fm-standliste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fm-inhalt .fm-standliste > li {
+  margin: 0;
+  padding: var(--fm-abstand-3) 0;
+  border-bottom: var(--fm-strich) solid var(--fm-linie);
+}
+
+.fm-inhalt .fm-standliste > li:first-child {
+  padding-top: 0;
+}
+
+.fm-inhalt .fm-standliste > li:last-child {
+  border-bottom: 0;
+}
+
+/* Balken der Zusammensetzung; die nicht aufgeteilte Nebenforderung ist schraffiert. */
+.fm-anteile {
+  display: flex;
+  gap: var(--fm-strich-daten);
+  height: 1.3333rem;
+}
+
+.fm-anteile__teil {
+  flex-basis: 0;
+  min-width: 0.5rem;
+}
+
+.fm-anteile__teil:first-child {
+  border-radius: var(--fm-radius-klein) 0 0 var(--fm-radius-klein);
+}
+
+.fm-anteile__teil:last-child {
+  border-radius: 0 var(--fm-radius-klein) var(--fm-radius-klein) 0;
+}
+
+.fm-farbe-1 {
+  background: var(--fm-reihe-1);
+}
+
+.fm-farbe-2 {
+  background: var(--fm-reihe-2);
+}
+
+.fm-farbe-3 {
+  background: var(--fm-reihe-3);
+}
+
+.fm-farbe-offen {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--fm-offen-teil) 0 4px,
+    transparent 4px 7px
+  );
+  border: var(--fm-strich) solid var(--fm-offen-teil);
+}
+
+.fm-legende {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-2);
+  margin: 0;
+}
+
+.fm-legende__zeile {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--fm-abstand-3);
+}
+
+.fm-legende dt {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-abstand-3);
+  font-weight: 400;
+}
+
+.fm-legende dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-legende__farbe {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.25rem;
+}
+
+.fm-als-tabelle summary {
+  cursor: pointer;
+  color: var(--fm-aktion);
+  font-weight: 600;
+  min-height: 2rem;
+  display: flex;
+  align-items: center;
+}
+
+/* Prüfliste „Was fehlt“: zwei Spalten, wo sie passen. */
+.fm-pruefliste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  column-gap: var(--fm-abstand-6);
+}
+
+.fm-inhalt .fm-pruefliste > li {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fm-abstand-3);
+  min-height: var(--fm-ziel);
+  border-bottom: var(--fm-strich) solid var(--fm-linie);
+}
+
+.fm-pruefliste__text {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.fm-kreis {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--fm-radius-rund);
+  border: var(--fm-strich-daten) dashed var(--fm-linie-stark);
+}
+
+/* Zeitstrahl des Verlaufs: Tag, Knoten mit Faden, Inhalt. */
+.fm-zeitstrahl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fm-inhalt .fm-zeitstrahl > li {
+  margin: 0;
+}
+
+.fm-zeitstrahl__punkt {
+  display: grid;
+  grid-template-columns: 7.5rem 2rem minmax(0, 1fr);
+  gap: 0 var(--fm-abstand-3);
+}
+
+.fm-zeitstrahl__punkt:focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+.fm-zeitstrahl__tag {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--fm-text-leise);
+  line-height: 2rem;
+}
+
+.fm-zeitstrahl__spur {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fm-zeitstrahl__knoten {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-flaeche-versenkt);
+  border: var(--fm-strich-daten) solid var(--fm-linie-stark);
+  color: var(--fm-text-leise);
+}
+
+.fm-zeitstrahl__faden {
+  flex: 1;
+  width: var(--fm-strich-daten);
+  min-height: var(--fm-abstand-5);
+  background: var(--fm-linie);
+}
+
+.fm-zeitstrahl__punkt:last-child .fm-zeitstrahl__faden {
+  display: none;
+}
+
+.fm-zeitstrahl__inhalt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fm-abstand-1);
+  padding-bottom: var(--fm-abstand-5);
+  min-width: 0;
+}
+
+.fm-zeitstrahl__inhalt > p {
+  align-self: stretch;
+}
+
+.fm-zeitstrahl__punkt:last-child .fm-zeitstrahl__inhalt {
+  padding-bottom: 0;
+}
+
+.fm-zeitstrahl__titel {
+  font-size: inherit;
+  line-height: 2rem;
+  font-weight: 700;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fm-etikett--link {
+  color: var(--fm-aktion);
+  text-decoration: none;
+  min-height: 2rem;
+}
+
+.fm-etikett--link:hover {
+  text-decoration: underline;
+}
+
+/* Knöpfe zum Auswählen im Verlauf. */
+.fm-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--fm-ziel-klein);
+  padding: 0 var(--fm-abstand-3);
+  border-radius: var(--fm-radius-rund);
+  border: var(--fm-strich) solid var(--fm-linie-stark);
+  background: transparent;
+  color: var(--fm-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fm-filter[aria-pressed="true"] {
+  background: var(--fm-aktion-flaeche);
+  border-color: var(--fm-aktion);
+  color: var(--fm-aktion);
+}
+
+.fm-filter:focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+/* Verlauf: ab 100em Suche und Filter rechts neben dem Zeitstrahl. */
+.fm-seitenraster {
+  display: grid;
+  gap: var(--fm-abstand-5);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 100em) {
+  .fm-seitenraster {
+    grid-template-columns: minmax(0, 3fr) minmax(24rem, 1fr);
+  }
+
+  .fm-seitenraster > .fm-seitenraster__haupt {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .fm-seitenraster > .fm-seitenraster__neben {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
 /* Schmale Fenster: Seitenleiste als kompakte Leiste oben, Reiter waagerecht scrollbar. */
 @media (max-width: 47.99em) {
   .fm-leiste {
@@ -735,6 +1107,26 @@ a.fm-kurz__feld:hover {
 
 /* Sehr schmal (Handy): Restschuld links, kein Monogramm, Knöpfe in zwei Spalten. */
 @media (max-width: 35.99em) {
+  /* Der Tag steht über dem Eintrag, nicht daneben. */
+  .fm-zeitstrahl__punkt {
+    grid-template-columns: 2rem minmax(0, 1fr);
+  }
+
+  .fm-zeitstrahl__tag {
+    grid-column: 2;
+    text-align: left;
+    line-height: 1.5;
+  }
+
+  .fm-zeitstrahl__spur {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .fm-zeitstrahl__inhalt {
+    grid-column: 2;
+  }
+
   .fm-aktenkopf__summe {
     align-items: flex-start;
     text-align: left;

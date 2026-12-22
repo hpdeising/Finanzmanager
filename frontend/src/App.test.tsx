@@ -61,6 +61,23 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "Akte löschen" })).toBeNull();
   });
 
+  it("leitet die alte Adresse der Chronik auf den Verlauf, ohne Eintrag zum Zurückgehen", async () => {
+    bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+      [`POST /api/verbindlichkeiten/akten/${ID}/chronik`]: [],
+      [`/api/verbindlichkeiten/akten/${ID}/dokumente`]: [],
+    });
+    const ersetze = vi.spyOn(window.location, "replace").mockImplementation((ziel) => {
+      window.location.hash = String(ziel);
+    });
+    window.location.hash = `#/akten/${ID}/chronik`;
+    render(<App />);
+    await waitFor(() => expect(ersetze).toHaveBeenCalledWith(`#/akten/${ID}/verlauf`));
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "Verlauf", level: 2 })).toBeTruthy();
+  });
+
   it("richtet vor allem anderen den Haushalt ein", async () => {
     bildeApiNach({ "/api/sitzung": { eingerichtet: false, angemeldet: false } });
     render(<App />);

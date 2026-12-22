@@ -4,8 +4,8 @@
 // Die Seite bietet nur an, was die eigene Stufe erlaubt (Fachkonzept 11.1, Rechte; E-54): Mit
 // „lesen“ nur Ansehen und Schreiben als Entwurf, mit „bearbeiten“ auch Erfassen und Entfernen;
 // freigeben, übertragen, löschen und als irrtümlich schließen nur der Eigentümer.
-// Schriftverkehr wirkt auf nichts (E-57); er steht mit seinem Text in der Chronik der Akte, nicht
-// in der Tabelle der Ereignisse. Für Belege bleibt er in der Liste der Ereignisse.
+// Schriftverkehr wirkt auf nichts (E-57); er steht mit seinem Text im Verlauf der Akte, zusammen
+// mit Ereignissen und Zahlungen (Verlauf.tsx). Für Belege bleibt er in der Liste der Ereignisse.
 // Umfang und Betrag eines Bestreitens sind Angaben am Merkmal, keine Rechengröße; eine ruhende
 // Akte rechnet weiter, Fristen und Verjährung laufen (E-57). Ebenso ändern Angebot und
 // Vereinbarung eines Vergleichs weder Restschuld noch Status (E-58). Ein Erlass dagegen wirkt wie
@@ -28,147 +28,19 @@ import { AkteLoeschen } from "./AkteLoeschen";
 import { Aktentexte } from "./Aktentexte";
 import { VertreterUndAktenzeichen } from "./Aktenzeichen";
 import { Dokumente } from "./Dokumente";
-import { ErlassVorschlag } from "./Erlass";
 import { Festschreibungen } from "./Festschreibungen";
-import { Aufteilung, FehlendeAngaben } from "./StandUebernommen";
+import { Aufteilung } from "./StandUebernommen";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
 import { BestandteilFormular } from "./formulare";
-import {
-  AUFGABE,
-  BESTANDTEILART,
-  BESTREITENSUMFANG,
-  EREIGNISTYP,
-  ERLASSUMFANG,
-  FEHLEND,
-  FRISTART,
-  MERKMAL,
-  VERGLEICHSPARTEI,
-  ZINSREGELTYP,
-} from "./texte";
-import { Titel, titelText } from "./Titel";
+import { BESTANDTEILART, FEHLEND, ZINSREGELTYP } from "./texte";
+import { Titel } from "./Titel";
+import { Ueberblick } from "./Ueberblick";
+import { Verlauf } from "./Verlauf";
 import { Wiedervorlagen } from "./Wiedervorlagen";
 
 type Detail = Schemas["AkteSeite"];
 
-/**
- * Angaben zur Eintragungsanordnung, zum Vertreterwechsel, zum Vergleich, zum Erlass oder der
- * Titel, auf den das Ereignis verweist, in einer Zeile (Fachkonzept Kap. 4.5, E-58, E-59); sonst
- * leer.
- */
-function angabenText(
-  e: Schemas["EreignisAusgabe"],
-  titel: Schemas["TitelAusgabe"][],
-  bestandteile: Schemas["BestandteilAusgabe"][],
-): string {
-  if (e.titel_id) {
-    const genannt = titel.find((t) => t.id === e.titel_id);
-    return genannt ? titelText(genannt) : "";
-  }
-  if (e.typ === "forderung_bestritten") {
-    return bestreitenText(e.umfang, e.bestritten_betrag);
-  }
-  if (e.typ === "vergleich_angeboten") {
-    return angebotText(e.von, e.gueltig_bis);
-  }
-  if (e.typ === "vergleich_vereinbart") {
-    return vereinbarungText(e.zahlbar_bis, e.rate);
-  }
-  if (e.typ === "erlass") {
-    return erlassText(e.umfang, e.bestandteile, bestandteile);
-  }
-  if (e.typ === "nebenforderung_aufgeteilt") {
-    return e.bestandteile.join(", ");
-  }
-  if (e.typ === "vertreterwechsel") {
-    return e.vertreter ? e.vertreter.name : "kein Vertreter";
-  }
-  if (e.typ !== "eintragungsanordnung") return "";
-  return [
-    e.bekanntgabe_am ? `Bekanntgabe ${formatiereDatum(e.bekanntgabe_am)}` : null,
-    e.dr_aktenzeichen,
-    e.gerichtsvollzieher,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-/** Umfang und bestrittener Betrag in Worten, etwa „teilweise bestritten: 250,00 €“ (E-57). */
-function bestreitenText(
-  umfang: Schemas["EreignisAusgabe"]["umfang"],
-  betrag: string | null,
-): string {
-  if (umfang !== "ganz" && umfang !== "teilweise") return "";
-  return BESTREITENSUMFANG[umfang] + (betrag ? `: ${formatiereBetrag(betrag)}` : "");
-}
-
-// Angaben zum Erlass (E-58, P-27).
-/** Umfang und gewählte Bestandteile, etwa „ein Betrag, nur auf: Vorgerichtliche Kosten“. */
-function erlassText(
-  umfang: Schemas["EreignisAusgabe"]["umfang"],
-  gewaehlt: string[],
-  bestandteile: Schemas["BestandteilAusgabe"][],
-): string {
-  if (umfang !== "rest" && umfang !== "betrag") return "";
-  const namen = gewaehlt.map((kennung) => {
-    const b = bestandteile.find((x) => x.kennung === kennung);
-    return b ? BESTANDTEILART[b.art] : kennung;
-  });
-  return ERLASSUMFANG[umfang] + (namen.length > 0 ? `, nur auf: ${namen.join(", ")}` : "");
-}
-
-// Angaben zum Vergleich (E-58).
-/** Wer den Vergleich anbietet und bis wann, etwa „vom Schuldner, gültig bis 31.01.2026“. */
-function angebotText(von: Schemas["Vergleichspartei"] | null, gueltigBis: string | null): string {
-  return [
-    von ? `vom ${VERGLEICHSPARTEI[von]}` : null,
-    gueltigBis ? `gültig bis ${formatiereDatum(gueltigBis)}` : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
-/** Frist und Rate eines vereinbarten Vergleichs, etwa „zahlbar bis 31.12.2026, Rate 25,00 €“. */
-function vereinbarungText(zahlbarBis: string | null, rate: string | null): string {
-  return [
-    zahlbarBis ? `zahlbar bis ${formatiereDatum(zahlbarBis)}` : null,
-    rate ? `Rate ${formatiereBetrag(rate)}` : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
-/**
- * Angaben, die die Oberfläche am Merkmal zeigt: Umfang, Betrag und Beginn des Bestreitens
- * (E-57), Angebot oder Vereinbarung eines Vergleichs (E-58); sonst keine.
- */
-function merkmalsangaben(m: Schemas["Merkmal"], s: Schemas["StatusAusgabe"]): string[] {
-  if (m === "bestritten" && s.bestreiten) {
-    return [
-      bestreitenText(s.bestreiten.umfang, s.bestreiten.betrag),
-      `seit ${formatiereDatum(s.bestreiten.seit)}`,
-    ];
-  }
-  if (m === "vergleich_offen" && s.vergleichsangebot) {
-    const a = s.vergleichsangebot;
-    return [
-      formatiereBetrag(a.betrag),
-      angebotText(a.von, a.gueltig_bis),
-      `seit ${formatiereDatum(a.seit)}`,
-    ];
-  }
-  if (m === "vergleich_vereinbart" && s.vergleich) {
-    const v = s.vergleich;
-    return [
-      formatiereBetrag(v.betrag),
-      vereinbarungText(v.zahlbar_bis, v.rate),
-      `seit ${formatiereDatum(v.seit)}`,
-    ];
-  }
-  return [];
-}
-
-/** Merkmale in Worten, mit ihren Angaben in Klammern (Kap. 6, E-57, E-58). */
 /**
  * Warum die Akte noch nicht festgeschrieben werden kann (E-65), sonst null. Die Schnittstelle
  * prüft dasselbe; hier steht der Grund, bevor jemand es versucht.
@@ -187,24 +59,6 @@ export function festschreibungSperre(
     return "Teile zuerst die Nebenforderung auf. Danach kannst du die Akte festschreiben.";
   }
   return null;
-}
-
-function merkmaleText(s: Schemas["StatusAusgabe"]): string {
-  return s.merkmale
-    .map((m) => {
-      const angaben = merkmalsangaben(m, s).filter(Boolean);
-      return angaben.length > 0 ? `${MERKMAL[m]} (${angaben.join(", ")})` : MERKMAL[m];
-    })
-    .join(", ");
-}
-
-function Zeile({ name, wert }: { name: string; wert: string }) {
-  return (
-    <div className="kern-description-list-item">
-      <dt className="kern-description-list-item__key">{name}</dt>
-      <dd className="kern-description-list-item__value">{wert}</dd>
-    </div>
-  );
 }
 
 /** Zinsregel in Worten mit Satz und Zeitraum; der Typ nennt die Norm (texte.ts). */
@@ -399,19 +253,6 @@ function UngeklaerteVerjaehrung({
   );
 }
 
-/** Ereignisse der Übernahme mit Stand: Sie bleiben und lassen sich nicht löschen (E-65). */
-const UEBERNAHME_EREIGNISSE: ReadonlySet<Schemas["Ereignistyp"]> = new Set([
-  "stand_uebernommen",
-  "als_vollstaendig_markiert",
-  "erledigt_uebernommen",
-  "nebenforderung_aufgeteilt",
-] as const);
-
-/** Ein Betrag als Text ist null, etwa „0.00“. */
-function istNull(betrag: string): boolean {
-  return /^-?0*(\.0*)?$/.test(betrag);
-}
-
 function Bestandteile({
   akteId,
   bestandteile,
@@ -515,48 +356,38 @@ export function Akte({
   const geladen = akte !== null;
   useEffect(() => {
     if (!geladen || !ziel) return;
-    const element = document.getElementById(ziel);
-    if (element === null) return;
-    if (!element.matches("a[href], button, input, select, textarea, [tabindex]")) {
-      element.setAttribute("tabindex", "-1");
+    const springe = (element: HTMLElement) => {
+      if (!element.matches("a[href], button, input, select, textarea, [tabindex]")) {
+        element.setAttribute("tabindex", "-1");
+      }
+      element.scrollIntoView?.({ block: "start" });
+      element.focus();
+    };
+    const sofort = document.getElementById(ziel);
+    if (sofort !== null) {
+      springe(sofort);
+      return;
     }
-    element.scrollIntoView?.({ block: "start" });
-    element.focus();
+    // Ein Ziel in einer Liste, die erst nach der Akte lädt, etwa eine Wiedervorlage: warten, bis
+    // es da ist.
+    const beobachter = new MutationObserver(() => {
+      const element = document.getElementById(ziel);
+      if (element === null) return;
+      beobachter.disconnect();
+      springe(element);
+    });
+    beobachter.observe(document.body, { childList: true, subtree: true });
+    return () => beobachter.disconnect();
   }, [geladen, reiter, ziel]);
-
-  async function storniere(ereignisId: string) {
-    const { error } = await api.POST(
-      "/api/verbindlichkeiten/akten/{akte_id}/zahlungen/{ereignis_id}/storno",
-      { params: { path: { akte_id: id, ereignis_id: ereignisId } } },
-    );
-    if (error) {
-      setFehler(fehlertext(error));
-    }
-    lade();
-  }
-
-  async function loesche(ereignisId: string) {
-    const { error } = await api.DELETE(
-      "/api/verbindlichkeiten/akten/{akte_id}/ereignisse/{ereignis_id}",
-      { params: { path: { akte_id: id, ereignis_id: ereignisId } } },
-    );
-    if (error) {
-      setFehler(fehlertext(error));
-    }
-    lade();
-  }
 
   if (akte === null) {
     return fehler ? <Meldung art="danger">{fehler}</Meldung> : <p className="kern-body">Lädt …</p>;
   }
   const b = akte.berechnung;
-  const s = akte.status;
   // Als irrtümlich angelegt geschlossen: nimmt nichts mehr an (E-46).
   const gesperrt = akte.irrtuemlich.geschlossen;
   const eigentuemer = akte.stufe === "eigentuemer";
   const bearbeitbar = !gesperrt && akte.stufe !== "lesen";
-  const wirksam = akte.ereignisse.filter((e) => e.typ !== "schriftverkehr");
-  const schriftverkehr = akte.ereignisse.length - wirksam.length;
   // Aufgeteilte Nebenforderungen stehen nur noch in der Tabelle der Bestandteile.
   const geltend = akte.bestandteile.filter((t) => !t.aufgeteilt_am);
 
@@ -582,197 +413,13 @@ export function Akte({
       {reiter === "ueberblick" && (
         <div className="fm-reiterinhalt">
           {akte.stufe !== "eigentuemer" && <FremdeAkte stufe={akte.stufe} />}
-          <section aria-labelledby="zusammensetzung" className="kern-stack">
-            <h2 className="kern-heading-medium" id="zusammensetzung">
-              Woraus besteht die Restschuld?
-            </h2>
-            <dl className="kern-description-list">
-              {b && (
-                <>
-                  <Zeile name="Restschuld" wert={formatiereBetrag(b.restschuld)} />
-                  <Zeile name="Hauptforderung" wert={formatiereBetrag(b.hauptforderung)} />
-                  <Zeile name="Zinsen" wert={formatiereBetrag(b.zinsen)} />
-                  <Zeile name="Kosten" wert={formatiereBetrag(b.kosten)} />
-                  {b.nebenforderung && !istNull(b.nebenforderung) && (
-                    <Zeile
-                      name="Nebenforderung, noch nicht aufgeteilt"
-                      wert={formatiereBetrag(b.nebenforderung)}
-                    />
-                  )}
-                  <Zeile name="Überzahlung" wert={formatiereBetrag(b.ueberzahlung)} />
-                </>
-              )}
-              {s && s.merkmale.length > 0 && <Zeile name="Merkmale" wert={merkmaleText(s)} />}
-            </dl>
-            {s?.vergleich?.rest_erlassen && (
-              <ErlassVorschlag
-                akteId={id}
-                stichtag={akte.stichtag}
-                bearbeiten={bearbeitbar}
-                fertig={lade}
-              />
-            )}
-            {s?.merkmale.includes("ruhend") && (
-              <Meldung art="info">
-                Die Akte ruht. Fristen und Verjährung laufen weiter, Warnungen bleiben; in Listen
-                steht sie am Ende.
-              </Meldung>
-            )}
-          </section>
-
-          {akte.fehlende_angaben && (
-            <FehlendeAngaben akte={akte} bearbeiten={bearbeitbar} fertig={lade} />
-          )}
-
-          {s && s.aufgaben.length > 0 && (
-            <section aria-labelledby="aufgaben" className="kern-stack">
-              <h2 className="kern-heading-medium" id="aufgaben">
-                Nachwirkungs-Aufgaben
-              </h2>
-              <ul className="kern-list">
-                {s.aufgaben.map((a) => (
-                  <li key={a.typ}>
-                    {AUFGABE[a.typ]} ({a.norm}):{" "}
-                    {a.information
-                      ? "Information"
-                      : a.erledigt_am
-                        ? `erledigt am ${formatiereDatum(a.erledigt_am)}`
-                        : `offen, fällig ab ${formatiereDatum(a.faellig_ab)}`}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <section aria-labelledby="fristen" className="kern-stack">
-            <h2 className="kern-heading-medium" id="fristen">
-              Fristen
-            </h2>
-            {akte.hinweis_oeffentlich_rechtlich ? (
-              <Meldung art="info">{akte.hinweis_oeffentlich_rechtlich}</Meldung>
-            ) : akte.fristen && akte.fristen.length > 0 ? (
-              <div className="kern-table-responsive">
-                <table className="kern-table">
-                  <thead className="kern-table__header">
-                    <tr>
-                      <th scope="col">Frist</th>
-                      <th scope="col">Ende</th>
-                      <th scope="col">Art</th>
-                      <th scope="col">Norm</th>
-                      <th scope="col">Hinweis</th>
-                    </tr>
-                  </thead>
-                  <tbody className="kern-table__body">
-                    {akte.fristen.map((f) => (
-                      <tr key={`${f.name}-${f.ende}`}>
-                        <td className="kern-table__cell">{f.name}</td>
-                        <td className="kern-table__cell">{formatiereDatum(f.ende)}</td>
-                        <td className="kern-table__cell">{FRISTART[f.art]}</td>
-                        <td className="kern-table__cell">{f.norm}</td>
-                        <td className="kern-table__cell">{f.hinweis ?? "–"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="kern-body">Keine Fristen.</p>
-            )}
-          </section>
-
+          <Ueberblick akte={akte} bearbeitbar={bearbeitbar} geaendert={lade} />
         </div>
       )}
 
       {reiter === "verlauf" && (
         <div className="fm-reiterinhalt">
-          <section aria-labelledby="ereignisse" className="kern-stack">
-            <h2 className="kern-heading-medium" id="ereignisse">
-              Ereignisse und Zahlungen
-            </h2>
-            <p className="kern-body">
-              {schriftverkehr === 1
-                ? "Ein Schriftverkehr steht"
-                : schriftverkehr > 1
-                  ? `${schriftverkehr} Einträge Schriftverkehr stehen`
-                  : "Briefe, Anrufe und Vermerke stehen"}{" "}
-              in der{" "}
-              <a className="kern-link" href={`#/akten/${id}/chronik`}>
-                Chronik
-              </a>
-              .
-            </p>
-            {wirksam.length > 0 && (
-              <div className="kern-table-responsive">
-                <table className="kern-table">
-                  <thead className="kern-table__header">
-                    <tr>
-                      <th scope="col">Datum</th>
-                      <th scope="col">Ereignis</th>
-                      <th scope="col" className="kern-table__header--numeric">
-                        Betrag
-                      </th>
-                      {bearbeitbar && (
-                        <th scope="col" className="kern-table__header--action">
-                          Korrektur
-                        </th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="kern-table__body">
-                    {wirksam.map((e) => (
-                      <tr key={e.id}>
-                        <td className="kern-table__cell">
-                          {formatiereDatum(e.datum)}
-                          {e.uhrzeit ? `, ${e.uhrzeit} Uhr` : ""}
-                        </td>
-                        <td className="kern-table__cell">
-                          {EREIGNISTYP[e.typ]}
-                          {e.storniert ? " (storniert)" : ""}
-                          {angabenText(e, akte.titel, akte.bestandteile) && (
-                            <>
-                              <br />
-                              <span className="kern-body kern-body--small">
-                                {angabenText(e, akte.titel, akte.bestandteile)}
-                              </span>
-                            </>
-                          )}
-                        </td>
-                        <td className="kern-table__cell kern-table__cell--numeric">
-                          {e.betrag
-                            ? formatiereBetrag(e.betrag)
-                            : e.rate
-                              ? `Rate ${formatiereBetrag(e.rate)}`
-                              : "–"}
-                        </td>
-                        {bearbeitbar && (
-                          <td className="kern-table__cell kern-table__cell--action">
-                            {e.typ === "zahlung" && !e.storniert && (
-                              <button
-                                type="button"
-                                className="kern-btn kern-btn--tertiary kern-btn--small"
-                                onClick={() => void storniere(e.id)}
-                              >
-                                <span className="kern-label">Stornieren</span>
-                              </button>
-                            )}
-                            {e.typ !== "zahlung" && !UEBERNAHME_EREIGNISSE.has(e.typ) && (
-                              <button
-                                type="button"
-                                className="kern-btn kern-btn--tertiary kern-btn--small"
-                                onClick={() => void loesche(e.id)}
-                              >
-                                <span className="kern-label">Löschen</span>
-                              </button>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          <Verlauf akte={akte} bearbeitbar={bearbeitbar} geaendert={lade} />
         </div>
       )}
 

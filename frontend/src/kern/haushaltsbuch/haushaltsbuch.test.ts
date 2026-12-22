@@ -103,6 +103,7 @@ const PAARE: [vorne: string, hinten: string, soll: number][] = [
   ["--fm-reihe-1", "--fm-flaeche", GRAFIK],
   ["--fm-reihe-2", "--fm-flaeche", GRAFIK],
   ["--fm-reihe-3", "--fm-flaeche", GRAFIK],
+  ["--fm-offen-teil", "--fm-flaeche", GRAFIK],
 ];
 
 describe.each([
@@ -132,8 +133,8 @@ describe("gestaltung.md stimmt mit tokens.css überein", () => {
   ];
 
   it("nennt jedes geprüfte Paar und jede benannte Farbe", () => {
-    expect(kontraste.length).toBe(30);
-    expect(benannt.length).toBe(25);
+    expect(kontraste.length).toBe(31);
+    expect(benannt.length).toBe(26);
   });
 
   it.each(kontraste.map((t) => [t[1] ?? "", t[2] ?? "", t[3], t[4]] as const))(

@@ -62,6 +62,7 @@ Die Datei stammt aus dem Branch `design/haushaltsbuch`. Seit dem 21.12.2026 steh
 | `--fm-reihe-1` | `blau-500` #2877d3 | `blau-400` #5a97e5 | Erste Datenreihe in Diagrammen, etwa die Hauptforderung in der Zusammensetzung. |
 | `--fm-reihe-2` | `bernstein-600` #ab6f01 | `bernstein-400` #e9a034 | Zweite Datenreihe: Zinsen. |
 | `--fm-reihe-3` | `beere-500` #c74c8e | `beere-400` #d771a4 | Dritte Datenreihe: Kosten. |
+| `--fm-offen-teil` | `grau-500` #6b7380 | `grau-500` #6b7380 | Schraffur der Nebenforderung, die noch nicht aufgeteilt ist, im Balken der Zusammensetzung. |
 | `--fm-raster` | `grau-200` #e3e6eb | `grau-800` #2c323c | Rasterlinien und Achsen im Diagramm, als Haarlinie. |
 
 ### Kontraste
@@ -100,6 +101,7 @@ Gerechnet nach WCAG 2.1 (relative Leuchtdichte), auf eine Stelle abgeschnitten. 
 | `fm-reihe-1` | `fm-flaeche` | Datenfarbe | 3,0:1 | 4,4:1 | 5,6:1 |
 | `fm-reihe-2` | `fm-flaeche` | Datenfarbe | 3,0:1 | 4,1:1 | 7,6:1 |
 | `fm-reihe-3` | `fm-flaeche` | Datenfarbe | 3,0:1 | 4,3:1 | 5,4:1 |
+| `fm-offen-teil` | `fm-flaeche` | Datenfarbe | 3,0:1 | 4,7:1 | 3,5:1 |
 
 ### Reihenfarben
 
