@@ -18,8 +18,8 @@
 #     löst keinen zweiten Lauf aus.
 #   - Ein Tag v* von Hand: wie bisher, mit denselben Prüfungen außer der auf einen neuen Tag.
 # Die Vorprüfung steht in .github/skripte/vorpruefung.sh, Bauen und Prüfen in
-# .github/actions/images-pruefen. Den Text des Releases nimmt der Lauf aus
-# docs/versionen/<tag>.md, wenn es die Datei gibt.
+# .github/actions/images-pruefen, das Hochladen in .github/skripte/images-hochladen.sh. Den Text
+# des Releases nimmt der Lauf aus docs/versionen/<tag>.md, wenn es die Datei gibt.
 #
 # Nach der ersten Veröffentlichung sind die beiden Pakete unter ghcr.io privat; einmal in den
 # Paket-Einstellungen auf öffentlich stellen, sonst kann niemand sie laden.
@@ -140,13 +140,14 @@ jobs:
             echo "Tag $TAG auf $GITHUB_SHA gesetzt."
           fi
 
+      # Ein gescheitertes Hochladen wiederholt das Skript, bis zu fünf Versuche je Image, mit
+      # denselben geprüften Images. Höchstens 7,5 Minuten Pause; das passt in die 45 Minuten.
       - name: Images ablegen
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$BACKEND:$TAG"
-          docker push "$FRONTEND:$TAG"
+          .github/skripte/images-hochladen.sh "$BACKEND:$TAG" "$FRONTEND:$TAG"
           backend_bild="$(docker inspect --format '{{index .RepoDigests 0}}' "$BACKEND:$TAG")"
           frontend_bild="$(docker inspect --format '{{index .RepoDigests 0}}' "$FRONTEND:$TAG")"
           for bild in "$backend_bild" "$frontend_bild"; do
