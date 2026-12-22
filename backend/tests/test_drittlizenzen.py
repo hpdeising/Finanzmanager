@@ -124,14 +124,14 @@ class CTeile:
     """Eingebaute Bibliothek in C, deren Text das Paket nicht mitliefert (siehe HERKUNFT.md)."""
 
     version: str
-    kopf: str
+    koepfe: tuple[str, ...]
     texte: tuple[str, ...]
 
 
 C_PAKETE: dict[str, CTeile] = {
     "cffi": CTeile(
         version="2.1.1",
-        kopf="=== libffi 3.4.6 (MIT), statisch eingebaut ===",
+        koepfe=("=== libffi 3.4.6 (MIT), statisch eingebaut ===",),
         texte=(
             "libffi - Copyright (c) 1996-2024  Anthony Green, Red Hat, Inc and others.",
             "The above copyright notice and this permission notice shall be",
@@ -141,26 +141,58 @@ C_PAKETE: dict[str, CTeile] = {
     ),
     "argon2-cffi-bindings": CTeile(
         version="26.2.0",
-        kopf="=== libargon2 20190702-27-gf57e61e (Apache-2.0), statisch eingebaut ===",
+        koepfe=("=== libargon2 20190702-27-gf57e61e (Apache-2.0), statisch eingebaut ===",),
         texte=(
             "Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson, and Samuel Neves",
             "Apache License",
             "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
         ),
     ),
+    "lxml": CTeile(
+        version="6.2.1",
+        koepfe=(
+            "=== libxml2 2.14.6 (MIT), statisch eingebaut ===",
+            "=== libxslt 1.1.43 (MIT), statisch eingebaut ===",
+            "=== libexslt 0.8.24 (MIT), statisch eingebaut ===",
+            "=== zlib 1.4 (Zlib), statisch eingebaut ===",
+            "=== libiconv 1.18 (LGPL-2.1-or-later), statisch eingebaut ===",
+        ),
+        texte=(
+            "Copyright (C) The Libxml2 Contributors.",
+            # Vermerke, auf die libxml2 nur verweist: dict.c, list.c und timsort.h.
+            "Copyright (C) 2003-2012 Daniel Veillard.",
+            "Copyright (C) 2000 Gary Pennington and Daniel Veillard.",
+            "Copyright (c) 2010-2017 Christopher Swenson.",
+            "Copyright (C) 2001-2002 Thomas Broyer, Charlie Bozeman and Daniel Veillard.",
+            "(C) 1995-2026 Jean-loup Gailly and Mark Adler",
+            "Copyright (C) 1999-2024 Free Software Foundation, Inc.",
+            "Version 2.1, February 1999",
+            "6. As an exception to the Sections above, you may also combine or",
+            "END OF TERMS AND CONDITIONS",
+        ),
+    ),
+    "pyyaml": CTeile(
+        version="6.0.5",
+        koepfe=("=== libyaml 0.2.6 (MIT), statisch eingebaut ===",),
+        texte=("Copyright (c) 2017-2020 Ingy döt Net", "Copyright (c) 2006-2016 Kirill Simonov"),
+    ),
 }
 
 
 @pytest.mark.parametrize("paket", sorted(C_PAKETE))
 def test_texte_der_eingebauten_c_bibliotheken_kommen_mit(paket: str) -> None:
-    """libffi und libargon2 stecken in den Wheels, ihre Lizenztexte nicht (E-20)."""
+    """Die Bibliotheken stecken in den Wheels, ihre Lizenztexte nicht oder unvollständig (E-20)."""
     teile = C_PAKETE[paket]
     [hinweis] = [h for h in lizenzhinweise() if normiert(h.name) == paket]
     assert hinweis.version == teile.version, (
         f"{paket} ist jetzt {hinweis.version}: Texte nach backend/lizenzen/{paket}/HERKUNFT.md "
         "neu bestimmen und C_PAKETE anpassen"
     )
-    stelle = hinweis.text.index(teile.kopf)
+    zeilen = hinweis.text.splitlines()
+    assert [zeile for zeile in zeilen if zeile.endswith("statisch eingebaut ===")] == [
+        *teile.koepfe
+    ]
+    stelle = hinweis.text.index(teile.koepfe[0])
     # Der eigene Text des Pakets steht davor.
     assert hinweis.text[:stelle].strip()
     for text in teile.texte:
