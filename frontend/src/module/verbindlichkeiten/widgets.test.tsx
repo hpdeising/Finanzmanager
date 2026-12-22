@@ -213,15 +213,18 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     expect(screen.getByText(/eingetragen, keine berechneten Fristen/)).toBeTruthy();
   });
 
-  it("Betreff und Akte höchstens zwei Zeilen; der ganze Text bleibt lesbar und im title", async () => {
+  it("Betreff eine Zeile, Akte höchstens zwei; der ganze Text bleibt lesbar und im title", async () => {
     zeige("wiedervorlagen");
     const betreff = await screen.findByText("Antwort zum Vergleichsangebot");
-    expect(betreff.className).toBe("fm-zwei-zeilen");
+    expect(betreff.className).toBe("fm-eine-zeile");
+    // Darunter steht nur die Kategorie: zusammen zwei Zeilen.
+    expect(betreff.nextElementSibling?.textContent).toBe("Eingetragene Frist der Gegenseite");
     expect(betreff.getAttribute("title")).toBe("Antwort zum Vergleichsangebot");
     const link = screen.getByRole("link", { name: "Muster Inkasso (AZ-7)" });
-    expect(link.querySelector(".fm-zwei-zeilen")?.getAttribute("title")).toBe(
-      "Muster Inkasso (AZ-7)",
-    );
+    expect(link.firstElementChild?.getAttribute("title")).toBe("Muster Inkasso (AZ-7)");
+    // Name und Aktenzeichen kürzen getrennt; ein langer Name verdrängt das Aktenzeichen nicht.
+    const zeilen = [...link.querySelectorAll(".fm-eine-zeile")].map((z) => z.textContent);
+    expect(zeilen).toEqual(["Muster Inkasso", "(AZ-7)"]);
   });
 
   it("breite Tabellen nennen die Spalte an der Zelle, für schmale Kacheln", async () => {
@@ -246,6 +249,70 @@ describe("Widgets des Moduls Verbindlichkeiten", () => {
     await screen.findAllByText(/./);
     await new Promise((r) => setTimeout(r, 20));
     expect(await barrieren(container)).toEqual([]);
+  });
+});
+
+describe("Leere Widgets und Tabellentitel", () => {
+  it.each([
+    ["fristen", [], "Keine anstehenden Fristen."],
+    ["wiedervorlagen", [], "Keine offenen Wiedervorlagen."],
+    ["nachwirkung", { aufgaben: [], loeschdaten: [] }, "Keine offenen Aufgaben."],
+    [
+      "raten",
+      [],
+      "Keine Akte mit Zahlungen, laufendem Ratenplan oder vereinbartem Vergleich mit Rate.",
+    ],
+    ["status", { anzahl: [], nicht_berechnet: 0 }, "Noch keine Akte."],
+  ])("%s ist ohne Einträge nur ein flacher Satz", async (name, antwort, satz) => {
+    const Komponente = widgetKomponente(`verbindlichkeiten.${name}`)!;
+    bildeApiNach({ [`${D}/${name}`]: antwort });
+    const { container } = render(<Komponente titel={name} pfad={`${D}/${name}`} />);
+    expect((await screen.findByText(satz)).className).toContain("fm-widget__satz");
+    expect(container.children).toHaveLength(1);
+  });
+
+  it("Nachwirkung ohne Aufgaben, aber mit Löschdaten, ist nicht flach", async () => {
+    const Nachwirkung = widgetKomponente("verbindlichkeiten.nachwirkung")!;
+    bildeApiNach({
+      [`${D}/nachwirkung`]: {
+        aufgaben: [],
+        loeschdaten: [{ akte: AKTE, tag: "2027-07-01", norm: "§ 882e Abs. 1 ZPO" }],
+      },
+    });
+    const { container } = render(<Nachwirkung titel="n" pfad={`${D}/nachwirkung`} />);
+    expect(await screen.findByText("Keine offenen Aufgaben.")).toBeTruthy();
+    expect(container.querySelector(".fm-widget__satz")).toBeNull();
+    // Dieser Titel sagt, was die Überschrift „Nachwirkung“ nicht sagt; er bleibt sichtbar.
+    expect(screen.getByText("Löschdaten im Schuldnerverzeichnis").closest(".kern-sr-only")).toBe(
+      null,
+    );
+  });
+
+  it.each([
+    ["restschuld", "Restschuld über alle Akten zum heutigen Tag", null],
+    ["status", "Akten nach Status", null],
+    ["zinszuwachs", "Zinszuwachs pro Monat je Akte", null],
+    ["nachwirkung", "Offene Nachwirkungs-Aufgaben", null],
+    ["fristen", "Nächste Fristen; Notfristen stehen immer oben", "Notfristen stehen immer oben"],
+    [
+      "wiedervorlagen",
+      "Offene Wiedervorlagen, überfällige oben; eingetragen, keine berechneten Fristen",
+      "eingetragen, keine berechneten Fristen",
+    ],
+    [
+      "raten",
+      "Fortschritt je Akte: Anteil des Gezahlten an Gezahltem und Restschuld",
+      "Fortschritt je Akte: Anteil des Gezahlten an Gezahltem und Restschuld",
+    ],
+  ])("%s: Tabellentitel ganz für Screenreader, sichtbar nur die Erklärung", async (name, ganz, zu_sehen) => {
+    zeige(name);
+    const tabelle = (await screen.findAllByRole("table"))[0]!;
+    const titel = tabelle.querySelector("caption")!;
+    expect(titel.textContent).toBe(ganz);
+    expect(titel.classList.contains("kern-sr-only")).toBe(zu_sehen === null);
+    if (zu_sehen !== null) {
+      expect(titel.querySelector(".fm-tabellentitel__erklaerung")?.textContent).toBe(zu_sehen);
+    }
   });
 });
 

@@ -1373,7 +1373,7 @@ jobs:
       # Übersicht mit echten Datenmengen (Fachkonzept Kap. 10): ein erfundener Massenfall aus
       # Akten ohne Zinsregel und offenen, meist überfälligen Wiedervorlagen mit Betreffs bis
       # 300 Zeichen. Das Skript legt ihn über die Schnittstelle an und fotografiert die
-      # Übersicht bei 1920, 1366 und 390 px. Zuletzt, weil er alle späteren Fotos änderte.
+      # Übersicht bei 1920, 1440, 1366 und 390 px. Zuletzt, weil er alle späteren Fotos änderte.
       - name: Übersicht mit Massenfall aufnehmen
         working-directory: frontend
         env:

@@ -17,7 +17,7 @@ from typing import Final
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
-from app.kern.dashboard import REGISTER, Widget
+from app.kern.dashboard import REGISTER, Bereich, Widget
 from app.kern.sicherheit.anmeldung import jetzt
 from app.kern.sicherung import lies_auftrag
 from app.kern.sicherung.modelle import Ergebnis, Status
@@ -28,8 +28,10 @@ STAND: Final = "/api/sicherungsstand"
 
 router = APIRouter(prefix="/api", tags=["sicherung"])
 
-# Vor den Widgets der Module: Ohne Sicherung ist alles andere schnell verloren.
-REGISTER.melde_an(Widget("kern.sicherung", "Sicherung", STAND, reihenfolge=0))
+# Ganz unten: Bleibt die Sicherung aus, warnt das Banner über der ganzen Seite (Kap. 11.1).
+REGISTER.melde_an(
+    Widget("kern.sicherung", "Sicherung", STAND, reihenfolge=0, bereich=Bereich.SYSTEM)
+)
 
 
 class SicherungsauftragAusgabe(BaseModel):

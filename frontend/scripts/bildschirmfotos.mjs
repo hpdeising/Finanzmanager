@@ -44,11 +44,12 @@
 //
 // Mit FM_MASSENFALL=1 nimmt das Skript nur die Übersicht mit echten Datenmengen auf (Kap. 10):
 // Es legt über die Schnittstelle einen erfundenen Massenfall an, 42 Akten ohne Zinsregel und 46
-// offene Wiedervorlagen, 40 davon überfällig, mit Betreffs bis 300 Zeichen. Bei 1920, 1366 und
-// 390 px prüft es die Reihenfolge der Widgets, fm-breit, dass keine Karte gestreckt ist, kein
-// gekürzter Text über zwei Zeilen geht, keine Kachel abschneidet, das Widget Zinszuwachs keine
-// Akte ohne Zinsen nennt und Wiedervorlagen nur zehn zeigt; bei 1366 px klappt es alle auf und
-// wieder zu und prüft aria-expanded und den Fokus. Die CI ruft es so zuletzt auf.
+// offene Wiedervorlagen, 40 davon überfällig, mit Betreffs bis 300 Zeichen. Bei 1920, 1440, 1366
+// und 390 px prüft es die Anordnung (siehe unten), dass keine Kachel abschneidet, das Widget
+// Zinszuwachs keine Akte ohne Zinsen nennt und Wiedervorlagen nur zehn zeigt, bei 1920 × 1080 px
+// außerdem, dass diese zehn und die ganze rechte Spalte ohne Scrollen zu sehen sind; bei 1366 px
+// klappt es alle auf und wieder zu und prüft aria-expanded und den Fokus. Die CI ruft es so
+// zuletzt auf.
 //
 // Geprüft wird, unabhängig von den Fotos:
 // - Die Wurzel hat 75 % der Schriftgröße des Browsers (bei der Vorgabe 16 px also 12 px).
@@ -61,6 +62,12 @@
 // - Bei 1920 und 1366 px scrollt keine Kachel der Übersicht waagerecht und keine schneidet ab
 //   (scrollWidth ≤ clientWidth, auch für die Tabellen darin), und ein Aktenname in einer Kachel
 //   bricht höchstens auf zwei Zeilen um.
+//
+// - Die Übersicht steht bei 1920, 1440 und 1366 px in zwei Spalten ohne Lücken, bei 390 px in
+//   einer, in der Reihenfolge aus dem Fachkonzept (Kap. 10); beim Laden springt keine Karte. Das
+//   gilt mit der Beispielakte, mit ausgebliebener Sicherung (deren Stand das Skript nur im Browser
+//   nachbildet) und im Massenfall; dort ohne die Prüfung auf Sprünge, weil die Übersicht nach
+//   zehn Sekunden alles zeigt und ein langsamer Rechner so lange brauchen kann.
 //
 // Der Browser läuft deutsch (Sprache de-DE, Zeitzone Europe/Berlin), damit Datumsfelder und
 // Dateiauswahl so erscheinen wie bei Henry. Dafür das volle Chromium mit --lang und LANG: Die
@@ -1414,10 +1421,12 @@ async function wiedervorlagenAblauf(browser, akte) {
     await oeffne(seite, `${ADRESSE}/#/`, "Übersicht");
     const kachel = seite.getByRole("region", { name: "Wiedervorlagen", exact: true });
     await kachel.getByText("Überfällig", { exact: true }).waitFor();
-    if (KACHELN_OHNE_SCROLLEN.includes(groesse.name)) {
-      for (const fund of await kachelBefunde(seite)) {
-        melde(`Übersicht mit Wiedervorlagen bei ${groesse.name}: ${fund}`);
-      }
+    await ruhig(seite);
+    for (const fund of [
+      ...(await anordnungsBefunde(seite)),
+      ...(KACHELN_OHNE_SCROLLEN.includes(groesse.name) ? await kachelBefunde(seite) : []),
+    ]) {
+      melde(`Übersicht mit Wiedervorlagen bei ${groesse.name}: ${fund}`);
     }
     await foto(seite, groesse, "uebersicht-wiedervorlagen");
     for (const text of konsole) {
@@ -1657,24 +1666,181 @@ async function vorschlaege(browser) {
   process.stdout.write("Vorschläge übernommen und verworfen, aufgenommen.\n");
 }
 
-/** Größe des erfundenen Massenfalls: Akten ohne Zinsregel und offene Wiedervorlagen. */
-const MASSENFALL = { akten: 42, wiedervorlagen: 46, ueberfaellig: 40 };
-
-/** Reihenfolge der Widgets auf der Übersicht (Fachkonzept Kap. 10). */
-const REIHENFOLGE = [
-  "Sicherung",
-  "Fristen",
-  "Wiedervorlagen",
-  "Nachwirkung",
-  "Restschuld",
-  "Raten",
-  "Zinszuwachs",
-  "Status",
-  "Liquidität",
+/** Größen für die Übersicht: zwei Spalten in drei Breiten, darunter eine (Fachkonzept Kap. 10). */
+const UEBERSICHTSGROESSEN = [
+  { name: "1920x1080", width: 1920, height: 1080 },
+  { name: "1440x900", width: 1440, height: 900 },
+  { name: "1366x768", width: 1366, height: 768 },
+  { name: "390x844", width: 390, height: 844 },
 ];
 
-/** Widgets mit einer Tabelle aus mehr als zwei Spalten; sie tragen fm-breit. */
-const BREIT = ["Fristen", "Wiedervorlagen", "Nachwirkung", "Raten"];
+/** Karten der Übersicht je Spalte und Abschnitte darin, in ihrer Reihenfolge (Kap. 10). */
+const ANORDNUNG = {
+  links: "Fristen|Wiedervorlagen|Nachwirkung|Raten",
+  rechts: "Liquidität|Verbindlichkeiten|Restschuld|Zinszuwachs|Status|Sicherung",
+};
+
+/** Ein Stand, bei dem die Sicherung seit Tagen ausbleibt; nur im Browser nachgebildet. */
+function ausgebliebeneSicherung() {
+  const vorTagen = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
+  return {
+    letzte_sicherung: vorTagen,
+    letzter_versuch: vorTagen,
+    ergebnis: "erfolg",
+    warnung: "veraltet",
+  };
+}
+
+/**
+ * Befunde zur Anordnung der Übersicht (Fachkonzept Kap. 10, Festlegung vom 22.12.2026):
+ * Verteilung und Reihenfolge, zwei Spalten ab 70rem, beide oben beginnend und ohne Lücken, sonst
+ * links über rechts; keine Karte gestreckt; leere Widgets links in einer Zeile mit dem Titel;
+ * Zeilen der Wiedervorlagen höchstens zwei Textzeilen hoch; gekürzte Texte mit title; die
+ * Warnung zur Sicherung über beiden Spalten in voller Breite.
+ */
+async function anordnungsBefunde(seite) {
+  return seite.evaluate((soll) => {
+    const funde = [];
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const box = (e) => e.getBoundingClientRect();
+    const titel = (e) => [...e.querySelectorAll("h2, h3")].map((h) => h.textContent).join("|");
+    const inhalt = document.querySelector(".fm-uebersicht__spalten");
+    const [links, rechts] = inhalt.children;
+    if (titel(links) !== soll.links || titel(rechts) !== soll.rechts) {
+      funde.push(`Reihenfolge ${titel(links)} und ${titel(rechts)}`);
+    }
+    const zwei = box(inhalt).width >= 70 * rem;
+    if (zwei) {
+      const anteil = box(links).width / box(inhalt).width;
+      if (Math.abs(box(links).top - box(rechts).top) > 1 || box(rechts).left < box(links).right) {
+        funde.push("Die Spalten stehen nicht nebeneinander und oben bündig");
+      }
+      if (anteil < 0.6 || anteil > 0.7) {
+        funde.push(`Die linke Spalte nimmt ${Math.round(anteil * 100)} % statt rund zwei Drittel`);
+      }
+    } else if (box(rechts).top < box(links).bottom) {
+      funde.push("Schmal steht die rechte Spalte nicht unter der linken");
+    }
+    for (const spalte of [links, rechts]) {
+      let ende = box(spalte).top;
+      for (const [i, karte] of [...spalte.children].entries()) {
+        const name = karte.querySelector("h2").textContent;
+        const luecke = box(karte).top - ende;
+        if (luecke < 0 || luecke > (i === 0 ? 1 : 2 * rem)) {
+          funde.push(`Lücke von ${Math.round(luecke)} px über „${name}“`);
+        }
+        ende = box(karte).bottom;
+        const stil = getComputedStyle(karte);
+        const unten = Math.max(...[...karte.children].map((k) => box(k).bottom));
+        const leer = ende - unten - parseFloat(stil.paddingBottom);
+        if (leer > 2) {
+          funde.push(`Karte „${name}“ um ${Math.round(leer)} px gestreckt`);
+        }
+      }
+    }
+    if (zwei) {
+      for (const satz of links.querySelectorAll(".fm-widget__satz")) {
+        if (box(satz).top >= box(satz.previousElementSibling).bottom) {
+          funde.push(`Leeres Widget nicht in einer Zeile: ${satz.textContent}`);
+        }
+      }
+      const wiedervorlagen = document.getElementById("widget-verbindlichkeiten-wiedervorlagen");
+      for (const zeile of wiedervorlagen.parentElement.querySelectorAll("tbody tr")) {
+        const zelle = getComputedStyle(zeile.cells[1]);
+        const hoehe =
+          box(zeile).height - parseFloat(zelle.paddingTop) - parseFloat(zelle.paddingBottom);
+        if (hoehe > 2 * parseFloat(zelle.lineHeight) + 1) {
+          funde.push(`Wiedervorlage ${hoehe.toFixed(1)} px hoch: ${zeile.cells[1].textContent}`);
+        }
+      }
+    }
+    for (const text of document.querySelectorAll(".fm-widget .fm-zwei-zeilen, .fm-eine-zeile")) {
+      const erlaubt = text.classList.contains("fm-eine-zeile") ? 1 : 2;
+      if (box(text).height > erlaubt * parseFloat(getComputedStyle(text).lineHeight) + 1) {
+        funde.push(`Mehr als ${erlaubt} Zeile(n): ${text.textContent.slice(0, 40)}`);
+      }
+      // Gekürzt wird am Rand, nicht am letzten Wort davor: Die erste Zeile füllt die Breite.
+      if (erlaubt === 1 && text.scrollHeight > text.clientHeight + 1) {
+        const auswahl = document.createRange();
+        auswahl.selectNodeContents(text);
+        const frei = box(text).right - auswahl.getClientRects()[0].right;
+        if (frei > 1.5 * parseFloat(getComputedStyle(text).fontSize)) {
+          funde.push(`Zu früh gekürzt, ${Math.round(frei)} px frei: ${text.textContent.slice(0, 40)}`);
+        }
+      }
+      if (!text.closest("[title]")?.title.includes(text.textContent)) {
+        funde.push(`title fehlt: ${text.textContent.slice(0, 40)}`);
+      }
+    }
+    const warnung = document.querySelector(".fm-sicherungswarnung .kern-alert");
+    if (warnung) {
+      const versatz = Math.max(
+        Math.abs(box(warnung).left - box(inhalt).left),
+        Math.abs(box(warnung).right - box(inhalt).right),
+      );
+      if (versatz > 1 || box(warnung).bottom > box(inhalt).top) {
+        funde.push("Die Warnung zur Sicherung steht nicht über beiden Spalten in voller Breite");
+      }
+    }
+    return funde;
+  }, ANORDNUNG);
+}
+
+/** Karten der Übersicht, die nach dem Erscheinen noch gerutscht sind (Layout Shift). */
+async function merkeSpruenge(seite) {
+  await seite.addInitScript(() => {
+    window.fmSpruenge = [];
+    new PerformanceObserver((liste) => {
+      for (const quelle of liste.getEntries().flatMap((eintrag) => eintrag.sources)) {
+        const element = quelle.node instanceof Element ? quelle.node : quelle.node?.parentElement;
+        const weg = quelle.currentRect.y - quelle.previousRect.y;
+        if (element?.closest(".fm-uebersicht") && quelle.currentRect.height > 0 && weg !== 0) {
+          window.fmSpruenge.push(`${element.textContent.slice(0, 30)}: ${weg} px`);
+        }
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+}
+
+/**
+ * Übersicht im jetzigen Datenstand in allen Größen: Anordnung, nichts springt beim Laden, Foto.
+ * Mit ``ausgeblieben`` bleibt die Sicherung aus, dann muss die Warnung zu sehen sein.
+ */
+async function uebersichtAblauf(browser, name, ausgeblieben) {
+  for (const groesse of UEBERSICHTSGROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    if (ausgeblieben) {
+      await kontext.route("**/api/sicherungsstand", (route) =>
+        route.fulfill({ json: ausgebliebeneSicherung() }),
+      );
+    }
+    await anmelden(seite);
+    await merkeSpruenge(seite);
+    await laden(seite, "der Übersicht", async () => {
+      await seite.reload();
+      await seite.getByRole("heading", { name: "Übersicht" }).waitFor();
+    });
+    const warnungen = await seite.getByRole("region", { name: "Warnung zur Sicherung" }).count();
+    if (warnungen !== (ausgeblieben ? 1 : 0)) {
+      melde(`${name} bei ${groesse.name}: ${warnungen} Warnungen zur Sicherung`);
+    }
+    for (const fund of [
+      ...(await anordnungsBefunde(seite)),
+      ...(await kachelBefunde(seite)),
+      ...(await seite.evaluate(() => window.fmSpruenge.map((s) => `Beim Laden gesprungen: ${s}`))),
+    ]) {
+      melde(`${name} bei ${groesse.name}: ${fund}`);
+    }
+    await foto(seite, groesse, name);
+    for (const text of konsole) {
+      melde(`Konsole bei ${name} (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Größe des erfundenen Massenfalls: Akten ohne Zinsregel und offene Wiedervorlagen. */
+const MASSENFALL = { akten: 42, wiedervorlagen: 46, ueberfaellig: 40 };
 
 /** Erfundene Gläubiger des Massenfalls, darunter ein sehr langer Name. */
 const MASSENGLAEUBIGER = [
@@ -1775,49 +1941,14 @@ async function legeMassenfallAn(browser) {
 }
 
 /**
- * Titel der Kacheln, ob sie breit sind, der leere Raum unter ihrem Inhalt (mehr als ein Pixel
- * heißt: gestreckt) und gekürzte Texte, die über zwei Zeilen gehen oder keinen title tragen.
- */
-async function kachelnDerUebersicht(seite) {
-  return seite.evaluate(() => {
-    const kacheln = [...document.querySelectorAll(".fm-widget")].map((k) => {
-      const stil = getComputedStyle(k);
-      const kind = k.lastElementChild;
-      const letztes = kind
-        ? kind.getBoundingClientRect().bottom + parseFloat(getComputedStyle(kind).marginBottom)
-        : 0;
-      return {
-        titel: k.querySelector("h2")?.textContent ?? "?",
-        breit: k.classList.contains("fm-breit"),
-        leer:
-          k.getBoundingClientRect().bottom -
-          letztes -
-          parseFloat(stil.paddingBottom) -
-          parseFloat(stil.borderBottomWidth),
-      };
-    });
-    const zuHoch = [];
-    for (const text of document.querySelectorAll(".fm-widget .fm-zwei-zeilen")) {
-      const zeile = parseFloat(getComputedStyle(text).lineHeight);
-      if (text.getBoundingClientRect().height > 2 * zeile + 1) {
-        zuHoch.push(text.textContent.slice(0, 40));
-      }
-      if (text.getAttribute("title") !== text.textContent) {
-        zuHoch.push(`title fehlt: ${text.textContent.slice(0, 40)}`);
-      }
-    }
-    return { kacheln, zuHoch };
-  });
-}
-
-/**
- * Übersicht mit dem Massenfall (Fachkonzept Kap. 10): Reihenfolge, breite Kacheln, Kürzung
- * langer Texte, nur zehn Wiedervorlagen mit Knopf zum Aufklappen und Zinszuwachs ohne die Akten
- * ohne Zinsen. Fotos bei 1920, 1366 und 390 px; aufgeklappt bei 1366 px.
+ * Übersicht mit dem Massenfall (Fachkonzept Kap. 10): Anordnung, nur zehn Wiedervorlagen mit
+ * Knopf zum Aufklappen und Zinszuwachs ohne die Akten ohne Zinsen. Bei 1920 × 1080 px sind zehn
+ * Wiedervorlagen und die ganze rechte Spalte ohne Scrollen zu sehen. Fotos in allen Größen der
+ * Übersicht; aufgeklappt bei 1366 px.
  */
 async function massenfall(browser) {
   await legeMassenfallAn(browser);
-  for (const groesse of GROESSEN) {
+  for (const groesse of UEBERSICHTSGROESSEN) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
     await ruhig(seite);
@@ -1835,26 +1966,21 @@ async function massenfall(browser) {
     if ((await zins.getByText(/MF-\d{4}/).count()) > 0) {
       melde(`Massenfall bei ${groesse.name}: Zinszuwachs nennt Akten ohne Zinsen`);
     }
-    const { kacheln, zuHoch } = await kachelnDerUebersicht(seite);
-    const titel = kacheln.map((k) => k.titel);
-    if (titel.join("|") !== REIHENFOLGE.join("|")) {
-      melde(`Massenfall bei ${groesse.name}: Reihenfolge ${titel.join(", ")}`);
-    }
-    const breit = kacheln.filter((k) => k.breit).map((k) => k.titel);
-    if (breit.join("|") !== BREIT.join("|")) {
-      melde(`Massenfall bei ${groesse.name}: fm-breit an ${breit.join(", ")}`);
-    }
-    // Keine Kachel ist höher als ihr Inhalt, auch neben einer höheren in derselben Zeile.
-    for (const k of kacheln) {
-      if (k.leer > 1) {
-        melde(`Massenfall bei ${groesse.name}: Kachel „${k.titel}“ um ${k.leer} px gestreckt`);
-      }
-    }
-    for (const text of zuHoch) {
-      melde(`Massenfall bei ${groesse.name}: über zwei Zeilen: ${text}`);
-    }
-    for (const fund of await kachelBefunde(seite)) {
+    for (const fund of [...(await anordnungsBefunde(seite)), ...(await kachelBefunde(seite))]) {
       melde(`Massenfall bei ${groesse.name}: ${fund}`);
+    }
+    if (groesse.name === "1920x1080") {
+      const ende = {
+        "die zehnte Wiedervorlage": await zeilen.last().boundingBox(),
+        "die rechte Spalte": await seite.locator(".fm-uebersicht__rechts").boundingBox(),
+      };
+      for (const [was, box] of Object.entries(ende)) {
+        const unten = Math.round(box.y + box.height);
+        process.stdout.write(`Massenfall bei ${groesse.name}: ${was} endet bei ${unten} px\n`);
+        if (unten > groesse.height) {
+          melde(`Massenfall bei ${groesse.name}: ${was} ragt aus dem Fenster (${unten} px)`);
+        }
+      }
     }
     await foto(seite, groesse, "uebersicht-massenfall");
     if (groesse.name === "1366x768") {
@@ -1998,6 +2124,8 @@ async function alleSeiten(browser) {
     process.stdout.write(`Fotos bei ${groesse.name} aufgenommen.\n`);
   }
 
+  await uebersichtAblauf(browser, "uebersicht", false);
+  await uebersichtAblauf(browser, "uebersicht-ohne-sicherung", true);
   await aktentexte(browser, akte);
   await glaeubigerSeite(browser, akte);
   await vertreterAblauf(browser, akte);

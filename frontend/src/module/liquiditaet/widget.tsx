@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import { Tabellentitel, WidgetLaedt, WidgetSatz } from "../../kern/dashboard/bausteine";
 import { registriereWidget } from "../../kern/dashboard/register";
 import { formatiereDatum } from "../../kern/datum";
 import { Meldung } from "../../kern/Meldung";
@@ -23,40 +24,40 @@ export function JuengsterStand() {
     });
   }, []);
   if (fehler) return <Meldung art="danger">{fehler}</Meldung>;
-  if (daten === null) return <p className="kern-body">Lädt …</p>;
+  if (daten === null) return <WidgetLaedt />;
   const { stand } = daten;
   if (stand === null) {
     return (
-      <p className="kern-body">
+      <WidgetSatz>
         Noch kein eigener Stand.{" "}
         <a className="kern-link" href="#/liquiditaet">
           Stand erfassen
         </a>
-      </p>
+      </WidgetSatz>
     );
   }
   return (
-    <div className="kern-stack">
+    <>
       <div className="kern-table-responsive">
         <table className="kern-table">
-          <caption className="kern-title">
-            Dein jüngster Stand, Stichtag {formatiereDatum(stand.stichtag)}
-          </caption>
+          <Tabellentitel
+            erklaerung={`Dein jüngster Stand, Stichtag ${formatiereDatum(stand.stichtag)}`}
+          />
           <tbody className="kern-table__body">
             <tr>
-              <th scope="row">Pfändbares Einkommen je Monat</th>
+              <th scope="row" className="kern-table__cell">Pfändbares Einkommen je Monat</th>
               <td className="kern-table__cell kern-table__cell--numeric">
                 {betrag(stand.pfaendbares_einkommen)}
               </td>
             </tr>
             <tr>
-              <th scope="row">Einmalsumme</th>
+              <th scope="row" className="kern-table__cell">Einmalsumme</th>
               <td className="kern-table__cell kern-table__cell--numeric">
                 {betrag(stand.einmalsumme)}
               </td>
             </tr>
             <tr>
-              <th scope="row">Quote Insolvenzplan</th>
+              <th scope="row" className="kern-table__cell">Quote Insolvenzplan</th>
               <td className="kern-table__cell kern-table__cell--numeric">
                 {quote(stand.quote_insolvenzplan)}
               </td>
@@ -67,7 +68,7 @@ export function JuengsterStand() {
       <a className="kern-link" href="#/liquiditaet">
         Alle Stände
       </a>
-    </div>
+    </>
   );
 }
 

@@ -780,25 +780,34 @@ Jeder Entwurf trägt den Vermerk „Vor Versand prüfen“. V-06 wird nur nach a
 
 ## 10 Dashboard (Release 1)
 
-| Widget | Inhalt |
-|---|---|
-| Sicherung (Kern, M9) | Zeitpunkt der letzten Sicherung; Warnung, wenn sie ausbleibt (Kap. 11.1) |
-| Fristen | Nächste Fristen mit Ampel; Notfristen stehen immer oben |
-| Wiedervorlagen (M9b) | Offene Wiedervorlagen an Akten und Gläubigern, überfällige oben; getrennt von den Fristen (E-57) |
-| Nachwirkung | Offene Aufgaben, Löschdaten |
-| Restschuld | Summe über alle Akten, aufgeteilt in Hauptforderung, Zinsen, Kosten; nicht aufgeteilte Nebenforderungen in einer eigenen Zeile, nur wenn es sie gibt. Erledigt übernommene Akten zählen nicht (E-65) |
-| Raten | Fortschritt je Akte, Warnung „Rate deckt Zinszuwachs nicht“ |
-| Zinszuwachs | Zinszuwachs pro Monat über alle Akten; je Akte nur Akten, bei denen Zinsen laufen |
-| Status | Akten nach Status |
-| Liquidität (Modul Liquidität, M9b) | Jüngster eigener Liquiditätsstand, ohne Auswertung (E-61) |
+Die Übersicht gehört der ganzen Finanzverwaltung; kein Modul stellt seine Summe nach vorn (Festlegung vom 22.12.2026).
 
-Die Reihenfolge der Tabelle ist die der Übersicht (Entscheidung vom 21.12.2026): Was man tun muss, steht über dem, was man wissen will.
+| Bereich | Widget | Inhalt |
+|---|---|---|
+| `aufgaben` | Fristen | Nächste Fristen mit Ampel; Notfristen stehen immer oben |
+| `aufgaben` | Wiedervorlagen (M9b) | Offene Wiedervorlagen an Akten und Gläubigern, überfällige oben; getrennt von den Fristen (E-57) |
+| `aufgaben` | Nachwirkung | Offene Aufgaben, Löschdaten |
+| `tabelle` | Raten | Fortschritt je Akte, Warnung „Rate deckt Zinszuwachs nicht“ |
+| `lage` | Liquidität (Modul Liquidität, M9b) | Jüngster eigener Liquiditätsstand, ohne Auswertung (E-61) |
+| `modul`, Gruppe „Verbindlichkeiten“ | Restschuld | Summe über alle Akten, aufgeteilt in Hauptforderung, Zinsen, Kosten; nicht aufgeteilte Nebenforderungen in einer eigenen Zeile, nur wenn es sie gibt. Erledigt übernommene Akten zählen nicht (E-65) |
+| `modul`, Gruppe „Verbindlichkeiten“ | Zinszuwachs | Zinszuwachs pro Monat über alle Akten; je Akte nur Akten, bei denen Zinsen laufen |
+| `modul`, Gruppe „Verbindlichkeiten“ | Status | Akten nach Status |
+| `system` | Sicherung (Kern, M9) | Zeitpunkt der letzten Sicherung; bleibt sie aus, steht die Warnung über der ganzen Übersicht (Kap. 11.1) |
+
+Die Reihenfolge der Tabelle ist die der Übersicht (Festlegung vom 22.12.2026, ersetzt die vom 21.12.2026): Was man tun muss, steht vor dem, was man wissen will; die Finanzlage über alle Module steht vor den Angaben einzelner Module.
 
 Architektur: Widgets sind registrierte Komponenten mit eigener API-Abfrage. Spätere Module melden eigene Widgets an, ohne dass das Dashboard geändert wird. Jedes Diagramm hat eine gleichwertige Tabellenansicht (Barrierefreiheit).
 
-**Umsetzung (nachgezogen aus M5):** Der Kern führt ein Register der Widgets (Kennung `<modul>.<name>`, Titel, Pfad der Abfrage, Reihenfolge, breit) und liefert es unter `/api/dashboard`; das Modul Verbindlichkeiten meldet seine sieben Widgets dort an und beantwortet ihre Abfragen unter `/api/verbindlichkeiten/dashboard`. Ausgewertet wird bei jeder Abfrage zum heutigen Tag; eine Akte ohne Berechnung (etwa ohne Stammdaten) fehlt in den Summen und wird gezählt. Eine als irrtümlich angelegt geschlossene Akte fehlt ganz (E-46). Die Oberfläche zeigt jedes Widget als Tabelle, Farben stehen immer auch als Text da. Festlegungen:
+**Umsetzung (nachgezogen aus M5):** Der Kern führt ein Register der Widgets (Kennung `<modul>.<name>`, Titel, Pfad der Abfrage, Reihenfolge, Bereich, im Bereich `modul` auch der Name des Moduls) und liefert es unter `/api/dashboard`; das Modul Verbindlichkeiten meldet seine sieben Widgets dort an und beantwortet ihre Abfragen unter `/api/verbindlichkeiten/dashboard`. Ausgewertet wird bei jeder Abfrage zum heutigen Tag; eine Akte ohne Berechnung (etwa ohne Stammdaten) fehlt in den Summen und wird gezählt. Eine als irrtümlich angelegt geschlossene Akte fehlt ganz (E-46). Die Oberfläche zeigt jedes Widget als Tabelle, Farben stehen immer auch als Text da. Festlegungen:
 
-- **Anordnung (Festlegung vom 21.12.2026):** Die Reihenfolge der Tabelle oben entsteht allein aus der Reihenfolge im Register; der Rahmen des Dashboards im Kern kennt kein Modul und stellt kein Widget nach vorn. Ein Widget mit einer Tabelle aus mehr als zwei Spalten meldet sich als breit an (Fristen, Wiedervorlagen, Nachwirkung, Raten) und nimmt im Raster zwei Spalten ein, wo zwei nebeneinander passen; in einer schmalen Kachel stehen die Zellen jeder Zeile untereinander, mit der Spalte davor. Kacheln einer Zeile werden nicht auf die höchste gestreckt. Betreff und Aktenbezeichnung stehen in den Listen höchstens auf zwei Zeilen, dann mit Auslassung; der ganze Text bleibt für Screenreader und beim Darüberfahren erreichbar. Kein Text wird am Rand einer Kachel abgeschnitten, auch nicht bei 390 px Breite.
+- **Anordnung (Festlegung vom 22.12.2026, ersetzt die vom 21.12.2026):**
+  - Jedes Widget meldet beim Register einen Bereich an. Der Rahmen im Kern ordnet nur nach Bereich und Reihenfolge und kennt kein Modul; ein neues Modul erscheint allein durch seine Anmeldung. Leere Bereiche und Gruppen erscheinen nicht.
+  - Ist der Inhalt mindestens 70rem breit, stehen zwei unabhängige Spalten nebeneinander: links rund zwei Drittel mit `aufgaben` und darunter `tabelle`, rechts rund ein Drittel mit `lage`, `modul` und `system`. Jede beginnt oben und hat keine Lücken durch die Höhe der anderen. Darunter ist es eine Spalte, erst die linke, dann die rechte. Die Reihenfolge im Dokument ist überall die sichtbare.
+  - `aufgaben` nimmt auf, was zu tun ist, `tabelle` breite Tabellen eines Moduls, `lage` die Finanzlage über alle Module, `modul` Angaben eines einzelnen Moduls, `system` den Betrieb. Im Bereich `modul` bildet jedes Modul eine Karte mit seinem Namen als Überschrift; seine Widgets sind Abschnitte darin. Beträge stehen dort in normaler Schriftgröße, ohne große Kennzahl und ohne Warnfarbe.
+  - Bleibt die Sicherung aus, steht ihre Warnung (Kap. 11.1) über beiden Spalten in voller Breite; die Kachel „Sicherung“ nennt immer nur den Zeitpunkt.
+  - Ein Widget ohne Einträge ist flach: Titel und Satz in einer Zeile, wo sie hineinpassen, am selben Platz. Beim Laden springt nichts: Unter einem Widget, das noch lädt, erscheint das nächste erst mit dessen Inhalt, und die Übersicht erscheint erst, wenn der Stand der Sicherung feststeht; beides spätestens nach zehn Sekunden.
+  - Der Titel einer Tabelle wiederholt die Überschrift nicht sichtbar; er bleibt für Screenreader. Zu sehen ist nur, was er zusätzlich erklärt, klein und leise.
+  - Eine Zeile der Wiedervorlagen ist höchstens zwei Textzeilen hoch: Der Betreff steht auf einer Zeile, darunter die Kategorie; der Name der Akte oder des Gläubigers ebenso, darunter das Aktenzeichen. In den anderen Listen steht die Aktenbezeichnung höchstens auf zwei Zeilen. Längeres endet mit einer Auslassung, in den Wiedervorlagen zeichenweise am Rand; der ganze Text bleibt für Screenreader und beim Darüberfahren erreichbar. In einer schmalen Karte der linken Spalte stehen die Zellen jeder Zeile untereinander, mit der Spalte davor; dort gilt die Grenze von zwei Textzeilen nicht. Kein Text wird am Rand einer Karte abgeschnitten, auch nicht bei 390 px Breite.
 
 - **Fristen:** Fristen aus Kap. 5.4, die heute oder später enden, höchstens zehn; Notfristen oben, sonst nach Fristende. Ampel aus den Warnstufen: gelb ab der ersten, rot ab der zweiten Warnstufe und am letzten Tag; eine Frist mit nur einer Warnstufe (Information) bleibt bis zum letzten Tag gelb. Rot schon ab der zweiten Warnstufe schützt den Schuldner (E-36). Die Verjährung steht in der Akte, nicht in diesem Widget.
 - **Raten:** Akten mit Zahlungen, laufendem Ratenplan oder vereinbartem Vergleich mit Rate (E-58); die Rate des Vergleichs steht neben der des Ratenplans. Fortschritt ist der Anteil des Gezahlten an Gezahltem und Restschuld, in ganzen Prozent abgeschnitten. Die Warnung „Rate deckt Zinszuwachs nicht“ (Kap. 5.3) vergleicht die letzte Zahlung mit den Zinsen der Abschnitte seit der vorigen Zahlung; ohne vorige Zahlung keine Warnung.

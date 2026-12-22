@@ -7,40 +7,93 @@ an, ohne dass das Dashboard geändert wird (CLAUDE.md, Modulgrenzen).
 
 import pytest
 
-from app.kern.dashboard import Widget, Widgetregister
+from app.kern.dashboard import Bereich, Widget, Widgetregister
+
+
+def widget(
+    kennung: str,
+    reihenfolge: int = 1,
+    bereich: Bereich = Bereich.AUFGABEN,
+    modulname: str | None = None,
+    titel: str = "Titel",
+) -> Widget:
+    pfad = f"/api/{kennung.replace('.', '/')}"
+    return Widget(kennung, titel, pfad, reihenfolge, bereich, modulname)
 
 
 def test_anmelden_und_sortieren() -> None:
     register = Widgetregister()
-    register.melde_an(Widget("test.b", "B", "/api/test/b", reihenfolge=20))
-    register.melde_an(Widget("test.a", "A", "/api/test/a", reihenfolge=10))
-    register.melde_an(Widget("test.c", "C", "/api/test/c", reihenfolge=10))
+    register.melde_an(widget("test.b", 20))
+    register.melde_an(widget("test.a", 10))
+    register.melde_an(widget("test.c", 10))
     assert [w.kennung for w in register.widgets()] == ["test.a", "test.c", "test.b"]
 
 
-def test_breit_meldet_das_modul_an() -> None:
-    """Ohne Angabe ist ein Widget schmal; ``breit`` kommt mit der Anmeldung (Kap. 10)."""
+def test_bereich_geht_vor_reihenfolge() -> None:
+    """Die Übersicht ordnet nach Bereich, erst darin nach Reihenfolge (Kap. 10)."""
     register = Widgetregister()
-    register.melde_an(Widget("test.a", "A", "/api/test/a", reihenfolge=1))
-    register.melde_an(Widget("test.b", "B", "/api/test/b", reihenfolge=2, breit=True))
-    assert [w.breit for w in register.widgets()] == [False, True]
-    with pytest.raises(ValueError, match="schon"):
-        register.melde_an(Widget("test.a", "A", "/api/test/a", reihenfolge=1, breit=True))
+    register.melde_an(widget("test.system", 0, Bereich.SYSTEM))
+    register.melde_an(widget("test.modul", 1, Bereich.MODUL, "Test"))
+    register.melde_an(widget("test.lage", 2, Bereich.LAGE))
+    register.melde_an(widget("test.tabelle", 3, Bereich.TABELLE))
+    register.melde_an(widget("test.aufgaben", 4, Bereich.AUFGABEN))
+    assert [w.bereich for w in register.widgets()] == list(Bereich)
+
+
+def test_erfundenes_modul_meldet_widgets_ohne_aenderung_am_kern() -> None:
+    """Ein neues Modul reiht sich allein durch seine Anmeldung ein; im Bereich ``modul`` bleiben
+    die Widgets jedes Moduls beisammen, auch wenn sich die Reihenfolgen verschränken."""
+    register = Widgetregister()
+    register.melde_an(widget("alt.frist", 1))
+    register.melde_an(widget("alt.summe", 5, Bereich.MODUL, "Altes Modul"))
+    register.melde_an(widget("alt.status", 7, Bereich.MODUL, "Altes Modul"))
+    register.melde_an(widget("sparziele.stand", 6, Bereich.MODUL, "Sparziele"))
+    register.melde_an(widget("sparziele.faellig", 2))
+    register.melde_an(widget("sparziele.ziele", 3, Bereich.TABELLE))
+    register.melde_an(widget("sparziele.ruecklage", 4, Bereich.LAGE))
+    assert [w.kennung for w in register.widgets()] == [
+        "alt.frist",
+        "sparziele.faellig",
+        "sparziele.ziele",
+        "sparziele.ruecklage",
+        "alt.summe",
+        "alt.status",
+        "sparziele.stand",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("bereich", "modulname"),
+    [(Bereich.MODUL, None), (Bereich.MODUL, ""), (Bereich.AUFGABEN, "Test")],
+)
+def test_modulname_gehoert_zum_bereich_modul(bereich: Bereich, modulname: str | None) -> None:
+    with pytest.raises(ValueError, match="Modulnamen"):
+        widget("test.a", bereich=bereich, modulname=modulname)
+
+
+def test_ein_modul_hat_nur_einen_namen() -> None:
+    register = Widgetregister()
+    register.melde_an(widget("test.frist"))
+    register.melde_an(widget("test.a", bereich=Bereich.MODUL, modulname="Test"))
+    with pytest.raises(ValueError, match="anderen Namen"):
+        register.melde_an(widget("test.b", bereich=Bereich.MODUL, modulname="Anders"))
 
 
 def test_gleiche_anmeldung_zweimal_ist_harmlos() -> None:
     register = Widgetregister()
-    widget = Widget("test.a", "A", "/api/test/a", reihenfolge=10)
-    register.melde_an(widget)
-    register.melde_an(widget)
-    assert register.widgets() == (widget,)
+    eintrag = widget("test.a")
+    register.melde_an(eintrag)
+    register.melde_an(eintrag)
+    assert register.widgets() == (eintrag,)
 
 
 def test_andere_anmeldung_unter_derselben_kennung() -> None:
     register = Widgetregister()
-    register.melde_an(Widget("test.a", "A", "/api/test/a", reihenfolge=10))
+    register.melde_an(widget("test.a"))
     with pytest.raises(ValueError, match="schon"):
-        register.melde_an(Widget("test.a", "Anders", "/api/test/a", reihenfolge=10))
+        register.melde_an(widget("test.a", titel="Anders"))
+    with pytest.raises(ValueError, match="schon"):
+        register.melde_an(widget("test.a", bereich=Bereich.TABELLE))
 
 
 @pytest.mark.parametrize(
@@ -50,4 +103,4 @@ def test_andere_anmeldung_unter_derselben_kennung() -> None:
 def test_ungueltige_angaben(kennung: str, pfad: str) -> None:
     """Kennung ``<modul>.<name>`` wie Rollen und Buchungsarten (E-17); Pfad unter /api/."""
     with pytest.raises(ValueError, match=r"Kennung|Pfad"):
-        Widget(kennung, "Titel", pfad, reihenfolge=1)
+        Widget(kennung, "Titel", pfad, reihenfolge=1, bereich=Bereich.AUFGABEN)

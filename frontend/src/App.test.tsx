@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import { api, setzeCsrfToken } from "./kern/api/client";
+import { WARTEN_HOECHSTENS } from "./kern/dashboard/bausteine";
 import { NACH_DEM_UPDATE } from "./kern/Wiederherstellung";
 import { DETAIL, ID } from "./module/verbindlichkeiten/testakte";
 import { anfragen, bildeApiNach } from "./testhilfen";
@@ -12,6 +13,7 @@ afterEach(() => {
   cleanup();
   setzeCsrfToken(null);
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   window.location.hash = "";
 });
 
@@ -479,6 +481,67 @@ describe("App", () => {
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     expect(await screen.findByRole("heading", { name: "Import von Zahlungen" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Warnung zur Sicherung" })).toBeTruthy();
+  });
+
+  it("zeigt die Übersicht erst, wenn der Stand der Sicherung feststeht, unter der Warnung", async () => {
+    const api = bildeApiNach({
+      "/api/sitzung": { ...ANGEMELDET, wiederherstellung_bestaetigt: true },
+      "/api/dashboard": [
+        {
+          kennung: "kern.sicherung",
+          titel: "Sicherung",
+          pfad: "/api/sicherungsstand",
+          bereich: "system",
+          modulname: null,
+        },
+      ],
+    });
+    const antworte = api.getMockImplementation()!;
+    let gib = (_: Response) => undefined as void;
+    const stand = new Promise<Response>((fertig) => {
+      gib = fertig;
+    });
+    api.mockImplementation((anfrage) =>
+      new URL(anfrage.url).pathname === "/api/sicherungsstand"
+        ? stand.then((antwort) => antwort.clone())
+        : antworte(anfrage),
+    );
+    render(<App />);
+    await screen.findByText("Angemeldet als erika");
+    expect(screen.queryByRole("heading", { name: "Übersicht" })).toBeNull();
+    gib(
+      new Response(
+        JSON.stringify({
+          letzte_sicherung: null,
+          letzter_versuch: null,
+          ergebnis: null,
+          warnung: "keine",
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const kachel = await screen.findByText("Letzte Sicherung: noch keine");
+    const warnung = screen.getByRole("region", { name: "Warnung zur Sicherung" });
+    const spalten = kachel.closest(".fm-uebersicht__spalten")!;
+    // Die Warnung steht außerhalb der Spalten und vor ihnen.
+    expect(spalten.contains(warnung)).toBe(false);
+    expect(warnung.compareDocumentPosition(spalten)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("wartet nicht endlos auf den Stand der Sicherung", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const uebrige = bildeApiNach({ "/api/sitzung": ANGEMELDET, "/api/dashboard": [] });
+    vi.stubGlobal("fetch", (anfrage: Request) =>
+      new URL(anfrage.url).pathname === "/api/sicherungsstand"
+        ? new Promise<Response>(() => undefined)
+        : uebrige(anfrage),
+    );
+    render(<App />);
+    await screen.findByText("Angemeldet als erika");
+    act(() => vi.advanceTimersByTime(WARTEN_HOECHSTENS - 2_000));
+    expect(screen.queryByRole("heading", { name: "Übersicht" })).toBeNull();
+    act(() => vi.advanceTimersByTime(2_000));
+    expect(screen.getByRole("heading", { name: "Übersicht" })).toBeTruthy();
   });
 
   it("warnt nicht ohne Anmeldung", async () => {
