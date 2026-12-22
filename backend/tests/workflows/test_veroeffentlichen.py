@@ -86,13 +86,18 @@ def test_ausloeser(workflow: dict[Any, Any]) -> None:
 
 
 def test_rechte(workflow: dict[Any, Any]) -> None:
-    """contents: write nur im Job, der Tag, Images und Release ablegt."""
+    """Schreiben und Signieren nur im Job, der Tag, Images und Release ablegt."""
     assert workflow["permissions"] == {"contents": "read"}
     jobs = _jobs(workflow)
     assert set(jobs) == {"vorpruefung", "probelauf", "veroeffentlichen"}
     assert jobs["vorpruefung"]["permissions"] == {"contents": "read", "actions": "read"}
     assert jobs["probelauf"]["permissions"] == {"contents": "read"}
-    assert jobs["veroeffentlichen"]["permissions"] == {"contents": "write", "packages": "write"}
+    assert jobs["veroeffentlichen"]["permissions"] == {
+        "contents": "write",
+        "packages": "write",
+        "id-token": "write",
+        "attestations": "write",
+    }
     schreibend = [name for name, job in jobs.items() if "write" in job["permissions"].values()]
     assert schreibend == ["veroeffentlichen"]
 
@@ -109,13 +114,17 @@ def test_nur_nach_der_vorpruefung(workflow: dict[Any, Any]) -> None:
 
 
 def test_tag_erst_nach_der_pruefung(workflow: dict[Any, Any]) -> None:
-    """Bauen und Prüfen, dann Tag, dann Images und Release, alles im selben Job."""
+    """Bauen und Prüfen, dann Tag, Images, Stücklisten, Signaturen und zuletzt das Release."""
     job = _jobs(workflow)["veroeffentlichen"]
     assert _schritte(job) == [
         "Code auschecken",
         "Images bauen und prüfen",
         "Tag setzen",
         "Images ablegen",
+        "Stücklisten erzeugen",
+        "Backend signieren",
+        "Oberfläche signieren",
+        "Stücklisten signieren",
         "Release anlegen",
     ]
     tag = job["steps"][2]
