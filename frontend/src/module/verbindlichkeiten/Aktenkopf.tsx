@@ -376,6 +376,20 @@ function Stichtag({ stichtag, setStichtag }: { stichtag: string; setStichtag: (t
   );
 }
 
+/**
+ * Scrollt die Leiste nur waagerecht so weit, dass `eintrag` ganz darin liegt. Anders als
+ * `scrollIntoView` bewegt das die Seite nicht. Liegt der Eintrag schon darin, bleibt alles.
+ */
+export function rueckeInSicht(leiste: HTMLElement, eintrag: HTMLElement) {
+  const l = leiste.getBoundingClientRect();
+  const e = eintrag.getBoundingClientRect();
+  if (e.left < l.left) {
+    leiste.scrollLeft += e.left - l.left;
+  } else if (e.right > l.right) {
+    leiste.scrollLeft += e.right - l.right;
+  }
+}
+
 export function Aktenkopf({
   akte,
   reiter,
@@ -396,6 +410,13 @@ export function Aktenkopf({
   const k = akte.kopf;
   const id = akte.id;
   const behauptet = akte.titel.some((t) => t.nachweis === "behauptet");
+  const leiste = useRef<HTMLElement>(null);
+  // Beim Laden und bei jedem Wechsel: Der aktive Reiter liegt sichtbar in der Leiste, auch
+  // wenn sie in schmalen Fenstern waagerecht scrollt.
+  useEffect(() => {
+    const aktiv = leiste.current?.querySelector<HTMLElement>("[aria-current='page']");
+    if (leiste.current && aktiv) rueckeInSicht(leiste.current, aktiv);
+  }, [reiter, id]);
   const hinweise = [...akte.hinweise, ...(s?.hinweise ?? []), ...(s?.warnungen ?? [])];
   const zahl: Partial<Record<Reiter, number>> = {
     verlauf: k.verlauf,
@@ -495,7 +516,7 @@ export function Aktenkopf({
           </p>
         )}
       </section>
-      <nav className="fm-reiter" aria-label="Bereiche der Akte">
+      <nav ref={leiste} className="fm-reiter" aria-label="Bereiche der Akte">
         {REITER.map((r) => (
           <a
             key={r}

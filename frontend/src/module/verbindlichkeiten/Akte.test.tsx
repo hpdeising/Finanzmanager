@@ -1343,6 +1343,40 @@ describe("Akte", () => {
   });
 
   describe("Kopf, Knopfleiste und Reiter (Entwurf vom 21.12.2026)", () => {
+    it("rückt den aktiven Reiter waagerecht in die Leiste, ohne die Seite zu bewegen", async () => {
+      // Schmale Leiste von 0 bis 390 px; der aktive Reiter liegt je nach Lage außerhalb.
+      let aktiv = { left: 500, right: 600 };
+      const rechteck = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLElement) {
+          const r = this.matches("nav.fm-reiter")
+            ? { left: 0, right: 390 }
+            : this.getAttribute("aria-current") === "page"
+              ? aktiv
+              : { left: 0, right: 0 };
+          const breite = r.right - r.left;
+          return { ...r, top: 0, bottom: 0, x: r.left, y: 0, width: breite, height: 0 } as DOMRect;
+        });
+      const seite = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL });
+      const { rerender } = render(<Akte id={ID} reiter="dokumente" />);
+      const leiste = await screen.findByRole("navigation", { name: "Bereiche der Akte" });
+      // Rechts hinaus: so weit, dass das rechte Ende sichtbar ist.
+      await waitFor(() => expect(leiste.scrollLeft).toBe(210));
+      // Beim Wechsel nach links hinaus: so weit zurück, dass der Anfang sichtbar ist.
+      aktiv = { left: -150, right: -50 };
+      rerender(<Akte id={ID} reiter="ueberblick" />);
+      await waitFor(() => expect(leiste.scrollLeft).toBe(60));
+      // Liegt er schon in der Leiste, bleibt alles, wie es ist.
+      aktiv = { left: 100, right: 200 };
+      rerender(<Akte id={ID} reiter="verlauf" />);
+      await screen.findByRole("region", { name: "Verlauf" });
+      expect(leiste.scrollLeft).toBe(60);
+      expect(seite).not.toHaveBeenCalled();
+      rechteck.mockRestore();
+      seite.mockRestore();
+    });
+
     it("hat je Reiter eine eigene Adresse und markiert den aktuellen", async () => {
       bildeApiNach({
         [`/api/verbindlichkeiten/akten/${ID}`]: {

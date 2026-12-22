@@ -517,6 +517,21 @@ async function neuerKontext(browser, groesse) {
 }
 
 /**
+ * Ob der aktive Reiter ganz in der sichtbaren Reiterleiste liegt. In schmalen Fenstern scrollt
+ * die Leiste waagerecht; sonst sieht man nicht, in welchem Reiter man ist.
+ */
+async function aktiverReiterSichtbar(seite) {
+  return seite.evaluate(() => {
+    const leiste = document.querySelector("nav.fm-reiter");
+    const aktiv = leiste?.querySelector("[aria-current='page']");
+    if (!leiste || !aktiv) return false;
+    const l = leiste.getBoundingClientRect();
+    const a = aktiv.getBoundingClientRect();
+    return a.left >= l.left - 0.5 && a.right <= l.right + 0.5;
+  });
+}
+
+/**
  * Jeder Reiter der Aktenseite bei 1920, 1440 und 390 px, nach den Abläufen und damit mit
  * Verlauf, Wiedervorlagen, Dokumenten und Notizen. Prüft Zielgrößen und waagerechtes Scrollen.
  */
@@ -539,6 +554,9 @@ async function alleReiter(browser, akte) {
       const mehr = await ueberstand(seite);
       if (mehr > 0) {
         melde(`Reiter ${reiter} bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+      }
+      if (!(await aktiverReiterSichtbar(seite))) {
+        melde(`Reiter ${reiter} bei ${groesse.name}: aktiver Reiter nicht ganz in der Leiste`);
       }
     }
     for (const text of konsole) {
