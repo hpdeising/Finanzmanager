@@ -482,7 +482,9 @@ main.fm-inhalt:focus {
   overflow-wrap: anywhere;
 }
 
+/* Zeichenweise bis zum Rand, damit von einem langen Namen möglichst viel zu lesen ist. */
 .fm-eine-zeile {
+  word-break: break-all;
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }

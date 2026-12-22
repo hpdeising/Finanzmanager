@@ -97,7 +97,7 @@ export function App() {
   // sofort neu, statt bis zur nächsten Minute zu warten (E-56).
   const [behalten, setBehalten] = useState(0);
   // Erst wenn feststeht, ob über der Seite die Warnung zur Sicherung steht, erscheint die
-  // Übersicht; sonst rutschte sie beim Laden nach unten (Kap. 10).
+  // Übersicht; sonst rutschte sie beim Laden nach unten. Die Wartezeit ist begrenzt (Kap. 10).
   const [sicherungGeprueft, setSicherungGeprueft] = useState(false);
   const geprueft = useCallback(() => setSicherungGeprueft(true), []);
 

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../api/client";
 import { Meldung } from "../Meldung";
-import { LadeKontext } from "./bausteine";
+import { LadeKontext, WARTEN_HOECHSTENS } from "./bausteine";
 import { widgetKomponente } from "./register";
 
 type Widget = Schemas["WidgetAusgabe"];
@@ -19,9 +19,6 @@ type Bereich = Widget["bereich"];
 /** Bereiche je Spalte in ihrer Reihenfolge; schmal steht die linke Spalte über der rechten. */
 const LINKS: readonly Bereich[] = ["aufgaben", "tabelle"];
 const RECHTS: readonly Bereich[] = ["lage", "modul", "system"];
-
-/** Danach erscheint alles, auch wenn ein Widget noch lädt, in Millisekunden. */
-export const WARTEN_HOECHSTENS = 10_000;
 
 /** Eine Karte der Übersicht: ein einzelnes Widget oder die Gruppe eines Moduls. */
 type Karte = { schluessel: string; bereich: Bereich; gruppe: string | null; widgets: Widget[] };

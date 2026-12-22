@@ -1759,6 +1759,15 @@ async function anordnungsBefunde(seite) {
       if (box(text).height > erlaubt * parseFloat(getComputedStyle(text).lineHeight) + 1) {
         funde.push(`Mehr als ${erlaubt} Zeile(n): ${text.textContent.slice(0, 40)}`);
       }
+      // Gekürzt wird am Rand, nicht am letzten Wort davor: Die erste Zeile füllt die Breite.
+      if (erlaubt === 1 && text.scrollHeight > text.clientHeight + 1) {
+        const auswahl = document.createRange();
+        auswahl.selectNodeContents(text);
+        const frei = box(text).right - auswahl.getClientRects()[0].right;
+        if (frei > 1.5 * parseFloat(getComputedStyle(text).fontSize)) {
+          funde.push(`Zu früh gekürzt, ${Math.round(frei)} px frei: ${text.textContent.slice(0, 40)}`);
+        }
+      }
       if (!text.closest("[title]")?.title.includes(text.textContent)) {
         funde.push(`title fehlt: ${text.textContent.slice(0, 40)}`);
       }

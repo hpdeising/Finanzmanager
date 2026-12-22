@@ -3,6 +3,10 @@
 // leeres Widget flach bleibt und beim Laden nichts springt.
 import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 
+/** Danach erscheint alles in der Übersicht, auch wenn ein Widget oder der Stand der Sicherung noch
+ *  fehlt, in Millisekunden. */
+export const WARTEN_HOECHSTENS = 10_000;
+
 /** Meldet dem Rahmen, ob das Widget noch lädt; außerhalb der Übersicht ohne Wirkung. */
 export const LadeKontext = createContext<(laedt: boolean) => void>(() => undefined);
 

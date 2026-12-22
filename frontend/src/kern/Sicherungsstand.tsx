@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
-import { WidgetLaedt, WidgetSatz } from "./dashboard/bausteine";
+import { WARTEN_HOECHSTENS, WidgetLaedt, WidgetSatz } from "./dashboard/bausteine";
 import { registriereWidget, type WidgetEigenschaften } from "./dashboard/register";
 import { formatiereZeitpunkt } from "./datum";
 import { Meldung } from "./Meldung";
@@ -42,7 +42,10 @@ function Rat() {
   );
 }
 
-/** ``geprueft`` meldet nach jeder Antwort, dass feststeht, ob die Warnung zu sehen ist. */
+/**
+ * ``geprueft`` meldet nach jeder Antwort, dass feststeht, ob die Warnung zu sehen ist; bleibt die
+ * Antwort aus, nach der Höchstwartezeit der Übersicht. Eine spätere Warnung erscheint trotzdem.
+ */
 export function SicherungsWarnung({
   abstand = ABSTAND,
   geprueft,
@@ -70,10 +73,12 @@ export function SicherungsWarnung({
         });
     }
     frage();
+    const grenze = setTimeout(() => geprueft?.(), WARTEN_HOECHSTENS);
     const zeitgeber = setInterval(frage, abstand);
     window.addEventListener("hashchange", frage);
     return () => {
       aktiv = false;
+      clearTimeout(grenze);
       clearInterval(zeitgeber);
       window.removeEventListener("hashchange", frage);
     };

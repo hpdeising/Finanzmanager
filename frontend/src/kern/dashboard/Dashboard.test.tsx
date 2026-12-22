@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { barrieren, bildeApiNach } from "../../testhilfen";
 import type { Schemas } from "../api/client";
-import { WidgetLaedt, WidgetSatz } from "./bausteine";
-import { Dashboard, WARTEN_HOECHSTENS } from "./Dashboard";
+import { WARTEN_HOECHSTENS, WidgetLaedt, WidgetSatz } from "./bausteine";
+import { Dashboard } from "./Dashboard";
 import { registriereWidget } from "./register";
 
 type Widget = Schemas["WidgetAusgabe"];
