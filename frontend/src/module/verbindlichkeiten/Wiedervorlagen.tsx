@@ -5,10 +5,14 @@
 // Erledigt wird eine Wiedervorlage mit einem Datum; löschen lässt sich ein falsch angelegter
 // Eintrag. An der Akte folgt sie deren Rechten; am Gläubiger gehört sie dem, der sie anlegt, und
 // in einem getrennten Haushalt sieht nur er sie. Die Notiz wird verschlüsselt gespeichert.
+// Darstellung nach dem Entwurf der Aktenseite vom 21.12.2026: offene als Liste mit Stand, daneben
+// die Zahl je Stand, die erledigten zugeklappt.
+import { CircleCheck, Clock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
+import { Kurztext } from "../../kern/Kurztext";
 import { Meldung } from "../../kern/Meldung";
 import { NICHT_LESBAR } from "./Aktentexte";
 import { Korrektur } from "./Schriftverkehr";
@@ -79,6 +83,22 @@ function eingabe(entwurf: Entwurf): Schemas["WiedervorlageEingabe"] {
 /** Rumpf, der eine Wiedervorlage heute erledigt und alles andere lässt, wie es ist. */
 export function erledigtEingabe(w: Ausgabe): Schemas["WiedervorlageEingabe"] {
   return eingabe({ ...entwurfAus(w), erledigt_am: heute() });
+}
+
+/** Stände, die warnen: 7 Tage vorher und am Tag selbst (Kap. 4.5). */
+const WARNT: ReadonlySet<Stand> = new Set(["bald", "heute", "ueberfaellig"]);
+
+/** Stände der offenen Wiedervorlagen in der Reihenfolge der Zählung. */
+const OFFENE_STAENDE: Stand[] = ["ueberfaellig", "heute", "bald", "offen"];
+
+/** Etikett für den Stand, mit Uhr, wenn er warnt; der Text steht immer dabei. */
+export function StandEtikett({ stand }: { stand: Stand }) {
+  return (
+    <span className={`fm-etikett ${WARNT.has(stand) ? "fm-etikett--frist" : ""}`}>
+      {WARNT.has(stand) && <Clock aria-hidden="true" className="fm-symbol" />}
+      {WIEDERVORLAGESTAND[stand]}
+    </span>
+  );
 }
 
 export function StandBadge({ stand }: { stand: Stand }) {
@@ -331,6 +351,17 @@ export function Wiedervorlagen(ort: Ort) {
     nachAenderung();
   }
 
+  async function oeffneWieder(w: Ausgabe) {
+    const { error } = await sende(w.id, eingabe({ ...entwurfAus(w), erledigt_am: "" }));
+    if (error) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    setFehler(null);
+    setGespeichert(false);
+    nachAenderung();
+  }
+
   async function loesche(id: string) {
     const { error } = amGlaeubiger
       ? await api.DELETE(
@@ -356,8 +387,46 @@ export function Wiedervorlagen(ort: Ort) {
   const { entwurf } = bearbeitung;
   const kennung = amGlaeubiger ? "glaeubiger-wiedervorlagen" : "wiedervorlagen";
 
-  return (
-    <section aria-labelledby={kennung} className="kern-stack">
+  // Der Server liefert die offenen zuerst, nach fällig am; die erledigten danach.
+  const offene = (eintraege ?? []).filter((w) => w.erledigt_am === null);
+  const erledigte = (eintraege ?? []).filter((w) => w.erledigt_am !== null);
+
+  /** Erledigt, wieder öffnen, ändern und löschen an einem Eintrag. */
+  function knoepfe(w: Ausgabe) {
+    // Eine Notiz, die sich nicht öffnen lässt, ginge beim Erledigen oder Öffnen verloren.
+    const lesbar = !w.notiz_nicht_lesbar;
+    return (
+      <>
+        {w.erledigt_am === null && lesbar && (
+          <button
+            type="button"
+            className="kern-btn kern-btn--secondary kern-btn--small"
+            onClick={() => void erledige(w)}
+          >
+            <span className="kern-label">Erledigt</span>
+          </button>
+        )}
+        {w.erledigt_am !== null && lesbar && (
+          <button
+            type="button"
+            className="kern-btn kern-btn--tertiary kern-btn--small"
+            onClick={() => void oeffneWieder(w)}
+          >
+            <span className="kern-label">Wieder öffnen</span>
+          </button>
+        )}
+        <Korrektur
+          rueckfrage={loeschen === w.id}
+          onAendern={() => aendere(w)}
+          onLoeschen={() => void loesche(w.id)}
+          onRueckfrage={(offen) => setLoeschen(offen ? w.id : null)}
+        />
+      </>
+    );
+  }
+
+  const haupt = (
+    <section aria-labelledby={kennung} className="kern-stack fm-seitenraster__haupt">
       <h2 className="kern-heading-medium" id={kennung}>
         {amGlaeubiger ? "Wiedervorlagen am Gläubiger" : "Wiedervorlagen"}
       </h2>
@@ -375,68 +444,27 @@ export function Wiedervorlagen(ort: Ort) {
         <p className="kern-body">
           {amGlaeubiger ? "Am Gläubiger steht keine Wiedervorlage." : "Keine Wiedervorlagen."}
         </p>
+      ) : offene.length === 0 ? (
+        <p className="kern-body">Keine offenen Wiedervorlagen.</p>
       ) : (
-        <div className="kern-table-responsive">
-          <table className="kern-table">
-            <thead className="kern-table__header">
-              <tr>
-                <th scope="col">Fällig am</th>
-                <th scope="col">Wiedervorlage</th>
-                <th scope="col">Stand</th>
-                {bearbeiten && (
-                  <th scope="col" className="kern-table__header--action">
-                    Korrektur
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="kern-table__body">
-              {eintraege.map((w) => (
-                <tr key={w.id} id={`wv-${w.id}`}>
-                  <td className="kern-table__cell">{formatiereDatum(w.faellig_am)}</td>
-                  <td className="kern-table__cell">
-                    {w.betreff}
-                    <span className="fm-zeile kern-body kern-body--small">
-                      {WIEDERVORLAGEKATEGORIE[w.kategorie]}
-                    </span>
-                    {(w.notiz ?? w.notiz_nicht_lesbar) && (
-                      <span className="fm-zeile fm-mehrzeilig">
-                        {w.notiz_nicht_lesbar ? <em>{NICHT_LESBAR}</em> : w.notiz}
-                      </span>
-                    )}
-                  </td>
-                  <td className="kern-table__cell">
-                    <StandBadge stand={w.stand} />
-                    {w.erledigt_am && (
-                      <span className="fm-zeile">am {formatiereDatum(w.erledigt_am)}</span>
-                    )}
-                  </td>
-                  {bearbeiten && (
-                    <td className="kern-table__cell kern-table__cell--action">
-                      <div className="fm-aktionen">
-                        {w.erledigt_am === null && !w.notiz_nicht_lesbar && (
-                          <button
-                            type="button"
-                            className="kern-btn kern-btn--secondary kern-btn--small"
-                            onClick={() => void erledige(w)}
-                          >
-                            <span className="kern-label">Erledigt</span>
-                          </button>
-                        )}
-                        <Korrektur
-                          rueckfrage={loeschen === w.id}
-                          onAendern={() => aendere(w)}
-                          onLoeschen={() => void loesche(w.id)}
-                          onRueckfrage={(offen) => setLoeschen(offen ? w.id : null)}
-                        />
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="fm-wv-liste">
+          {offene.map((w) => (
+            <li key={w.id} id={`wv-${w.id}`} className="fm-wv">
+              <div className="fm-wv__stand">
+                <StandEtikett stand={w.stand} />
+                <span className="fm-klein fm-leise">fällig am {formatiereDatum(w.faellig_am)}</span>
+              </div>
+              <div className="fm-wv__inhalt">
+                <Kurztext klein={false} klasse="fm-fett">
+                  {w.betreff}
+                </Kurztext>
+                <p className="fm-klein fm-leise">{WIEDERVORLAGEKATEGORIE[w.kategorie]}</p>
+                <Notiz w={w} />
+              </div>
+              {bearbeiten && <div className="fm-wv__knoepfe">{knoepfe(w)}</div>}
+            </li>
+          ))}
+        </ul>
       )}
       {/* An der Akte legt der Dialog „Wiedervorlage anlegen“ im Kopf an; hier steht das
           Formular nur zum Ändern. */}
@@ -473,5 +501,79 @@ export function Wiedervorlagen(ort: Ort) {
         </>
       )}
     </section>
+  );
+
+  return (
+    <div className="fm-seitenraster">
+      {haupt}
+      {eintraege !== null && eintraege.length > 0 && (
+        <div className="fm-seitenraster__neben fm-reiterinhalt">
+          <section aria-labelledby={`${kennung}-stand`} className="kern-stack">
+            <h2 className="fm-titel-klein" id={`${kennung}-stand`}>
+              Stand
+            </h2>
+            <dl className="fm-legende">
+              {OFFENE_STAENDE.map((s) => (
+                <div key={s} className="fm-legende__zeile">
+                  <dt>{WIEDERVORLAGESTAND[s]}</dt>
+                  <dd>{offene.filter((w) => w.stand === s).length}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          {erledigte.length > 0 && (
+            <section aria-labelledby={`${kennung}-erledigt`} className="kern-stack">
+              <details className="fm-aufklapper">
+                <summary>
+                  <h2 className="fm-titel-klein" id={`${kennung}-erledigt`}>
+                    Erledigte Wiedervorlagen{" "}
+                    <span className="fm-leise fm-normal">{erledigte.length}</span>
+                  </h2>
+                </summary>
+                <ul className="fm-wv-liste">
+                  {erledigte.map((w) => (
+                    <li key={w.id} id={`wv-${w.id}`} className="fm-wv">
+                      <div className="fm-wv__stand">
+                        <span className="fm-etikett fm-etikett--erledigt">
+                          <CircleCheck aria-hidden="true" className="fm-symbol" />
+                          erledigt am {formatiereDatum(w.erledigt_am ?? w.faellig_am)}
+                        </span>
+                        <span className="fm-klein fm-leise">
+                          fällig am {formatiereDatum(w.faellig_am)}
+                        </span>
+                      </div>
+                      <div className="fm-wv__inhalt">
+                        <Kurztext>{w.betreff}</Kurztext>
+                        <p className="fm-klein fm-leise">{WIEDERVORLAGEKATEGORIE[w.kategorie]}</p>
+                        <Notiz w={w} />
+                      </div>
+                      {bearbeiten && <div className="fm-wv__knoepfe">{knoepfe(w)}</div>}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Die Notiz einer Wiedervorlage, zugeklappt; eine, die sich nicht öffnen lässt, als Hinweis. */
+function Notiz({ w }: { w: Ausgabe }) {
+  if (w.notiz_nicht_lesbar) {
+    return (
+      <p className="fm-klein">
+        <em>{NICHT_LESBAR}</em>
+      </p>
+    );
+  }
+  if (!w.notiz) return null;
+  return (
+    <details className="fm-aufklapper">
+      <summary>Notiz anzeigen</summary>
+      <p className="fm-klein fm-mehrzeilig">{w.notiz}</p>
+    </details>
   );
 }

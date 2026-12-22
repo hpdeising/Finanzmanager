@@ -2,10 +2,12 @@
 // Rechtsgrund, Notiz und Einschätzung einer Akte (Fachkonzept Kap. 4.5, E-57). Die Texte stehen
 // verschlüsselt in der Datenbank (E-62); einer, der sich nicht öffnen lässt, erscheint als „nicht
 // lesbar“, und die Seite bricht nicht ab. Das Programm wertet die Texte nicht aus, auch die
-// Einschätzung nicht. Speichern ersetzt alle drei Texte.
+// Einschätzung nicht. Speichern ersetzt alle drei Texte. Notiz und Einschätzung stehen auf
+// sechs Zeilen gekürzt da (Entwurf der Aktenseite vom 21.12.2026), der Rechtsgrund auf zwei.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import { Kurztext } from "../../kern/Kurztext";
 import { Meldung } from "../../kern/Meldung";
 
 type Texte = Schemas["AktentexteAusgabe"];
@@ -95,15 +97,19 @@ export function Aktentexte({ akteId, bearbeiten }: { akteId: string; bearbeiten:
         !fehler && <p className="kern-body">Lädt …</p>
       ) : entwurf === null ? (
         <>
-          <dl className="kern-description-list">
+          <dl className="fm-aktentexte">
             {AKTENTEXTE.map(({ name, titel }) => (
-              <div className="kern-description-list-item" key={name}>
-                <dt className="kern-description-list-item__key">{titel}</dt>
-                <dd className="kern-description-list-item__value fm-mehrzeilig">
+              <div className={`fm-aktentext fm-aktentext--${name}`} key={name}>
+                <dt className="fm-titel-klein">{titel}</dt>
+                <dd>
                   {texte.nicht_lesbar.includes(name) ? (
                     <em>{NICHT_LESBAR}</em>
+                  ) : texte[name] ? (
+                    <Kurztext zeilen={name === "rechtsgrund" ? 2 : 6} klein={false}>
+                      {texte[name]}
+                    </Kurztext>
                   ) : (
-                    (texte[name] ?? "–")
+                    "–"
                   )}
                 </dd>
               </div>

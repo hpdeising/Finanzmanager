@@ -6,20 +6,39 @@
 // darunter dieselben Werte als Text (Kap. 10: jedes Diagramm hat eine Tabellenansicht).
 // Wiedervorlagen sind Termine, die man sich selbst setzt; sie sind getrennt von den berechneten
 // Fristen (E-57).
-import { Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
-import { formatiereDatum } from "../../kern/datum";
+import { formatiereDatum, heute } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { ErlassVorschlag } from "./Erlass";
 import { istNull, merkmaleText } from "./ereignistexte";
 import { FehlendeAngaben } from "./StandUebernommen";
-import { AUFGABE, FRISTART, WIEDERVORLAGESTAND } from "./texte";
+import { AUFGABE, FRISTART } from "./texte";
 import { OHNE_FILTER } from "./Schriftverkehr";
 import { useVerlauf, Verlaufspunkt } from "./Verlauf";
-import { erledigtEingabe } from "./Wiedervorlagen";
+import { erledigtEingabe, StandEtikett } from "./Wiedervorlagen";
+
+type Frist = Schemas["FristAusgabe"];
+
+/**
+ * Auswahl für „Was steht an?“ nach der Regel des Widgets „Fristen“ (Fachkonzept Kap. 10):
+ * Fristen, die heute oder später enden; Notfristen oben, sonst nach Fristende. Abgelaufene
+ * Fristen stehen in der vollständigen Liste im Reiter Forderung. Berechnet wird nichts, die
+ * Fristen und ihr Ende kommen aus der API; `heute` ist das Datum des Browsers wie bei
+ * „Erledigt“.
+ */
+export function anstehendeFristen(fristen: readonly Frist[], stichtag: string): Frist[] {
+  return fristen
+    .filter((f) => f.ende >= stichtag)
+    .sort(
+      (a, b) =>
+        Number(a.art !== "notfrist") - Number(b.art !== "notfrist") ||
+        a.ende.localeCompare(b.ende) ||
+        a.name.localeCompare(b.name),
+    );
+}
 
 type Detail = Schemas["AkteSeite"];
 type Wiedervorlage = Schemas["WiedervorlageAusgabe"];
@@ -27,9 +46,6 @@ type Wiedervorlage = Schemas["WiedervorlageAusgabe"];
 /** Wie viele offene Wiedervorlagen und Einträge des Verlaufs der Überblick zeigt. */
 const WIEDERVORLAGEN_IM_UEBERBLICK = 3;
 const ZULETZT = 3;
-
-/** Stände, die vor einer Wiedervorlage warnen; der Text steht immer daneben. */
-const WARNT: ReadonlySet<Wiedervorlage["stand"]> = new Set(["bald", "heute", "ueberfaellig"]);
 
 function WasStehtAn({
   akte,
@@ -76,7 +92,8 @@ function WasStehtAn({
 
   // Der Server liefert die offenen zuerst, nach fällig am.
   const offen = (wiedervorlagen ?? []).filter((w) => w.stand !== "erledigt");
-  const fristen = akte.fristen ?? [];
+  const alleFristen = akte.fristen ?? [];
+  const fristen = anstehendeFristen(alleFristen, heute());
   const aufgaben = s?.aufgaben ?? [];
 
   return (
@@ -94,10 +111,7 @@ function WasStehtAn({
           {offen.slice(0, WIEDERVORLAGEN_IM_UEBERBLICK).map((w) => (
             <li key={w.id} className="fm-stapel-eng">
               <span className="fm-neben fm-neben--eng">
-                <span className={`fm-etikett ${WARNT.has(w.stand) ? "fm-etikett--frist" : ""}`}>
-                  {WARNT.has(w.stand) && <Clock aria-hidden="true" className="fm-symbol" />}
-                  {WIEDERVORLAGESTAND[w.stand]}
-                </span>
+                <StandEtikett stand={w.stand} />
                 <span className="fm-klein fm-leise">fällig am {formatiereDatum(w.faellig_am)}</span>
               </span>
               <span className="fm-kurz-2" title={w.betreff}>
@@ -148,7 +162,17 @@ function WasStehtAn({
           </ul>
         </div>
       ) : (
-        <p className="fm-klein fm-leise">Keine Fristen.</p>
+        <p className="fm-klein fm-leise">
+          {alleFristen.length > 0 ? "Keine anstehenden Fristen." : "Keine Fristen."}
+        </p>
+      )}
+      {!akte.hinweis_oeffentlich_rechtlich && alleFristen.length > fristen.length && (
+        <a
+          className="kern-link fm-klein fm-linkziel"
+          href={`#/akten/${akte.id}/forderung?ziel=fristen`}
+        >
+          Alle Fristen, auch abgelaufene
+        </a>
       )}
 
       {aufgaben.length > 0 && (

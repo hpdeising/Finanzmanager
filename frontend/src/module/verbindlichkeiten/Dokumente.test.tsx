@@ -60,9 +60,12 @@ describe("Dokumente", () => {
     const link = await screen.findByRole("link", { name: "Kontoauszug Februar.pdf" });
     expect(link.getAttribute("href")).toBe(`${BASIS}/dokumente/${DOKUMENT.id}/inhalt`);
     expect(link.hasAttribute("download")).toBe(true);
-    expect(screen.getByText("PDF")).toBeTruthy();
-    expect(screen.getByText("150 KB")).toBeTruthy();
-    expect(screen.getByText("08.12.2026")).toBeTruthy();
+    // Art, Größe und Ablage in einer Zeile, der Beleg als Etikett (Entwurf vom 21.12.2026).
+    const eintrag = link.closest("li")!;
+    expect(eintrag.textContent).toContain("PDF · 150 KB · abgelegt am 08.12.2026");
+    expect(
+      [...eintrag.querySelectorAll(".fm-etikett")].map((e) => e.textContent),
+    ).toEqual(["Beleg zu: Zahlung vom 03.02.2025"]);
     expect(screen.getAllByText(/Zahlung vom 03\.02\.2025/).length).toBeGreaterThan(0);
   });
 
@@ -70,9 +73,11 @@ describe("Dokumente", () => {
     bildeApiNach({ [`${BASIS}/dokumente`]: [ENTWURF, DOKUMENT] });
     render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
     const entwurf = await screen.findByRole("link", { name: "V-01 Entwurf 2026-12-08.pdf" });
-    expect(entwurf.closest("td")!.textContent).toContain("Entwurf");
-    const zeile = screen.getByRole("link", { name: "Kontoauszug Februar.pdf" }).closest("td")!;
-    expect(zeile.querySelector(".kern-badge")).toBeNull();
+    expect(entwurf.closest("li")!.textContent).toContain("Entwurf");
+    const zeile = screen.getByRole("link", { name: "Kontoauszug Februar.pdf" }).closest("li")!;
+    expect([...zeile.querySelectorAll(".fm-etikett")].map((e) => e.textContent)).not.toContain(
+      "Entwurf",
+    );
     expect(screen.getAllByText("Entwurf")).toHaveLength(1);
   });
 
@@ -256,7 +261,11 @@ describe("Dokumente", () => {
       ],
     });
     render(<Dokumente akteId={AKTE} ereignisse={[]} />);
-    const zelle = await screen.findByRole("cell", { name: /V-01 Entwurf/ });
+    const link = await screen.findByRole("link", { name: /V-01/ });
+    const zelle = link.closest("li")!;
+    // Gegenstandslose Dokumente stehen zugeklappt unter den übrigen.
+    expect(zelle.closest("details")?.open).toBe(false);
+    expect(screen.getByText("1 gegenstandsloses Dokument anzeigen")).toBeTruthy();
     expect(zelle.textContent).toContain("Entwurf");
     expect(zelle.textContent).toContain("Gegenstandslos");
     expect(zelle.textContent).toContain("Antwort auf die Mahnung\nzweite Zeile");

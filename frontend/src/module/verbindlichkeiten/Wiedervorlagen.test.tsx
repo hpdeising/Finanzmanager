@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Wiedervorlagen an Akte und Gläubiger (Fachkonzept Kap. 4.5, 5.4; E-57). Alle Texte sind
 // erfunden.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { heute } from "../../kern/datum";
@@ -56,13 +56,13 @@ async function koerper(attrappe: ReturnType<typeof bildeApiNach>, methode: strin
   return Promise.all(treffer.map(async (a) => JSON.parse(await a.clone().text()) as unknown));
 }
 
-function zeilen(): (string | null)[][] {
-  const tabelle = within(screen.getByRole("region", { name: /^Wiedervorlagen/ })).getByRole(
-    "table",
-  );
-  return [...tabelle.querySelectorAll("tbody tr")].map((tr) =>
-    [...tr.querySelectorAll("td")].slice(0, 3).map((td) => td.textContent),
-  );
+/** Stand und Inhalt je Eintrag einer Liste, ohne die Knöpfe. */
+function eintraege(name: string | RegExp): (string | null)[][] {
+  const bereich = screen.getByRole("region", { name });
+  return [...bereich.querySelectorAll("li.fm-wv")].map((li) => [
+    li.querySelector(".fm-wv__stand")?.textContent ?? null,
+    li.querySelector(".fm-wv__inhalt")?.textContent ?? null,
+  ]);
 }
 
 describe("Wiedervorlagen", () => {
@@ -70,17 +70,27 @@ describe("Wiedervorlagen", () => {
     bildeApiNach({ [AN_AKTE]: [OFFEN, UNLESBAR, ERLEDIGT] });
     render(<Wiedervorlagen akteId={AKTE} bearbeiten />);
     await screen.findByText("Antwort zum Ratenangebot");
-    expect(zeilen()).toEqual([
+    // Offen in der Liste, erledigt zugeklappt daneben (Entwurf der Aktenseite vom 21.12.2026).
+    expect(eintraege(/^Wiedervorlagen/)).toEqual([
       [
-        "28.06.2025",
-        `Antwort zum RatenangebotEingetragene Frist der Gegenseite${OFFEN.notiz}`,
-        "Überfällig",
+        "Überfälligfällig am 28.06.2025",
+        `Antwort zum RatenangebotEingetragene Frist der GegenseiteNotiz anzeigen${OFFEN.notiz}`,
       ],
-      ["28.06.2025", "Unterlagen nachreichenEingetragene eigene Fristnicht lesbar", "Bald fällig"],
-      ["02.05.2025", "Kontoauszug prüfenKontrolle", "Erledigtam 03.05.2025"],
+      [
+        "Bald fälligfällig am 28.06.2025",
+        "Unterlagen nachreichenEingetragene eigene Fristnicht lesbar",
+      ],
     ]);
-    // Erledigen nur für offene, deren Notiz sich öffnen lässt.
+    const erledigt = screen.getByRole("region", { name: /^Erledigte Wiedervorlagen/ });
+    expect(erledigt.querySelector("details")?.open).toBe(false);
+    expect(eintraege(/^Erledigte Wiedervorlagen/)).toEqual([
+      ["erledigt am 03.05.2025fällig am 02.05.2025", "Kontoauszug prüfenKontrolle"],
+    ]);
+    // Die Notiz steht zugeklappt unter dem Betreff.
+    expect(screen.getByText("Notiz anzeigen").closest("details")?.open).toBe(false);
+    // Erledigen nur für offene, deren Notiz sich öffnen lässt; wieder öffnen nur erledigte.
     expect(screen.getAllByRole("button", { name: "Erledigt" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Wieder öffnen" })).toHaveLength(1);
     // Neue Wiedervorlagen der Akte kommen über den Dialog im Kopf, nicht über die Liste.
     expect(screen.queryByLabelText("Kategorie")).toBeNull();
     expect(await barrieren(document.body)).toEqual([]);
@@ -90,6 +100,54 @@ describe("Wiedervorlagen", () => {
       (o) => o.textContent ?? "",
     );
     expect(kategorien.filter((k) => /Frist/.test(k) && !/[Ee]ingetragen/.test(k))).toEqual([]);
+  });
+
+  it("zählt die offenen nach Stand", async () => {
+    bildeApiNach({
+      [AN_AKTE]: [
+        OFFEN,
+        { ...OFFEN, id: "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e" },
+        UNLESBAR,
+        ERLEDIGT,
+      ],
+    });
+    render(<Wiedervorlagen akteId={AKTE} bearbeiten />);
+    await screen.findAllByText("Antwort zum Ratenangebot");
+    const stand = screen.getByRole("region", { name: "Stand" });
+    expect(
+      [...stand.querySelectorAll(".fm-legende__zeile")].map((z) => [
+        z.querySelector("dt")?.textContent,
+        z.querySelector("dd")?.textContent,
+      ]),
+    ).toEqual([
+      ["Überfällig", "2"],
+      ["Heute fällig", "0"],
+      ["Bald fällig", "1"],
+      ["Offen", "0"],
+    ]);
+    expect(await barrieren(document.body)).toEqual([]);
+  });
+
+  it("öffnet eine erledigte Wiedervorlage wieder und behält ihre Angaben", async () => {
+    const attrappe = bildeApiNach({
+      [AN_AKTE]: [ERLEDIGT],
+      [`PUT ${AN_AKTE}/${ERLEDIGT.id}`]: LEER(),
+    });
+    render(<Wiedervorlagen akteId={AKTE} bearbeiten />);
+    await screen.findByText("Kontoauszug prüfen");
+    expect(screen.getByText("Keine offenen Wiedervorlagen.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Wieder öffnen" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "PUT", `${AN_AKTE}/${ERLEDIGT.id}`)).toEqual([
+        {
+          betreff: ERLEDIGT.betreff,
+          kategorie: ERLEDIGT.kategorie,
+          faellig_am: ERLEDIGT.faellig_am,
+          erledigt_am: null,
+          notiz: null,
+        },
+      ]),
+    );
   });
 
   it("zeigt ohne Recht zum Bearbeiten nur die Liste", async () => {

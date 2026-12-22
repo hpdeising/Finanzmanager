@@ -674,11 +674,14 @@ a.fm-kurz__feld:hover {
   gap: var(--fm-abstand-5);
 }
 
-/* Was die Akte schließt oder löscht, steht abgesetzt am Ende der Einstellungen. */
-.fm-abseits {
-  margin-top: var(--fm-abstand-6);
-  padding-top: var(--fm-abstand-5);
-  border-top: var(--fm-strich-daten) solid var(--fm-linie);
+/* Was die Akte schließt oder löscht, steht abgesetzt am Ende der Einstellungen, in Karten mit
+   dem Rand in der Farbe des Fehlers (Entwurf der Aktenseite). Das Wort steht in der Überschrift. */
+.fm-gefahrzone {
+  margin-top: var(--fm-abstand-4);
+}
+
+.fm-inhalt .fm-gefahrzone > section[aria-labelledby] {
+  border: var(--fm-strich-daten) solid var(--fm-fehler);
 }
 
 /* Dialog: höchstens 34rem breit, Schleier dahinter. */
@@ -1068,6 +1071,231 @@ a.fm-kurz__feld:hover {
   .fm-seitenraster > .fm-seitenraster__neben {
     grid-column: 2;
     grid-row: 1;
+  }
+}
+
+/* Erledigt: Etikett in der Farbe des Erfolgs, Symbol und Wort stehen dabei. */
+.fm-etikett--erledigt {
+  background: var(--fm-erledigt-flaeche);
+  border-color: var(--fm-erledigt);
+}
+
+.fm-etikett--erledigt .fm-symbol {
+  color: var(--fm-erledigt);
+}
+
+.fm-fett {
+  font-weight: 600;
+}
+
+.fm-normal {
+  font-weight: 400;
+}
+
+/* Zuklappbarer Teil, etwa „Notiz anzeigen“ oder „Erledigte Wiedervorlagen“. */
+.fm-aufklapper > summary {
+  cursor: pointer;
+  color: var(--fm-aktion);
+  font-weight: 600;
+  min-height: 2rem;
+  display: flex;
+  align-items: center;
+  gap: var(--fm-abstand-2);
+}
+
+.fm-aufklapper > summary > .fm-titel-klein {
+  color: var(--fm-text);
+  display: inline;
+}
+
+.fm-aufklapper[open] > :not(summary) {
+  margin-top: var(--fm-abstand-2);
+}
+
+/* Wiedervorlagen: Stand und Fälligkeit links, Inhalt in der Mitte, Knöpfe rechts. */
+.fm-wv-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-inhalt .fm-wv-liste > .fm-wv {
+  max-width: none;
+  margin: 0;
+  padding: var(--fm-abstand-4) 0;
+  border-bottom: var(--fm-strich) solid var(--fm-linie);
+  display: grid;
+  gap: var(--fm-abstand-2) var(--fm-abstand-4);
+  grid-template-columns: minmax(11rem, auto) minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.fm-inhalt .fm-wv-liste > .fm-wv:last-child {
+  border-bottom: 0;
+}
+
+.fm-wv__stand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fm-abstand-1);
+}
+
+.fm-wv__inhalt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-1);
+  min-width: 0;
+}
+
+.fm-wv__knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-2);
+  justify-content: flex-end;
+}
+
+.fm-wv__knoepfe > .fm-aktionen {
+  margin: 0;
+}
+
+@media (max-width: 59.99em) {
+  .fm-inhalt .fm-wv-liste > .fm-wv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fm-wv__stand {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .fm-wv__knoepfe {
+    justify-content: flex-start;
+  }
+}
+
+/* Dokumente: Symbol, Datei mit Angaben und Etiketten, Knöpfe rechts. */
+.fm-dokuliste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-inhalt .fm-dokuliste > .fm-doku {
+  max-width: none;
+  margin: 0;
+  padding: var(--fm-abstand-4) 0;
+  border-bottom: var(--fm-strich) solid var(--fm-linie);
+  display: grid;
+  gap: var(--fm-abstand-2) var(--fm-abstand-3);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.fm-inhalt .fm-dokuliste > .fm-doku:last-child {
+  border-bottom: 0;
+}
+
+.fm-doku__symbol {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--fm-aktion);
+}
+
+.fm-doku__inhalt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* In Listen trennt der Abstand der Spalte, nicht der Rand der Absätze. */
+.fm-inhalt .fm-wv__inhalt > p,
+.fm-inhalt .fm-doku__inhalt > p {
+  margin: 0;
+}
+
+.fm-doku__knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-2);
+  justify-content: flex-end;
+}
+
+@media (max-width: 47.99em) {
+  .fm-inhalt .fm-dokuliste > .fm-doku {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .fm-doku__knoepfe {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+/* Kacheln für Forderung und Einstellungen: ab 75em drei Spalten, ab 48em zwei, darunter eine.
+   Der Entwurf nimmt auto-fill mit 19rem; bei der Wurzelschrift von 12 px wären das bei 1920 px
+   sechs schmale Spalten. Deshalb feste Spaltenzahlen wie im Bild des Entwurfs. */
+.fm-kacheln {
+  display: grid;
+  gap: var(--fm-abstand-5);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fm-kacheln > * {
+  min-width: 0;
+}
+
+@media (min-width: 48em) {
+  .fm-kacheln {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fm-kacheln > .fm-breit,
+  .fm-kacheln > .fm-ganz {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 75em) {
+  .fm-kacheln {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .fm-kacheln > .fm-breit {
+    grid-column: span 2;
+  }
+}
+
+/* Notizen: Rechtsgrund über die ganze Breite, darunter Notiz und Einschätzung nebeneinander. */
+.fm-aktentexte {
+  display: grid;
+  gap: var(--fm-abstand-5);
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.fm-aktentext {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-2);
+  min-width: 0;
+}
+
+.fm-aktentext > dd {
+  margin: 0;
+}
+
+@media (min-width: 60em) {
+  .fm-aktentexte {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .fm-aktentext--rechtsgrund {
+    grid-column: 1 / -1;
   }
 }
 

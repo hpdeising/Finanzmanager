@@ -14,8 +14,6 @@ import { Banknote, FileText, Flag, Mail, type LucideIcon } from "lucide-react";
 import {
   useCallback,
   useEffect,
-  useId,
-  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -25,6 +23,7 @@ import {
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Dialogknopf } from "../../kern/Dialogknopf";
+import { Kurztext } from "../../kern/Kurztext";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { NICHT_LESBAR } from "./Aktentexte";
@@ -69,60 +68,6 @@ const SYMBOL: Record<Exclude<Sorte, "alle">, LucideIcon> = {
   zahlung: Banknote,
   ereignis: Flag,
 };
-
-/**
- * Ein Text, gekürzt auf zwei oder sechs Zeilen. Ob er länger ist, misst der Browser; nur dann
- * steht „Ganzen Text anzeigen“ darunter. Gekürzt wird nur die Anzeige: Screenreader lesen den
- * ganzen Text.
- */
-export function Kurztext({
-  children,
-  zeilen = 2,
-  klasse = "",
-}: {
-  children: ReactNode;
-  zeilen?: 2 | 6;
-  klasse?: string;
-}) {
-  const [offen, setOffen] = useState(false);
-  const [lang, setLang] = useState(false);
-  const text = useRef<HTMLParagraphElement>(null);
-  const id = useId();
-
-  useLayoutEffect(() => {
-    const element = text.current;
-    if (element === null || offen) return;
-    const miss = () => setLang(element.scrollHeight > element.clientHeight + 1);
-    miss();
-    if (typeof ResizeObserver === "undefined") return;
-    const beobachter = new ResizeObserver(miss);
-    beobachter.observe(element);
-    return () => beobachter.disconnect();
-  }, [offen, children]);
-
-  return (
-    <>
-      <p
-        ref={text}
-        id={id}
-        className={`fm-klein fm-mehrzeilig ${offen ? "" : `fm-kurz-${zeilen}`} ${klasse}`}
-      >
-        {children}
-      </p>
-      {(lang || offen) && (
-        <button
-          type="button"
-          className="fm-textknopf"
-          aria-expanded={offen}
-          aria-controls={id}
-          onClick={() => setOffen(!offen)}
-        >
-          {offen ? "Weniger anzeigen" : "Ganzen Text anzeigen"}
-        </button>
-      )}
-    </>
-  );
-}
 
 /** Was unter der Überschrift eines Eintrags steht: Text, Betrag oder Angaben. */
 function inhalt(e: Eintrag, akte: Detail): ReactNode {

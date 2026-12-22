@@ -10,6 +10,9 @@
 // Schreibens, versendet am und gegenstandslos. Datei und Inhalt bleiben unverändert. Wer
 // „versendet am“ setzt, bekommt angeboten, den Versand als ausgehenden Schriftverkehr zu
 // erfassen; erfasst wird er nur, wenn der Nutzer es selbst tut (Kap. 9).
+// Darstellung nach dem Entwurf der Aktenseite vom 21.12.2026: eine Liste mit Etiketten, die
+// gegenstandslosen Dokumente zugeklappt darunter.
+import { FileText } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -416,6 +419,86 @@ export function Dokumente({
     lade();
   }
 
+  const aktuelle = dokumente.filter((d) => !d.gegenstandslos);
+  const gegenstandslose = dokumente.filter((d) => d.gegenstandslos);
+
+  /** Ein Dokument der Liste: Datei, Angaben, Etiketten und, mit Recht, die Knöpfe. */
+  function eintrag(d: Dokument) {
+    return (
+      <li key={d.id} className="fm-doku">
+        <FileText aria-hidden="true" className="fm-symbol fm-doku__symbol" />
+        <div className="fm-doku__inhalt">
+          <a className="kern-link fm-fett" href={ablage.inhaltPfad(d.id)} download={d.dateiname}>
+            {d.dateiname}
+          </a>
+          {d.bezeichnung_nicht_lesbar ? (
+            <p className="fm-klein">
+              <em>Bezeichnung {NICHT_LESBAR}</em>
+            </p>
+          ) : (
+            d.bezeichnung && <p className="fm-mehrzeilig">{d.bezeichnung}</p>
+          )}
+          <p className="fm-klein fm-leise">
+            {[
+              DATEIART[d.art],
+              formatiereGroesse(d.groesse),
+              `abgelegt am ${angelegtAm(d.angelegt_am)}`,
+              stand(d) || null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {(d.entwurf || d.gegenstandslos || d.belegt.length > 0) && (
+            <ul className="fm-etiketten" aria-label="Etiketten">
+              {d.entwurf && (
+                <li>
+                  <span className="fm-etikett">Entwurf</span>
+                </li>
+              )}
+              {d.gegenstandslos && (
+                <li>
+                  <span className="fm-etikett">Gegenstandslos</span>
+                </li>
+              )}
+              {d.belegt.map((ereignisId) => (
+                <li key={ereignisId}>
+                  <span className="fm-etikett">Beleg zu: {ereignisBezeichnung(ereignisId)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {bearbeiten && (
+          <div className="fm-doku__knoepfe">
+            <button
+              type="button"
+              className="kern-btn kern-btn--tertiary kern-btn--small"
+              aria-label={`Angaben ändern: ${d.dateiname}`}
+              onClick={() => {
+                setErledigt(null);
+                setVersand(null);
+                setBearbeitung({ dokument: d, entwurf: entwurfAus(d) });
+              }}
+            >
+              <span className="kern-label">Angaben</span>
+            </button>
+            <button
+              type="button"
+              className="kern-btn kern-btn--tertiary kern-btn--small"
+              aria-label={`Löschen: ${d.dateiname}`}
+              onClick={() => {
+                setErledigt(null);
+                setZuLoeschen(d);
+              }}
+            >
+              <span className="kern-label">Löschen</span>
+            </button>
+          </div>
+        )}
+      </li>
+    );
+  }
+
   return (
     <section aria-labelledby="dokumente" className="kern-stack">
       {akteId !== undefined ? (
@@ -513,102 +596,19 @@ export function Dokumente({
       )}
 
       {dokumente.length > 0 ? (
-        <div className="kern-table-responsive">
-          <table className="kern-table">
-            <thead className="kern-table__header">
-              <tr>
-                <th scope="col">Datei</th>
-                <th scope="col">Art</th>
-                <th scope="col" className="kern-table__header--numeric">
-                  Größe
-                </th>
-                <th scope="col">Abgelegt am</th>
-                <th scope="col">Beleg zu</th>
-                {bearbeiten && (
-                  <th scope="col" className="kern-table__header--action">
-                    Aktion
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="kern-table__body">
-              {dokumente.map((d) => (
-                <tr key={d.id}>
-                  <td className="kern-table__cell">
-                    <a className="kern-link" href={ablage.inhaltPfad(d.id)} download={d.dateiname}>
-                      {d.dateiname}
-                    </a>
-                    {d.entwurf && (
-                      <>
-                        {" "}
-                        <span className="kern-badge kern-badge--info">
-                          <span className="kern-label">Entwurf</span>
-                        </span>
-                      </>
-                    )}
-                    {d.gegenstandslos && (
-                      <>
-                        {" "}
-                        <span className="kern-badge kern-badge--success">
-                          <span className="kern-label">Gegenstandslos</span>
-                        </span>
-                      </>
-                    )}
-                    {d.bezeichnung_nicht_lesbar ? (
-                      <span className="fm-zeile">
-                        <em>Bezeichnung {NICHT_LESBAR}</em>
-                      </span>
-                    ) : (
-                      d.bezeichnung && (
-                        <span className="fm-zeile fm-mehrzeilig">{d.bezeichnung}</span>
-                      )
-                    )}
-                    {stand(d) && <span className="fm-zeile">{stand(d)}</span>}
-                  </td>
-                  <td className="kern-table__cell">{DATEIART[d.art]}</td>
-                  <td className="kern-table__cell kern-table__cell--numeric">
-                    {formatiereGroesse(d.groesse)}
-                  </td>
-                  <td className="kern-table__cell">{angelegtAm(d.angelegt_am)}</td>
-                  <td className="kern-table__cell">
-                    {d.belegt.length === 0
-                      ? "–"
-                      : d.belegt.map((ereignisId) => (
-                          <div key={ereignisId}>{ereignisBezeichnung(ereignisId)}</div>
-                        ))}
-                  </td>
-                  {bearbeiten && (
-                    <td className="kern-table__cell kern-table__cell--action">
-                      <button
-                        type="button"
-                        className="kern-btn kern-btn--tertiary kern-btn--small"
-                        aria-label={`Angaben ändern: ${d.dateiname}`}
-                        onClick={() => {
-                          setErledigt(null);
-                          setVersand(null);
-                          setBearbeitung({ dokument: d, entwurf: entwurfAus(d) });
-                        }}
-                      >
-                        <span className="kern-label">Angaben</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="kern-btn kern-btn--tertiary kern-btn--small"
-                        aria-label={`Löschen: ${d.dateiname}`}
-                        onClick={() => {
-                          setErledigt(null);
-                          setZuLoeschen(d);
-                        }}
-                      >
-                        <span className="kern-label">Löschen</span>
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {aktuelle.length > 0 && <ul className="fm-dokuliste">{aktuelle.map(eintrag)}</ul>}
+          {gegenstandslose.length > 0 && (
+            <details className="fm-aufklapper">
+              <summary>
+                {gegenstandslose.length === 1
+                  ? "1 gegenstandsloses Dokument anzeigen"
+                  : `${gegenstandslose.length} gegenstandslose Dokumente anzeigen`}
+              </summary>
+              <ul className="fm-dokuliste">{gegenstandslose.map(eintrag)}</ul>
+            </details>
+          )}
+        </>
       ) : (
         <p className="kern-body">
           {akteId !== undefined

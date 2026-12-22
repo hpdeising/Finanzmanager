@@ -50,6 +50,7 @@ function bildeApiNach(antworten: Parameters<typeof bildeApiNachRoh>[0]) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const OHNE_BUCHUNGEN = {
@@ -93,7 +94,13 @@ describe("Akte", () => {
     expect(await screen.findByRole("heading", { name: "Muster Inkasso" })).toBeTruthy();
     expect(document.querySelector(".fm-kennzahl")?.textContent).toBe("862,34 €");
     expect(screen.getByText("Mahnverfahren")).toBeTruthy();
-    expect(screen.getByText("Ende 17.03.2025")).toBeTruthy();
+    // Die Frist der Testakte ist abgelaufen: im Überblick nicht mehr, in der Forderung schon.
+    expect(screen.queryByText("Ende 17.03.2025")).toBeNull();
+    expect(screen.getByText("Keine anstehenden Fristen.")).toBeTruthy();
+    rerender(<Akte id={ID} reiter="forderung" />);
+    const fristen = screen.getByRole("region", { name: "Fristen" });
+    expect(within(fristen).getByText("Widerspruch gegen Mahnbescheid")).toBeTruthy();
+    expect(within(fristen).getByText("17.03.2025")).toBeTruthy();
     rerender(<Akte id={ID} reiter="verlauf" />);
     expect(await screen.findByRole("button", { name: "Stornieren" })).toBeTruthy();
     rerender(<Akte id={ID} reiter="forderung" />);
@@ -350,7 +357,8 @@ describe("Akte", () => {
     expect(screen.getByText("Mahnverfahren")).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
     rerender(<Akte id={ID} reiter="forderung" />);
-    expect(screen.getAllByText(hinweis)).toHaveLength(1);
+    // In der Forderung statt der Verjährung und statt der vollständigen Liste der Fristen.
+    expect(screen.getAllByText(hinweis)).toHaveLength(2);
     expect(screen.queryByText("Verjährung tritt nicht von selbst ein.")).toBeNull();
     rerender(<Akte id={ID} reiter="einstellungen" />);
     fireEvent.click(
@@ -799,6 +807,7 @@ describe("Akte", () => {
   });
 
   it("zeigt am Merkmal „ruht“, dass Fristen und Verjährung weiterlaufen", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2025-03-01T10:00:00") });
     const ruhend = { ...DETAIL, status: { ...DETAIL.status, merkmale: ["ruhend"] } };
     bildeApiNach({ [`/api/verbindlichkeiten/akten/${ID}`]: ruhend });
     render(<Akte id={ID} />);
@@ -1520,6 +1529,30 @@ describe("Akte", () => {
       render(<Akte id={ID} reiter="wiedervorlagen" ziel={`wv-${wv}`} />);
       await screen.findByText("Erfundener Betreff");
       await waitFor(() => expect(document.activeElement?.id).toBe(`wv-${wv}`));
+    });
+
+    it("klappt die erledigten auf, wenn das Ziel dort steht", async () => {
+      const wv = "8f7e6d5c-4b3a-4291-8e7d-6c5b4a392817";
+      bildeApiNach({
+        [`/api/verbindlichkeiten/akten/${ID}`]: DETAIL,
+        [`/api/verbindlichkeiten/akten/${ID}/wiedervorlagen`]: [
+          {
+            id: wv,
+            betreff: "Erfundener erledigter Betreff",
+            kategorie: "kontrolle",
+            faellig_am: "2025-05-02",
+            erledigt_am: "2025-05-03",
+            notiz: null,
+            notiz_nicht_lesbar: false,
+            stand: "erledigt",
+            angelegt_am: "2025-05-01T10:00:00Z",
+          },
+        ],
+      });
+      render(<Akte id={ID} reiter="wiedervorlagen" ziel={`wv-${wv}`} />);
+      await screen.findByText("Erfundener erledigter Betreff");
+      await waitFor(() => expect(document.activeElement?.id).toBe(`wv-${wv}`));
+      expect(document.activeElement?.closest("details")?.open).toBe(true);
     });
   });
 

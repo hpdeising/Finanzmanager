@@ -33,7 +33,7 @@ import { Aufteilung } from "./StandUebernommen";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
 import { BestandteilFormular } from "./formulare";
-import { BESTANDTEILART, FEHLEND, ZINSREGELTYP } from "./texte";
+import { BESTANDTEILART, FEHLEND, FRISTART, ZINSREGELTYP } from "./texte";
 import { Titel } from "./Titel";
 import { Ueberblick } from "./Ueberblick";
 import { Verlauf } from "./Verlauf";
@@ -357,6 +357,9 @@ export function Akte({
   useEffect(() => {
     if (!geladen || !ziel) return;
     const springe = (element: HTMLElement) => {
+      // Ein Ziel in einem zugeklappten Teil, etwa eine erledigte Wiedervorlage: erst aufklappen.
+      const zu = element.closest("details");
+      if (zu !== null) zu.open = true;
       if (!element.matches("a[href], button, input, select, textarea, [tabindex]")) {
         element.setAttribute("tabindex", "-1");
       }
@@ -430,8 +433,8 @@ export function Akte({
       )}
 
       {reiter === "forderung" && (
-        <div className="fm-reiterinhalt">
-          <section aria-labelledby="bestandteile" className="kern-stack">
+        <div className="fm-kacheln">
+          <section aria-labelledby="bestandteile" className="kern-stack fm-ganz">
             <h2 className="kern-heading-medium" id="bestandteile">
               Bestandteile
             </h2>
@@ -446,7 +449,7 @@ export function Akte({
             {bearbeitbar && <BestandteilFormular akteId={id} fertig={lade} />}
           </section>
 
-          <section aria-labelledby="verjaehrung" className="kern-stack">
+          <section aria-labelledby="verjaehrung" className="kern-stack fm-breit">
             <h2 className="kern-heading-medium" id="verjaehrung">
               Verjährung
             </h2>
@@ -472,8 +475,45 @@ export function Akte({
             )}
           </section>
 
-
           <Titel akte={akte} fertig={lade} />
+
+          {/* Alle Fristen, auch abgelaufene; der Überblick zeigt nur die anstehenden (Kap. 10). */}
+          <section aria-labelledby="fristen" className="kern-stack fm-breit">
+            <h2 className="kern-heading-medium" id="fristen">
+              Fristen
+            </h2>
+            {akte.hinweis_oeffentlich_rechtlich ? (
+              <Meldung art="info">{akte.hinweis_oeffentlich_rechtlich}</Meldung>
+            ) : akte.fristen && akte.fristen.length > 0 ? (
+              <div className="kern-table-responsive">
+                <table className="kern-table">
+                  <caption className="kern-sr-only">Alle Fristen der Akte</caption>
+                  <thead className="kern-table__header">
+                    <tr>
+                      <th scope="col">Frist</th>
+                      <th scope="col">Ende</th>
+                      <th scope="col">Art</th>
+                      <th scope="col">Norm</th>
+                      <th scope="col">Hinweis</th>
+                    </tr>
+                  </thead>
+                  <tbody className="kern-table__body">
+                    {akte.fristen.map((f) => (
+                      <tr key={`${f.name}-${f.ende}`}>
+                        <td className="kern-table__cell">{f.name}</td>
+                        <td className="kern-table__cell">{formatiereDatum(f.ende)}</td>
+                        <td className="kern-table__cell">{FRISTART[f.art]}</td>
+                        <td className="kern-table__cell">{f.norm}</td>
+                        <td className="kern-table__cell">{f.hinweis ?? "–"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="kern-body">Keine Fristen.</p>
+            )}
+          </section>
 
           <VertreterUndAktenzeichen akte={akte} fertig={lade} />
 
@@ -485,7 +525,7 @@ export function Akte({
           />
 
           {b && b.abschnitte.length > 0 && (
-            <details className="kern-details">
+            <details className="kern-details fm-ganz">
               <summary className="kern-details__header">
                 <span className="kern-title">Rechenweg der Zinsen</span>
               </summary>
@@ -554,8 +594,12 @@ export function Akte({
       )}
 
       {reiter === "einstellungen" && (
-        <div className="fm-reiterinhalt">
-          {akte.stufe !== "eigentuemer" && <FremdeAkte stufe={akte.stufe} />}
+        <div className="fm-kacheln">
+          {akte.stufe !== "eigentuemer" && (
+            <div className="fm-ganz">
+              <FremdeAkte stufe={akte.stufe} />
+            </div>
+          )}
           <OeffentlichRechtlich
             akteId={id}
             wert={akte.oeffentlich_rechtlich}
@@ -575,7 +619,7 @@ export function Akte({
             />
           )}
           {!gesperrt && eigentuemer && (
-            <div className="fm-abseits kern-stack">
+            <div className="fm-ganz fm-kacheln fm-gefahrzone">
               <AkteLoeschen
                 akteId={id}
                 glaeubigerName={akte.glaeubiger_name}
