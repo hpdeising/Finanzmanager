@@ -10,6 +10,7 @@ import { Aktentexte } from "./Aktentexte";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const ID = "0b6c1e9e-8a8f-4c55-9a55-1f0d6f3c2b11";
@@ -36,8 +37,31 @@ describe("Aktentexte", () => {
       "Notiz",
       "Einschätzung",
     ]);
-    expect(document.querySelector("dd.fm-mehrzeilig")).toBeTruthy();
+    // Notiz und Einschätzung auf sechs Zeilen gekürzt, der Rechtsgrund auf zwei.
+    expect(screen.getByText("Kaufvertrag vom 02.01.2023").className).toMatch(/fm-kurz-2/);
+    expect(screen.getByText(/^Erste Zeile/).className).toMatch(/fm-mehrzeilig.*fm-kurz-6/);
     expect(await barrieren(document.body)).toEqual([]);
+  });
+
+  it("zeigt eine lange Notiz erst auf Wunsch ganz", async () => {
+    // happy-dom misst nicht: Die gekürzte Notiz ist hier höher als ihr Rahmen.
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("fm-kurz-6") && /Zweite/.test(this.textContent ?? "")
+        ? 200
+        : 40;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
+    bildeApiNach({ [PFAD]: TEXTE });
+    render(<Aktentexte akteId={ID} bearbeiten />);
+    const knopf = await screen.findByRole("button", { name: "Ganzen Text anzeigen" });
+    const notiz = document.getElementById(knopf.getAttribute("aria-controls") ?? "")!;
+    expect(notiz.textContent).toBe("Erste Zeile\nZweite Zeile");
+    fireEvent.click(knopf);
+    expect(notiz.className).not.toMatch(/fm-kurz-6/);
+    expect(knopf.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("button", { name: /Ganzen Text|Weniger/ })).toHaveLength(1);
   });
 
   it("zeigt einen Text, der sich nicht öffnen lässt, als „nicht lesbar“", async () => {

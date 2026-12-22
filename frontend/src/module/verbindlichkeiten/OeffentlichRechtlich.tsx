@@ -37,7 +37,16 @@ export function OeffentlichRechtlich({
   }
 
   return (
-    <div className="kern-stack">
+    <section aria-labelledby="oeffentlich-rechtlich" className="kern-stack">
+      <h2 className="kern-heading-medium" id="oeffentlich-rechtlich">
+        Öffentlich-rechtliche Forderung
+      </h2>
+      {/* Wortlaut nach E-59; Vorschlag. */}
+      <p className="fm-klein fm-leise">
+        Für eine öffentlich-rechtliche Forderung berechnet das Programm weder Verjährung noch
+        Rechtsbehelfsfristen, sondern zeigt einen Hinweis. Zinsen, Anrechnung und Restschuld
+        rechnet es wie bei jeder Akte.
+      </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <div>
         <button
@@ -52,6 +61,6 @@ export function OeffentlichRechtlich({
           </span>
         </button>
       </div>
-    </div>
+    </section>
   );
 }

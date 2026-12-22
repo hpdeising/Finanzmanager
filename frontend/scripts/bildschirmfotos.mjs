@@ -114,6 +114,13 @@ const KACHELN_OHNE_SCROLLEN = ["1920x1080", "1366x768"];
 /** Reiter der Aktenseite außer dem Überblick, der die Adresse der Akte selbst hat. */
 const REITER = ["verlauf", "wiedervorlagen", "forderung", "notizen", "dokumente", "einstellungen"];
 
+/** Größen, in denen der Auftrag zur Aktenseite vom 21.12.2026 jeden Reiter sehen will. */
+const REITERGROESSEN = [
+  { name: "1920x1080", width: 1920, height: 1080 },
+  { name: "1440x900", width: 1440, height: 900 },
+  { name: "390x844", width: 390, height: 844 },
+];
+
 /** Seiten mit Anmeldung, in dieser Reihenfolge fotografiert. */
 const SEITEN = [
   { name: "uebersicht", hash: "#/", ueberschrift: "Übersicht" },
@@ -507,6 +514,38 @@ async function neuerKontext(browser, groesse) {
   const seite = await kontext.newPage();
   const konsole = protokolliere(seite);
   return { kontext, seite, konsole };
+}
+
+/**
+ * Jeder Reiter der Aktenseite bei 1920, 1440 und 390 px, nach den Abläufen und damit mit
+ * Verlauf, Wiedervorlagen, Dokumenten und Notizen. Prüft Zielgrößen und waagerechtes Scrollen.
+ */
+async function alleReiter(browser, akte) {
+  for (const groesse of REITERGROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    for (const reiter of ["ueberblick", ...REITER]) {
+      await oeffne(seite, reiter === "ueberblick" ? akte : `${akte}/${reiter}`, null);
+      // Teile, die erst nach der Akte laden, sollen auf dem Foto stehen.
+      await seite.getByText("Lädt …").first().waitFor({ state: "detached" });
+      if (reiter === "einstellungen") {
+        await seite.locator("section[aria-labelledby='wer-sieht'] p").first().waitFor();
+      }
+      await ruhig(seite);
+      await foto(seite, groesse, `reiter-${reiter}`);
+      for (const fund of await zuKleineZiele(seite)) {
+        melde(`Reiter ${reiter} bei ${groesse.name}: Ziel zu klein: ${fund}`);
+      }
+      const mehr = await ueberstand(seite);
+      if (mehr > 0) {
+        melde(`Reiter ${reiter} bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+      }
+    }
+    for (const text of konsole) {
+      melde(`Konsole bei den Reitern (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
 }
 
 /** Erfundene Texte der Beispielakte; die Notiz mit Absätzen und einem langen Wort. */
@@ -1251,6 +1290,14 @@ const WIEDERVORLAGEN = [
     notiz: "Zusage kam telefonisch; schriftliche Bestätigung fehlt noch.",
   },
   { ort: "akte", betreff: "Unterlagen nachreichen", kategorie: "eigene_frist", tage: 3 },
+  // Wird gleich erledigt, damit der Reiter die zugeklappten erledigten zeigt.
+  {
+    ort: "akte",
+    betreff: "Forderungsaufstellung anfordern",
+    kategorie: "wiedervorlage",
+    tage: -9,
+    erledigen: true,
+  },
   {
     ort: "glaeubiger",
     betreff: "Auskunft über gespeicherte Daten abwarten",
@@ -1268,7 +1315,7 @@ async function trageEin(bereich, w, liste = bereich) {
   if (liste === bereich) {
     await bereich.getByText("Gespeichert.").waitFor();
   }
-  await liste.getByRole("cell").filter({ hasText: w.betreff }).waitFor();
+  await liste.getByText(w.betreff, { exact: true }).first().waitFor();
 }
 
 /**
@@ -1317,6 +1364,17 @@ async function wiedervorlagenAblauf(browser, akte) {
         }
         await trageEin(dialog, w, anAkte);
         await dialog.waitFor({ state: "detached" });
+      }
+      for (const w of WIEDERVORLAGEN.filter((w) => w.erledigen)) {
+        await anAkte
+          .locator("li")
+          .filter({ hasText: w.betreff })
+          .getByRole("button", { name: "Erledigt" })
+          .click();
+        await seite
+          .getByRole("region", { name: /^Erledigte Wiedervorlagen/ })
+          .getByText(w.betreff, { exact: true })
+          .waitFor({ state: "attached" });
       }
     }
     await anAkte.getByText("Überfällig", { exact: true }).waitFor();
@@ -1935,6 +1993,7 @@ async function alleSeiten(browser) {
   await erlassAblauf(browser, akte);
   await wiedervorlagenAblauf(browser, akte);
   await liquiditaetAblauf(browser);
+  await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
   const pruefungen = [

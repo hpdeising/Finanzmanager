@@ -13,10 +13,12 @@ import { Ueberblick } from "./Ueberblick";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const BASIS = `/api/verbindlichkeiten/akten/${ID}`;
 const AKTE = DETAIL as unknown as Schemas["AkteSeite"];
+type Frist = Schemas["FristAusgabe"];
 const WIEDERVORLAGE = {
   kategorie: "wiedervorlage",
   erledigt_am: null,
@@ -93,6 +95,7 @@ function karte(name: string): HTMLElement {
 
 describe("Überblick", () => {
   it("zeigt die drei nächsten offenen Wiedervorlagen, Fristen und den Weg zu allen", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2025-03-10T10:00:00") });
     bildeApiNach({
       [`${BASIS}/wiedervorlagen`]: WIEDERVORLAGEN,
       [`POST ${BASIS}/chronik`]: [],
@@ -117,7 +120,50 @@ describe("Überblick", () => {
     expect(within(an).getByText("Ende 17.03.2025")).toBeTruthy();
     expect(within(an).getByText("Widerspruch gegen Mahnbescheid")).toBeTruthy();
     expect(within(an).getByText("§ 692 Abs. 1 Nr. 3, § 694 Abs. 1 ZPO")).toBeTruthy();
+    expect(within(an).queryByRole("link", { name: "Alle Fristen, auch abgelaufene" })).toBeNull();
     expect(await barrieren(document.body)).toEqual([]);
+  });
+
+  it("zeigt nur Fristen, die heute oder später enden, Notfristen oben (Kap. 10)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2025-03-10T10:00:00") });
+    const frist = (name: string, ende: string, art: Frist["art"]): Frist => ({
+      name,
+      norm: "§ 1 Erfundene Norm",
+      ausloeser: "zustellung_mahnbescheid",
+      ende,
+      art,
+      warnstufen: [],
+      hinweis: null,
+    });
+    bildeApiNach({ [`${BASIS}/wiedervorlagen`]: [], [`POST ${BASIS}/chronik`]: [] });
+    zeige({
+      ...AKTE,
+      fristen: [
+        frist("Abgelaufene Frist", "2025-03-09", "notfrist"),
+        frist("Spätere Frist", "2025-04-01", "materiell"),
+        frist("Frist bis heute", "2025-03-10", "prozessual"),
+        frist("Spätere Notfrist", "2025-05-02", "notfrist"),
+      ],
+    });
+    const an = karte("Was steht an?");
+    await within(an).findByText("Keine offenen Wiedervorlagen.");
+    const namen = within(an)
+      .getAllByRole("listitem")
+      .map((li) => li.children[1]?.textContent);
+    expect(namen).toEqual(["Spätere Notfrist", "Frist bis heute", "Spätere Frist"]);
+    expect(within(an).queryByText("Abgelaufene Frist")).toBeNull();
+    const alle = within(an).getByRole("link", { name: "Alle Fristen, auch abgelaufene" });
+    expect(alle.getAttribute("href")).toBe(`#/akten/${ID}/forderung?ziel=fristen`);
+  });
+
+  it("sagt, wenn alle Fristen abgelaufen sind, und verweist auf die Liste", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2025-03-18T10:00:00") });
+    bildeApiNach({ [`${BASIS}/wiedervorlagen`]: [], [`POST ${BASIS}/chronik`]: [] });
+    zeige();
+    const an = karte("Was steht an?");
+    expect(await within(an).findByText("Keine anstehenden Fristen.")).toBeTruthy();
+    expect(within(an).queryByText("Widerspruch gegen Mahnbescheid")).toBeNull();
+    expect(within(an).getByRole("link", { name: "Alle Fristen, auch abgelaufene" })).toBeTruthy();
   });
 
   it("erledigt eine Wiedervorlage heute und lädt die Akte neu", async () => {
