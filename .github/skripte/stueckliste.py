@@ -30,7 +30,17 @@ Stueckliste = dict[str, Any]
 UEBERSCHRIFT = re.compile(r"^={78}\n(.+)\n={78}$", re.M)
 PAKET = re.compile(r"^(\S+) ([0-9]\S*) \(.+\)$")
 RUST_CRATE = re.compile(r"^=== Rust-Crate (\S+) (\S+)", re.M)
-OPENSSL = re.compile(r"^=== OpenSSL ([0-9.]*[0-9])", re.M)
+EINGEBAUT = re.compile(r"^=== (\S+) (\S+) \(.+\), statisch eingebaut ===$", re.M)
+LIBPQ = re.compile(r"^PostgreSQL ([0-9.]+): libpq ", re.M)
+# Bibliotheken ohne eigenen Abschnitt „=== …, statisch eingebaut ===“: Hinweise stehen anderswo.
+# rust-std hat eine eigene Überschrift, lxml und PyYAML bringen ihre Texte selbst mit, python und
+# die Werkzeuge aus dem PostgreSQL-Image sind keine Bibliotheken eines Pakets.
+OHNE_ABSCHNITT = frozenset(
+    {
+        *("libexslt", "libiconv", "libxml2", "libxslt", "libyaml", "zlib"),
+        *("libpq", "pg_dump", "pg_restore", "python", "rust-std"),
+    }
+)
 # Schrift in @kern-ux/native unter eigener Lizenz (frontend/lizenzen/fira-sans/HERKUNFT.md).
 FIRA_SANS = "Fira Sans"
 
@@ -171,6 +181,21 @@ def pruefe_aufbau(liste: Stueckliste) -> None:
             raise StuecklisteError(f"Abhängigkeit zeigt ins Leere: {', '.join(sorted(offen))}")
 
 
+def pruefe_eingebaute(purls: set[str], lizenzen: str) -> None:
+    """In Wheels eingebaute Bibliotheken: Stückliste und Lizenztexte nennen dieselben (E-20).
+
+    Beide Richtungen: Fehlt der Lizenztext einer Bibliothek der Stückliste, bricht der Lauf
+    genauso ab wie bei einem Text ohne Eintrag oder bei verschiedenen Fassungen.
+    """
+    generisch = (p.removeprefix("pkg:generic/") for p in purls if p.startswith("pkg:generic/"))
+    in_liste = {p for p in generisch if p.split("@")[0] not in OHNE_ABSCHNITT}
+    mit_text = {f"{name.lower()}@{fassung}" for name, fassung in EINGEBAUT.findall(lizenzen)}
+    if ohne_text := sorted(in_liste - mit_text):
+        raise StuecklisteError(f"In THIRD-PARTY-LICENSES fehlt der Text zu: {', '.join(ohne_text)}")
+    if ohne_eintrag := sorted(mit_text - in_liste):
+        raise StuecklisteError(f"In der Stückliste fehlen (Text da): {', '.join(ohne_eintrag)}")
+
+
 def pruefe_backend(liste: Stueckliste, lizenzen: str) -> None:
     purls = _purls(liste)
     pakete = _genannte_pakete(lizenzen)
@@ -178,10 +203,14 @@ def pruefe_backend(liste: Stueckliste, lizenzen: str) -> None:
         raise StuecklisteError("THIRD-PARTY-LICENSES nennt keine Python-Pakete.")
     _verlange(purls, {f"pkg:pypi/{_normal(n)}@{v}" for n, v in pakete}, "Python-Pakete")
     crates = {f"pkg:cargo/{n}@{v}" for n, v in RUST_CRATE.findall(lizenzen)}
-    openssl = {f"pkg:generic/openssl@{v}" for v in OPENSSL.findall(lizenzen)}
-    _verlange(purls, crates | openssl, "native Bibliotheken laut THIRD-PARTY-LICENSES")
+    _verlange(purls, crates, "Rust-Crates laut THIRD-PARTY-LICENSES")
+    pruefe_eingebaute(purls, lizenzen)
     namen = {p.split("@")[0] for p in purls}
     _verlange(namen, {f"pkg:generic/{n}" for n in ("pg_dump", "pg_restore", "libpq")}, "E-48")
+    libpq = {f"pkg:generic/libpq@{v}" for v in LIBPQ.findall(lizenzen)}
+    if not libpq:
+        raise StuecklisteError("THIRD-PARTY-LICENSES nennt die libpq von pg_dump nicht.")
+    _verlange(purls, libpq, "libpq laut THIRD-PARTY-LICENSES")
     _verlange(namen, {"pkg:deb/debian/libc6", "pkg:deb/debian/libpq5"}, "Basis-Image")
 
 

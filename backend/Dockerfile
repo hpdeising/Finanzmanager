@@ -40,12 +40,14 @@ RUN apt-get update \
         libpq5 libgssapi-krb5-2 libldap-2.5-0 liblz4-1 libzstd1 \
     && rm -rf /var/lib/apt/lists/*
 
-# pg_dump und pg_restore bringen die libpq von PostgreSQL 18 mit. Sie liegt getrennt von der
-# libpq der Anwendung; nur die beiden Werkzeuge finden sie, über ihre Aufrufe in /usr/local/bin.
+# pg_dump und pg_restore bringen die libpq aus dem PostgreSQL-Image mit. Sie ist neuer als die
+# Werkzeuge: Das Image liefert zu PostgreSQL 18 die jeweils jüngste libpq, derzeit 19.0. Sie liegt
+# getrennt von der libpq der Anwendung; nur die beiden Werkzeuge finden sie, über ihre Aufrufe in
+# /usr/local/bin.
 COPY --from=postgres /usr/lib/postgresql/18/bin/pg_dump /usr/lib/postgresql/18/bin/pg_restore /usr/lib/postgresql/18/bin/
 COPY --from=postgres /usr/lib/*-linux-gnu/libpq.so.5* /usr/lib/postgresql/18/lib/
 COPY --from=postgres /usr/share/doc/postgresql-client-18/copyright /tmp/lizenzen/postgresql-client-18
-COPY --from=postgres /usr/share/doc/libpq5/copyright /tmp/lizenzen/libpq5-18
+COPY --from=postgres /usr/share/doc/libpq5/copyright /tmp/lizenzen/libpq5
 RUN for werkzeug in pg_dump pg_restore; do \
         printf '#!/bin/sh\nLD_LIBRARY_PATH=/usr/lib/postgresql/18/lib exec /usr/lib/postgresql/18/bin/%s "$@"\n' \
             "$werkzeug" > "/usr/local/bin/$werkzeug" \
@@ -61,11 +63,13 @@ COPY vorlagen/ /app/vorlagen/
 WORKDIR /app/backend
 
 # Lizenzhinweise Dritter (Fachkonzept 11.3): Python-Pakete wie auf der Seite „Lizenzen“, dazu
-# pg_dump, pg_restore und ihre libpq. psycopg muss die C-Erweiterung mit Debians libpq nutzen.
+# pg_dump, pg_restore und ihre libpq; deren Fassung nennt die Bibliothek selbst. psycopg muss die
+# C-Erweiterung mit Debians libpq nutzen.
 RUN python -c "import psycopg; assert psycopg.pq.__impl__ == 'c', psycopg.pq.__impl__" \
+    && libpq="$(python -c 'import ctypes; n = ctypes.CDLL("/usr/lib/postgresql/18/lib/libpq.so.5").PQlibVersion(); print(f"{n // 10000}.{n % 10000}")')" \
     && python -m app.kern.web.lizenzdatei /app/THIRD-PARTY-LICENSES \
         --nativ "PostgreSQL 18: pg_dump und pg_restore (aus dem PostgreSQL-Image)=/tmp/lizenzen/postgresql-client-18" \
-        --nativ "PostgreSQL 18: libpq für pg_dump und pg_restore (aus dem PostgreSQL-Image)=/tmp/lizenzen/libpq5-18" \
+        --nativ "PostgreSQL $libpq: libpq für pg_dump und pg_restore (aus dem PostgreSQL-Image)=/tmp/lizenzen/libpq5" \
     && rm -rf /tmp/lizenzen
 
 # Ablage der verschlüsselten Dokumente (FINANZMANAGER_DOKUMENTE, Fachkonzept 11.1). Ein neues

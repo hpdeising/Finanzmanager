@@ -119,6 +119,55 @@ def test_jedes_laufzeitpaket_mit_rust_ist_erfasst() -> None:
     assert mit_rust == set(RUST_PAKETE)
 
 
+@dataclass(frozen=True)
+class CTeile:
+    """Eingebaute Bibliothek in C, deren Text das Paket nicht mitliefert (siehe HERKUNFT.md)."""
+
+    version: str
+    kopf: str
+    texte: tuple[str, ...]
+
+
+C_PAKETE: dict[str, CTeile] = {
+    "cffi": CTeile(
+        version="2.1.1",
+        kopf="=== libffi 3.4.6 (MIT), statisch eingebaut ===",
+        texte=(
+            "libffi - Copyright (c) 1996-2024  Anthony Green, Red Hat, Inc and others.",
+            "The above copyright notice and this permission notice shall be",
+            "Copyright (c) 2002, 2007  Bo Thorsen",
+            "Doug Lea and released to the public domain",
+        ),
+    ),
+    "argon2-cffi-bindings": CTeile(
+        version="26.2.0",
+        kopf="=== libargon2 20190702-27-gf57e61e (Apache-2.0), statisch eingebaut ===",
+        texte=(
+            "Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson, and Samuel Neves",
+            "Apache License",
+            "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("paket", sorted(C_PAKETE))
+def test_texte_der_eingebauten_c_bibliotheken_kommen_mit(paket: str) -> None:
+    """libffi und libargon2 stecken in den Wheels, ihre Lizenztexte nicht (E-20)."""
+    teile = C_PAKETE[paket]
+    [hinweis] = [h for h in lizenzhinweise() if normiert(h.name) == paket]
+    assert hinweis.version == teile.version, (
+        f"{paket} ist jetzt {hinweis.version}: Texte nach backend/lizenzen/{paket}/HERKUNFT.md "
+        "neu bestimmen und C_PAKETE anpassen"
+    )
+    stelle = hinweis.text.index(teile.kopf)
+    # Der eigene Text des Pakets steht davor.
+    assert hinweis.text[:stelle].strip()
+    for text in teile.texte:
+        assert text in hinweis.text[stelle:]
+    assert "HERKUNFT" not in hinweis.text
+
+
 def test_verweis_fuehrt_nur_nach_gemeinsam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     gemeinsam = tmp_path / "_gemeinsam"
     gemeinsam.mkdir()
