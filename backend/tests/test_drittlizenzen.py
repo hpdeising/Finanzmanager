@@ -49,8 +49,22 @@ def test_hinweis_auf_die_quelltexte_am_release() -> None:
     assert kopf < texte["lxml"].index(RELEASE) < texte["lxml"].index("Vermerk in lib/iconv.c")
     assert not [name for name, text in texte.items() if "{{" in text]
     # psycopg-c gibt es nur im Image (E-48); der Hinweis liegt trotzdem bereit.
-    [hinweis] = lizenzen._ergaenzung("psycopg-c")  # pyright: ignore[reportPrivateUsage]
+    hinweis = lizenzen._ergaenzung("psycopg-c")[0]  # pyright: ignore[reportPrivateUsage]
     assert RELEASE in hinweis
+
+
+def test_gpl_liegt_der_lgpl_3_bei() -> None:
+    """Die LGPL 3.0 verlangt in Abschnitt 4 b neben ihrem eigenen Text auch den der GPL 3.0."""
+    betroffen = {normiert(h.name): h.text for h in lizenzhinweise() if "LGPL-3" in h.lizenz}
+    assert "psycopg" in betroffen
+    # psycopg-c gibt es nur im Image (E-48).
+    betroffen["psycopg-c"] = "\n".join(
+        lizenzen._ergaenzung("psycopg-c")  # pyright: ignore[reportPrivateUsage]
+    )
+    for name, text in betroffen.items():
+        ab = text.index("=== GNU General Public License, Version 3 ===")
+        assert "GNU GENERAL PUBLIC LICENSE\n                       Version 3" in text[ab:], name
+        assert "END OF TERMS AND CONDITIONS" in text[ab:], name
 
 
 def test_text_zu_elementtree_in_lxml() -> None:
