@@ -76,6 +76,27 @@ def test_text_zu_elementtree_in_lxml() -> None:
     assert "OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE." in lxml.text[ab:]
 
 
+def test_text_zu_cpython_in_lxml(tmp_path: Path) -> None:
+    """lxml enthält Code aus CPython (PSF-2.0) und verweist dafür nur auf eine Adresse. Der Text
+    steht auf der Seite „Lizenzen“ und in THIRD-PARTY-LICENSES vollständig."""
+    ziel = tmp_path / "THIRD-PARTY-LICENSES"
+    assert lizenzdatei.main([str(ziel)]) == 0
+    [lxml] = [h for h in lizenzhinweise() if h.name == "lxml"]
+    for text in (lxml.text, ziel.read_text(encoding="utf-8")):
+        ab = text.index("=== CPython: Teile davon in lxml ===")
+        for zeile in (
+            "lxml/html/_difflib.py",
+            "PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2",
+            'i.e., "Copyright (c) 2001 Python Software Foundation; All Rights Reserved"',
+            "8. By copying, installing or otherwise using Python, Licensee",
+            "BEOPEN.COM LICENSE AGREEMENT FOR PYTHON 2.0",
+            "CNRI LICENSE AGREEMENT FOR PYTHON 1.6.1",
+            "CWI LICENSE AGREEMENT FOR PYTHON 0.9.0 THROUGH 1.2",
+            "Copyright (c) 1999-2008 by Fredrik Lundh",
+        ):
+            assert zeile in text[ab:], zeile
+
+
 @dataclass(frozen=True)
 class RustTeile:
     """Was die Ergänzung unter ``backend/lizenzen/<paket>/`` abdeckt (siehe HERKUNFT.md dort)."""
