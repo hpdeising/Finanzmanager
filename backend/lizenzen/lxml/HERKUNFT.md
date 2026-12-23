@@ -62,9 +62,11 @@ So geht der Neubau, mit den Dateien vom Release und einem C-Compiler:
 2. Dort einen Ordner `libs` anlegen, mit den Archiven von libxml2, libxslt und zlib und dem der
    geänderten libiconv, diese unter einer eigenen Nummer, etwa `libiconv-1.18.99.tar.gz`: Zu den
    Namen der Originale prüft `buildlibxml.py` die Prüfsumme.
-3. Mit `STATIC_DEPS=true ZLIB_VERSION=1.4 LIBICONV_VERSION=1.18.99 LIBXML2_VERSION=2.14.6
-   LIBXSLT_VERSION=1.1.43` als Umgebung `python setup.py bdist_wheel` aufrufen (`setuptools` und
-   `wheel` nötig, Cython nicht).
+3. Mit `CFLAGS=-fPIC STATIC_DEPS=true ZLIB_VERSION=1.4 LIBICONV_VERSION=1.18.99
+   LIBXML2_VERSION=2.14.6 LIBXSLT_VERSION=1.1.43` als Umgebung `python setup.py bdist_wheel`
+   aufrufen (`setuptools` und `wheel` nötig, Cython nicht). Ohne `-fPIC` scheitert das Linken.
+
+Ausprobiert am 23.12.2026 mit diesen Archiven unter Linux (x86_64) und Python 3.12.
 
 ## Bei einer neuen Version
 
