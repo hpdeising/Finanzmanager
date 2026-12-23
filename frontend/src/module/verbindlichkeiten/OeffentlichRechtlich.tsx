@@ -41,7 +41,7 @@ export function OeffentlichRechtlich({
       <h2 className="kern-heading-medium" id="oeffentlich-rechtlich">
         Öffentlich-rechtliche Forderung
       </h2>
-      {/* Nach E-59 und Kap. 5.4, 9; Vorschlag. Der Satz gilt für beide Einstellungen von P-26
+      {/* Nach E-59 und Kap. 5.4, 9. Der Satz gilt für beide Einstellungen von P-26
           (nur_hinweis, wie_jede_akte) und entscheidet den Prüfpunkt nicht. */}
       <p className="fm-klein fm-leise">
         Für eine öffentlich-rechtliche Forderung zeigt das Programm je nach Einstellung statt

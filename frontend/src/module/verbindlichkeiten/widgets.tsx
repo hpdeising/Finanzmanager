@@ -311,8 +311,7 @@ function Zinszuwachs() {
             Beim heutigen Stand laufen in 30 Tagen rund{" "}
             <strong>{formatiereBetrag(daten.gesamt)}</strong> Zinsen auf.
           </p>
-          {/* Die Liste nennt nur Akten, bei denen Zinsen laufen (Kap. 10); der Satz ohne
-              Akte ist ein Vorschlag für den Wortlaut. */}
+          {/* Die Liste nennt nur Akten, bei denen Zinsen laufen (Kap. 10). */}
           {daten.je_akte.length === 0 ? (
             <p className="kern-body">Bei keiner Akte laufen derzeit Zinsen.</p>
           ) : (

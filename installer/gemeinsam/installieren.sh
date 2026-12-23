@@ -336,7 +336,7 @@ https_startfehler() {
 
 # Pfad für die Konfiguration einer MCP-App (M9c, Fachkonzept 11.1, E-64): der Ordner dieser
 # Installation. Der Zugang selbst bleibt aus, bis die Person ihn auf der Seite „Zugang“
-# freischaltet. Wortlaut: Vorschlag (M9c PR 8).
+# freischaltet.
 sprachmodell_hinweis() {
     echo "Sprachmodelle (optional, bis zum Freischalten aus): Den Eintrag für die MCP-App zeigt"
     echo "die Seite „Zugang“ nach dem Freischalten. <Installationsverzeichnis> ist dieser Ordner:"
@@ -735,7 +735,7 @@ installieren() {
     echo
     echo "Der Finanzmanager läuft: $adresse"
     # Einmalcode und Hinweis zur Einrichtung nur, solange es noch etwas einzurichten gibt, auch
-    # im Update, das dieses Skript aufruft. Wortlaut der Zusätze: Vorschlag.
+    # im Update, das dieses Skript aufruft.
     eingerichtet="$(haushalt_eingerichtet)"
     if [ "$eingerichtet" != ja ]; then
         zeige_einmalcode "$einmalcode"

@@ -450,7 +450,7 @@ function Invoke-FmInstallation {
     Write-Host ""
     Write-Host "Der Finanzmanager laeuft: $adresse"
     # Einmalcode und Hinweis zur Einrichtung nur, solange es noch etwas einzurichten gibt, auch im
-    # Update, das install.ps1 aufruft. Wortlaut der Zusaetze: Vorschlag.
+    # Update, das install.ps1 aufruft.
     $eingerichtet = Get-FmHaushaltEingerichtet
     if ($eingerichtet -ne "ja") {
         Write-Host "Einmalcode fuer die Einrichtung des Haushalts: $einmalcode"
@@ -483,7 +483,6 @@ function Get-FmHaushaltEingerichtet {
 
 # Pfad fuer die Konfiguration einer MCP-App (M9c, Fachkonzept 11.1, E-64): der Ordner dieser
 # Installation, mit Schraegstrichen, damit er ohne Maskierung in die JSON-Datei der App passt.
-# Wortlaut: Vorschlag (M9c PR 8).
 function Show-FmSprachmodellHinweis {
     Write-Host "Sprachmodelle (optional, bis zum Freischalten aus): Den Eintrag fuer die MCP-App zeigt"
     Write-Host "die Seite 'Zugang' nach dem Freischalten. <Installationsverzeichnis> ist dieser Ordner:"

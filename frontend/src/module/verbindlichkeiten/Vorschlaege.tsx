@@ -4,7 +4,6 @@
 // dieselbe Logik wie das Erfassen in der Oberfläche; scheitert es, bleibt der Vorschlag offen,
 // mit der Meldung des Erfassens. Lässt sich ein Vorschlag nicht lesen, kann sie ihn nur
 // verwerfen.
-// Wortlaute dieser Seite und des Hinweises: Vorschlag (M9c), noch nicht entschieden.
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
