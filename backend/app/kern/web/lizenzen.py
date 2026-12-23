@@ -8,7 +8,9 @@ Lizenzen erlaubt sind, prüft ``tests/test_lizenzen.py``; hier werden sie nur an
 Den Lizenztext liefert das Paket in seinen Metadaten. Was dort fehlt, ergänzt
 ``backend/lizenzen/<paket>/`` (Herkunft in der ``HERKUNFT.md`` daneben): den ganzen Text, wenn das
 Paket keinen mitbringt, oder die Texte eingebauter nativer Bibliotheken. Dieselben Hinweise
-schreibt ``lizenzdatei.py`` beim Bau des Images in ``THIRD-PARTY-LICENSES``.
+schreibt ``lizenzdatei.py`` beim Bau des Images in ``THIRD-PARTY-LICENSES``. In den Ergänzungen
+steht ``{{RELEASE}}`` für die Adresse des Releases der laufenden Fassung, an dem die Quelltexte der
+Bibliotheken unter LGPL hängen.
 """
 
 import re
@@ -28,6 +30,8 @@ HERKUNFT: Final = "HERKUNFT.md"
 GEMEINSAM: Final = ERGAENZUNGEN / "_gemeinsam"
 """Texte, die mehrere Pakete brauchen; ein Paketname kann nicht mit ``_`` beginnen."""
 VERWEIS: Final = ".verweis"
+RELEASE: Final = "{{RELEASE}}"
+RELEASES: Final = "https://github.com/hpdeising/Finanzmanager/releases/tag"
 _ANFORDERUNG = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?")
 _EXTRA = re.compile(r"""extra\s*==\s*["']([^"']+)["']""")
 _LIZENZDATEI = re.compile(r"(licen[cs]e|copying|notice)", re.IGNORECASE)
@@ -77,7 +81,7 @@ def _ergaenzung(name: str) -> list[str]:
     if not ordner.is_dir():
         return []
     return [
-        _inhalt(pfad)
+        _inhalt(pfad).replace(RELEASE, f"{RELEASES}/v{distribution(WURZEL).version}")
         for pfad in sorted(ordner.iterdir())
         if pfad.is_file() and pfad.name != HERKUNFT
     ]

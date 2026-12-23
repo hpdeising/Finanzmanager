@@ -1,7 +1,9 @@
 === libiconv 1.18 (LGPL-2.1-or-later), statisch eingebaut ===
 
 lxml enthält die Bibliothek GNU libiconv. Für sie und ihre Nutzung gilt die GNU Lesser General
-Public License, deren Text unten steht. Quelltext: https://ftp.gnu.org/gnu/libiconv/libiconv-1.18.tar.gz
+Public License, deren Text unten steht. Die Quelltexte von libiconv und lxml und die übrigen Quellen,
+aus denen lxml gebaut ist, liegen am Release dieser Fassung des Finanzmanagers:
+{{RELEASE}}
 
 === libiconv 1.18: Vermerk in lib/iconv.c ===
 

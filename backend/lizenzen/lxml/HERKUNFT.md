@@ -13,6 +13,10 @@ Abschnitt Lizenzen; E-20, Fachkonzept 11.3):
 | zlib | nur Name und Link | `3-zlib.txt` |
 | libiconv | nur Name und Link | `4-libiconv.txt` |
 
+Dazu kommt ElementTree, von dem Teile des Python-Codes in `lxml` abgeleitet sind: `LICENSES.txt`
+verweist nur auf `doc/licenses/elementtree.txt`, und diese Datei fehlt im Wheel. Der Text steht in
+`5-elementtree.txt`.
+
 ## Welche Fassungen eingebaut sind
 
 Das Wheel nennt alle selbst: libxml2 2.14.6 und libxslt 1.1.43 (`lxml.etree`), libexslt 0.8.24 und
@@ -36,6 +40,7 @@ Kommentarzeichen.
 | `2-libxslt.txt` | <https://github.com/GNOME/libxslt>, Tag `v1.1.43`, Commit `71be7a32637760d769b193d95e0c745ecb86b679`: `Copyright` (libxslt und libexslt) | `7e48e290b6bfccc2ec1b297023a1d77f2fd87417f71fbb9f50aabef40a851819` |
 | `3-zlib.txt` | <https://github.com/madler/zlib>, Tag `v1.4`, Commit `99623ef7097352da7993ba614161fd6a311e046e`: `LICENSE`, gleich der Datei im Archiv `zlib-1.4.tar.gz` | `e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2` |
 | `4-libiconv.txt` | Archiv `libiconv-1.18.tar.gz`: Vermerk aus `lib/iconv.c`, `COPYING.LIB` | `COPYING.LIB`: `20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95` |
+| `5-elementtree.txt` | Archiv `lxml-6.2.1.tar.gz` von PyPI: `doc/licenses/elementtree.txt`, gleich der Datei im Repository beim Tag `lxml-6.2.1` | `0497ae8138811ef4466ede653bab7a59feb3d3c14f9ed50fc33a00aeb5bec32e` |
 
 Die Archive von zlib (`02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584`) und
 libiconv (`3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8`) haben die SHA-256, die
@@ -44,8 +49,29 @@ libiconv (`3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8`) ha
 `timsort.h` gehört dazu, weil `xpath.c` es einbindet. Von libiconv ist nur die Bibliothek eingebaut
 (LGPL-2.1-or-later), nicht das Programm `iconv` (GPL).
 
+## Quelltexte am Release
+
+libiconv steht unter der LGPL und steckt statisch in `lxml`. Am Release liegen deshalb seine
+Quelltexte und alles, was der Bau von `lxml` mit einer geänderten libiconv braucht (Fachkonzept
+11.3). Liste mit Prüfsummen: `.github/skripte/quellarchive.toml`. `4-libiconv.txt` verweist
+darauf; für `{{RELEASE}}` setzt `app/kern/web/lizenzen.py` die Adresse des Releases ein.
+
+So geht der Neubau, mit den Dateien vom Release und einem C-Compiler:
+
+1. `lxml-6.2.1.tar.gz` entpacken und `libxml2-2.14.6-backport1.patch` in dessen Hauptordner legen.
+2. Dort einen Ordner `libs` anlegen, mit den Archiven von libxml2, libxslt und zlib und dem der
+   geänderten libiconv, diese unter einer eigenen Nummer, etwa `libiconv-1.18.99.tar.gz`: Zu den
+   Namen der Originale prüft `buildlibxml.py` die Prüfsumme.
+3. Mit `CFLAGS=-fPIC STATIC_DEPS=true ZLIB_VERSION=1.4 LIBICONV_VERSION=1.18.99
+   LIBXML2_VERSION=2.14.6 LIBXSLT_VERSION=1.1.43` als Umgebung `python setup.py bdist_wheel`
+   aufrufen (`setuptools` und `wheel` nötig, Cython nicht). Ohne `-fPIC` scheitert das Linken.
+
+Ausprobiert am 23.12.2026 mit diesen Archiven unter Linux (x86_64) und Python 3.12.
+
 ## Bei einer neuen Version
 
 Die Fassungen abfragen, im Quelltext von libxml2 und libxslt nach neuen abweichenden Vermerken
 suchen, die Texte erneuern und diese Datei und `C_PAKETE` in `tests/test_drittlizenzen.py` anpassen.
-Der Test schlägt fehl, bis die Version dort nachgetragen ist.
+Dazu `.github/skripte/quellarchive.toml`, auch um Patches aus `LIBRARY_PATCHES` in
+`buildlibxml.py`, die im Archiv von `lxml` fehlen. Die Tests schlagen fehl, bis Version und Archive
+dort nachgetragen sind.

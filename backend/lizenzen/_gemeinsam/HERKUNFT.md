@@ -6,6 +6,20 @@ Pakets nennt die Datei hier; auf der Seite „Lizenzen“ und in `THIRD-PARTY-LI
 trotzdem vollständig bei jedem Paket (`app/kern/web/lizenzen.py`). Ein Verweis darf nur auf eine
 Datei in diesem Ordner zeigen.
 
+## Hinweis auf den Quelltext
+
+`quelltext-am-release.txt` ist kein Lizenztext, sondern ein eigener Hinweis für die Pakete unter
+LGPL (`psycopg`, `psycopg-c`, `docxtpl`; Fachkonzept 11.3). Für `{{RELEASE}}` setzt
+`app/kern/web/lizenzen.py` die Adresse des Releases ein.
+
+## GPL 3.0
+
+`gpl-3.0.txt` liegt bei `psycopg` und `psycopg-c`, weil die LGPL 3.0 auch den Text der GPL 3.0
+verlangt (Entscheidung des Maintainers vom 23.12.2026). Nach der Einleitung folgt unverändert die
+Datei `COPYING` aus `libiconv-1.18.tar.gz` von <https://ftp.gnu.org/gnu/libiconv/> (SHA-256 der
+Datei `8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903`; Prüfsumme des Archivs in
+`.github/skripte/quellarchive.toml`).
+
 ## Hinweis der Rust-Standardbibliothek
 
 Jede in Rust gebaute Bibliothek enthält Teile der Rust-Standardbibliothek. Das Rust-Projekt erklärt

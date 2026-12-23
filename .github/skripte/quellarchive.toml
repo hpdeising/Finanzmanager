@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Quellarchive, die an jedem Release hängen (Fachkonzept 11.3, Entscheidung vom 22.12.2026): die
+# Quelltexte der Bibliotheken unter LGPL im Backend-Image und was der Bau von lxml mit einer
+# geänderten libiconv dazu braucht. quellarchive.py vergleicht die Fassungen mit dem Image, lädt die
+# Archive und prüft die Prüfsummen. Die Archive selbst liegen nicht im Repository.
+#
+# Je Archiv:
+#   datei       Name am Release; der Name des Ursprungsprojekts, wo er eindeutig ist. Unter diesem
+#               Namen sucht buildlibxml.py von lxml die Archive.
+#   paket       Python-Paket im Image, in dem der Code steckt
+#   bibliothek  native Bibliothek darin (Name wie in stueckliste_nativ.py); fehlt sie, ist das
+#               Paket selbst gemeint
+#   fassung     muss zu der im Image passen, sonst bricht der Lauf ab
+#   quellen     zuerst das Ursprungsprojekt, dann Spiegel; es gilt immer die Prüfsumme
+#
+# Neue Fassung: Archiv vom Ursprungsprojekt laden und die Prüfsumme mit einer zweiten Quelle
+# vergleichen: bei PyPI mit backend/uv.lock, bei libxml2, libxslt, zlib und libiconv mit
+# ARCHIVE_HASHES in buildlibxml.py von lxml. LIBRARY_PATCHES dort nennt die Patches; was davon
+# nicht im Archiv von lxml liegt, gehört auch hierher.
+
+# --- lxml mit libiconv (LGPL-2.1-or-later) -----------------------------------------------------
+
+[[archiv]]
+datei = "libiconv-1.18.tar.gz"
+paket = "lxml"
+bibliothek = "libiconv"
+fassung = "1.18"
+sha256 = "3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8"
+quellen = [
+    "https://ftp.gnu.org/gnu/libiconv/libiconv-1.18.tar.gz",
+    "https://tarballs.nixos.org/sha256/3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8",
+]
+
+[[archiv]]
+datei = "lxml-6.2.1.tar.gz"
+paket = "lxml"
+fassung = "6.2.1"
+sha256 = "6cb01e7459e7a99d0e446ef323ec4e2c50549407d606756d1ed5f3e0dc82b8c6"
+quellen = [
+    "https://files.pythonhosted.org/packages/7c/b6/bf9f4746ced527642368ca56a9afe7f8c640fbf672c0f3d64d90f3d4a11f/lxml-6.2.1.tar.gz",
+]
+
+[[archiv]]
+datei = "libxml2-2.14.6.tar.xz"
+paket = "lxml"
+bibliothek = "libxml2"
+fassung = "2.14.6"
+sha256 = "7ce458a0affeb83f0b55f1f4f9e0e55735dbfc1a9de124ee86fb4a66b597203a"
+quellen = ["https://download.gnome.org/sources/libxml2/2.14/libxml2-2.14.6.tar.xz"]
+
+# Fehlt im Archiv von lxml, anders als der Patch für libxslt; ohne ihn bricht dessen Bau ab. Aus
+# dem Repository von lxml, Commit des Tags lxml-6.2.1.
+[[archiv]]
+datei = "libxml2-2.14.6-backport1.patch"
+paket = "lxml"
+bibliothek = "libxml2"
+fassung = "2.14.6"
+sha256 = "b26c6dbd7eae62b62e701a4ed47ed17d5f5aebe56035126bed4fbcc347caa484"
+quellen = [
+    "https://raw.githubusercontent.com/lxml/lxml/a5004e9b37769ef8d57671de3743f87ef8a5d59c/libxml2-2.14.6-backport1.patch",
+]
+
+[[archiv]]
+datei = "libxslt-1.1.43.tar.xz"
+paket = "lxml"
+bibliothek = "libxslt"
+fassung = "1.1.43"
+sha256 = "5a3d6b383ca5afc235b171118e90f5ff6aa27e9fea3303065231a6d403f0183a"
+quellen = ["https://download.gnome.org/sources/libxslt/1.1/libxslt-1.1.43.tar.xz"]
+
+[[archiv]]
+datei = "zlib-1.4.tar.gz"
+paket = "lxml"
+bibliothek = "zlib"
+fassung = "1.4"
+sha256 = "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584"
+quellen = [
+    "https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz",
+    "https://tarballs.nixos.org/sha256/02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
+]
+
+# --- psycopg und psycopg-c (LGPL-3.0-only) -----------------------------------------------------
+
+# Aus diesem Archiv übersetzt der Bau des Images psycopg-c (backend/uv.lock).
+[[archiv]]
+datei = "psycopg_c-3.3.10.tar.gz"
+paket = "psycopg-c"
+fassung = "3.3.10"
+sha256 = "6591572660e5e7d34bfc8eacad1886414feed3d11ba6e5fb9a6278e1ffc4ee3c"
+quellen = [
+    "https://files.pythonhosted.org/packages/fe/00/4f16c92d5f4779a39a8dbae36f07f152f5429f74a931e42ea5791d7ec6fc/psycopg_c-3.3.10.tar.gz",
+]
+
+# Das Archiv oben enthält nur den aus Cython erzeugten C-Code. Die Cython-Quellen (.pyx) stehen im
+# Repository von psycopg, zusammen mit dem Python-Paket psycopg. GitHub erzeugt dieses Archiv zum
+# Tag; packt GitHub es einmal anders, passt die Prüfsumme nicht mehr und der Lauf bricht ab.
+[[archiv]]
+datei = "psycopg-3.3.10-github.tar.gz"
+paket = "psycopg"
+fassung = "3.3.10"
+sha256 = "88d7bdf67b30d82fb90201b5845bfd9cac3801f7b26e22b779dcd2ea0b1d282f"
+quellen = ["https://github.com/psycopg/psycopg/archive/refs/tags/3.3.10.tar.gz"]
+
+# --- docxtpl (LGPL-2.1-only) -------------------------------------------------------------------
+
+[[archiv]]
+datei = "docxtpl-0.20.2.tar.gz"
+paket = "docxtpl"
+fassung = "0.20.2"
+sha256 = "eddf3350d70b4d123208e801d585bcb313d21044a377a14f75a66d0965841de1"
+quellen = [
+    "https://files.pythonhosted.org/packages/b2/b4/4435f3fcb1357ec441079c4af1dda3ea926fad6dcead4aed2d93b369944e/docxtpl-0.20.2.tar.gz",
+]

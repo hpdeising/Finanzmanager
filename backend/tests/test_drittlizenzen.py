@@ -8,7 +8,7 @@ für das Docker-Image alles enthält (E-48).
 
 import re
 from dataclasses import dataclass
-from importlib.metadata import distribution
+from importlib.metadata import distribution, version
 from pathlib import Path
 
 import pytest
@@ -32,6 +32,48 @@ def test_docxtpl_bekommt_den_text_aus_dem_ursprungsprojekt() -> None:
     assert docxtpl.lizenz == "LGPL-2.1-only"
     assert "GNU LESSER GENERAL PUBLIC LICENSE" in docxtpl.text
     assert "Version 2.1, February 1999" in docxtpl.text
+
+
+RELEASE = f"https://github.com/hpdeising/Finanzmanager/releases/tag/v{version('finanzmanager')}"
+
+
+def test_hinweis_auf_die_quelltexte_am_release() -> None:
+    """Bei jeder Bibliothek unter LGPL, mit der Adresse des Releases der laufenden Fassung."""
+    texte = {normiert(h.name): h.text for h in lizenzhinweise()}
+    assert {name for name, text in texte.items() if RELEASE in text} >= {
+        "lxml",
+        "psycopg",
+        "docxtpl",
+    }
+    kopf = texte["lxml"].index("=== libiconv 1.18 (LGPL-2.1-or-later), statisch eingebaut ===")
+    assert kopf < texte["lxml"].index(RELEASE) < texte["lxml"].index("Vermerk in lib/iconv.c")
+    assert not [name for name, text in texte.items() if "{{" in text]
+    # psycopg-c gibt es nur im Image (E-48); der Hinweis liegt trotzdem bereit.
+    hinweis = lizenzen._ergaenzung("psycopg-c")[0]  # pyright: ignore[reportPrivateUsage]
+    assert RELEASE in hinweis
+
+
+def test_gpl_liegt_der_lgpl_3_bei() -> None:
+    """Die LGPL 3.0 verlangt in Abschnitt 4 b neben ihrem eigenen Text auch den der GPL 3.0."""
+    betroffen = {normiert(h.name): h.text for h in lizenzhinweise() if "LGPL-3" in h.lizenz}
+    assert "psycopg" in betroffen
+    # psycopg-c gibt es nur im Image (E-48).
+    betroffen["psycopg-c"] = "\n".join(
+        lizenzen._ergaenzung("psycopg-c")  # pyright: ignore[reportPrivateUsage]
+    )
+    for name, text in betroffen.items():
+        ab = text.index("=== GNU General Public License, Version 3 ===")
+        assert "GNU GENERAL PUBLIC LICENSE\n                       Version 3" in text[ab:], name
+        assert "END OF TERMS AND CONDITIONS" in text[ab:], name
+
+
+def test_text_zu_elementtree_in_lxml() -> None:
+    """lxml verweist nur auf den Text; im Wheel fehlt er."""
+    [lxml] = [h for h in lizenzhinweise() if h.name == "lxml"]
+    ab = lxml.text.index("=== ElementTree: Teile davon in lxml ===")
+    assert "Copyright (c) 1999-2003 by Secret Labs AB" in lxml.text[ab:]
+    assert "Copyright (c) 1999-2003 by Fredrik Lundh" in lxml.text[ab:]
+    assert "OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE." in lxml.text[ab:]
 
 
 @dataclass(frozen=True)

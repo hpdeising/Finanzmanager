@@ -1,0 +1,4 @@
+=== Quelltext ===
+
+Der Quelltext dieses Pakets liegt am Release dieser Fassung des Finanzmanagers:
+{{RELEASE}}
