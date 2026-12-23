@@ -329,13 +329,10 @@ def test_text_der_sechsten_vorabversion() -> None:
 
 
 def test_text_der_siebten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a6 neu ist, dass ein schon
-    freigeschalteter Zugang für Sprachmodelle nach dem Update mehr liest, und dass der
-    Basiszinssatz ab 2027 weiter fehlt. Die Einschränkung „nur eine Vorschau“ entfällt."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a7"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text nennt, was seit v0.1.0a6 neu ist, dass ein schon freigeschalteter Zugang für
+    Sprachmodelle nach dem Update mehr liest, und dass der Basiszinssatz ab 2027 weiter fehlt.
+    Die Einschränkung „nur eine Vorschau“ entfällt."""
+    text = (VERSIONEN / "v0.1.0a7.md").read_text(encoding="utf-8")
     aenderungen = text.split("## Änderungen seit v0.1.0a6", 1)[1].split(
         "## Update von v0.1.0a6", 1
     )[0]
@@ -362,6 +359,43 @@ def test_text_der_siebten_vorabversion() -> None:
     assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
     assert "Der Basiszinssatz ab dem 01.01.2027 fehlt noch." in grenzen
     assert "Vorschau" not in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "Die Übernahme läuft nur im Terminal" in grenzen
+    assert "IPv6" in grenzen
+
+
+def test_text_der_achten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a7 neu ist, vor allem der
+    Basiszinssatz ab 2027, und dass das Update dieselben Voraussetzungen hat. Die Einschränkung
+    zum fehlenden Basiszinssatz entfällt."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a8"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen = text.split("## Änderungen seit v0.1.0a7", 1)[1].split(
+        "## Update von v0.1.0a7", 1
+    )[0]
+    for thema in (
+        "Basiszinssatz ab 01.01.2027",
+        "Übersicht in zwei Spalten",
+        "Einmalcode nur noch bis zur Einrichtung",
+        "Sprachmodelle unter Windows",
+        "Stückliste und Signatur",
+        "Lizenztexte und Quelltexte",
+    ):
+        assert f"- {thema}:" in aenderungen, thema
+    assert "2,02 %" in aenderungen
+    assert "30.06.2027" in aenderungen
+    update = text.split("## Update von v0.1.0a7", 1)[1].split("## Installation", 1)[0]
+    assert "Docker Engine 25 und Docker Compose 2.24" in update
+    assert "`update.sh`" in update
+    assert "vor dem 1. Januar" in update
+    assert "finanzmanager-v0.1.0a8.tar.gz" in text
+    assert "0.1.0a7.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "Basiszinssatz" not in grenzen
     assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
     assert "Dort nichts Vertrauliches eintragen." in grenzen
     assert "Die Übernahme läuft nur im Terminal" in grenzen
