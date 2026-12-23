@@ -74,7 +74,7 @@ export function Suche({
   onAbfrage,
   legende,
   ohneAuswahl,
-  bezeichnung = "Chronik filtern",
+  bezeichnung = "Schriftverkehr filtern",
 }: {
   abfrage: Abfrage;
   onAbfrage: (abfrage: Abfrage) => void;

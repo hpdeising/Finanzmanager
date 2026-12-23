@@ -102,6 +102,8 @@ describe("GlaeubigerEintraege", () => {
     render(<GlaeubigerEintraege glaeubigerId={ID} />);
     await screen.findByText("05.03.2024, 09:30 Uhr");
     fireEvent.click(screen.getByRole("checkbox", { name: "Eingehend" }));
+    // Am Gläubiger gibt es keinen Verlauf; der Name für Screenreader nennt den Schriftverkehr.
+    expect(screen.getByRole("search", { name: "Schriftverkehr filtern" })).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: /^Suche im Schriftverkehr/ }), {
       target: { value: " Auskunft " },
     });

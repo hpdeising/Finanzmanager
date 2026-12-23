@@ -65,7 +65,7 @@ export function reiterAdresse(akteId: string, reiter: Reiter, ziel?: string): st
   return ziel ? `${pfad}?ziel=${encodeURIComponent(ziel)}` : pfad;
 }
 
-/** Was der Verjährung fehlt, als Teil eines Satzes (Vorschlag für den Wortlaut). */
+/** Was der Verjährung fehlt, als Teil eines Satzes. */
 const FEHLT_KURZ: Record<Schemas["Fehlend"], string> = {
   aufteilung: "Aufteilung",
   faelligkeit: "Tag der Fälligkeit",

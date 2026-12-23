@@ -8,7 +8,7 @@
 // App startet den MCP-Server über stdio im laufenden Backend-Container (docker compose exec). Das
 // Token steht darin nur in "env"; docker compose reicht es mit "-e NAME" ohne Wert weiter, so
 // erscheint es in keiner Befehlszeile und keiner Prozessliste. Für den Weg über SSH von einem
-// anderen Rechner verweist die Seite auf die Anleitung in der README (Wortlaut: Vorschlag, M9c).
+// anderen Rechner verweist die Seite auf die Anleitung in der README.
 import { useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "./api/client";
