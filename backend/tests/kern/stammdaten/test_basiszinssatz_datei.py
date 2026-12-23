@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Prüfung der Datei ``stammdaten/basiszinssatz.yaml`` im Repository (Fachkonzept Kap. 7)."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
-from app.kern.stammdaten import lade_basiszinsreihe
+from app.kern.stammdaten import StammdatenFehlenError, lade_basiszinsreihe
 
 # Vom Maintainer am 20.11.2026 freigegebene Reihe (Bundesbank-Tabelle „Basiszinssatz nach
 # § 247 BGB“, abgeglichen mit IWW); die Werte ab 2024 stammen aus GK-0001 und Kap. 7.
@@ -38,13 +38,16 @@ BELEGTE_SAETZE = [
     for jahr, saetze in _FREIGEGEBEN.items()
     for monat, satz in zip((1, 7), saetze, strict=True)
 ]
+# Vom Maintainer am 23.12.2026 vorgegeben (Pressemitteilung der Bundesbank „Bekanntgabe des
+# Basiszinssatzes zum 1. Januar 2027: Anpassung auf 2,02 %“).
+BELEGTE_SAETZE.append((date(2027, 1, 1), Decimal("2.02")))
 
 
 def test_reihe_beginnt_2002_und_ist_vollstaendig_belegt() -> None:
     reihe = lade_basiszinsreihe()
     assert reihe.eintraege[0].gueltig_ab == date(2002, 1, 1)
-    assert len(BELEGTE_SAETZE) == 50
-    assert [(e.gueltig_ab, e.satz) for e in reihe.eintraege[:50]] == BELEGTE_SAETZE
+    assert len(BELEGTE_SAETZE) == 51
+    assert [(e.gueltig_ab, e.satz) for e in reihe.eintraege[:51]] == BELEGTE_SAETZE
 
 
 def test_beispiel_aus_kapitel_5_2_schritt_6() -> None:
@@ -61,6 +64,14 @@ def test_datei_enthaelt_die_belegten_saetze(gueltig_ab: date, satz: Decimal) -> 
     assert lade_basiszinsreihe().satz_am(gueltig_ab) == satz
 
 
+def test_satz_ab_2027_gilt_ab_dem_ersten_januar() -> None:
+    """Der Satz von 2,02 % gilt ab dem 01.01.2027, am 31.12.2026 noch der alte."""
+    reihe = lade_basiszinsreihe()
+    assert reihe.satz_am(date(2026, 12, 31)) == Decimal("1.52")
+    assert reihe.satz_am(date(2027, 1, 1)) == Decimal("2.02")
+    assert reihe.satz_am(date(2027, 6, 30)) == Decimal("2.02")
+
+
 def test_datei_nennt_quelle_und_pruefer() -> None:
     reihe = lade_basiszinsreihe()
     assert "Bundesbank" in reihe.quelle
@@ -70,6 +81,16 @@ def test_datei_nennt_quelle_und_pruefer() -> None:
 def _plus_monate(tag: date, monate: int) -> date:
     jahr, monat = divmod(tag.month - 1 + monate, 12)
     return date(tag.year + jahr, monat + 1, tag.day)
+
+
+def test_nach_dem_juengsten_halbjahr_fehlt_der_satz() -> None:
+    """Für das nächste offene Halbjahr (Stand 23.12.2026: ab 01.07.2027) wird nicht geschätzt,
+    sondern ein Fehler geworfen (CLAUDE.md, Stammdaten)."""
+    reihe = lade_basiszinsreihe()
+    offen = _plus_monate(reihe.eintraege[-1].gueltig_ab, 6)
+    assert reihe.satz_am(offen - timedelta(days=1)) == reihe.eintraege[-1].satz
+    with pytest.raises(StammdatenFehlenError, match=offen.strftime("für %d.%m.%Y in ")):
+        reihe.satz_am(offen)
 
 
 def test_juengster_eintrag_hoechstens_sechs_monate_alt() -> None:
