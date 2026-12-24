@@ -748,7 +748,11 @@ export function Pruefen({
                     akteId={akteId}
                     kennung={w.berichtigen}
                     betrag={w.vorbelegung.betrag}
-                    fertig={() => void vergleicheNeu()}
+                    fertig={() => {
+                      // Sonst legte „Übernehmen“ denselben Betrag noch einmal an.
+                      setze(i, { gewaehlt: false });
+                      void vergleicheNeu();
+                    }}
                   />
                 )}
                 {w.vorbelegung && f && (

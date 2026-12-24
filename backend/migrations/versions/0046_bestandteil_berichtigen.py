@@ -6,8 +6,8 @@ Vorgänger: 0045
 
 Umsetzung von Fachkonzept Kap. 4.1 und 4.5. Wer einen falsch erfassten Bestandteil berichtigt,
 storniert die Buchung seines Betrags und bucht neu; der Ursprungsbetrag am Bestandteil folgt der
-neuen Buchung. Das Audit-Log hält den alten und den neuen Betrag fest. Buchungen und Postings
-bleiben unveränderlich.
+neuen Buchung. Den alten Betrag zeigt die stornierte Buchung; das Audit-Log nennt nur, welche
+Felder sich geändert haben. Buchungen und Postings bleiben unveränderlich.
 
 Rückweg: nimmt nur das Recht zurück; Daten ändert er nicht.
 """

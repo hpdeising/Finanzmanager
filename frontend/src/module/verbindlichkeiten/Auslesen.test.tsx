@@ -296,11 +296,18 @@ describe("Prüfansicht", () => {
       [`POST ${BASIS}/bestandteile/berichtigung`]: {},
     });
     await screen.findByRole("heading", { name: "Gefundene Werte" });
-    fireEvent.click(screen.getByRole("button", { name: "Mahnkosten berichtigen" }));
+    const knopf = screen.getByRole("button", { name: "Mahnkosten berichtigen" });
+    const zeile = within(knopf.closest("li")!);
+    const haken = () => zeile.getByRole<HTMLInputElement>("checkbox").checked;
+    fireEvent.click(zeile.getByRole("checkbox"));
+    expect(haken()).toBe(true);
+    fireEvent.click(knopf);
     const betrag = await screen.findByLabelText<HTMLInputElement>("Betrag in Euro");
     expect(betrag.value).toBe("20,00");
     fireEvent.click(screen.getByRole("button", { name: "Berichtigen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Berichtigt und nicht zusätzlich angelegt.
+    expect(haken()).toBe(false);
     const [anfrage] = gesendet(attrappe);
     expect(await anfrage!.json()).toEqual({
       kennung: "Mahnkosten",
