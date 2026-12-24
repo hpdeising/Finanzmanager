@@ -8,7 +8,7 @@ import { Absenden, Knopf } from "../../kern/formular";
 import { betragZurEingabe, ohneVorzeichen } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Aufteilung, geprueft, type Teil } from "./Aufteilung";
-import { NICHT_LESBAR, richtungVon, type Kategorie, type Umsatz } from "./texte";
+import { richtungVon, waehlbareKategorien, type Kategorie, type Umsatz } from "./texte";
 
 export async function setzeKategorien(umsatz: Umsatz, teile: { ziel: string; betrag: string }[]) {
   const minus = umsatz.betrag.startsWith("-") ? "-" : "";
@@ -39,10 +39,7 @@ export function KategorieWahl({
       : [{ ziel: umsatz.vorschlag?.kategorie_id ?? "", betrag: "" }],
   );
   const [fehler, setFehler] = useState<string | null>(null);
-  const werte = kategorien
-    .filter((k) => k.richtung === richtungVon(umsatz))
-    .filter((k) => !k.ausgeblendet || benutzt.includes(k.id))
-    .map((k) => [k.id, k.name ?? NICHT_LESBAR] as const);
+  const werte = waehlbareKategorien(kategorien, richtungVon(umsatz), benutzt);
 
   async function speichere(neu: { ziel: string; betrag: string }[]) {
     const grund = await setzeKategorien(umsatz, neu);

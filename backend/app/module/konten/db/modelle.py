@@ -171,6 +171,8 @@ class UmsatzZeile(Basis):
             name="texte_version",
         ),
         CheckConstraint("(position IS NULL) = (import_id IS NULL)", name="position"),
+        CheckConstraint("gleicht_id IS NULL OR stand <> 'gebucht'", name="gleicht_stand"),
+        CheckConstraint("gleicht_id <> id", name="gleicht_anderem"),
         Index(None, "bankkonto_id", "buchungstag"),
     )
 
@@ -192,6 +194,8 @@ class UmsatzZeile(Basis):
     herkunft: Mapped[str] = mapped_column(Text)
     stand: Mapped[str] = mapped_column(Text)
     buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"))
+    gleicht_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("umsatz.id"), index=True)
+    """Umsatz desselben Kontos, dem eine mögliche oder bestätigte Dublette gleicht (Kap. 8)."""
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

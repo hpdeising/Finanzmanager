@@ -35,7 +35,15 @@ function Saldo({ i }: { i: Import }) {
   );
 }
 
-function Importzeile({ i, geaendert }: { i: Import; geaendert: () => void }) {
+function Importzeile({
+  i,
+  kontoId,
+  geaendert,
+}: {
+  i: Import;
+  kontoId: string;
+  geaendert: () => void;
+}) {
   const [fehler, setFehler] = useState<string | null>(null);
   const stand = [
     `${i.gebucht} gebucht`,
@@ -49,6 +57,15 @@ function Importzeile({ i, geaendert }: { i: Import; geaendert: () => void }) {
     if (error) setFehler(fehlertext(error));
     else geaendert();
   }
+  async function bestaetige() {
+    const { error } = await api.POST("/api/konten/importe/{import_id}/dubletten", {
+      params: { path: { import_id: i.id } },
+      body: { anzahl: i.aus_frueherem_import },
+    });
+    if (error) setFehler(fehlertext(error));
+    else geaendert();
+  }
+  const alle = i.aus_frueherem_import;
   return (
     <li className="fm-stapel-eng">
       <p className="fm-fett">
@@ -59,6 +76,30 @@ function Importzeile({ i, geaendert }: { i: Import; geaendert: () => void }) {
       </p>
       <Saldo i={i} />
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {alle > 0 && (
+        <Rueckfrage
+          text={alle === 1 ? "Als doppelt bestätigen" : `Alle ${alle} als doppelt bestätigen`}
+          frage={
+            alle === 1
+              ? "Ein Umsatz steht schon in einem früheren Auszug und zählt dann nicht noch einmal. Bei den Umsätzen kannst du das zurücknehmen."
+              : `${alle} Umsätze stehen schon in einem früheren Auszug und zählen dann nicht noch einmal. Bei den Umsätzen kannst du jede Entscheidung zurücknehmen.`
+          }
+          ja="Ja, doppelt"
+          tue={bestaetige}
+        />
+      )}
+      {i.moegliche_dubletten > alle && (
+        <p className="fm-klein">
+          {i.moegliche_dubletten - alle === 1
+            ? "Über einen Umsatz"
+            : `Über ${i.moegliche_dubletten - alle} Umsätze`}{" "}
+          entscheidest du{" "}
+          <a className="kern-link" href={`#/konten/umsaetze/${kontoId}`}>
+            einzeln
+          </a>
+          .
+        </p>
+      )}
       {i.storniert < i.zeilen && (
         <Rueckfrage
           text="Import zurücknehmen"
@@ -198,7 +239,7 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
           ) : (
             <ul className="fm-eintraege">
               {importe.map((i) => (
-                <Importzeile key={i.id} i={i} geaendert={() => void lade()} />
+                <Importzeile key={i.id} i={i} kontoId={kontoId} geaendert={() => void lade()} />
               ))}
             </ul>
           )}

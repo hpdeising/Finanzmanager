@@ -9,7 +9,7 @@ Bestätigung. Die Datei liest der Server nur im Speicher.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Final
 
@@ -21,16 +21,24 @@ from app.kern.ledger import saldo
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.zeit import datum_text
 from app.module.konten.db import Bankkonto, Umsatzimport, Umsatzstand, UmsatzZeile
+from app.module.konten.dubletten import (
+    HOECHSTENS_TAGE,
+    Bekannt,
+    Glied,
+    dublettenschluessel,
+    finde_gleiche,
+    steht_in_frueherem_import,
+    ursprung,
+)
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.konten.kategorien import sperre_eigene_konten
 from app.module.konten.konten import eigenes_konto, sichtbares_konto
 from app.module.konten.umsaetze import (
     Umsatzangaben,
-    dublettenschluessel,
     neuer_umsatz,
     pruefe_offen,
     storniere_zeile,
-    vorhandene_schluessel,
+    umsatzdaten,
 )
 
 HOECHSTENS_ZEILEN: Final = 5_000
@@ -52,6 +60,8 @@ class Importdaten:
     bis: date
     gebucht: int
     moegliche_dubletten: int
+    aus_frueherem_import: int
+    """Davon solche, die sich zusammen als doppelt bestätigen lassen."""
     storniert: int
     schlusssaldo: Decimal | None
     schlusssaldo_am: date | None
@@ -108,24 +118,83 @@ def lies_ein(
     )
     session.add(lauf)
     session.flush()
-    bekannt = vorhandene_schluessel(session, bund, konto.id, tage)
-    for position, umsatz in enumerate(umsaetze, start=1):
-        angaben = _angaben(umsatz, position)
-        schluessel = dublettenschluessel(
-            angaben.buchungstag, angaben.betrag, angaben.gegen_iban, angaben.verwendungszweck
-        )
-        neuer_umsatz(
+    alle = [_angaben(umsatz, position) for position, umsatz in enumerate(umsaetze, start=1)]
+    gleiche = finde_gleiche(
+        [
+            dublettenschluessel(a.buchungstag, a.betrag, a.gegen_iban, a.verwendungszweck)
+            for a in alle
+        ],
+        _bekannte(session, bund, konto.id, min(tage), max(tage)),
+    )
+    ids: list[uuid.UUID] = []
+    for position, (angaben, gleicht) in enumerate(zip(alle, gleiche, strict=True), start=1):
+        zeile = neuer_umsatz(
             session,
             konto=konto,
             bund=bund,
             angaben=angaben,
-            dublette=schluessel in bekannt,
+            gleicht_id=ids[gleicht] if isinstance(gleicht, int) else gleicht,
             import_id=lauf.id,
             position=position,
         )
-        bekannt.add(schluessel)
+        ids.append(zeile.id)
     session.flush()
     return lauf.id
+
+
+def _glieder(session: Session, konto_id: uuid.UUID) -> dict[uuid.UUID, Glied]:
+    """Stand und Verweis aller Umsätze eines Kontos."""
+    return {
+        umsatz_id: Glied(Umsatzstand(stand), gleicht_id, import_id)
+        for umsatz_id, stand, gleicht_id, import_id in session.execute(
+            select(
+                UmsatzZeile.id, UmsatzZeile.stand, UmsatzZeile.gleicht_id, UmsatzZeile.import_id
+            ).where(UmsatzZeile.bankkonto_id == konto_id)
+        )
+    }
+
+
+def _bekannte(
+    session: Session, bund: Schluesselbund, konto_id: uuid.UUID, von: date, bis: date
+) -> list[Bekannt]:
+    """Umsätze des Kontos, denen eine Zeile aus dem Zeitraum gleichen kann.
+
+    Eine bestätigte Dublette gehört dazu: Sonst zählte dieselbe Zeile beim nächsten Auszug doch
+    noch neben dem Umsatz, den die Person von Hand erfasst hat.
+    """
+    glieder = _glieder(session, konto_id)
+    gegenueber = {
+        g.gleicht_id
+        for g in glieder.values()
+        if g.import_id is not None and g.stand is not Umsatzstand.STORNIERT
+    }
+    rand = timedelta(days=HOECHSTENS_TAGE)
+    ergebnis: list[Bekannt] = []
+    for zeile in session.scalars(
+        select(UmsatzZeile)
+        .where(
+            UmsatzZeile.bankkonto_id == konto_id,
+            UmsatzZeile.buchungstag.between(von - rand, bis + rand),
+        )
+        .order_by(UmsatzZeile.angelegt_am, UmsatzZeile.position, UmsatzZeile.id)
+    ):
+        steht_fuer = ursprung(zeile.id, glieder)
+        if steht_fuer is None:
+            continue
+        d = umsatzdaten(bund, zeile, eigen=True)
+        ergebnis.append(
+            Bekannt(
+                id=zeile.id,
+                ursprung=steht_fuer,
+                schluessel=dublettenschluessel(
+                    d.buchungstag, d.betrag, d.gegen_iban, d.verwendungszweck
+                ),
+                gebucht=d.stand is Umsatzstand.GEBUCHT,
+                importiert=zeile.import_id is not None,
+                gegenueber=zeile.id in gegenueber,
+            )
+        )
+    return ergebnis
 
 
 def _angaben(umsatz: Umsatz, position: int) -> Umsatzangaben:
@@ -157,16 +226,29 @@ def importe(session: Session, *, person: Person, konto_id: uuid.UUID) -> list[Im
         .group_by(UmsatzZeile.import_id, UmsatzZeile.stand)
     ):
         zahlen.setdefault(import_id, {})[stand] = anzahl
+    gemeinsam: dict[uuid.UUID | None, int] = {}
+    if any(Umsatzstand.MOEGLICHE_DUBLETTE.value in z for z in zahlen.values()):
+        glieder = _glieder(session, konto.id)
+        for umsatz_id, glied in glieder.items():
+            if steht_in_frueherem_import(umsatz_id, glieder):
+                gemeinsam[glied.import_id] = gemeinsam.get(glied.import_id, 0) + 1
     laeufe = session.scalars(
         select(Umsatzimport)
         .where(Umsatzimport.bankkonto_id == konto.id)
         .order_by(Umsatzimport.angelegt_am.desc(), Umsatzimport.id)
     )
-    return [_daten(session, konto, lauf, zahlen.get(lauf.id, {})) for lauf in laeufe]
+    return [
+        _daten(session, konto, lauf, zahlen.get(lauf.id, {}), gemeinsam.get(lauf.id, 0))
+        for lauf in laeufe
+    ]
 
 
 def _daten(
-    session: Session, konto: Bankkonto, lauf: Umsatzimport, zahlen: dict[str, int]
+    session: Session,
+    konto: Bankkonto,
+    lauf: Umsatzimport,
+    zahlen: dict[str, int],
+    aus_frueherem_import: int,
 ) -> Importdaten:
     tag = lauf.schlusssaldo_am
     # Vor dem Anfangsbestand kennt das Programm keinen Stand.
@@ -180,6 +262,7 @@ def _daten(
         bis=lauf.bis,
         gebucht=zahlen.get(Umsatzstand.GEBUCHT.value, 0),
         moegliche_dubletten=zahlen.get(Umsatzstand.MOEGLICHE_DUBLETTE.value, 0),
+        aus_frueherem_import=aus_frueherem_import,
         storniert=zahlen.get(Umsatzstand.STORNIERT.value, 0),
         schlusssaldo=lauf.schlusssaldo,
         schlusssaldo_am=tag,
@@ -191,6 +274,48 @@ def _daten(
     )
 
 
+def _eigener_import(session: Session, person: Person, import_id: uuid.UUID) -> Umsatzimport:
+    """Import in ein eigenes Konto zum Ändern; alle Konten der Person sind gesperrt."""
+    lauf = session.get(Umsatzimport, import_id)
+    if lauf is None or lauf.haushalt_id != person.haushalt_id:
+        raise UnbekanntError(str(import_id))
+    sperre_eigene_konten(session, person)
+    eigenes_konto(session, person, lauf.bankkonto_id)
+    return lauf
+
+
+def bestaetige_dubletten(
+    session: Session, *, person: Person, import_id: uuid.UUID, anzahl: int
+) -> None:
+    """Alle offenen Zeilen, die einem Umsatz aus einem anderen Import gleichen, als doppelt
+    bestätigen (Kap. 8). Jede Entscheidung lässt sich einzeln zurücknehmen.
+
+    ``anzahl`` ist die Zahl, die die Person gesehen und bestätigt hat.
+
+    Raises:
+        UnbekanntError, KeinRechtError: wenn die Person das Konto nicht ändern darf.
+        NichtMoeglichError: wenn es keine gibt oder inzwischen eine andere Zahl.
+    """
+    lauf = _eigener_import(session, person, import_id)
+    glieder = _glieder(session, lauf.bankkonto_id)
+    ids = [
+        umsatz_id
+        for umsatz_id, glied in glieder.items()
+        if glied.import_id == import_id and steht_in_frueherem_import(umsatz_id, glieder)
+    ]
+    if not ids or len(ids) != anzahl:
+        msg = "Die Umsätze haben sich inzwischen geändert. Lade die Seite neu."
+        raise NichtMoeglichError(msg)
+    for zeile in session.scalars(
+        select(UmsatzZeile)
+        .where(UmsatzZeile.id.in_(ids))
+        .order_by(UmsatzZeile.position)
+        .execution_options(populate_existing=True)
+    ):
+        zeile.stand = Umsatzstand.DUBLETTE.value
+    session.flush()
+
+
 def nimm_zurueck(session: Session, *, person: Person, import_id: uuid.UUID) -> int:
     """Alle Umsätze eines Imports stornieren, etwa nach einer Datei des falschen Kontos.
 
@@ -200,11 +325,7 @@ def nimm_zurueck(session: Session, *, person: Person, import_id: uuid.UUID) -> i
         UnbekanntError, KeinRechtError: wenn die Person das Konto nicht ändern darf.
         NichtMoeglichError: wenn schon alle storniert sind.
     """
-    lauf = session.get(Umsatzimport, import_id)
-    if lauf is None or lauf.haushalt_id != person.haushalt_id:
-        raise UnbekanntError(str(import_id))
-    sperre_eigene_konten(session, person)
-    eigenes_konto(session, person, lauf.bankkonto_id)
+    _eigener_import(session, person, import_id)
     zeilen = session.scalars(
         select(UmsatzZeile)
         .where(UmsatzZeile.import_id == import_id, UmsatzZeile.stand != Umsatzstand.STORNIERT.value)

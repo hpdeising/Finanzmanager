@@ -4354,6 +4354,22 @@
         "title": "DoppelungAusgabe",
         "type": "object"
       },
+      "Dublettenbestaetigung": {
+        "additionalProperties": false,
+        "properties": {
+          "anzahl": {
+            "description": "Zahl, die die Person gesehen und bestätigt hat.",
+            "minimum": 1.0,
+            "title": "Anzahl",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anzahl"
+        ],
+        "title": "Dublettenbestaetigung",
+        "type": "object"
+      },
       "Dublettenentscheidung": {
         "additionalProperties": false,
         "properties": {
@@ -7421,6 +7437,40 @@
         "title": "GeldbestandAusgabe",
         "type": "object"
       },
+      "GemeinsameKategorie": {
+        "additionalProperties": false,
+        "description": "Dieselbe Kategorie für mehrere Umsätze; ohne ``kategorie_id`` verlieren sie ihre.",
+        "properties": {
+          "kategorie_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kategorie Id"
+          },
+          "umsatz_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Umsatz Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "umsatz_ids",
+          "kategorie_id"
+        ],
+        "title": "GemeinsameKategorie",
+        "type": "object"
+      },
       "GespraechAusgabe": {
         "properties": {
           "begonnen_am": {
@@ -7805,6 +7855,64 @@
         "title": "Glaeubigerart",
         "type": "string"
       },
+      "GleicherUmsatz": {
+        "description": "Umsatz, dem eine mögliche oder bestätigte Dublette gleicht.",
+        "properties": {
+          "buchungstag": {
+            "format": "date",
+            "title": "Buchungstag",
+            "type": "string"
+          },
+          "gegenueber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gegenueber"
+          },
+          "herkunft": {
+            "$ref": "#/components/schemas/Herkunft"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "selbe_datei": {
+            "title": "Selbe Datei",
+            "type": "boolean"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Umsatzstand"
+          },
+          "verwendungszweck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verwendungszweck"
+          }
+        },
+        "required": [
+          "id",
+          "buchungstag",
+          "gegenueber",
+          "verwendungszweck",
+          "herkunft",
+          "stand",
+          "selbe_datei"
+        ],
+        "title": "GleicherUmsatz",
+        "type": "object"
+      },
       "Grund": {
         "description": "Warum eine Akte zur Zeile passt (Kap. 8, Zuordnungsregeln).",
         "enum": [
@@ -8152,6 +8260,11 @@
             "title": "Angelegt Am",
             "type": "string"
           },
+          "aus_frueherem_import": {
+            "description": "Davon solche, die sich zusammen als doppelt bestätigen lassen.",
+            "title": "Aus Frueherem Import",
+            "type": "integer"
+          },
           "berechnet": {
             "anyOf": [
               {
@@ -8240,6 +8353,7 @@
           "bis",
           "gebucht",
           "moegliche_dubletten",
+          "aus_frueherem_import",
           "storniert",
           "schlusssaldo",
           "schlusssaldo_am",
@@ -12083,6 +12197,17 @@
             ],
             "title": "Gegenueber"
           },
+          "gleicht": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GleicherUmsatz"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur an Dubletten."
+          },
           "herkunft": {
             "$ref": "#/components/schemas/Herkunft"
           },
@@ -12179,7 +12304,8 @@
           "eigen",
           "kategorien",
           "vorschlag",
-          "zuordnung"
+          "zuordnung",
+          "gleicht"
         ],
         "title": "UmsatzAusgabe",
         "type": "object"
@@ -18319,6 +18445,53 @@
         ]
       }
     },
+    "/api/konten/importe/{import_id}/dubletten": {
+      "post": {
+        "description": "Zeilen, die einem Umsatz aus einem anderen Import gleichen, zusammen als doppelt\nbestätigen (Kap. 8).",
+        "operationId": "bestaetige_die_dubletten_api_konten_importe__import_id__dubletten_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dublettenbestaetigung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bestaetige Die Dubletten",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
     "/api/konten/importe/{import_id}/storno": {
       "post": {
         "description": "Alle Umsätze eines Imports stornieren.",
@@ -18818,6 +18991,41 @@
           }
         },
         "summary": "Aendere Eine Regel",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/kategorie": {
+      "put": {
+        "description": "Mehreren Umsätzen dieselbe Kategorie geben, ganz oder gar nicht.",
+        "operationId": "setze_eine_kategorie_fuer_mehrere_api_konten_umsaetze_kategorie_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GemeinsameKategorie"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Eine Kategorie Fuer Mehrere",
         "tags": [
           "konten"
         ]

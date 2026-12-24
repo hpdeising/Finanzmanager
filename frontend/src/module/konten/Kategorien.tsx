@@ -10,6 +10,7 @@ import { Absenden, Auswahl, Haken, Knopf, Textfeld } from "../../kern/formular";
 import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import { Kontenkopf } from "./Kontenkopf";
+import { RegelFormular } from "./RegelFormular";
 import { NICHT_LESBAR, paare, RICHTUNG, SUCHFELD, type Kategorie, type Richtung } from "./texte";
 import { useKategorien } from "./useKategorien";
 
@@ -80,68 +81,6 @@ function KategorieFormular({
             tue={() => loesche(kategorie.id)}
           />
         ))}
-    </form>
-  );
-}
-
-function RegelFormular({
-  regel,
-  kategorien,
-  fertig,
-}: {
-  regel: Regel | null;
-  kategorien: Kategorie[];
-  fertig: () => void;
-}) {
-  const [suchtext, setSuchtext] = useState(regel?.suchtext ?? "");
-  const [suchtIn, setSuchtIn] = useState<Schemas["Suchfeld"]>(regel?.sucht_in ?? "beides");
-  const [kategorie, setKategorie] = useState(regel?.kategorie_id ?? "");
-  const [fehler, setFehler] = useState<string | null>(null);
-  async function absenden(ereignis: FormEvent) {
-    ereignis.preventDefault();
-    if (kategorie === "") {
-      setFehler("Wähle eine Kategorie.");
-      return;
-    }
-    const body = { kategorie_id: kategorie, suchtext, sucht_in: suchtIn };
-    const { error } = regel
-      ? await api.PUT("/api/konten/regeln/{regel_id}", {
-          params: { path: { regel_id: regel.id } },
-          body,
-        })
-      : await api.POST("/api/konten/regeln", { body });
-    if (error) setFehler(fehlertext(error));
-    else fertig();
-  }
-  return (
-    <form className="kern-stack" onSubmit={(e) => void absenden(e)} aria-label="Regel">
-      {fehler && <Meldung art="danger">{fehler}</Meldung>}
-      <Auswahl
-        id="r-feld"
-        label="Suchen in"
-        werte={paare(SUCHFELD)}
-        wert={suchtIn}
-        setWert={setSuchtIn}
-      />
-      <Textfeld
-        id="r-text"
-        label="Enthält"
-        hinweis="Groß- und Kleinschreibung ist egal."
-        wert={suchtext}
-        setWert={setSuchtext}
-        maxLength={NAME_LAENGE}
-      />
-      <Auswahl
-        id="r-kategorie"
-        label="Kategorie"
-        leer="Bitte wählen"
-        werte={kategorien
-          .filter((k) => !k.ausgeblendet || k.id === regel?.kategorie_id)
-          .map((k) => [k.id, `${k.name ?? NICHT_LESBAR} (${RICHTUNG[k.richtung]})`] as const)}
-        wert={kategorie}
-        setWert={setKategorie}
-      />
-      <Absenden>Speichern</Absenden>
     </form>
   );
 }

@@ -1,163 +1,118 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Ein Umsatz in der Liste (Fachkonzept Kap. 4.3, 4.5, E-68). Gebuchte Umsätze werden nie geändert:
-// Korrigieren und Stornieren lassen den alten Eintrag stehen. Frei änderbar ist nur die Notiz.
-import { useState, type FormEvent } from "react";
+// Ein Umsatz in der Liste (Fachkonzept Kap. 10, E-68): eine Zeile mit Tag, Gegenüber, Zweck,
+// Kategorie und Betrag. Die Kategorie steht direkt zur Wahl; alles Weitere öffnet der Titel.
+import { useState } from "react";
 
 import { api, fehlertext } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
-import { Absenden, Knopf, Mehrzeilig } from "../../kern/formular";
+import { Knopf } from "../../kern/formular";
 import { formatiereBetrag, ohneVorzeichen } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import { Rueckfrage } from "../../kern/Rueckfrage";
+import { setzeKategorien } from "./KategorieWahl";
 import {
-  formatiereIban,
+  kategorisierbar,
   kontoname,
   NICHT_LESBAR,
-  NOTIZ_LAENGE,
+  richtungVon,
   umsatztitel,
   UMSATZSTAND,
+  waehlbareKategorien,
   type Kategorie,
   type Konto,
   type Umsatz,
 } from "./texte";
-import { Zuordnen } from "./Zuordnung";
-import { KategorieWahl, setzeKategorien } from "./KategorieWahl";
-import { UmsatzFormular } from "./UmsatzFormular";
+import { ImmerVerwenden } from "./ImmerVerwenden";
+import { Umsatzdetails, zugehoerigkeit } from "./Umsatzdetails";
 
-function Notiz({ umsatz, fertig }: { umsatz: Umsatz; fertig: () => void }) {
-  const [notiz, setNotiz] = useState(umsatz.notiz ?? "");
-  const [fehler, setFehler] = useState<string | null>(null);
-  async function speichere(ereignis: FormEvent) {
-    ereignis.preventDefault();
-    const { error } = await api.PUT("/api/konten/umsaetze/{umsatz_id}/notiz", {
-      params: { path: { umsatz_id: umsatz.id } },
-      body: { notiz: notiz.trim() || null },
-    });
-    if (error) setFehler(fehlertext(error));
-    else fertig();
-  }
-  return (
-    <form className="kern-stack" onSubmit={(e) => void speichere(e)} aria-label="Notiz">
-      {fehler && <Meldung art="danger">{fehler}</Meldung>}
-      <Mehrzeilig
-        id="n-notiz"
-        label="Notiz"
-        optional
-        wert={notiz}
-        setWert={setNotiz}
-        maxLength={NOTIZ_LAENGE}
-      />
-      <Absenden>Notiz speichern</Absenden>
-    </form>
-  );
+/** Wert der Auswahl für einen Umsatz, der auf mehrere Kategorien verteilt ist. */
+const AUFGETEILT = "aufgeteilt";
+
+/** Warum eine Zeile vielleicht doppelt ist. */
+function grund(u: Umsatz): string {
+  const g = u.gleicht;
+  if (!g) return "Am selben Tag gibt es schon einen Umsatz mit gleichem Betrag und Zweck.";
+  if (g.selbe_datei) return "Diese Zeile steht in derselben Datei noch einmal.";
+  const wer = g.gegenueber ?? g.verwendungszweck;
+  const welcher = `Umsatz vom ${formatiereDatum(g.buchungstag)}${wer ? `, „${wer}“` : ""}`;
+  if (g.stand === "storniert") return `Der gleiche ${welcher}, ist inzwischen storniert.`;
+  return g.herkunft === "hand"
+    ? `Gleicher Betrag wie der ${welcher}, den du von Hand erfasst hast.`
+    : `Gleicht dem ${welcher}, aus einem früheren Auszug.`;
 }
 
-function Angaben({ umsatz: u, konto }: { umsatz: Umsatz; konto: Konto | undefined }) {
-  const angaben = [
-    ["Betrag", formatiereBetrag(u.betrag)],
-    ["Konto", kontoname(konto)],
-    ["Gebucht am", formatiereDatum(u.buchungstag)],
-    ["Wertstellung", u.valuta && formatiereDatum(u.valuta)],
-    ["Gegenüber", u.gegenueber],
-    ["IBAN des Gegenübers", u.gegen_iban && formatiereIban(u.gegen_iban)],
-    ["Verwendungszweck", u.verwendungszweck],
-    ["Herkunft", u.herkunft === "import" ? "Aus einem Kontoauszug" : "Von Hand erfasst"],
-    ["Stand", UMSATZSTAND[u.stand]],
-  ] as const;
-  return (
-    <dl className="kern-description-list">
-      {angaben.map(
-        ([name, wert]) =>
-          wert && (
-            <div className="kern-description-list-item" key={name}>
-              <dt className="kern-description-list-item__key">{name}</dt>
-              <dd className="kern-description-list-item__value fm-umbruch">{wert}</dd>
-            </div>
-          ),
-      )}
-    </dl>
-  );
-}
-
-function Einzelheiten({
-  umsatz,
-  konto,
-  fertig,
+function Kategorieauswahl({
+  umsatz: u,
+  name,
+  kategorien,
+  gewaehlt,
 }: {
   umsatz: Umsatz;
-  konto: Konto | undefined;
-  fertig: () => void;
+  name: string;
+  kategorien: Kategorie[];
+  gewaehlt: (id: string) => void;
 }) {
-  const [korrigiert, setKorrigiert] = useState(false);
-  const [fehler, setFehler] = useState<string | null>(null);
-  async function storniere() {
-    const { error } = await api.POST("/api/konten/umsaetze/{umsatz_id}/storno", {
-      params: { path: { umsatz_id: umsatz.id } },
-    });
-    if (error) setFehler(fehlertext(error));
-    else fertig();
-  }
-  if (korrigiert) {
-    return <UmsatzFormular konten={[]} kontoId="" umsatz={umsatz} fertig={fertig} />;
-  }
+  const benutzt = u.kategorien.map((k) => k.kategorie_id);
+  const geteilt = benutzt.length > 1;
   return (
-    <div className="kern-stack">
-      {fehler && <Meldung art="danger">{fehler}</Meldung>}
-      {umsatz.nicht_lesbar && (
-        <Meldung art="warning">Ein Text dieses Umsatzes lässt sich nicht öffnen.</Meldung>
+    <select
+      className="fm-zeilenwahl"
+      aria-label={`Kategorie: ${name}`}
+      value={geteilt ? AUFGETEILT : (benutzt[0] ?? "")}
+      onChange={(e) => gewaehlt(e.target.value)}
+    >
+      <option value="">Ohne Kategorie</option>
+      {geteilt && (
+        <option value={AUFGETEILT} disabled>
+          {u.kategorien.map((k) => k.name ?? NICHT_LESBAR).join(" + ")}
+        </option>
       )}
-      <Angaben umsatz={umsatz} konto={konto} />
-      {umsatz.eigen && <Notiz umsatz={umsatz} fertig={fertig} />}
-      {umsatz.eigen && umsatz.stand === "gebucht" && (
-        <div className="fm-aktionen">
-          <Knopf onClick={() => setKorrigiert(true)}>Korrigieren</Knopf>
-          <Rueckfrage
-            text="Stornieren"
-            frage="Der Umsatz zählt dann nicht mehr. Er bleibt als storniert erhalten."
-            ja="Ja, stornieren"
-            tue={storniere}
-          />
-        </div>
-      )}
-    </div>
+      {waehlbareKategorien(kategorien, richtungVon(u), benutzt).map(([id, text]) => (
+        <option key={id} value={id}>
+          {text}
+        </option>
+      ))}
+    </select>
   );
-}
-
-/** Was am Umsatz hängt: Kategorien, Zuordnung, Notiz. */
-function hinweise(u: Umsatz, konten: Konto[]): string[] {
-  const kategorien = u.kategorien.map((k) =>
-    u.kategorien.length > 1
-      ? `${k.name ?? NICHT_LESBAR}: ${formatiereBetrag(k.betrag)}`
-      : (k.name ?? NICHT_LESBAR),
-  );
-  const zuordnung =
-    u.zuordnung?.art === "umbuchung"
-      ? [`Umbuchung: ${kontoname(konten.find((k) => k.id === u.zuordnung?.gegenkonto_id))}`]
-      : (u.zuordnung?.verknuepft ?? []).map(
-          (v) =>
-            `${v.quelle_name}${v.ziel ? `: ${v.ziel}` : ""}${v.storniert ? " (dort storniert)" : ""}`,
-        );
-  return [...kategorien, ...zuordnung, ...(u.notiz ? ["Mit Notiz"] : [])];
 }
 
 export function Umsatzzeile({
   umsatz: u,
   konten,
   kategorien,
+  mitKonto,
+  ausgewaehlt,
+  waehle,
+  ersetze,
   geaendert,
 }: {
   umsatz: Umsatz;
   konten: Konto[];
   kategorien: Kategorie[];
+  /** Das Konto nennen, weil die Liste mehrere zeigt. */
+  mitKonto: boolean;
+  ausgewaehlt: boolean;
+  waehle: (ausgewaehlt: boolean) => void;
+  /** Eine neue Kategorie zeigen, ohne die Liste neu zu laden: Die Zeile bleibt, wo sie ist. */
+  ersetze: (umsatz: Umsatz) => void;
   geaendert: () => void;
 }) {
   const [fehler, setFehler] = useState<string | null>(null);
+  const [neu, setNeu] = useState<string | null>(null);
   const titel = umsatztitel(u);
-  const konto = konten.find((k) => k.id === u.bankkonto_id);
-  const frei = u.eigen && u.stand === "gebucht" && u.zuordnung === null;
-  const etiketten = hinweise(u, konten);
+  const tag = formatiereDatum(u.buchungstag);
+  const name = `${titel}, ${tag}, ${formatiereBetrag(u.betrag)}`;
+  const frei = kategorisierbar(u);
   const offen = u.eigen && u.stand === "moegliche_dublette";
+  const doppelt = u.eigen && u.stand === "dublette";
+  const gehoertZu = zugehoerigkeit(u, konten);
+  const zweck = u.verwendungszweck === titel ? null : u.verwendungszweck;
+  const neben = [
+    zweck,
+    mitKonto && kontoname(konten.find((k) => k.id === u.bankkonto_id)),
+    u.notiz && "Mit Notiz",
+  ].filter(Boolean);
+
   async function entscheide(ist_dublette: boolean) {
     const { error } = await api.POST("/api/konten/umsaetze/{umsatz_id}/dublette", {
       params: { path: { umsatz_id: u.id } },
@@ -166,133 +121,114 @@ export function Umsatzzeile({
     if (error) setFehler(fehlertext(error));
     else geaendert();
   }
-  async function loese() {
-    const { error } = await api.DELETE("/api/konten/umsaetze/{umsatz_id}/zuordnung", {
-      params: { path: { umsatz_id: u.id } },
+  async function setze(id: string) {
+    const abgelehnt = await setzeKategorien(
+      u,
+      id === "" ? [] : [{ ziel: id, betrag: ohneVorzeichen(u.betrag) }],
+    );
+    setFehler(abgelehnt);
+    if (abgelehnt) return;
+    const kategorie = kategorien.find((k) => k.id === id);
+    ersetze({
+      ...u,
+      vorschlag: id === "" ? u.vorschlag : null,
+      kategorien: kategorie ? [{ kategorie_id: id, name: kategorie.name, betrag: u.betrag }] : [],
     });
-    if (error) setFehler(fehlertext(error));
-    else geaendert();
+    // Folgt die Wahl schon einer Regel, braucht es keine weitere.
+    setNeu(id !== "" && u.gegenueber && u.vorschlag?.kategorie_id !== id ? id : null);
   }
-  async function nimmVorschlag(kategorie_id: string) {
-    const grund = await setzeKategorien(u, [
-      { ziel: kategorie_id, betrag: ohneVorzeichen(u.betrag) },
-    ]);
-    if (grund) setFehler(grund);
-    else geaendert();
-  }
+
   return (
-    <li className="fm-stapel-eng">
-      <div className="fm-umsatz">
-        <div className="fm-stapel-eng">
-          <p className="fm-fett fm-kurz-1">{titel}</p>
-          {u.verwendungszweck && u.verwendungszweck !== titel && (
-            <p className="fm-klein fm-kurz-1">{u.verwendungszweck}</p>
-          )}
-          <p className="fm-klein fm-leise fm-umbruch">
-            {formatiereDatum(u.buchungstag)} · {kontoname(konto)}
-          </p>
-        </div>
-        <p className={`fm-betrag fm-fett${u.stand === "gebucht" ? "" : " fm-leise"}`}>
-          {formatiereBetrag(u.betrag)}
-        </p>
-      </div>
-      {(u.stand !== "gebucht" || etiketten.length > 0) && (
-        <ul className="fm-etiketten" aria-label={`Hinweise zu ${titel}`}>
-          {u.stand !== "gebucht" && (
-            <li>
-              <span
-                className={`fm-etikett${u.stand === "moegliche_dublette" ? " fm-etikett--frist" : ""}`}
-              >
-                {UMSATZSTAND[u.stand]}
-              </span>
-            </li>
-          )}
-          {etiketten.map((text) => (
-            <li key={text}>
-              <span className="fm-etikett fm-etikett--umbruch">{text}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {fehler && <Meldung art="danger">{fehler}</Meldung>}
-      {offen && (
-        <p className="fm-klein" id={`doppelt-${u.id}`}>
-          Am selben Tag gibt es schon einen Umsatz mit gleichem Betrag und Zweck. Dieser hier zählt
-          erst, wenn du entscheidest.
-        </p>
-      )}
-      <div
-        className="fm-aktionen"
-        role="group"
-        aria-label={titel}
-        {...(offen ? { "aria-describedby": `doppelt-${u.id}` } : {})}
-      >
-        {offen && (
-          <>
-            <Knopf art="secondary" onClick={() => void entscheide(false)}>
-              Eigener Umsatz, zählt mit
-            </Knopf>
-            <Knopf onClick={() => void entscheide(true)}>Doppelt, zählt nicht</Knopf>
-          </>
-        )}
-        {frei && u.vorschlag && (
-          <Knopf art="secondary" onClick={() => void nimmVorschlag(u.vorschlag!.kategorie_id)}>
-            Kategorie „{u.vorschlag.name ?? NICHT_LESBAR}“ übernehmen
-          </Knopf>
-        )}
-        {frei && (
-          <>
-            <Dialogknopf text="Kategorie" titel={`Kategorie: ${titel}`} klein>
-              {(schliessen) => (
-                <KategorieWahl
-                  umsatz={u}
-                  kategorien={kategorien}
-                  fertig={() => {
-                    schliessen();
-                    geaendert();
-                  }}
-                />
-              )}
-            </Dialogknopf>
-            <Dialogknopf text="Zuordnen" titel={`Zuordnen: ${titel}`} klein>
-              {(schliessen) => (
-                <Zuordnen
-                  umsatz={u}
-                  konten={konten}
-                  fertig={() => {
-                    schliessen();
-                    geaendert();
-                  }}
-                />
-              )}
-            </Dialogknopf>
-          </>
-        )}
-        {u.eigen && u.zuordnung !== null && (
-          <Rueckfrage
-            text="Zuordnung lösen"
-            frage={
-              u.zuordnung.art === "umbuchung"
-                ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe."
-                : "Der Umsatz zählt dann wieder als Einnahme oder Ausgabe. Die Zahlung bleibt dort, wo sie erfasst ist."
-            }
-            ja="Ja, lösen"
-            tue={loese}
-          />
-        )}
-        <Dialogknopf text="Ansehen" titel={titel} klein>
-          {(schliessen) => (
-            <Einzelheiten
-              umsatz={u}
-              konto={konto}
-              fertig={() => {
-                schliessen();
-                geaendert();
-              }}
+    <li className="fm-zeile">
+      <div className="fm-zeile__kern">
+        <span className="fm-zeile__haken">
+          {frei && (
+            <input
+              type="checkbox"
+              className="kern-form-check__checkbox"
+              aria-label={`Auswählen: ${name}`}
+              checked={ausgewaehlt}
+              onChange={(e) => waehle(e.target.checked)}
             />
           )}
-        </Dialogknopf>
+        </span>
+        <span className="fm-zeile__tag fm-klein">{tag}</span>
+        <span className="fm-zeile__titel">
+          <Dialogknopf text={titel} zeile>
+            {(schliessen) => (
+              <Umsatzdetails
+                umsatz={u}
+                konten={konten}
+                kategorien={kategorien}
+                fertig={() => {
+                  schliessen();
+                  geaendert();
+                }}
+              />
+            )}
+          </Dialogknopf>
+        </span>
+        <span className="fm-zeile__neben fm-klein fm-leise fm-kurz-1">{neben.join(" · ")}</span>
+        <span className="fm-zeile__kategorie">
+          {frei ? (
+            <>
+              <Kategorieauswahl
+                umsatz={u}
+                name={name}
+                kategorien={kategorien}
+                gewaehlt={(id) => void setze(id)}
+              />
+              {u.vorschlag && (
+                <button
+                  type="button"
+                  className="fm-zeilenknopf fm-zeilenknopf--vorschlag"
+                  aria-label={`Vorschlag „${u.vorschlag.name ?? NICHT_LESBAR}“ übernehmen: ${name}`}
+                  onClick={() => void setze(u.vorschlag!.kategorie_id)}
+                >
+                  <span className="fm-kurz-1">{u.vorschlag.name ?? NICHT_LESBAR}?</span>
+                </button>
+              )}
+            </>
+          ) : gehoertZu ? (
+            <span className="fm-klein fm-kurz-1">{gehoertZu}</span>
+          ) : u.stand !== "gebucht" ? (
+            <span className={`fm-etikett${offen ? " fm-etikett--frist" : ""}`}>
+              {UMSATZSTAND[u.stand]}
+            </span>
+          ) : (
+            <span className="fm-klein fm-kurz-1">
+              {u.kategorien.map((k) => k.name ?? NICHT_LESBAR).join(" + ")}
+            </span>
+          )}
+        </span>
+        <span
+          className={`fm-zeile__betrag fm-betrag fm-fett${u.stand === "gebucht" ? "" : " fm-leise"}`}
+        >
+          {formatiereBetrag(u.betrag)}
+        </span>
       </div>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {neu && (
+        <ImmerVerwenden
+          key={neu}
+          umsatz={u}
+          kategorieId={neu}
+          kategorien={kategorien}
+          fertig={() => setNeu(null)}
+          geaendert={geaendert}
+        />
+      )}
+      {(offen || doppelt) && (
+        <div className="fm-zeile__frage" role="group" aria-label={name}>
+          <p className="fm-klein" id={`doppelt-${u.id}`}>
+            {grund(u)} {offen ? "Dieser hier zählt erst, wenn du entscheidest." : "Zählt nicht."}
+          </p>
+          <Knopf art="secondary" onClick={() => void entscheide(false)}>
+            Eigener Umsatz, zählt mit
+          </Knopf>
+          {offen && <Knopf onClick={() => void entscheide(true)}>Doppelt, zählt nicht</Knopf>}
+        </div>
+      )}
     </li>
   );
 }

@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Umsätze aller Konten, die die Person sieht, mit Suche und Filter (Fachkonzept Kap. 4.5, E-68).
 // Der Suchtext geht im Körper der Anfrage zum Server und steht nie in der Adresse.
-import { Plus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Plus, SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Dialogknopf } from "../../kern/Dialogknopf";
-import { Auswahl, Knopf, Textfeld } from "../../kern/formular";
+import { Auswahl, Haken, Knopf, Textfeld } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
-import { beschreibbar, kontoname, NICHT_LESBAR, RICHTUNG } from "./texte";
+import { Sammelwahl } from "./Sammelwahl";
+import {
+  beschreibbar,
+  kategorisierbar,
+  kontoname,
+  nachMonaten,
+  NICHT_LESBAR,
+  RICHTUNG,
+  type Umsatz,
+} from "./texte";
 import { UmsatzFormular } from "./UmsatzFormular";
 import { Umsatzzeile } from "./Umsatzzeile";
 import { useKategorien } from "./useKategorien";
@@ -78,6 +87,8 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
   const [liste, setListe] = useState<Liste | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [stand, setStand] = useState(0);
+  const [auswahl, setAuswahl] = useState<ReadonlySet<string>>(new Set());
+  const [filterOffen, setFilterOffen] = useState(false);
 
   useEffect(() => {
     let aktiv = true;
@@ -101,23 +112,44 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
 
   const setze = (teil: Partial<Filter>) => {
     setFilter((alt) => ({ ...alt, ...teil }));
-    setSeite(1);
+    blaettere(1);
   };
+  function blaettere(ziel: number) {
+    setSeite(ziel);
+    setAuswahl(new Set());
+  }
   const geaendert = useCallback(() => {
     setStand((n) => n + 1);
     ladeKonten();
   }, [ladeKonten]);
+  const ersetze = (neu: Umsatz) =>
+    setListe(
+      (alt) => alt && { ...alt, umsaetze: alt.umsaetze.map((u) => (u.id === neu.id ? neu : u)) },
+    );
+  const waehle = (ids: string[], gewaehlt: boolean) =>
+    setAuswahl((alt) => {
+      const neu = new Set(alt);
+      for (const id of ids) {
+        if (gewaehlt) neu.add(id);
+        else neu.delete(id);
+      }
+      return neu;
+    });
 
   const eigene = beschreibbar(konten ?? []);
   const seiten = liste ? Math.max(1, Math.ceil(liste.anzahl / liste.je_seite)) : 1;
-  const gefiltert =
-    filter.suche.trim() !== "" ||
-    filter.von !== "" ||
-    filter.bis !== "" ||
-    filter.konto !== "" ||
-    filter.stand !== "zaehlt" ||
-    filter.art !== "" ||
-    filter.kategorie !== "";
+  const aktive = [
+    filter.konto,
+    filter.von,
+    filter.bis,
+    filter.stand === "zaehlt" ? "" : filter.stand,
+    filter.kategorie,
+    filter.art,
+  ].filter((wert) => wert !== "").length;
+  const gefiltert = aktive > 0 || filter.suche.trim() !== "";
+  const monate = useMemo(() => nachMonaten(liste?.umsaetze ?? [], (u) => u.buchungstag), [liste]);
+  const waehlbar = (liste?.umsaetze ?? []).filter(kategorisierbar);
+  const gewaehlte = waehlbar.filter((u) => auswahl.has(u.id));
 
   return (
     <article className="kern-stack fm-reiterinhalt">
@@ -148,7 +180,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
               </Dialogknopf>
             </div>
           )}
-          <div className="fm-formular" role="search" aria-label="Umsätze durchsuchen">
+          <div className="fm-suchleiste" role="search" aria-label="Umsätze durchsuchen">
             <Textfeld
               id="f-suche"
               label="Suchen"
@@ -159,58 +191,74 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
               setWert={(suche) => setze({ suche })}
               maxLength={200}
             />
-            <Auswahl
-              id="f-konto"
-              label="Konto"
-              leer="Alle Konten"
-              werte={(konten ?? []).map((k) => [k.id, kontoname(k)] as const)}
-              wert={filter.konto}
-              setWert={(konto) => setze({ konto })}
-            />
-            <Textfeld
-              id="f-von"
-              label="Von"
-              type="date"
-              filter
-              wert={filter.von}
-              setWert={(von) => setze({ von })}
-            />
-            <Textfeld
-              id="f-bis"
-              label="Bis"
-              type="date"
-              filter
-              wert={filter.bis}
-              setWert={(bis) => setze({ bis })}
-            />
-            <Auswahl
-              id="f-stand"
-              label="Stand"
-              werte={Object.entries(STAND) as [keyof typeof STAND, string][]}
-              wert={filter.stand}
-              setWert={(s) => setze({ stand: s })}
-            />
-            <Auswahl
-              id="f-kategorie"
-              label="Kategorie"
-              leer="Alle"
-              werte={[
-                [OHNE, "Ohne Kategorie"] as const,
-                ...(kategorien ?? []).map(
-                  (k) => [k.id, `${k.name ?? NICHT_LESBAR} (${RICHTUNG[k.richtung]})`] as const,
-                ),
-              ]}
-              wert={filter.kategorie}
-              setWert={(kategorie) => setze({ kategorie })}
-            />
-            <Auswahl<Filter["art"]>
-              id="f-art"
-              label="Zugehörigkeit"
-              leer="Alle"
-              werte={Object.entries(ART) as [keyof typeof ART, string][]}
-              wert={filter.art}
-              setWert={(art) => setze({ art })}
-            />
+            <button
+              type="button"
+              className="kern-btn kern-btn--secondary fm-suchleiste__knopf"
+              aria-expanded={filterOffen}
+              aria-controls="f-felder"
+              onClick={() => setFilterOffen((offen) => !offen)}
+            >
+              <SlidersHorizontal aria-hidden="true" className="fm-symbol" />
+              <span className="kern-label">{aktive > 0 ? `Filter (${aktive})` : "Filter"}</span>
+            </button>
+            <div
+              id="f-felder"
+              className="fm-formular fm-suchleiste__felder"
+              data-offen={filterOffen}
+            >
+              <Auswahl
+                id="f-konto"
+                label="Konto"
+                leer="Alle Konten"
+                werte={(konten ?? []).map((k) => [k.id, kontoname(k)] as const)}
+                wert={filter.konto}
+                setWert={(konto) => setze({ konto })}
+              />
+              <Textfeld
+                id="f-von"
+                label="Von"
+                type="date"
+                filter
+                wert={filter.von}
+                setWert={(von) => setze({ von })}
+              />
+              <Textfeld
+                id="f-bis"
+                label="Bis"
+                type="date"
+                filter
+                wert={filter.bis}
+                setWert={(bis) => setze({ bis })}
+              />
+              <Auswahl
+                id="f-stand"
+                label="Stand"
+                werte={Object.entries(STAND) as [keyof typeof STAND, string][]}
+                wert={filter.stand}
+                setWert={(s) => setze({ stand: s })}
+              />
+              <Auswahl
+                id="f-kategorie"
+                label="Kategorie"
+                leer="Alle"
+                werte={[
+                  [OHNE, "Ohne Kategorie"] as const,
+                  ...(kategorien ?? []).map(
+                    (k) => [k.id, `${k.name ?? NICHT_LESBAR} (${RICHTUNG[k.richtung]})`] as const,
+                  ),
+                ]}
+                wert={filter.kategorie}
+                setWert={(kategorie) => setze({ kategorie })}
+              />
+              <Auswahl<Filter["art"]>
+                id="f-art"
+                label="Zugehörigkeit"
+                leer="Alle"
+                werte={Object.entries(ART) as [keyof typeof ART, string][]}
+                wert={filter.art}
+                setWert={(art) => setze({ art })}
+              />
+            </div>
           </div>
           <section className="kern-stack" aria-labelledby="umsatzliste">
             <h2 className="kern-heading-medium" id="umsatzliste">
@@ -230,23 +278,56 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                   {liste.anzahl === 1 ? "1 Umsatz" : `${liste.anzahl} Umsätze`} · Eingänge{" "}
                   {formatiereBetrag(liste.eingaenge)} · Ausgänge {formatiereBetrag(liste.ausgaenge)}
                 </p>
-                <ul className="fm-eintraege">
-                  {liste.umsaetze.map((u) => (
-                    <Umsatzzeile
-                      key={u.id}
-                      umsatz={u}
-                      konten={konten ?? []}
-                      kategorien={kategorien ?? []}
-                      geaendert={geaendert}
-                    />
-                  ))}
-                </ul>
+                {waehlbar.length > 1 && (
+                  <Haken
+                    id="alle-waehlen"
+                    label="Alle auf dieser Seite auswählen, die eine Kategorie haben können"
+                    wert={gewaehlte.length === waehlbar.length}
+                    setWert={(ja) =>
+                      waehle(
+                        waehlbar.map((u) => u.id),
+                        ja,
+                      )
+                    }
+                  />
+                )}
+                {monate.map(({ monat, eintraege }) => (
+                  <section key={monat} aria-label={monat}>
+                    <h3 className="fm-monat">{monat}</h3>
+                    <ul className="fm-zeilen">
+                      {eintraege.map((u) => (
+                        <Umsatzzeile
+                          key={u.id}
+                          umsatz={u}
+                          konten={konten ?? []}
+                          kategorien={kategorien ?? []}
+                          mitKonto={filter.konto === "" && (konten ?? []).length > 1}
+                          ausgewaehlt={auswahl.has(u.id)}
+                          waehle={(ja) => waehle([u.id], ja)}
+                          ersetze={ersetze}
+                          geaendert={geaendert}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+                {gewaehlte.length > 0 && (
+                  <Sammelwahl
+                    umsaetze={gewaehlte}
+                    kategorien={kategorien ?? []}
+                    aufheben={() => setAuswahl(new Set())}
+                    fertig={() => {
+                      setAuswahl(new Set());
+                      geaendert();
+                    }}
+                  />
+                )}
                 {seiten > 1 && (
                   <nav className="fm-neben" aria-label="Seiten">
                     <Knopf
                       art="secondary"
                       gesperrt={seite <= 1}
-                      onClick={() => setSeite((s) => s - 1)}
+                      onClick={() => blaettere(seite - 1)}
                     >
                       Neuere
                     </Knopf>
@@ -256,7 +337,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                     <Knopf
                       art="secondary"
                       gesperrt={seite >= seiten}
-                      onClick={() => setSeite((s) => s + 1)}
+                      onClick={() => blaettere(seite + 1)}
                     >
                       Ältere
                     </Knopf>

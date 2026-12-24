@@ -22,7 +22,7 @@ from app.module.konten.db import (
     Suchfeld,
     Umsatzstand,
 )
-from app.module.konten.umsaetze import ZAEHLT
+from app.module.konten.umsaetze import SEITE, ZAEHLT
 from app.module.konten.verknuepfung import Zugehoerigkeit
 
 _NICHT_LESBAR = "Ein Text lässt sich nicht öffnen; er ist dann null."
@@ -94,6 +94,12 @@ class Dublettenentscheidung(BaseModel):
     ist_dublette: bool
 
 
+class Dublettenbestaetigung(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    anzahl: int = Field(ge=1, description="Zahl, die die Person gesehen und bestätigt hat.")
+
+
 class UmsatzteilAusgabe(BaseModel):
     kategorie_id: uuid.UUID
     name: str | None
@@ -136,6 +142,18 @@ class ZuordnungAusgabe(BaseModel):
     gegenkonto_id: uuid.UUID | None
 
 
+class GleicherUmsatz(BaseModel):
+    """Umsatz, dem eine mögliche oder bestätigte Dublette gleicht."""
+
+    id: uuid.UUID
+    buchungstag: date
+    gegenueber: str | None
+    verwendungszweck: str | None
+    herkunft: Herkunft
+    stand: Umsatzstand
+    selbe_datei: bool
+
+
 class UmsatzAusgabe(BaseModel):
     id: uuid.UUID
     bankkonto_id: uuid.UUID
@@ -157,6 +175,7 @@ class UmsatzAusgabe(BaseModel):
     zuordnung: ZuordnungAusgabe | None = Field(
         description="Zahlung in einem anderen Modul oder Umbuchung; sonst Einnahme oder Ausgabe."
     )
+    gleicht: GleicherUmsatz | None = Field(description="Nur an Dubletten.")
 
 
 class UmsatzlisteAusgabe(BaseModel):
@@ -180,6 +199,9 @@ class KontoimportAusgabe(BaseModel):
     bis: date
     gebucht: int
     moegliche_dubletten: int
+    aus_frueherem_import: int = Field(
+        description="Davon solche, die sich zusammen als doppelt bestätigen lassen."
+    )
     storniert: int
     schlusssaldo: Betragstext | None = Field(description="Laut Datei; ein Soll ist negativ.")
     schlusssaldo_am: date | None
@@ -204,6 +226,15 @@ class UmsatzKategorien(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     teile: list[UmsatzteilEingabe] = Field(max_length=50)
+
+
+class GemeinsameKategorie(BaseModel):
+    """Dieselbe Kategorie für mehrere Umsätze; ohne ``kategorie_id`` verlieren sie ihre."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    umsatz_ids: list[uuid.UUID] = Field(min_length=1, max_length=SEITE)
+    kategorie_id: uuid.UUID | None
 
 
 class KategorieEingabe(BaseModel):
