@@ -60,7 +60,11 @@ def test_konto_und_umsatz_kommen_zurueck(instanz: Instanz) -> None:
     assert (umsatz.gegenueber, umsatz.betrag) == ("Musterladen", Decimal("-9.95"))
 
 
-def test_unlesbarer_umsatz_haelt_die_wiederherstellung_an(instanz: Instanz) -> None:
+def test_unlesbarer_umsatz_haelt_die_wiederherstellung_an(
+    instanz: Instanz, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Alle Texte prüfen: Mit den Kategorien gibt es mehr davon, als eine Stichprobe zieht.
+    monkeypatch.setattr("app.kern.texte.bestand.STICHPROBE", 1000)
     mit_konto(instanz)
     with instanz.sitzung() as session:
         session.execute(update(UmsatzZeile).values(gegenueber=b"\x00" * 40))
