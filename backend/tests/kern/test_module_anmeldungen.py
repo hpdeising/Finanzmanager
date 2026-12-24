@@ -73,7 +73,7 @@ def test_jedes_modul_hat_einen_entry_point() -> None:
     assert (
         _nur_lade_module()[0]
         == _alle_dateien()[0]
-        == ("forderungen", "konten", "liquiditaet", "verbindlichkeiten")
+        == ("depot", "forderungen", "konten", "liquiditaet", "verbindlichkeiten")
     )
 
 

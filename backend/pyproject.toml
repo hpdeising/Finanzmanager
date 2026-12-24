@@ -51,6 +51,7 @@ dev = [
 # Module nennen hier das Python-Modul mit allen ihren Anmeldungen beim Kern. Web-API und
 # Wiederherstellung laden sie nur darüber (app/kern/module.py, E-62).
 [project.entry-points."finanzmanager.module"]
+depot = "app.module.depot.anmeldung"
 forderungen = "app.module.forderungen.anmeldung"
 konten = "app.module.konten.anmeldung"
 liquiditaet = "app.module.liquiditaet.anmeldung"
@@ -161,6 +162,7 @@ forbidden_modules = [
     "app.module.verbindlichkeiten",
     "app.module.konten",
     "app.module.forderungen",
+    "app.module.depot",
 ]
 
 [[tool.importlinter.contracts]]
@@ -170,6 +172,7 @@ source_modules = [
     "app.module.verbindlichkeiten",
     "app.module.konten",
     "app.module.forderungen",
+    "app.module.depot",
 ]
 forbidden_modules = ["app.module.liquiditaet"]
 
@@ -182,6 +185,7 @@ forbidden_modules = [
     "app.module.verbindlichkeiten",
     "app.module.liquiditaet",
     "app.module.forderungen",
+    "app.module.depot",
 ]
 
 [[tool.importlinter.contracts]]
@@ -191,6 +195,7 @@ source_modules = [
     "app.module.verbindlichkeiten",
     "app.module.liquiditaet",
     "app.module.forderungen",
+    "app.module.depot",
 ]
 forbidden_modules = ["app.module.konten"]
 
@@ -203,6 +208,7 @@ forbidden_modules = [
     "app.module.verbindlichkeiten",
     "app.module.liquiditaet",
     "app.module.konten",
+    "app.module.depot",
 ]
 
 [[tool.importlinter.contracts]]
@@ -212,5 +218,29 @@ source_modules = [
     "app.module.verbindlichkeiten",
     "app.module.liquiditaet",
     "app.module.konten",
+    "app.module.depot",
 ]
 forbidden_modules = ["app.module.forderungen"]
+
+# Modul Depot (E-71)
+[[tool.importlinter.contracts]]
+name = "Modul Depot importiert kein anderes Modul"
+type = "forbidden"
+source_modules = ["app.module.depot"]
+forbidden_modules = [
+    "app.module.verbindlichkeiten",
+    "app.module.liquiditaet",
+    "app.module.konten",
+    "app.module.forderungen",
+]
+
+[[tool.importlinter.contracts]]
+name = "Kein Modul importiert das Modul Depot"
+type = "forbidden"
+source_modules = [
+    "app.module.verbindlichkeiten",
+    "app.module.liquiditaet",
+    "app.module.konten",
+    "app.module.forderungen",
+]
+forbidden_modules = ["app.module.depot"]

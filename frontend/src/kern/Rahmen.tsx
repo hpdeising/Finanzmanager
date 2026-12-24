@@ -7,6 +7,7 @@
 // „Zugang“ und „Abmelden“. Solange der Wiederherstellungsschlüssel nicht bestätigt ist, nur
 // „Abmelden“ (E-42): Bis dahin gibt es kein normales Arbeiten.
 import {
+  ChartLine,
   FolderOpen,
   HandCoins,
   House,
@@ -43,6 +44,7 @@ const BEREICHE: Eintrag[] = [
   { ziel: "#/konten", text: "Konten", Symbol: Landmark },
   { ziel: "#/importe", text: "Import", Symbol: Upload },
   { ziel: "#/forderungen", text: "Forderungen", Symbol: HandCoins },
+  { ziel: "#/depot", text: "Depot", Symbol: ChartLine },
   { ziel: "#/liquiditaet", text: "Liquidität", Symbol: PiggyBank },
   { ziel: "#/vorschlaege", text: "Vorschläge", Symbol: Inbox },
 ];

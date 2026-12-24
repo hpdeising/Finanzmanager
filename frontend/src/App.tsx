@@ -13,6 +13,9 @@
 // der Liquidität, #/liquiditaet/posten Einnahmen und Ausgaben, #/liquiditaet/staende die
 // Stände, #/forderungen die eigenen Forderungen, #/forderungen/schuldner die Schuldner,
 // #/forderungen/<id> eine Forderung (dahinter optional /rechenweg, /unterlagen, /schreiben),
+// #/depot die eigenen Depots, #/depot/wertpapiere Wertpapiere und Kurse, #/depot/kurse das
+// Einlesen von Kursen, #/depot/<id> ein Depot (dahinter optional /vorgaenge, /ergebnis,
+// /sparplaene, /einlesen),
 // #/zugang Passwort und Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
@@ -57,6 +60,11 @@ import "./kern/Vermoegen";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
+import { Depot } from "./module/depot/Depot";
+import { Depots } from "./module/depot/Depots";
+import { istDepotreiter } from "./module/depot/Kopf";
+import { Kursdatei } from "./module/depot/Kursdatei";
+import { Wertpapiere } from "./module/depot/Wertpapiere";
 import { Forderung } from "./module/forderungen/Forderung";
 import { Forderungen, Schuldnerliste } from "./module/forderungen/Forderungen";
 import { istForderungsreiter } from "./module/forderungen/Kopf";
@@ -230,6 +238,8 @@ export function App() {
   const auszug = /^#\/konten\/auszug\/([0-9a-f-]{36})$/.exec(hash);
   const forderung = /^#\/forderungen\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(hash);
   const forderungsreiter = forderung?.[2] ?? "ueberblick";
+  const depot = /^#\/depot\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(hash);
+  const depotreiter = depot?.[2] ?? "bestand";
   const glaeubiger = /^#\/glaeubiger\/([0-9a-f-]{36})$/.exec(hash);
   const vertreter = /^#\/vertreter\/([0-9a-f-]{36})$/.exec(hash);
   let seite = sicherungGeprueft ? <Dashboard /> : <p className="kern-body">Lädt …</p>;
@@ -311,6 +321,14 @@ export function App() {
     seite = <Schuldnerliste />;
   } else if (forderung?.[1] && istForderungsreiter(forderungsreiter)) {
     seite = <Forderung key={forderung[1]} id={forderung[1]} reiter={forderungsreiter} />;
+  } else if (hash === "#/depot") {
+    seite = <Depots />;
+  } else if (hash === "#/depot/wertpapiere") {
+    seite = <Wertpapiere />;
+  } else if (hash === "#/depot/kurse") {
+    seite = <Kursdatei />;
+  } else if (depot?.[1] && istDepotreiter(depotreiter)) {
+    seite = <Depot key={depot[1]} id={depot[1]} reiter={depotreiter} />;
   } else if (hash === "#/liquiditaet") {
     seite = <Vorschau />;
   } else if (hash === "#/liquiditaet/posten") {

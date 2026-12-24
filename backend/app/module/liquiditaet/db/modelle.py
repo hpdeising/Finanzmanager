@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.kern.db import Basis, BetragTyp
+from app.kern.rhythmus import Rhythmus
 
 NOTIZ_LAENGE: Final = 20_000
 """Höchstzahl der Zeichen einer Notiz, wie an Gläubiger und Wiedervorlage (Annahme)."""
@@ -36,14 +37,6 @@ BEZEICHNUNG_LAENGE: Final = 200
 class Postenrichtung(StrEnum):
     EINNAHME = "einnahme"
     AUSGABE = "ausgabe"
-
-
-class Rhythmus(StrEnum):
-    MONATLICH = "monatlich"
-    VIERTELJAEHRLICH = "vierteljaehrlich"
-    HALBJAEHRLICH = "halbjaehrlich"
-    JAEHRLICH = "jaehrlich"
-    EINMALIG = "einmalig"
 
 
 def _werte(aufzaehlung: type[StrEnum]) -> str:

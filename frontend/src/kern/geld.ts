@@ -82,3 +82,25 @@ export const istNull = (text: string) => /^-?0+(?:\.0+)?$/.test(text);
 
 /** "-12.50" → "12.50" */
 export const ohneVorzeichen = (text: string) => text.replace(/^-/, "");
+
+/** Stückzahl oder Kurs: "1234.5" → "1.234,5"; ohne Nachkommastellen bleibt es dabei. */
+export function formatiereZahl(text: string): string {
+  const treffer = BETRAG.exec(text);
+  if (treffer === null) return text;
+  const [, vorzeichen = "", ganz = "0", nachkomma = ""] = treffer;
+  const stellen = nachkomma.replace(/0+$/, "");
+  const gruppen = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${vorzeichen === "-" ? "−" : ""}${gruppen}${stellen && `,${stellen}`}`;
+}
+
+/** Eingabe einer Stückzahl oder eines Kurses mit höchstens acht Nachkommastellen. */
+export function zahlAusEingabe(eingabe: string): string | null {
+  const [ganz = "", nachkomma, ...rest] = eingabe.replace(/\s|€/g, "").split(",");
+  if (rest.length > 0 || !/^(\d{1,3}(\.\d{3})+|\d{1,11})$/.test(ganz)) return null;
+  if (nachkomma !== undefined && !/^\d{1,8}$/.test(nachkomma)) return null;
+  const zahl = ganz.replace(/\./g, "");
+  return nachkomma === undefined ? zahl : `${zahl}.${nachkomma}`;
+}
+
+/** Stückzahl oder Kurs ins Eingabefeld: "1234.50" → "1234,5". */
+export const zahlZurEingabe = (text: string) => formatiereZahl(text).replace(/\./g, "");

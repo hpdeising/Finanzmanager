@@ -1459,6 +1459,57 @@
         "title": "AuslesenVorschau",
         "type": "object"
       },
+      "AusschuettungenAusgabe": {
+        "properties": {
+          "beginn": {
+            "description": "Der erste Tag des Monats oder Jahres.",
+            "format": "date",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "gebuehr": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Gebuehr",
+            "type": "string"
+          },
+          "netto": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Netto",
+            "type": "string"
+          },
+          "steuer": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Steuer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beginn",
+          "betrag",
+          "gebuehr",
+          "steuer",
+          "netto"
+        ],
+        "title": "AusschuettungenAusgabe",
+        "type": "object"
+      },
       "BankkontoAusgabe": {
         "properties": {
           "anfang_am": {
@@ -2982,6 +3033,1111 @@
           "tag"
         ],
         "title": "DatumSchreiben",
+        "type": "object"
+      },
+      "DepotAenderung": {
+        "additionalProperties": false,
+        "properties": {
+          "bank": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "geschlossen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geschlossen Am"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "DepotAenderung",
+        "type": "object"
+      },
+      "DepotAngelegt": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "DepotAngelegt",
+        "type": "object"
+      },
+      "DepotAusgabe": {
+        "properties": {
+          "abgaenge": {
+            "description": "Die neuesten zuerst.",
+            "items": {
+              "$ref": "#/components/schemas/DepotabgangAusgabe"
+            },
+            "title": "Abgaenge",
+            "type": "array"
+          },
+          "ausschuettungen": {
+            "description": "Je Monat, der neueste zuerst.",
+            "items": {
+              "$ref": "#/components/schemas/AusschuettungenAusgabe"
+            },
+            "title": "Ausschuettungen",
+            "type": "array"
+          },
+          "ausschuettungen_je_jahr": {
+            "items": {
+              "$ref": "#/components/schemas/AusschuettungenAusgabe"
+            },
+            "title": "Ausschuettungen Je Jahr",
+            "type": "array"
+          },
+          "bank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "geschlossen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geschlossen Am"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kurswert": {
+            "description": "Summe der Bestände mit Kurs.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurswert",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "ohne_kurs": {
+            "description": "Davon ohne Kurs; sie fehlen im Kurswert.",
+            "title": "Ohne Kurs",
+            "type": "integer"
+          },
+          "positionen": {
+            "items": {
+              "$ref": "#/components/schemas/DepotpositionAusgabe"
+            },
+            "title": "Positionen",
+            "type": "array"
+          },
+          "sparplaene": {
+            "items": {
+              "$ref": "#/components/schemas/SparplanAusgabe"
+            },
+            "title": "Sparplaene",
+            "type": "array"
+          },
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          },
+          "vorgaenge": {
+            "description": "Alle, auch stornierte; die neuesten zuerst.",
+            "items": {
+              "$ref": "#/components/schemas/DepotvorgangAusgabe"
+            },
+            "title": "Vorgaenge",
+            "type": "array"
+          },
+          "wertpapiere": {
+            "description": "Wertpapiere mit Bestand.",
+            "title": "Wertpapiere",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "bank",
+          "nicht_lesbar",
+          "geschlossen_am",
+          "kurswert",
+          "wertpapiere",
+          "ohne_kurs",
+          "stichtag",
+          "positionen",
+          "abgaenge",
+          "ausschuettungen",
+          "ausschuettungen_je_jahr",
+          "vorgaenge",
+          "sparplaene"
+        ],
+        "title": "DepotAusgabe",
+        "type": "object"
+      },
+      "DepotDatei": {
+        "additionalProperties": false,
+        "description": "Die Datei wird gelesen und nicht gespeichert.",
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt der CSV-Datei.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          },
+          "dateiformat": {
+            "$ref": "#/components/schemas/DepotDateiformat",
+            "default": {
+              "datumsformat": "%d.%m.%Y",
+              "dezimaltrennzeichen": ",",
+              "kodierung": "utf-8",
+              "kopfzeilen_ueberspringen": 0,
+              "tausendertrennzeichen": ".",
+              "trennzeichen": ";"
+            }
+          }
+        },
+        "required": [
+          "datei"
+        ],
+        "title": "DepotDatei",
+        "type": "object"
+      },
+      "DepotDateiformat": {
+        "additionalProperties": false,
+        "properties": {
+          "datumsformat": {
+            "default": "%d.%m.%Y",
+            "maxLength": 40,
+            "title": "Datumsformat",
+            "type": "string"
+          },
+          "dezimaltrennzeichen": {
+            "default": ",",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Dezimaltrennzeichen",
+            "type": "string"
+          },
+          "kodierung": {
+            "default": "utf-8",
+            "maxLength": 40,
+            "title": "Kodierung",
+            "type": "string"
+          },
+          "kopfzeilen_ueberspringen": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Kopfzeilen Ueberspringen",
+            "type": "integer"
+          },
+          "tausendertrennzeichen": {
+            "anyOf": [
+              {
+                "maxLength": 1,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": ".",
+            "title": "Tausendertrennzeichen"
+          },
+          "trennzeichen": {
+            "default": ";",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Trennzeichen",
+            "type": "string"
+          }
+        },
+        "title": "DepotDateiformat",
+        "type": "object"
+      },
+      "DepotDateispalte": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "werte": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Alle verschiedenen Werte; fehlt, wenn es mehr als 50 sind.",
+            "title": "Werte"
+          }
+        },
+        "required": [
+          "name",
+          "werte"
+        ],
+        "title": "DepotDateispalte",
+        "type": "object"
+      },
+      "DepotDateispalten": {
+        "properties": {
+          "spalten": {
+            "items": {
+              "$ref": "#/components/schemas/DepotDateispalte"
+            },
+            "title": "Spalten",
+            "type": "array"
+          },
+          "zeilen": {
+            "title": "Zeilen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spalten",
+          "zeilen"
+        ],
+        "title": "DepotDateispalten",
+        "type": "object"
+      },
+      "DepotEingabe": {
+        "additionalProperties": false,
+        "description": "Name und Bank werden mit dem DEK verschlüsselt.",
+        "properties": {
+          "bank": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "DepotEingabe",
+        "type": "object"
+      },
+      "DepotKurz": {
+        "properties": {
+          "bank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "geschlossen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geschlossen Am"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kurswert": {
+            "description": "Summe der Bestände mit Kurs.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurswert",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "ohne_kurs": {
+            "description": "Davon ohne Kurs; sie fehlen im Kurswert.",
+            "title": "Ohne Kurs",
+            "type": "integer"
+          },
+          "wertpapiere": {
+            "description": "Wertpapiere mit Bestand.",
+            "title": "Wertpapiere",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "bank",
+          "nicht_lesbar",
+          "geschlossen_am",
+          "kurswert",
+          "wertpapiere",
+          "ohne_kurs"
+        ],
+        "title": "DepotKurz",
+        "type": "object"
+      },
+      "DepotUebernommen": {
+        "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anzahl"
+        ],
+        "title": "DepotUebernommen",
+        "type": "object"
+      },
+      "DepotabgangAusgabe": {
+        "description": "Verkauf oder Ausbuchung mit den Posten, die sie verbraucht.",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Vorgangsart"
+          },
+          "einstand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn er unbekannt ist.",
+            "title": "Einstand"
+          },
+          "erloes": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Betrag abzüglich der Gebühr, ohne die Steuer; fehlt bei einer Ausbuchung.",
+            "title": "Erloes"
+          },
+          "gewinn": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Realisierter Gewinn oder Verlust.",
+            "title": "Gewinn"
+          },
+          "stueck": {
+            "description": "Stückzahl; bei einer Anleihe der Nennbetrag in Euro.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stueck",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "verbrauch": {
+            "items": {
+              "$ref": "#/components/schemas/DepotpostenAusgabe"
+            },
+            "title": "Verbrauch",
+            "type": "array"
+          },
+          "vorgang_id": {
+            "format": "uuid",
+            "title": "Vorgang Id",
+            "type": "string"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vorgang_id",
+          "wertpapier_id",
+          "art",
+          "tag",
+          "stueck",
+          "erloes",
+          "einstand",
+          "gewinn",
+          "verbrauch"
+        ],
+        "title": "DepotabgangAusgabe",
+        "type": "object"
+      },
+      "DepotpositionAusgabe": {
+        "description": "Bestand eines Wertpapiers am Stichtag.",
+        "properties": {
+          "einstand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einstand"
+          },
+          "gewinn": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kurswert minus Einstand, nicht realisiert.",
+            "title": "Gewinn"
+          },
+          "kurs_vor_teilung": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tag der letzten Teilung, wenn der letzte Kurs von davor ist und nicht zählt.",
+            "title": "Kurs Vor Teilung"
+          },
+          "kurswert": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt ohne Kurs.",
+            "title": "Kurswert"
+          },
+          "posten": {
+            "description": "Die ältesten zuerst.",
+            "items": {
+              "$ref": "#/components/schemas/DepotpostenAusgabe"
+            },
+            "title": "Posten",
+            "type": "array"
+          },
+          "stueck": {
+            "description": "Stückzahl; bei einer Anleihe der Nennbetrag in Euro.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stueck",
+            "type": "string"
+          },
+          "stueck_ohne_einstand": {
+            "description": "Stücke mit unbekanntem Einstand; sie fehlen in Einstand und Gewinn.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stueck Ohne Einstand",
+            "type": "string"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wertpapier_id",
+          "stueck",
+          "stueck_ohne_einstand",
+          "einstand",
+          "kurswert",
+          "kurs_vor_teilung",
+          "gewinn",
+          "posten"
+        ],
+        "title": "DepotpositionAusgabe",
+        "type": "object"
+      },
+      "DepotpostenAusgabe": {
+        "description": "Stücke aus einem Kauf oder einer Einbuchung, die noch da sind oder verbraucht wurden.",
+        "properties": {
+          "angeschafft_am": {
+            "format": "date",
+            "title": "Angeschafft Am",
+            "type": "string"
+          },
+          "einstand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn er unbekannt ist.",
+            "title": "Einstand"
+          },
+          "stueck": {
+            "description": "Stückzahl; bei einer Anleihe der Nennbetrag in Euro.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stueck",
+            "type": "string"
+          },
+          "vorgang_id": {
+            "format": "uuid",
+            "title": "Vorgang Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vorgang_id",
+          "angeschafft_am",
+          "stueck",
+          "einstand"
+        ],
+        "title": "DepotpostenAusgabe",
+        "type": "object"
+      },
+      "DepotvorgangAusgabe": {
+        "properties": {
+          "alt": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alt"
+          },
+          "angeschafft_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angeschafft Am"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Vorgangsart"
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betrag"
+          },
+          "einstand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einstand"
+          },
+          "fremdwaehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fremdwaehrung"
+          },
+          "gebuehr": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Gebuehr",
+            "type": "string"
+          },
+          "geldfluss": {
+            "description": "Was der Vorgang auf dem Bankkonto bewegt; ein Ausgang ist negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Geldfluss",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "neu": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neu"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "steuer": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Steuer",
+            "type": "string"
+          },
+          "storniert": {
+            "title": "Storniert",
+            "type": "boolean"
+          },
+          "stueck": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stueck"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "umrechnungskurs": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Umrechnungskurs"
+          },
+          "wertpapier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wertpapier Id"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "tag",
+          "wertpapier_id",
+          "stueck",
+          "betrag",
+          "gebuehr",
+          "steuer",
+          "neu",
+          "alt",
+          "einstand",
+          "angeschafft_am",
+          "fremdwaehrung",
+          "umrechnungskurs",
+          "notiz",
+          "nicht_lesbar",
+          "geldfluss",
+          "storniert"
+        ],
+        "title": "DepotvorgangAusgabe",
+        "type": "object"
+      },
+      "DepotvorgangEingabe": {
+        "additionalProperties": false,
+        "description": "Welche Angaben nötig sind, hängt von der Art ab; andere werden abgelehnt.\n\nFremdwährung und Umrechnungskurs sind nur Angabe; Beträge stehen immer in Euro. Die Notiz\nwird mit dem DEK verschlüsselt.",
+        "properties": {
+          "alt": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "… für so viele alte.",
+            "title": "Alt"
+          },
+          "angeschafft_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Einbuchung: Tag der Anschaffung; ohne gilt der Tag.",
+            "title": "Angeschafft Am"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Vorgangsart"
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ohne Gebühr und Steuer.",
+            "title": "Betrag"
+          },
+          "einstand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Einbuchung: gesamter Einstand; ohne ist er unbekannt.",
+            "title": "Einstand"
+          },
+          "fremdwaehrung": {
+            "anyOf": [
+              {
+                "maxLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fremdwaehrung"
+          },
+          "gebuehr": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gebuehr"
+          },
+          "neu": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Teilung: neue Stücke …",
+            "title": "Neu"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "steuer": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laut Abrechnung; eine Erstattung ist negativ.",
+            "title": "Steuer"
+          },
+          "stueck": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stückzahl; bei einer Anleihe der Nennbetrag in Euro.",
+            "title": "Stueck"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "umrechnungskurs": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Umrechnungskurs"
+          },
+          "wertpapier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Darf nur bei einer Gebühr oder Steuer fehlen.",
+            "title": "Wertpapier Id"
+          }
+        },
+        "required": [
+          "art",
+          "tag"
+        ],
+        "title": "DepotvorgangEingabe",
         "type": "object"
       },
       "DokumentAusgabe": {
@@ -7167,6 +8323,240 @@
         "title": "KopfWiedervorlagen",
         "type": "object"
       },
+      "KursAusgabe": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kurs": {
+            "description": "In Euro je Stück, bei einer Anleihe in Prozent des Nennwerts.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurs",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tag",
+          "kurs"
+        ],
+        "title": "KursAusgabe",
+        "type": "object"
+      },
+      "KursEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "kurs": {
+            "description": "In Euro je Stück, bei einer Anleihe in Prozent des Nennwerts.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurs",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "kurs"
+        ],
+        "title": "KursEingabe",
+        "type": "object"
+      },
+      "Kursdatei": {
+        "additionalProperties": false,
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt der CSV-Datei.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          },
+          "dateiformat": {
+            "$ref": "#/components/schemas/DepotDateiformat",
+            "default": {
+              "datumsformat": "%d.%m.%Y",
+              "dezimaltrennzeichen": ",",
+              "kodierung": "utf-8",
+              "kopfzeilen_ueberspringen": 0,
+              "tausendertrennzeichen": ".",
+              "trennzeichen": ";"
+            }
+          },
+          "spalten": {
+            "$ref": "#/components/schemas/Kurszuordnung"
+          }
+        },
+        "required": [
+          "datei",
+          "spalten"
+        ],
+        "title": "Kursdatei",
+        "type": "object"
+      },
+      "KursdateiAusgabe": {
+        "properties": {
+          "uebergangen": {
+            "description": "Zeilen zu Wertpapieren, die nicht angelegt sind.",
+            "title": "Uebergangen",
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/KurszeileAusgabe"
+            },
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "uebergangen"
+        ],
+        "title": "KursdateiAusgabe",
+        "type": "object"
+      },
+      "KurszeileAusgabe": {
+        "properties": {
+          "fehler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fehler"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "kurs": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kurs"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nummer": {
+            "title": "Nummer",
+            "type": "integer"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Zeilenstand"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          }
+        },
+        "required": [
+          "nummer",
+          "stand",
+          "fehler",
+          "isin",
+          "name",
+          "tag",
+          "kurs"
+        ],
+        "title": "KurszeileAusgabe",
+        "type": "object"
+      },
+      "Kurszuordnung": {
+        "additionalProperties": false,
+        "description": "Überschrift der Spalte je Angabe. Entweder eine Spalte für den Tag oder ein Tag für alle\nKurse.",
+        "properties": {
+          "isin": {
+            "title": "Isin",
+            "type": "string"
+          },
+          "kurs": {
+            "title": "Kurs",
+            "type": "string"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "tag_fest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Fest"
+          }
+        },
+        "required": [
+          "isin",
+          "kurs"
+        ],
+        "title": "Kurszuordnung",
+        "type": "object"
+      },
       "LagezeileAusgabe": {
         "properties": {
           "betrag": {
@@ -9551,6 +10941,104 @@
         "title": "SitzungAusgabe",
         "type": "object"
       },
+      "SparplanAusgabe": {
+        "properties": {
+          "beginn": {
+            "format": "date",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ende"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "rhythmus": {
+            "$ref": "#/components/schemas/Rhythmus"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "wertpapier_id",
+          "betrag",
+          "rhythmus",
+          "beginn",
+          "ende"
+        ],
+        "title": "SparplanAusgabe",
+        "type": "object"
+      },
+      "SparplanEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "beginn": {
+            "format": "date",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ende"
+          },
+          "rhythmus": {
+            "$ref": "#/components/schemas/Rhythmus"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wertpapier_id",
+          "betrag",
+          "rhythmus",
+          "beginn"
+        ],
+        "title": "SparplanEingabe",
+        "type": "object"
+      },
       "SprachmodellAusgabe": {
         "description": "Stand des Zugangs eines Sprachmodells; ``seit`` leer, wenn er aus ist.",
         "properties": {
@@ -11650,6 +13138,382 @@
         "title": "VorbelegungAusgabe",
         "type": "object"
       },
+      "Vorgangsart": {
+        "enum": [
+          "kauf",
+          "verkauf",
+          "ausschuettung",
+          "gebuehr",
+          "steuer",
+          "einbuchung",
+          "ausbuchung",
+          "teilung"
+        ],
+        "title": "Vorgangsart",
+        "type": "string"
+      },
+      "VorgangsdateiAusgabe": {
+        "properties": {
+          "uebergangen": {
+            "description": "Zeilen, deren Art nicht zugeordnet ist.",
+            "title": "Uebergangen",
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/VorgangszeileAusgabe"
+            },
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "uebergangen"
+        ],
+        "title": "VorgangsdateiAusgabe",
+        "type": "object"
+      },
+      "VorgangsdateiUebernahme": {
+        "additionalProperties": false,
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt der CSV-Datei.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          },
+          "dateiformat": {
+            "$ref": "#/components/schemas/DepotDateiformat",
+            "default": {
+              "datumsformat": "%d.%m.%Y",
+              "dezimaltrennzeichen": ",",
+              "kodierung": "utf-8",
+              "kopfzeilen_ueberspringen": 0,
+              "tausendertrennzeichen": ".",
+              "trennzeichen": ";"
+            }
+          },
+          "spalten": {
+            "$ref": "#/components/schemas/Vorgangszuordnung"
+          },
+          "zeilen": {
+            "description": "Nummern aus der Vorschau.",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "datei",
+          "spalten",
+          "zeilen"
+        ],
+        "title": "VorgangsdateiUebernahme",
+        "type": "object"
+      },
+      "VorgangsdateiVorschau": {
+        "additionalProperties": false,
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt der CSV-Datei.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          },
+          "dateiformat": {
+            "$ref": "#/components/schemas/DepotDateiformat",
+            "default": {
+              "datumsformat": "%d.%m.%Y",
+              "dezimaltrennzeichen": ",",
+              "kodierung": "utf-8",
+              "kopfzeilen_ueberspringen": 0,
+              "tausendertrennzeichen": ".",
+              "trennzeichen": ";"
+            }
+          },
+          "spalten": {
+            "$ref": "#/components/schemas/Vorgangszuordnung"
+          }
+        },
+        "required": [
+          "datei",
+          "spalten"
+        ],
+        "title": "VorgangsdateiVorschau",
+        "type": "object"
+      },
+      "VorgangszeileAusgabe": {
+        "properties": {
+          "art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vorgangsart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betrag"
+          },
+          "fehler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fehler"
+          },
+          "gebuehr": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gebuehr"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "neues_wertpapier": {
+            "title": "Neues Wertpapier",
+            "type": "boolean"
+          },
+          "nummer": {
+            "description": "Nummer der Zeile in der Datei.",
+            "title": "Nummer",
+            "type": "integer"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Zeilenstand"
+          },
+          "steuer": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steuer"
+          },
+          "stueck": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stueck"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          }
+        },
+        "required": [
+          "nummer",
+          "stand",
+          "fehler",
+          "isin",
+          "name",
+          "neues_wertpapier",
+          "art",
+          "tag",
+          "stueck",
+          "betrag",
+          "gebuehr",
+          "steuer"
+        ],
+        "title": "VorgangszeileAusgabe",
+        "type": "object"
+      },
+      "Vorgangszuordnung": {
+        "additionalProperties": false,
+        "description": "Überschrift der Spalte je Angabe. Entweder eine Spalte für die Art mit der Übersetzung\nihrer Werte oder eine Art für alle Zeilen.",
+        "properties": {
+          "art": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Art"
+          },
+          "art_fest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vorgangsart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "art_neuer_wertpapiere": {
+            "$ref": "#/components/schemas/Wertpapierart",
+            "default": "sonstiges"
+          },
+          "arten": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Vorgangsart"
+            },
+            "title": "Arten",
+            "type": "object"
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betrag"
+          },
+          "einstand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einstand"
+          },
+          "gebuehr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gebuehr"
+          },
+          "isin": {
+            "title": "Isin",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "steuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steuer"
+          },
+          "stueck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stueck"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "isin"
+        ],
+        "title": "Vorgangszuordnung",
+        "type": "object"
+      },
       "VorschauAusgabe": {
         "description": "Die Vorschau über den Rest des Monats und zwölf volle Monate mit ihrem Rechenweg.",
         "properties": {
@@ -11806,6 +13670,98 @@
           "nicht_verschieben"
         ],
         "title": "Werktagswahl",
+        "type": "string"
+      },
+      "WertpapierAusgabe": {
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Wertpapierart"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isin": {
+            "title": "Isin",
+            "type": "string"
+          },
+          "kurs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KursAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der letzte Kurs bis zum Stichtag."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "isin",
+          "name",
+          "art",
+          "nicht_lesbar",
+          "kurs"
+        ],
+        "title": "WertpapierAusgabe",
+        "type": "object"
+      },
+      "WertpapierEingabe": {
+        "additionalProperties": false,
+        "description": "Der Name wird mit dem DEK verschlüsselt.",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Wertpapierart"
+          },
+          "isin": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Isin",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "isin",
+          "name",
+          "art"
+        ],
+        "title": "WertpapierEingabe",
+        "type": "object"
+      },
+      "Wertpapierart": {
+        "enum": [
+          "etf",
+          "fonds",
+          "aktie",
+          "anleihe",
+          "sonstiges"
+        ],
+        "title": "Wertpapierart",
         "type": "string"
       },
       "WertstellungAus": {
@@ -12310,6 +14266,15 @@
         ],
         "title": "ZeileAusgabe",
         "type": "object"
+      },
+      "Zeilenstand": {
+        "enum": [
+          "neu",
+          "moegliche_dublette",
+          "fehler"
+        ],
+        "title": "Zeilenstand",
+        "type": "string"
       },
       "Zeilenstatus": {
         "enum": [
@@ -12964,6 +14929,1028 @@
         "summary": "Dashboard",
         "tags": [
           "kern"
+        ]
+      }
+    },
+    "/api/depot/csv/spalten": {
+      "post": {
+        "description": "Überschriften einer CSV-Datei zum Zuordnen; nichts wird gespeichert.",
+        "operationId": "lies_spalten_einer_datei_api_depot_csv_spalten_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepotDatei"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotDateispalten"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Spalten Einer Datei",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots": {
+      "get": {
+        "description": "Eigene Depots, offene zuerst.",
+        "operationId": "liste_depots_api_depot_depots_get",
+        "parameters": [
+          {
+            "description": "Ohne Angabe heute.",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ohne Angabe heute.",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DepotKurz"
+                  },
+                  "title": "Response Liste Depots Api Depot Depots Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Depots",
+        "tags": [
+          "depot"
+        ]
+      },
+      "post": {
+        "operationId": "neues_depot_api_depot_depots_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepotEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neues Depot",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}": {
+      "get": {
+        "description": "Ein Depot mit Bestand, Gewinnen, Ausschüttungen und allen Vorgängen.",
+        "operationId": "lies_depot_api_depot_depots__depot_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ohne Angabe heute.",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ohne Angabe heute.",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Depot",
+        "tags": [
+          "depot"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben ersetzen; mit ``geschlossen_am`` schließen, ohne wieder öffnen.",
+        "operationId": "aendere_ein_depot_api_depot_depots__depot_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepotAenderung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Ein Depot",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/csv": {
+      "post": {
+        "description": "Die gewählten Zeilen erfassen, alle oder keine.",
+        "operationId": "uebernimm_eine_vorgangsdatei_api_depot_depots__depot_id__csv_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VorgangsdateiUebernahme"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotUebernommen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uebernimm Eine Vorgangsdatei",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/csv/vorschau": {
+      "post": {
+        "description": "Was aus den Zeilen würde; nichts wird gespeichert.",
+        "operationId": "vorschau_einer_vorgangsdatei_api_depot_depots__depot_id__csv_vorschau_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VorgangsdateiVorschau"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VorgangsdateiAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vorschau Einer Vorgangsdatei",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/sparplaene": {
+      "post": {
+        "operationId": "neuer_sparplan_api_depot_depots__depot_id__sparplaene_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SparplanEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Sparplan",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/vorgaenge": {
+      "post": {
+        "operationId": "neuer_vorgang_api_depot_depots__depot_id__vorgaenge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepotvorgangEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Vorgang",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kurse/csv": {
+      "post": {
+        "description": "Alle lesbaren Kurse setzen.",
+        "operationId": "uebernimm_eine_kursdatei_api_depot_kurse_csv_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kursdatei"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotUebernommen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uebernimm Eine Kursdatei",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kurse/csv/vorschau": {
+      "post": {
+        "description": "Welche Kurse die Datei enthält; nichts wird gespeichert.",
+        "operationId": "vorschau_einer_kursdatei_api_depot_kurse_csv_vorschau_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kursdatei"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KursdateiAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vorschau Einer Kursdatei",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kurse/{kurs_id}": {
+      "delete": {
+        "operationId": "loesche_einen_kurs_api_depot_kurse__kurs_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kurs_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Kurs Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Einen Kurs",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/sparplaene/{sparplan_id}": {
+      "delete": {
+        "operationId": "loesche_einen_sparplan_api_depot_sparplaene__sparplan_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sparplan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sparplan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Einen Sparplan",
+        "tags": [
+          "depot"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben ersetzen.",
+        "operationId": "aendere_einen_sparplan_api_depot_sparplaene__sparplan_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sparplan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sparplan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SparplanEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Sparplan",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/vorgaenge/{vorgang_id}": {
+      "put": {
+        "description": "Vorgang stornieren und mit neuen Angaben erfassen; die Antwort nennt die neue ID.",
+        "operationId": "korrigiere_einen_vorgang_api_depot_vorgaenge__vorgang_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vorgang_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vorgang Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepotvorgangEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Korrigiere Einen Vorgang",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/vorgaenge/{vorgang_id}/storno": {
+      "post": {
+        "operationId": "storniere_einen_vorgang_api_depot_vorgaenge__vorgang_id__storno_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vorgang_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vorgang Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storniere Einen Vorgang",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/wertpapiere": {
+      "get": {
+        "description": "Eigene Wertpapiere nach Namen, mit dem letzten Kurs.",
+        "operationId": "liste_wertpapiere_api_depot_wertpapiere_get",
+        "parameters": [
+          {
+            "description": "Ohne Angabe heute.",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ohne Angabe heute.",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WertpapierAusgabe"
+                  },
+                  "title": "Response Liste Wertpapiere Api Depot Wertpapiere Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Wertpapiere",
+        "tags": [
+          "depot"
+        ]
+      },
+      "post": {
+        "operationId": "neues_wertpapier_api_depot_wertpapiere_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WertpapierEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neues Wertpapier",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/wertpapiere/{wertpapier_id}": {
+      "delete": {
+        "description": "Nur möglich, solange es keine Vorgänge und Sparpläne dazu gibt.",
+        "operationId": "loesche_ein_wertpapier_api_depot_wertpapiere__wertpapier_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wertpapier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wertpapier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Ein Wertpapier",
+        "tags": [
+          "depot"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben ersetzen.",
+        "operationId": "aendere_ein_wertpapier_api_depot_wertpapiere__wertpapier_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wertpapier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wertpapier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WertpapierEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Ein Wertpapier",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/wertpapiere/{wertpapier_id}/kurse": {
+      "get": {
+        "description": "Alle Kurse eines Wertpapiers, der neueste zuerst.",
+        "operationId": "liste_kurse_api_depot_wertpapiere__wertpapier_id__kurse_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wertpapier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wertpapier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KursAusgabe"
+                  },
+                  "title": "Response Liste Kurse Api Depot Wertpapiere  Wertpapier Id  Kurse Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Kurse",
+        "tags": [
+          "depot"
+        ]
+      },
+      "post": {
+        "description": "Kurs eines Tages setzen; ein vorhandener desselben Tages wird ersetzt.",
+        "operationId": "setze_einen_kurs_api_depot_wertpapiere__wertpapier_id__kurse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wertpapier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wertpapier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KursEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Einen Kurs",
+        "tags": [
+          "depot"
         ]
       }
     },

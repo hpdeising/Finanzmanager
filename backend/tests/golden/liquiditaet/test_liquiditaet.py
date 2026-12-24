@@ -26,8 +26,9 @@ import pytest
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.module.liquiditaet.db import Postenrichtung, Rhythmus
-from app.module.liquiditaet.vorschau import Zahlung, faelligkeiten, rechne, zeitraum
+from app.kern.rhythmus import Rhythmus, faelligkeiten
+from app.module.liquiditaet.db import Postenrichtung
+from app.module.liquiditaet.vorschau import Zahlung, rechne, zeitraum
 
 ORDNER = Path(__file__).resolve().parent / "konstruiert"
 SPALTEN = ["von", "bis", "einnahmen", "ausgaben", "ueberschuss", "stand"]

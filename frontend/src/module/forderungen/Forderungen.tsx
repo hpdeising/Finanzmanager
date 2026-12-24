@@ -24,7 +24,7 @@ import {
   VorgabenFelder,
 } from "./formulare";
 import { Forderungskopf } from "./Kopf";
-import { useSenden } from "./senden";
+import { useSenden } from "../../kern/senden";
 import { NICHT_LESBAR, ZUSTAND } from "./texte";
 
 type Kurz = Schemas["ForderungKurz"];

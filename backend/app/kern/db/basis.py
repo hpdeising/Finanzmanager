@@ -14,7 +14,7 @@ from sqlalchemy.exc import DontWrapMixin
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.types import TypeDecorator, UserDefinedType
 
-from app.kern.geld import speicherbar
+from app.kern.geld import speicherbar, stueck_speicherbar
 
 NAMENSKONVENTION: Final = {
     "pk": "pk_%(table_name)s",
@@ -57,6 +57,22 @@ class BetragTyp(TypeDecorator[Decimal]):
         try:
             return speicherbar(value)
         except (TypeError, ValueError) as fehler:
+            raise BetragNichtSpeicherbarError(str(fehler)) from fehler
+
+
+class StueckTyp(TypeDecorator[Decimal]):
+    """``NUMERIC(19,8)`` für Stückzahlen und Kurse (Fachkonzept 4.5, E-71), das nie still rundet;
+    sonst wie ``BetragTyp``."""
+
+    impl = Numeric(19, 8)
+    cache_ok = True
+
+    def process_bind_param(self, value: Decimal | None, dialect: Dialect) -> Decimal | None:
+        if value is None:
+            return None
+        try:
+            return stueck_speicherbar(value)
+        except ValueError as fehler:
             raise BetragNichtSpeicherbarError(str(fehler)) from fehler
 
 

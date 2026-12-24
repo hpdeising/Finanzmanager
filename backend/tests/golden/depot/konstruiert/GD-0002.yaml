@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: GD-0002
+sorte: konstruiert
+beschreibung: >-
+  Übertrag mit und ohne bekannten Einstand, ein Verkauf, der beide berührt, ein Verkauf mit
+  Verlust, eine Ausbuchung, eine Zusammenlegung und eine Anleihe mit Kurs in Prozent. Für einen
+  Fonds gibt es keinen Kurs.
+erwartungswerte:
+  quelle: berechnung
+  berechnet_am: 2026-12-24
+  verfahren:
+    - art: tabellenkalkulation
+      beleg: "GD_Rechentabelle.xlsx"
+    - art: dezimalrechnung
+stichtag: 2025-09-30
+wertpapiere:
+  - kennung: Aktie Süd
+    art: aktie
+    kurse:
+      - {tag: 2025-09-26, kurs: "18.445"}
+  - kennung: Anleihe 2030
+    art: anleihe
+    kurse:
+      - {tag: 2025-08-29, kurs: "98.735"}
+  - kennung: Fonds Mitte
+    art: fonds
+    kurse: []
+vorgaenge:
+  - {art: kauf, tag: 2023-11-06, wertpapier: Aktie Süd, stueck: "40", betrag: "912.60", gebuehr: "5.95"}
+  - {art: einbuchung, tag: 2024-03-01, wertpapier: Aktie Süd, stueck: "25", einstand: "431.77", angeschafft_am: 2022-08-15}
+  - {art: einbuchung, tag: 2024-03-01, wertpapier: Fonds Mitte, stueck: "12.5"}
+  - {art: kauf, tag: 2024-04-08, wertpapier: Fonds Mitte, stueck: "10.75", betrag: "538.90"}
+  - {art: kauf, tag: 2024-06-03, wertpapier: Anleihe 2030, stueck: "3000", betrag: "2941.50", gebuehr: "7.35"}
+  - {art: verkauf, tag: 2024-10-14, wertpapier: Aktie Süd, stueck: "33", betrag: "601.26", gebuehr: "5.95", steuer: "0.00"}
+  - {art: verkauf, tag: 2025-02-10, wertpapier: Fonds Mitte, stueck: "15", betrag: "768.45"}
+  - {art: ausbuchung, tag: 2025-03-03, wertpapier: Aktie Süd, stueck: "7"}
+  - {art: teilung, tag: 2025-05-05, wertpapier: Aktie Süd, neu: "1", alt: "4"}
+  - {art: verkauf, tag: 2025-07-21, wertpapier: Anleihe 2030, stueck: "1000", betrag: "987.10", gebuehr: "2.50"}

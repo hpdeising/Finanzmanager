@@ -13,6 +13,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import update
 
+from app.kern.rhythmus import Rhythmus
 from app.kern.sicherheit import person, schluesselbund_des_benutzers
 from app.kern.sicherung import PruefungFehlgeschlagenError, erstelle_sicherung
 from app.module.liquiditaet import Standangaben, lege_stand_an, staende
@@ -20,7 +21,6 @@ from app.module.liquiditaet.db import (
     Liquiditaetsposten,
     Liquiditaetsstand,
     Postenrichtung,
-    Rhythmus,
 )
 from app.module.liquiditaet.posten import Postenangaben, lege_posten_an, posten
 from tests.kern.sicherung.instanz import T0, Instanz, stelle_her

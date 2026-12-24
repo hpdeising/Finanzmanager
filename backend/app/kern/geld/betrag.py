@@ -5,7 +5,7 @@ Grundlage: CLAUDE.md (Abschnitt Geld) und Fachkonzept Kapitel 5.1.
 
 - Beträge sind ausschließlich ``decimal.Decimal``. Fließkommazahlen werden abgelehnt,
   weil sie Dezimalbeträge wie 0,10 € nicht exakt darstellen können.
-- Gerundet wird nur hier, kaufmännisch auf Cent.
+- Gerundet wird nur hier, kaufmännisch auf Cent; Stückzahlen auf acht Nachkommastellen.
 - In JSON stehen Beträge als Text in Festkommaschreibweise.
 - Gespeichert wird als ``NUMERIC(19,4)``. Was diese Spalte nicht exakt aufnimmt, lehnt
   ``speicherbar()`` ab, statt es der Datenbank zum stillen Runden zu überlassen.
@@ -26,6 +26,10 @@ RECHENGENAUIGKEIT = 50
 # NUMERIC(19,4): vier Nachkommastellen, also höchstens 15 Stellen vor dem Komma.
 SPEICHER_NACHKOMMASTELLEN = 4
 SPEICHER_GRENZE = Decimal("1E15")
+# NUMERIC(19,8) für Stückzahlen und Kurse von Wertpapieren (Fachkonzept 4.5, E-71).
+STUECK_NACHKOMMASTELLEN = 8
+STUECK_EINHEIT = Decimal("1E-8")
+STUECK_GRENZE = Decimal("1E11")
 # PostgreSQL liest für numeric höchstens 16383 Stellen nach dem Komma, auch wenn es nur Nullen
 # sind (PostgreSQL-Doku, Kapitel 8.1, Tabelle 8.2); darüber hinaus 22003.
 NUMERIC_STELLEN_NACH_KOMMA = 16383
@@ -89,6 +93,41 @@ def teile(zaehler: Decimal, nenner: Decimal) -> Decimal:
         raise ZeroDivisionError(msg)
     with localcontext(prec=RECHENGENAUIGKEIT, rounding=ROUND_HALF_EVEN):
         return zaehler / nenner
+
+
+def multipliziere(*faktoren: Decimal) -> Decimal:
+    """Genau malnehmen, ohne Rundung auf Cent, mit ``RECHENGENAUIGKEIT`` Stellen."""
+    ergebnis = Decimal(1)
+    with localcontext(prec=RECHENGENAUIGKEIT, rounding=ROUND_HALF_EVEN):
+        for faktor in faktoren:
+            _pruefe_endlich(faktor)
+            ergebnis *= faktor
+    return ergebnis
+
+
+def runde_stueck(wert: Decimal) -> Decimal:
+    """Stückzahl eines Wertpapiers kaufmännisch auf acht Nachkommastellen runden (Fachkonzept
+    5.7)."""
+    _pruefe_endlich(wert)
+    with localcontext(prec=RECHENGENAUIGKEIT):
+        return wert.quantize(STUECK_EINHEIT, rounding=ROUND_HALF_UP)
+
+
+def stueck_speicherbar(wert: Decimal) -> Decimal:
+    """Zahl, die eine Spalte ``NUMERIC(19,8)`` exakt aufnimmt: Stückzahl, Kurs oder Verhältnis
+    (Fachkonzept 4.5, E-71). Nichts wird gerundet.
+
+    Raises:
+        ValueError: bei nicht endlichen Werten, ab 10^11 und bei mehr als acht Nachkommastellen.
+    """
+    _pruefe_endlich(wert)
+    if wert.copy_abs() >= STUECK_GRENZE:
+        msg = "Die Zahl ist zu groß (höchstens elf Stellen vor dem Komma)."
+        raise ValueError(msg)
+    if _nachkommastellen(wert) > STUECK_NACHKOMMASTELLEN:
+        msg = "Die Zahl hat mehr als acht Nachkommastellen."
+        raise ValueError(msg)
+    return wert
 
 
 def schneide_ab(wert: Decimal, stellen: int) -> Decimal:

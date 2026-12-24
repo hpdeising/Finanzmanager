@@ -12,12 +12,12 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.kern.rhythmus import Rhythmus
 from app.kern.web import Betragstext, Dezimaltext
 from app.module.liquiditaet.db import (
     BEZEICHNUNG_LAENGE,
     NOTIZ_LAENGE,
     Postenrichtung,
-    Rhythmus,
 )
 
 

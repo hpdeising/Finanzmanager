@@ -22,7 +22,7 @@ import {
 import { KopfDerForderung, type Reiter } from "./Kopf";
 import { Rechenweg } from "./Rechenweg";
 import { Schreiben } from "./Schreiben";
-import { useSenden } from "./senden";
+import { useSenden } from "../../kern/senden";
 import {
   BESTANDTEILART,
   ereignisangaben,

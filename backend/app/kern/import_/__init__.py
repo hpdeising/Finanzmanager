@@ -2,7 +2,7 @@
 """Import von Zahlungen aus CSV und CAMT.053 (Fachkonzept Kap. 8)."""
 
 from app.kern.import_.camt053 import Schlusssaldo, lies_camt053, lies_schlusssaldo
-from app.kern.import_.csv_profil import CsvProfil, lies_csv
+from app.kern.import_.csv_profil import CsvProfil, lies_csv, lies_tabelle, lies_zahl
 from app.kern.import_.lauf import (
     ABSCHLUSS_NACH,
     Kandidat,
@@ -81,6 +81,8 @@ __all__ = [
     "lies_csv",
     "lies_datei",
     "lies_schlusssaldo",
+    "lies_tabelle",
+    "lies_zahl",
     "loesche_profil",
     "markiere_gebucht",
     "profil",

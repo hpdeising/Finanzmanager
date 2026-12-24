@@ -40,6 +40,8 @@ Thumbs.db
 
 # Aus frontend/openapi.json erzeugt, nie von Hand geschrieben (CLAUDE.md, Stack)
 frontend/src/kern/api/schema.d.ts
+# Zwischenstand der Typprüfung
+*.tsbuildinfo
 # KERN-UX, beim Build unverändert aus node_modules kopiert (frontend/scripts/kern.mjs)
 frontend/public/kern/
 # Beim Build geprüft und erzeugt (frontend/scripts/lizenzen.mjs)

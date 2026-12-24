@@ -1,0 +1,515 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Depots, Wertpapiere, Vorgänge, Kurse und Sparpläne anlegen und ändern (Fachkonzept Kap. 4.3,
+4.5, 5.7, 11.1; E-71).
+
+Alles gehört dem, der es anlegt; für alle anderen gibt es den Eintrag nicht. Ein Vorgang wird
+nie geändert, sondern storniert und neu erfasst. Alle Funktionen schreiben ohne Commit.
+"""
+
+import uuid
+from collections.abc import Iterable
+from datetime import date
+from typing import Final
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.kern.ledger import storniere
+from app.kern.sicherheit import Person, Schluesselbund
+from app.kern.texte import setze_texte
+from app.kern.zeit import datum_text
+from app.module.depot.angaben import (
+    Depotangaben,
+    Kursangaben,
+    Sparplanangaben,
+    Vorgangsangaben,
+    Wertpapierangaben,
+)
+from app.module.depot.bestand import NULL, BestandUeberschrittenError, rechne_bestand
+from app.module.depot.buchung import buche_vorgang, lege_wertpapierkonto_an
+from app.module.depot.db import (
+    DEPOT,
+    VORGANG,
+    WERTPAPIER,
+    DepotVorgang,
+    DepotZeile,
+    KursZeile,
+    SparplanZeile,
+    WertpapierZeile,
+)
+from app.module.depot.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
+from app.module.depot.inhalt import als_vorgang
+
+# Felder, aus denen die Buchung eines Vorgangs entsteht (Kap. 4.3).
+_BUCHUNGSFELDER: Final = ("art", "tag", "betrag", "gebuehr", "steuer", "einstand")
+
+
+# --- Depot --------------------------------------------------------------------------------------
+
+
+def eigenes_depot(session: Session, person: Person, depot_id: uuid.UUID) -> DepotZeile:
+    """Eigenes Depot, bis zum Ende der Transaktion gesperrt.
+
+    Raises:
+        UnbekanntError: wenn es das Depot nicht gibt oder es einer anderen Person gehört.
+    """
+    depot = session.scalars(
+        select(DepotZeile)
+        .where(
+            DepotZeile.id == depot_id,
+            DepotZeile.haushalt_id == person.haushalt_id,
+            DepotZeile.eigentuemer_id == person.benutzer_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if depot is None:
+        raise UnbekanntError(str(depot_id))
+    return depot
+
+
+def offenes_depot(session: Session, person: Person, depot_id: uuid.UUID) -> DepotZeile:
+    """Raises:
+    UnbekanntError: siehe ``eigenes_depot``.
+    NichtMoeglichError: wenn das Depot geschlossen ist.
+    """
+    depot = eigenes_depot(session, person, depot_id)
+    if depot.geschlossen_am is not None:
+        msg = "Das Depot ist geschlossen. Öffne es zuerst wieder."
+        raise NichtMoeglichError(msg)
+    return depot
+
+
+def lege_depot_an(
+    session: Session, *, person: Person, bund: Schluesselbund, angaben: Depotangaben
+) -> uuid.UUID:
+    depot = DepotZeile(
+        id=uuid.uuid4(),  # steht in den Zusatzdaten der Texte, deshalb vor dem Speichern
+        haushalt_id=person.haushalt_id,
+        eigentuemer_id=person.benutzer_id,
+        konto_id=lege_wertpapierkonto_an(session, person.haushalt_id),
+        geschlossen_am=angaben.geschlossen_am,
+    )
+    setze_texte(bund, DEPOT, depot, {"name": angaben.name, "bank": angaben.bank})
+    session.add(depot)
+    session.flush()
+    return depot.id
+
+
+def aendere_depot(
+    session: Session,
+    *,
+    person: Person,
+    bund: Schluesselbund,
+    depot_id: uuid.UUID,
+    angaben: Depotangaben,
+) -> None:
+    """Alle Angaben ersetzen.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_depot``.
+        NichtMoeglichError: wenn zum Tag der Schließung noch Stücke im Depot sind oder danach
+            noch Vorgänge liegen.
+    """
+    depot = eigenes_depot(session, person, depot_id)
+    if angaben.geschlossen_am is not None and angaben.geschlossen_am != depot.geschlossen_am:
+        _pruefe_schliessen(session, depot, angaben.geschlossen_am)
+    depot.geschlossen_am = angaben.geschlossen_am
+    setze_texte(bund, DEPOT, depot, {"name": angaben.name, "bank": angaben.bank})
+    session.flush()
+
+
+def _pruefe_schliessen(session: Session, depot: DepotZeile, tag: date) -> None:
+    zeilen = _geltende(session, depot.id)
+    letzter = max((z.tag for z in zeilen), default=None)
+    if letzter is not None and letzter > tag:
+        msg = (
+            f"Der letzte Vorgang ist vom {datum_text(letzter)}. Das Depot lässt sich erst zu"
+            " diesem Tag schließen."
+        )
+        raise NichtMoeglichError(msg)
+    papiere = {z.wertpapier_id for z in zeilen}
+    if any(
+        rechne_bestand(als_vorgang(z) for z in zeilen if z.wertpapier_id == papier).posten
+        for papier in papiere
+    ):
+        msg = "Im Depot sind noch Wertpapiere. Erfasse zuerst ihren Verkauf oder ihre Ausbuchung."
+        raise NichtMoeglichError(msg)
+
+
+# --- Wertpapier ---------------------------------------------------------------------------------
+
+
+def eigenes_wertpapier(
+    session: Session, person: Person, wertpapier_id: uuid.UUID
+) -> WertpapierZeile:
+    """Raises:
+    UnbekanntError: wenn es das Wertpapier nicht gibt oder es einer anderen Person gehört.
+    """
+    papier = session.scalars(
+        select(WertpapierZeile).where(
+            WertpapierZeile.id == wertpapier_id,
+            WertpapierZeile.haushalt_id == person.haushalt_id,
+            WertpapierZeile.eigentuemer_id == person.benutzer_id,
+        )
+    ).one_or_none()
+    if papier is None:
+        raise UnbekanntError(str(wertpapier_id))
+    return papier
+
+
+def _pruefe_isin_frei(session: Session, papier: WertpapierZeile, isin: str) -> None:
+    doppelt = session.scalar(
+        select(WertpapierZeile.id).where(
+            WertpapierZeile.eigentuemer_id == papier.eigentuemer_id,
+            WertpapierZeile.isin == isin,
+            WertpapierZeile.id != papier.id,
+        )
+    )
+    if doppelt is not None:
+        msg = "Ein Wertpapier mit dieser ISIN gibt es schon."
+        raise NichtMoeglichError(msg)
+
+
+def _schreibe_wertpapier(
+    session: Session, papier: WertpapierZeile, bund: Schluesselbund, angaben: Wertpapierangaben
+) -> None:
+    _pruefe_isin_frei(session, papier, angaben.isin)
+    papier.isin, papier.art = angaben.isin, angaben.art.value
+    setze_texte(bund, WERTPAPIER, papier, {"name": angaben.name})
+
+
+def lege_wertpapier_an(
+    session: Session, *, person: Person, bund: Schluesselbund, angaben: Wertpapierangaben
+) -> uuid.UUID:
+    """Raises:
+    NichtMoeglichError: wenn die Person die ISIN schon führt.
+    """
+    papier = WertpapierZeile(
+        id=uuid.uuid4(), haushalt_id=person.haushalt_id, eigentuemer_id=person.benutzer_id
+    )
+    _schreibe_wertpapier(session, papier, bund, angaben)
+    session.add(papier)
+    session.flush()
+    return papier.id
+
+
+def aendere_wertpapier(
+    session: Session,
+    *,
+    person: Person,
+    bund: Schluesselbund,
+    wertpapier_id: uuid.UUID,
+    angaben: Wertpapierangaben,
+) -> None:
+    """Alle Angaben ersetzen.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_wertpapier``.
+        NichtMoeglichError: wenn ein anderes Wertpapier die ISIN schon hat.
+    """
+    papier = eigenes_wertpapier(session, person, wertpapier_id)
+    _schreibe_wertpapier(session, papier, bund, angaben)
+    session.flush()
+
+
+def loesche_wertpapier(session: Session, *, person: Person, wertpapier_id: uuid.UUID) -> None:
+    """Mit seinen Kursen löschen.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_wertpapier``.
+        NichtMoeglichError: wenn es Vorgänge, auch stornierte, oder Sparpläne dazu gibt.
+    """
+    papier = eigenes_wertpapier(session, person, wertpapier_id)
+    for modell in (DepotVorgang, SparplanZeile):
+        if session.scalar(select(modell.id).where(modell.wertpapier_id == papier.id).limit(1)):
+            msg = "Zu diesem Wertpapier gibt es Vorgänge oder Sparpläne."
+            raise NichtMoeglichError(msg)
+    session.execute(delete(KursZeile).where(KursZeile.wertpapier_id == papier.id))
+    session.delete(papier)
+    session.flush()
+
+
+# --- Vorgang ------------------------------------------------------------------------------------
+
+
+def _geltende(session: Session, depot_id: uuid.UUID) -> list[DepotVorgang]:
+    return list(
+        session.scalars(
+            select(DepotVorgang).where(
+                DepotVorgang.depot_id == depot_id, DepotVorgang.storniert_am.is_(None)
+            )
+        )
+    )
+
+
+def pruefe_bestand(
+    session: Session, depot: DepotZeile, papiere: Iterable[uuid.UUID | None]
+) -> None:
+    """Nach jeder Änderung: Nie geht mehr hinaus, als im Depot ist (Kap. 5.7 Nr. 6).
+
+    Raises:
+        NichtMoeglichError: sonst; die Meldung nennt den Tag.
+    """
+    zeilen = _geltende(session, depot.id)
+    for papier in set(papiere) - {None}:
+        try:
+            rechne_bestand(als_vorgang(z) for z in zeilen if z.wertpapier_id == papier)
+        except BestandUeberschrittenError as fehler:
+            msg = (
+                f"Am {datum_text(fehler.tag)} ginge mehr hinaus, als im Depot ist. Prüfe Tag und"
+                " Stückzahl."
+            )
+            raise NichtMoeglichError(msg) from None
+
+
+def _naechste_laufnummer(session: Session, depot: DepotZeile) -> int:
+    hoechste = session.scalar(
+        select(func.max(DepotVorgang.laufnummer)).where(DepotVorgang.depot_id == depot.id)
+    )
+    return (hoechste or 0) + 1
+
+
+def _neue_zeile(
+    session: Session,
+    *,
+    person: Person,
+    bund: Schluesselbund,
+    depot: DepotZeile,
+    angaben: Vorgangsangaben,
+    laufnummer: int,
+) -> DepotVorgang:
+    """Zeile ohne Buchung; der Bestand ist noch nicht geprüft."""
+    if angaben.wertpapier_id is not None:
+        try:
+            eigenes_wertpapier(session, person, angaben.wertpapier_id)
+        except UnbekanntError:
+            msg = "Dieses Wertpapier gibt es nicht."
+            raise EingabeUngueltigError(msg) from None
+    zeile = DepotVorgang(
+        id=uuid.uuid4(),
+        depot_id=depot.id,
+        wertpapier_id=angaben.wertpapier_id,
+        art=angaben.art.value,
+        tag=angaben.tag,
+        laufnummer=laufnummer,
+        stueck=angaben.stueck,
+        betrag=angaben.betrag,
+        gebuehr=angaben.gebuehr or NULL,
+        steuer=angaben.steuer or NULL,
+        verhaeltnis_neu=angaben.neu,
+        verhaeltnis_alt=angaben.alt,
+        einstand=angaben.einstand,
+        angeschafft_am=angaben.angeschafft_am,
+        fremdwaehrung=angaben.fremdwaehrung,
+        umrechnungskurs=angaben.umrechnungskurs,
+    )
+    setze_texte(bund, VORGANG, zeile, {"notiz": angaben.notiz})
+    return zeile
+
+
+def erfasse_vorgaenge(
+    session: Session,
+    *,
+    person: Person,
+    bund: Schluesselbund,
+    depot_id: uuid.UUID,
+    angaben: Iterable[Vorgangsangaben],
+) -> list[uuid.UUID]:
+    """Vorgänge in der gegebenen Reihenfolge erfassen und buchen; liefert ihre IDs.
+
+    Der Bestand wird erst am Ende geprüft, damit die Reihenfolge der Zeilen keine Rolle spielt.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_depot``.
+        NichtMoeglichError: wenn das Depot geschlossen ist oder mehr hinausginge, als da ist.
+        EingabeUngueltigError: wenn es das Wertpapier nicht gibt.
+    """
+    depot = offenes_depot(session, person, depot_id)
+    nummer = _naechste_laufnummer(session, depot)
+    zeilen: list[DepotVorgang] = []
+    for eintrag in angaben:
+        zeile = _neue_zeile(
+            session,
+            person=person,
+            bund=bund,
+            depot=depot,
+            angaben=eintrag,
+            laufnummer=nummer + len(zeilen),
+        )
+        zeile.buchung_id = buche_vorgang(session, depot, zeile)
+        session.add(zeile)
+        zeilen.append(zeile)
+    session.flush()
+    pruefe_bestand(session, depot, (z.wertpapier_id for z in zeilen))
+    return [z.id for z in zeilen]
+
+
+def _eigener_vorgang(
+    session: Session, person: Person, vorgang_id: uuid.UUID
+) -> tuple[DepotZeile, DepotVorgang]:
+    """Geltender Vorgang eines offenen eigenen Depots; das Depot ist gesperrt."""
+    depot_id = session.scalar(select(DepotVorgang.depot_id).where(DepotVorgang.id == vorgang_id))
+    if depot_id is None:
+        raise UnbekanntError(str(vorgang_id))
+    depot = offenes_depot(session, person, depot_id)
+    zeile = session.get_one(DepotVorgang, vorgang_id, populate_existing=True)
+    if zeile.storniert_am is not None:
+        msg = "Der Vorgang ist schon storniert."
+        raise NichtMoeglichError(msg)
+    return depot, zeile
+
+
+def storniere_vorgang(session: Session, *, person: Person, vorgang_id: uuid.UUID) -> None:
+    """Vorgang mit seiner Buchung stornieren; er bleibt gespeichert.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_depot``.
+        NichtMoeglichError: wenn er schon storniert oder das Depot geschlossen ist oder ein
+            anderer Vorgang seine Stücke braucht.
+    """
+    depot, zeile = _eigener_vorgang(session, person, vorgang_id)
+    _storniere_zeile(session, zeile)
+    session.flush()
+    pruefe_bestand(session, depot, [zeile.wertpapier_id])
+
+
+def _storniere_zeile(session: Session, zeile: DepotVorgang) -> None:
+    if zeile.buchung_id is not None:
+        storniere(session, buchung_id=zeile.buchung_id)
+    zeile.buchung_id = None
+    zeile.storniert_am = func.now()
+
+
+def korrigiere_vorgang(
+    session: Session,
+    *,
+    person: Person,
+    bund: Schluesselbund,
+    vorgang_id: uuid.UUID,
+    angaben: Vorgangsangaben,
+) -> uuid.UUID:
+    """Vorgang stornieren und mit neuen Angaben erfassen; liefert die neue ID.
+
+    Bleibt der Tag, behält er seinen Platz an diesem Tag. Ändert sich nichts, woraus die Buchung
+    entsteht, geht sie auf die neue Zeile über, damit eine Verknüpfung mit einem Umsatz bleibt.
+
+    Raises:
+        UnbekanntError, NichtMoeglichError, EingabeUngueltigError: siehe ``storniere_vorgang``
+            und ``erfasse_vorgaenge``.
+    """
+    depot, alt = _eigener_vorgang(session, person, vorgang_id)
+    neu = _neue_zeile(
+        session,
+        person=person,
+        bund=bund,
+        depot=depot,
+        angaben=angaben,
+        laufnummer=(
+            alt.laufnummer if alt.tag == angaben.tag else _naechste_laufnummer(session, depot)
+        ),
+    )
+    if all(getattr(alt, f) == getattr(neu, f) for f in _BUCHUNGSFELDER):
+        uebernommen, alt.buchung_id = alt.buchung_id, None
+        _storniere_zeile(session, alt)
+        session.flush()
+        neu.buchung_id = uebernommen
+    else:
+        _storniere_zeile(session, alt)
+        session.flush()
+        neu.buchung_id = buche_vorgang(session, depot, neu)
+    session.add(neu)
+    session.flush()
+    pruefe_bestand(session, depot, [alt.wertpapier_id, neu.wertpapier_id])
+    return neu.id
+
+
+# --- Kurs ---------------------------------------------------------------------------------------
+
+
+def setze_kurs(
+    session: Session, *, person: Person, wertpapier_id: uuid.UUID, angaben: Kursangaben
+) -> None:
+    """Kurs eines Tages setzen; ein vorhandener desselben Tages wird ersetzt.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_wertpapier``.
+    """
+    papier = eigenes_wertpapier(session, person, wertpapier_id)
+    eintrag = insert(KursZeile).values(wertpapier_id=papier.id, tag=angaben.tag, kurs=angaben.kurs)
+    session.execute(
+        eintrag.on_conflict_do_update(
+            index_elements=["wertpapier_id", "tag"], set_={"kurs": eintrag.excluded.kurs}
+        )
+    )
+
+
+def loesche_kurs(session: Session, *, person: Person, kurs_id: uuid.UUID) -> None:
+    """Raises:
+    UnbekanntError: wenn es den Kurs nicht gibt oder er einer anderen Person gehört.
+    """
+    kurs = session.get(KursZeile, kurs_id)
+    if kurs is None:
+        raise UnbekanntError(str(kurs_id))
+    eigenes_wertpapier(session, person, kurs.wertpapier_id)
+    session.delete(kurs)
+    session.flush()
+
+
+# --- Sparplan -----------------------------------------------------------------------------------
+
+
+def lege_sparplan_an(
+    session: Session, *, person: Person, depot_id: uuid.UUID, angaben: Sparplanangaben
+) -> uuid.UUID:
+    """Raises:
+    UnbekanntError, NichtMoeglichError: siehe ``offenes_depot``.
+    EingabeUngueltigError: wenn es das Wertpapier nicht gibt.
+    """
+    depot = offenes_depot(session, person, depot_id)
+    plan = SparplanZeile(id=uuid.uuid4(), depot_id=depot.id)
+    _schreibe_sparplan(session, person, plan, angaben)
+    session.add(plan)
+    session.flush()
+    return plan.id
+
+
+def _schreibe_sparplan(
+    session: Session, person: Person, plan: SparplanZeile, angaben: Sparplanangaben
+) -> None:
+    try:
+        plan.wertpapier_id = eigenes_wertpapier(session, person, angaben.wertpapier_id).id
+    except UnbekanntError:
+        msg = "Dieses Wertpapier gibt es nicht."
+        raise EingabeUngueltigError(msg) from None
+    plan.betrag, plan.rhythmus = angaben.betrag, angaben.rhythmus.value
+    plan.beginn, plan.ende = angaben.beginn, angaben.ende
+
+
+def _eigener_sparplan(session: Session, person: Person, sparplan_id: uuid.UUID) -> SparplanZeile:
+    plan = session.get(SparplanZeile, sparplan_id)
+    if plan is None:
+        raise UnbekanntError(str(sparplan_id))
+    eigenes_depot(session, person, plan.depot_id)
+    return plan
+
+
+def aendere_sparplan(
+    session: Session, *, person: Person, sparplan_id: uuid.UUID, angaben: Sparplanangaben
+) -> None:
+    """Alle Angaben ersetzen.
+
+    Raises:
+        UnbekanntError, EingabeUngueltigError: siehe ``lege_sparplan_an``.
+    """
+    _schreibe_sparplan(session, person, _eigener_sparplan(session, person, sparplan_id), angaben)
+    session.flush()
+
+
+def loesche_sparplan(session: Session, *, person: Person, sparplan_id: uuid.UUID) -> None:
+    """Raises:
+    UnbekanntError: siehe ``eigenes_depot``.
+    """
+    session.delete(_eigener_sparplan(session, person, sparplan_id))
+    session.flush()

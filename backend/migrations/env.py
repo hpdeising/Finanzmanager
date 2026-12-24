@@ -35,6 +35,13 @@ from app.kern.sicherung.modelle import (
     Sicherungsschluessel,
     SicherungsstandZeile,
 )
+from app.module.depot.db import (
+    DepotVorgang,
+    DepotZeile,
+    KursZeile,
+    SparplanZeile,
+    WertpapierZeile,
+)
 from app.module.forderungen.db import (
     ForderungBestandteil,
     ForderungDokument,
@@ -132,6 +139,11 @@ MODELLE = (
     ForderungEreignis,
     ForderungDokument,
     ForderungWiedervorlage,
+    DepotZeile,
+    WertpapierZeile,
+    DepotVorgang,
+    KursZeile,
+    SparplanZeile,
 )
 
 

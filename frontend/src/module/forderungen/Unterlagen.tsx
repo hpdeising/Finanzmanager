@@ -12,7 +12,7 @@ import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import type { Tue } from "./Forderung";
 import { LAENGE, Landwahl, oderNichts } from "./formulare";
-import { useSenden } from "./senden";
+import { useSenden } from "../../kern/senden";
 import { NICHT_LESBAR, TITELART, titelname, type Forderung, type Titel } from "./texte";
 
 const BASIS = "/api/forderungen/forderungen/{forderung_id}";
