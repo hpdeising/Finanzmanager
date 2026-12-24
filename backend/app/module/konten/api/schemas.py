@@ -20,8 +20,9 @@ from app.module.konten.db import (
     Kontotyp,
     Umsatzstand,
 )
+from app.module.konten.umsaetze import ZAEHLT
 
-_NICHT_LESBAR = "Ein Text lässt sich nicht öffnen; er ist dann null (E-62)."
+_NICHT_LESBAR = "Ein Text lässt sich nicht öffnen; er ist dann null."
 _BETRAG = "Eingang positiv, Ausgang negativ."
 
 
@@ -88,6 +89,20 @@ class Dublettenentscheidung(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ist_dublette: bool
+
+
+class Umsatzsuche(BaseModel):
+    """Filter der Umsatzliste; im Körper, weil Suchtexte nicht in Protokolle gehören."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    konto_id: uuid.UUID | None = None
+    import_id: uuid.UUID | None = None
+    von: date | None = None
+    bis: date | None = None
+    suche: str | None = Field(default=None, max_length=200)
+    staende: list[Umsatzstand] = Field(default=list(ZAEHLT), description="Vorgabe: was zählt.")
+    seite: int = Field(default=1, ge=1)
 
 
 class UmsatzAusgabe(BaseModel):

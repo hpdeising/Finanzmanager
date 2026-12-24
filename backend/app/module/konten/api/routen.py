@@ -9,7 +9,6 @@ import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import date
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
@@ -36,8 +35,8 @@ from app.module.konten.api.schemas import (
     UmsatzEingabe,
     UmsatzlisteAusgabe,
     UmsatzNotiz,
+    Umsatzsuche,
 )
-from app.module.konten.db import Umsatzstand
 from app.module.konten.einlesen import importe, lies_ein, nimm_zurueck
 from app.module.konten.fehler import (
     EingabeUngueltigError,
@@ -53,7 +52,6 @@ from app.module.konten.konten import (
 )
 from app.module.konten.umsaetze import (
     SEITE,
-    ZAEHLT,
     Umsatzangaben,
     Umsatzfilter,
     aendere_notiz,
@@ -134,31 +132,22 @@ def aendere_ein_konto(konto_id: uuid.UUID, eingabe: BankkontoEingabe, blick: Bli
 # --- Umsätze ----------------------------------------------------------------------------------
 
 
-@router.get("/umsaetze")
-def liste_umsaetze(
-    blick: BlickAbh,
-    konto_id: Annotated[uuid.UUID | None, Query()] = None,
-    import_id: Annotated[uuid.UUID | None, Query()] = None,
-    von: Annotated[date | None, Query()] = None,
-    bis: Annotated[date | None, Query()] = None,
-    suche: Annotated[str | None, Query(max_length=200)] = None,
-    stand: Annotated[list[Umsatzstand] | None, Query(description="Vorgabe: was zählt")] = None,
-    seite: Annotated[int, Query(ge=1)] = 1,
-) -> UmsatzlisteAusgabe:
+@router.post("/umsaetze/suche")
+def liste_umsaetze(eingabe: Umsatzsuche, blick: BlickAbh) -> UmsatzlisteAusgabe:
     """Umsätze aller sichtbaren Konten, der jüngste zuerst, ohne stornierte und Dubletten."""
     liste = umsatzliste(
         blick.session,
         person=blick.person,
         bund=blick.bund,
         filter_=Umsatzfilter(
-            konto_id=konto_id,
-            import_id=import_id,
-            von=von,
-            bis=bis,
-            suche=suche,
-            staende=stand or ZAEHLT,
+            konto_id=eingabe.konto_id,
+            import_id=eingabe.import_id,
+            von=eingabe.von,
+            bis=eingabe.bis,
+            suche=eingabe.suche,
+            staende=eingabe.staende,
         ),
-        seite=seite,
+        seite=eingabe.seite,
     )
     return UmsatzlisteAusgabe(
         umsaetze=[UmsatzAusgabe.model_validate(asdict(u)) for u in liste.umsaetze],

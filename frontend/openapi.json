@@ -1550,7 +1550,7 @@
             "title": "Name"
           },
           "nicht_lesbar": {
-            "description": "Ein Text lässt sich nicht öffnen; er ist dann null (E-62).",
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
             "title": "Nicht Lesbar",
             "type": "boolean"
           },
@@ -7462,7 +7462,7 @@
             "type": "string"
           },
           "nicht_lesbar": {
-            "description": "Ein Text lässt sich nicht öffnen; er ist dann null (E-62).",
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
             "title": "Nicht Lesbar",
             "type": "boolean"
           },
@@ -7673,6 +7673,92 @@
         ],
         "title": "Umsatzstand",
         "type": "string"
+      },
+      "Umsatzsuche": {
+        "additionalProperties": false,
+        "description": "Filter der Umsatzliste; im Körper, weil Suchtexte nicht in Protokolle gehören.",
+        "properties": {
+          "bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bis"
+          },
+          "import_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Id"
+          },
+          "konto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Konto Id"
+          },
+          "seite": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Seite",
+            "type": "integer"
+          },
+          "staende": {
+            "default": [
+              "gebucht",
+              "moegliche_dublette"
+            ],
+            "description": "Vorgabe: was zählt.",
+            "items": {
+              "$ref": "#/components/schemas/Umsatzstand"
+            },
+            "title": "Staende",
+            "type": "array"
+          },
+          "suche": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suche"
+          },
+          "von": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Von"
+          }
+        },
+        "title": "Umsatzsuche",
+        "type": "object"
       },
       "ValidationError": {
         "properties": {
@@ -10103,129 +10189,20 @@
         ]
       }
     },
-    "/api/konten/umsaetze": {
-      "get": {
+    "/api/konten/umsaetze/suche": {
+      "post": {
         "description": "Umsätze aller sichtbaren Konten, der jüngste zuerst, ohne stornierte und Dubletten.",
-        "operationId": "liste_umsaetze_api_konten_umsaetze_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "konto_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Konto Id"
+        "operationId": "liste_umsaetze_api_konten_umsaetze_suche_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Umsatzsuche"
+              }
             }
           },
-          {
-            "in": "query",
-            "name": "import_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Import Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "von",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Von"
-            }
-          },
-          {
-            "in": "query",
-            "name": "bis",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Bis"
-            }
-          },
-          {
-            "in": "query",
-            "name": "suche",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Suche"
-            }
-          },
-          {
-            "description": "Vorgabe: was zählt",
-            "in": "query",
-            "name": "stand",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "items": {
-                    "$ref": "#/components/schemas/Umsatzstand"
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Vorgabe: was zählt",
-              "title": "Stand"
-            }
-          },
-          {
-            "in": "query",
-            "name": "seite",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Seite",
-              "type": "integer"
-            }
-          }
-        ],
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
