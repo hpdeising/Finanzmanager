@@ -81,6 +81,25 @@ describe("Dokumente", () => {
     expect(screen.getAllByText("Entwurf")).toHaveLength(1);
   });
 
+  it("führt zum Auslesen oder zur offenen Prüfung, nicht bei Entwürfen und nicht ohne Recht", async () => {
+    const zweites = { ...DOKUMENT, id: "11111111-0b9a-4876-9543-210fedcba987", dateiname: "Brief.pdf" };
+    bildeApiNach({
+      [`${BASIS}/dokumente`]: [ENTWURF, DOKUMENT, zweites],
+      [`${BASIS}/auslesungen`]: [
+        { id: "x", dokument_id: zweites.id, angelegt_am: "2026-12-24T09:00:00Z" },
+      ],
+    });
+    const { rerender } = render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);
+    const pruefen = await screen.findByRole("link", { name: "Ergebnis prüfen: Brief.pdf" });
+    expect(pruefen.getAttribute("href")).toBe(`#/akten/${AKTE}/auslesen/${zweites.id}`);
+    expect(pruefen.closest("li")!.textContent).toContain("Ausgelesen, noch nicht geprüft");
+    expect(
+      screen.getAllByRole("link", { name: /^Mit Sprachmodell auslesen/ }).map((l) => l.getAttribute("aria-label")),
+    ).toEqual(["Mit Sprachmodell auslesen: Kontoauszug Februar.pdf"]);
+    rerender(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} bearbeiten={false} />);
+    expect(screen.queryByRole("link", { name: /auslesen|prüfen/ })).toBeNull();
+  });
+
   it("zeigt „Lädt …“, bis die Liste da ist, nicht „noch keine Dokumente“", async () => {
     bildeApiNach({ [`${BASIS}/dokumente`]: [DOKUMENT] });
     render(<Dokumente akteId={AKTE} ereignisse={[ZAHLUNG]} />);

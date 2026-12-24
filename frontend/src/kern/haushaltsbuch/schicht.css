@@ -1695,3 +1695,60 @@ a.fm-kurz__feld:hover {
     padding: var(--fm-abstand-4);
   }
 }
+
+/* Schreiben auslesen (E-67): ab 60em das Dokument links und mitlaufend, die Werte rechts; darunter
+   steht das Dokument zugeklappt über den Werten. */
+.fm-umbruch {
+  overflow-wrap: anywhere;
+}
+
+.fm-pruefen {
+  display: grid;
+  gap: var(--fm-abstand-5);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.fm-pruefen__dokument iframe {
+  display: block;
+  width: 100%;
+  height: 80vh;
+  border: var(--fm-strich) solid var(--fm-linie);
+}
+
+.fm-pruefen__dokument img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.fm-pruefwerte {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-inhalt .fm-pruefwerte > .fm-pruefwert {
+  max-width: none;
+  margin: 0;
+  padding: var(--fm-abstand-4) 0;
+  border-bottom: var(--fm-strich) solid var(--fm-linie);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-3);
+}
+
+.fm-inhalt .fm-pruefwert p {
+  margin: 0;
+}
+
+@media (min-width: 60em) {
+  .fm-pruefen {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .fm-pruefen__dokument {
+    position: sticky;
+    top: var(--fm-abstand-4);
+  }
+}

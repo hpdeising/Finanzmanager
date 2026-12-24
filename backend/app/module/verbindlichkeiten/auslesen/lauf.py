@@ -45,7 +45,12 @@ from app.module.verbindlichkeiten.auslesen.antwort import (
     belege,
     lies_antwort,
 )
-from app.module.verbindlichkeiten.auslesen.eingang import Eingang, bereite_vor, pruefe_anbieter
+from app.module.verbindlichkeiten.auslesen.eingang import (
+    Eingang,
+    Weise,
+    bereite_vor,
+    pruefe_anbieter,
+)
 from app.module.verbindlichkeiten.chat.ablauf import (
     KEIN_RECHT,
     VERWEIGERT,
@@ -67,6 +72,10 @@ ABGESCHNITTEN: Final = (
     " übernommen."
 )
 DOKUMENT_FEHLT: Final = "Das Dokument gibt es nicht mehr oder es lässt sich nicht öffnen."
+ANDERE_WEISE: Final = (
+    "Das Dokument lässt sich nicht so senden, wie du es freigegeben hast. Es wurde nichts gesendet."
+    " Lade die Seite neu und gib es noch einmal frei."
+)
 UNERWARTET: Final = "Das Auslesen ist wegen eines Fehlers abgebrochen."
 
 
@@ -82,6 +91,8 @@ class Auslesungslauf:
     ausgang: Ausgang
     dateien: Ablage = field(repr=False)
     dokument_id: uuid.UUID
+    weise: Weise
+    """Was die Person freigegeben hat: der Text, die ganze Datei oder das Bild."""
     ereignisse: asyncio.Queue[dict[str, Any] | None] = field(
         default_factory=asyncio.Queue[dict[str, Any] | None], repr=False
     )
@@ -152,7 +163,10 @@ class Auslesungslauf:
             )
             session.expunge(dokument)
             session.commit()
-        return bereite_vor(dokument, daten)
+        eingang = bereite_vor(dokument, daten, ganze_datei=self.weise == "pdf")
+        if eingang.weise != self.weise:
+            raise _AufgebenError(ANDERE_WEISE)
+        return eingang
 
     def _gib_frei(self) -> None:
         """Letzte Prüfung vor dem Senden, in einer Transaktion mit dem Audit-Log (S3)."""
