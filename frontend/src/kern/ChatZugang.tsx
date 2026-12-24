@@ -87,6 +87,7 @@ export function ChatZugang() {
         schlägt Änderungen vor; ein Vorschlag wirkt erst, wenn du ihn übernimmst.
       </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {stand === null && !fehler && <p className="kern-body">Lädt …</p>}
       {erfolg && <Meldung art="success">{erfolg}</Meldung>}
       {stand && !eingerichtet && <p className="kern-body">Der Chat ist aus.</p>}
       {stand && eingerichtet && stand.anbieter && (

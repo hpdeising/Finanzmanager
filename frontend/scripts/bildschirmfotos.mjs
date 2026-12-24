@@ -25,6 +25,8 @@
 // Verlauf nur lesend. Die alte Adresse der Chronik leitet auf den Verlauf. Auf der Seite des
 // Gläubigers erfasst es einen Schriftverkehr am Gläubiger mit einem Dokument als Beleg; im
 // getrennten Haushalt sieht die zweite Person diesen Eintrag nicht.
+// Zum Chat in der Akte (E-66) fotografiert es die Seite „Zugang“ mit eingerichtetem Sprachmodell
+// und ein Gespräch; Einrichtung und Gespräch bildet es nur im Browser nach.
 // Auf der Seite Liquidität erfasst es einen Stand und fotografiert Formular, Liste und die
 // Übersicht mit dem Widget des jüngsten eigenen Stands. Ganz zuletzt legt es eine zweite,
 // erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
@@ -135,6 +137,8 @@ const SEITEN = [
   // Die Aktenseite mit jedem Reiter (Entwurf vom 21.12.2026); die Dateiauswahl im Dialog.
   { name: "akte", hash: null, ueberschrift: null },
   ...REITER.map((reiter) => ({ name: `akte-${reiter}`, hash: null, reiter })),
+  // Der Chat ohne eingerichtetes Sprachmodell: Hinweis mit Link zu „Zugang“ (E-66).
+  { name: "akte-chat", hash: null, reiter: "chat" },
   { name: "akte-dialog-dokument", hash: null, dialog: "Dokument hochladen", datei: "#d-datei" },
   { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen", datei: "#i-datei" },
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
@@ -1839,6 +1843,83 @@ async function uebersichtAblauf(browser, name, ausgeblieben) {
   }
 }
 
+/** Erfundene Einrichtung und erfundenes Gespräch; ein Sprachmodell gibt es in der CI nicht. */
+const CHAT = {
+  id: "11111111-2222-4333-8444-555555555555",
+  einrichtung: {
+    eingerichtet: true,
+    anbieter: "anderer",
+    adresse: "http://host.docker.internal:11434/v1",
+    modell: "beispielmodell",
+    denkaufwand: "high",
+    schluessel_gespeichert: false,
+    seit: "2026-12-24T09:00:00Z",
+    feste_adressen: [],
+  },
+  nachrichten: [
+    { rolle: "person", text: "Wie setzt sich die Restschuld zusammen?" },
+    {
+      rolle: "modell",
+      text:
+        "Laut **Berechnung** besteht sie aus zwei Teilen:\n\n| Teil | Stand |\n|---|---|\n" +
+        "| Hauptforderung | offen |\n| Zinsen | laufen weiter |\n\n- Kosten sind keine offen.",
+      werkzeuge: ["akte", "berechnung"],
+      vorschlaege: ["21111111-2222-4333-8444-555555555555"],
+      eingabe_token: 5580,
+      ausgabe_token: 252,
+    },
+  ],
+};
+
+/**
+ * Chat in der Akte mit eingerichtetem Sprachmodell (E-66): die Seite „Zugang“ und ein Gespräch.
+ * Die Antworten der Schnittstelle dazu bildet das Skript nur im Browser nach.
+ */
+async function chatAblauf(browser) {
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await kontext.route("**/api/zugang/chat", (route) => route.fulfill({ json: CHAT.einrichtung }));
+    await kontext.route("**/api/verbindlichkeiten/akten/*/chat", (route) =>
+      route.fulfill({
+        json: {
+          eingerichtet: true,
+          modell: CHAT.einrichtung.modell,
+          erlaubt: true,
+          abgrenzung: "Antworten eines Sprachmodells sind keine Rechtsberatung.",
+          gespraeche: [
+            { id: CHAT.id, begonnen_am: CHAT.einrichtung.seit, titel: CHAT.nachrichten[0].text },
+          ],
+        },
+      }),
+    );
+    await kontext.route(`**/chat/${CHAT.id}`, (route) =>
+      route.fulfill({
+        json: CHAT.nachrichten.map((nachricht, i) => ({
+          id: `${i}1111111-2222-4333-8444-555555555555`,
+          stand: "vollstaendig",
+          angelegt_am: CHAT.einrichtung.seit,
+          werkzeuge: [],
+          vorschlaege: [],
+          eingabe_token: null,
+          ausgabe_token: null,
+          ...nachricht,
+        })),
+      }),
+    );
+    await anmelden(seite);
+    await oeffne(seite, `${ADRESSE}/#/zugang`, "Zugang");
+    await seite.getByText(CHAT.einrichtung.modell).first().waitFor();
+    await foto(seite, groesse, "zugang-chat-eingerichtet");
+    await oeffne(seite, `${await adresseDerAkte(seite)}/chat`, null);
+    await seite.getByRole("link", { name: "Vorschlag ansehen" }).waitFor();
+    await foto(seite, groesse, "akte-chat-gespraech");
+    for (const text of konsole) {
+      melde(`Konsole beim Chat (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Größe des erfundenen Massenfalls: Akten ohne Zinsregel und offene Wiedervorlagen. */
 const MASSENFALL = { akten: 42, wiedervorlagen: 46, ueberfaellig: 40 };
 
@@ -2124,6 +2205,7 @@ async function alleSeiten(browser) {
     process.stdout.write(`Fotos bei ${groesse.name} aufgenommen.\n`);
   }
 
+  await chatAblauf(browser);
   await uebersichtAblauf(browser, "uebersicht", false);
   await uebersichtAblauf(browser, "uebersicht-ohne-sicherung", true);
   await aktentexte(browser, akte);

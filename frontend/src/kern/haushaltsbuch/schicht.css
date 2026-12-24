@@ -1420,6 +1420,195 @@ a.fm-kurz__feld:hover {
   }
 }
 
+/* ---- Chat in der Akte (E-66) ----------------------------------------------------------------- */
+
+.fm-pfadzeile {
+  align-items: center;
+}
+
+.fm-akte-rahmen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-3);
+}
+
+.fm-inhalt section.fm-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-3);
+  padding: var(--fm-abstand-4);
+  scroll-margin-top: var(--fm-abstand-3);
+}
+
+/* Der Chat füllt höchstens eine Fensterhöhe; darin scrollen nur die Nachrichten. */
+.fm-inhalt section.fm-chat--hoch {
+  height: calc(100dvh - 2 * var(--fm-abstand-3));
+  min-height: 32rem;
+}
+
+.fm-chat p {
+  margin: 0;
+}
+
+.fm-chat__kopf {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fm-abstand-3);
+}
+
+.fm-chat__kopf .kern-btn,
+.fm-pfadzeile .kern-btn,
+.fm-chat form .kern-btn {
+  gap: var(--fm-abstand-2);
+}
+
+.fm-chat h2:focus {
+  outline: none;
+}
+
+.fm-chat__wahl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fm-abstand-1);
+}
+
+.fm-chat__wahl > .kern-form-input {
+  width: 100%;
+}
+
+.fm-chat__verlauf {
+  /* Der Schatten am Rand einer Tabelle nimmt die Farbe dieser Fläche. */
+  --kern-color-layout-background-default: var(--fm-flaeche-versenkt);
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: var(--fm-abstand-3);
+  border: var(--fm-strich) solid var(--fm-linie);
+  border-radius: var(--fm-radius);
+  background: var(--fm-flaeche-versenkt);
+}
+
+.fm-chat__verlauf:focus-visible,
+.fm-antwort [tabindex]:focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+.fm-chat__liste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-chat__beitrag {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-2);
+  min-width: 0;
+}
+
+.fm-chat__beitrag--person {
+  align-self: flex-end;
+  max-width: 90%;
+  padding: var(--fm-abstand-2) var(--fm-abstand-3);
+  border-radius: var(--fm-radius);
+  background: var(--fm-aktion-flaeche);
+}
+
+.fm-chat__beitrag h3 {
+  margin: 0;
+}
+
+.fm-chat__stand {
+  padding-left: var(--fm-abstand-2);
+  border-left: var(--fm-strich-fokus) solid var(--fm-frist);
+}
+
+.fm-chat__vorschlag {
+  padding: var(--fm-abstand-2) var(--fm-abstand-3);
+  border: var(--fm-strich) solid var(--fm-linie-stark);
+  border-radius: var(--fm-radius);
+  background: var(--fm-flaeche);
+}
+
+.fm-antwort {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fm-antwort ul,
+.fm-antwort ol {
+  margin: 0;
+  padding-left: var(--fm-abstand-5);
+}
+
+.fm-antwort pre {
+  margin: 0;
+  padding: var(--fm-abstand-2);
+  overflow-x: auto;
+  border: var(--fm-strich) solid var(--fm-linie);
+  border-radius: var(--fm-radius-klein);
+  background: var(--fm-flaeche);
+}
+
+.fm-antwort code {
+  font-family: ui-monospace, monospace;
+}
+
+.fm-antwort table {
+  overflow-wrap: normal;
+}
+
+/* Neben der Akte: rund 430 px breit, beim Scrollen der Seite bleibt er stehen. Die Seite nimmt
+   dann die ganze Breite des Fensters, und was sonst drei Spalten hat, bekommt zwei. */
+@media (min-width: 90em) {
+  .kern-container.fm-breite:has(.fm-akte-rahmen--chat) {
+    max-width: none;
+  }
+
+  .fm-akte-rahmen--chat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(30rem, 36rem);
+    gap: var(--fm-abstand-5);
+    align-items: start;
+  }
+
+  .fm-inhalt section.fm-chat {
+    position: sticky;
+    top: var(--fm-abstand-3);
+  }
+
+  /* --fm-chat-oben: Abstand zum oberen Rand des Fensters, gemessen in Chat.tsx. */
+  .fm-inhalt section.fm-chat--hoch {
+    height: calc(100dvh - var(--fm-chat-oben, 0px) - var(--fm-abstand-3));
+  }
+
+  .fm-akte-rahmen--chat .fm-ueberblick {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-areas:
+      "an zus"
+      "an fehlt"
+      "zul zul";
+  }
+
+  .fm-akte-rahmen--chat .fm-seitenraster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fm-akte-rahmen--chat .fm-kacheln {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Schmale Fenster: Seitenleiste als kompakte Leiste oben, Reiter waagerecht scrollbar. */
 @media (max-width: 47.99em) {
   .fm-leiste {

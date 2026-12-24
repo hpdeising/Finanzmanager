@@ -397,6 +397,7 @@ export function Aktenkopf({
   setStichtag,
   bearbeitbar,
   lade,
+  chatknopf,
 }: {
   akte: Seite;
   reiter: Reiter;
@@ -405,6 +406,8 @@ export function Aktenkopf({
   /** Erfassen erlaubt: Stufe ab „bearbeiten“, Akte nicht irrtümlich geschlossen. */
   bearbeitbar: boolean;
   lade: () => void;
+  /** Öffnet und schließt den Chat (Akte.tsx); auch mit „lesen“ da (E-66). */
+  chatknopf: ReactNode;
 }) {
   const s = akte.status;
   const k = akte.kopf;
@@ -425,13 +428,16 @@ export function Aktenkopf({
   };
   return (
     <div className="kern-stack fm-aktenkopf-rahmen">
-      <nav className="fm-pfad" aria-label="Pfad">
-        <a className="kern-link" href="#/akten">
-          Akten
-        </a>
-        <span aria-hidden="true">/</span>
-        <span>{akte.glaeubiger_name}</span>
-      </nav>
+      <div className="fm-neben fm-zwischen fm-pfadzeile">
+        <nav className="fm-pfad" aria-label="Pfad">
+          <a className="kern-link" href="#/akten">
+            Akten
+          </a>
+          <span aria-hidden="true">/</span>
+          <span>{akte.glaeubiger_name}</span>
+        </nav>
+        {chatknopf}
+      </div>
       <section className="fm-karte fm-aktenkopf" aria-labelledby="akte-titel">
         <div className="fm-aktenkopf__oben">
           <div className="fm-aktenkopf__name">

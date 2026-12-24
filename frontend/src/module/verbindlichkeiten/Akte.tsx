@@ -15,7 +15,11 @@
 // lässt sich hier aufteilen (E-65). Die Ereignisse der Übernahme mit Stand bleiben; sie lassen
 // sich nicht löschen. Festschreibungen stehen mit ihren Buchungen an der Akte; festschreiben
 // lässt sich ab „bearbeiten“, eine mit Stand übernommene Akte erst, wenn sie vollständig ist.
-import { useCallback, useEffect, useState } from "react";
+// Der Chat (E-66) steht auf breiten Fenstern rechts neben der Akte und bleibt beim Wechsel der
+// Reiter offen; auf schmalen ist er eine eigene Ansicht mit eigener Adresse. Er bleibt dasselbe
+// Element, wenn sich die Breite ändert: Eine laufende Antwort bricht dabei nicht ab.
+import { MessagesSquare } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
@@ -26,6 +30,7 @@ import { Ampel, restTage } from "./Ampel";
 import { Aktenkopf, type Reiter } from "./Aktenkopf";
 import { AkteLoeschen } from "./AkteLoeschen";
 import { Aktentexte } from "./Aktentexte";
+import { Chat } from "./Chat";
 import { VertreterUndAktenzeichen } from "./Aktenzeichen";
 import { Dokumente } from "./Dokumente";
 import { Festschreibungen } from "./Festschreibungen";
@@ -34,6 +39,7 @@ import { Freigaben, FremdeAkte } from "./Freigaben";
 import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
 import { BestandteilFormular } from "./formulare";
 import { BESTANDTEILART, FEHLEND, FRISTART, ZINSREGELTYP } from "./texte";
+import { SprachmodellErlaubnis } from "./SprachmodellErlaubnis";
 import { Titel } from "./Titel";
 import { Ueberblick } from "./Ueberblick";
 import { Verlauf } from "./Verlauf";
@@ -323,19 +329,44 @@ function Bestandteile({
 }
 
 /** Abschnitte der Aktenseite je Reiter (Entwurf vom 21.12.2026). */
+/** Ab dieser Breite passt der Chat neben die Akte; wie in schicht.css (.fm-akte-rahmen). */
+export const BREIT = "(min-width: 90em)";
+
+function useBreit(): boolean {
+  const [breit, setBreit] = useState(() => window.matchMedia(BREIT).matches);
+  useEffect(() => {
+    const abfrage = window.matchMedia(BREIT);
+    const neu = () => setBreit(abfrage.matches);
+    neu();
+    abfrage.addEventListener("change", neu);
+    return () => abfrage.removeEventListener("change", neu);
+  }, []);
+  return breit;
+}
+
 export function Akte({
   id,
   reiter = "ueberblick",
+  chat = false,
   ziel,
 }: {
   id: string;
   reiter?: Reiter;
+  /** Die Adresse des Chats ist aufgerufen (#/akten/<id>/chat). */
+  chat?: boolean;
   /** Kennung eines Elements, zu dem die Seite nach dem Laden springt, etwa „was-fehlt“. */
   ziel?: string | undefined;
 }) {
   const [stichtag, setStichtag] = useState(heute());
   const [akte, setAkte] = useState<Detail | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
+  const breit = useBreit();
+  const [chatOffen, setChatOffen] = useState(chat);
+  const chatknopf = useRef<HTMLButtonElement>(null);
+  // Neben der Akte bleibt der Chat offen, auch wenn ein Reiter die Adresse ändert.
+  useEffect(() => {
+    if (chat && breit) setChatOffen(true);
+  }, [chat, breit]);
 
   const lade = useCallback(() => {
     void api
@@ -394,7 +425,21 @@ export function Akte({
   // Aufgeteilte Nebenforderungen stehen nur noch in der Tabelle der Bestandteile.
   const geltend = akte.bestandteile.filter((t) => !t.aufgeteilt_am);
 
-  return (
+  const chatSichtbar = chatOffen || chat;
+
+  function schliesseChat() {
+    setChatOffen(false);
+    if (chat) window.location.hash = `#/akten/${id}`;
+    // Der Knopf ist auf schmalen Fenstern erst nach dem Wechsel wieder da.
+    requestAnimationFrame(() => chatknopf.current?.focus());
+  }
+
+  function oeffneChat() {
+    if (breit) setChatOffen(true);
+    else window.location.hash = `#/akten/${id}/chat`;
+  }
+
+  const seite = (
     <article className="kern-stack fm-akte">
       <Aktenkopf
         akte={akte}
@@ -403,6 +448,18 @@ export function Akte({
         setStichtag={setStichtag}
         bearbeitbar={bearbeitbar}
         lade={lade}
+        chatknopf={
+          <button
+            ref={chatknopf}
+            type="button"
+            className="kern-btn kern-btn--secondary"
+            aria-expanded={chatSichtbar}
+            onClick={chatSichtbar ? schliesseChat : oeffneChat}
+          >
+            <MessagesSquare aria-hidden="true" className="fm-symbol" />
+            <span className="kern-label">Chat zur Akte</span>
+          </button>
+        }
       />
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {gesperrt && (
@@ -618,6 +675,9 @@ export function Akte({
               }}
             />
           )}
+          {eigentuemer && (
+            <SprachmodellErlaubnis akteId={id} wert={akte.sprachmodell_andere} fertig={lade} />
+          )}
           {!gesperrt && eigentuemer && (
             <div className="fm-ganz fm-kacheln fm-gefahrzone">
               <AkteLoeschen
@@ -638,5 +698,21 @@ export function Akte({
         </div>
       )}
     </article>
+  );
+  return (
+    <div className={`fm-akte-rahmen${chatSichtbar ? " fm-akte-rahmen--chat" : ""}`}>
+      {breit || !chatSichtbar ? (
+        seite
+      ) : (
+        <h1 className="fm-titel-klein">
+          <a className="kern-link" href={`#/akten/${id}`}>
+            {akte.glaeubiger_name}
+          </a>
+        </h1>
+      )}
+      {chatSichtbar && (
+        <Chat key={`chat-${id}`} akteId={id} allein={!breit} schliessen={schliesseChat} />
+      )}
+    </div>
   );
 }

@@ -3,6 +3,7 @@
 // Aktenliste, #/akten/<id> eine Akte mit dem Reiter „Überblick“, #/akten/<id>/<reiter> ein
 // anderer Reiter der Akte (verlauf, wiedervorlagen, forderung, notizen, dokumente,
 // einstellungen), dahinter optional ?ziel=<kennung> für einen Sprung auf der Seite,
+// #/akten/<id>/chat der Chat zur Akte (auf breiten Fenstern neben dem Überblick, E-66),
 // #/akten/<id>/schreiben ihre Schreiben,
 // #/akten/<id>/chronik leitet auf den Verlauf der Akte (früher die Chronik), #/importe der
 // Import, #/importe/<id> ein Importlauf, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und Wiederherstellungsschlüssel,
@@ -245,8 +246,15 @@ export function App() {
     );
   } else if (hash === "#/akten") {
     seite = <Aktenliste />;
-  } else if (akte?.[1] && istReiter(reiter)) {
-    seite = <Akte id={akte[1]} reiter={reiter} ziel={akte[3]} />;
+  } else if (akte?.[1] && (istReiter(reiter) || reiter === "chat")) {
+    seite = (
+      <Akte
+        id={akte[1]}
+        reiter={reiter === "chat" ? "ueberblick" : reiter}
+        chat={reiter === "chat"}
+        ziel={akte[3]}
+      />
+    );
   } else if (schreiben?.[1]) {
     seite = <Schreiben akteId={schreiben[1]} />;
   } else if (chronik?.[1]) {
