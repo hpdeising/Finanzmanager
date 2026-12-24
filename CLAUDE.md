@@ -7,7 +7,7 @@ Diese Datei gilt für jede KI, die in diesem Repository Code schreibt oder prüf
 
 ## Projekt in einem Satz
 
-Selbst gehostete, modulare Finanzverwaltung für Privatpersonen (AGPL-3.0-or-later). Ein Kern trägt Fachmodule; das erste Modul „Verbindlichkeiten“ verwaltet eigene Schulden und titulierte Altlasten: Restschuld, Zinsen, Anrechnung, Fristen, Erledigung.
+Selbst gehostete, modulare Finanzverwaltung für Privatpersonen (AGPL-3.0-or-later). Ein Kern trägt Fachmodule: „Verbindlichkeiten“ für eigene Schulden und titulierte Altlasten (Restschuld, Zinsen, Anrechnung, Fristen, Erledigung), dazu „Konten“, „Liquidität“, „Forderungen“ und „Depot“ (Fachkonzept Kap. 1.3).
 
 ## Stack (verbindlich)
 
@@ -30,7 +30,7 @@ Neue Frameworks oder Bibliotheken nur mit Begründung im Pull Request.
 
 - Der Kern (`backend/app/kern/`) enthält keine Fachlogik eines Moduls.
 - Module (`backend/app/module/<name>/`) hängen vom Kern ab, nie umgekehrt.
-- Module importieren sich nicht gegenseitig. Austausch nur über Kern-Schnittstellen und Ereignisse.
+- Module importieren sich nicht gegenseitig. Austausch nur über Kern-Schnittstellen (Fachkonzept E-72) und Ereignisse.
 - Ein Modul meldet seine Rollen, Buchungsarten, Ereignistypen, Stammdaten, Vorlagen und Dashboard-Widgets beim Kern an.
 - Die CI prüft diese Grenzen mit import-linter. Die Regeln dort werden nicht gelockert, um einen Build grün zu bekommen.
 
@@ -79,6 +79,7 @@ Neue Frameworks oder Bibliotheken nur mit Begründung im Pull Request.
 - Standardbindung an `127.0.0.1`. Compose veröffentlicht ohne Heimnetz-Betrieb keinen Port außerhalb von `127.0.0.1`; im Heimnetz-Betrieb nur den HTTPS-Dienst (Fachkonzept E-49). Nichts wird ins Internet freigegeben.
 - Passwörter mit Argon2id. Dokumente mit AES-256-GCM nach dem Schlüsselmodell im Fachkonzept (Kapitel 11).
 - Keine eigene Kryptografie, nur etablierte Bibliotheken (`cryptography`, `argon2-cffi`).
+- MCP-Server und Chat haben keinen Zugriff auf Konten, Liquiditätsrechnung, Forderungen und Depot (Fachkonzept Kap. 11.1).
 - Logs enthalten keine personenbezogenen Daten: keine Namen, IBANs, Aktenzeichen, keine Beträge mit Personenbezug.
 - In Tests, Fixtures und Beispielen nur erfundene oder anonymisierte Daten.
 
@@ -128,6 +129,10 @@ backend/
         anrechnung/
         fristen/
         api/
+      konten/         # M9f, je Modul mit eigenem api/
+      liquiditaet/
+      forderungen/    # M9h
+      depot/          # M9i
   migrations/
   tests/
     kern/
