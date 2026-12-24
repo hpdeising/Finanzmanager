@@ -31,7 +31,7 @@ from app.module.liquiditaet.posten import (
 from app.module.liquiditaet.vorschau import Vorschau, Zahlung, rechne, zeitraum
 
 UNLESBAR: Final = "Posten ohne lesbare Bezeichnung"
-_RICHTUNG: Final = {
+RICHTUNG: Final = {
     Zahlungsrichtung.EINGANG: Postenrichtung.EINNAHME,
     Zahlungsrichtung.AUSGANG: Postenrichtung.AUSGABE,
 }
@@ -218,7 +218,7 @@ def berechne(blick: Blick, *, zusatz: Zusatz | None = None) -> Ergebnis:
         for tag in faelligkeiten(p.rhythmus, p.beginn, p.ende, von, bis)
     ]
     geplante = [
-        (quelle, Zahlung(z.tag, z.betrag, _RICHTUNG[z.richtung], z.herkunft, quelle.kennung))
+        (quelle, Zahlung(z.tag, z.betrag, RICHTUNG[z.richtung], z.herkunft, quelle.kennung))
         for quelle in ZAHLUNGSPLAENE.alle()
         if einstellung.nutzt(quelle)
         for z in quelle.lies(blick, von, bis)

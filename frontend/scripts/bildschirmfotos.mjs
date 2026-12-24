@@ -728,8 +728,32 @@ async function vorschauAblauf(browser) {
     const dialog = seite.locator("dialog[open]");
     const geschlossen = () => dialog.waitFor({ state: "detached" });
     if (!angelegt) {
+      // Drei Monate Strom auf einem weiteren Konto: Daraus wird ein Vorschlag für einen Posten.
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      await dialog.getByLabel("Name").fill("Nebenkonto");
+      await dialog.getByLabel("Anfangsbestand in Euro").fill("300,00");
+      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-90));
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      await seite.getByRole("link", { name: "Nebenkonto", exact: true }).click();
+      const strom = [
+        [-70, "79,00"],
+        [-40, "79,00"],
+        [-10, "84,20"],
+      ];
+      for (const [nummer, [tage, betrag]] of strom.entries()) {
+        await seite.getByRole("button", { name: "Umsatz erfassen" }).click();
+        await dialog.getByLabel("Betrag in Euro").fill(betrag);
+        await dialog.getByLabel("Tag").fill(tagAb(tage));
+        await dialog.getByLabel(/^Gegenüber/).fill("Gemeindewerke Muster");
+        await dialog.getByRole("button", { name: "Speichern" }).click();
+        await geschlossen();
+        await seite.getByText(new RegExp(`^${nummer + 1} Ums`)).waitFor();
+      }
       await oeffne(seite, `${ADRESSE}/#/liquiditaet/posten`, "Liquidität");
       await seite.getByText(/^Trage zuerst ein/).waitFor();
+      await seite.getByRole("heading", { name: "Aus deinen Umsätzen" }).waitFor();
       await foto(seite, groesse, "liquiditaet-posten-leer");
       for (const [name, richtung, betrag, rhythmus] of POSTEN) {
         await seite.getByRole("button", { name: "Posten anlegen" }).click();
@@ -756,6 +780,7 @@ async function vorschauAblauf(browser) {
     }
     await oeffne(seite, `${ADRESSE}/#/liquiditaet/posten`, "Liquidität");
     await seite.getByRole("heading", { name: "Miete", exact: true }).waitFor();
+    await seite.getByRole("heading", { name: "Aus deinen Umsätzen" }).waitFor();
     if (!(await aktiverReiterSichtbar(seite))) {
       melde(`Liquidität bei ${groesse.name}: aktiver Reiter nicht sichtbar`);
     }

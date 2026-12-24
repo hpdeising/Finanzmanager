@@ -9760,6 +9760,56 @@
         "title": "Postenrichtung",
         "type": "string"
       },
+      "PostenvorschlagAusgabe": {
+        "description": "Was sich in den Daten eines Moduls wiederholt und noch kein Posten ist.",
+        "properties": {
+          "beginn": {
+            "description": "Tag der letzten Zahlung; ab ihm zählt der Rhythmus.",
+            "format": "date",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "betrag": {
+            "description": "Der letzte Betrag.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "title": "Bezeichnung",
+            "type": "string"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "rhythmus": {
+            "$ref": "#/components/schemas/Rhythmus"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Postenrichtung"
+          },
+          "schwankt": {
+            "description": "Die Beträge davor waren andere.",
+            "title": "Schwankt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "richtung",
+          "betrag",
+          "schwankt",
+          "rhythmus",
+          "beginn",
+          "quelle"
+        ],
+        "title": "PostenvorschlagAusgabe",
+        "type": "object"
+      },
       "Pruefansicht": {
         "properties": {
           "angelegt_am": {
@@ -19327,6 +19377,32 @@
           }
         },
         "summary": "Neuer Posten",
+        "tags": [
+          "liquiditaet"
+        ]
+      }
+    },
+    "/api/liquiditaet/posten/vorschlaege": {
+      "get": {
+        "description": "Was sich in den eigenen Umsätzen wiederholt und in der Vorschau noch fehlt.",
+        "operationId": "liste_postenvorschlaege_api_liquiditaet_posten_vorschlaege_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PostenvorschlagAusgabe"
+                  },
+                  "title": "Response Liste Postenvorschlaege Api Liquiditaet Posten Vorschlaege Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Postenvorschlaege",
         "tags": [
           "liquiditaet"
         ]

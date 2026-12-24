@@ -28,7 +28,7 @@ from app.kern.austausch import (
 from app.kern.zeit import heute, monate_spaeter
 from app.module.liquiditaet.db import Liquiditaetsposten
 from tests.anmeldung import ANMELDENAME, richte_ein
-from tests.api.test_konten_api import neues_konto, offene_umgebung
+from tests.api.test_konten_api import neuer_umsatz, neues_konto, offene_umgebung
 from tests.api.test_rechte_api import GAST, als, zu_zweit
 from tests.api.test_schluesselwechsel_api import Umgebung
 
@@ -68,6 +68,7 @@ def quellen(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr("app.module.liquiditaet.rechnung.ZAHLUNGSPLAENE", register)
     monkeypatch.setattr("app.module.liquiditaet.api.vorschau_routen.ZAHLUNGSPLAENE", register)
+    monkeypatch.setattr("app.module.liquiditaet.vorschlaege.ZAHLUNGSPLAENE", register)
 
 
 def angaben(**werte: object) -> dict[str, object]:
@@ -96,6 +97,61 @@ def lies(client: TestClient, pfad: str) -> Any:
 
 def stelle_ein(client: TestClient, **werte: object) -> Any:
     return client.put(f"{L}/einstellung", json={"puffer": "0", **werte})
+
+
+# --- Vorschläge aus Umsätzen ------------------------------------------------------------------
+
+
+def wiederhole(client: TestClient, konto_id: str, betrag: str, gegenueber: str) -> str:
+    """Vor drei, zwei und einem Monat je ein Umsatz; zurück kommt der letzte."""
+    for zurueck in (3, 2, 1):
+        letzter = neuer_umsatz(
+            client,
+            konto_id,
+            betrag,
+            gegenueber=gegenueber,
+            buchungstag=monate_spaeter(heute(), -zurueck).isoformat(),
+        )
+    return letzter
+
+
+def test_wiederkehrende_umsaetze_als_vorschlag(client: TestClient, quellen: None) -> None:
+    konto_id = neues_konto(client, anfang_am="2020-01-01")
+    assert lies(client, "posten/vorschlaege") == []
+    wiederhole(client, konto_id, "-650.00", "Hausverwaltung Muster")
+    wiederhole(client, konto_id, "2100.00", "Beispiel GmbH")
+    # Steht schon im Zahlungsplan einer Quelle, hier mit 75 Euro.
+    wiederhole(client, konto_id, "-75.00", "Muster Inkasso")
+    lohn, miete = lies(client, "posten/vorschlaege")
+    assert lohn["richtung"] == "einnahme"
+    assert miete == {
+        "bezeichnung": "Hausverwaltung Muster",
+        "richtung": "ausgabe",
+        "betrag": "650.00",
+        "schwankt": False,
+        "rhythmus": "monatlich",
+        "beginn": monate_spaeter(heute(), -1).isoformat(),
+        "quelle": "Konten",
+    }
+    # Eingetragen, auch unter eigenem Namen oder mit eigenem Betrag: kein Vorschlag mehr.
+    neuer_posten(client, bezeichnung="Miete")
+    neuer_posten(client, bezeichnung="beispiel gmbh", richtung="einnahme", betrag="2000.00")
+    assert lies(client, "posten/vorschlaege") == []
+
+
+def test_vorschlag_nur_aus_eigenen_freien_umsaetzen(umgebung: Umgebung, quellen: None) -> None:
+    client = umgebung.client
+    zu_zweit(client, "haushalt_gemeinsam")
+    konto_id = neues_konto(client, anfang_am="2020-01-01", sichtbar=True)
+    letzter = wiederhole(client, konto_id, "-650.00", "Hausverwaltung Muster")
+    assert len(lies(client, "posten/vorschlaege")) == 1
+    # Jonas liest das Konto mit, aber es ist nicht seins.
+    als(client, GAST)
+    assert lies(client, "posten/vorschlaege") == []
+    als(client, ANMELDENAME)
+    antwort = client.post(f"/api/konten/umsaetze/{letzter}/storno")
+    assert antwort.status_code in (200, 204), antwort.text
+    assert lies(client, "posten/vorschlaege") == []
 
 
 # --- Posten -------------------------------------------------------------------------------------

@@ -251,16 +251,48 @@ describe("Vorschau", () => {
 
 describe("Postenliste", () => {
   it("erklärt die leere Seite in einem Satz", async () => {
-    bildeApiNach({ [`${L}/posten`]: [] });
+    bildeApiNach({ [`${L}/posten`]: [], [`${L}/posten/vorschlaege`]: [] });
     const { container } = render(<Postenliste />);
     expect(await screen.findByText(/^Trage zuerst ein, was regelmäßig kommt/)).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("schlägt wiederkehrende Umsätze vor und übernimmt sie nach Prüfung", async () => {
+    const vorschlag = {
+      bezeichnung: "Stadtwerke Muster",
+      richtung: "ausgabe",
+      betrag: "84.20",
+      schwankt: true,
+      rhythmus: "monatlich",
+      beginn: "2027-01-04",
+      quelle: "Konten",
+    };
+    const attrappe = bildeApiNach({
+      [`GET ${L}/posten`]: [],
+      [`${L}/posten/vorschlaege`]: [vorschlag],
+      [`POST ${L}/posten`]: ANGELEGT(),
+    });
+    const { container } = render(<Postenliste />);
+    const abschnitt = await screen.findByRole("region", { name: "Aus deinen Umsätzen" });
+    expect(abschnitt.textContent).toContain(
+      "Ausgabe, monatlich, zuletzt am 04.01.2027. Der Betrag schwankt, hier steht der letzte.",
+    );
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.click(within(abschnitt).getByRole("button", { name: "Übernehmen" }));
+    tippe(screen.getByLabelText("Betrag in Euro"), "90");
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "POST", `${L}/posten`)).toMatchObject([
+        { bezeichnung: "Stadtwerke Muster", rhythmus: "monatlich", beginn: "2027-01-04" },
+      ]),
+    );
   });
 
   it("zeigt, ändert und löscht einen Posten", async () => {
     const pfad = `${L}/posten/${POSTEN.id}`;
     const attrappe = bildeApiNach({
       [`${L}/posten`]: [POSTEN],
+      [`${L}/posten/vorschlaege`]: [],
       [`PUT ${pfad}`]: LEER(),
       [`DELETE ${pfad}`]: LEER(),
     });
