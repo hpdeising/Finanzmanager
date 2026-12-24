@@ -1,0 +1,379 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Schemas der Schnittstelle des Moduls Konten (Fachkonzept Kap. 4.5, 8; E-68).
+
+Beträge stehen als Text, nie als JSON-Zahl (CLAUDE.md, Geld); Daten als ``YYYY-MM-DD``.
+"""
+
+import uuid
+from datetime import date, datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.kern.import_ import Format
+from app.kern.web import Betragstext
+from app.module.konten.db import (
+    GEGENUEBER_LAENGE,
+    NAME_LAENGE,
+    NOTIZ_LAENGE,
+    ZWECK_LAENGE,
+    Herkunft,
+    Kategorierichtung,
+    Kontotyp,
+    Suchfeld,
+    Umsatzstand,
+)
+from app.module.konten.umsaetze import ZAEHLT
+from app.module.konten.verknuepfung import Zugehoerigkeit
+
+_NICHT_LESBAR = "Ein Text lässt sich nicht öffnen; er ist dann null."
+_BETRAG = "Eingang positiv, Ausgang negativ."
+
+
+class BankkontoEingabe(BaseModel):
+    """Alle Angaben eines Kontos. Name, Bank und IBAN werden mit dem DEK verschlüsselt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    art: Kontotyp
+    name: str = Field(min_length=1, max_length=NAME_LAENGE)
+    bank: str | None = Field(default=None, max_length=NAME_LAENGE)
+    iban: str | None = Field(default=None, max_length=50)
+    anfangsbestand: Betragstext = Field(
+        description="Stand am Anfang des Tages ``anfang_am``; ein offener Betrag ist negativ."
+    )
+    anfang_am: date
+    sichtbar: bool = Field(
+        default=False, description="Für alle im Haushalt sichtbar; ändern darf nur der Eigentümer."
+    )
+    geschlossen_am: date | None = None
+
+
+class BankkontoAusgabe(BaseModel):
+    id: uuid.UUID
+    art: Kontotyp
+    name: str | None
+    bank: str | None
+    iban: str | None
+    nicht_lesbar: bool = Field(description=_NICHT_LESBAR)
+    anfangsbestand: Betragstext
+    anfang_am: date
+    sichtbar: bool
+    geschlossen_am: date | None
+    eigen: bool = Field(description="Das Konto gehört der Person; nur dann darf sie es ändern.")
+    stand: Betragstext = Field(description="Stand heute; ein offener Betrag ist negativ.")
+    moegliche_dubletten: int = Field(description="Umsätze, die noch nicht mitzählen.")
+    letzter_umsatz_am: date | None
+
+
+class KontoAngelegt(BaseModel):
+    id: uuid.UUID
+
+
+class UmsatzEingabe(BaseModel):
+    """Ein Umsatz von Hand. Alle Texte werden mit dem DEK verschlüsselt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    buchungstag: date
+    betrag: Betragstext = Field(description=_BETRAG)
+    gegenueber: str | None = Field(default=None, max_length=GEGENUEBER_LAENGE)
+    gegen_iban: str | None = Field(default=None, max_length=50)
+    verwendungszweck: str | None = Field(default=None, max_length=ZWECK_LAENGE)
+    notiz: str | None = Field(default=None, max_length=NOTIZ_LAENGE)
+
+
+class UmsatzNotiz(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    notiz: str | None = Field(max_length=NOTIZ_LAENGE)
+
+
+class Dublettenentscheidung(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ist_dublette: bool
+
+
+class UmsatzteilAusgabe(BaseModel):
+    kategorie_id: uuid.UUID
+    name: str | None
+    betrag: Betragstext = Field(description="Mit dem Vorzeichen des Umsatzes.")
+
+
+class KategorievorschlagAusgabe(BaseModel):
+    kategorie_id: uuid.UUID
+    name: str | None
+
+
+class Umsatzsuche(BaseModel):
+    """Filter der Umsatzliste; im Körper, weil Suchtexte nicht in Protokolle gehören."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    konto_id: uuid.UUID | None = None
+    import_id: uuid.UUID | None = None
+    von: date | None = None
+    bis: date | None = None
+    suche: str | None = Field(default=None, max_length=200)
+    staende: list[Umsatzstand] = Field(default=list(ZAEHLT), description="Vorgabe: was zählt.")
+    kategorie_id: uuid.UUID | None = None
+    ohne_kategorie: bool = False
+    zugehoerigkeit: Zugehoerigkeit | None = None
+    seite: int = Field(default=1, ge=1)
+
+
+class VerknuepftAusgabe(BaseModel):
+    quelle: str
+    quelle_name: str
+    ziel: str | None = Field(description="Fehlt, wenn die Person das Ziel nicht sieht.")
+    storniert: bool = Field(description="Im anderen Modul gibt es die Buchung nicht mehr.")
+
+
+class ZuordnungAusgabe(BaseModel):
+    art: Zugehoerigkeit
+    verknuepft: list[VerknuepftAusgabe]
+    gegenumsatz_id: uuid.UUID | None
+    gegenkonto_id: uuid.UUID | None
+
+
+class UmsatzAusgabe(BaseModel):
+    id: uuid.UUID
+    bankkonto_id: uuid.UUID
+    buchungstag: date
+    valuta: date | None
+    betrag: Betragstext = Field(description=_BETRAG)
+    gegenueber: str | None
+    gegen_iban: str | None
+    verwendungszweck: str | None
+    notiz: str | None
+    nicht_lesbar: bool = Field(description=_NICHT_LESBAR)
+    herkunft: Herkunft
+    stand: Umsatzstand
+    eigen: bool
+    kategorien: list[UmsatzteilAusgabe]
+    vorschlag: KategorievorschlagAusgabe | None = Field(
+        description="Kategorie nach den Regeln der Person; nur ohne eigene Kategorie."
+    )
+    zuordnung: ZuordnungAusgabe | None = Field(
+        description="Zahlung in einem anderen Modul oder Umbuchung; sonst Einnahme oder Ausgabe."
+    )
+
+
+class UmsatzlisteAusgabe(BaseModel):
+    """Eine Seite der Umsätze. Die Summen gelten für alle gebuchten Umsätze der Auswahl."""
+
+    umsaetze: list[UmsatzAusgabe]
+    anzahl: int
+    je_seite: int
+    eingaenge: Betragstext
+    ausgaenge: Betragstext = Field(description="Negativ.")
+
+
+class KontoimportAusgabe(BaseModel):
+    """Ein Import in ein eigenes Konto mit dem Vergleich des Schlusssaldos (Kap. 8)."""
+
+    id: uuid.UUID
+    angelegt_am: datetime
+    format: Format
+    zeilen: int
+    von: date
+    bis: date
+    gebucht: int
+    moegliche_dubletten: int
+    storniert: int
+    schlusssaldo: Betragstext | None = Field(description="Laut Datei; ein Soll ist negativ.")
+    schlusssaldo_am: date | None
+    berechnet: Betragstext | None = Field(
+        description="Berechneter Stand am Tag des Schlusssaldos; null, wenn es keinen gibt."
+    )
+
+
+# --- Kategorien, Regeln, Monatsübersicht ------------------------------------------------------
+
+
+class UmsatzteilEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kategorie_id: uuid.UUID
+    betrag: Betragstext = Field(description="Mit dem Vorzeichen des Umsatzes.")
+
+
+class UmsatzKategorien(BaseModel):
+    """Alle Kategorien eines Umsatzes; zusammen ergeben sie seinen Betrag. Leer entfernt sie."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    teile: list[UmsatzteilEingabe] = Field(max_length=50)
+
+
+class KategorieEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=NAME_LAENGE)
+    richtung: Kategorierichtung
+
+
+class KategorieAenderung(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=NAME_LAENGE)
+    ausgeblendet: bool
+
+
+class KategorieAusgabe(BaseModel):
+    id: uuid.UUID
+    name: str | None
+    nicht_lesbar: bool
+    richtung: Kategorierichtung
+    ausgeblendet: bool
+    benutzt: bool = Field(description="Steht an Umsätzen; löschen geht dann nicht.")
+
+
+class RegelEingabe(BaseModel):
+    """Regel „Gegenüber oder Zweck enthält …“, ohne Groß- und Kleinschreibung."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kategorie_id: uuid.UUID
+    suchtext: str = Field(min_length=1, max_length=NAME_LAENGE)
+    sucht_in: Suchfeld = Suchfeld.BEIDES
+
+
+class RegelAusgabe(BaseModel):
+    id: uuid.UUID
+    kategorie_id: uuid.UUID
+    suchtext: str | None
+    nicht_lesbar: bool
+    sucht_in: Suchfeld
+    reihenfolge: int
+    treffer: int = Field(description="Umsätze ohne Kategorie, für die sie jetzt gälte.")
+
+
+class RegelReihenfolge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    regel_ids: list[uuid.UUID]
+
+
+class RegelnAnwenden(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    regel_id: uuid.UUID | None = Field(default=None, description="Ohne: alle Regeln.")
+
+
+class RegelnAngewendet(BaseModel):
+    zugeordnet: int
+
+
+class BudgetEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ab_monat: date = Field(description="Ein Tag des ersten Monats, für den es gilt.")
+    monatsbetrag: Betragstext | None = Field(description="Ohne Betrag endet das Budget.")
+
+
+class BudgetstandAusgabe(BaseModel):
+    betrag: Betragstext
+    rest: Betragstext = Field(description="Negativ, wenn mehr ausgegeben ist.")
+    gilt_ab: date
+
+
+class MonatszeileAusgabe(BaseModel):
+    """Eine Kategorie; ohne ``kategorie_id`` die Umsätze ohne Kategorie."""
+
+    kategorie_id: uuid.UUID | None
+    name: str | None
+    richtung: Kategorierichtung
+    betrag: Betragstext = Field(description="Positiv, auch bei Ausgaben.")
+    vormonat: Betragstext
+    budget: BudgetstandAusgabe | None
+
+
+class HerkunftszeileAusgabe(BaseModel):
+    """Umsätze, die zu einem anderen Modul gehören, etwa „Zahlungen auf Akten“."""
+
+    quelle: str
+    name: str
+    richtung: Kategorierichtung
+    betrag: Betragstext = Field(description="Positiv, auch bei Ausgängen.")
+    vormonat: Betragstext
+
+
+class MonatsuebersichtAusgabe(BaseModel):
+    """``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``verknuepft``."""
+
+    monat: date
+    zeilen: list[MonatszeileAusgabe]
+    einnahmen: Betragstext
+    ausgaben: Betragstext
+    einnahmen_vormonat: Betragstext
+    ausgaben_vormonat: Betragstext
+    verknuepft: list[HerkunftszeileAusgabe]
+
+
+# --- Zuordnung --------------------------------------------------------------------------------
+
+
+class GegenumsatzAusgabe(BaseModel):
+    umsatz_id: uuid.UUID
+    bankkonto_id: uuid.UUID
+    buchungstag: date
+    empfohlen: bool
+
+
+class ZahlungsvorschlagAusgabe(BaseModel):
+    quelle: str
+    quelle_name: str
+    ziel: str = Field(description="Kennung des Ziels beim anderen Modul.")
+    bezeichnung: str
+    gruende: list[str]
+    empfohlen: bool
+    buchung_id: uuid.UUID | None = Field(
+        description="Schon erfasste Zahlung; sie wird nur verknüpft."
+    )
+
+
+class ZielAusgabe(BaseModel):
+    kennung: str
+    bezeichnung: str
+
+
+class QuellenzieleAusgabe(BaseModel):
+    quelle: str
+    quelle_name: str
+    ziele: list[ZielAusgabe]
+
+
+class OffenerVorschlag(BaseModel):
+    umsatz: UmsatzAusgabe
+    umbuchungen: list[GegenumsatzAusgabe]
+    zahlungen: list[ZahlungsvorschlagAusgabe]
+
+
+class ZuordnungsvorschlaegeAusgabe(BaseModel):
+    umbuchungen: list[GegenumsatzAusgabe]
+    zahlungen: list[ZahlungsvorschlagAusgabe]
+    ziele: list[QuellenzieleAusgabe] = Field(description="Alles, was von Hand wählbar ist.")
+
+
+class VerknuepfungsteilEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ziel: str = Field(min_length=1, max_length=100)
+    betrag: Betragstext = Field(description="Positiv; zusammen der Betrag des Umsatzes.")
+    buchung_id: uuid.UUID | None = None
+
+
+class VerknuepfungEingabe(BaseModel):
+    """Umsatz Zahlungen eines anderen Moduls zuordnen; ohne ``buchung_id`` entsteht sie dort."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    quelle: str = Field(min_length=1, max_length=100)
+    teile: list[VerknuepfungsteilEingabe] = Field(min_length=1, max_length=50)
+
+
+class UmbuchungEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gegenumsatz_id: uuid.UUID

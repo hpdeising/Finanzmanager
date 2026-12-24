@@ -1,0 +1,315 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tabellen des Moduls Konten (Fachkonzept Kap. 4.5, E-68, E-62)."""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Final
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.kern.db import Basis, BetragTyp
+
+NAME_LAENGE: Final = 200
+GEGENUEBER_LAENGE: Final = 1_000
+ZWECK_LAENGE: Final = 10_000
+NOTIZ_LAENGE: Final = 20_000
+
+
+class Kontotyp(StrEnum):
+    GIRO = "giro"
+    SPAREN = "sparen"
+    BARGELD = "bargeld"
+    KREDITKARTE = "kreditkarte"
+
+
+class Herkunft(StrEnum):
+    HAND = "hand"
+    IMPORT = "import"
+
+
+class Umsatzstand(StrEnum):
+    GEBUCHT = "gebucht"
+    MOEGLICHE_DUBLETTE = "moegliche_dublette"
+    DUBLETTE = "dublette"
+    STORNIERT = "storniert"
+
+
+def _werte(aufzaehlung: type[StrEnum]) -> str:
+    return ", ".join(f"'{wert.value}'" for wert in aufzaehlung)
+
+
+class Kategorierichtung(StrEnum):
+    EINNAHME = "einnahme"
+    AUSGABE = "ausgabe"
+
+
+class Suchfeld(StrEnum):
+    GEGENUEBER = "gegenueber"
+    ZWECK = "zweck"
+    BEIDES = "beides"
+
+
+class Bankkonto(Basis):
+    """Ein eigenes Konto. Es gehört dem, der es anlegt; Haushalt, Eigentümer und das Konto im
+    Buchungskern ändern sich nie (Rechte der Laufzeitrolle, Migration 0043).
+
+    Der Anfangsbestand gilt am Anfang des Tages ``anfang_am``. Bei einer Kreditkarte ist ein
+    offener Betrag negativ (Kap. 4.2). ``anfang_buchung_id`` fehlt genau bei 0,00 €.
+    """
+
+    __tablename__ = "bankkonto"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        UniqueConstraint("id", "haushalt_id"),
+        UniqueConstraint("konto_id"),
+        UniqueConstraint("anfang_buchung_id"),
+        CheckConstraint(f"art IN ({_werte(Kontotyp)})", name="art"),
+        CheckConstraint(
+            "(anfangsbestand = 0) = (anfang_buchung_id IS NULL)", name="anfang_gebucht"
+        ),
+        CheckConstraint("geschlossen_am >= anfang_am", name="geschlossen_am"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    art: Mapped[str] = mapped_column(Text)
+    name: Mapped[bytes] = mapped_column(LargeBinary)
+    bank: Mapped[bytes | None] = mapped_column(LargeBinary)
+    iban: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    anfangsbestand: Mapped[Decimal] = mapped_column(BetragTyp)
+    anfang_am: Mapped[date] = mapped_column(Date)
+    anfang_buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"))
+    sichtbar: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    geschlossen_am: Mapped[date | None] = mapped_column(Date)
+    konto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("konto.id"))
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Umsatzimport(Basis):
+    """Ein Import in ein eigenes Konto (Kap. 8). Ohne Dateiname; die Datei wird nicht
+    aufbewahrt. Ein Schlusssaldo laut Datei ist ein Soll, wenn er negativ ist."""
+
+    __tablename__ = "umsatz_import"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["bankkonto_id", "haushalt_id"], ["bankkonto.id", "bankkonto.haushalt_id"]
+        ),
+        UniqueConstraint("id", "bankkonto_id"),
+        CheckConstraint("format IN ('csv', 'camt053')", name="format"),
+        CheckConstraint("zeilen >= 1", name="zeilen"),
+        CheckConstraint("bis >= von", name="zeitraum"),
+        CheckConstraint("(schlusssaldo IS NULL) = (schlusssaldo_am IS NULL)", name="schlusssaldo"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    bankkonto_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    format: Mapped[str] = mapped_column(Text)
+    zeilen: Mapped[int] = mapped_column(Integer)
+    von: Mapped[date] = mapped_column(Date)
+    bis: Mapped[date] = mapped_column(Date)
+    schlusssaldo: Mapped[Decimal | None] = mapped_column(BetragTyp)
+    schlusssaldo_am: Mapped[date | None] = mapped_column(Date)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class UmsatzZeile(Basis):
+    """Ein Umsatz eines Kontos; Eingänge positiv, Ausgänge negativ (Kap. 4.5).
+
+    Nur im Stand ``gebucht`` hat er eine geltende Buchung und zählt zum Kontostand. Konto, Tag
+    und Betrag ändern sich nie; ein Fehler wird durch Storno und einen neuen Umsatz korrigiert.
+    """
+
+    __tablename__ = "umsatz"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["bankkonto_id", "haushalt_id"], ["bankkonto.id", "bankkonto.haushalt_id"]
+        ),
+        ForeignKeyConstraint(
+            ["import_id", "bankkonto_id"], ["umsatz_import.id", "umsatz_import.bankkonto_id"]
+        ),
+        UniqueConstraint("buchung_id"),
+        CheckConstraint("betrag <> 0", name="betrag"),
+        CheckConstraint(f"herkunft IN ({_werte(Herkunft)})", name="herkunft"),
+        CheckConstraint("(herkunft = 'import') = (import_id IS NOT NULL)", name="import"),
+        CheckConstraint(f"stand IN ({_werte(Umsatzstand)})", name="stand"),
+        CheckConstraint("(stand = 'gebucht') = (buchung_id IS NOT NULL)", name="gebucht"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint(
+            "(schluesselversion IS NULL) = (num_nonnulls(gegenueber, gegen_iban,"
+            " verwendungszweck, notiz) = 0)",
+            name="texte_version",
+        ),
+        CheckConstraint("(position IS NULL) = (import_id IS NULL)", name="position"),
+        Index(None, "bankkonto_id", "buchungstag"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    bankkonto_id: Mapped[uuid.UUID] = mapped_column()
+    import_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    position: Mapped[int | None] = mapped_column(Integer)
+    buchungstag: Mapped[date] = mapped_column(Date)
+    valuta: Mapped[date | None] = mapped_column(Date)
+    betrag: Mapped[Decimal] = mapped_column(BetragTyp)
+    gegenueber: Mapped[bytes | None] = mapped_column(LargeBinary)
+    gegen_iban: Mapped[bytes | None] = mapped_column(LargeBinary)
+    verwendungszweck: Mapped[bytes | None] = mapped_column(LargeBinary)
+    notiz: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int | None] = mapped_column(Integer)
+    herkunft: Mapped[str] = mapped_column(Text)
+    stand: Mapped[str] = mapped_column(Text)
+    buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"))
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Kategorie(Basis):
+    """Eine Kategorie einer Person, für Einnahmen oder für Ausgaben. Sie ist eine Angabe am
+    Umsatz, kein Konto (E-68). Eine ausgeblendete steht nicht mehr zur Wahl, bleibt aber an ihren
+    Umsätzen."""
+
+    __tablename__ = "kategorie"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(f"richtung IN ({_werte(Kategorierichtung)})", name="richtung"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    name: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    richtung: Mapped[str] = mapped_column(Text)
+    ausgeblendet: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class UmsatzKategorie(Basis):
+    """Teil eines Umsatzes in einer Kategorie, mit dem Vorzeichen des Umsatzes.
+
+    Die Teile eines Umsatzes ergeben zusammen seinen Betrag; die Datenbank prüft das am Ende der
+    Transaktion (Migration 0044).
+    """
+
+    __tablename__ = "umsatz_kategorie"
+    __table_args__ = (CheckConstraint("betrag <> 0", name="betrag"),)
+
+    umsatz_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), primary_key=True)
+    kategorie_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kategorie.id"), primary_key=True, index=True
+    )
+    betrag: Mapped[Decimal] = mapped_column(BetragTyp)
+
+
+class Kategorieregel(Basis):
+    """„Gegenüber oder Zweck enthält …“; die erste passende Regel schlägt ihre Kategorie vor."""
+
+    __tablename__ = "kategorie_regel"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(f"sucht_in IN ({_werte(Suchfeld)})", name="sucht_in"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    kategorie_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kategorie.id", ondelete="CASCADE"), index=True
+    )
+    suchtext: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    sucht_in: Mapped[str] = mapped_column(Text)
+    reihenfolge: Mapped[int] = mapped_column(Integer)
+
+
+class Budget(Basis):
+    """Monatsbetrag einer Kategorie ab einem Monat, bis ein späterer Eintrag ihn ablöst.
+
+    Ohne Betrag gibt es ab diesem Monat kein Budget mehr.
+    """
+
+    __tablename__ = "budget"
+    __table_args__ = (
+        UniqueConstraint("kategorie_id", "gilt_ab"),
+        CheckConstraint("monatsbetrag > 0", name="monatsbetrag"),
+        CheckConstraint("EXTRACT(day FROM gilt_ab) = 1", name="gilt_ab"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    kategorie_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("kategorie.id", ondelete="CASCADE"))
+    monatsbetrag: Mapped[Decimal | None] = mapped_column(BetragTyp)
+    gilt_ab: Mapped[date] = mapped_column(Date)
+
+
+class UmsatzVerknuepfung(Basis):
+    """Buchung eines anderen Moduls, zu der ein Umsatz gehört (E-68, E-72).
+
+    ``quelle`` ist die Kennung der Zuordnungsquelle im Kern, ``ziel`` die Kennung, die dieses
+    Modul vergibt; daraus liest die Oberfläche die Bezeichnung nach den Rechten der Person.
+    """
+
+    __tablename__ = "umsatz_verknuepfung"
+    __table_args__ = (UniqueConstraint("buchung_id"),)
+
+    umsatz_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), primary_key=True)
+    buchung_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("buchung.id"), primary_key=True)
+    quelle: Mapped[str] = mapped_column(Text)
+    ziel: Mapped[str] = mapped_column(Text)
+
+
+class Umbuchung(Basis):
+    """Abgang auf einem und Zugang auf einem anderen eigenen Konto (E-68)."""
+
+    __tablename__ = "umbuchung"
+    __table_args__ = (UniqueConstraint("zugang_id"),)
+
+    abgang_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), primary_key=True)
+    zugang_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"))

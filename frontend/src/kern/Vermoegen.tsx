@@ -27,7 +27,7 @@ export function VermoegenWidget() {
   if (fehler) return <Meldung art="danger">{fehler}</Meldung>;
   if (daten === null) return <WidgetLaedt />;
   if (daten.zeilen.length === 0) {
-    return <WidgetSatz>Noch nichts erfasst. Lege zuerst eine Akte an.</WidgetSatz>;
+    return <WidgetSatz>Noch nichts erfasst. Lege zuerst ein Konto oder eine Akte an.</WidgetSatz>;
   }
   return (
     <div className="kern-table-responsive">

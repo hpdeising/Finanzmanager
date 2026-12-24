@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Konten und Umsätze in Sicherung und Wiederherstellung (Fachkonzept 11.1, E-44, E-62, E-68).
+
+Alle Daten sind erfunden.
+"""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import update
+
+from app.kern.sicherheit import person, schluesselbund_des_benutzers
+from app.kern.sicherung import PruefungFehlgeschlagenError, erstelle_sicherung
+from app.module.konten.db import Kontotyp, UmsatzZeile
+from app.module.konten.konten import Kontoangaben, kontenliste, lege_bankkonto_an
+from app.module.konten.umsaetze import Umsatzangaben, Umsatzfilter, erfasse_umsatz, umsatzliste
+from tests.kern.sicherung.instanz import T0, Instanz, stelle_her
+
+pytestmark = pytest.mark.usefixtures("pg_bin")
+
+TAG = date(2025, 2, 3)
+
+
+def mit_konto(instanz: Instanz) -> None:
+    with instanz.sitzung() as session:
+        wer = person(session, instanz.benutzer_id)
+        bund = schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek)
+        konto_id = lege_bankkonto_an(
+            session,
+            person=wer,
+            bund=bund,
+            angaben=Kontoangaben(Kontotyp.GIRO, "Haushaltskonto", Decimal(100), TAG),
+        )
+        erfasse_umsatz(
+            session,
+            person=wer,
+            bund=bund,
+            konto_id=konto_id,
+            angaben=Umsatzangaben(TAG, Decimal("-9.95"), gegenueber="Musterladen"),
+        )
+        session.commit()
+
+
+def test_konto_und_umsatz_kommen_zurueck(instanz: Instanz) -> None:
+    mit_konto(instanz)
+    datei = erstelle_sicherung(
+        owner_url=instanz.datenbank.owner_url,
+        ablage=instanz.ablage,
+        ziel=instanz.ziel,
+        zeitpunkt=T0,
+    ).pfad
+    stelle_her(instanz, datei)
+    with instanz.sitzung() as session:
+        wer = person(session, instanz.benutzer_id)
+        bund = schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek)
+        [konto] = kontenliste(session, person=wer, bund=bund, stichtag=TAG)
+        [umsatz] = umsatzliste(session, person=wer, bund=bund, filter_=Umsatzfilter()).umsaetze
+    assert (konto.name, konto.stand) == ("Haushaltskonto", Decimal("90.05"))
+    assert (umsatz.gegenueber, umsatz.betrag) == ("Musterladen", Decimal("-9.95"))
+
+
+def test_unlesbarer_umsatz_haelt_die_wiederherstellung_an(
+    instanz: Instanz, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Alle Texte prüfen: Mit den Kategorien gibt es mehr davon, als eine Stichprobe zieht.
+    monkeypatch.setattr("app.kern.texte.bestand.STICHPROBE", 1000)
+    mit_konto(instanz)
+    with instanz.sitzung() as session:
+        session.execute(update(UmsatzZeile).values(gegenueber=b"\x00" * 40))
+        session.commit()
+    datei = erstelle_sicherung(
+        owner_url=instanz.datenbank.owner_url,
+        ablage=instanz.ablage,
+        ziel=instanz.ziel,
+        zeitpunkt=T0,
+    ).pfad
+    with pytest.raises(PruefungFehlgeschlagenError) as fehler:
+        stelle_her(instanz, datei, nur_pruefen=True)
+    assert any("umsatz.gegenueber" in befund for befund in fehler.value.befunde)

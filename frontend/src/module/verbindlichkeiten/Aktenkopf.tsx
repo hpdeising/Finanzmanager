@@ -20,6 +20,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import { rueckeInSicht } from "../../kern/leiste";
 import { formatiereDatum } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { formatiereBetrag } from "../../kern/geld";
@@ -374,20 +375,6 @@ function Stichtag({ stichtag, setStichtag }: { stichtag: string; setStichtag: (t
       />
     </div>
   );
-}
-
-/**
- * Scrollt die Leiste nur waagerecht so weit, dass `eintrag` ganz darin liegt. Anders als
- * `scrollIntoView` bewegt das die Seite nicht. Liegt der Eintrag schon darin, bleibt alles.
- */
-export function rueckeInSicht(leiste: HTMLElement, eintrag: HTMLElement) {
-  const l = leiste.getBoundingClientRect();
-  const e = eintrag.getBoundingClientRect();
-  if (e.left < l.left) {
-    leiste.scrollLeft += e.left - l.left;
-  } else if (e.right > l.right) {
-    leiste.scrollLeft += e.right - l.right;
-  }
 }
 
 export function Aktenkopf({

@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 
-import { betragAusEingabe, formatiereBetrag } from "./geld";
+import {
+  betragAusEingabe,
+  betragMitVorzeichen,
+  betragZurEingabe,
+  formatiereBetrag,
+  offenerRest,
+} from "./geld";
 
 describe("formatiereBetrag", () => {
   it.each([
@@ -34,5 +40,33 @@ describe("betragAusEingabe", () => {
 
   it.each(["", "abc", "1,2,3", "1.23", "-5", "1,23456", "12.34.56"])("lehnt %j ab", (eingabe) => {
     expect(betragAusEingabe(eingabe)).toBeNull();
+  });
+});
+
+describe("Beträge mit Vorzeichen", () => {
+  it.each([
+    ["−1.080,5", "-1080.5"],
+    ["-80", "-80"],
+    ["80,00", "80.00"],
+    ["--80", null],
+    ["", null],
+  ])("liest %s als %s", (eingabe, erwartet) => {
+    expect(betragMitVorzeichen(eingabe)).toBe(erwartet);
+  });
+
+  it("schreibt einen Betrag so ins Feld, dass er sich wieder lesen lässt", () => {
+    expect(betragZurEingabe("-1234.5")).toBe("−1234,50");
+    expect(betragMitVorzeichen(betragZurEingabe("-1234.50"))).toBe("-1234.50");
+  });
+});
+
+describe("offenerRest", () => {
+  it.each([
+    ["50.00", ["20.00", "7.5"], "22.50"],
+    ["0.30", ["0.10", "0.20"], "0.00"],
+    ["10", ["12.3456"], "-2.3456"],
+    ["10", ["abc"], null],
+  ])("rechnet exakt: %s ohne %s ist %s", (gesamt, teile, erwartet) => {
+    expect(offenerRest(gesamt, teile)).toBe(erwartet);
   });
 });

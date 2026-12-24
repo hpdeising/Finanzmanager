@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.kern.import_ import ImportUngueltigError, Richtung, lies_camt053
+from app.kern.import_ import ImportUngueltigError, Richtung, lies_camt053, lies_schlusssaldo
 
 
 def eintrag(
@@ -127,3 +127,37 @@ def test_ungueltige_oder_gefaehrliche_dateien(xml: bytes) -> None:
     """defusedxml verbietet Entitäten; keine Datei des Servers gelangt in den Import."""
     with pytest.raises(ImportUngueltigError):
         lies_camt053(xml)
+
+
+def saldo(betrag: str, ind: str = "CRDT", tag: str | None = "2025-02-28", art: str = "CLBD") -> str:
+    datum = f"<Dt><Dt>{tag}</Dt></Dt>" if tag else ""
+    return (
+        f"<Bal><Tp><CdOrPrtry><Cd>{art}</Cd></CdOrPrtry></Tp>"
+        f'<Amt Ccy="EUR">{betrag}</Amt><CdtDbtInd>{ind}</CdtDbtInd>{datum}</Bal>'
+    )
+
+
+@pytest.mark.parametrize(
+    ("staende", "erwartet"),
+    [
+        ((saldo("10.00", art="OPBD"), saldo("812.40")), ("812.40", date(2025, 2, 28))),
+        ((saldo("55.10", "DBIT"),), ("-55.10", date(2025, 2, 28))),
+        ((saldo("0.00"),), ("0.00", date(2025, 2, 28))),
+        ((saldo("7.00", tag="2025-03-31"), saldo("5.00")), ("7.00", date(2025, 3, 31))),
+    ],
+    ids=["haben", "soll", "null", "juengster-tag"],
+)
+def test_schlusssaldo(staende: tuple[str, ...], erwartet: tuple[str, date]) -> None:
+    gelesen = lies_schlusssaldo(auszug(*staende, eintrag()))
+    assert gelesen is not None
+    assert (gelesen.betrag, gelesen.tag) == (Decimal(erwartet[0]), erwartet[1])
+
+
+def test_ohne_schlusssaldo() -> None:
+    assert lies_schlusssaldo(auszug(saldo("10.00", art="OPBD"), eintrag())) is None
+
+
+@pytest.mark.parametrize("stand", [saldo("5.00", tag=None), saldo("5.00", ind="")])
+def test_unvollstaendiger_schlusssaldo(stand: str) -> None:
+    with pytest.raises(ImportUngueltigError, match="Schlusssaldo"):
+        lies_schlusssaldo(auszug(stand))

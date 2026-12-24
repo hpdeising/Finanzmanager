@@ -10,6 +10,7 @@ Die Datei wird mit ``defusedxml`` gelesen: keine Entitäten, keine externen Verw
 """
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from xml.etree.ElementTree import Element, ParseError
@@ -23,6 +24,14 @@ from app.kern.import_.umsatz import ImportUngueltigError, Richtung, Umsatz, iban
 WAEHRUNG = "EUR"
 
 
+@dataclass(frozen=True, slots=True)
+class Schlusssaldo:
+    """Stand des Kontos am Ende des Tages laut Auszug; ein Soll ist negativ."""
+
+    tag: date
+    betrag: Decimal
+
+
 def lies_camt053(daten: bytes) -> list[Umsatz]:
     """Umsätze eines CAMT.053-Auszugs.
 
@@ -30,6 +39,42 @@ def lies_camt053(daten: bytes) -> list[Umsatz]:
         ImportUngueltigError: wenn die Datei kein lesbarer Auszug ist, Entitäten enthält oder
             ein Betrag nicht in Euro steht.
     """
+    auszuege = _auszuege(daten)
+    umsaetze: list[Umsatz] = []
+    for nummer, eintrag in enumerate(
+        (e for auszug in auszuege for e in _kinder(auszug, "Ntry")), start=1
+    ):
+        if _status(eintrag) != "BOOK":
+            continue
+        umsaetze.extend(_umsaetze(eintrag, nummer))
+    return umsaetze
+
+
+def lies_schlusssaldo(daten: bytes) -> Schlusssaldo | None:
+    """Schlusssaldo (``CLBD``) eines CAMT.053-Auszugs; ``None``, wenn keiner darin steht.
+
+    Bei mehreren Auszügen zählt der mit dem jüngsten Tag, bei gleichem Tag der letzte.
+
+    Raises:
+        ImportUngueltigError: wie ``lies_camt053``, auch bei einem Saldo ohne Tag oder Richtung.
+    """
+    gefunden: Schlusssaldo | None = None
+    for auszug in _auszuege(daten):
+        for nummer, stand in enumerate(_kinder(auszug, "Bal"), start=1):
+            if _text(_pfad(stand, "Tp", "CdOrPrtry", "Cd")) != "CLBD":
+                continue
+            tag = _datum(_kind(stand, "Dt"), nummer, "Schlusssaldo")
+            richtung = _text(_kind(stand, "CdtDbtInd"))
+            if tag is None or richtung not in {"CRDT", "DBIT"}:
+                msg = "Dem Schlusssaldo fehlt der Tag oder die Angabe Soll oder Haben."
+                raise ImportUngueltigError(msg)
+            betrag = _betrag(_kind(stand, "Amt"), nummer, saldo=True)
+            if gefunden is None or tag >= gefunden.tag:
+                gefunden = Schlusssaldo(tag, betrag if richtung == "CRDT" else -betrag)
+    return gefunden
+
+
+def _auszuege(daten: bytes) -> list[Element]:
     try:
         wurzel = fromstring(daten)
     except (ParseError, DefusedXmlException) as fehler:
@@ -39,14 +84,7 @@ def lies_camt053(daten: bytes) -> list[Umsatz]:
     if _name(wurzel) != "Document" or not auszuege:
         msg = "Die Datei ist kein CAMT.053-Kontoauszug."
         raise ImportUngueltigError(msg)
-    umsaetze: list[Umsatz] = []
-    for nummer, eintrag in enumerate(
-        (e for auszug in auszuege for e in _kinder(auszug, "Ntry")), start=1
-    ):
-        if _status(eintrag) != "BOOK":
-            continue
-        umsaetze.extend(_umsaetze(eintrag, nummer))
-    return umsaetze
+    return auszuege
 
 
 def _umsaetze(eintrag: Element, nummer: int) -> list[Umsatz]:
@@ -94,7 +132,7 @@ def _status(eintrag: Element) -> str:
     return _text(code if code is not None else status)
 
 
-def _betrag(element: Element | None, nummer: int) -> Decimal:
+def _betrag(element: Element | None, nummer: int, *, saldo: bool = False) -> Decimal:
     if element is None:
         msg = f"Eintrag {nummer}: Amt fehlt."
         raise ImportUngueltigError(msg)
@@ -106,7 +144,7 @@ def _betrag(element: Element | None, nummer: int) -> Decimal:
     except (TypeError, ValueError) as fehler:
         msg = f"Eintrag {nummer}: Amt ungültig."
         raise ImportUngueltigError(msg) from fehler
-    if ergebnis <= 0:
+    if ergebnis < 0 or (ergebnis == 0 and not saldo):
         msg = f"Eintrag {nummer}: Amt muss positiv sein."
         raise ImportUngueltigError(msg)
     return ergebnis

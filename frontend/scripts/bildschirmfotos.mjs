@@ -28,7 +28,11 @@
 // Zum Chat in der Akte (E-66) fotografiert es die Seite „Zugang“ mit eingerichtetem Sprachmodell
 // und ein Gespräch; Einrichtung und Gespräch bildet es nur im Browser nach.
 // Auf der Seite Liquidität erfasst es einen Stand und fotografiert Formular, Liste und die
-// Übersicht mit dem Widget des jüngsten eigenen Stands. Ganz zuletzt legt es eine zweite,
+// Übersicht mit dem Widget des jüngsten eigenen Stands. Auf den Kontenseiten legt es ein Konto an,
+// liest einen erfundenen Kontoauszug zweimal ein, damit mögliche Dubletten entstehen, und
+// fotografiert Konten, Einlesen und Umsätze. Danach entscheidet es die Dubletten, legt eine Regel
+// und ein Budget an, verbindet eine Umbuchung mit einem zweiten Konto und fotografiert Zuordnen,
+// Aufteilen, Monat und Kategorien; der Vorschlag zur Beispielakte bleibt offen. Ganz zuletzt legt es eine zweite,
 // erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
 // Stichtag zehn Tage vor dem Ende.
 //
@@ -143,6 +147,7 @@ const SEITEN = [
   { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen", datei: "#i-datei" },
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
   { name: "haushalt", hash: "#/haushalt", ueberschrift: "Haushalt" },
+  { name: "konten-leer", hash: "#/konten", ueberschrift: "Konten" },
   { name: "liquiditaet", hash: "#/liquiditaet", ueberschrift: "Liquidität" },
   // Ohne Zugang für Sprachmodelle gibt es keine Vorschläge; die Seite zeigt den leeren Stand.
   { name: "vorschlaege", hash: "#/vorschlaege", ueberschrift: "Vorschläge" },
@@ -510,6 +515,191 @@ async function liquiditaetAblauf(browser) {
     await foto(seite, groesse, "uebersicht-liquiditaet");
     for (const text of konsole) {
       melde(`Konsole bei der Liquidität (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Erfundenes Konto und Kontoauszug (Fachkonzept E-68); die Tage zählen ab heute. */
+const KONTO = {
+  name: "Alltagskonto",
+  bank: "Musterbank",
+  bestand: "1.250,00",
+  schlusssaldo: "2604.21",
+  umsaetze: [
+    [-20, "2100.00", "CRDT", "Beispiel GmbH", "Gehalt"],
+    [-18, "480.00", "DBIT", "Hausverwaltung Muster", "Miete Wohnung 7"],
+    [-9, "12.39", "DBIT", "Biomarkt Beispiel", "Kartenzahlung 4711"],
+    [-3, "28.40", "DBIT", "Stadtwerke Musterstadt mit einem sehr langen Namen", "Abschlag Strom"],
+    [-3, "200.00", "DBIT", "Erika Muster", "Rücklage"],
+    [-3, "25.00", "DBIT", "Muster Versand", "Rate GK-0001"],
+  ],
+};
+
+function kontoauszug() {
+  const eintraege = KONTO.umsaetze.map(([tage, betrag, art, name, zweck]) => {
+    const partei = art === "DBIT" ? "Cdtr" : "Dbtr";
+    return (
+      `<Ntry><Amt Ccy="EUR">${betrag}</Amt><CdtDbtInd>${art}</CdtDbtInd><Sts>BOOK</Sts>` +
+      `<BookgDt><Dt>${tagAb(tage)}</Dt></BookgDt><NtryDtls><TxDtls>` +
+      `<RltdPties><${partei}><Nm>${name}</Nm></${partei}></RltdPties>` +
+      `<RmtInf><Ustrd>${zweck}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>`
+    );
+  });
+  return Buffer.from(
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>' +
+      `<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${KONTO.schlusssaldo}</Amt>` +
+      `<CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${tagAb(-3)}</Dt></Dt></Bal>` +
+      `${eintraege.join("")}</Stmt></BkToCstmrStmt></Document>`,
+  );
+}
+
+/**
+ * Eigene Konten (Fachkonzept E-68): Konto anlegen, denselben Auszug zweimal einlesen, Umsätze
+ * mit möglichen Dubletten und ein Umsatz im Dialog.
+ */
+async function kontenAblauf(browser) {
+  let angelegt = false;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    await ruhig(seite);
+    if (!angelegt) {
+      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      const dialog = seite.locator("dialog[open]");
+      await dialog.getByLabel("Name").fill(KONTO.name);
+      await dialog.getByLabel(/^Bank/).fill(KONTO.bank);
+      await dialog.getByLabel("Anfangsbestand in Euro").fill(KONTO.bestand);
+      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-30));
+      await foto(seite, groesse, "konten-anlegen");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await seite.getByRole("link", { name: /^Kontoauszug einlesen/ }).click();
+      for (const erwartet of [1, 2]) {
+        await seite.locator("#a-datei").setInputFiles({
+          name: DATEINAME,
+          mimeType: "application/xml",
+          buffer: kontoauszug(),
+        });
+        await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
+        await seite.getByText(/^6 Umsätze vom/).nth(erwartet - 1).waitFor();
+      }
+      await foto(seite, groesse, "konten-auszug");
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      angelegt = true;
+    }
+    await seite.getByText(/^6 Umsätze vielleicht doppelt/).waitFor();
+    await foto(seite, groesse, "konten");
+    await seite.getByRole("link", { name: KONTO.name, exact: true }).click();
+    await seite.getByText(/^12 Umsätze/).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "konten-umsaetze");
+    await seite.getByRole("button", { name: /^Ansehen/ }).first().click();
+    await seite.locator("dialog[open]").waitFor();
+    await foto(seite, groesse, "konten-umsatz");
+    for (const text of konsole) {
+      melde(`Konsole bei den Konten (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Kategorien, Regeln, Zuordnen, Umbuchung und Monat (Fachkonzept E-68, E-72). */
+async function haushaltsAblauf(browser) {
+  let angelegt = false;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    const dialog = seite.locator("dialog[open]");
+    const geschlossen = () => dialog.waitFor({ state: "detached" });
+    if (!angelegt) {
+      await oeffne(seite, `${ADRESSE}/#/konten/umsaetze`, "Konten");
+      const doppelt = seite.getByRole("button", { name: "Doppelt, zählt nicht" });
+      for (let uebrig = KONTO.umsaetze.length; uebrig > 0; uebrig--) {
+        await seite.getByText(new RegExp(`^${KONTO.umsaetze.length + uebrig} Umsätze`)).waitFor();
+        await doppelt.first().click();
+      }
+      await seite.getByText(/^6 Umsätze/).waitFor();
+      // Zweites Konto mit dem Gegenstück der Umbuchung.
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      await dialog.getByLabel("Art").selectOption("sparen");
+      await dialog.getByLabel("Name").fill("Rücklagen");
+      await dialog.getByLabel("Anfangsbestand in Euro").fill("0,00");
+      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-30));
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      await seite.getByRole("link", { name: "Rücklagen", exact: true }).click();
+      await seite.getByText("Keine Umsätze zu dieser Auswahl.").waitFor();
+      await seite.getByRole("button", { name: "Umsatz erfassen" }).click();
+      await dialog.getByLabel("Richtung").selectOption("einnahme");
+      await dialog.getByLabel("Betrag in Euro").fill("200,00");
+      await dialog.getByLabel("Tag").fill(tagAb(-2));
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      await seite.getByText(/^1 Umsatz/).waitFor();
+      await oeffne(seite, `${ADRESSE}/#/konten/kategorien`, "Konten");
+      await seite.getByRole("button", { name: "Regel anlegen" }).click();
+      await dialog.getByLabel("Enthält").fill("Stadtwerke");
+      await dialog
+        .getByLabel("Kategorie")
+        .selectOption({ label: "Strom, Gas und Wasser (Ausgaben)" });
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      await seite.getByRole("button", { name: "Auf 1 Umsatz anwenden" }).waitFor();
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten/kategorien`, "Konten");
+    await seite.getByText(/enthält „Stadtwerke“/).waitFor();
+    if (!(await aktiverReiterSichtbar(seite))) {
+      melde(`Konten bei ${groesse.name}: aktiver Reiter nicht sichtbar`);
+    }
+    await foto(seite, groesse, "konten-kategorien");
+    await oeffne(seite, `${ADRESSE}/#/konten/zuordnen`, "Konten");
+    await seite.getByRole("button", { name: "Zahlung übernehmen" }).waitFor();
+    if (!angelegt) {
+      await foto(seite, groesse, "konten-zuordnen-umbuchung");
+      await seite.getByRole("button", { name: "Als Umbuchung verbinden" }).click();
+      await seite.getByRole("heading", { name: "1 Vorschlag" }).waitFor();
+      await oeffne(seite, `${ADRESSE}/#/konten/kategorien`, "Konten");
+      await seite.getByRole("button", { name: "Alle Regeln anwenden" }).click();
+      await seite.getByText("1 Umsatz hat jetzt eine Kategorie.").waitFor();
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten/zuordnen`, "Konten");
+    await seite.getByRole("button", { name: "Zahlung übernehmen" }).waitFor();
+    await foto(seite, groesse, "konten-zuordnen");
+    await oeffne(seite, `${ADRESSE}/#/konten/umsaetze`, "Konten");
+    await seite.getByText(/^7 Umsätze/).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "konten-umsaetze-zugeordnet");
+    const miete = seite.locator("li").filter({ hasText: "Hausverwaltung Muster" });
+    await miete.getByRole("button", { name: "Kategorie", exact: true }).click();
+    await dialog.getByRole("button", { name: "Betrag aufteilen" }).click();
+    await dialog.getByLabel("Betrag 1 in Euro").fill("400,00");
+    await foto(seite, groesse, "konten-aufteilen");
+    if (!angelegt) {
+      await dialog.getByLabel("Betrag 2 in Euro").fill("80,00");
+      await dialog.getByLabel("Kategorie 1").selectOption({ label: "Wohnen" });
+      await dialog.getByLabel("Kategorie 2").selectOption({ label: "Strom, Gas und Wasser" });
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      // Der Umsatz kann im Vormonat liegen; die Zeile steht dann trotzdem in der Übersicht.
+      await oeffne(seite, `${ADRESSE}/#/konten/monat`, "Konten");
+      const wohnen = seite.getByRole("row", { name: /^Wohnen/ });
+      await wohnen.getByRole("button", { name: "Budget festlegen" }).click();
+      await dialog.getByLabel("Budget je Monat in Euro").fill("450,00");
+      await foto(seite, groesse, "konten-budget");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      angelegt = true;
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten/monat`, "Konten");
+    await seite.getByRole("row", { name: /^Wohnen .*450,00/ }).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "konten-monat");
+    for (const text of konsole) {
+      melde(`Konsole bei Kategorien und Zuordnung (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -2400,6 +2590,8 @@ async function alleSeiten(browser) {
   await erlassAblauf(browser, akte);
   await wiedervorlagenAblauf(browser, akte);
   await liquiditaetAblauf(browser);
+  await kontenAblauf(browser);
+  await haushaltsAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
