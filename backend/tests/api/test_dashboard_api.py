@@ -26,6 +26,7 @@ WIDGETS = [
     ("aufgaben", "verbindlichkeiten.wiedervorlagen", f"{V}/dashboard/wiedervorlagen"),
     ("aufgaben", "verbindlichkeiten.nachwirkung", f"{V}/dashboard/nachwirkung"),
     ("tabelle", "verbindlichkeiten.raten", f"{V}/dashboard/raten"),
+    ("lage", "kern.vermoegen", "/api/vermoegen"),
     ("lage", "liquiditaet.stand", "/api/liquiditaet/dashboard/stand"),
     ("modul", "verbindlichkeiten.restschuld", f"{V}/dashboard/restschuld"),
     ("modul", "verbindlichkeiten.zinszuwachs", f"{V}/dashboard/zinszuwachs"),

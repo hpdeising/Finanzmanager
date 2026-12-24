@@ -27,6 +27,7 @@ from app.kern.stammdaten.feiertage import (
     Feiertagskalender,
     lade_feiertagskalender,
 )
+from app.kern.stammdaten.geladen import Stammdaten
 
 __all__ = [
     "LAENDER",
@@ -39,6 +40,7 @@ __all__ = [
     "Denkstufen",
     "Feiertag",
     "Feiertagskalender",
+    "Stammdaten",
     "StammdatenError",
     "StammdatenFehlenError",
     "StammdatenUngueltigError",

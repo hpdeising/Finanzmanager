@@ -77,7 +77,7 @@ def vorschlaege(
         LaufUnbekanntError: wenn es den Lauf im Haushalt nicht gibt.
     """
     gefunden = lauf(session, haushalt_id, lauf_id)
-    akten = _merkmale(session, haushalt_id, nur_akten, basiszinsreihe)
+    akten = merkmale(session, haushalt_id, nur_akten, basiszinsreihe)
     return [
         ZeilenVorschlag(
             k.zeile.id,
@@ -94,7 +94,7 @@ def vorschlaege(
     ]
 
 
-def _merkmale(
+def merkmale(
     session: Session,
     haushalt_id: uuid.UUID,
     nur_akten: Collection[uuid.UUID] | None,

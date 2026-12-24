@@ -45,6 +45,7 @@ import { Schluesselwechsel } from "./kern/Schluesselwechsel";
 import { SicherungFaellig } from "./kern/SicherungFaellig";
 // Registriert außerdem das Widget „Sicherung“ des Kerns.
 import { SicherungsWarnung } from "./kern/Sicherungsstand";
+import "./kern/Vermoegen";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
