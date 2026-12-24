@@ -61,6 +61,37 @@ describe("Forderungen", () => {
     expect(await barrieren(container)).toEqual([]);
   });
 
+  it("legt verliehenes Geld mit Name, Betrag und Tag an und erkennt den Schuldner", async () => {
+    const attrappe = bildeApiNach({
+      [F]: [],
+      [S]: [{ ...SCHULDNER, name: "Max Muster" }],
+      [`POST ${F}`]: { id: ID },
+    });
+    const { container } = render(<Forderungen />);
+    fireEvent.click(await screen.findByRole("button", { name: "Geld verliehen" }));
+    const setze = (feld: RegExp | string, value: string) =>
+      fireEvent.change(screen.getByLabelText(feld), { target: { value } });
+    setze("An wen?", "Lea Beispiel");
+    expect(screen.queryByText(/steht schon unter/)).toBeNull();
+    setze("An wen?", " max muster ");
+    expect(screen.getByText(/^Max Muster steht schon unter „Schuldner“/)).toBeTruthy();
+    setze("Betrag in Euro", "viel");
+    setze("Verliehen am", "2026-02-01");
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(screen.getByText(/^Der Betrag ist ungültig/)).toBeTruthy();
+    setze("Betrag in Euro", "80");
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(window.location.hash).toBe(`#/forderungen/${ID}`));
+    const { koerper } = await gesendet(attrappe, "POST");
+    expect(koerper).toMatchObject({
+      schuldner_id: SCHULDNER.id,
+      bezeichnung: "Verliehen am 01.02.2026",
+      bestandteile: [{ entstanden_am: "2026-02-01", faellig_am: null, zinsregeln: [] }],
+    });
+    expect(koerper.schuldner).toBeUndefined();
+  });
+
   it("legt eine Forderung mit neuem Schuldner an, ohne einen Zinssatz vorzuschlagen", async () => {
     const attrappe = bildeApiNach({ [F]: [], [S]: [], [`POST ${F}`]: { id: ID } });
     const { container } = render(<Forderungen />);
