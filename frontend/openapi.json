@@ -1790,6 +1790,12 @@
           },
           "inhalt": {
             "$ref": "#/components/schemas/BestandteilEingabe"
+          },
+          "zusaetzlich": {
+            "default": false,
+            "description": "Bestätigt, dass der Eintrag zusätzlich zu dem Vorhandenen entsteht, das der Hinweis dazu nennt. Übernehmen berichtigt nichts.",
+            "title": "Zusaetzlich",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3684,6 +3690,31 @@
           "posten"
         ],
         "title": "FestschreibungsbuchungAusgabe",
+        "type": "object"
+      },
+      "Folgen": {
+        "description": "Was die Übernahme zusätzlich zu Vorhandenem anlegen würde.",
+        "properties": {
+          "hinweise": {
+            "description": "Je Eintrag in derselben Reihenfolge; null, wenn nichts zu bestätigen ist.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Hinweise",
+            "type": "array"
+          }
+        },
+        "required": [
+          "hinweise"
+        ],
+        "title": "Folgen",
         "type": "object"
       },
       "Format": {
@@ -7969,6 +8000,12 @@
           },
           "inhalt": {
             "$ref": "#/components/schemas/ZahlungEingabe"
+          },
+          "zusaetzlich": {
+            "default": false,
+            "description": "Bestätigt, dass der Eintrag zusätzlich zu dem Vorhandenen entsteht, das der Hinweis dazu nennt. Übernehmen berichtigt nichts.",
+            "title": "Zusaetzlich",
+            "type": "boolean"
           }
         },
         "required": [
@@ -8116,6 +8153,12 @@
           },
           "inhalt": {
             "$ref": "#/components/schemas/ZinsregelAnBestandteil"
+          },
+          "zusaetzlich": {
+            "default": false,
+            "description": "Bestätigt, dass der Eintrag zusätzlich zu dem Vorhandenen entsteht, das der Hinweis dazu nennt. Übernehmen berichtigt nichts.",
+            "title": "Zusaetzlich",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9959,9 +10002,74 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/auslesungen/{auslesung_id}/folgen": {
+      "post": {
+        "description": "Was in der Akte schon steht und mit dieser Auswahl zusammenkäme; ändert nichts.",
+        "operationId": "folgen_der_uebernahme_api_verbindlichkeiten_akten__akte_id__auslesungen__auslesung_id__folgen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "auslesung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Auslesung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UebernahmeEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folgen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Folgen Der Uebernahme",
+        "tags": [
+          "verbindlichkeiten",
+          "auslesen"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/auslesungen/{auslesung_id}/uebernehmen": {
       "post": {
-        "description": "Gewählte Werte eintragen und die Prüfung abschließen; alles oder nichts.\n\nBestandteile entstehen zuerst, damit eine Zinsregel sie nennen kann.",
+        "description": "Gewählte Werte eintragen und die Prüfung abschließen; alles oder nichts.\n\nBestandteile entstehen zuerst, damit eine Zinsregel sie nennen kann. Was zu etwas Vorhandenem\nhinzukäme, entsteht nur mit ausdrücklicher Bestätigung (``zusaetzlich``).",
         "operationId": "uebernimm_api_verbindlichkeiten_akten__akte_id__auslesungen__auslesung_id__uebernehmen_post",
         "parameters": [
           {

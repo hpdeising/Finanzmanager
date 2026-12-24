@@ -14,7 +14,7 @@ Transaktion (S5): Scheitert ein Eintrag, entsteht keiner, und das Ergebnis bleib
 
 import asyncio
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from datetime import date, datetime
 from typing import Annotated, Final, Literal
@@ -80,8 +80,13 @@ from app.module.verbindlichkeiten.auslesen.abgleich import (
     Aktenstand,
     Eintragsart,
     Gruppe,
+    Neu,
+    NeueRegel,
+    NeuerPosten,
+    NeueZahlung,
     Pruefwert,
     Stand,
+    folgen,
     gleiche_ab,
     pruefe_summe,
 )
@@ -89,7 +94,7 @@ from app.module.verbindlichkeiten.auslesen.antwort import Beleg
 from app.module.verbindlichkeiten.auslesen.eingang import Weise, bereite_vor, pruefe_anbieter
 from app.module.verbindlichkeiten.auslesen.lauf import Auslesungslauf
 from app.module.verbindlichkeiten.chat.ablauf import EINRICHTUNG_GEAENDERT, Zugriff
-from app.module.verbindlichkeiten.db import AkteDokument, Vertreter
+from app.module.verbindlichkeiten.db import Akte, AkteDokument, Vertreter
 from app.module.verbindlichkeiten.domain import (
     Bestandteilart,
     Stelle,
@@ -105,6 +110,8 @@ router = APIRouter(
 ERGEBNIS_NICHT_LESBAR: Final = (
     "Das Ergebnis lässt sich nicht lesen. Verwirf es und lies das Dokument noch einmal aus."
 )
+
+NICHT_BESTAETIGT: Final = "Bestätige, dass der Eintrag zusätzlich entstehen soll."
 
 
 class AuslesenVorschau(BaseModel):
@@ -235,7 +242,17 @@ class _Eintrag(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class BestandteilEintrag(_Eintrag):
+class _Zusaetzlich(_Eintrag):
+    """Eintrag, der zu etwas Vorhandenem hinzukommen kann."""
+
+    zusaetzlich: bool = Field(
+        default=False,
+        description="Bestätigt, dass der Eintrag zusätzlich zu dem Vorhandenen entsteht, das der"
+        " Hinweis dazu nennt. Übernehmen berichtigt nichts.",
+    )
+
+
+class BestandteilEintrag(_Zusaetzlich):
     art: Literal["bestandteil"]
     inhalt: BestandteilEingabe
 
@@ -245,7 +262,7 @@ class ZinsregelAnBestandteil(_Eintrag):
     regel: ZinsregelSchema
 
 
-class ZinsregelEintrag(_Eintrag):
+class ZinsregelEintrag(_Zusaetzlich):
     art: Literal["zinsregel"]
     inhalt: ZinsregelAnBestandteil
 
@@ -255,7 +272,7 @@ class AktenzeichenEintrag(_Eintrag):
     inhalt: AktenzeichenEingabe
 
 
-class ZahlungEintrag(_Eintrag):
+class ZahlungEintrag(_Zusaetzlich):
     art: Literal["zahlung"]
     inhalt: ZahlungEingabe
 
@@ -291,6 +308,14 @@ class UebernahmeEingabe(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     eintraege: list[Eintrag] = Field(min_length=1, max_length=500)
+
+
+class Folgen(BaseModel):
+    """Was die Übernahme zusätzlich zu Vorhandenem anlegen würde."""
+
+    hinweise: list[str | None] = Field(
+        description="Je Eintrag in derselben Reihenfolge; null, wenn nichts zu bestätigen ist."
+    )
 
 
 class Uebernommen(BaseModel):
@@ -553,6 +578,38 @@ def _name(eintrag: Eintrag) -> str:
             return "Datum des Schreibens"
 
 
+@contextmanager
+def _zu(eintrag: Eintrag) -> Generator[None]:
+    """Eine Ablehnung nennt den Eintrag, den sie betrifft."""
+    try:
+        yield
+    except HTTPException as fehler:
+        raise HTTPException(fehler.status_code, f"{_name(eintrag)}: {fehler.detail}") from fehler
+
+
+def _neu(eintrag: Eintrag) -> Neu | None:
+    match eintrag:
+        case BestandteilEintrag(inhalt=i):
+            return NeuerPosten(i.art, i.betrag)
+        case ZinsregelEintrag(inhalt=i):
+            with _zu(eintrag), fachfehler():
+                return NeueRegel(i.bestandteil, umwandlung.zinsregel(i.regel))
+        case ZahlungEintrag(inhalt=i):
+            return NeueZahlung(i.betrag, i.datum)
+        case _:
+            return None
+
+
+def _hinweise(
+    session: Session, person: Person, akte_id: uuid.UUID, eintraege: Sequence[Eintrag]
+) -> list[str | None]:
+    """Der Abgleich der gewählten Werte mit der Akte, wie sie jetzt ist."""
+    inhalt = lade_akte(session, haushalt_id=person.haushalt_id, akte_id=akte_id)
+    neu = [_neu(e) for e in eintraege]
+    texte = iter(folgen(inhalt.bestandteile, inhalt.zahlungen, [n for n in neu if n is not None]))
+    return [None if n is None else next(texte) for n in neu]
+
+
 def _erfasse(
     session: Session,
     person: Person,
@@ -590,6 +647,22 @@ def _erfasse(
             return None
 
 
+@router.post("/auslesungen/{auslesung_id}/folgen")
+def folgen_der_uebernahme(
+    akte_id: uuid.UUID,
+    auslesung_id: uuid.UUID,
+    eingabe: UebernahmeEingabe,
+    session: Sitzung,
+    anmeldung: AngemeldetAbh,
+    person: PersonAbh,
+) -> Folgen:
+    """Was in der Akte schon steht und mit dieser Auswahl zusammenkäme; ändert nichts."""
+    with _fehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        ergebnisse.lies(session, person, _bund(session, anmeldung), akte_id, auslesung_id)
+        return Folgen(hinweise=_hinweise(session, person, akte_id, eingabe.eintraege))
+
+
 @router.post("/auslesungen/{auslesung_id}/uebernehmen", status_code=status.HTTP_201_CREATED)
 def uebernimm(
     akte_id: uuid.UUID,
@@ -601,21 +674,26 @@ def uebernimm(
 ) -> Uebernommen:
     """Gewählte Werte eintragen und die Prüfung abschließen; alles oder nichts.
 
-    Bestandteile entstehen zuerst, damit eine Zinsregel sie nennen kann.
+    Bestandteile entstehen zuerst, damit eine Zinsregel sie nennen kann. Was zu etwas Vorhandenem
+    hinzukäme, entsteht nur mit ausdrücklicher Bestätigung (``zusaetzlich``).
     """
     with _fehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
+        # Zwei Übernahmen in dieselbe Akte laufen nacheinander: Die zweite sieht die Einträge der
+        # ersten im Abgleich.
+        session.get_one(Akte, akte_id, with_for_update=True)
         gespeichert = ergebnisse.lies(
             session, person, _bund(session, anmeldung), akte_id, auslesung_id, sperren=True
         )
+        hinweise = _hinweise(session, person, akte_id, eingabe.eintraege)
+    for eintrag, hinweis in zip(eingabe.eintraege, hinweise, strict=True):
+        if hinweis is not None and not (isinstance(eintrag, _Zusaetzlich) and eintrag.zusaetzlich):
+            with _zu(eintrag):
+                raise HTTPException(status.HTTP_409_CONFLICT, f"{hinweis} {NICHT_BESTAETIGT}")
     eintraege = sorted(eingabe.eintraege, key=lambda e: e.art != "bestandteil")
     for eintrag in eintraege:
-        try:
+        with _zu(eintrag):
             _erfasse(session, person, anmeldung, akte_id, gespeichert.dokument_id, eintrag)
-        except HTTPException as fehler:
-            raise HTTPException(
-                fehler.status_code, f"{_name(eintrag)}: {fehler.detail}"
-            ) from fehler
     ergebnisse.loesche(session, gespeichert.id)
     return Uebernommen(anzahl=len(eintraege))
 

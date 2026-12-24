@@ -21,7 +21,7 @@ from app.kern.dokumente import pdftext
 from app.kern.mcp.ausfuehrung import KENNZEICHNUNG
 from app.kern.sprachmodell.fehler import MELDUNGEN, Fehlerart
 from app.kern.web.chat import KEIN_MODELL, NICHT_EINGERICHTET
-from app.module.verbindlichkeiten.api.auslesen import ERGEBNIS_NICHT_LESBAR
+from app.module.verbindlichkeiten.api.auslesen import ERGEBNIS_NICHT_LESBAR, NICHT_BESTAETIGT
 from app.module.verbindlichkeiten.api.chat import LAEUFT_NOCH, LAUFENDE, NICHT_ERLAUBT
 from app.module.verbindlichkeiten.auslesen import anweisung, lauf
 from app.module.verbindlichkeiten.chat.ablauf import EINRICHTUNG_GEAENDERT, KEIN_RECHT, VERWEIGERT
@@ -623,6 +623,103 @@ def test_zinsregel_an_vorhandenem_bestandteil(
     assert berechnet.status_code == 200, berechnet.text
     (bestandteil,) = berechnet.json()["bestandteile"]
     assert [r["typ"] for r in bestandteil["zinsregeln"]] == ["basiszins_plus"]
+
+
+def folgen(
+    client: TestClient, akte_id: str, auslesung_id: str, *eintraege: dict[str, Any]
+) -> list[str | None]:
+    ergebnis = client.post(
+        f"{V}/akten/{akte_id}/auslesungen/{auslesung_id}/folgen",
+        json={"eintraege": list(eintraege)},
+    )
+    assert ergebnis.status_code == 200, ergebnis.text
+    return ergebnis.json()["hinweise"]
+
+
+ABWEICHEND: Final = (
+    "Die Akte hat schon eine Hauptforderung von 900,00 €. Mit dieser sind es zusammen 1.900,00 €."
+    " Der vorhandene Betrag ändert sich dadurch nicht."
+).replace(" €", "\u00a0€")
+
+
+def erfasse(client: TestClient, akte_id: str, was: str, **inhalt: Any) -> None:
+    ergebnis = client.post(f"{V}/akten/{akte_id}/{was}", json=inhalt)
+    assert ergebnis.status_code == 201, ergebnis.text
+
+
+def test_abweichender_posten_nur_mit_bestaetigung(
+    client: TestClient, akte_id: str, auslesung_id: str
+) -> None:
+    """Übernehmen berichtigt nichts; ohne Bestätigung stünde der Betrag unbemerkt doppelt da."""
+    erfasse(client, akte_id, "bestandteile", kennung="Alt", art="hauptforderung", betrag="900.00")
+    datum = {"art": "datum_schreiben", "inhalt": {"tag": "2026-02-01"}}
+    assert folgen(client, akte_id, auslesung_id, datum, BESTANDTEIL) == [None, ABWEICHEND]
+    abgelehnt = uebernimm(client, akte_id, auslesung_id, datum, BESTANDTEIL)
+    assert (abgelehnt.status_code, abgelehnt.json()["detail"]) == (
+        409,
+        f"Bestandteil „Rechnung 7“: {ABWEICHEND} {NICHT_BESTAETIGT}",
+    )
+    assert offene(client, akte_id) == [auslesung_id]
+    akte = client.get(f"{V}/akten/{akte_id}").json()
+    assert [b["betrag"] for b in akte["bestandteile"]] == ["900.00"]
+    bestaetigt = {**BESTANDTEIL, "zusaetzlich": True}
+    assert uebernimm(client, akte_id, auslesung_id, datum, bestaetigt).status_code == 201
+    akte = client.get(f"{V}/akten/{akte_id}").json()
+    assert sorted(b["betrag"] for b in akte["bestandteile"]) == ["1000.00", "900.00"]
+
+
+def test_abgleich_gilt_fuer_die_akte_von_jetzt_und_die_geaenderten_werte(
+    client: TestClient, umgebung: Umgebung, akte_id: str, auslesung_id: str
+) -> None:
+    """In der Prüfansicht war die Zahlung neu; bis zum Übernehmen hat jemand sie erfasst."""
+    werte = {w["gruppe"]: w for w in pruefung(client, akte_id, auslesung_id)["werte"]}
+    assert werte["zahlung"]["stand"] == "neu"
+    erfasse(client, akte_id, "zahlungen", datum="2025-06-05", betrag="50.00")
+    vorher = anzahl(umgebung, EreignisZeile)
+    abgelehnt = uebernimm(client, akte_id, auslesung_id, ZAHLUNG)
+    assert abgelehnt.status_code == 409
+    assert "Die Akte hat schon eine Zahlung von 50,00\u00a0€ vom 05.06.2025." in abgelehnt.text
+    assert anzahl(umgebung, EreignisZeile) == vorher
+    anderer_betrag = {**ZAHLUNG, "inhalt": {"datum": "2025-06-05", "betrag": "51.00"}}
+    assert uebernimm(client, akte_id, auslesung_id, anderer_betrag).status_code == 201
+
+
+def test_gleiche_zinsregel_nur_mit_bestaetigung(
+    client: TestClient, akte_id: str, auslesung_id: str
+) -> None:
+    regel = ZINSREGEL["inhalt"]["regel"]
+    for kennung, regeln in (("Alt", [regel]), ("Rechnung 7", [])):
+        erfasse(
+            client,
+            akte_id,
+            "bestandteile",
+            kennung=kennung,
+            art="hauptforderung",
+            betrag="900.00",
+            zinsregeln=regeln,
+        )
+    abgelehnt = uebernimm(client, akte_id, auslesung_id, ZINSREGEL)
+    assert abgelehnt.status_code == 409
+    assert "Diese Zinsregel gibt es schon an „Alt“." in abgelehnt.json()["detail"]
+    bestaetigt = {**ZINSREGEL, "zusaetzlich": True}
+    assert uebernimm(client, akte_id, auslesung_id, bestaetigt).status_code == 201
+
+
+def test_mehrere_hauptforderungen_eines_schreibens_ohne_bestaetigung(
+    client: TestClient, akte_id: str, auslesung_id: str
+) -> None:
+    zweite = {"kennung": "Rechnung 8", "art": "hauptforderung", "betrag": "250.00"}
+    eintraege = (BESTANDTEIL, {"art": "bestandteil", "inhalt": zweite})
+    assert folgen(client, akte_id, auslesung_id, *eintraege) == [None, None]
+    assert uebernimm(client, akte_id, auslesung_id, *eintraege).status_code == 201
+
+
+def test_folgen_nur_mit_recht_am_ergebnis(
+    client: TestClient, umgebung: Umgebung, akte_id: str, auslesung_id: str
+) -> None:
+    als(client, "jonas")
+    adresse = f"{V}/akten/{akte_id}/auslesungen/{auslesung_id}/folgen"
+    assert client.post(adresse, json={"eintraege": [ZAHLUNG]}).status_code == 404
 
 
 # --- Ablage -------------------------------------------------------------------------------------

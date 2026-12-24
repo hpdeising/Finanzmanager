@@ -9,8 +9,13 @@ import pytest
 
 from app.module.verbindlichkeiten.auslesen.abgleich import (
     Aktenstand,
+    Neu,
+    NeueRegel,
+    NeuerPosten,
+    NeueZahlung,
     Pruefwert,
     Stand,
+    folgen,
     gleiche_ab,
     pruefe_summe,
 )
@@ -209,3 +214,101 @@ def test_summe_mit_und_ohne_zahlungen(genannt: str, stimmt: bool, differenz: str
 def test_ohne_summe_oder_teile_keine_pruefung() -> None:
     assert pruefe_summe(lies(hauptforderungen=[posten()])) is None
     assert pruefe_summe(lies(gesamtsumme={"betrag": "5.00", **ORT})) is None
+
+
+# --- Folgen der Übernahme -----------------------------------------------------------------------
+
+HAUPT = Bestandteilart.HAUPTFORDERUNG
+KOSTEN = Bestandteilart.KOSTEN_VORGERICHTLICH
+
+
+def posten_(art: Bestandteilart, betrag: str, kennung: str = "Alt") -> Bestandteil:
+    return Bestandteil(kennung, art, Decimal(betrag), [])
+
+
+def klar(texte: list[str | None]) -> list[str | None]:
+    """Mit einfachem statt geschütztem Leerzeichen vor dem Eurozeichen."""
+    return [None if t is None else t.replace("\u00a0", " ") for t in texte]
+
+
+def neu(art: Bestandteilart, betrag: str) -> NeuerPosten:
+    return NeuerPosten(art, Decimal(betrag))
+
+
+@pytest.mark.parametrize(
+    ("bestand", "auswahl", "erwartet"),
+    [
+        ([], [neu(HAUPT, "10"), neu(HAUPT, "20")], [None, None]),
+        ([posten_(KOSTEN, "5")], [neu(KOSTEN, "6"), neu(HAUPT, "5")], [None, None]),
+        (
+            [posten_(HAUPT, "900")],
+            [neu(HAUPT, "900")],
+            [
+                "Die Akte hat schon eine Hauptforderung von 900,00 €. Mit dieser sind es zusammen"
+                " 1.800,00 €. Der vorhandene Betrag ändert sich dadurch nicht."
+            ],
+        ),
+        (
+            [posten_(HAUPT, "900"), posten_(HAUPT, "50", "Zwei")],
+            [neu(HAUPT, "30"), neu(HAUPT, "20")],
+            [
+                "Die Akte hat schon 2 Hauptforderungen von zusammen 950,00 €. Mit deiner Auswahl"
+                " sind es zusammen 1.000,00 €. Die vorhandenen Beträge ändern sich dadurch nicht."
+            ]
+            * 2,
+        ),
+        (
+            [posten_(KOSTEN, "5")],
+            [neu(Bestandteilart.KOSTEN_VERFAHREN, "5")],
+            [
+                "Die Akte hat schon Kosten von 5,00 €. Mit diesen sind es zusammen 10,00 €."
+                " Der vorhandene Betrag ändert sich dadurch nicht."
+            ],
+        ),
+        (
+            [],
+            [neu(Bestandteilart.ZINSEN, "7"), neu(Bestandteilart.ZINSEN, "7")],
+            [
+                None,
+                "Derselbe Betrag steht schon in deiner Auswahl. Danach hat die Akte Zinsen von"
+                " zusammen 14,00 €.",
+            ],
+        ),
+    ],
+)
+def test_folgen_neuer_posten(
+    bestand: list[Bestandteil], auswahl: list[Neu], erwartet: list[str | None]
+) -> None:
+    assert klar(folgen(bestand, [], auswahl)) == erwartet
+
+
+def test_folgen_neuer_zahlungen() -> None:
+    vorhanden = [Zahlung(date(2025, 6, 5), Decimal(50))]
+    auswahl = [
+        NeueZahlung(Decimal(50), tag)
+        for tag in (date(2025, 6, 8), date(2025, 7, 5), date(2025, 7, 5))
+    ]
+    doppelt, fern, wieder = klar(folgen([], vorhanden, auswahl))
+    assert doppelt == (
+        "Die Akte hat schon eine Zahlung von 50,00 € vom 05.06.2025. Mit dieser sind es zusammen"
+        " 100,00 €. Was schon erfasst ist, ändert sich dadurch nicht."
+    )
+    assert fern is None
+    assert wieder == (
+        "Eine Zahlung von 50,00 € am 05.07.2025 steht schon in deiner Auswahl. Übernimmst du"
+        " beide, zählt der Betrag zweimal."
+    )
+
+
+def test_folgen_neuer_zinsregeln() -> None:
+    regel = Zinsregel(Zinsregeltyp.FEST, ab=date(2025, 1, 1), satz=Decimal(4))
+    bestand = [Bestandteil("Alt", HAUPT, Decimal(10), [regel]), posten_(HAUPT, "20", "Zwei")]
+    spaeter = Zinsregel(Zinsregeltyp.FEST, ab=date(2025, 1, 2), satz=Decimal(4))
+    am_selben, am_anderen, andere = folgen(
+        bestand, [], [NeueRegel("Alt", regel), NeueRegel("Zwei", regel), NeueRegel("Zwei", spaeter)]
+    )
+    assert am_selben is not None
+    assert "nimmt das Programm nicht an" in am_selben
+    assert am_anderen is not None
+    assert "zusätzlich Zinsen auf „Zwei“" in am_anderen
+    assert andere is None

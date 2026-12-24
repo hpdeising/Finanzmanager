@@ -6,6 +6,7 @@ abweichend oder eine mögliche Dublette ist, und womit das Formular vorbelegt wi
 Schreiben nicht sagt, bleibt in der Vorbelegung leer, etwa die Art von Kosten; das wählt die Person.
 """
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -147,6 +148,33 @@ class Aktenstand:
     """Restschuld am Tag des Schreibens; ``None`` ohne diesen Tag oder ohne Berechnung."""
 
 
+@dataclass(frozen=True, slots=True)
+class NeuerPosten:
+    """Ein gewählter Bestandteil, so wie die Person ihn bestätigt."""
+
+    art: Bestandteilart
+    betrag: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class NeueRegel:
+    """Eine gewählte Zinsregel am Bestandteil ``kennung``."""
+
+    kennung: str
+    regel: Zinsregel
+
+
+@dataclass(frozen=True, slots=True)
+class NeueZahlung:
+    """Eine gewählte Zahlung."""
+
+    betrag: Decimal
+    tag: date
+
+
+type Neu = NeuerPosten | NeueRegel | NeueZahlung
+
+
 def pruefe_summe(auslesung: Auslesung) -> Summenpruefung | None:
     """``None``, wenn das Schreiben keine Gesamtsumme oder keine Teile nennt."""
     teile = [*auslesung.hauptforderungen, *auslesung.kosten, *auslesung.zinsbetraege]
@@ -278,16 +306,13 @@ class _Abgleich:
         arten: frozenset[Bestandteilart],
         art: Bestandteilart | None,
     ) -> Pruefwert:
-        vorhanden = [b for b in self._akte.bestandteile if b.art in arten]
-        gleich = [b for b in vorhanden if b.betrag == fund.betrag]
-        if gleich:
-            stand = Stand.GLEICH if gruppe == "hauptforderung" else Stand.DUBLETTE
-        elif self._mehrfach(gruppe, fund.betrag):
-            stand = Stand.DUBLETTE
-        elif vorhanden and gruppe == "hauptforderung":
-            stand = Stand.ABWEICHEND
-        else:
-            stand = Stand.NEU
+        vorhanden, gleich = _posten_der_akte(self._akte.bestandteile, arten, fund.betrag)
+        stand = _postenstand(
+            vorhanden,
+            gleich,
+            haupt=gruppe == "hauptforderung",
+            mehrfach=self._mehrfach(gruppe, fund.betrag),
+        )
         return self._wert(
             gruppe,
             als_euro_text(fund.betrag),
@@ -314,9 +339,7 @@ class _Abgleich:
         gleich = [
             (kennung, r)
             for kennung, r in regeln
-            if r.typ.basiszinsabhaengig is fund.ueber_basiszins
-            and _satz(r) == fund.satz
-            and r.ab == fund.ab
+            if _gleiche_regel(r, ueber_basiszins=fund.ueber_basiszins, satz=fund.satz, ab=fund.ab)
         ]
         stand = Stand.NEU
         if gleich:
@@ -342,13 +365,7 @@ class _Abgleich:
         )
 
     def _zahlung(self, fund: Zahlungsfund) -> Pruefwert:
-        gleicher_betrag = [z for z in self._akte.zahlungen if z.betrag == fund.betrag]
-        am_tag = [z for z in gleicher_betrag if z.datum == fund.tag]
-        nah = [
-            z
-            for z in gleicher_betrag
-            if fund.tag is None or abs(z.datum - fund.tag) <= TAGE_ABSTAND
-        ]
+        am_tag, nah = _zahlungen_der_akte(self._akte.zahlungen, fund.betrag, fund.tag)
         if am_tag:
             stand = Stand.GLEICH
         elif nah or self._mehrfach("zahlung", fund.betrag, fund.tag):
@@ -395,6 +412,176 @@ class _Abgleich:
             stand = Stand.GLEICH if rest == fund.betrag else Stand.ABWEICHEND
             in_akte = [f"Restschuld am {datum_text(datum.tag)}: {als_euro_text(rest)}"]
         return self._wert("gesamtsumme", als_euro_text(fund.betrag), fund, stand, in_akte, None)
+
+
+def _posten_der_akte(
+    bestandteile: Iterable[Bestandteil], arten: frozenset[Bestandteilart], betrag: Decimal
+) -> tuple[list[Bestandteil], list[Bestandteil]]:
+    """Bestandteile dieser Arten und davon die mit gleichem Betrag."""
+    vorhanden = [b for b in bestandteile if b.art in arten]
+    return vorhanden, [b for b in vorhanden if b.betrag == betrag]
+
+
+def _postenstand(
+    vorhanden: Sequence[Bestandteil], gleich: Sequence[Bestandteil], *, haupt: bool, mehrfach: bool
+) -> Stand:
+    if gleich:
+        return Stand.GLEICH if haupt else Stand.DUBLETTE
+    if mehrfach:
+        return Stand.DUBLETTE
+    return Stand.ABWEICHEND if vorhanden and haupt else Stand.NEU
+
+
+def _gleiche_regel(
+    regel: Zinsregel, *, ueber_basiszins: bool, satz: Decimal, ab: date | None
+) -> bool:
+    return (
+        regel.typ.basiszinsabhaengig is ueber_basiszins and _satz(regel) == satz and regel.ab == ab
+    )
+
+
+def _zahlungen_der_akte(
+    zahlungen: Iterable[Zahlung], betrag: Decimal, tag: date | None
+) -> tuple[list[Zahlung], list[Zahlung]]:
+    """Zahlungen mit gleichem Betrag: am selben Tag und in der Nähe dieses Tages."""
+    gleicher_betrag = [z for z in zahlungen if z.betrag == betrag]
+    return (
+        [z for z in gleicher_betrag if z.datum == tag],
+        [z for z in gleicher_betrag if tag is None or abs(z.datum - tag) <= TAGE_ABSTAND],
+    )
+
+
+# --- Folgen der Übernahme -----------------------------------------------------------------------
+
+_HAUPT: Final = frozenset({Bestandteilart.HAUPTFORDERUNG})
+_ZINSEN: Final = frozenset({Bestandteilart.ZINSEN})
+
+
+def _arten(art: Bestandteilart) -> frozenset[Bestandteilart]:
+    """Arten, die beim Abgleich zusammengehören."""
+    return next(arten for arten in (_HAUPT, _ZINSEN, KOSTENARTEN) if art in arten)
+
+
+def folgen(
+    bestandteile: Sequence[Bestandteil], zahlungen: Sequence[Zahlung], auswahl: Sequence[Neu]
+) -> list[str | None]:
+    """Je gewähltem Wert ein Hinweis, wenn er zu etwas Vorhandenem hinzukäme, sonst ``None``.
+
+    Ein Wert mit Hinweis entsteht nur nach ausdrücklicher Bestätigung: Übernehmen berichtigt nichts,
+    es legt zusätzlich an. Maßgeblich sind die Werte, wie die Person sie bestätigt, und die Akte von
+    jetzt, nicht der Stand in der Prüfansicht.
+    """
+    return _Folgen(bestandteile, zahlungen, auswahl).texte()
+
+
+class _Folgen:
+    def __init__(
+        self,
+        bestandteile: Sequence[Bestandteil],
+        zahlungen: Sequence[Zahlung],
+        auswahl: Sequence[Neu],
+    ) -> None:
+        self._bestandteile = bestandteile
+        self._zahlungen = zahlungen
+        self._auswahl = auswahl
+        self._posten = [n for n in auswahl if isinstance(n, NeuerPosten)]
+        self._gesehen: Counter[object] = Counter()
+
+    def texte(self) -> list[str | None]:
+        return [self._text(neu) for neu in self._auswahl]
+
+    def _text(self, neu: Neu) -> str | None:
+        match neu:
+            case NeuerPosten():
+                return self._bei_posten(neu)
+            case NeueRegel():
+                return self._bei_regel(neu)
+            case NeueZahlung():
+                return self._bei_zahlung(neu)
+
+    def _mehrfach(self, *merkmale: object) -> bool:
+        self._gesehen[merkmale] += 1
+        return self._gesehen[merkmale] > 1
+
+    def _bei_posten(self, neu: NeuerPosten) -> str | None:
+        arten = _arten(neu.art)
+        haupt = arten == _HAUPT
+        vorhanden, gleich = _posten_der_akte(self._bestandteile, arten, neu.betrag)
+        mehrfach = self._mehrfach(arten, neu.betrag)
+        if _postenstand(vorhanden, gleich, haupt=haupt, mehrfach=mehrfach) is Stand.NEU:
+            return None
+        gewaehlt = [p.betrag for p in self._posten if p.art in arten]
+        bisher = sum((b.betrag for b in vorhanden), Decimal(0))
+        danach = als_euro_text(bisher + sum(gewaehlt, Decimal(0)))
+        if not vorhanden:
+            name = "Hauptforderungen" if haupt else "Zinsen" if arten == _ZINSEN else "Kosten"
+            return (
+                "Derselbe Betrag steht schon in deiner Auswahl. Danach hat die Akte"
+                f" {name} von zusammen {danach}."
+            )
+        einzeln = len(vorhanden) == 1
+        zusammen = "" if einzeln else "zusammen "
+        if haupt:
+            name = "eine Hauptforderung" if einzeln else f"{len(vorhanden)} Hauptforderungen"
+        else:
+            name = "Zinsen" if arten == _ZINSEN else "Kosten"
+        mit = "deiner Auswahl" if len(gewaehlt) > 1 else "dieser" if haupt else "diesen"
+        schluss = (
+            "Der vorhandene Betrag ändert sich dadurch nicht."
+            if einzeln
+            else "Die vorhandenen Beträge ändern sich dadurch nicht."
+        )
+        return (
+            f"Die Akte hat schon {name} von {zusammen}{als_euro_text(bisher)}. Mit {mit} sind es"
+            f" zusammen {danach}. {schluss}"
+        )
+
+    def _bei_regel(self, neu: NeueRegel) -> str | None:
+        if not neu.regel.typ.verzinslich:
+            return None
+        gleich = [
+            b.kennung
+            for b in self._bestandteile
+            for r in b.zinsregeln
+            if r.typ.verzinslich
+            and _gleiche_regel(
+                r,
+                ueber_basiszins=neu.regel.typ.basiszinsabhaengig,
+                satz=_satz(neu.regel),
+                ab=neu.regel.ab,
+            )
+        ]
+        if not gleich:
+            return None
+        if neu.kennung in gleich:
+            return (
+                f"„{neu.kennung}“ hat diese Zinsregel schon. Eine zweite für denselben Zeitraum"
+                " nimmt das Programm nicht an."
+            )
+        return (
+            f"Diese Zinsregel gibt es schon an „{gleich[0]}“. Mit dieser laufen zusätzlich Zinsen"
+            f" auf „{neu.kennung}“. Die vorhandene Regel ändert sich dadurch nicht."
+        )
+
+    def _bei_zahlung(self, neu: NeueZahlung) -> str | None:
+        am_tag, nah = _zahlungen_der_akte(self._zahlungen, neu.betrag, neu.tag)
+        mehrfach = self._mehrfach("zahlung", neu.betrag, neu.tag)
+        gleich = am_tag or nah
+        betrag = als_euro_text(neu.betrag)
+        if gleich:
+            tage = " und ".join(datum_text(z.datum) for z in gleich)
+            zahlung = "eine Zahlung" if len(gleich) == 1 else f"{len(gleich)} Zahlungen"
+            danach = als_euro_text(neu.betrag * (len(gleich) + 1))
+            return (
+                f"Die Akte hat schon {zahlung} von {betrag} vom {tage}. Mit dieser sind es"
+                f" zusammen {danach}. Was schon erfasst ist, ändert sich dadurch nicht."
+            )
+        if mehrfach:
+            return (
+                f"Eine Zahlung von {betrag} am {datum_text(neu.tag)} steht schon in deiner Auswahl."
+                " Übernimmst du beide, zählt der Betrag zweimal."
+            )
+        return None
 
 
 def _prozent(wert: Decimal) -> str:
