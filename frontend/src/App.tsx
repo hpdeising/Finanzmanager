@@ -6,7 +6,10 @@
 // #/akten/<id>/chat der Chat zur Akte (auf breiten Fenstern neben dem Überblick, E-66),
 // #/akten/<id>/schreiben ihre Schreiben,
 // #/akten/<id>/chronik leitet auf den Verlauf der Akte (früher die Chronik), #/importe der
-// Import, #/importe/<id> ein Importlauf, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und Wiederherstellungsschlüssel,
+// Import, #/importe/<id> ein Importlauf, #/konten die eigenen Konten, #/konten/umsaetze ihre
+// Umsätze (dahinter optional /<id> für ein Konto), #/konten/auszug/<id> das Einlesen eines
+// Kontoauszugs, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und
+// Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
 // Wiederherstellungsschlüssel und #/einladung die Annahme einer Einladung (beide ohne
@@ -49,6 +52,9 @@ import "./kern/Vermoegen";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
+import { Kontoauszug } from "./module/konten/Kontoauszug";
+import { Konten } from "./module/konten/Konten";
+import { Umsaetze } from "./module/konten/Umsaetze";
 import { Liquiditaet } from "./module/liquiditaet/Liquiditaet";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { istReiter } from "./module/verbindlichkeiten/Aktenkopf";
@@ -207,6 +213,8 @@ export function App() {
   const auslesen = /^#\/akten\/([0-9a-f-]{36})\/auslesen\/([0-9a-f-]{36})$/.exec(hash);
   const chronik = /^#\/akten\/([0-9a-f-]{36})\/chronik$/.exec(hash);
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
+  const umsaetze = /^#\/konten\/umsaetze(?:\/([0-9a-f-]{36}))?$/.exec(hash);
+  const auszug = /^#\/konten\/auszug\/([0-9a-f-]{36})$/.exec(hash);
   const glaeubiger = /^#\/glaeubiger\/([0-9a-f-]{36})$/.exec(hash);
   const vertreter = /^#\/vertreter\/([0-9a-f-]{36})$/.exec(hash);
   let seite = sicherungGeprueft ? <Dashboard /> : <p className="kern-body">Lädt …</p>;
@@ -270,6 +278,12 @@ export function App() {
     seite = <Vertreter id={vertreter[1]} />;
   } else if (hash === "#/vorschlaege") {
     seite = <Vorschlaege />;
+  } else if (hash === "#/konten") {
+    seite = <Konten />;
+  } else if (umsaetze) {
+    seite = <Umsaetze key={umsaetze[1] ?? "alle"} kontoId={umsaetze[1]} />;
+  } else if (auszug?.[1]) {
+    seite = <Kontoauszug key={auszug[1]} kontoId={auszug[1]} />;
   } else if (hash === "#/liquiditaet") {
     seite = <Liquiditaet />;
   } else if (hash === "#/importe") {

@@ -47,7 +47,7 @@ describe("Widget Vermögen und Schulden", () => {
   it("sagt ohne Daten, was zuerst zu tun ist", async () => {
     antworte({ stichtag: "2026-12-24", zeilen: [] });
     render(<VermoegenWidget />);
-    expect(await screen.findByText("Noch nichts erfasst. Lege zuerst eine Akte an.")).toBeTruthy();
+    expect(await screen.findByText("Noch nichts erfasst. Lege zuerst ein Konto oder eine Akte an.")).toBeTruthy();
   });
 
   it("zeigt einen Fehler des Servers", async () => {

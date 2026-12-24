@@ -35,3 +35,21 @@ export function betragAusEingabe(eingabe: string): string | null {
   }
   return ohnePunkte.replace(",", ".");
 }
+
+/** Wie `betragAusEingabe`, mit einem Minus davor für einen negativen Betrag. */
+export function betragMitVorzeichen(eingabe: string): string | null {
+  const text = eingabe.trim();
+  const negativ = /^[-−]/.test(text);
+  const betrag = betragAusEingabe(negativ ? text.slice(1) : text);
+  return betrag !== null && negativ ? `-${betrag}` : betrag;
+}
+
+/** Betrag der Schnittstelle ins Eingabefeld: "-1234.5" → "−1234,50". */
+export function betragZurEingabe(text: string): string {
+  const treffer = BETRAG.exec(text);
+  if (treffer === null) {
+    return text;
+  }
+  const [, vorzeichen = "", ganz = "0", nachkomma = ""] = treffer;
+  return `${vorzeichen === "-" ? "−" : ""}${ganz},${nachkomma.padEnd(2, "0")}`;
+}
