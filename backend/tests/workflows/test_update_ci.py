@@ -76,6 +76,7 @@ def test_schritte_in_fester_reihenfolge_ohne_ausweg() -> None:
             "zweite-person",
             "windows-rueckweg",
             "windows-update",
+            "alle-module",
         )
     ]
     for schritt in schritte:

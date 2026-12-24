@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Ein erfundener Haushalt über alle Module (CI, Job „Ende zu Ende (alle Module)“; Fachkonzept
+Kap. 12, M9i).
+
+Alles läuft über die Schnittstelle an 127.0.0.1 und die Skripte im Hauptordner, so wie Oberfläche
+und Nutzer sie aufrufen. Jeder Schritt ist ein Aufruf und baut auf dem vorigen auf:
+
+  start             Testbetrieb mit ausprobieren.sh, Haushalt mit dem Einmalcode einrichten.
+  haushalt          Akte, Forderung, zwei Konten, Depot, Posten; ein Kontoauszug mit allem, was in
+                    einem Monat geschieht. Jeder Umsatz wird zugeordnet, und jeder Betrag zählt in
+                    jedem Modul genau einmal.
+  zweite-person     Einladung in „haushalt_gemeinsam“: Akten sehen beide, Konten, Forderungen,
+                    Depot und Liquidität nur, wer sie anlegt. Ein Konto wird sichtbar geschaltet.
+  getrennt          Wechsel zu „haushalt_getrennt“: Auch die Akte ist jetzt unsichtbar, das
+                    sichtbare Konto bleibt lesbar.
+  wiederherstellen  Sichern, danach ändern, wiederherstellen: Beide sehen genau den alten Stand.
+  entfernen         Die zweite Person geht, der Schlüssel wechselt: Die Daten der ersten bleiben
+                    lesbar und gleich, die der zweiten sieht niemand.
+  protokolle        Kein Protokoll und kein Eintrag im Audit-Log nennt Namen, Zwecke oder IBANs.
+
+``haushalt`` läuft im Job „Update vom letzten Release“ auch gegen die aktualisierte Installation;
+dafür gibt es FM_ANMELDENAME, FM_PASSWORT und FM_ARBEIT. Nur Standardbibliothek; alle Daten sind
+erfunden, die erwarteten Beträge sind von Hand gerechnet.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import date, timedelta
+from decimal import Decimal
+from http.cookiejar import CookieJar
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+
+QUELLE = Path(__file__).resolve().parents[2]
+ADRESSE = os.environ.get("FM_ADRESSE", "http://127.0.0.1:8080")
+ARBEIT = Path(os.environ.get("FM_ARBEIT") or Path(os.environ["RUNNER_TEMP"]) / "alle-module")
+ERSTE = os.environ.get("FM_ANMELDENAME", "erika")
+ERSTES_PASSWORT = os.environ.get("FM_PASSWORT", "Alle-Module-Passwort-1")
+ZWEITE = "jonas"
+ZWEITES_PASSWORT = "Alle-Module-Passwort-2"
+
+GLAEUBIGER = "Westwind Inkasso GmbH"
+AKTENZEICHEN = "WW-24680"
+SCHULDNER = "Theo Beispielmann"
+ARBEITGEBER = "Beispielwerke Nord"
+VERMIETER = "Hausverwaltung Lindenhof"
+IBAN_GLAEUBIGER = "DE02120300000000202051"
+ISIN = "ZZ00TESTWLT0"
+GEHEIM = "Sparstrumpf Geheimfach"
+# Was in keinem Protokoll und keiner Sicherung im Klartext stehen darf.
+PERSOENLICH = (
+    ERSTE, ZWEITE, ERSTES_PASSWORT, ZWEITES_PASSWORT, GLAEUBIGER, "Westwind", AKTENZEICHEN,
+    SCHULDNER, "Beispielmann", ARBEITGEBER, "Beispielwerke", VERMIETER, "Lindenhof",
+    IBAN_GLAEUBIGER, ISIN, GEHEIM, "Sparstrumpf", "Haushaltskonto", "Altersvorsorge Lang",
+    "Weltfonds", "Depotbank", "Umzug",
+)  # fmt: skip
+
+HEUTE = date.today()
+# Alles geschieht an einem Tag des Vormonats, damit die Monatsübersicht genau diesen Monat zeigt.
+VORMONAT = (HEUTE.replace(day=1) - timedelta(days=1)).replace(day=15)
+ANFANG = (VORMONAT.replace(day=1) - timedelta(days=1)).isoformat()
+TAG = VORMONAT.isoformat()
+
+
+def fehler(text: str) -> None:
+    sys.exit(f"FEHLER: {text}")
+
+
+def gleich(ist: object, soll: object, was: str) -> None:
+    if ist != soll:
+        fehler(f"{was}: {ist!r} statt {soll!r}")
+
+
+class Person:
+    """Eine angemeldete Person mit ihrer Sitzung."""
+
+    def __init__(self, name: str, passwort: str) -> None:
+        self.name = name
+        self.passwort = passwort
+        self._csrf = ""
+        self._offen = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(CookieJar()), urllib.request.ProxyHandler({})
+        )
+
+    def anfrage(
+        self, methode: str, pfad: str, koerper: object = None, **parameter: str
+    ) -> tuple[int, Any]:
+        adresse = f"{ADRESSE}{pfad}" + (f"?{urlencode(parameter)}" if parameter else "")
+        roh = isinstance(koerper, bytes)
+        daten = koerper if roh else None if koerper is None else json.dumps(koerper).encode()
+        anfrage = urllib.request.Request(adresse, data=daten, method=methode)
+        anfrage.add_header("X-CSRF-Token", self._csrf)
+        anfrage.add_header("content-type", f"application/{'octet-stream' if roh else 'json'}")
+        try:
+            with self._offen.open(anfrage, timeout=120) as antwort:
+                status, inhalt = antwort.status, antwort.read()
+        except urllib.error.HTTPError as abgelehnt:
+            status, inhalt = abgelehnt.code, abgelehnt.read()
+        try:
+            return status, json.loads(inhalt) if inhalt else None
+        except ValueError:
+            return status, inhalt
+
+    def tue(self, methode: str, pfad: str, koerper: object = None, **parameter: str) -> Any:
+        status, antwort = self.anfrage(methode, pfad, koerper, **parameter)
+        if not 200 <= status < 300:
+            fehler(f"{self.name}: {methode} {pfad} antwortet {status}: {antwort}")
+        return antwort
+
+    def lies(self, pfad: str, **parameter: str) -> Any:
+        return self.tue("GET", pfad, **parameter)
+
+    def lege_an(self, pfad: str, **werte: object) -> str:
+        return self.tue("POST", pfad, werte)["id"]
+
+    def uebernimm_sitzung(self, antwort: Any) -> Any:
+        self._csrf = antwort["csrf_token"]
+        return antwort
+
+    def melde_an(self) -> "Person":
+        self.uebernimm_sitzung(
+            self.tue(
+                "POST", "/api/anmeldung", {"anmeldename": self.name, "passwort": self.passwort}
+            )
+        )
+        return self
+
+    def bestaetige_schluessel(self, antwort: Any) -> None:
+        """Wiederherstellungsschlüssel bestätigen und die Sicherung danach abwarten (E-44)."""
+        schluessel = antwort["wiederherstellungsschluessel"]
+        bestaetigt = self.tue(
+            "POST",
+            "/api/zugang/wiederherstellungsschluessel/bestaetigung",
+            {"wiederherstellungsschluessel": schluessel},
+        )
+        self.warte_auf_sicherung(bestaetigt["sicherungsauftrag"])
+
+    def warte_auf_sicherung(self, auftrag: str) -> None:
+        for _ in range(90):
+            status = self.lies(f"/api/sicherungsauftraege/{auftrag}")["status"]
+            if status == "fertig":
+                return
+            if status == "fehlgeschlagen":
+                fehler("Der Sicherungsdienst ist gescheitert.")
+            time.sleep(1)
+        fehler("Der Sicherungsdienst hat den Auftrag nicht erledigt.")
+
+
+def erste() -> Person:
+    return Person(ERSTE, ERSTES_PASSWORT).melde_an()
+
+
+def zweite() -> Person:
+    return Person(ZWEITE, ZWEITES_PASSWORT).melde_an()
+
+
+def merke(name: str, wert: object) -> None:
+    (ARBEIT / f"{name}.json").write_text(
+        json.dumps(wert, indent=1, sort_keys=True, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def gemerkt(name: str) -> Any:
+    return json.loads((ARBEIT / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def lage(person: Person) -> dict[str, str]:
+    return {z["name"]: z["betrag"] for z in person.lies("/api/vermoegen")["zeilen"]}
+
+
+def kontoauszug(*umsaetze: tuple[str, str, str]) -> bytes:
+    """CAMT.053 vom Tag ``TAG``: Betrag mit Vorzeichen, Gegenüber, Zweck."""
+    eintraege = ""
+    for betrag, gegenueber, zweck in umsaetze:
+        art, partei = ("DBIT", "Cdtr") if betrag.startswith("-") else ("CRDT", "Dbtr")
+        eintraege += (
+            f'<Ntry><Amt Ccy="EUR">{betrag.lstrip("-")}</Amt><CdtDbtInd>{art}</CdtDbtInd>'
+            f"<Sts>BOOK</Sts><BookgDt><Dt>{TAG}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties>"
+            f"<{partei}><Nm>{gegenueber}</Nm></{partei}></RltdPties>"
+            f"<RmtInf><Ustrd>{zweck}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"
+        )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>'
+        f"{eintraege}</Stmt></BkToCstmrStmt></Document>"
+    ).encode()
+
+
+def stand(person: Person) -> dict[str, Any]:
+    """Alles, was die Person in den Modulen sieht; zum Vergleich vor und nach einem Schritt."""
+    v, f, d = "/api/verbindlichkeiten", "/api/forderungen/forderungen", "/api/depot/depots"
+    return {
+        "akten": person.lies(f"{v}/akten"),
+        "akte": [person.lies(f"{v}/akten/{a['id']}") for a in person.lies(f"{v}/akten")],
+        "konten": person.lies("/api/konten/bankkonten"),
+        "umsaetze": person.tue("POST", "/api/konten/umsaetze/suche", {}),
+        "kategorien": person.lies("/api/konten/kategorien"),
+        "monat": person.lies("/api/konten/monat", stichtag=TAG),
+        "forderungen": [person.lies(f"{f}/{x['id']}") for x in person.lies(f)],
+        "depots": [person.lies(f"{d}/{x['id']}") for x in person.lies(d)],
+        "wertpapiere": person.lies("/api/depot/wertpapiere"),
+        "posten": person.lies("/api/liquiditaet/posten"),
+        "vorschau": person.lies("/api/liquiditaet/vorschau"),
+        "staende": person.lies("/api/liquiditaet/staende"),
+        "vermoegen": person.lies("/api/vermoegen"),
+    }
+
+
+def unveraendert(name: str, person: Person) -> None:
+    jetzt, vorher = stand(person), gemerkt(name)
+    for teil, wert in vorher.items():
+        if jetzt[teil] != wert:
+            fehler(f"{person.name}: {teil} hat sich geändert.\nvorher {wert}\njetzt  {jetzt[teil]}")
+
+
+# --- Schritte ------------------------------------------------------------------------------------
+
+
+def start() -> None:
+    if (QUELLE / ".env").exists():
+        fehler("Es gibt schon eine .env; der Ablauf beginnt mit einem neuen Testbetrieb.")
+    subprocess.run(["./ausprobieren.sh"], cwd=QUELLE, check=True, stdout=subprocess.DEVNULL)
+    [code] = [
+        zeile.partition("=")[2]
+        for zeile in (QUELLE / ".env").read_text(encoding="utf-8").splitlines()
+        if zeile.startswith("FINANZMANAGER_EINMALCODE=")
+    ]
+    richte_ein(code)
+
+
+def richte_ein(einmalcode: str) -> None:
+    person = Person(ERSTE, ERSTES_PASSWORT)
+    angaben = {"bundesland": "SH", "anmeldename": ERSTE, "passwort": ERSTES_PASSWORT}
+    antwort = person.tue("POST", "/api/haushalt", {**angaben, "einmalcode": einmalcode})
+    person.uebernimm_sitzung(antwort)
+    person.bestaetige_schluessel(antwort)
+
+
+def haushalt() -> None:
+    """Beträge von Hand gerechnet, siehe die Kommentare an den Prüfungen."""
+    ich = erste()
+    v, k, f, d = "/api/verbindlichkeiten", "/api/konten", "/api/forderungen", "/api/depot"
+    # Schon vorhandene Akten (Job „Update vom letzten Release“) zählen in der Lage mit.
+    schulden_vorher = Decimal(lage(ich).get("Verbindlichkeiten", "0"))
+
+    glaeubiger = ich.lege_an(f"{v}/glaeubiger", name=GLAEUBIGER, iban=IBAN_GLAEUBIGER)
+    akte = ich.lege_an(f"{v}/akten", glaeubiger_id=glaeubiger, aktenzeichen_glaeubiger=AKTENZEICHEN)
+    ich.lege_an(
+        f"{v}/akten/{akte}/bestandteile",
+        kennung="HF-1", art="hauptforderung", betrag="1000.00", entstanden_am=ANFANG,
+    )  # fmt: skip
+    forderung = ich.lege_an(
+        f"{f}/forderungen",
+        schuldner={"name": SCHULDNER},
+        bezeichnung="Darlehen Umzug",
+        bestandteile=[
+            {
+                "art": "hauptforderung",
+                "betrag": "300.00",
+                "entstanden_am": ANFANG,
+                "faellig_am": ANFANG,
+            }
+        ],
+    )
+    giro = ich.lege_an(
+        f"{k}/bankkonten",
+        art="giro", name="Haushaltskonto", anfangsbestand="1000.00", anfang_am=ANFANG,
+    )  # fmt: skip
+    sparen = ich.lege_an(
+        f"{k}/bankkonten", art="sparen", name=GEHEIM, anfangsbestand="0.00", anfang_am=ANFANG
+    )
+    depot = ich.lege_an(f"{d}/depots", name="Altersvorsorge Lang")
+    papier = ich.lege_an(f"{d}/wertpapiere", isin=ISIN, name="Weltfonds", art="etf")
+    ich.lege_an(
+        f"{d}/depots/{depot}/vorgaenge",
+        art="kauf", tag=TAG, wertpapier_id=papier, stueck="10", betrag="490.00", gebuehr="10.00",
+    )  # fmt: skip
+    ich.tue("POST", f"{d}/wertpapiere/{papier}/kurse", {"tag": TAG, "kurs": "52.00"})
+
+    # Der Auszug enthält alles, was die Module angeht, und zwei gewöhnliche Umsätze.
+    ich.tue(
+        "POST",
+        f"{k}/bankkonten/{giro}/importe",
+        kontoauszug(
+            ("2000.00", ARBEITGEBER, "Gehalt"),
+            ("-800.00", VERMIETER, "Miete"),
+            ("-50.00", GLAEUBIGER, f"Rate {AKTENZEICHEN}"),
+            ("-200.00", ERSTE, "Rücklage"),
+            ("100.00", SCHULDNER, "Rückzahlung Umzug"),
+            ("-500.00", "Depotbank Muster", "Wertpapierabrechnung"),
+            ("5.00", "Depotbank Muster", f"Ertrag {ISIN}"),
+        ),
+        dateiformat="camt053",
+    )
+    ruecklage = ich.lege_an(
+        f"{k}/bankkonten/{sparen}/umsaetze", buchungstag=TAG, betrag="200.00", gegenueber=ERSTE
+    )
+    liste = ich.tue("POST", f"{k}/umsaetze/suche", {"konto_id": giro})["umsaetze"]
+    umsatz = {u["betrag"]: u["id"] for u in liste}
+    gleich(len(umsatz), 7, "Umsätze im Auszug")
+
+    def ordne_zu(betrag: str, quelle: str, empfohlen: bool) -> None:
+        """Den einzigen Vorschlag der Quelle übernehmen, wie die Oberfläche es tut."""
+        alle = ich.lies(f"{k}/umsaetze/{umsatz[betrag]}/vorschlaege")["zahlungen"]
+        passend = [z for z in alle if z["quelle"] == quelle]
+        gleich([z["empfohlen"] for z in passend], [empfohlen], f"Vorschläge für {betrag}")
+        teil = {
+            "ziel": passend[0]["ziel"],
+            "betrag": betrag.lstrip("-"),
+            "buchung_id": passend[0]["buchung_id"],
+        }
+        ich.tue(
+            "POST",
+            f"{k}/umsaetze/{umsatz[betrag]}/verknuepfung",
+            {"quelle": quelle, "teile": [teil]},
+        )
+
+    ordne_zu("-50.00", "verbindlichkeiten.akte", True)
+    ordne_zu("100.00", "forderungen.forderung", True)
+    ordne_zu("-500.00", "depot.vorgang", True)
+    ordne_zu("5.00", "depot.vorgang", False)
+    ich.tue("POST", f"{k}/umsaetze/{umsatz['-200.00']}/umbuchung", {"gegenumsatz_id": ruecklage})
+    kategorien = {x["name"]: x["id"] for x in ich.lies(f"{k}/kategorien")}
+    ich.tue(
+        "PUT",
+        f"{k}/umsaetze/{umsatz['-800.00']}/kategorien",
+        {"teile": [{"kategorie_id": kategorien["Wohnen"], "betrag": "-800.00"}]},
+    )
+    beginn = (HEUTE.replace(day=1) + timedelta(days=32)).replace(day=1).isoformat()
+    for bezeichnung, richtung, betrag in (
+        ("Gehalt", "einnahme", "2000.00"),
+        ("Miete", "ausgabe", "800.00"),
+    ):
+        ich.lege_an(
+            "/api/liquiditaet/posten",
+            bezeichnung=bezeichnung, richtung=richtung, betrag=betrag, rhythmus="monatlich",
+            beginn=beginn,
+        )  # fmt: skip
+    ich.lege_an(
+        "/api/liquiditaet/staende", stichtag=TAG, einmalsumme="400.00", notiz="Reserve Umzug"
+    )
+    ich.lege_an(
+        f"{d}/depots/{depot}/sparplaene",
+        wertpapier_id=papier, betrag="25.00", rhythmus="monatlich", beginn=beginn,
+    )  # fmt: skip
+
+    # 1000 + 2000 - 800 - 50 - 200 + 100 - 500 + 5 = 1555
+    konten = {x["id"]: x["stand"] for x in ich.lies(f"{k}/bankkonten")}
+    gleich(konten, {giro: "1555.00", sparen: "200.00"}, "Kontostände")
+    # Nur Gehalt und Miete zählen als Einnahme und Ausgabe; alles andere gehört woandershin.
+    monat = ich.lies(f"{k}/monat", stichtag=TAG)
+    gleich((monat["einnahmen"], monat["ausgaben"]), ("2000.00", "800.00"), "Monat")
+    # 1000 - 50, 300 - 100, 10 Stück zu 52
+    soll = {
+        "Konten": Decimal("1755.00"),
+        "Verbindlichkeiten": schulden_vorher - 950,
+        "Eigene Forderungen": Decimal("200.00"),
+        "Depot": Decimal("520.00"),
+    }
+    gleich(
+        {n: Decimal(b) for n, b in lage(ich).items() if n in soll}, soll, "Vermögen und Schulden"
+    )
+    # Kauf mit Gebühr 500, Kurswert 520; die Ausschüttung ist erfasst.
+    stand_depot = ich.lies(f"{d}/depots/{depot}")
+    gleich(stand_depot["positionen"][0]["gewinn"], "20.00", "Gewinn im Depot")
+    gleich([a["netto"] for a in stand_depot["ausschuettungen"]], ["5.00"], "Ausschüttungen")
+    # Die Vorschau rechnet Posten und Sparplan: 2000 - 800 - 25, ohne Raten der Akte.
+    voll = [m for m in ich.lies("/api/liquiditaet/vorschau")["monate"] if m["voll"]]
+    gleich({m["ueberschuss"] for m in voll[1:3]}, {"1175.00"}, "Vorschau")
+    gleich(ich.lies(f"{k}/vorschlaege"), [], "Offene Vorschläge")
+    merke("ids", {"giro": giro, "sparen": sparen, "akte": akte, "forderung": forderung,
+                  "depot": depot, "miete": umsatz["-800.00"]})  # fmt: skip
+    print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")
+
+
+def zweite_person() -> None:
+    ich, ids = erste(), gemerkt("ids")
+    einladung = ich.tue("POST", "/api/einladungen", {"betriebsart": "haushalt_gemeinsam"})
+    andere = Person(ZWEITE, ZWEITES_PASSWORT)
+    angaben = {"anmeldename": ZWEITE, "passwort": ZWEITES_PASSWORT}
+    antwort = andere.tue(
+        "POST",
+        "/api/einladung/annahme",
+        {"einladungscode": einladung["einladungscode"], **angaben},
+    )
+    andere.uebernimm_sitzung(antwort)
+    andere.bestaetige_schluessel(antwort)
+    gleich(ich.lies("/api/haushalt")["betriebsart"], "haushalt_gemeinsam", "Betriebsart")
+
+    # Akten gehören allen, alles Neue nur, wer es anlegt.
+    gleich([a["id"] for a in andere.lies("/api/verbindlichkeiten/akten")], [ids["akte"]], "Akten")
+    _sieht_nichts_neues(andere, ids)
+    # Liquiditätsstände folgen weiter E-61: außerhalb des getrennten Haushalts sehen sie alle.
+    gleich([x["eigen"] for x in andere.lies("/api/liquiditaet/staende")], [False], "Stände")
+    gleich(lage(andere), {"Verbindlichkeiten": "-950.00"}, "Vermögen der zweiten Person")
+
+    # „Für alle im Haushalt sichtbar“: lesen ja, ändern nein. Das zweite Konto bleibt verborgen.
+    [konto] = [x for x in ich.lies("/api/konten/bankkonten") if x["id"] == ids["giro"]]
+    felder = ("art", "name", "bank", "iban", "anfangsbestand", "anfang_am")
+    ich.tue(
+        "PUT",
+        f"/api/konten/bankkonten/{ids['giro']}",
+        {**{x: konto[x] for x in felder}, "sichtbar": True},
+    )
+    _liest_nur_das_sichtbare_konto(andere, ids)
+
+    # Eigenes der zweiten Person; die erste, obwohl Verwalterin, sieht davon nichts.
+    vorher = stand(ich)
+    andere.lege_an(
+        "/api/konten/bankkonten",
+        art="bargeld", name=GEHEIM, anfangsbestand="70.00", anfang_am=ANFANG,
+    )  # fmt: skip
+    andere.lege_an(
+        "/api/forderungen/forderungen",
+        schuldner={"name": SCHULDNER},
+        bezeichnung="Fahrrad",
+        bestandteile=[{"art": "hauptforderung", "betrag": "80.00", "faellig_am": ANFANG}],
+    )
+    andere.lege_an("/api/depot/depots", name="Altersvorsorge Lang")
+    merke("erste", vorher)
+    unveraendert("erste", ich)
+    print("Zwei Personen, gemeinsamer Haushalt: Jede sieht nur, was sie sehen darf.")
+
+
+def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
+    for pfad in (
+        "/api/konten/bankkonten",
+        "/api/konten/vorschlaege",
+        "/api/forderungen/forderungen",
+        "/api/depot/depots",
+        "/api/depot/wertpapiere",
+        "/api/liquiditaet/posten",
+    ):
+        gleich(person.lies(pfad), [], f"{pfad} für {person.name}")
+    gleich(person.tue("POST", "/api/konten/umsaetze/suche", {})["anzahl"], 0, "Fremde Umsätze")
+    for pfad in (
+        f"/api/forderungen/forderungen/{ids['forderung']}",
+        f"/api/depot/depots/{ids['depot']}",
+        f"/api/konten/umsaetze/{ids['miete']}/vorschlaege",
+    ):
+        gleich(person.anfrage("GET", pfad)[0], 404, f"{pfad} für {person.name}")
+
+
+def _liest_nur_das_sichtbare_konto(person: Person, ids: dict[str, str]) -> None:
+    konten = [x for x in person.lies("/api/konten/bankkonten") if not x["eigen"]]
+    gleich([(x["id"], x["stand"]) for x in konten], [(ids["giro"], "1555.00")], "Sichtbares Konto")
+    umsaetze = person.tue("POST", "/api/konten/umsaetze/suche", {"konto_id": ids["giro"]})
+    gleich(umsaetze["anzahl"], 7, "Umsätze im sichtbaren Konto")
+    status, _ = person.anfrage("POST", f"/api/konten/umsaetze/{ids['miete']}/storno")
+    if status not in (403, 404):
+        fehler(f"Ein fremder Umsatz ließ sich stornieren oder antwortet {status}.")
+
+
+def getrennt() -> None:
+    ich, andere, ids = erste(), zweite(), gemerkt("ids")
+    ich.tue("PUT", "/api/haushalt/betriebsart", {"betriebsart": "haushalt_getrennt"})
+    gleich(andere.lies("/api/verbindlichkeiten/akten"), [], "Akten nach dem Wechsel")
+    gleich(
+        andere.anfrage("GET", f"/api/verbindlichkeiten/akten/{ids['akte']}")[0], 404, "Fremde Akte"
+    )
+    gleich(andere.lies("/api/liquiditaet/staende"), [], "Stände nach dem Wechsel")
+    _liest_nur_das_sichtbare_konto(andere, ids)
+    gleich(len(andere.lies("/api/forderungen/forderungen")), 1, "Eigene Forderungen")
+    unveraendert("erste", ich)
+    print("Getrennter Haushalt: Die Akte ist verborgen, das sichtbare Konto lesbar.")
+
+
+def _aendere(ich: Person, andere: Person, ids: dict[str, str]) -> None:
+    """In jedem neuen Modul etwas ändern, das die Wiederherstellung zurücknehmen muss."""
+    ich.tue("POST", f"/api/konten/umsaetze/{ids['miete']}/storno")
+    ich.tue(
+        "POST",
+        f"/api/forderungen/forderungen/{ids['forderung']}/zahlungen",
+        {"betrag": "20.00", "datum": HEUTE.isoformat()},
+    )
+    ich.lege_an(
+        f"/api/depot/depots/{ids['depot']}/vorgaenge", art="gebuehr", tag=TAG, gebuehr="3.00"
+    )
+    andere.lege_an(
+        "/api/liquiditaet/posten",
+        bezeichnung="Kurs", richtung="ausgabe", betrag="9.00", rhythmus="monatlich", beginn=TAG,
+    )  # fmt: skip
+
+
+def wiederherstellen() -> None:
+    ich, andere, ids = erste(), zweite(), gemerkt("ids")
+    merke("erste", stand(ich))
+    merke("zweite", stand(andere))
+    subprocess.run(["./sichern.sh"], check=True, stdin=subprocess.DEVNULL)
+    datei = max(Path("sicherungen").glob("finanzmanager-*.sicherung"))
+    inhalt = datei.read_bytes().lower()
+    for wert in PERSOENLICH:
+        if wert.lower().encode() in inhalt:
+            fehler("Die Sicherung enthält Klartext.")
+    _aendere(ich, andere, ids)
+    subprocess.run(
+        ["./wiederherstellen.sh", str(datei)],
+        check=True,
+        input=f"{ERSTES_PASSWORT}\nja\n",
+        text=True,
+    )
+    unveraendert("erste", erste())
+    unveraendert("zweite", zweite())
+    print("Nach der Wiederherstellung sehen beide genau den gesicherten Stand.")
+
+
+def entfernen() -> None:
+    ich, andere = erste(), zweite()
+    [ziel] = [b["id"] for b in ich.lies("/api/benutzer") if b["anmeldename"] == ZWEITE]
+    antwort = ich.tue("POST", f"/api/benutzer/{ziel}/entfernung")
+    for _ in range(100):
+        if not antwort["laeuft"]:
+            break
+        antwort = ich.tue("POST", "/api/schluesselwechsel/abschnitt")
+    gleich(antwort["laeuft"], False, "Schlüsselwechsel")
+    ich.warte_auf_sicherung(antwort["sicherungsauftrag"])
+    gleich(andere.anfrage("GET", "/api/konten/bankkonten")[0], 401, "Sitzung der Entfernten")
+    # Mit dem neuen Schlüssel gelesen: alles wie vorher, und nichts von der zweiten Person.
+    unveraendert("erste", ich)
+    print("Zweite Person entfernt; nach dem Schlüsselwechsel ist alles lesbar und gleich.")
+
+
+def protokolle() -> None:
+    docker = ["docker", "compose"]
+    protokoll = subprocess.run(
+        [*docker, "logs", "--no-color"], check=True, capture_output=True, text=True
+    ).stdout
+    audit = subprocess.run(
+        [*docker, "exec", "-T", "db", "psql", "-U", "postgres", "-d", "finanzmanager", "-tAc",
+         "COPY (SELECT * FROM audit_log) TO STDOUT"],
+        check=True, capture_output=True, text=True,
+    ).stdout  # fmt: skip
+    for name, text in (("Protokolle", protokoll), ("Audit-Log", audit)):
+        if not text.strip():
+            fehler(f"{name}: leer")
+        for wert in PERSOENLICH:
+            if wert.lower() in text.lower():
+                fehler(f"{name}: enthält „{wert}“.")
+    print("Protokolle und Audit-Log ohne Personendaten.")
+
+
+SCHRITTE = {
+    "start": start,
+    "haushalt": haushalt,
+    "zweite-person": zweite_person,
+    "getrennt": getrennt,
+    "wiederherstellen": wiederherstellen,
+    "entfernen": entfernen,
+    "protokolle": protokolle,
+}
+
+if __name__ == "__main__":
+    ARBEIT.mkdir(parents=True, exist_ok=True)
+    if len(sys.argv) != 2 or sys.argv[1] not in SCHRITTE:
+        sys.exit(f"Aufruf: {sys.argv[0]} {'|'.join(SCHRITTE)}")
+    os.chdir(QUELLE)
+    SCHRITTE[sys.argv[1]]()
