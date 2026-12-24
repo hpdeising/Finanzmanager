@@ -143,6 +143,13 @@ describe("Umsaetze", () => {
         { ...DOPPELT, id: "a", gleicht: { ...gleicht, herkunft: "import" } },
         { ...DOPPELT, id: "b", gleicht: { ...gleicht, herkunft: "import", selbe_datei: true } },
         { ...DOPPELT, id: "c", stand: "dublette", gleicht },
+        {
+          ...DOPPELT,
+          id: "d",
+          stand: "dublette",
+          gleicht: { ...gleicht, gegenueber: null, stand: "storniert" },
+        },
+        { ...DOPPELT, id: "e", stand: "dublette", gleicht: { ...gleicht, stand: "storniert" } },
       ]),
     });
     render(<Umsaetze />);
@@ -151,8 +158,13 @@ describe("Umsaetze", () => {
     expect(screen.getByText(/„Beispielmarkt“, aus einem früheren Auszug\./)).toBeTruthy();
     expect(screen.getByText(/^Diese Zeile steht in derselben Datei noch einmal\./)).toBeTruthy();
     // Auch eine bestätigte Dublette lässt sich zurücknehmen.
-    const bestaetigt = screen.getByText(/Zählt nicht\.$/).parentElement!;
+    const bestaetigt = screen.getByText(/von Hand erfasst hast\. Zählt nicht\.$/).parentElement!;
     expect(within(bestaetigt).getAllByRole("button")).toHaveLength(1);
+    const storniert = "Der gleiche Umsatz vom 01.02.2026";
+    expect(screen.getByText(`${storniert} ist inzwischen storniert. Zählt nicht.`)).toBeTruthy();
+    expect(
+      screen.getByText(`${storniert}, „Beispielmarkt“, ist inzwischen storniert. Zählt nicht.`),
+    ).toBeTruthy();
   });
 
   it("setzt die Kategorie in der Zeile und bietet eine Regel für jedes Mal an", async () => {
@@ -226,6 +238,47 @@ describe("Umsaetze", () => {
       ]),
     );
     await waitFor(() => expect(screen.queryByText("2 ausgewählt")).toBeNull());
+  });
+
+  it("warnt vor dem Ersetzen vorhandener Kategorien und wählt nur die übrigen", async () => {
+    const teil = { kategorie_id: STROM.id, name: "Strom", betrag: "-12.50" };
+    const eine = { ...EINKAUF, id: "f1", kategorien: [teil] };
+    const zwei = {
+      ...EINKAUF,
+      id: "f2",
+      kategorien: [
+        { ...teil, betrag: "-10.00" },
+        { kategorie_id: MIETE.id, name: "Miete", betrag: "-2.50" },
+      ],
+    };
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [GIRO],
+      "/api/konten/kategorien": [STROM, MIETE],
+      [SUCHE]: liste([EINKAUF, eine, zwei]),
+      "/api/konten/umsaetze/kategorie": LEER,
+    });
+    render(<Umsaetze />);
+    const haken = await screen.findAllByRole("checkbox", { name: /^Auswählen/ });
+    fireEvent.click(haken[0]!);
+    expect(screen.queryByText(/schon eine Kategorie/)).toBeNull();
+    fireEvent.click(haken[1]!);
+    expect(screen.getByText("1 davon hat schon eine Kategorie. Sie wird ersetzt.")).toBeTruthy();
+    fireEvent.click(haken[2]!);
+    expect(
+      screen.getByText(
+        "2 davon haben schon eine Kategorie, 1 ist aufgeteilt. Beides wird ersetzt.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Nur die ohne Kategorie" }));
+    expect(screen.getByText("1 ausgewählt")).toBeTruthy();
+    const formular = screen.getByRole("form", { name: "Ausgewählte Umsätze" });
+    fireEvent.change(within(formular).getByRole("combobox"), { target: { value: MIETE.id } });
+    fireEvent.submit(formular);
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "/api/konten/umsaetze/kategorie")).toEqual([
+        { umsatz_ids: [EINKAUF.id], kategorie_id: MIETE.id },
+      ]),
+    );
   });
 
   it("zählt aktive Filter am Knopf für schmale Fenster", async () => {

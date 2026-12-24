@@ -35,7 +35,9 @@ function grund(u: Umsatz): string {
   if (g.selbe_datei) return "Diese Zeile steht in derselben Datei noch einmal.";
   const wer = g.gegenueber ?? g.verwendungszweck;
   const welcher = `Umsatz vom ${formatiereDatum(g.buchungstag)}${wer ? `, „${wer}“` : ""}`;
-  if (g.stand === "storniert") return `Der gleiche ${welcher}, ist inzwischen storniert.`;
+  if (g.stand === "storniert") {
+    return `Der gleiche ${welcher}${wer ? "," : ""} ist inzwischen storniert.`;
+  }
   return g.herkunft === "hand"
     ? `Gleicher Betrag wie der ${welcher}, den du von Hand erfasst hast.`
     : `Gleicht dem ${welcher}, aus einem früheren Auszug.`;

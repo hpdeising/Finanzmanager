@@ -10,15 +10,25 @@ import { richtungVon, waehlbareKategorien, type Kategorie, type Umsatz } from ".
 /** Wert der Auswahl, der die Kategorien entfernt. */
 const KEINE = "keine";
 
+/** Was die gemeinsame Kategorie ersetzt: vorhandene Kategorien und Aufteilungen. */
+function verlust(mit: number, aufgeteilt: number): string {
+  const haben = `${mit} davon ${mit === 1 ? "hat" : "haben"} schon eine Kategorie`;
+  if (aufgeteilt === 0) return `${haben}. Sie wird ersetzt.`;
+  return `${haben}, ${aufgeteilt} ${aufgeteilt === 1 ? "ist" : "sind"} aufgeteilt. Beides wird ersetzt.`;
+}
+
 export function Sammelwahl({
   umsaetze,
   kategorien,
   aufheben,
+  verkleinere,
   fertig,
 }: {
   umsaetze: Umsatz[];
   kategorien: Kategorie[];
   aufheben: () => void;
+  /** Nur diese Umsätze bleiben ausgewählt. */
+  verkleinere: (umsaetze: Umsatz[]) => void;
   fertig: () => void;
 }) {
   const [kategorie, setKategorie] = useState("");
@@ -28,6 +38,8 @@ export function Sammelwahl({
   const werte = richtungen.length === 1 ? waehlbareKategorien(kategorien, richtungen[0]!) : [];
   // Wechselt die Auswahl von Ausgaben zu Einnahmen, passt die gewählte Kategorie nicht mehr.
   const gilt = kategorie === KEINE || werte.some(([id]) => id === kategorie) ? kategorie : "";
+  const ohne = umsaetze.filter((u) => u.kategorien.length === 0);
+  const aufgeteilt = umsaetze.filter((u) => u.kategorien.length > 1).length;
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
     if (gilt === "") return setFehler("Wähle eine Kategorie.");
@@ -74,6 +86,18 @@ export function Sammelwahl({
         <span className="kern-label">Übernehmen</span>
       </button>
       <Knopf onClick={aufheben}>Auswahl aufheben</Knopf>
+      {ohne.length < umsaetze.length && (
+        <div className="fm-neben">
+          <p className="fm-klein" role="status">
+            {verlust(umsaetze.length - ohne.length, aufgeteilt)}
+          </p>
+          {ohne.length > 0 && (
+            <Knopf art="secondary" onClick={() => verkleinere(ohne)}>
+              Nur die ohne Kategorie
+            </Knopf>
+          )}
+        </div>
+      )}
       {richtungen.length > 1 && (
         <p className="fm-klein">
           Einnahmen und Ausgaben haben eigene Kategorien. Wähle nur das eine oder das andere aus.

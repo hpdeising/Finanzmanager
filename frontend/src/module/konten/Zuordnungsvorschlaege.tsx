@@ -111,8 +111,8 @@ export function Zuordnungsvorschlaege() {
       <Kontenkopf aktiv="#/konten/zuordnen" />
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <p className="kern-body">
-        Hier stehen Umsätze, die zu einer Zahlung auf eine Akte oder zu einem anderen eigenen Konto
-        passen. Nichts wird ohne dich übernommen. Alles andere ordnest du an den{" "}
+        Hier stehen Umsätze, die zu einer Zahlung in einem anderen Bereich oder zu einem anderen
+        eigenen Konto passen. Nichts wird ohne dich übernommen. Alles andere ordnest du an den{" "}
         <a className="kern-link" href="#/konten/umsaetze">
           Umsätzen
         </a>{" "}

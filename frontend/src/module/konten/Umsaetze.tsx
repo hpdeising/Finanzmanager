@@ -316,6 +316,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                     umsaetze={gewaehlte}
                     kategorien={kategorien ?? []}
                     aufheben={() => setAuswahl(new Set())}
+                    verkleinere={(rest) => setAuswahl(new Set(rest.map((u) => u.id)))}
                     fertig={() => {
                       setAuswahl(new Set());
                       geaendert();

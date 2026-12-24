@@ -462,14 +462,17 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
   }
 }
 
-/** Foto der Seite im jetzigen Zustand, mit den Prüfungen auf Zielgröße und Umbruch. */
-async function foto(seite, groesse, name) {
+/**
+ * Foto der Seite im jetzigen Zustand, mit den Prüfungen auf Zielgröße und Umbruch. „fullPage:
+ * false“ nimmt nur das sichtbare Fenster auf, für Leisten, die an dessen Rand haften.
+ */
+async function foto(seite, groesse, name, { fullPage = true } = {}) {
   await seite.waitForLoadState("networkidle");
   pruefeNetz(seite, `vor dem Foto ${name} bei ${groesse.name}`);
   // Das Foto der ganzen Seite verschiebt in Chromium die Scrollposition, wenn ein Abschnitt am
   // Ende der Seite steht; der nächste Klick träfe dann daneben. Deshalb danach zurück.
   const y = await seite.evaluate(() => window.scrollY);
-  await seite.screenshot({ path: join(AUSGABE, `${groesse.name}-${name}.png`), fullPage: true });
+  await seite.screenshot({ path: join(AUSGABE, `${groesse.name}-${name}.png`), fullPage });
   await seite.evaluate((zurueck) => window.scrollTo(window.scrollX, zurueck), y);
   for (const fund of await zuKleineZiele(seite)) {
     melde(`${name} bei ${groesse.name}: Ziel zu klein: ${fund}`);
@@ -1064,10 +1067,11 @@ async function vieleUmsaetzeAblauf(browser) {
     const markt = seite.locator("li.fm-zeile").filter({ hasText: "Biomarkt Beispiel" });
     await markt.nth(0).getByRole("combobox").selectOption({ label: "Lebensmittel" });
     await markt.nth(0).getByRole("button", { name: /immer verwenden$/ }).waitFor();
+    await markt.nth(0).getByRole("checkbox").check(); // mit dem Hinweis auf das Ersetzen
     await markt.nth(1).getByRole("checkbox").check();
     await markt.nth(2).getByRole("checkbox").check();
     await ruhig(seite);
-    await foto(seite, groesse, "konten-auswahl");
+    await foto(seite, groesse, "konten-auswahl", { fullPage: false });
     await seite.getByRole("button", { name: "Auswahl aufheben" }).click();
     await markt.nth(0).getByRole("button", { name: /immer verwenden$/ }).click();
     await dialog.getByLabel("Enthält").waitFor();
