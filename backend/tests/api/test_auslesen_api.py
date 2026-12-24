@@ -9,7 +9,7 @@ für das Auslesen heißen, steht am jeweiligen Test.
 import json
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any, Final, cast
 
 import pytest
@@ -19,7 +19,9 @@ from sqlalchemy import func, select
 from app.kern.audit import AuditEintrag
 from app.kern.dokumente import pdftext
 from app.kern.mcp.ausfuehrung import KENNZEICHNUNG
+from app.kern.sprachmodell import ADAPTER, Anbieter, Grund, PersonText, Schluss, TextStueck
 from app.kern.sprachmodell.fehler import MELDUNGEN, Fehlerart
+from app.kern.sprachmodell.gespraech import Ereignis
 from app.kern.web.chat import KEIN_MODELL, NICHT_EINGERICHTET
 from app.module.verbindlichkeiten.api.auslesen import ERGEBNIS_NICHT_LESBAR, NICHT_BESTAETIGT
 from app.module.verbindlichkeiten.api.chat import LAEUFT_NOCH, LAUFENDE, NICHT_ERLAUBT
@@ -122,6 +124,8 @@ def gib_frei(client: TestClient, akte_id: str, dokument_id: str, **angaben: str)
     """Genau das freigeben, was die Vorschau zeigt."""
     stand = client.get(Z).json()
     freigabe = {feld: stand[feld] for feld in ("anbieter", "adresse", "modell")}
+    weise = client.get(pfad(akte_id, dokument_id)).json().get("weise")
+    freigabe["weise"] = weise or "text"
     return client.post(pfad(akte_id, dokument_id), json=freigabe | angaben)
 
 
@@ -249,6 +253,65 @@ def test_scan_ohne_textebene_nur_wenn_der_anbieter_pdf_annimmt(
     assert server.anfragen == []
 
 
+def test_text_vorher_ansehen_und_seinen_umfang_kennen(
+    client: TestClient, akte_id: str, dokument_id: str
+) -> None:
+    stand = vorschau(client, akte_id, dokument_id)
+    assert [t.strip() for t in stand["texte"]] == [SEITE_1, SEITE_2]
+    assert stand["zeichen"] == len(SEITE_1) + len(SEITE_2)
+    assert stand["ganze_datei"] is False  # Dieser Anbieter nimmt keine PDFs an.
+
+
+def test_statt_des_textes_die_ganze_datei(
+    client: TestClient,
+    server: Server,
+    akte_id: str,
+    dokument_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Der Text allein geht dann nicht hinaus, und seine Belege gelten als ungeprüft."""
+    nimmt_pdf: frozenset[Anbieter] = frozenset({"anderer"})
+    monkeypatch.setattr("app.module.verbindlichkeiten.api.auslesen.PDF_ANBIETER", nimmt_pdf)
+    monkeypatch.setattr("app.module.verbindlichkeiten.auslesen.eingang.PDF_ANBIETER", nimmt_pdf)
+    stand = vorschau(client, akte_id, dokument_id)
+    assert (stand["weise"], stand["ganze_datei"]) == ("text", True)
+    gesendet: list[PersonText] = []
+
+    class NimmtPdf:
+        async def antworte(self, *_: Any, beitraege: Any, **__: Any) -> AsyncIterator[Ereignis]:
+            gesendet.extend(beitraege)
+            yield TextStueck(antwort(**ERGEBNIS))
+            yield Schluss(Grund.FERTIG, schritt=cast("Any", None))
+
+    monkeypatch.setitem(ADAPTER, "anderer", cast("Any", NimmtPdf()))
+    ende = ereignisse(gib_frei(client, akte_id, dokument_id, weise="pdf").text)[-1]
+    assert ende["meldung"] is None
+    (beitrag,) = gesendet
+    assert beitrag.anlage is not None
+    assert beitrag.anlage.medientyp == "application/pdf"
+    assert SEITE_1 not in beitrag.text
+    werte = pruefung(client, akte_id, ende["auslesung_id"])["werte"]
+    assert {w["beleg"] for w in werte} == {"ungeprueft"}
+    assert server.anfragen == []
+
+
+@pytest.mark.parametrize(
+    ("datei", "name", "weise"),
+    [
+        (pdf_mit_text(SEITE_1), "Brief.pdf", "bild"),
+        (pdf_mit_text(""), "Scan.pdf", "text"),
+        (JPEG, "Brief.jpg", "text"),
+    ],
+)
+def test_andere_weise_als_moeglich_sendet_nichts(
+    client: TestClient, server: Server, akte_id: str, datei: bytes, name: str, weise: str
+) -> None:
+    dokument = lade_hoch(client, akte_id, datei, name)
+    ende = ereignisse(gib_frei(client, akte_id, dokument, weise=weise).text)[-1]
+    assert (ende["auslesung_id"], ende["meldung"]) == (None, lauf.ANDERE_WEISE)
+    assert server.anfragen == []
+
+
 @pytest.mark.parametrize("feld", ["anbieter", "adresse", "modell"])
 def test_geaenderte_einrichtung_sendet_nichts(
     client: TestClient, server: Server, akte_id: str, dokument_id: str, feld: str
@@ -262,8 +325,8 @@ def test_geaenderte_einrichtung_sendet_nichts(
 def _aendere_vor_dem_senden(monkeypatch: pytest.MonkeyPatch, tue: Callable[[], None]) -> None:
     echt = lauf.bereite_vor
 
-    def bereite_vor(*angaben: Any) -> Any:
-        ergebnis = echt(*angaben)
+    def bereite_vor(*angaben: Any, **weitere: Any) -> Any:
+        ergebnis = echt(*angaben, **weitere)
         tue()
         return ergebnis
 
@@ -301,7 +364,12 @@ def test_ohne_einrichtung_oder_modell(
     client: TestClient, server: Server, akte_id: str, dokument_id: str
 ) -> None:
     """S2: aus, bis die Person den Chat eingerichtet hat."""
-    freigabe = {"anbieter": "anderer", "adresse": server.adresse, "modell": "modell-x"}
+    freigabe = {
+        "anbieter": "anderer",
+        "adresse": server.adresse,
+        "modell": "modell-x",
+        "weise": "text",
+    }
     assert client.delete(Z).status_code == 204
     richte_chat_ein(client, server, ANMELDENAME, modell=None)
     stand = vorschau(client, akte_id, dokument_id)

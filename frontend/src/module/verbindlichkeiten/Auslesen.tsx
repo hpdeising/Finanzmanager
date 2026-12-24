@@ -19,11 +19,35 @@ type Ereignis = Schemas["AuslesenEreignis"];
 export const ABGERISSEN =
   "Die Verbindung ist abgebrochen. Lade die Seite neu; liegt kein Ergebnis vor, lies das Dokument noch einmal aus.";
 
+const GANZE_DATEI =
+  "Die ganze Datei geht an die Adresse oben. Ihr Name und die Daten der Akte gehen nicht mit.";
+
 const GEHT_HINAUS: Record<NonNullable<Vorschau["weise"]>, string> = {
   text: "Der ganze Text dieses Dokuments geht an die Adresse oben. Die Datei selbst, ihr Name und die Daten der Akte gehen nicht mit.",
   pdf: "Dieses PDF enthält keinen lesbaren Text. Deshalb geht die ganze Datei an die Adresse oben. Ihr Name und die Daten der Akte gehen nicht mit.",
   bild: "Das ganze Bild geht an die Adresse oben. Sein Name und die Daten der Akte gehen nicht mit.",
 };
+
+const ZAHL = new Intl.NumberFormat("de-DE");
+
+/** Der Text, wie ihn das Programm aus dem PDF gelesen hat und senden würde. */
+function AusgelesenerText({ texte }: { texte: string[] }) {
+  return (
+    <details className="fm-aufklapper">
+      <summary>Ausgelesenen Text ansehen</summary>
+      {texte.map((text, i) => (
+        <div key={i} className="fm-stapel-eng">
+          <h3 className="kern-heading-small">Seite {i + 1}</h3>
+          {text.trim() === "" ? (
+            <p className="fm-leise">Kein Text</p>
+          ) : (
+            <p className="fm-mehrzeilig fm-umbruch fm-klein">{text.trim()}</p>
+          )}
+        </div>
+      ))}
+    </details>
+  );
+}
 
 function seitenText(seiten: number[]): string {
   return seiten.length === 1
@@ -42,6 +66,7 @@ function Freigabe({
 }) {
   const [vorschau, setVorschau] = useState<Vorschau | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
+  const [ganzeDatei, setGanzeDatei] = useState(false);
   const [laeuft, setLaeuft] = useState<"vorbereiten" | "senden" | null>(null);
   const abbruch = useRef<AbortController | null>(null);
   const pfad = { params: { path: { akte_id: akteId, dokument_id: dokumentId } } };
@@ -61,7 +86,8 @@ function Freigabe({
   }, [lade]);
 
   async function sende(v: Vorschau) {
-    if (v.anbieter === null || v.adresse === null || v.modell === null) return;
+    if (v.anbieter === null || v.adresse === null || v.modell === null || v.weise === null) return;
+    const weise = v.ganze_datei && ganzeDatei ? "pdf" : v.weise;
     const steuerung = new AbortController();
     abbruch.current = steuerung;
     setFehler(null);
@@ -71,7 +97,7 @@ function Freigabe({
         "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}/auslesen",
         {
           ...pfad,
-          body: { anbieter: v.anbieter, adresse: v.adresse, modell: v.modell },
+          body: { anbieter: v.anbieter, adresse: v.adresse, modell: v.modell, weise },
           parseAs: "stream",
           signal: steuerung.signal,
         },
@@ -103,6 +129,7 @@ function Freigabe({
   }
   const v = vorschau;
   const bereit = v.hindernis === null && !v.einrichten && v.weise !== null;
+  const alsDatei = v.ganze_datei && ganzeDatei;
   return (
     <section className="kern-stack" aria-labelledby="freigabe">
       <h2 className="kern-heading-medium" id="freigabe">
@@ -124,6 +151,7 @@ function Freigabe({
           [
             ["Dokument", v.dateiname],
             ["Seiten", v.seiten === null ? null : String(v.seiten)],
+            ["Ausgelesener Text", v.zeichen === null ? null : `${ZAHL.format(v.zeichen)} Zeichen`],
             ["Anbieter", v.anbieter === null ? null : NAMEN[v.anbieter]],
             ["Adresse", v.adresse],
             ["Modell", v.modell],
@@ -140,11 +168,34 @@ function Freigabe({
       </dl>
       {bereit && v.weise !== null && (
         <>
-          <p className="kern-body">
-            {GEHT_HINAUS[v.weise]} Das Modell sucht darin Absender, Aktenzeichen, Beträge, Zinsen,
+          {v.weise === "text" && (
+            <>
+              <AusgelesenerText texte={v.texte} />
+              <p className="kern-body">
+                Fehlt dort viel oder ist der Text nicht lesbar, findet auch das Modell nichts.
+              </p>
+            </>
+          )}
+          {v.ganze_datei && (
+            <div className="kern-form-check">
+              <input
+                id="ganze-datei"
+                type="checkbox"
+                className="kern-form-check__checkbox"
+                checked={ganzeDatei}
+                disabled={laeuft !== null}
+                onChange={(e) => setGanzeDatei(e.target.checked)}
+              />
+              <label className="kern-label" htmlFor="ganze-datei">
+                Stattdessen die ganze Datei senden
+              </label>
+            </div>
+          )}
+          <p className="kern-body" aria-live="polite">
+            {alsDatei ? GANZE_DATEI : GEHT_HINAUS[v.weise]} Das Modell sucht darin Absender, Aktenzeichen, Beträge, Zinsen,
             Zahlungen und Fristen. In die Akte kommt nur, was du danach einzeln übernimmst.
           </p>
-          {v.ohne_text.length > 0 && <Meldung art="info">{seitenText(v.ohne_text)}</Meldung>}
+          {!alsDatei && v.ohne_text.length > 0 && <Meldung art="info">{seitenText(v.ohne_text)}</Meldung>}
           <p className="fm-klein fm-leise">{v.abgrenzung}</p>
           <p role="status" className="kern-body">
             {laeuft === "vorbereiten" && "Das Dokument wird vorbereitet …"}

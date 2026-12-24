@@ -2,7 +2,9 @@
 """Was von einem Dokument an das Modell geht (Fachkonzept 11.1, E-67).
 
 Hat ein PDF eine Textebene, liest sie der eigene Rechner aus, und nur der Text geht hinaus. Ein
-Scan oder Foto geht als Datei, wenn der Anbieter das annimmt. Der Name der Datei geht nie mit.
+Scan oder Foto geht als Datei, wenn der Anbieter das annimmt. Taugt die Textebene nichts, etwa bei
+einem Scan mit einem Stempel als einzigem Text, kann die Person stattdessen die ganze Datei
+freigeben. Der Name der Datei geht nie mit.
 """
 
 import json
@@ -39,6 +41,11 @@ class Eingang:
     datei: bytes = field(repr=False)
     medientyp: Medientyp = "application/pdf"
 
+    @property
+    def zeichen(self) -> int:
+        """Umfang des Textes, der hinausgeht."""
+        return sum(len(text.strip()) for text in self.texte)
+
     def beitrag(self) -> PersonText:
         """Nachricht an das Modell, gekennzeichnet als nicht vertrauenswürdig (S4)."""
         if self.weise != "text":
@@ -56,8 +63,11 @@ class Eingang:
         )
 
 
-def bereite_vor(dokument: Dokument, daten: bytes) -> Eingang:
+def bereite_vor(dokument: Dokument, daten: bytes, *, ganze_datei: bool = False) -> Eingang:
     """Dokument auf dem eigenen Rechner lesen; ohne Verbindung nach außen.
+
+    ``ganze_datei`` sendet ein PDF auch dann als Datei, wenn es eine Textebene hat. Belege lassen
+    sich dann nicht prüfen: Wer so wählt, traut dem Text nicht.
 
     Raises:
         PdfNichtLesbarError: wenn sich ein PDF nicht lesen lässt.
@@ -67,7 +77,7 @@ def bereite_vor(dokument: Dokument, daten: bytes) -> Eingang:
     if art is not Dateiart.PDF:
         return Eingang("bild", 1, (), (), daten, medientyp)
     text = lies_pdftext(daten)
-    if text.hat_textebene:
+    if text.hat_textebene and not ganze_datei:
         return Eingang("text", len(text.seiten), text.ohne_text, text.seiten, b"")
     return Eingang("pdf", len(text.seiten), (), (), daten, medientyp)
 

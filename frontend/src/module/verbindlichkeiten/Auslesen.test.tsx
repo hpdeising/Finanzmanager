@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
 import { Auslesen } from "./Auslesen";
+import { HINWEIS_NEU } from "./Pruefansicht";
 
 const AKTE = "0b6c1e9e-8a8f-4c55-9a55-1f0d6f3c2b11";
 const DOKUMENT = "4f3e2d1c-0b9a-4876-9543-210fedcba987";
@@ -32,6 +33,9 @@ const vorschau = {
   seiten: 3,
   weise: "text",
   ohne_text: [2],
+  zeichen: 1234,
+  texte: ["Muster Inkasso", "", "Hauptforderung <b>1.000,00 EUR</b>"],
+  ganze_datei: false,
   anbieter: "mistral",
   adresse: "https://api.mistral.ai",
   modell: "beispielmodell",
@@ -126,6 +130,7 @@ function zeige(antworten: Record<string, unknown> = {}) {
     [`${BASIS}/auslesungen`]: [],
     [`GET ${LESEN}`]: vorschau,
     [`GET ${ERGEBNIS}`]: ansicht,
+    [`POST ${ERGEBNIS}/folgen`]: { hinweise: [] },
     [`${BASIS}/dokumente/${DOKUMENT}/inhalt`]: new Response("%PDF-1.7"),
     ...antworten,
   });
@@ -140,7 +145,8 @@ const OFFEN = {
 };
 
 const gesendet = (attrappe: ReturnType<typeof bildeApiNach>) =>
-  anfragen(attrappe).filter((a) => a.method !== "GET");
+  // Die Abfrage der Folgen ändert nichts.
+  anfragen(attrappe).filter((a) => a.method !== "GET" && !a.url.endsWith("/folgen"));
 
 const eintrag = (text: string) => screen.getByText(text).closest("li")!;
 
@@ -190,7 +196,36 @@ describe("Freigabe", () => {
       anbieter: "mistral",
       adresse: "https://api.mistral.ai",
       modell: "beispielmodell",
+      weise: "text",
     });
+  });
+
+  it("zeigt Umfang und Text, der hinausgeht", async () => {
+    const { container } = zeige();
+    expect(await screen.findByText("1.234 Zeichen")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ausgelesenen Text ansehen"));
+    // Text aus dem Dokument bleibt Text.
+    expect(screen.getByText("Hauptforderung <b>1.000,00 EUR</b>")).toBeTruthy();
+    expect(screen.queryByLabelText("Stattdessen die ganze Datei senden")).toBeNull();
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("sendet auf Wunsch die ganze Datei; vorgegeben ist der Text", async () => {
+    const { attrappe } = zeige({
+      [`GET ${LESEN}`]: { ...vorschau, ganze_datei: true },
+      [`POST ${LESEN}`]: strom({ art: "ende", auslesung_id: AUSLESUNG, meldung: null }),
+    });
+    const wahl = await screen.findByLabelText<HTMLInputElement>(
+      "Stattdessen die ganze Datei senden",
+    );
+    expect(wahl.checked).toBe(false);
+    expect(screen.getByText(/Der ganze Text dieses Dokuments geht/)).toBeTruthy();
+    fireEvent.click(wahl);
+    expect(screen.getByText(/Die ganze Datei geht an die Adresse oben/)).toBeTruthy();
+    expect(screen.queryByText(/enthält keinen Text und wird nicht/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Freigeben und auslesen" }));
+    await screen.findByRole("heading", { name: "Gefundene Werte" });
+    expect(await gesendet(attrappe)[0]!.json()).toMatchObject({ weise: "pdf" });
   });
 
   it("zeigt die Meldung, wenn es kein Ergebnis gibt", async () => {
@@ -321,6 +356,47 @@ describe("Prüfansicht", () => {
         },
       ],
     });
+  });
+
+  it("legt zu Vorhandenem nur zusätzlich an, wenn der Hinweis zu sehen war", async () => {
+    const hinweis = "Die Akte hat schon eine Zahlung. Mit dieser sind es zusammen 100,00 €.";
+    const { attrappe } = zeige({
+      ...OFFEN,
+      [`POST ${ERGEBNIS}/folgen`]: { hinweise: [hinweis] },
+      [`POST ${ERGEBNIS}/uebernehmen`]: { anzahl: 1 },
+    });
+    await screen.findByRole("heading", { name: "Gefundene Werte" });
+    expect(within(eintrag("50,00 €")).getByLabelText("Zusätzlich anlegen")).toBeTruthy();
+    expect(within(eintrag("1.000,00 €")).getByLabelText("Übernehmen")).toBeTruthy();
+    const zahlung = waehle("50,00 €");
+    // Schneller geklickt, als der Hinweis erscheint: Er kommt zuerst, übernommen wird nichts.
+    fireEvent.click(screen.getByRole("button", { name: "Einen Wert übernehmen" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(HINWEIS_NEU);
+    expect(zahlung.getByText(hinweis)).toBeTruthy();
+    expect(gesendet(attrappe)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Einen Wert übernehmen" }));
+    await screen.findByText(/Ein Wert ist in die Akte übernommen/);
+    expect(await gesendet(attrappe)[0]!.json()).toEqual({
+      eintraege: [
+        { art: "zahlung", inhalt: { datum: "2025-06-05", betrag: "50.00" }, zusaetzlich: true },
+      ],
+    });
+  });
+
+  it("nennt die Folgen schon vor dem Übernehmen, mit den geänderten Werten", async () => {
+    const { attrappe } = zeige({
+      ...OFFEN,
+      [`POST ${ERGEBNIS}/folgen`]: { hinweise: ["Mit dieser sind es zusammen 1.900,00 €."] },
+    });
+    await screen.findByRole("heading", { name: "Gefundene Werte" });
+    fireEvent.change(waehle("1.000,00 €").getByLabelText("Betrag in Euro"), {
+      target: { value: "900" },
+    });
+    await screen.findByText("Mit dieser sind es zusammen 1.900,00 €.");
+    expect(within(eintrag("1.000,00 €")).getByLabelText("Zusätzlich anlegen")).toBeTruthy();
+    const folgen = anfragen(attrappe).filter((a) => a.url.endsWith("/folgen"));
+    expect(folgen).toHaveLength(1);
+    expect(await folgen[0]!.json()).toMatchObject({ eintraege: [{ inhalt: { betrag: "900" } }] });
   });
 
   it("sagt, was noch fehlt, und sendet dann nichts", async () => {

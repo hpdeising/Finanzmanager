@@ -1944,8 +1944,11 @@ const AUSLESEN = {
   vorschau: {
     dateiname: "Schreiben Muster Inkasso.png",
     seiten: 1,
-    weise: "bild",
+    weise: "text",
     ohne_text: [],
+    zeichen: 312,
+    texte: ["Muster Inkasso GmbH\nBeispielweg 1, 12345 Musterstadt\nHauptforderung 1.000,00 EUR"],
+    ganze_datei: true,
     anbieter: "anderer",
     adresse: "http://host.docker.internal:11434/v1",
     modell: "beispielmodell",
@@ -1958,6 +1961,9 @@ const AUSLESEN = {
     <h2>Forderungsaufstellung</h2><p>Hauptforderung 1.000,00 EUR<br>Mahnkosten 20,00 EUR<br>
     Gesamt 1.030,00 EUR</p><p>Zinsen: 5 Prozentpunkte über dem Basiszinssatz seit 03.04.2025</p>
     <p>Bitte zahlen Sie bis zum 31.03.2026.</p></body>`,
+  folge:
+    "Die Akte hat schon eine Hauptforderung von 900,00 €. Mit dieser sind es zusammen 1.900,00 €." +
+    " Der vorhandene Betrag ändert sich dadurch nicht.",
   werte: [
     ["absender", "Muster Inkasso GmbH", "gleich", "Muster Inkasso GmbH", null],
     [
@@ -2067,6 +2073,7 @@ async function auslesenAblauf(browser) {
         vorbelegung: vorbelegung && { ...VORBELEGUNG_LEER, ...vorbelegung },
       })),
     }));
+    await antworte(`**/auslesungen/${auslesung.id}/folgen`, () => ({ hinweise: [AUSLESEN.folge] }));
     await anmelden(seite);
     const akte = await adresseDerAkte(seite);
     await oeffne(seite, `${akte}/dokumente`, null);
@@ -2074,6 +2081,7 @@ async function auslesenAblauf(browser) {
     await foto(seite, groesse, "akte-dokumente-auslesen");
     await oeffne(seite, `${akte}/auslesen/${dokument.id}`, "Schreiben auslesen");
     await seite.getByRole("button", { name: "Freigeben und auslesen" }).waitFor();
+    await seite.getByText("Ausgelesenen Text ansehen").click();
     await foto(seite, groesse, "auslesen-freigabe");
     ausgelesen = true;
     await seite.reload(); // gleiche Adresse: Öffnen allein lädt nicht neu
@@ -2081,6 +2089,7 @@ async function auslesenAblauf(browser) {
     await wahl.nth(1).check();
     await wahl.nth(3).check();
     await seite.getByRole("button", { name: "2 Werte übernehmen" }).waitFor();
+    await seite.getByText(AUSLESEN.folge).waitFor();
     await foto(seite, groesse, "auslesen-pruefen");
     for (const text of konsole) {
       melde(`Konsole beim Auslesen (${groesse.name}): ${text}`);

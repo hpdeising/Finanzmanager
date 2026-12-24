@@ -1089,12 +1089,23 @@
           "modell": {
             "title": "Modell",
             "type": "string"
+          },
+          "weise": {
+            "description": "Was hinausgeht, wie es bei der Freigabe dort stand.",
+            "enum": [
+              "text",
+              "pdf",
+              "bild"
+            ],
+            "title": "Weise",
+            "type": "string"
           }
         },
         "required": [
           "anbieter",
           "adresse",
-          "modell"
+          "modell",
+          "weise"
         ],
         "title": "AuslesenFreigabe",
         "type": "object"
@@ -1344,6 +1355,11 @@
             "title": "Einrichten",
             "type": "boolean"
           },
+          "ganze_datei": {
+            "description": "Ob sich statt des Textes auch die ganze Datei senden lässt.",
+            "title": "Ganze Datei",
+            "type": "boolean"
+          },
           "hindernis": {
             "anyOf": [
               {
@@ -1387,6 +1403,14 @@
             "description": "Null, wenn sich das Dokument nicht lesen lässt.",
             "title": "Seiten"
           },
+          "texte": {
+            "description": "Ausgelesener Text je Seite; leer ohne Textebene.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Texte",
+            "type": "array"
+          },
           "weise": {
             "anyOf": [
               {
@@ -1403,6 +1427,18 @@
             ],
             "description": "text: nur der Text der Seiten geht hinaus; pdf und bild: die ganze Datei.",
             "title": "Weise"
+          },
+          "zeichen": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Umfang des Textes, der hinausgeht; sonst null.",
+            "title": "Zeichen"
           }
         },
         "required": [
@@ -1410,6 +1446,9 @@
           "seiten",
           "weise",
           "ohne_text",
+          "zeichen",
+          "texte",
+          "ganze_datei",
           "anbieter",
           "adresse",
           "modell",

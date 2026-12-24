@@ -3,7 +3,8 @@
 
 Ablauf: Vorschau (nur auf dem eigenen Rechner), Freigabe eines Dokuments für genau einen Aufruf,
 Prüfansicht, Übernahme der gewählten Werte. Die Freigabe nennt Anbieter, Adresse und Modell so, wie
-sie angezeigt wurden; weicht die Einrichtung ab, wird nichts gesendet.
+sie angezeigt wurden, dazu ob der Text oder die ganze Datei hinausgeht; weicht etwas ab, wird nichts
+gesendet.
 
 Auslesen und übernehmen darf, wer die Akte bearbeiten darf; auslesen zudem nur, wer sie mit einem
 Sprachmodell besprechen darf (E-66). Ein Ergebnis sieht nur, wer es ausgelesen hat.
@@ -33,7 +34,7 @@ from app.kern.sicherheit import (
     Schluesselbund,
     schluesselbund_des_benutzers,
 )
-from app.kern.sprachmodell import Anbieter, AnbieterError
+from app.kern.sprachmodell import PDF_ANBIETER, Anbieter, AnbieterError
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import AngemeldetAbh, DokumentAblage, PersonAbh, Sitzung, StammdatenAbh
 from app.kern.web.abhaengigkeiten import Angemeldet
@@ -123,6 +124,11 @@ class AuslesenVorschau(BaseModel):
         description="text: nur der Text der Seiten geht hinaus; pdf und bild: die ganze Datei."
     )
     ohne_text: list[int] = Field(description="Seiten ohne Text; sie werden nicht ausgelesen.")
+    zeichen: int | None = Field(description="Umfang des Textes, der hinausgeht; sonst null.")
+    texte: list[str] = Field(description="Ausgelesener Text je Seite; leer ohne Textebene.")
+    ganze_datei: bool = Field(
+        description="Ob sich statt des Textes auch die ganze Datei senden lässt."
+    )
     anbieter: Anbieter | None
     adresse: str | None
     modell: str | None
@@ -139,6 +145,7 @@ class AuslesenFreigabe(BaseModel):
     anbieter: Anbieter
     adresse: str
     modell: str
+    weise: Weise = Field(description="Was hinausgeht, wie es bei der Freigabe dort stand.")
 
 
 class AuslesenBeginn(BaseModel):
@@ -370,6 +377,9 @@ def vorschau(
         seiten=None,
         weise=None,
         ohne_text=[],
+        zeichen=None,
+        texte=[],
+        ganze_datei=False,
         anbieter=None,
         adresse=None,
         modell=None,
@@ -387,12 +397,15 @@ def vorschau(
         "seiten": eingang.seiten,
         "weise": eingang.weise,
         "ohne_text": list(eingang.ohne_text),
+        "zeichen": eingang.zeichen if eingang.weise == "text" else None,
+        "texte": list(eingang.texte),
     }
     if einrichtung is not None:
         angaben |= {
             "anbieter": einrichtung.anbieter,
             "adresse": einrichtung.adresse,
             "modell": einrichtung.modell,
+            "ganze_datei": eingang.weise == "text" and einrichtung.anbieter in PDF_ANBIETER,
         }
     ergebnis = AuslesenVorschau.model_validate(ergebnis.model_dump() | angaben)
     if ergebnis.anbieter is not None:
@@ -464,6 +477,7 @@ async def lies_aus(
         ausgang=ausgang,
         dateien=dateien,
         dokument_id=dokument_id,
+        weise=freigabe.weise,
     )
     return Datenstrom(lauf, {"art": "beginn"}, lambda: LAUFENDE.beende(benutzer_id))
 

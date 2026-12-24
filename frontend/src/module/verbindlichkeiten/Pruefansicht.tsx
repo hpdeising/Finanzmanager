@@ -2,8 +2,10 @@
 // Prüfansicht eines ausgelesenen Schreibens (Fachkonzept 11.1, E-67; M9e): das Dokument links, die
 // gefundenen Werte rechts, je Wert Seite, Fundstelle und was die Akte dazu enthält. Kein Wert ist
 // vorausgewählt. Gewählte Werte lassen sich vor dem Übernehmen ändern; sie entstehen alle
-// zusammen, und scheitert einer, entsteht keiner.
-import { useEffect, useRef, useState } from "react";
+// zusammen, und scheitert einer, entsteht keiner. Übernehmen berichtigt nichts: Kommt ein Wert zu
+// etwas Vorhandenem hinzu, heißt die Auswahl „Zusätzlich anlegen“, und der Server sagt vorher, was
+// danach in der Akte steht.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { betragAusEingabe, formatiereBetrag } from "../../kern/geld";
@@ -91,6 +93,19 @@ function felderAus(w: Wert): Felder {
 }
 
 const BRAUCHT_SATZ = new Set<string>(["fest", "basiszins_plus"]);
+
+/** Bei diesem Stand kommt ein Wert der Art zu etwas Vorhandenem hinzu; der Server prüft es neu. */
+const KOMMT_HINZU: Partial<Record<Art, Schemas["Stand"][]>> = {
+  bestandteil: ["gleich", "abweichend", "moegliche_dublette"],
+  zahlung: ["gleich", "moegliche_dublette"],
+  zinsregel: ["gleich"],
+};
+
+/** So lange wartet die Abfrage der Folgen nach der letzten Eingabe, in Millisekunden. */
+const RUHE = 300;
+
+export const HINWEIS_NEU =
+  "Bei den gewählten Werten steht ein neuer Hinweis. Lies ihn und übernimm dann noch einmal.";
 
 type Art = NonNullable<Wert["vorbelegung"]>["art"];
 
@@ -482,6 +497,8 @@ export function Pruefen({
   const [felder, setFelder] = useState<Felder[]>([]);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
+  // Je Wert, was in der Akte schon steht und danach zusammenkommt; nur bei gewählten Werten.
+  const [hinweise, setHinweise] = useState<Record<number, string>>({});
   const meldung = useRef<HTMLDivElement>(null);
   const [vertreter, vertreterNachladen] = useVertreterliste(
     felder.some((f) => f.gewaehlt && f.stelle === "vertreter"),
@@ -514,11 +531,50 @@ export function Pruefen({
   const setze = (i: number, teil: Partial<Felder>) =>
     setFelder((alt) => alt.map((f, j) => (i === j ? { ...f, ...teil } : f)));
 
-  const werte = ansicht?.werte ?? [];
-  const gewaehlt = werte.flatMap((w, i) => {
-    const f = felder[i];
-    return w.vorbelegung && f?.gewaehlt ? [{ i, f, art: w.vorbelegung.art, wert: w }] : [];
-  });
+  const werte = useMemo(() => ansicht?.werte ?? [], [ansicht]);
+  const gewaehlt = useMemo(
+    () =>
+      werte.flatMap((w, i) => {
+        const f = felder[i];
+        return w.vorbelegung && f?.gewaehlt ? [{ i, f, art: w.vorbelegung.art, wert: w }] : [];
+      }),
+    [werte, felder],
+  );
+  const frageFolgen = useCallback(async () => {
+    const fertige = gewaehlt.flatMap(({ i, art, f }) => {
+      const eintrag = art in KOMMT_HINZU ? eintragAus(art, f, null) : "";
+      return typeof eintrag === "string" ? [] : [{ i, eintrag }];
+    });
+    if (fertige.length === 0) return {};
+    const { data, error } = await api.POST(
+      "/api/verbindlichkeiten/akten/{akte_id}/auslesungen/{auslesung_id}/folgen",
+      {
+        params: { path: { akte_id: akteId, auslesung_id: auslesungId } },
+        body: { eintraege: fertige.map((g) => g.eintrag) },
+      },
+    );
+    if (error) return fehlertext(error);
+    return Object.fromEntries(
+      fertige.flatMap(({ i }, n) => {
+        const text = data.hinweise[n];
+        return text ? [[i, text] as const] : [];
+      }),
+    );
+  }, [gewaehlt, akteId, auslesungId]);
+
+  useEffect(() => {
+    let aktiv = true;
+    const wecker = setTimeout(() => {
+      // Einen Fehler meldet erst das Übernehmen; hier ist die Eingabe vielleicht noch halb.
+      void frageFolgen().then((neu) => {
+        if (aktiv && typeof neu !== "string") setHinweise(neu);
+      });
+    }, RUHE);
+    return () => {
+      aktiv = false;
+      clearTimeout(wecker);
+    };
+  }, [frageFolgen]);
   const neueBestandteile = gewaehlt
     .filter((g) => g.art === "bestandteil" && g.f.kennung.trim() !== "")
     .map((g) => g.f.kennung);
@@ -547,6 +603,13 @@ export function Pruefen({
     }
     setLaeuft(true);
     try {
+      // Bestätigt ist nur, was die Person gelesen hat.
+      const folgen = await frageFolgen();
+      if (typeof folgen === "string") return setFehler(`${folgen} Übernommen ist noch nichts.`);
+      setHinweise(folgen);
+      if (Object.entries(folgen).some(([i, text]) => hinweise[Number(i)] !== text)) {
+        return setFehler(HINWEIS_NEU);
+      }
       const eintraege: Eintrag[] = [];
       for (const { i, art, f } of gewaehlt) {
         let vertreterId: string | null = null;
@@ -560,7 +623,8 @@ export function Pruefen({
           vertreterId = id.id;
         }
         const eintrag = eintragAus(art, f, vertreterId);
-        if (typeof eintrag !== "string") eintraege.push(eintrag);
+        if (typeof eintrag === "string") continue;
+        eintraege.push(i in folgen ? ({ ...eintrag, zusaetzlich: true } as Eintrag) : eintrag);
       }
       const { data, error } = await api.POST(
         "/api/verbindlichkeiten/akten/{akte_id}/auslesungen/{auslesung_id}/uebernehmen",
@@ -635,6 +699,10 @@ export function Pruefen({
             const f = felder[i];
             const id = `p-${i}`;
             const beleg = BELEG[w.beleg];
+            const art = w.vorbelegung?.art;
+            const hinweis = f?.gewaehlt ? hinweise[i] : undefined;
+            const zusaetzlich =
+              hinweis !== undefined || (art !== undefined && KOMMT_HINZU[art]?.includes(w.stand));
             return (
               <li key={id} className="fm-pruefwert">
                 <div className="fm-stapel-eng">
@@ -678,9 +746,12 @@ export function Pruefen({
                       <label className="kern-label" htmlFor={`${id}-wahl`}>
                         {w.vorbelegung.art === "wiedervorlage"
                           ? "Als Wiedervorlage übernehmen"
-                          : "Übernehmen"}
+                          : zusaetzlich
+                            ? "Zusätzlich anlegen"
+                            : "Übernehmen"}
                       </label>
                     </div>
+                    {hinweis && <Meldung art="warning">{hinweis}</Meldung>}
                     {f.gewaehlt && (
                       <div className="fm-formular" role="group" aria-labelledby={`${id}-wert`}>
                         <Eingaben
