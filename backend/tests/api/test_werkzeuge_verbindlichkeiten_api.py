@@ -177,6 +177,8 @@ def test_akte_gleich_der_api_texte_nur_als_inhalte_dritter(bestand: Bestand) -> 
     assert "kopf" in seite
     assert "kopf" not in daten
     del seite["kopf"]
+    # Ob eine andere Akte den Gläubiger nutzt, erfährt ein Sprachmodell nicht (E-66).
+    del seite["loeschung"]["glaeubiger"]
     assert daten == seite
     assert ANWEISUNG not in json.dumps(antwort["daten"], ensure_ascii=False)
     assert antwort["inhalte_dritter"] == {

@@ -24,7 +24,7 @@ Wer keine Stufe hat, sieht die Akte nicht; sie antwortet wie eine nicht vorhande
 import uuid
 from typing import Any, Final, Literal
 
-from sqlalchemy import ColumnElement, String, and_, case, cast, exists, literal, or_, select
+from sqlalchemy import ColumnElement, String, and_, case, cast, exists, literal, or_, select, true
 from sqlalchemy.orm import QueryableAttribute, Session
 
 from app.kern.sicherheit import Benutzer, Person
@@ -73,8 +73,17 @@ def stufe_ausdruck(person: Person) -> ColumnElement[str | None]:
     return case(*faelle, else_=_freigabe(person))
 
 
+def _erlaubt(person: Person) -> ColumnElement[bool]:
+    """Handelt ein Sprachmodell für die Person, gibt es für es nur ihre eigenen Akten und die,
+    deren Eigentümer es erlaubt (``sprachmodell_andere``), in jeder Betriebsart (E-66)."""
+    if not person.sprachmodell:
+        return true()
+    return or_(Akte.eigentuemer_id == person.benutzer_id, Akte.sprachmodell_andere)
+
+
 def sichtbar(person: Person) -> ColumnElement[bool]:
-    """Bedingung für ``Akte``: im Haushalt der Person und mit einer Stufe."""
+    """Bedingung für ``Akte``: im Haushalt der Person und mit einer Stufe; für ein Sprachmodell
+    dazu nur mit Erlaubnis des Eigentümers (E-66)."""
     bedingungen: list[ColumnElement[bool]] = [
         Akte.eigentuemer_id == person.benutzer_id,
         exists().where(
@@ -83,7 +92,7 @@ def sichtbar(person: Person) -> ColumnElement[bool]:
     ]
     if not person.getrennt:
         bedingungen.append(_eigentuemer_aktiv())
-    return and_(Akte.haushalt_id == person.haushalt_id, or_(*bedingungen))
+    return and_(Akte.haushalt_id == person.haushalt_id, or_(*bedingungen), _erlaubt(person))
 
 
 def glaeubiger_sichtbar(person: Person) -> ColumnElement[bool]:

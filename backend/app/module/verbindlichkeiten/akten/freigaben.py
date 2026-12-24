@@ -130,7 +130,8 @@ def uebertrage(
     """Akte an einen anderen Benutzer übertragen (E-54).
 
     Eine Freigabe an den neuen Eigentümer entfällt, er braucht sie nicht mehr. Der bisherige
-    Eigentümer behält nach Wahl eine Freigabe zum Lesen oder Bearbeiten oder keine.
+    Eigentümer behält nach Wahl eine Freigabe zum Lesen oder Bearbeiten oder keine. Ob andere
+    die Akte mit einem Sprachmodell besprechen dürfen, entscheidet der neue Eigentümer neu (E-66).
 
     Raises:
         AkteUnbekanntError, KeinRechtError: aus ``pruefe_recht``.
@@ -142,12 +143,32 @@ def uebertrage(
     session.execute(
         delete(AkteFreigabe).where(AkteFreigabe.akte_id == akte_id, AkteFreigabe.benutzer_id == an)
     )
-    session.execute(update(Akte).where(Akte.id == akte_id).values(eigentuemer_id=an))
+    session.execute(
+        update(Akte).where(Akte.id == akte_id).values(eigentuemer_id=an, sprachmodell_andere=False)
+    )
     if eigene_stufe != "keine":
         session.add(
             AkteFreigabe(akte_id=akte_id, benutzer_id=person.benutzer_id, stufe=eigene_stufe)
         )
     session.flush()
+    session.expire_all()
+
+
+def erlaube_sprachmodell(
+    session: Session, *, person: Person, akte_id: uuid.UUID, andere: bool
+) -> None:
+    """„Andere dürfen diese Akte mit einem Sprachmodell besprechen“ setzen oder zurücknehmen
+    (E-66). Gilt für den Chat und den MCP-Server; Rechte in der Oberfläche ändern sich nicht.
+
+    Raises:
+        AkteUnbekanntError, KeinRechtError: aus ``pruefe_recht``; nur der Eigentümer darf es.
+    """
+    pruefe_recht(session, person, akte_id, "eigentuemer")
+    session.execute(
+        update(Akte)
+        .where(Akte.id == akte_id, Akte.sprachmodell_andere.is_distinct_from(andere))
+        .values(sprachmodell_andere=andere)
+    )
     session.expire_all()
 
 
@@ -206,7 +227,7 @@ def uebertrage_akten_entfernter(
     uebertragen = session.execute(
         update(Akte)
         .where(Akte.haushalt_id == person.haushalt_id, Akte.eigentuemer_id == von)
-        .values(eigentuemer_id=an)
+        .values(eigentuemer_id=an, sprachmodell_andere=False)
         .returning(Akte.id)
     ).all()
     session.flush()

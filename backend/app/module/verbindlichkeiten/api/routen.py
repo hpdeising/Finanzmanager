@@ -76,6 +76,7 @@ from app.module.verbindlichkeiten.akten import (
     erfasse_schriftverkehr,
     erfasse_schriftverkehr_am_glaeubiger,
     erfasse_zahlung,
+    erlaube_sprachmodell,
     fehlende_angaben,
     festschreibe,
     festschreibungen,
@@ -168,6 +169,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     OeffentlichRechtlichEingabe,
     Parameter,
     SchriftverkehrEingabe,
+    SprachmodellErlaubnisEingabe,
     StatusAusgabe,
     TitelAusgabe,
     TitelEingabe,
@@ -1601,6 +1603,16 @@ def entziehe_freigabe(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.")
 
 
+@router.put("/akten/{akte_id}/sprachmodell", status_code=status.HTTP_204_NO_CONTENT)
+def erlaube_sprachmodell_anderer(
+    akte_id: uuid.UUID, eingabe: SprachmodellErlaubnisEingabe, session: Sitzung, person: PersonAbh
+) -> None:
+    """„Andere dürfen diese Akte mit einem Sprachmodell besprechen“, im Chat und über den
+    MCP-Server; nur der Eigentümer ändert es (E-66)."""
+    with _fachfehler():
+        erlaube_sprachmodell(session, person=person, akte_id=akte_id, andere=eingabe.andere)
+
+
 @router.post("/akten/{akte_id}/uebertragung", status_code=status.HTTP_204_NO_CONTENT)
 def uebertrage_akte(
     akte_id: uuid.UUID, eingabe: UebertragungEingabe, session: Sitzung, person: PersonAbh
@@ -1948,6 +1960,7 @@ def _detail(
         eroeffnet_am=inhalt.kopf.eroeffnet_am,
         verbraucherdarlehen=inhalt.verbraucherdarlehen,
         oeffentlich_rechtlich=inhalt.kopf.oeffentlich_rechtlich,
+        sprachmodell_andere=inhalt.kopf.sprachmodell_andere,
         parameter=Parameter(
             anrechnung=p.anrechnung,
             reihenfolge=list(p.reihenfolge) if p.reihenfolge is not None else None,

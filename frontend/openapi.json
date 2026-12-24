@@ -269,6 +269,11 @@
           "parameter": {
             "$ref": "#/components/schemas/Parameter"
           },
+          "sprachmodell_andere": {
+            "description": "Andere dürfen die Akte mit einem Sprachmodell besprechen (E-66).",
+            "title": "Sprachmodell Andere",
+            "type": "boolean"
+          },
           "status": {
             "anyOf": [
               {
@@ -362,6 +367,7 @@
           "eroeffnet_am",
           "verbraucherdarlehen",
           "oeffentlich_rechtlich",
+          "sprachmodell_andere",
           "parameter",
           "bestandteile",
           "ereignisse",
@@ -1396,6 +1402,33 @@
         "title": "BetriebsartEingabe",
         "type": "object"
       },
+      "ChatBeginn": {
+        "description": "Erstes Ereignis: Die Nachricht ist gespeichert.",
+        "properties": {
+          "art": {
+            "const": "beginn",
+            "title": "Art",
+            "type": "string"
+          },
+          "gespraech_id": {
+            "format": "uuid",
+            "title": "Gespraech Id",
+            "type": "string"
+          },
+          "nachricht_id": {
+            "format": "uuid",
+            "title": "Nachricht Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "gespraech_id",
+          "nachricht_id"
+        ],
+        "title": "ChatBeginn",
+        "type": "object"
+      },
       "ChatEinrichtungAusgabe": {
         "description": "Stand der eigenen Einrichtung. Vom Schlüssel nur, ob einer gespeichert ist.",
         "properties": {
@@ -1532,6 +1565,220 @@
           "anbieter"
         ],
         "title": "ChatEinrichtungEingabe",
+        "type": "object"
+      },
+      "ChatEnde": {
+        "description": "Letztes Ereignis. ``nachricht_id`` ist null, wenn die Antwort nicht gespeichert ist.",
+        "properties": {
+          "art": {
+            "const": "ende",
+            "title": "Art",
+            "type": "string"
+          },
+          "ausgabe_token": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ausgabe Token"
+          },
+          "eingabe_token": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eingabe Token"
+          },
+          "meldung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Warum die Antwort nicht vollständig ist.",
+            "title": "Meldung"
+          },
+          "nachricht_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nachricht Id"
+          },
+          "stand": {
+            "enum": [
+              "vollstaendig",
+              "abgebrochen",
+              "fehlgeschlagen"
+            ],
+            "title": "Stand",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "stand",
+          "nachricht_id",
+          "eingabe_token",
+          "ausgabe_token",
+          "meldung"
+        ],
+        "title": "ChatEnde",
+        "type": "object"
+      },
+      "ChatEreignis": {
+        "description": "Ein Ereignis des Datenstroms, je eine Zeile ``data:``.",
+        "discriminator": {
+          "mapping": {
+            "beginn": "#/components/schemas/ChatBeginn",
+            "ende": "#/components/schemas/ChatEnde",
+            "text": "#/components/schemas/ChatText",
+            "vorschlag": "#/components/schemas/ChatVorschlag",
+            "werkzeug": "#/components/schemas/ChatWerkzeug"
+          },
+          "propertyName": "art"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ChatBeginn"
+          },
+          {
+            "$ref": "#/components/schemas/ChatText"
+          },
+          {
+            "$ref": "#/components/schemas/ChatWerkzeug"
+          },
+          {
+            "$ref": "#/components/schemas/ChatVorschlag"
+          },
+          {
+            "$ref": "#/components/schemas/ChatEnde"
+          }
+        ],
+        "title": "ChatEreignis"
+      },
+      "ChatStand": {
+        "description": "Was die Oberfläche braucht, bevor jemand etwas schreibt.",
+        "properties": {
+          "abgrenzung": {
+            "description": "Hinweis zur Abgrenzung, wie beim MCP-Server (P-09).",
+            "title": "Abgrenzung",
+            "type": "string"
+          },
+          "eingerichtet": {
+            "description": "Der eigene Chat ist an und hat ein Modell.",
+            "title": "Eingerichtet",
+            "type": "boolean"
+          },
+          "erlaubt": {
+            "description": "Die Person darf die Akte mit einem Sprachmodell besprechen (E-66).",
+            "title": "Erlaubt",
+            "type": "boolean"
+          },
+          "gespraeche": {
+            "items": {
+              "$ref": "#/components/schemas/GespraechAusgabe"
+            },
+            "title": "Gespraeche",
+            "type": "array"
+          },
+          "modell": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modell"
+          }
+        },
+        "required": [
+          "eingerichtet",
+          "modell",
+          "erlaubt",
+          "abgrenzung",
+          "gespraeche"
+        ],
+        "title": "ChatStand",
+        "type": "object"
+      },
+      "ChatText": {
+        "description": "Nächstes Stück der Antwort.",
+        "properties": {
+          "art": {
+            "const": "text",
+            "title": "Art",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "text"
+        ],
+        "title": "ChatText",
+        "type": "object"
+      },
+      "ChatVorschlag": {
+        "description": "Das Modell hat einen Vorschlag angelegt; er wirkt erst, wenn die Person ihn übernimmt.",
+        "properties": {
+          "art": {
+            "const": "vorschlag",
+            "title": "Art",
+            "type": "string"
+          },
+          "vorschlag_id": {
+            "format": "uuid",
+            "title": "Vorschlag Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "vorschlag_id"
+        ],
+        "title": "ChatVorschlag",
+        "type": "object"
+      },
+      "ChatWerkzeug": {
+        "description": "Das Modell fragt Daten der Akte ab.",
+        "properties": {
+          "art": {
+            "const": "werkzeug",
+            "title": "Art",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "name"
+        ],
+        "title": "ChatWerkzeug",
         "type": "object"
       },
       "ChronikAbfrage": {
@@ -3109,6 +3356,39 @@
         "title": "Fristart",
         "type": "string"
       },
+      "GespraechAusgabe": {
+        "properties": {
+          "begonnen_am": {
+            "format": "date-time",
+            "title": "Begonnen Am",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "titel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Anfang der ersten Nachricht; null, wenn sie sich nicht lesen lässt.",
+            "title": "Titel"
+          }
+        },
+        "required": [
+          "id",
+          "begonnen_am",
+          "titel"
+        ],
+        "title": "GespraechAusgabe",
+        "type": "object"
+      },
       "GlaeubigerAenderung": {
         "additionalProperties": false,
         "description": "Alle Angaben eines Gläubigers; ersetzt die bisherigen (E-57, E-62).\n\nEine leere Angabe heißt „keine Angabe“. Die Notiz wird mit dem DEK verschlüsselt.",
@@ -4099,6 +4379,129 @@
         "title": "ModellwahlEingabe",
         "type": "object"
       },
+      "NachrichtAusgabe": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "ausgabe_token": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ausgabe Token"
+          },
+          "eingabe_token": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eingabe Token"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "rolle": {
+            "enum": [
+              "person",
+              "modell"
+            ],
+            "title": "Rolle",
+            "type": "string"
+          },
+          "stand": {
+            "enum": [
+              "vollstaendig",
+              "abgebrochen",
+              "fehlgeschlagen"
+            ],
+            "title": "Stand",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null, wenn sich die Nachricht nicht lesen lässt.",
+            "title": "Text"
+          },
+          "vorschlaege": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Vorschlaege",
+            "type": "array"
+          },
+          "werkzeuge": {
+            "description": "Namen der Werkzeuge, die das Modell aufrief.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Werkzeuge",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "rolle",
+          "stand",
+          "angelegt_am",
+          "text",
+          "werkzeuge",
+          "vorschlaege",
+          "eingabe_token",
+          "ausgabe_token"
+        ],
+        "title": "NachrichtAusgabe",
+        "type": "object"
+      },
+      "NachrichtEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "gespraech_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ohne Angabe beginnt ein neues Gespräch.",
+            "title": "Gespraech Id"
+          },
+          "text": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "NachrichtEingabe",
+        "type": "object"
+      },
       "Nachweis": {
         "description": "Ob ein Titel vorliegt oder der Gläubiger ihn nur behauptet (Kap. 4.5, E-59, P-28).",
         "enum": [
@@ -5052,6 +5455,21 @@
           "freigeschaltet"
         ],
         "title": "SprachmodellAusgabe",
+        "type": "object"
+      },
+      "SprachmodellErlaubnisEingabe": {
+        "additionalProperties": false,
+        "description": "„Andere dürfen diese Akte mit einem Sprachmodell besprechen“ (E-66).",
+        "properties": {
+          "andere": {
+            "title": "Andere",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "andere"
+        ],
+        "title": "SprachmodellErlaubnisEingabe",
         "type": "object"
       },
       "StandAusgabe": {
@@ -8506,6 +8924,212 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/chat": {
+      "get": {
+        "description": "Einrichtung, Erlaubnis und eigene Gespräche zur Akte; ohne Verbindung nach außen.",
+        "operationId": "stand_api_verbindlichkeiten_akten__akte_id__chat_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatStand"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stand",
+        "tags": [
+          "verbindlichkeiten",
+          "chat"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/chat/nachrichten": {
+      "post": {
+        "description": "Nachricht senden; die Antwort des Modells läuft als Datenstrom ein.\n\n``ZielAbh`` hat die Datenbankverbindung der Anfrage schon zurückgegeben; alles Weitere läuft\nin eigenen, kurzen Transaktionen.",
+        "operationId": "sende_api_verbindlichkeiten_akten__akte_id__chat_nachrichten_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NachrichtEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatEreignis",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sende",
+        "tags": [
+          "verbindlichkeiten",
+          "chat"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/chat/{gespraech_id}": {
+      "delete": {
+        "description": "Eigenes Gespräch endgültig löschen.",
+        "operationId": "loesche_gespraech_api_verbindlichkeiten_akten__akte_id__chat__gespraech_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gespraech_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Gespraech Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Gespraech",
+        "tags": [
+          "verbindlichkeiten",
+          "chat"
+        ]
+      },
+      "get": {
+        "description": "Nachrichten eines eigenen Gesprächs.",
+        "operationId": "lies_gespraech_api_verbindlichkeiten_akten__akte_id__chat__gespraech_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gespraech_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Gespraech Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NachrichtAusgabe"
+                  },
+                  "title": "Response Lies Gespraech Api Verbindlichkeiten Akten  Akte Id  Chat  Gespraech Id  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Gespraech",
+        "tags": [
+          "verbindlichkeiten",
+          "chat"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/chronik": {
       "post": {
         "description": "Alle Ereignisse der Akte nach Datum und Uhrzeit, filterbar nach Richtung (E-57); ab\nStufe ``lesen``.\n\nDie Texte des Schriftverkehrs werden nur im Speicher entschlüsselt und durchsucht, ohne\nSuchindex; die Suchbegriffe stehen im Rumpf der Anfrage (E-62). Die Antwort landet in\nkeinem Zwischenspeicher.",
@@ -9722,6 +10346,53 @@
           }
         },
         "summary": "Aendere Schriftverkehr Route",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/sprachmodell": {
+      "put": {
+        "description": "„Andere dürfen diese Akte mit einem Sprachmodell besprechen“, im Chat und über den\nMCP-Server; nur der Eigentümer ändert es (E-66).",
+        "operationId": "erlaube_sprachmodell_anderer_api_verbindlichkeiten_akten__akte_id__sprachmodell_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SprachmodellErlaubnisEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Erlaube Sprachmodell Anderer",
         "tags": [
           "verbindlichkeiten"
         ]

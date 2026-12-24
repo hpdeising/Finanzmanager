@@ -353,9 +353,16 @@ def test_unbekannte_akte_und_unbekannter_glaeubiger(
 # --- Rechte (Kap. 11.1) --------------------------------------------------------------------------
 
 
+def erlaube_sprachmodelle(b: Bestand) -> None:
+    """Ohne die Erlaubnis des Eigentümers gäbe es die Akte über MCP für Jonas nicht (E-66)."""
+    antwort = b.client.put(f"{V}/akten/{b.akte_id}/sprachmodell", json={"andere": True})
+    assert antwort.status_code == 204, antwort.text
+
+
 def test_nur_wo_die_person_bearbeiten_darf(umgebung: Umgebung, zu_zweit_getrennt: Bestand) -> None:
     b = zu_zweit_getrennt
     assert gib_frei(b.client, b.akte_id, "lesen").status_code == 204
+    erlaube_sprachmodelle(b)
     als(b.client, GAST)
     verbindung = zugang(umgebung, GAST_PASSWORT)
 
@@ -370,6 +377,7 @@ def test_sichtbar_nur_fuer_die_person_und_solange_sie_bearbeiten_darf(
 ) -> None:
     b = zu_zweit_getrennt
     assert gib_frei(b.client, b.akte_id, "bearbeiten").status_code == 204
+    erlaube_sprachmodelle(b)
     als(b.client, GAST)
     vorschlag_id = schlage_vor(
         zugang(umgebung, GAST_PASSWORT), "vorschlag_zahlung", akte_id=b.akte_id, **ZAHLUNG
