@@ -1681,7 +1681,7 @@ const UEBERSICHTSGROESSEN = [
 /** Karten der Übersicht je Spalte und Abschnitte darin, in ihrer Reihenfolge (Kap. 10). */
 const ANORDNUNG = {
   links: "Fristen|Wiedervorlagen|Nachwirkung|Raten",
-  rechts: "Liquidität|Verbindlichkeiten|Restschuld|Zinszuwachs|Status|Sicherung",
+  rechts: "Vermögen und Schulden|Liquidität|Verbindlichkeiten|Restschuld|Zinszuwachs|Status|Sicherung",
 };
 
 /** Ein Stand, bei dem die Sicherung seit Tagen ausbleibt; nur im Browser nachgebildet. */
