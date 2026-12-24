@@ -239,7 +239,7 @@ Stichtag = Annotated[date | None, Query(description="Stichtag; ohne Angabe heute
 
 
 @contextmanager
-def _fachfehler() -> Generator[None]:
+def fachfehler() -> Generator[None]:
     """Fachliche Fehler in HTTP-Antworten übersetzen; die Meldungen nennen keine Personendaten."""
     try:
         yield
@@ -302,7 +302,7 @@ def glaeubiger_liste(session: Session, person: Person) -> list[GlaeubigerAusgabe
 def neuer_glaeubiger(
     eingabe: GlaeubigerEingabe, session: Sitzung, anmeldung: AngemeldetAbh
 ) -> Angelegt:
-    with _fachfehler():
+    with fachfehler():
         return Angelegt(
             id=lege_glaeubiger_an(
                 session,
@@ -328,7 +328,7 @@ def lies_einen_glaeubiger(
     landet in keinem Zwischenspeicher.
     """
     antwort.headers["Cache-Control"] = "no-store"
-    with _fachfehler():
+    with fachfehler():
         return glaeubiger_detail(
             session,
             person,
@@ -378,7 +378,7 @@ def aendere_einen_glaeubiger(
     Ändern darf, wer ihn angelegt hat, und außerhalb von ``haushalt_getrennt`` jeder, solange
     dieser Benutzer aktiv ist; wer ihn nur über eine Akte sieht, bekommt 403.
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_glaeubiger(session, person, glaeubiger_id, aendern=True)
         aendere_glaeubiger(
             session,
@@ -403,7 +403,7 @@ def neuer_schriftverkehr_am_glaeubiger(
     """Schriftverkehr am Gläubiger erfassen, ohne Akte (E-57); für jeden, der den Gläubiger
     sieht. Der Eintrag gehört dem, der ihn anlegt; in ``haushalt_getrennt`` sieht nur er ihn.
     Der Text wird mit dem DEK verschlüsselt (E-62). Er wirkt auf keine Akte."""
-    with _fachfehler():
+    with fachfehler():
         return Angelegt(
             id=erfasse_schriftverkehr_am_glaeubiger(
                 session,
@@ -429,7 +429,7 @@ def aendere_schriftverkehr_am_glaeubiger_route(
 ) -> None:
     """Alle Angaben eines Schriftverkehrs am Gläubiger ersetzen (E-57); wer ihn sieht, darf
     ihn ändern."""
-    with _fachfehler():
+    with fachfehler():
         aendere_schriftverkehr_am_glaeubiger(
             session,
             person=person,
@@ -448,7 +448,7 @@ def loesche_schriftverkehr_am_glaeubiger_route(
     glaeubiger_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, person: PersonAbh
 ) -> None:
     """Schriftverkehr am Gläubiger löschen (E-57); seine Dokumente bleiben am Gläubiger."""
-    with _fachfehler():
+    with fachfehler():
         loesche_schriftverkehr_am_glaeubiger(
             session, person=person, glaeubiger_id=glaeubiger_id, ereignis_id=ereignis_id
         )
@@ -471,7 +471,7 @@ def chronik_am_glaeubiger(
     Zwischenspeicher.
     """
     antwort.headers["Cache-Control"] = "no-store"
-    with _fachfehler():
+    with fachfehler():
         return chronik_des_glaeubigers(
             session,
             person,
@@ -553,7 +553,7 @@ def wiedervorlagen_der_akte_route(
     Zwischenspeicher.
     """
     antwort.headers["Cache-Control"] = "no-store"
-    with _fachfehler():
+    with fachfehler():
         return wiedervorlagen_akte(
             session,
             person,
@@ -587,7 +587,7 @@ def neue_wiedervorlage_der_akte(
 ) -> Angelegt:
     """Wiedervorlage an der Akte anlegen (E-57); ab Stufe ``bearbeiten``. Sie wirkt auf nichts,
     was das Programm berechnet, und ist keine Frist mit Norm."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         return Angelegt(
             id=lege_wiedervorlage_an_der_akte_an(
@@ -613,7 +613,7 @@ def aendere_wiedervorlage_der_akte_route(
 ) -> None:
     """Alle Angaben einer Wiedervorlage ersetzen, auch erledigen (E-57); ab Stufe
     ``bearbeiten``."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         aendere_wiedervorlage_der_akte(
             session,
@@ -633,7 +633,7 @@ def loesche_wiedervorlage_der_akte_route(
 ) -> None:
     """Eine falsch angelegte Wiedervorlage löschen (E-57); ab Stufe ``bearbeiten``. Sonst wird
     sie erledigt."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_wiedervorlage_der_akte(
             session,
@@ -657,7 +657,7 @@ def wiedervorlagen_am_glaeubiger_route(
     Zwischenspeicher.
     """
     antwort.headers["Cache-Control"] = "no-store"
-    with _fachfehler():
+    with fachfehler():
         return wiedervorlagen_glaeubiger(
             session,
             person,
@@ -690,7 +690,7 @@ def neue_wiedervorlage_am_glaeubiger(
 ) -> Angelegt:
     """Wiedervorlage am Gläubiger anlegen (E-57); für jeden, der den Gläubiger sieht. Sie
     gehört dem, der sie anlegt."""
-    with _fachfehler():
+    with fachfehler():
         return Angelegt(
             id=lege_wiedervorlage_am_glaeubiger_an(
                 session,
@@ -716,7 +716,7 @@ def aendere_wiedervorlage_am_glaeubiger_route(
 ) -> None:
     """Alle Angaben einer Wiedervorlage am Gläubiger ersetzen, auch erledigen (E-57); wer sie
     sieht, darf sie ändern."""
-    with _fachfehler():
+    with fachfehler():
         aendere_wiedervorlage_am_glaeubiger(
             session,
             person=person,
@@ -735,7 +735,7 @@ def loesche_wiedervorlage_am_glaeubiger_route(
     glaeubiger_id: uuid.UUID, wiedervorlage_id: uuid.UUID, session: Sitzung, person: PersonAbh
 ) -> None:
     """Eine falsch angelegte Wiedervorlage am Gläubiger löschen (E-57)."""
-    with _fachfehler():
+    with fachfehler():
         loesche_wiedervorlage_am_glaeubiger(
             session, person=person, glaeubiger_id=glaeubiger_id, wiedervorlage_id=wiedervorlage_id
         )
@@ -757,7 +757,7 @@ def liste_vertreter(session: Sitzung, person: PersonAbh) -> list[VertreterAusgab
 def neuer_vertreter(
     eingabe: VertreterEingabe, session: Sitzung, anmeldung: AngemeldetAbh
 ) -> Angelegt:
-    with _fachfehler():
+    with fachfehler():
         return Angelegt(
             id=lege_vertreter_an(
                 session,
@@ -783,7 +783,7 @@ def lies_einen_vertreter(
     landet in keinem Zwischenspeicher.
     """
     antwort.headers["Cache-Control"] = "no-store"
-    with _fachfehler():
+    with fachfehler():
         bearbeiten = pruefe_vertreter(session, person, vertreter_id)
         daten = lies_vertreter(
             session,
@@ -819,7 +819,7 @@ def aendere_einen_vertreter(
     Ändern darf, wer ihn angelegt hat, und außerhalb von ``haushalt_getrennt`` jeder, solange
     dieser Benutzer aktiv ist; wer ihn nur über eine Akte sieht, bekommt 403.
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_vertreter(session, person, vertreter_id, aendern=True)
         aendere_vertreter(
             session,
@@ -907,7 +907,7 @@ def akten_zeilen(
 def neue_akte(eingabe: AkteEingabe, session: Sitzung, person: PersonAbh) -> Angelegt:
     """Neue Akte; sie gehört dem, der sie anlegt (E-54). Der Gläubiger muss für ihn sichtbar
     sein (Kap. 11.1, Rechte)."""
-    with _fachfehler():
+    with fachfehler():
         if (
             session.scalar(
                 select(Glaeubiger.id).where(
@@ -940,7 +940,7 @@ def lies_akte(
 ) -> AkteSeite:
     """Akte mit Berechnung, Fristen, Verjährung und Status zum Stichtag, dazu der Kopf der
     Aktenseite; ab Stufe ``lesen``."""
-    with _fachfehler():
+    with fachfehler():
         detail = akte_detail(session, person, stammdaten, akte_id, stichtag or heute())
         return AkteSeite(
             **dict(detail),
@@ -1056,7 +1056,7 @@ def lies_texte(
     Antwort landet in keinem Zwischenspeicher.
     """
     antwort.headers["Cache-Control"] = "no-store"
-    with _fachfehler():
+    with fachfehler():
         return aktentexte(
             session,
             person,
@@ -1098,7 +1098,7 @@ def schreibe_texte(
     aus (Kap. 1.2). Auch eine als irrtümlich angelegt geschlossene Akte nimmt sie an; E-46
     sperrt nur Ereignisse, Zahlungen und Bestandteile.
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         schreibe_aktentexte(
             session,
@@ -1119,7 +1119,7 @@ def kennzeichne_oeffentlich_rechtlich(
 ) -> None:
     """Kennzeichen öffentlich-rechtlich setzen oder entfernen (E-59, P-26); ab Stufe
     ``bearbeiten``. Auch eine als irrtümlich angelegt geschlossene Akte nimmt es an."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         setze_oeffentlich_rechtlich(session, akte_id=akte_id, wert=eingabe.oeffentlich_rechtlich)
 
@@ -1134,7 +1134,7 @@ def entferne_akte(
     ``akte_geschlossen`` geschlossen oder als irrtümlich angelegt (E-46). Nur der Eigentümer
     (E-54).
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "eigentuemer")
         loesche_akte(session, ablage, haushalt_id=person.haushalt_id, akte_id=akte_id)
 
@@ -1148,7 +1148,7 @@ def schliesse_als_irrtuemlich(akte_id: uuid.UUID, session: Sitzung, person: Pers
     Festschreibung (E-28), ohne Buchungen (dann löschen, E-45) und ein zweites Mal. Nur der
     Eigentümer (E-54).
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "eigentuemer")
         schliesse_irrtuemlich(
             session, haushalt_id=person.haushalt_id, akte_id=akte_id, heute=heute()
@@ -1159,7 +1159,7 @@ def schliesse_als_irrtuemlich(akte_id: uuid.UUID, session: Sitzung, person: Pers
 def neuer_bestandteil(
     akte_id: uuid.UUID, eingabe: BestandteilEingabe, session: Sitzung, person: PersonAbh
 ) -> Angelegt:
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         return Angelegt(
             id=lege_bestandteil_an(
@@ -1172,7 +1172,7 @@ def neuer_bestandteil(
 def neues_ereignis(
     akte_id: uuid.UUID, eingabe: EreignisEingabe, session: Sitzung, person: PersonAbh
 ) -> Angelegt:
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         if eingabe.vertreter_id is not None:
             pruefe_vertreter(session, person, eingabe.vertreter_id)
@@ -1186,7 +1186,7 @@ def neues_ereignis(
 def entferne_ereignis(
     akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, person: PersonAbh
 ) -> None:
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_ereignis(session, akte_id=akte_id, ereignis_id=ereignis_id)
 
@@ -1202,7 +1202,7 @@ def teile_nebenforderung(
     Transaktion; bestehende Buchungen bleiben unverändert. Liefert die ID des Ereignisses
     ``nebenforderung_aufgeteilt``.
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         return Angelegt(
             id=teile_nebenforderung_auf(
@@ -1222,7 +1222,7 @@ def markiere_als_vollstaendig(akte_id: uuid.UUID, session: Sitzung, person: Pers
     Das ist das Ereignis ``als_vollstaendig_markiert`` mit dem heutigen Tag; nichts wird
     überschrieben.
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         return Angelegt(id=markiere_vollstaendig(session, akte_id=akte_id, tag=heute()))
 
@@ -1282,7 +1282,7 @@ def neuer_schriftverkehr(
 ) -> Angelegt:
     """Schriftverkehr erfassen (E-57); ab Stufe ``bearbeiten``. Der Text wird mit dem DEK
     verschlüsselt (E-62). Er wirkt auf nichts, was das Programm berechnet."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         return Angelegt(
             id=erfasse_schriftverkehr(
@@ -1306,7 +1306,7 @@ def aendere_schriftverkehr_route(
 ) -> None:
     """Alle Angaben eines Schriftverkehrs ersetzen (E-57); ab Stufe ``bearbeiten``. Gelöscht
     wird er wie jedes Ereignis ohne Buchung."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         aendere_schriftverkehr(
             session,
@@ -1335,7 +1335,7 @@ def chronik(
     keinem Zwischenspeicher.
     """
     antwort.headers["Cache-Control"] = "no-store"
-    with _fachfehler():
+    with fachfehler():
         return chronik_der_akte(
             session,
             person,
@@ -1394,7 +1394,7 @@ def chronik_der_akte(
 def neue_zahlung(
     akte_id: uuid.UUID, eingabe: ZahlungEingabe, session: Sitzung, person: PersonAbh
 ) -> Angelegt:
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         zahlung = Zahlung(eingabe.datum, eingabe.betrag)
         return Angelegt(id=erfasse_zahlung(session, akte_id=akte_id, zahlung=zahlung))
@@ -1405,7 +1405,7 @@ def neue_zahlung(
 )
 def storno(akte_id: uuid.UUID, ereignis_id: uuid.UUID, session: Sitzung, person: PersonAbh) -> None:
     """Falsch erfasste Zahlung stornieren (Kap. 4.1); sie gilt danach als nie geschehen."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         storniere_zahlung(session, akte_id=akte_id, ereignis_id=ereignis_id)
 
@@ -1416,7 +1416,7 @@ def liste_festschreibungen(
 ) -> list[FestschreibungAusgabe]:
     """Festschreibungen der Akte nach Stichtag, mit gebuchten Beträgen je Konto und den
     Korrekturbuchungen (Kap. 4.5, 5.2 Schritt 7); ab Stufe ``lesen``."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "lesen")
         return [
             FestschreibungAusgabe(
@@ -1459,7 +1459,7 @@ def neue_festschreibung(
     nicht als vollständig markiert ist oder eine nicht aufgeteilte Nebenforderung hat, wird
     nicht festgeschrieben (409, E-65).
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         try:
             neu = festschreibe(
@@ -1486,7 +1486,7 @@ def neues_aktenzeichen(
     Den Vertreter muss der Benutzer sehen. Auch eine als irrtümlich angelegt geschlossene Akte
     nimmt es an.
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         if eingabe.vertreter_id is not None:
             pruefe_vertreter(session, person, eingabe.vertreter_id)
@@ -1509,7 +1509,7 @@ def entferne_aktenzeichen(
     akte_id: uuid.UUID, aktenzeichen_id: uuid.UUID, session: Sitzung, person: PersonAbh
 ) -> None:
     """Ein Aktenzeichen der Akte löschen (E-59); ab Stufe ``bearbeiten``."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_aktenzeichen(session, akte_id=akte_id, aktenzeichen_id=aktenzeichen_id)
 
@@ -1522,7 +1522,7 @@ def neuer_titel(
 
     Auch eine als irrtümlich angelegt geschlossene Akte nimmt ihn an, wie ein Aktenzeichen.
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         return Angelegt(
             id=lege_titel_an(
@@ -1543,7 +1543,7 @@ def aendere_einen_titel(
     person: PersonAbh,
 ) -> None:
     """Alle Angaben eines Titels ersetzen (E-59); ab Stufe ``bearbeiten``."""
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         aendere_titel(
             session, akte_id=akte_id, titel_id=titel_id, angaben=umwandlung.titelangaben(eingabe)
@@ -1558,7 +1558,7 @@ def entferne_titel(
 
     Verweist noch ein Ereignis auf ihn, lehnt die Schnittstelle mit 409 ab.
     """
-    with _fachfehler():
+    with fachfehler():
         pruefe_recht(session, person, akte_id, "bearbeiten")
         loesche_titel(session, akte_id=akte_id, titel_id=titel_id)
 
@@ -1571,7 +1571,7 @@ def liste_freigaben(
     akte_id: uuid.UUID, session: Sitzung, person: PersonAbh
 ) -> list[FreigabeAusgabe]:
     """Freigaben der Akte; nur für den Eigentümer."""
-    with _fachfehler():
+    with fachfehler():
         return [
             FreigabeAusgabe(benutzer_id=f.benutzer_id, anmeldename=f.anmeldename, stufe=f.stufe)
             for f in freigaben(session, person=person, akte_id=akte_id)
@@ -1587,7 +1587,7 @@ def setze_freigabe(
     person: PersonAbh,
 ) -> None:
     """Akte an einen anderen aktiven Benutzer freigeben oder die Stufe ändern."""
-    with _fachfehler():
+    with fachfehler():
         gib_frei(
             session, person=person, akte_id=akte_id, benutzer_id=benutzer_id, stufe=eingabe.stufe
         )
@@ -1598,7 +1598,7 @@ def entziehe_freigabe(
     akte_id: uuid.UUID, benutzer_id: uuid.UUID, session: Sitzung, person: PersonAbh
 ) -> None:
     """Freigabe entziehen; 404, wenn es keine gibt."""
-    with _fachfehler():
+    with fachfehler():
         if not entziehe(session, person=person, akte_id=akte_id, benutzer_id=benutzer_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.")
 
@@ -1609,7 +1609,7 @@ def erlaube_sprachmodell_anderer(
 ) -> None:
     """„Andere dürfen diese Akte mit einem Sprachmodell besprechen“, im Chat und über den
     MCP-Server; nur der Eigentümer ändert es (E-66)."""
-    with _fachfehler():
+    with fachfehler():
         erlaube_sprachmodell(session, person=person, akte_id=akte_id, andere=eingabe.andere)
 
 
@@ -1619,7 +1619,7 @@ def uebertrage_akte(
 ) -> None:
     """Akte an einen anderen aktiven Benutzer übertragen; die eigene Stufe danach wählt der
     bisherige Eigentümer (E-54)."""
-    with _fachfehler():
+    with fachfehler():
         uebertrage(
             session,
             person=person,
@@ -1633,7 +1633,7 @@ def uebertrage_akte(
 def liste_akten_entfernter(session: Sitzung, person: PersonAbh) -> list[AktenEntfernterAusgabe]:
     """Entfernte Personen mit der Zahl ihrer Akten, ohne die Akten selbst; nur für Verwalter
     (E-54, P-23)."""
-    with _fachfehler():
+    with fachfehler():
         return [
             AktenEntfernterAusgabe(
                 benutzer_id=e.benutzer_id, anmeldename=e.anmeldename, anzahl=e.anzahl
@@ -1651,7 +1651,7 @@ def uebertrage_akten_einer_entfernten_person(
 ) -> UebertragungEntfernterAusgabe:
     """Alle Akten einer entfernten Person ausdrücklich an einen aktiven Benutzer übertragen;
     nur für Verwalter, mit Eintrag im Audit-Log (E-54, P-23)."""
-    with _fachfehler():
+    with fachfehler():
         return UebertragungEntfernterAusgabe(
             anzahl=uebertrage_akten_entfernter(
                 session, person=person, von=benutzer_id, an=eingabe.an
@@ -1670,7 +1670,7 @@ def liste_vorschlaege(
 
     Vorgeschlagen werden nur Akten, die der Benutzer bearbeiten darf (Kap. 11.1, Rechte).
     """
-    with _fachfehler():
+    with fachfehler():
         sichtbarer_lauf(session, person, lauf_id)
         bearbeitbar = {a for a, s in stufen(session, person).items() if s != "lesen"}
         return [
@@ -1701,7 +1701,7 @@ def bestaetige_zeile(
     Zugeordnet wird nur an Akten, die der Benutzer bearbeiten darf, aus Läufen, die er sieht
     (Kap. 11.1, Rechte).
     """
-    with _fachfehler():
+    with fachfehler():
         sichtbare_zeile(session, person, zeile_id)
         for z in eingabe.zuordnungen:
             pruefe_recht(session, person, z.akte_id, "bearbeiten")

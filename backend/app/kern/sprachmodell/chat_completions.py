@@ -25,6 +25,7 @@ from typing import Any, Final
 from app.kern.sprachmodell.deutung import deute, deute_im_strom
 from app.kern.sprachmodell.fehler import AnbieterError, Fehlerart
 from app.kern.sprachmodell.gespraech import (
+    PDF_ANBIETER,
     Anlage,
     Beitrag,
     Ereignis,
@@ -71,7 +72,7 @@ def _anlage(anlage: Anlage, ziel: Ziel) -> Objekt:
     """
     if anlage.medientyp != "application/pdf":
         return {"type": "image_url", "image_url": {"url": anlage.data_url}}
-    if ziel.anbieter != "mistral":
+    if ziel.anbieter not in PDF_ANBIETER:
         raise AnbieterError(Fehlerart.PDF)
     return {"type": "document_url", "document_url": anlage.data_url}
 

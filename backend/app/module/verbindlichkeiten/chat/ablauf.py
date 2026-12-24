@@ -138,7 +138,7 @@ class Zugriff:
             session, self.benutzer_id, dek_der_sitzung(sitzung, self.token)
         )
 
-    def _oeffne(self, session: Session) -> tuple[Person, Schluesselbund]:
+    def oeffne(self, session: Session) -> tuple[Person, Schluesselbund]:
         """Sitzung, Einrichtung, Schlüsselversion und Recht an der Akte prüfen (S2).
 
         Raises:
@@ -159,14 +159,14 @@ class Zugriff:
     def pruefe(self) -> None:
         """Vor einer Anfrage an den Anbieter."""
         with self.fabrik() as session:
-            self._oeffne(session)
+            self.oeffne(session)
             session.commit()
 
     def rufe_auf(self, name: str, argumente: dict[str, Any]) -> tuple[str, tuple[uuid.UUID, ...]]:
         """Ein Werkzeug für die Akte des Gesprächs; gibt die Antwort als JSON und die IDs
         angelegter Vorschläge. Prüfung, Ausführung und Audit-Log sind eine Transaktion."""
         with self.fabrik() as session:
-            person, bund = self._oeffne(session)
+            person, bund = self.oeffne(session)
             werkzeug = self.register.werkzeug(name)
             if werkzeug is None:
                 raise NichtGefundenError
@@ -213,7 +213,7 @@ class Zugriff:
             return nachricht_id
 
 
-async def _im_thread[T](arbeit: Callable[[], T]) -> T:
+async def im_thread[T](arbeit: Callable[[], T]) -> T:
     """Datenbankarbeit in einem Thread. Ein Abbruch wartet auf ihr Ende: Eine Transaktion lässt
     sich nicht mittendrin verlassen, und ein angelegter Vorschlag gehört in den Verlauf."""
     aufgabe = asyncio.ensure_future(asyncio.to_thread(arbeit))
@@ -271,7 +271,7 @@ class Lauf:
         )
         nachricht_id = None
         try:
-            nachricht_id = await _im_thread(lambda: self._speichere(stand))
+            nachricht_id = await im_thread(lambda: self._speichere(stand))
         except Exception as fehler:
             _logger.error("Chat: Antwort nicht gespeichert, %s", type(fehler).__name__)
         finally:
@@ -301,7 +301,7 @@ class Lauf:
         beitraege: list[Beitrag] = list(self.beitraege)
         # Nach der letzten Runde darf das Modell noch einmal antworten, aber nichts abfragen.
         for runde in range(1, HOECHSTENS_RUNDEN + 3):
-            await _im_thread(self.zugriff.pruefe)
+            await im_thread(self.zugriff.pruefe)
             schluss = await self._schritt(leitung, beitraege, angaben)
             if schluss.grund is not Grund.WERKZEUGE:
                 self._pruefe_ende(schluss.grund)
@@ -377,7 +377,7 @@ class Lauf:
 
         bisher = len(self._vorschlaege)
         try:
-            text = await _im_thread(arbeit)
+            text = await im_thread(arbeit)
         except (BeendetError, asyncio.CancelledError):
             raise
         except NichtGefundenError:

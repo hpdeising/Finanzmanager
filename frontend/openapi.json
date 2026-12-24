@@ -743,6 +743,25 @@
         "title": "AktenzeichenEingabe",
         "type": "object"
       },
+      "AktenzeichenEintrag": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "const": "aktenzeichen",
+            "title": "Art",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/AktenzeichenEingabe"
+          }
+        },
+        "required": [
+          "art",
+          "inhalt"
+        ],
+        "title": "AktenzeichenEintrag",
+        "type": "object"
+      },
       "Ampel": {
         "enum": [
           "gruen",
@@ -969,6 +988,263 @@
         ],
         "title": "AufteilungEingabe",
         "type": "object"
+      },
+      "AuslesenBeginn": {
+        "description": "Erstes Ereignis: Das Dokument wird vorbereitet.",
+        "properties": {
+          "art": {
+            "const": "beginn",
+            "title": "Art",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art"
+        ],
+        "title": "AuslesenBeginn",
+        "type": "object"
+      },
+      "AuslesenEnde": {
+        "description": "Letztes Ereignis; ``auslesung_id`` ist null, wenn es kein Ergebnis gibt.",
+        "properties": {
+          "art": {
+            "const": "ende",
+            "title": "Art",
+            "type": "string"
+          },
+          "auslesung_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auslesung Id"
+          },
+          "meldung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meldung"
+          }
+        },
+        "required": [
+          "art",
+          "auslesung_id",
+          "meldung"
+        ],
+        "title": "AuslesenEnde",
+        "type": "object"
+      },
+      "AuslesenEreignis": {
+        "description": "Ein Ereignis des Datenstroms, je eine Zeile ``data:``.",
+        "discriminator": {
+          "mapping": {
+            "beginn": "#/components/schemas/AuslesenBeginn",
+            "ende": "#/components/schemas/AuslesenEnde",
+            "gesendet": "#/components/schemas/AuslesenGesendet"
+          },
+          "propertyName": "art"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AuslesenBeginn"
+          },
+          {
+            "$ref": "#/components/schemas/AuslesenGesendet"
+          },
+          {
+            "$ref": "#/components/schemas/AuslesenEnde"
+          }
+        ],
+        "title": "AuslesenEreignis"
+      },
+      "AuslesenFreigabe": {
+        "additionalProperties": false,
+        "description": "Freigabe für genau einen Aufruf, mit den Angaben aus der Vorschau.",
+        "properties": {
+          "adresse": {
+            "title": "Adresse",
+            "type": "string"
+          },
+          "anbieter": {
+            "enum": [
+              "anthropic",
+              "google",
+              "mistral",
+              "openai",
+              "anderer"
+            ],
+            "title": "Anbieter",
+            "type": "string"
+          },
+          "modell": {
+            "title": "Modell",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anbieter",
+          "adresse",
+          "modell"
+        ],
+        "title": "AuslesenFreigabe",
+        "type": "object"
+      },
+      "AuslesenGesendet": {
+        "description": "Das Dokument geht jetzt an den Anbieter.",
+        "properties": {
+          "art": {
+            "const": "gesendet",
+            "title": "Art",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art"
+        ],
+        "title": "AuslesenGesendet",
+        "type": "object"
+      },
+      "AuslesenVorschau": {
+        "description": "Was vor der Freigabe dort steht (E-67). Bis dahin verlässt nichts den Rechner.",
+        "properties": {
+          "abgrenzung": {
+            "title": "Abgrenzung",
+            "type": "string"
+          },
+          "adresse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adresse"
+          },
+          "anbieter": {
+            "anyOf": [
+              {
+                "enum": [
+                  "anthropic",
+                  "google",
+                  "mistral",
+                  "openai",
+                  "anderer"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anbieter"
+          },
+          "dateiname": {
+            "title": "Dateiname",
+            "type": "string"
+          },
+          "einrichten": {
+            "description": "Der Chat ist nicht eingerichtet oder ohne Modell.",
+            "title": "Einrichten",
+            "type": "boolean"
+          },
+          "hindernis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Warum sich das Dokument nicht auslesen lässt.",
+            "title": "Hindernis"
+          },
+          "modell": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modell"
+          },
+          "ohne_text": {
+            "description": "Seiten ohne Text; sie werden nicht ausgelesen.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ohne Text",
+            "type": "array"
+          },
+          "seiten": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null, wenn sich das Dokument nicht lesen lässt.",
+            "title": "Seiten"
+          },
+          "weise": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text",
+                  "pdf",
+                  "bild"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "text: nur der Text der Seiten geht hinaus; pdf und bild: die ganze Datei.",
+            "title": "Weise"
+          }
+        },
+        "required": [
+          "dateiname",
+          "seiten",
+          "weise",
+          "ohne_text",
+          "anbieter",
+          "adresse",
+          "modell",
+          "hindernis",
+          "einrichten",
+          "abgrenzung"
+        ],
+        "title": "AuslesenVorschau",
+        "type": "object"
+      },
+      "Beleg": {
+        "description": "Ergebnis der Prüfung einer Fundstelle.",
+        "enum": [
+          "gefunden",
+          "nicht_gefunden",
+          "wert_fehlt",
+          "ungeprueft"
+        ],
+        "title": "Beleg",
+        "type": "string"
       },
       "BelegEingabe": {
         "properties": {
@@ -1317,6 +1593,25 @@
           "betrag"
         ],
         "title": "BestandteilEingabe",
+        "type": "object"
+      },
+      "BestandteilEintrag": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "const": "bestandteil",
+            "title": "Art",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/BestandteilEingabe"
+          }
+        },
+        "required": [
+          "art",
+          "inhalt"
+        ],
+        "title": "BestandteilEintrag",
         "type": "object"
       },
       "Bestandteilart": {
@@ -2151,6 +2446,40 @@
         ],
         "title": "Dateiart",
         "type": "string"
+      },
+      "DatumEintrag": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "const": "datum_schreiben",
+            "title": "Art",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/DatumSchreiben"
+          }
+        },
+        "required": [
+          "art",
+          "inhalt"
+        ],
+        "title": "DatumEintrag",
+        "type": "object"
+      },
+      "DatumSchreiben": {
+        "additionalProperties": false,
+        "properties": {
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag"
+        ],
+        "title": "DatumSchreiben",
+        "type": "object"
       },
       "DokumentAusgabe": {
         "properties": {
@@ -4644,6 +4973,32 @@
         "title": "OeffentlichRechtlichEingabe",
         "type": "object"
       },
+      "OffeneAuslesung": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "dokument_id": {
+            "format": "uuid",
+            "title": "Dokument Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "dokument_id",
+          "angelegt_am"
+        ],
+        "title": "OffeneAuslesung",
+        "type": "object"
+      },
       "OffenerVorschlagAusgabe": {
         "description": "Ein offener Vorschlag für die Seite „Vorschläge“.\n\n``inhalt`` sind die Angaben, wie sie das Erfassen erwartet: Beträge als Text, Daten nach\nISO 8601. ``null``, wenn er sich nicht lesen lässt; übernehmen lässt er sich dann nicht,\nverwerfen schon.",
         "properties": {
@@ -4861,6 +5216,142 @@
           "name"
         ],
         "title": "PostanschriftDaten",
+        "type": "object"
+      },
+      "Pruefansicht": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "bestandteile": {
+            "description": "Vorhandene Bestandteile für eine Zinsregel.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Bestandteile",
+            "type": "array"
+          },
+          "dokument_id": {
+            "format": "uuid",
+            "title": "Dokument Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "summe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SummeAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null, wenn das Schreiben keine Gesamtsumme oder keine Teile nennt."
+          },
+          "werte": {
+            "items": {
+              "$ref": "#/components/schemas/PruefwertAusgabe"
+            },
+            "title": "Werte",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "dokument_id",
+          "angelegt_am",
+          "summe",
+          "werte",
+          "bestandteile"
+        ],
+        "title": "Pruefansicht",
+        "type": "object"
+      },
+      "PruefwertAusgabe": {
+        "description": "Ein gefundener Wert neben dem, was die Akte dazu enthält.",
+        "properties": {
+          "beleg": {
+            "$ref": "#/components/schemas/Beleg"
+          },
+          "fundstelle": {
+            "title": "Fundstelle",
+            "type": "string"
+          },
+          "gruppe": {
+            "enum": [
+              "absender",
+              "aktenzeichen",
+              "datum",
+              "hauptforderung",
+              "kosten",
+              "zinsbetrag",
+              "zinssatz",
+              "zahlung",
+              "frist",
+              "gesamtsumme"
+            ],
+            "title": "Gruppe",
+            "type": "string"
+          },
+          "in_akte": {
+            "items": {
+              "type": "string"
+            },
+            "title": "In Akte",
+            "type": "array"
+          },
+          "seite": {
+            "title": "Seite",
+            "type": "integer"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Stand"
+          },
+          "vorbelegung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__module__verbindlichkeiten__api__auslesen__VorbelegungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null, wenn sich dieser Wert nicht übernehmen lässt."
+          },
+          "wert": {
+            "title": "Wert",
+            "type": "string"
+          },
+          "zusatz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zusatz"
+          }
+        },
+        "required": [
+          "gruppe",
+          "wert",
+          "zusatz",
+          "seite",
+          "fundstelle",
+          "beleg",
+          "stand",
+          "in_akte",
+          "vorbelegung"
+        ],
+        "title": "PruefwertAusgabe",
         "type": "object"
       },
       "RatenWidgetZeile": {
@@ -5513,6 +6004,17 @@
         "title": "SprachmodellErlaubnisEingabe",
         "type": "object"
       },
+      "Stand": {
+        "description": "Verhältnis eines gefundenen Werts zur Akte.",
+        "enum": [
+          "neu",
+          "gleich",
+          "abweichend",
+          "moegliche_dublette"
+        ],
+        "title": "Stand",
+        "type": "string"
+      },
       "StandAusgabe": {
         "description": "Ein Stand mit entschlüsselter Notiz (E-62).",
         "properties": {
@@ -5928,6 +6430,55 @@
         "title": "Stelle",
         "type": "string"
       },
+      "SummeAusgabe": {
+        "properties": {
+          "differenz": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Differenz",
+            "type": "string"
+          },
+          "genannt": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Genannt",
+            "type": "string"
+          },
+          "stimmt": {
+            "title": "Stimmt",
+            "type": "boolean"
+          },
+          "teile": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Teile",
+            "type": "string"
+          },
+          "zahlungen": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Zahlungen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "teile",
+          "zahlungen",
+          "genannt",
+          "differenz",
+          "stimmt"
+        ],
+        "title": "SummeAusgabe",
+        "type": "object"
+      },
       "Tageszaehlung": {
         "description": "Aktenparameter ``tageszaehlung`` (Kap. 5.1, E-22, E-31, E-34).",
         "enum": [
@@ -6123,6 +6674,69 @@
           "gruende"
         ],
         "title": "TrefferAusgabe",
+        "type": "object"
+      },
+      "UebernahmeEingabe": {
+        "additionalProperties": false,
+        "description": "Die gewählten Werte, so wie die Person sie bestätigt hat.",
+        "properties": {
+          "eintraege": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "aktenzeichen": "#/components/schemas/AktenzeichenEintrag",
+                  "bestandteil": "#/components/schemas/BestandteilEintrag",
+                  "datum_schreiben": "#/components/schemas/DatumEintrag",
+                  "wiedervorlage": "#/components/schemas/WiedervorlageEintrag",
+                  "zahlung": "#/components/schemas/ZahlungEintrag",
+                  "zinsregel": "#/components/schemas/ZinsregelEintrag"
+                },
+                "propertyName": "art"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/BestandteilEintrag"
+                },
+                {
+                  "$ref": "#/components/schemas/ZinsregelEintrag"
+                },
+                {
+                  "$ref": "#/components/schemas/AktenzeichenEintrag"
+                },
+                {
+                  "$ref": "#/components/schemas/ZahlungEintrag"
+                },
+                {
+                  "$ref": "#/components/schemas/WiedervorlageEintrag"
+                },
+                {
+                  "$ref": "#/components/schemas/DatumEintrag"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Eintraege",
+            "type": "array"
+          }
+        },
+        "required": [
+          "eintraege"
+        ],
+        "title": "UebernahmeEingabe",
+        "type": "object"
+      },
+      "Uebernommen": {
+        "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "anzahl"
+        ],
+        "title": "Uebernommen",
         "type": "object"
       },
       "UebertragungEingabe": {
@@ -6763,37 +7377,6 @@
         "title": "Vertreterart",
         "type": "string"
       },
-      "VorbelegungAusgabe": {
-        "properties": {
-          "empfaenger": {
-            "items": {
-              "$ref": "#/components/schemas/EmpfaengervorschlagAusgabe"
-            },
-            "title": "Empfaenger",
-            "type": "array"
-          },
-          "felder": {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ]
-            },
-            "title": "Felder",
-            "type": "object"
-          }
-        },
-        "required": [
-          "empfaenger",
-          "felder"
-        ],
-        "title": "VorbelegungAusgabe",
-        "type": "object"
-      },
       "VorschlagAusgabe": {
         "description": "Zuordnungsvorschlag für eine offene Importzeile (Kap. 8, Schritt 4).\n\n``vorgeschlagene_akte_id`` fehlt, wenn manuell zuzuordnen ist (Kap. 5.3).",
         "properties": {
@@ -7030,6 +7613,25 @@
         "title": "WiedervorlageEingabe",
         "type": "object"
       },
+      "WiedervorlageEintrag": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "const": "wiedervorlage",
+            "title": "Art",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/WiedervorlageEingabe"
+          }
+        },
+        "required": [
+          "art",
+          "inhalt"
+        ],
+        "title": "WiedervorlageEintrag",
+        "type": "object"
+      },
       "WiedervorlageWidgetZeile": {
         "description": "Eine offene Wiedervorlage; ``akte`` fehlt bei einer Wiedervorlage am Gläubiger.",
         "properties": {
@@ -7141,6 +7743,25 @@
         "title": "ZahlungEingabe",
         "type": "object"
       },
+      "ZahlungEintrag": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "const": "zahlung",
+            "title": "Art",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/ZahlungEingabe"
+          }
+        },
+        "required": [
+          "art",
+          "inhalt"
+        ],
+        "title": "ZahlungEintrag",
+        "type": "object"
+      },
       "ZeileAusgabe": {
         "description": "Zahlungskandidat (Kap. 8): eine Belastung; ``datum`` ist die Wertstellung nach E-39.",
         "properties": {
@@ -7249,6 +7870,44 @@
         ],
         "title": "Zinsbeginn",
         "type": "string"
+      },
+      "ZinsregelAnBestandteil": {
+        "additionalProperties": false,
+        "properties": {
+          "bestandteil": {
+            "description": "Kennung eines vorhandenen oder hier neuen Bestandteils.",
+            "title": "Bestandteil",
+            "type": "string"
+          },
+          "regel": {
+            "$ref": "#/components/schemas/ZinsregelSchema"
+          }
+        },
+        "required": [
+          "bestandteil",
+          "regel"
+        ],
+        "title": "ZinsregelAnBestandteil",
+        "type": "object"
+      },
+      "ZinsregelEintrag": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "const": "zinsregel",
+            "title": "Art",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/ZinsregelAnBestandteil"
+          }
+        },
+        "required": [
+          "art",
+          "inhalt"
+        ],
+        "title": "ZinsregelEintrag",
+        "type": "object"
       },
       "ZinsregelSchema": {
         "additionalProperties": false,
@@ -7425,6 +8084,222 @@
           "betrag"
         ],
         "title": "ZuordnungEingabe",
+        "type": "object"
+      },
+      "app__module__verbindlichkeiten__api__auslesen__VorbelegungAusgabe": {
+        "description": "Womit das Formular beginnt; null heißt, die Person ergänzt es.",
+        "properties": {
+          "ab": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ab"
+          },
+          "aktenzeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aktenzeichen"
+          },
+          "art": {
+            "enum": [
+              "bestandteil",
+              "zinsregel",
+              "aktenzeichen",
+              "zahlung",
+              "wiedervorlage",
+              "datum_schreiben"
+            ],
+            "title": "Art",
+            "type": "string"
+          },
+          "bestandteilart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bestandteilart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betrag"
+          },
+          "betreff": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betreff"
+          },
+          "bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bis"
+          },
+          "kategorie": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Wiedervorlagekategorie"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kennung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kennung"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "satz": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Satz"
+          },
+          "stelle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stelle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "zinsregeltyp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zinsregeltyp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "art",
+          "kennung",
+          "bestandteilart",
+          "betrag",
+          "tag",
+          "zinsregeltyp",
+          "satz",
+          "ab",
+          "bis",
+          "stelle",
+          "aktenzeichen",
+          "kategorie",
+          "betreff",
+          "notiz"
+        ],
+        "title": "VorbelegungAusgabe",
+        "type": "object"
+      },
+      "app__module__verbindlichkeiten__api__schreiben__VorbelegungAusgabe": {
+        "properties": {
+          "empfaenger": {
+            "items": {
+              "$ref": "#/components/schemas/EmpfaengervorschlagAusgabe"
+            },
+            "title": "Empfaenger",
+            "type": "array"
+          },
+          "felder": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "title": "Felder",
+            "type": "object"
+          }
+        },
+        "required": [
+          "empfaenger",
+          "felder"
+        ],
+        "title": "VorbelegungAusgabe",
         "type": "object"
       }
     }
@@ -8934,6 +9809,221 @@
         ]
       }
     },
+    "/api/verbindlichkeiten/akten/{akte_id}/auslesungen": {
+      "get": {
+        "description": "Eigene Ergebnisse zur Akte, deren Prüfung noch offen ist.",
+        "operationId": "liste_auslesungen_api_verbindlichkeiten_akten__akte_id__auslesungen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OffeneAuslesung"
+                  },
+                  "title": "Response Liste Auslesungen Api Verbindlichkeiten Akten  Akte Id  Auslesungen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Auslesungen",
+        "tags": [
+          "verbindlichkeiten",
+          "auslesen"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/auslesungen/{auslesung_id}": {
+      "delete": {
+        "description": "Ergebnis verwerfen; an der Akte ändert sich nichts.",
+        "operationId": "verwirf_api_verbindlichkeiten_akten__akte_id__auslesungen__auslesung_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "auslesung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Auslesung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verwirf",
+        "tags": [
+          "verbindlichkeiten",
+          "auslesen"
+        ]
+      },
+      "get": {
+        "description": "Gefundene Werte neben den heutigen Werten der Akte; ändert nichts.",
+        "operationId": "pruefansicht_api_verbindlichkeiten_akten__akte_id__auslesungen__auslesung_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "auslesung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Auslesung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pruefansicht"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pruefansicht",
+        "tags": [
+          "verbindlichkeiten",
+          "auslesen"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/auslesungen/{auslesung_id}/uebernehmen": {
+      "post": {
+        "description": "Gewählte Werte eintragen und die Prüfung abschließen; alles oder nichts.\n\nBestandteile entstehen zuerst, damit eine Zinsregel sie nennen kann.",
+        "operationId": "uebernimm_api_verbindlichkeiten_akten__akte_id__auslesungen__auslesung_id__uebernehmen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "auslesung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Auslesung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UebernahmeEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uebernommen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uebernimm",
+        "tags": [
+          "verbindlichkeiten",
+          "auslesen"
+        ]
+      }
+    },
     "/api/verbindlichkeiten/akten/{akte_id}/bestandteile": {
       "post": {
         "operationId": "neuer_bestandteil_api_verbindlichkeiten_akten__akte_id__bestandteile_post",
@@ -9430,6 +10520,125 @@
         "tags": [
           "verbindlichkeiten",
           "dokumente"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/dokumente/{dokument_id}/auslesen": {
+      "get": {
+        "description": "Dokument und Ziel vor der Freigabe; liest das PDF nur auf dem eigenen Rechner.",
+        "operationId": "vorschau_api_verbindlichkeiten_akten__akte_id__dokumente__dokument_id__auslesen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuslesenVorschau"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vorschau",
+        "tags": [
+          "verbindlichkeiten",
+          "auslesen"
+        ]
+      },
+      "post": {
+        "description": "Ein freigegebenes Dokument senden; der Datenstrom meldet Senden und Ende.\n\nSchließt der Browser die Verbindung, endet auch die Anfrage beim Anbieter, und es entsteht\nkein Ergebnis. Je Person läuft höchstens eine Antwort, zusammen mit dem Chat.",
+        "operationId": "lies_aus_api_verbindlichkeiten_akten__akte_id__dokumente__dokument_id__auslesen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuslesenFreigabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuslesenEreignis",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Aus",
+        "tags": [
+          "verbindlichkeiten",
+          "auslesen"
         ]
       }
     },
@@ -10181,7 +11390,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VorbelegungAusgabe"
+                  "$ref": "#/components/schemas/app__module__verbindlichkeiten__api__schreiben__VorbelegungAusgabe"
                 }
               }
             },

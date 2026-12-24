@@ -17,7 +17,7 @@ import uuid
 from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Annotated, Any, Final, Literal, override
+from typing import Annotated, Any, Final, Literal, Protocol, override
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -184,6 +184,16 @@ class Laufende:
 LAUFENDE: Final = Laufende()
 
 
+class Laeufer(Protocol):
+    """Was hinter einem Datenstrom läuft: eine Antwort im Chat oder das Auslesen eines Schreibens
+    (E-67)."""
+
+    @property
+    def ereignisse(self) -> asyncio.Queue[dict[str, Any] | None]: ...
+
+    async def laufe(self) -> None: ...
+
+
 class Datenstrom(StreamingResponse):
     """Antwort als Datenstrom; endet die Verbindung zum Browser, endet auch der Lauf.
 
@@ -193,7 +203,7 @@ class Datenstrom(StreamingResponse):
 
     media_type = "text/event-stream"
 
-    def __init__(self, lauf: Lauf, beginn: dict[str, Any], danach: Callable[[], None]) -> None:
+    def __init__(self, lauf: Laeufer, beginn: dict[str, Any], danach: Callable[[], None]) -> None:
         super().__init__(
             self._zeilen(lauf, beginn),
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
@@ -202,7 +212,7 @@ class Datenstrom(StreamingResponse):
         self._danach = danach
 
     @staticmethod
-    async def _zeilen(lauf: Lauf, beginn: dict[str, Any]) -> AsyncGenerator[str]:
+    async def _zeilen(lauf: Laeufer, beginn: dict[str, Any]) -> AsyncGenerator[str]:
         ereignis: dict[str, Any] | None = beginn
         while ereignis is not None:
             yield f"data: {json.dumps(ereignis, ensure_ascii=False)}\n\n"
@@ -238,7 +248,7 @@ def _nicht_gefunden() -> Generator[None]:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from None
 
 
-def _erlaubt(session: Session, person: Person, akte_id: uuid.UUID) -> bool:
+def sprachmodell_erlaubt(session: Session, person: Person, akte_id: uuid.UUID) -> bool:
     fuer_modell = sprachmodell_der_person(session, person.benutzer_id)
     return stufe(session, fuer_modell, akte_id) is not None
 
@@ -271,7 +281,7 @@ def stand(
     return ChatStand(
         eingerichtet=modell is not None,
         modell=modell,
-        erlaubt=_erlaubt(session, person, akte_id),
+        erlaubt=sprachmodell_erlaubt(session, person, akte_id),
         abgrenzung=ABGRENZUNG,
         gespraeche=[
             GespraechAusgabe(id=g.id, begonnen_am=g.begonnen_am, titel=g.titel)
@@ -316,7 +326,7 @@ def _nimm_an(
     """Rechte prüfen und die Nachricht speichern; gibt Gespräch, Nachricht und alles bisher."""
     with fabrik() as session, session.begin(), _nicht_gefunden():
         pruefe_recht(session, person, akte_id, "lesen")
-        if not _erlaubt(session, person, akte_id):
+        if not sprachmodell_erlaubt(session, person, akte_id):
             raise HTTPException(status.HTTP_403_FORBIDDEN, NICHT_ERLAUBT)
         bund = schluesselbund_des_benutzers(session, person.benutzer_id, anmeldung.dek)
         if eingabe.gespraech_id is None:
