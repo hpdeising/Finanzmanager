@@ -35,7 +35,15 @@ from app.kern.sicherung.modelle import (
     Sicherungsschluessel,
     SicherungsstandZeile,
 )
-from app.module.konten.db import Bankkonto, Umsatzimport, UmsatzZeile
+from app.module.konten.db import (
+    Bankkonto,
+    Budget,
+    Kategorie,
+    Kategorieregel,
+    Umsatzimport,
+    UmsatzKategorie,
+    UmsatzZeile,
+)
 from app.module.liquiditaet.db import Liquiditaetsstand
 from app.module.verbindlichkeiten.db import (
     Absender,
@@ -91,6 +99,10 @@ MODELLE = (
     Bankkonto,
     Umsatzimport,
     UmsatzZeile,
+    Kategorie,
+    UmsatzKategorie,
+    Kategorieregel,
+    Budget,
 )
 
 

@@ -11,12 +11,12 @@ Zeitraum. Alle Funktionen schreiben ohne Commit.
 
 import uuid
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.kern.import_ import iban_normiert
@@ -32,10 +32,20 @@ from app.module.konten.db import (
     ZWECK_LAENGE,
     Bankkonto,
     Herkunft,
+    UmsatzKategorie,
     Umsatzstand,
     UmsatzZeile,
 )
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
+from app.module.konten.kategorien import (
+    Kategorieteil,
+    namen,
+    ohne_kategorie,
+    ordne_zu,
+    regelwerk,
+    teile_der_umsaetze,
+    uebernimm_teile,
+)
 from app.module.konten.konten import eigenes_konto, geprueft_betrag, konto_sichtbar
 
 SEITE: Final = 100
@@ -83,6 +93,21 @@ class Umsatzangaben:
 
 
 @dataclass(frozen=True, slots=True)
+class Umsatzteil:
+    """Teil eines Umsatzes in einer Kategorie; ``name`` fehlt, wenn er nicht lesbar ist."""
+
+    kategorie_id: uuid.UUID
+    name: str | None
+    betrag: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class Kategorievorschlag:
+    kategorie_id: uuid.UUID
+    name: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Umsatzdaten:
     id: uuid.UUID
     bankkonto_id: uuid.UUID
@@ -97,6 +122,9 @@ class Umsatzdaten:
     herkunft: Herkunft
     stand: Umsatzstand
     eigen: bool
+    kategorien: tuple[Umsatzteil, ...] = ()
+    vorschlag: Kategorievorschlag | None = None
+    """Kategorie nach den Regeln der Person; nur an eigenen Umsätzen ohne Kategorie."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +138,8 @@ class Umsatzfilter:
     bis: date | None = None
     suche: str | None = field(default=None, repr=False)
     staende: Collection[Umsatzstand] = ZAEHLT
+    kategorie_id: uuid.UUID | None = None
+    ohne_kategorie: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,6 +280,8 @@ def korrigiere_umsatz(
 ) -> uuid.UUID:
     """Einen gebuchten Umsatz stornieren und mit neuen Angaben erfassen. Liefert die neue ID.
 
+    Kategorien gehen mit, soweit sie eindeutig bleiben (``uebernimm_teile``).
+
     Raises:
         NichtMoeglichError: wenn der Umsatz nicht gebucht oder das Konto geschlossen ist.
         UnbekanntError, KeinRechtError, EingabeUngueltigError: siehe ``erfasse_umsatz``.
@@ -259,7 +291,22 @@ def korrigiere_umsatz(
         msg = "Korrigieren lässt sich nur ein gebuchter Umsatz."
         raise NichtMoeglichError(msg)
     storniere_zeile(session, zeile)
-    return erfasse_umsatz(session, person=person, bund=bund, konto_id=konto.id, angaben=angaben)
+    neu = erfasse_umsatz(session, person=person, bund=bund, konto_id=konto.id, angaben=angaben)
+    uebernimm_teile(session, zeile, session.get_one(UmsatzZeile, neu))
+    return neu
+
+
+def setze_kategorien(
+    session: Session, *, person: Person, umsatz_id: uuid.UUID, teile: Sequence[Kategorieteil]
+) -> None:
+    """Kategorien eines eigenen Umsatzes ersetzen (E-68). Eine Buchung ändert sich nicht.
+
+    Raises:
+        UnbekanntError, KeinRechtError: wenn die Person Konto oder Kategorie nicht ändern darf.
+        NichtMoeglichError, EingabeUngueltigError: siehe ``ordne_zu``.
+    """
+    _, zeile = _eigener(session, person, umsatz_id)
+    ordne_zu(session, person=person, zeile=zeile, teile=teile)
 
 
 def entscheide_dublette(
@@ -339,6 +386,15 @@ def umsatzliste(
     ):
         if wert is not None:
             auswahl = auswahl.where(spalte == wert)
+    if filter_.kategorie_id is not None:
+        auswahl = auswahl.where(
+            exists().where(
+                UmsatzKategorie.umsatz_id == UmsatzZeile.id,
+                UmsatzKategorie.kategorie_id == filter_.kategorie_id,
+            )
+        )
+    if filter_.ohne_kategorie:
+        auswahl = auswahl.where(ohne_kategorie())
     if filter_.von is not None:
         auswahl = auswahl.where(UmsatzZeile.buchungstag >= filter_.von)
     if filter_.bis is not None:
@@ -349,13 +405,55 @@ def umsatzliste(
     betraege = [z.betrag for z, _ in zeilen if z.stand == Umsatzstand.GEBUCHT.value]
     ausschnitt = zeilen[(seite - 1) * SEITE : seite * SEITE]
     return Umsatzliste(
-        umsaetze=tuple(
-            umsatzdaten(bund, zeile, eigen=eigentuemer == person.benutzer_id)
-            for zeile, eigentuemer in ausschnitt
+        umsaetze=_mit_kategorien(
+            session,
+            person,
+            bund,
+            [
+                umsatzdaten(bund, zeile, eigen=eigentuemer == person.benutzer_id)
+                for zeile, eigentuemer in ausschnitt
+            ],
         ),
         anzahl=len(zeilen),
         eingaenge=sum((b for b in betraege if b > 0), Decimal(0)),
         ausgaenge=sum((b for b in betraege if b < 0), Decimal(0)),
+    )
+
+
+def _mit_kategorien(
+    session: Session, person: Person, bund: Schluesselbund, daten: Sequence[Umsatzdaten]
+) -> tuple[Umsatzdaten, ...]:
+    """Kategorien und, wo keine steht, den Vorschlag nach den Regeln ergänzen."""
+    teile = teile_der_umsaetze(session, [d.id for d in daten])
+    werk = regelwerk(session, person=person, bund=bund)
+    vorschlaege = {
+        d.id: regel.kategorie_id
+        for d in daten
+        if d.eigen
+        and d.stand is Umsatzstand.GEBUCHT
+        and d.id not in teile
+        and (
+            regel := werk.finde(
+                d.betrag, {"gegenueber": d.gegenueber, "verwendungszweck": d.verwendungszweck}
+            )
+        )
+    }
+    ids = {t.kategorie_id for liste in teile.values() for t in liste} | set(vorschlaege.values())
+    name = namen(session, bund, ids)
+    return tuple(
+        replace(
+            d,
+            kategorien=tuple(
+                Umsatzteil(t.kategorie_id, name.get(t.kategorie_id), t.betrag)
+                for t in teile.get(d.id, [])
+            ),
+            vorschlag=(
+                Kategorievorschlag(vorschlaege[d.id], name.get(vorschlaege[d.id]))
+                if d.id in vorschlaege
+                else None
+            ),
+        )
+        for d in daten
     )
 
 

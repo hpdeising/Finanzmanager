@@ -40,6 +40,7 @@ from app.module.konten.fehler import (
     NichtMoeglichError,
     UnbekanntError,
 )
+from app.module.konten.kategorien import lege_grundausstattung_an
 
 _IBAN: Final = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")
 
@@ -189,7 +190,10 @@ def eigenes_konto(session: Session, person: Person, konto_id: uuid.UUID) -> Bank
 def lege_bankkonto_an(
     session: Session, *, person: Person, bund: Schluesselbund, angaben: Kontoangaben
 ) -> uuid.UUID:
-    """Konto mit seinem Anfangsbestand anlegen; es gehört der Person. Liefert die ID."""
+    """Konto mit seinem Anfangsbestand anlegen; es gehört der Person. Liefert die ID.
+
+    Mit dem ersten Konto bekommt sie die Grundausstattung an Kategorien.
+    """
     konto = Bankkonto(
         id=uuid.uuid4(),  # steht in den Zusatzdaten der Texte, deshalb vor dem Speichern
         haushalt_id=person.haushalt_id,
@@ -199,6 +203,7 @@ def lege_bankkonto_an(
     _schreibe(session, konto, bund, angaben)
     session.add(konto)
     session.flush()
+    lege_grundausstattung_an(session, person=person, bund=bund)
     return konto.id
 
 

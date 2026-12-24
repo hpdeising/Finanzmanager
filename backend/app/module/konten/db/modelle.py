@@ -55,6 +55,17 @@ def _werte(aufzaehlung: type[StrEnum]) -> str:
     return ", ".join(f"'{wert.value}'" for wert in aufzaehlung)
 
 
+class Kategorierichtung(StrEnum):
+    EINNAHME = "einnahme"
+    AUSGABE = "ausgabe"
+
+
+class Suchfeld(StrEnum):
+    GEGENUEBER = "gegenueber"
+    ZWECK = "zweck"
+    BEIDES = "beides"
+
+
 class Bankkonto(Basis):
     """Ein eigenes Konto. Es gehört dem, der es anlegt; Haushalt, Eigentümer und das Konto im
     Buchungskern ändern sich nie (Rechte der Laufzeitrolle, Migration 0043).
@@ -184,3 +195,95 @@ class UmsatzZeile(Basis):
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class Kategorie(Basis):
+    """Eine Kategorie einer Person, für Einnahmen oder für Ausgaben. Sie ist eine Angabe am
+    Umsatz, kein Konto (E-68). Eine ausgeblendete steht nicht mehr zur Wahl, bleibt aber an ihren
+    Umsätzen."""
+
+    __tablename__ = "kategorie"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(f"richtung IN ({_werte(Kategorierichtung)})", name="richtung"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    name: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    richtung: Mapped[str] = mapped_column(Text)
+    ausgeblendet: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class UmsatzKategorie(Basis):
+    """Teil eines Umsatzes in einer Kategorie, mit dem Vorzeichen des Umsatzes.
+
+    Die Teile eines Umsatzes ergeben zusammen seinen Betrag; die Datenbank prüft das am Ende der
+    Transaktion (Migration 0044).
+    """
+
+    __tablename__ = "umsatz_kategorie"
+    __table_args__ = (CheckConstraint("betrag <> 0", name="betrag"),)
+
+    umsatz_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), primary_key=True)
+    kategorie_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kategorie.id"), primary_key=True, index=True
+    )
+    betrag: Mapped[Decimal] = mapped_column(BetragTyp)
+
+
+class Kategorieregel(Basis):
+    """„Gegenüber oder Zweck enthält …“; die erste passende Regel schlägt ihre Kategorie vor."""
+
+    __tablename__ = "kategorie_regel"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(f"sucht_in IN ({_werte(Suchfeld)})", name="sucht_in"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    kategorie_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kategorie.id", ondelete="CASCADE"), index=True
+    )
+    suchtext: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    sucht_in: Mapped[str] = mapped_column(Text)
+    reihenfolge: Mapped[int] = mapped_column(Integer)
+
+
+class Budget(Basis):
+    """Monatsbetrag einer Kategorie ab einem Monat, bis ein späterer Eintrag ihn ablöst.
+
+    Ohne Betrag gibt es ab diesem Monat kein Budget mehr.
+    """
+
+    __tablename__ = "budget"
+    __table_args__ = (
+        UniqueConstraint("kategorie_id", "gilt_ab"),
+        CheckConstraint("monatsbetrag > 0", name="monatsbetrag"),
+        CheckConstraint("EXTRACT(day FROM gilt_ab) = 1", name="gilt_ab"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    kategorie_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("kategorie.id", ondelete="CASCADE"))
+    monatsbetrag: Mapped[Decimal | None] = mapped_column(BetragTyp)
+    gilt_ab: Mapped[date] = mapped_column(Date)
