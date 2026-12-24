@@ -29,7 +29,6 @@ from app.kern.import_ import (
 from app.kern.stammdaten import Basiszinsreihe, StammdatenFehlenError
 from app.module.verbindlichkeiten.akten import aktenzeichen_der_akten, erfasse_zahlung, lade_akte
 from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Akte, EreignisZeile, Glaeubiger
 from app.module.verbindlichkeiten.domain import (
     EingabeUngueltigError,
@@ -39,6 +38,7 @@ from app.module.verbindlichkeiten.domain import (
 )
 from app.module.verbindlichkeiten.status import tilgende_erlasse
 from app.module.verbindlichkeiten.zuordnung.vorschlag import AktenMerkmal, Vorschlag, schlage_vor
+from app.rechenwerk.berechnung import berechne
 
 VERGLEICHSEREIGNISSE = frozenset(
     {Ereignistyp.VERGLEICH_VEREINBART, Ereignistyp.VERGLEICH_GESCHEITERT, Ereignistyp.ERLASS}

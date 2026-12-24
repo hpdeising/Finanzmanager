@@ -7,7 +7,7 @@ werden bei jeder Abfrage neu berechnet (E-21). Stornierte Zahlungen gibt der Auf
 
 import re
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, time
 from decimal import Decimal
@@ -15,7 +15,7 @@ from typing import Final, NoReturn
 
 from app.kern.geld import speicherbar
 from app.kern.stammdaten import LAENDER
-from app.module.verbindlichkeiten.domain.begriffe import (
+from app.rechenwerk.begriffe import (
     Anrechnungsregel,
     Bestandteilart,
     Bestreitensumfang,
@@ -31,7 +31,7 @@ from app.module.verbindlichkeiten.domain.begriffe import (
     Zinsbeginn,
     Zinsregeltyp,
 )
-from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
+from app.rechenwerk.fehler import EingabeUngueltigError
 
 TEXT_LAENGE: Final = 300
 """Höchstlänge einer einzeiligen Textangabe; so lang darf auch ein Feld eines Schreibens sein."""
@@ -503,24 +503,6 @@ class Ereignis:
                 speicherbar(self.betrag)
             except (TypeError, ValueError):
                 _fehler("Der Betrag des Vergleichs hat höchstens vier Nachkommastellen.")
-
-
-def vertreter_am(ereignisse: Sequence[Ereignis], tag: date) -> uuid.UUID | None:
-    """Der Vertreter der Akte am ``tag``; ``None``: kein Vertreter, der Gläubiger schreibt selbst.
-
-    Es gilt das letzte Ereignis ``vertreterwechsel`` bis einschließlich ``tag`` (Kap. 4.5,
-    E-59). ``ereignisse`` steht in der Reihenfolge der Akte: nach Datum, an einem Tag nach
-    Erfassung; so gilt von zwei Wechseln am selben Tag der später erfasste.
-    """
-    vertreter: uuid.UUID | None = None
-    for ereignis in ereignisse:
-        if (
-            ereignis.typ is Ereignistyp.VERTRETERWECHSEL
-            and ereignis.datum is not None
-            and ereignis.datum <= tag
-        ):
-            vertreter = ereignis.vertreter_id
-    return vertreter
 
 
 def _pruefe_angabe(wert: str, name: str) -> None:

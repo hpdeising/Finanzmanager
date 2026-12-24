@@ -24,7 +24,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     VerjaehrungAusgabe,
 )
 from app.module.verbindlichkeiten.domain import Bestandteilart
-from app.module.verbindlichkeiten.verjaehrung import Fehlend, Verjaehrungsfall
+from app.rechenwerk.verjaehrung import Fehlend, Verjaehrungsfall
 from tests.api.test_dokumente_api import hochladen
 from tests.api.test_rechte_api import neue_akte
 from tests.api.test_schriftverkehr_api import Umgebung, mit_hauptforderung

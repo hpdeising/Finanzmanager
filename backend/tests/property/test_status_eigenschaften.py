@@ -16,7 +16,6 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kern.stammdaten import lade_basiszinsreihe
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Bestandteil,
@@ -28,6 +27,7 @@ from app.module.verbindlichkeiten.domain import (
     Zahlung,
 )
 from app.module.verbindlichkeiten.status import Status, status_berechnen
+from app.rechenwerk.berechnung import berechne
 
 REIHE = lade_basiszinsreihe()
 STICHTAG = date(2026, 12, 31)

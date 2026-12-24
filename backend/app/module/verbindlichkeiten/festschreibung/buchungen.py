@@ -17,7 +17,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from app.module.verbindlichkeiten.berechnung import Ergebnis, Kontoschluessel
+from app.rechenwerk.berechnung import Ergebnis, Kontoschluessel
 
 
 class Buchungsart(StrEnum):

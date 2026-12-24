@@ -15,6 +15,9 @@ APP = BACKEND / "app"
 TESTS = BACKEND / "tests"
 MIGRATIONS = BACKEND / "migrations"
 KERN_GELD = APP / "kern" / "geld"
+RECHENWERK = APP / "rechenwerk"
+# Was das Rechenwerk aus dem Kern nutzen darf (CLAUDE.md, Modulgrenzen; E-70).
+KERN_FUER_RECHENWERK = ("app.kern.geld", "app.kern.stammdaten", "app.kern.zeit")
 # Weitere Quelldateien, die keine Python-Dateien sind; die Vorlage vererbt ihre Kopfzeile
 # an jede neue Migration.
 WEITERE_QUELLDATEIEN = (BACKEND / "alembic.ini", MIGRATIONS / "script.py.mako")
@@ -93,6 +96,20 @@ def skip_xfail_fundstellen(quelltext: str) -> list[int]:
     return sorted(zeilen)
 
 
+def kern_importe(quelltext: str) -> list[str]:
+    """Namen aller importierten Module des Kerns, auch über ``from app.kern import …``."""
+    namen: list[str] = []
+    for knoten in ast.walk(ast.parse(quelltext)):
+        if isinstance(knoten, ast.Import):
+            namen += [name.name for name in knoten.names]
+        elif isinstance(knoten, ast.ImportFrom) and knoten.module is not None:
+            if knoten.module in {"app", "app.kern"}:
+                namen += [f"{knoten.module}.{name.name}" for name in knoten.names]
+            else:
+                namen.append(knoten.module)
+    return sorted(name for name in namen if name == "app.kern" or name.startswith("app.kern."))
+
+
 def hat_spdx_kopfzeile(quelltext: str) -> bool:
     """Ob die erste Zeile die SPDX-Kopfzeile der Projektlizenz ist."""
     return quelltext.splitlines()[:1] == [SPDX_KOPFZEILE]
@@ -157,6 +174,20 @@ def test_skip_xfail_pruefung(quelltext: str, erwartet: list[int]) -> None:
     assert skip_xfail_fundstellen(quelltext) == erwartet
 
 
+@pytest.mark.parametrize(
+    ("quelltext", "erwartet"),
+    [
+        ("from app.kern.geld import teile\n", ["app.kern.geld"]),
+        ("from app.kern import db\n", ["app.kern.db"]),
+        ("from app import kern\n", ["app.kern"]),
+        ("import app.kern.web\n", ["app.kern.web"]),
+        ("from datetime import date\n", []),
+    ],
+)
+def test_kern_importe(quelltext: str, erwartet: list[str]) -> None:
+    assert kern_importe(quelltext) == erwartet
+
+
 def test_spdx_pruefung() -> None:
     assert hat_spdx_kopfzeile(f"{SPDX_KOPFZEILE}\n'''Doc.'''\n")
     assert not hat_spdx_kopfzeile("'''Doc.'''\n")
@@ -182,6 +213,24 @@ def test_quantize_nur_in_kern_geld() -> None:
         if not datei.is_relative_to(KERN_GELD) and (zeilen := quantize_fundstellen(lies(datei)))
     }
     assert funde == {}, f"Rundung nur über kern/geld (CLAUDE.md, Geld): {funde}"
+
+
+def test_rechenwerk_nutzt_aus_dem_kern_nur_reine_rechnung() -> None:
+    """Ergänzt den Vertrag „Rechenwerk ist reine Rechnung“ des import-linters (E-70)."""
+    dateien = python_dateien(RECHENWERK)
+    assert dateien, "backend/app/rechenwerk/ enthält keine Python-Dateien"
+    funde = {
+        relativ(datei): fremd
+        for datei in dateien
+        if (
+            fremd := [
+                name
+                for name in kern_importe(lies(datei))
+                if not any(name == e or name.startswith(f"{e}.") for e in KERN_FUER_RECHENWERK)
+            ]
+        )
+    }
+    assert funde == {}, f"Das Rechenwerk nutzt aus dem Kern zu viel (CLAUDE.md): {funde}"
 
 
 def test_keine_uebersprungenen_tests() -> None:

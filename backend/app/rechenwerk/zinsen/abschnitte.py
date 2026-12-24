@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from app.kern.stammdaten import Basiszinsreihe
-from app.module.verbindlichkeiten.domain import (
+from app.rechenwerk import (
     Aktenparameter,
     Bestandteil,
     Grund,

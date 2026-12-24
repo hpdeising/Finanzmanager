@@ -12,7 +12,6 @@ from decimal import Decimal
 import pytest
 
 from app.kern.stammdaten import lade_basiszinsreihe
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.dashboard import (
     Akteninfo,
     Aktenstand,
@@ -47,6 +46,7 @@ from app.module.verbindlichkeiten.status import (
     Status,
     Statusergebnis,
 )
+from app.rechenwerk.berechnung import berechne
 
 REIHE = lade_basiszinsreihe()
 HEUTE = date(2025, 6, 30)

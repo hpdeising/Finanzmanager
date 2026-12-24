@@ -14,7 +14,6 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kern.stammdaten import lade_basiszinsreihe, lade_feiertagskalender
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Anrechnungsregel,
@@ -29,13 +28,14 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregeltyp,
 )
 from app.module.verbindlichkeiten.status import HINWEIS_ERLEDIGT, Merkmal, Status
-from app.module.verbindlichkeiten.verjaehrung import (
+from app.rechenwerk.berechnung import berechne
+from app.rechenwerk.verjaehrung import (
     Fehlend,
     Verjaehrungsergebnis,
     verjaehrung_berechnen,
 )
-from tests.module.verbindlichkeiten.test_berechnung import anrechnungen, fest, hf, kosten, rechne
 from tests.module.verbindlichkeiten.test_status import status
+from tests.rechenwerk.test_berechnung import anrechnungen, fest, hf, kosten, rechne
 
 T = date
 D = Decimal

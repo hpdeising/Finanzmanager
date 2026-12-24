@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from app.module.verbindlichkeiten.domain import (
+from app.rechenwerk import (
     P27,
     Erlass,
     Erlassumfang,

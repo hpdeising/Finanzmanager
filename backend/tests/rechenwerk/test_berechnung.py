@@ -14,8 +14,7 @@ from typing import Any
 import pytest
 
 from app.kern.stammdaten import StammdatenFehlenError, lade_basiszinsreihe
-from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
-from app.module.verbindlichkeiten.domain import (
+from app.rechenwerk import (
     Aktenparameter,
     Anrechnungsregel,
     Bestandteil,
@@ -30,6 +29,7 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregel,
     Zinsregeltyp,
 )
+from app.rechenwerk.berechnung import Ergebnis, berechne
 
 T = date
 D = Decimal

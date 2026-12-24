@@ -27,7 +27,6 @@ from app.module.verbindlichkeiten.akten import (
     lege_bestandteil_an,
     lege_glaeubiger_an,
 )
-from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.domain import (
     Bestandteil,
     Bestandteilart,
@@ -35,6 +34,7 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregel,
     Zinsregeltyp,
 )
+from app.rechenwerk.berechnung import Ergebnis, berechne
 from tests.datenbank import DB_EINSTELLUNGEN, person, pruefe_aufgeschobene, sitzung_mit_rollback
 
 ANFANG, ENDE = date(2024, 1, 1), date(2024, 12, 31)

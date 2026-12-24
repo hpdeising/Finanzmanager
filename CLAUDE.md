@@ -30,6 +30,7 @@ Neue Frameworks oder Bibliotheken nur mit Begründung im Pull Request.
 
 - Der Kern (`backend/app/kern/`) enthält keine Fachlogik eines Moduls.
 - Module (`backend/app/module/<name>/`) hängen vom Kern ab, nie umgekehrt.
+- Das Rechenwerk (`backend/app/rechenwerk/`) steht zwischen Kern und Modulen: Zinsen, Anrechnung und Verjährung als reine Rechnung, ohne Datenbank, ohne API und ohne Oberfläche. Module nutzen es; es importiert kein Modul und aus dem Kern nur `geld`, `stammdaten` und `zeit` (Fachkonzept E-70).
 - Module importieren sich nicht gegenseitig. Austausch nur über Kern-Schnittstellen (Fachkonzept E-72) und Ereignisse.
 - Ein Modul meldet seine Rollen, Buchungsarten, Ereignistypen, Stammdaten, Vorlagen und Dashboard-Widgets beim Kern an.
 - Die CI prüft diese Grenzen mit import-linter. Die Regeln dort werden nicht gelockert, um einen Build grün zu bekommen.
@@ -122,12 +123,14 @@ backend/
       dokumente/      # Vorlagen, PDF, Verschlüsselung
       sicherheit/
       dashboard/      # Widget-Registrierung
+    rechenwerk/       # Begriffe und Eingaben der Berechnung, Fristende
+      zinsen/
+      anrechnung/
+      verjaehrung/
     module/
       verbindlichkeiten/
-        domain/       # Akte, Bestandteil, Ereignis, Status
-        zinsen/
-        anrechnung/
-        fristen/
+        domain/       # Akte, Ereignis, Titel, Vertreter, Wiedervorlage
+        fristen/      # Fristenkatalog
         api/
       konten/         # M9f, je Modul mit eigenem api/
       liquiditaet/
@@ -136,6 +139,7 @@ backend/
   migrations/
   tests/
     kern/
+    rechenwerk/
     module/
       verbindlichkeiten/
     property/
@@ -169,6 +173,6 @@ Prüfe den Pull Request gegen `docs/fachkonzept.md` und diese Datei. Melde minde
 7. Neue Abhängigkeit ohne Lizenzangabe oder mit verbotener Lizenz
 8. Offene Ports, Secrets, eigene Kryptografie
 9. Geänderte Rechenlogik ohne passenden Test
-10. Verletzte Modulgrenzen: Kern importiert ein Modul, Module importieren sich gegenseitig, Fachlogik im Kern
+10. Verletzte Modulgrenzen: Kern importiert ein Modul, Module importieren sich gegenseitig, Fachlogik im Kern, Datenbank, API oder ein Modul im Rechenwerk
 
 Ordne jeden Fund als „blockierend“ oder „Hinweis“ ein. Keine Zusammenfassung des Pull Requests, kein Lob, nur Funde mit Datei und Zeile.

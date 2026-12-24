@@ -23,8 +23,8 @@ from app.module.verbindlichkeiten.beispiel import (
     ZAHLUNGEN,
     lege_beispielakte_an,
 )
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Akte
+from app.rechenwerk.berechnung import berechne
 from tests.datenbank import person
 from tests.golden.faelle import GOLDEN, eingaben, lies_fall
 

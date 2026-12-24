@@ -31,7 +31,6 @@ from app.module.verbindlichkeiten.akten import (
     loesche_ereignis,
     storniere_zahlung,
 )
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Akte, AkteKonto, EreignisZeile
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
@@ -47,6 +46,7 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregel,
     Zinsregeltyp,
 )
+from app.rechenwerk.berechnung import berechne
 from tests.datenbank import person
 
 T = date

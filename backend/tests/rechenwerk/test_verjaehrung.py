@@ -17,8 +17,7 @@ from app.kern.stammdaten import (
     lade_basiszinsreihe,
     lade_feiertagskalender,
 )
-from app.module.verbindlichkeiten.berechnung import berechne
-from app.module.verbindlichkeiten.domain import (
+from app.rechenwerk import (
     Aktenparameter,
     Bestandteil,
     Bestandteilart,
@@ -28,8 +27,9 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregel,
     Zinsregeltyp,
 )
-from app.module.verbindlichkeiten.fristen import Fristart
-from app.module.verbindlichkeiten.verjaehrung import (
+from app.rechenwerk.berechnung import berechne
+from app.rechenwerk.fristen import Fristart
+from app.rechenwerk.verjaehrung import (
     BehaupteterTitel,
     NeubeginnUmfang,
     Verjaehrung,

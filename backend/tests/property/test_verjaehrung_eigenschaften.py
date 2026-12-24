@@ -19,7 +19,7 @@ from app.module.verbindlichkeiten.domain import (
     Ereignis,
     Ereignistyp,
 )
-from app.module.verbindlichkeiten.verjaehrung import (
+from app.rechenwerk.verjaehrung import (
     Verjaehrungseinstellungen,
     verjaehrung_berechnen,
 )

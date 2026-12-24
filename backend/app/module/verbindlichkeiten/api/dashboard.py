@@ -22,7 +22,6 @@ from app.kern.stammdaten import StammdatenError
 from app.kern.web import Betragstext, PersonAbh, Sitzung, Stammdaten, StammdatenAbh
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import akten, lade_akte, offene_wiedervorlagen
-from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.dashboard import (
     Akteninfo,
     Aktenstand,
@@ -52,6 +51,7 @@ from app.module.verbindlichkeiten.status import (
     vereinbarter_vergleich,
 )
 from app.module.verbindlichkeiten.zuordnung import laufende_rate
+from app.rechenwerk.berechnung import Ergebnis, berechne
 
 PFAD: Final = "/api/verbindlichkeiten/dashboard"
 

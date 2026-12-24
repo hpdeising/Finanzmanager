@@ -12,7 +12,6 @@ from decimal import Decimal
 import pytest
 
 from app.kern.stammdaten import lade_basiszinsreihe
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Bestandteil,
@@ -30,6 +29,7 @@ from app.module.verbindlichkeiten.status import (
     Statusergebnis,
     status_berechnen,
 )
+from app.rechenwerk.berechnung import berechne
 
 T = date
 D = Decimal

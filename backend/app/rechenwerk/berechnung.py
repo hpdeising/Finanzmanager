@@ -18,16 +18,7 @@ from decimal import Decimal
 
 from app.kern.geld import runde_auf_cent, teile
 from app.kern.stammdaten import Basiszinsreihe
-from app.module.verbindlichkeiten.anrechnung import (
-    Anrechnungszeile,
-    Anteile,
-    Erlasszeile,
-    Kontoschluessel,
-    Posten,
-    verteile,
-    verteile_erlass,
-)
-from app.module.verbindlichkeiten.domain import (
+from app.rechenwerk import (
     P27,
     Aktenparameter,
     Bestandteil,
@@ -40,8 +31,17 @@ from app.module.verbindlichkeiten.domain import (
     Zahlung,
     pruefe_regel,
 )
-from app.module.verbindlichkeiten.zinsen import jahressatz, tagesbasis, zinstage
-from app.module.verbindlichkeiten.zinsen.abschnitte import Abschnittsrahmen, abschnittsrahmen
+from app.rechenwerk.anrechnung import (
+    Anrechnungszeile,
+    Anteile,
+    Erlasszeile,
+    Kontoschluessel,
+    Posten,
+    verteile,
+    verteile_erlass,
+)
+from app.rechenwerk.zinsen import jahressatz, tagesbasis, zinstage
+from app.rechenwerk.zinsen.abschnitte import Abschnittsrahmen, abschnittsrahmen
 
 __all__ = [
     "Abschnitt",

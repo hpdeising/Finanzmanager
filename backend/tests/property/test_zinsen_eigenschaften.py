@@ -19,7 +19,6 @@ from hypothesis import strategies as st
 from app.kern.geld import als_text, schneide_ab
 from app.kern.stammdaten import lade_basiszinsreihe
 from app.module.verbindlichkeiten.abgleich import Aufstellung, Kostenposition, gleiche_ab
-from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Anrechnungsregel,
@@ -34,7 +33,8 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregel,
     Zinsregeltyp,
 )
-from app.module.verbindlichkeiten.zinsen import zinstage
+from app.rechenwerk.berechnung import Ergebnis, berechne
+from app.rechenwerk.zinsen import zinstage
 
 REIHE = lade_basiszinsreihe()
 EIN_TAG = timedelta(days=1)

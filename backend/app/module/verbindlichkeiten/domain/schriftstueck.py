@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Final
 
-from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
+from app.rechenwerk import EingabeUngueltigError
 
 BEZEICHNUNG_LAENGE: Final = 2_000
 """Höchstlänge der Bezeichnung in Zeichen (E-60)."""

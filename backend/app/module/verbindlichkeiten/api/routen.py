@@ -190,7 +190,6 @@ from app.module.verbindlichkeiten.api.schemas import (
     ZahlungEingabe,
     ZinsregelSchema,
 )
-from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.dashboard import ampel_aus_warnstufen
 from app.module.verbindlichkeiten.db import Glaeubiger, Vertreter
 from app.module.verbindlichkeiten.domain import (
@@ -222,12 +221,13 @@ from app.module.verbindlichkeiten.status import (
     status_irrtuemlich,
     vereinbarter_vergleich,
 )
-from app.module.verbindlichkeiten.verjaehrung import (
+from app.module.verbindlichkeiten.zuordnung import Zuordnung, bestaetige, vorschlaege
+from app.rechenwerk.berechnung import Ergebnis, berechne
+from app.rechenwerk.verjaehrung import (
     PFLICHTHINWEIS,
     Verjaehrung,
     verjaehrung_berechnen,
 )
-from app.module.verbindlichkeiten.zuordnung import Zuordnung, bestaetige, vorschlaege
 
 OHNE_BUNDESLAND: Final = (
     "Bundesland des Haushalts fehlt: ohne Feiertage keine Fristen und keine Verjährung."

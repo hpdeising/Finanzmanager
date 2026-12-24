@@ -13,7 +13,6 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kern.stammdaten import lade_basiszinsreihe
-from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Anrechnungsregel,
@@ -29,6 +28,7 @@ from app.module.verbindlichkeiten.domain import (
     Zinsregel,
     Zinsregeltyp,
 )
+from app.rechenwerk.berechnung import Ergebnis, berechne
 
 REIHE = lade_basiszinsreihe()
 # Innerhalb der belegten Basiszinsreihe (stammdaten/basiszinssatz.yaml).

@@ -8,7 +8,7 @@ sind Festlegungen des Fachkonzepts, je Akte wählbar.
 import calendar
 from datetime import date, timedelta
 
-from app.module.verbindlichkeiten.domain import Tageszaehlung
+from app.rechenwerk import Tageszaehlung
 
 _TAGESBASIS = {
     Tageszaehlung.ACT_365: 365,

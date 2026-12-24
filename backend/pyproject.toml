@@ -109,11 +109,30 @@ xfail_strict = true
 
 [tool.importlinter]
 root_package = "app"
+include_external_packages = true  # für den Vertrag „Rechenwerk ist reine Rechnung“
 
 [[tool.importlinter.contracts]]
-name = "Schichten: API über Modulen über Kern"
+name = "Schichten: API über Modulen über Rechenwerk über Kern"
 type = "layers"
-layers = ["app.api", "app.module", "app.kern"]
+layers = ["app.api", "app.module", "app.rechenwerk", "app.kern"]
+
+# Das Rechenwerk (E-70) rechnet nur: keine Datenbank, keine API, keine Oberfläche, auch nicht
+# über Dritte. Aus dem Kern nutzt es Geld, Stammdaten und Zeit, sonst nichts.
+[[tool.importlinter.contracts]]
+name = "Rechenwerk ist reine Rechnung"
+type = "forbidden"
+source_modules = ["app.rechenwerk"]
+forbidden_modules = [
+    "sqlalchemy",
+    "alembic",
+    "psycopg",
+    "fastapi",
+    "starlette",
+    "pydantic",
+    "httpx2",
+    "mcp",
+    "docxtpl",
+]
 
 # Die API findet die Module nur über lade_module() und die Anmeldung ihrer Router beim Kern;
 # sie importiert keines, auch nicht über Dritte.

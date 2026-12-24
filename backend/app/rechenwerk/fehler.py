@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Fehler des Moduls Verbindlichkeiten.
+"""Fehler der Berechnung.
 
 Meldungen nennen keine Beträge und keine Bezeichnungen; sie können in Logs landen
 (CLAUDE.md, Sicherheit).

@@ -17,13 +17,6 @@ import pytest
 
 from app.kern.geld import als_text, schneide_ab
 from app.kern.stammdaten import lade_basiszinsreihe
-from app.module.verbindlichkeiten.berechnung import (
-    Abschnitt,
-    Anrechnungszeile,
-    Ergebnis,
-    Erlasszeile,
-    berechne,
-)
 from app.module.verbindlichkeiten.domain import erlasse_aus
 from app.module.verbindlichkeiten.festschreibung import (
     Bestandteilkonto,
@@ -31,6 +24,13 @@ from app.module.verbindlichkeiten.festschreibung import (
     festschreiben,
 )
 from app.module.verbindlichkeiten.status import status_berechnen
+from app.rechenwerk.berechnung import (
+    Abschnitt,
+    Anrechnungszeile,
+    Ergebnis,
+    Erlasszeile,
+    berechne,
+)
 from tests.golden.faelle import Csv, Eingaben, Fall, alle_faelle, eingaben, lies_fall
 
 

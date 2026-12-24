@@ -13,9 +13,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from typing import Final
 
-from app.module.verbindlichkeiten.domain.begriffe import Ereignistyp, Schriftrichtung
-from app.module.verbindlichkeiten.domain.eingaben import Ereignis
-from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
+from app.rechenwerk import EingabeUngueltigError, Ereignis, Ereignistyp, Schriftrichtung
 
 TEXT_SCHRIFTVERKEHR: Final = 10_000
 """Höchstlänge des Textes in Zeichen (E-57)."""
