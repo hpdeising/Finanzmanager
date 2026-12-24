@@ -153,6 +153,7 @@ frontend/
 stammdaten/
 vorlagen/
   verbindlichkeiten/
+  forderungen/    # M9h
 installer/
   linux/
   macos/

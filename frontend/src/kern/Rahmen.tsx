@@ -8,6 +8,7 @@
 // „Abmelden“ (E-42): Bis dahin gibt es kein normales Arbeiten.
 import {
   FolderOpen,
+  HandCoins,
   House,
   Inbox,
   Landmark,
@@ -41,6 +42,7 @@ const BEREICHE: Eintrag[] = [
   { ziel: "#/akten", text: "Akten", Symbol: FolderOpen },
   { ziel: "#/konten", text: "Konten", Symbol: Landmark },
   { ziel: "#/importe", text: "Import", Symbol: Upload },
+  { ziel: "#/forderungen", text: "Forderungen", Symbol: HandCoins },
   { ziel: "#/liquiditaet", text: "Liquidität", Symbol: PiggyBank },
   { ziel: "#/vorschlaege", text: "Vorschläge", Symbol: Inbox },
 ];

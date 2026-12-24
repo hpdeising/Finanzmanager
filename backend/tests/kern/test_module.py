@@ -42,7 +42,7 @@ def test_ohne_module_scheitert_lade_module() -> None:
 
 
 def test_mit_den_modulen_liefert_lade_module_ihre_namen() -> None:
-    assert lade_module() == ("konten", "liquiditaet", "verbindlichkeiten")
+    assert lade_module() == ("forderungen", "konten", "liquiditaet", "verbindlichkeiten")
 
 
 @pytest.mark.usefixtures("ohne_module")

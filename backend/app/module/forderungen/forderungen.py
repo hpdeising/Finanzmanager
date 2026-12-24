@@ -473,8 +473,9 @@ def erfasse_ereignis(
     """Ereignis ohne Buchung erfassen, etwa Verzicht, Ratenplan oder Anerkenntnis.
 
     Raises:
-        EingabeUngueltigError: bei einem anderen Typ, unpassenden Angaben oder einem Titel oder
-            Bestandteil, den die Forderung nicht hat.
+        EingabeUngueltigError: bei einem anderen Typ, unpassenden Angaben oder einem Bestandteil,
+            den die Forderung nicht hat.
+        UnbekanntError: bei einem Titel, den die Forderung nicht hat.
     """
     forderung = offene_forderung(session, person, forderung_id)
     pruefe_ereignis(ereignis)
