@@ -277,7 +277,7 @@ def uebernimm_umsatz(
     for teil in teile:
         akte_id = erlaubt.get(teil.ziel)
         if akte_id is None:
-            msg = "Diese Akte gibt es nicht, oder Sie dürfen sie nicht bearbeiten."
+            msg = "Diese Akte gibt es nicht, oder du darfst sie nicht bearbeiten."
             raise ZielUnbekanntError(msg)
         if teil.buchung_id is not None:
             if not any(
@@ -316,6 +316,7 @@ ZUORDNUNGEN.melde_an(
     Zuordnungsquelle(
         "verbindlichkeiten.akte",
         "Zahlung auf eine Akte",
+        "Zahlungen auf Akten",
         10,
         schlage_ziele_vor,
         ziele,

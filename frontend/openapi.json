@@ -4744,6 +4744,48 @@
         "title": "Herkunft",
         "type": "string"
       },
+      "HerkunftszeileAusgabe": {
+        "description": "Umsätze, die zu einem anderen Modul gehören, etwa „Zahlungen auf Akten“.",
+        "properties": {
+          "betrag": {
+            "description": "Positiv, auch bei Ausgängen.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Kategorierichtung"
+          },
+          "vormonat": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Vormonat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quelle",
+          "name",
+          "richtung",
+          "betrag",
+          "vormonat"
+        ],
+        "title": "HerkunftszeileAusgabe",
+        "type": "object"
+      },
       "Info": {
         "properties": {
           "lizenz": {
@@ -5580,7 +5622,7 @@
         "type": "object"
       },
       "MonatsuebersichtAusgabe": {
-        "description": "``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``zahlungen``.",
+        "description": "``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``verknuepft``.",
         "properties": {
           "ausgaben": {
             "examples": [
@@ -5619,11 +5661,12 @@
             "title": "Monat",
             "type": "string"
           },
-          "zahlungen": {
-            "$ref": "#/components/schemas/ZahlungenAusgabe"
-          },
-          "zahlungen_vormonat": {
-            "$ref": "#/components/schemas/ZahlungenAusgabe"
+          "verknuepft": {
+            "items": {
+              "$ref": "#/components/schemas/HerkunftszeileAusgabe"
+            },
+            "title": "Verknuepft",
+            "type": "array"
           },
           "zeilen": {
             "items": {
@@ -5640,8 +5683,7 @@
           "ausgaben",
           "einnahmen_vormonat",
           "ausgaben_vormonat",
-          "zahlungen",
-          "zahlungen_vormonat"
+          "verknuepft"
         ],
         "title": "MonatsuebersichtAusgabe",
         "type": "object"
@@ -9565,33 +9607,6 @@
           "inhalt"
         ],
         "title": "ZahlungEintrag",
-        "type": "object"
-      },
-      "ZahlungenAusgabe": {
-        "description": "Verknüpfte Umsätze, etwa Zahlungen auf Akten; positiv, auch bei Ausgängen.",
-        "properties": {
-          "ausgaenge": {
-            "examples": [
-              "125.30"
-            ],
-            "pattern": "^-?\\d+(\\.\\d+)?$",
-            "title": "Ausgaenge",
-            "type": "string"
-          },
-          "eingaenge": {
-            "examples": [
-              "125.30"
-            ],
-            "pattern": "^-?\\d+(\\.\\d+)?$",
-            "title": "Eingaenge",
-            "type": "string"
-          }
-        },
-        "required": [
-          "eingaenge",
-          "ausgaenge"
-        ],
-        "title": "ZahlungenAusgabe",
         "type": "object"
       },
       "ZahlungsvorschlagAusgabe": {

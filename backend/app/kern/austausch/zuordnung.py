@@ -74,6 +74,8 @@ class Zuordnungsquelle:
 
     kennung: str
     name: str
+    sammelname: str
+    """So heißen alle übernommenen Umsätze zusammen, etwa „Zahlungen auf Akten“."""
     reihenfolge: int
     schlage_vor: Callable[[Blick, Sequence[Umsatz]], list[tuple[Zielvorschlag, ...]]]
     ziele: Callable[[Blick, Richtung], tuple[Ziel, ...]]
