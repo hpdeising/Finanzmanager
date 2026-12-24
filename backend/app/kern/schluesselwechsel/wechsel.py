@@ -44,6 +44,7 @@ from app.kern.sicherheit.anmeldung import token_hash
 from app.kern.sicherheit.modelle import (
     Benutzer,
     Benutzerschluessel,
+    ChatEinrichtung,
     DekUmschlag,
     Einladung,
     Fehlversuch,
@@ -146,6 +147,7 @@ def _sperre_zugang(session: Session, benutzer: Benutzer, zeitpunkt: datetime) ->
         DekUmschlag,
         SprachmodellZugang,
         SchluesselUmschlag,
+        ChatEinrichtung,
     ):
         session.execute(delete(tabelle).where(tabelle.benutzer_id == benutzer.id))
     session.execute(delete(Benutzerschluessel).where(Benutzerschluessel.benutzer_id == benutzer.id))

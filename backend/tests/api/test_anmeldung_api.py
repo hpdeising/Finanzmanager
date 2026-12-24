@@ -229,6 +229,8 @@ def test_einmalcode_nicht_im_protokoll(
     client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
+    # Die Einträge stammen vom Testclient; für den Chat sind sie sonst abgeschaltet (E-66).
+    caplog.set_level(logging.DEBUG, logger="httpx2")
     _einrichtung(client, "KXRT-4M9P-ZW7R")
     _einrichtung(client, EINMALCODE)
     assert caplog.records

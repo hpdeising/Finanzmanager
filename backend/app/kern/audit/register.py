@@ -65,7 +65,7 @@ REGISTER: Final = Protokollregister()
 
 # Tabellen des Kerns (Kap. 11.1): Benutzer, Betriebsart, Passwörter und
 # Wiederherstellungsschlüssel (nur „geändert“), Zugänge von Sprachmodellen (Freischalten und
-# Widerruf, M9c), Dokumente und Importe. Der Haushalt entsteht
+# Widerruf, M9c), Einrichtungen des Chats (M9d), Dokumente und Importe. Der Haushalt entsteht
 # einmal bei der Einrichtung; protokolliert wird seine Änderung, etwa der Betriebsart.
 for _eintrag in (
     Protokolliert("haushalt", aktionen=frozenset({"aendern"})),
@@ -74,6 +74,7 @@ for _eintrag in (
     Protokolliert("benutzerschluessel", entitaet="benutzer_id"),
     Protokolliert("dek_umschlag", entitaet="benutzer_id"),
     Protokolliert("sprachmodell_zugang", entitaet="benutzer_id"),
+    Protokolliert("chat_einrichtung", entitaet="benutzer_id", ohne=frozenset({"geaendert_am"})),
     Protokolliert("einladung"),
     Protokolliert("schluesselwechsel"),
     Protokolliert("dokument"),

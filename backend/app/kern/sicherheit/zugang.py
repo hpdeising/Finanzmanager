@@ -45,6 +45,7 @@ from app.kern.sicherheit.geraet import Geraet
 from app.kern.sicherheit.modelle import (
     Benutzer,
     Benutzerschluessel,
+    ChatEinrichtung,
     DekUmschlag,
     SchluesselUmschlag,
     SprachmodellZugang,
@@ -238,6 +239,16 @@ def beende_sprachmodell_zugang(session: Session, benutzer_id: uuid.UUID) -> bool
         .returning(SchluesselUmschlag.benutzer_id)
     ).first()
     session.flush()
+    return geloescht is not None
+
+
+def entferne_chat_einrichtung(session: Session, benutzer_id: uuid.UUID) -> bool:
+    """Einrichtung des Chats samt API-Schlüssel löschen; ``True``, wenn es sie gab (E-66)."""
+    geloescht = session.execute(
+        delete(ChatEinrichtung)
+        .where(ChatEinrichtung.benutzer_id == benutzer_id)
+        .returning(ChatEinrichtung.benutzer_id)
+    ).first()
     return geloescht is not None
 
 
@@ -564,8 +575,8 @@ def setze_passwort_zurueck(
     ``None`` bei jedem Fehlschlag; Sperre und Zähler je Gerät wie bei der Anmeldung (E-42).
     Bei Erfolg umschließt das neue Passwort, was der Wiederherstellungsschlüssel umschloss (den
     privaten Schlüssel, vor der ersten Anmeldung nach M9a noch den DEK). Alle Sitzungen enden,
-    die Sicherung des Wiederherstellungsschlüssels gilt als bestätigt, und der Zugang eines
-    Sprachmodells endet (M9c).
+    die Sicherung des Wiederherstellungsschlüssels gilt als bestätigt, der Zugang eines
+    Sprachmodells endet (M9c), und die Einrichtung des Chats samt API-Schlüssel ist weg (E-66).
 
     Raises:
         PasswortUngueltigError: wenn das neue Passwort die Regeln nicht erfüllt; geprüft wird
@@ -613,4 +624,5 @@ def setze_passwort_zurueck(
     if umschlag is not None and umschlag.bestaetigt_am is None:
         umschlag.bestaetigt_am = zeitpunkt
     beende_sprachmodell_zugang(session, benutzer.id)
+    entferne_chat_einrichtung(session, benutzer.id)
     return benutzer, Zugang(dek=dek, schluesselversion=version)

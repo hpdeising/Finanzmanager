@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -344,6 +344,7 @@ dependencies = [
     { name = "defusedxml" },
     { name = "docxtpl" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "mcp" },
     { name = "psycopg" },
     { name = "pydantic" },
@@ -360,7 +361,6 @@ c = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx2" },
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "psycopg", extra = ["binary"] },
@@ -379,6 +379,7 @@ requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "docxtpl", specifier = ">=0.20.2" },
     { name = "fastapi", specifier = ">=0.165.0" },
+    { name = "httpx2", specifier = ">=2.18.1" },
     { name = "mcp", specifier = ">=2.4.0" },
     { name = "psycopg", specifier = ">=3.3.6" },
     { name = "psycopg", extras = ["c"], marker = "extra == 'c'", specifier = ">=3.3.6" },
@@ -392,7 +393,6 @@ provides-extras = ["c"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx2", specifier = ">=2.16.2" },
     { name = "hypothesis", specifier = ">=6.169.0" },
     { name = "import-linter", specifier = ">=2.15" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },

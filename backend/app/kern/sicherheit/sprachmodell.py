@@ -28,7 +28,12 @@ from datetime import datetime
 from sqlalchemy import Connection, delete, select
 from sqlalchemy.orm import Session
 
-from app.kern.sicherheit.modelle import Benutzer, SchluesselUmschlag, SprachmodellZugang
+from app.kern.sicherheit.modelle import (
+    Benutzer,
+    ChatEinrichtung,
+    SchluesselUmschlag,
+    SprachmodellZugang,
+)
 from app.kern.sicherheit.schluessel import (
     leite_aus_zugangstoken_ab,
     neues_salz,
@@ -160,6 +165,8 @@ def oeffne_zugang(session: Session, zugangstoken: str) -> ZugangDesSprachmodells
 
 
 def schalte_alle_ab(verbindung: Connection) -> None:
-    """Alle Zugänge von Sprachmodellen beenden, etwa nach einer Wiederherstellung: Eine ältere
-    Sicherung bringt so keinen widerrufenen Zugang zurück (Fachkonzept 11.1)."""
+    """Alle Zugänge von Sprachmodellen und alle Einrichtungen des Chats beenden, etwa nach einer
+    Wiederherstellung: Eine ältere Sicherung bringt so weder einen widerrufenen Zugang noch einen
+    entfernten API-Schlüssel zurück (Fachkonzept 11.1; E-64, E-66)."""
+    verbindung.execute(delete(ChatEinrichtung))
     verbindung.execute(delete(SchluesselUmschlag).where(SchluesselUmschlag.art == "sprachmodell"))
