@@ -95,7 +95,7 @@ from app.module.forderungen.inhalt import (
 )
 from app.rechenwerk import Aktenparameter, Ereignis, Erlassumfang, Zahlung, Zinsregel
 from app.rechenwerk.berechnung import Ergebnis
-from app.rechenwerk.verjaehrung import PFLICHTHINWEIS, FruehesteVerjaehrung, Pruefpunkte
+from app.rechenwerk.verjaehrung import PFLICHTHINWEIS, Pruefpunkte
 from app.rechenwerk.zahlungsplan import laufende_rate
 
 PFAD: Final = "/api/forderungen"
@@ -349,7 +349,11 @@ def _berechnung(ergebnis: Ergebnis) -> ForderungsberechnungAusgabe:
     )
 
 
-def _verjaehrung(eintraege: Sequence[FruehesteVerjaehrung]) -> list[ForderungsverjaehrungAusgabe]:
+def _verjaehrung(stand: Stand) -> list[ForderungsverjaehrungAusgabe] | None:
+    """Offene Gegenstände zuerst; die übrigen am Ende ohne Daten und Gründe."""
+    if stand.verjaehrung is None:
+        return None
+    offene = [v for v in stand.verjaehrung if v.eintrag.gegenstand not in stand.erledigt]
     return [
         ForderungsverjaehrungAusgabe(
             gegenstand=v.eintrag.gegenstand,
@@ -363,8 +367,26 @@ def _verjaehrung(eintraege: Sequence[FruehesteVerjaehrung]) -> list[Forderungsve
             fehlt=v.eintrag.fehlt,
             hinweise=list(v.eintrag.hinweise),
             gruende=list(v.gruende),
+            erledigung=None,
         )
-        for v in eintraege
+        for v in offene
+    ] + [
+        ForderungsverjaehrungAusgabe(
+            gegenstand=v.eintrag.gegenstand,
+            bestandteil=v.eintrag.bestandteil,
+            norm=v.eintrag.norm,
+            beginn=None,
+            ende=None,
+            hemmungstage=0,
+            neubeginn=None,
+            warnen_ab=None,
+            fehlt=None,
+            hinweise=[],
+            gruende=[],
+            erledigung=stand.erledigt[v.eintrag.gegenstand],
+        )
+        for v in stand.verjaehrung
+        if v not in offene
     ]
 
 
@@ -384,7 +406,7 @@ def _ausgabe(blick: BlickAbh, inhalt: Inhalt, stand: Stand, stichtag: date) -> F
         zustand=stand.zustand,
         laufende_rate=laufende_rate(inhalt.geltende_ereignisse, stichtag),
         berechnung=None if stand.ergebnis is None else _berechnung(stand.ergebnis),
-        verjaehrung=None if stand.verjaehrung is None else _verjaehrung(stand.verjaehrung),
+        verjaehrung=_verjaehrung(stand),
         verjaehrung_hinweis=PFLICHTHINWEIS,
         hinweise=list(stand.hinweise),
         bestandteile=[

@@ -130,6 +130,7 @@ function Teil({
   neuLaden: () => void;
 }) {
   const storniert = teil.storniert_am !== null;
+  const art = BESTANDTEILART[teil.art as keyof typeof BESTANDTEILART];
   return (
     <li className="fm-stapel-eng">
       <div className="fm-neben fm-zwischen">
@@ -140,7 +141,7 @@ function Teil({
       </div>
       <p className="fm-klein fm-leise fm-umbruch">
         {[
-          BESTANDTEILART[teil.art as keyof typeof BESTANDTEILART],
+          !teilname(teil).includes(art) && art,
           teil.entstanden_am && `Entstanden am ${formatiereDatum(teil.entstanden_am)}`,
           teil.faellig_am && `Fällig am ${formatiereDatum(teil.faellig_am)}`,
           teil.kenntnis_am && `Davon erfahren am ${formatiereDatum(teil.kenntnis_am)}`,
@@ -222,7 +223,7 @@ function Verlaufszeile({
             {zahlung ? (
               <Rueckfrage
                 text="Zahlung stornieren"
-                frage="Die Zahlung gilt danach als nie geschehen. Das lässt sich nicht zurücknehmen."
+                frage="Nur, wenn es diese Zahlung nie gab. Sie gilt danach als nie geschehen, und das lässt sich nicht zurücknehmen. Eine Zahlung, die eingegangen und später zurückgegangen ist, kann das Programm noch nicht abbilden."
                 ja="Ja, stornieren"
                 tue={() =>
                   tue(

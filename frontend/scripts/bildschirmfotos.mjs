@@ -835,6 +835,12 @@ async function forderungenAblauf(browser) {
       ["/schreiben", "schreiben"],
     ]) {
       await oeffne(seite, `${adresse}${pfad}`, "Darlehen Fahrrad");
+      if (name === "schreiben") {
+        // Der Empfänger kommt vom Schuldner; auf dem Foto soll er schon dastehen.
+        await seite.waitForFunction(() =>
+          [...document.querySelectorAll("input")].some((feld) => feld.value === "Max Muster"),
+        );
+      }
       await ruhig(seite);
       await foto(seite, groesse, `forderungen-${name}`);
     }

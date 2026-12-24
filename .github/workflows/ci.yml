@@ -485,11 +485,10 @@ jobs:
           docker compose exec -T backend python - <<'EOF'
           from datetime import date
 
-          from app.kern.dokumente import fuelle_vorlage, gotenberg_aus_umgebung
+          from app.kern.dokumente import Postanschrift, fuelle_vorlage, gotenberg_aus_umgebung
           from app.module.verbindlichkeiten.schreiben import (
               SCHREIBEN,
               Aktenangaben,
-              Postanschrift,
               kontext,
               schreibenart,
           )

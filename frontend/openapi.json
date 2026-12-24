@@ -3922,6 +3922,14 @@
         "title": "Erlassumfang",
         "type": "string"
       },
+      "Erledigung": {
+        "enum": [
+          "bezahlt",
+          "erledigt"
+        ],
+        "title": "Erledigung",
+        "type": "string"
+      },
       "Fehlangabe": {
         "description": "Eine Angabe, die einer übernommenen Akte fehlt (E-65).",
         "enum": [
@@ -4605,7 +4613,7 @@
                 "type": "null"
               }
             ],
-            "description": "Letzter Tag vor Eintritt der Verjährung, früheste Annahme über alle Teile.",
+            "description": "Letzter Tag vor Eintritt der Verjährung, früheste Annahme über alles Offene.",
             "title": "Verjaehrt Ab"
           },
           "zustand": {
@@ -5646,7 +5654,7 @@
         "type": "string"
       },
       "ForderungsverjaehrungAusgabe": {
-        "description": "Verjährung eines Teils mit dem frühesten Ende der zulässigen Annahmen.",
+        "description": "Verjährung eines Teils mit dem frühesten Ende der zulässigen Annahmen.\n\nIst davon nichts mehr offen, sagt ``erledigung``, wodurch; Daten und Gründe fehlen dann.",
         "properties": {
           "beginn": {
             "anyOf": [
@@ -5675,6 +5683,16 @@
               }
             ],
             "title": "Ende"
+          },
+          "erledigung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erledigung"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fehlt": {
             "anyOf": [
@@ -5750,7 +5768,8 @@
           "warnen_ab",
           "fehlt",
           "hinweise",
-          "gruende"
+          "gruende",
+          "erledigung"
         ],
         "title": "ForderungsverjaehrungAusgabe",
         "type": "object"

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: GF-0001
+sorte: konstruiert
+beschreibung: Darlehen unter Privatleuten mit festem Zins, dazu Kosten ohne Zinsen, eine Teilzahlung im Jahr der Entstehung, eine Zahlung nach Beginn der Frist und danach eine zurückgegebene
+erwartungswerte:
+  quelle: berechnung
+  berechnet_am: 2026-12-24
+  verfahren:
+    - art: tabellenkalkulation
+      beleg: "GF_Rechentabelle.xlsx"
+    - art: dezimalrechnung
+stichtag: 2026-11-15
+land: SH
+forderung:
+  anrechnung: bgb_367
+  reihenfolge: null
+  tageszaehlung: act_365
+  zinsbeginn: genannter_tag
+  zahltag: alter_betrag
+  teilung: kalender
+  p01: frueheres_ende
+  p02: frueheres_ende
+  p17: frueheres_ende
+bestandteile:
+  - kennung: Hauptforderung
+    art: hauptforderung
+    betrag: "1850.00"
+    entstanden_am: 2023-03-06
+    faellig_am: 2023-09-01
+    zinsregeln:
+      - {typ: fest, satz: "3.25", ab: 2023-09-02}
+  - kennung: Vorgerichtliche Kosten
+    art: kosten_vorgerichtlich
+    betrag: "27.60"
+    entstanden_am: 2024-05-13
+    faellig_am: 2024-05-13
+    zinsregeln: []
+ereignisse:
+  - {typ: zahlung, datum: 2023-11-20, betrag: "150.00"}
+  - {typ: zahlung, datum: 2025-02-14, betrag: "245.35"}
+  - {typ: zahlung_zurueckgegeben, datum: 2026-03-05}
+erwartung:
+  hauptforderung: "1564.38"
+  zinsen: "89.01"
+  kosten: "0.00"
+  gesamt: "1653.39"

@@ -8,8 +8,8 @@ offenen Prüfpunkten das früheste Ende (Kap. 5.5).
 
 import uuid
 from collections import defaultdict
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -38,6 +38,7 @@ from app.module.forderungen.db import (
     Schuldner,
 )
 from app.module.forderungen.ereignisse import aus_zeile
+from app.module.forderungen.erledigung import Erledigung, erledigt
 from app.rechenwerk import (
     Aktenparameter,
     Anrechnungsregel,
@@ -181,6 +182,8 @@ class Stand:
     ergebnis: Ergebnis | None
     verjaehrung: tuple[FruehesteVerjaehrung, ...] | None
     hinweise: tuple[str, ...] = ()
+    erledigt: Mapping[str, Erledigung] = field(default_factory=dict[str, Erledigung])
+    """Gegenstände der Verjährung, von denen am Stichtag nichts mehr offen ist."""
 
     @property
     def offen(self) -> Decimal | None:
@@ -190,9 +193,13 @@ class Stand:
 
     @property
     def verjaehrt_ab(self) -> date | None:
-        """Frühestes Ende der Verjährung über alle Teile der Forderung."""
+        """Frühestes Ende der Verjährung über alle Teile, von denen noch etwas offen ist."""
         return min(
-            (v.eintrag.ende for v in self.verjaehrung or () if v.eintrag.ende is not None),
+            (
+                v.eintrag.ende
+                for v in self.verjaehrung or ()
+                if v.eintrag.ende is not None and v.eintrag.gegenstand not in self.erledigt
+            ),
             default=None,
         )
 
@@ -456,4 +463,7 @@ def rechne(inhalt: Inhalt, stichtag: date, stammdaten: Stammdaten) -> Stand:
     if not inhalt.geltende_teile:
         return Stand(Forderungszustand.OFFEN, ergebnis, ())
     verjaehrung, hinweise = _rechne_verjaehrung(inhalt, stichtag, stammdaten, ergebnis)
-    return Stand(Forderungszustand.OFFEN, ergebnis, verjaehrung, tuple(hinweise))
+    fertig = erledigt(
+        verjaehrung or (), inhalt.geltende_teile, ergebnis, inhalt.parameter.tageszaehlung
+    )
+    return Stand(Forderungszustand.OFFEN, ergebnis, verjaehrung, tuple(hinweise), fertig)

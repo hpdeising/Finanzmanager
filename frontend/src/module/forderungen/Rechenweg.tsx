@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { formatiereDatum } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import { FEHLT, prozent, type Forderung } from "./texte";
+import { ERLEDIGUNG, FEHLT, prozent, type Forderung } from "./texte";
 
 function Tabelle({
   titel,
@@ -119,22 +119,25 @@ export function Rechenweg({ daten }: { daten: Forderung }) {
               <li key={v.gegenstand} className="fm-stapel-eng">
                 <div className="fm-neben fm-zwischen">
                   <span className="fm-fett fm-umbruch">{v.gegenstand}</span>
+                  {v.erledigung && <span className="fm-fett">{ERLEDIGUNG[v.erledigung]}</span>}
                   {v.ende && (
                     <span className="fm-fett">
                       {v.ende < tag ? "Abgelaufen am" : "Läuft ab am"} {formatiereDatum(v.ende)}
                     </span>
                   )}
                 </div>
-                <p className="fm-klein fm-leise fm-umbruch">
-                  {[
-                    v.norm,
-                    v.beginn && `Beginn ${formatiereDatum(v.beginn)}`,
-                    v.neubeginn && `Neu begonnen am ${formatiereDatum(v.neubeginn)}`,
-                    v.hemmungstage > 0 && `${v.hemmungstage} Tage gehemmt`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+                {!v.erledigung && (
+                  <p className="fm-klein fm-leise fm-umbruch">
+                    {[
+                      v.norm,
+                      v.beginn && `Beginn ${formatiereDatum(v.beginn)}`,
+                      v.neubeginn && `Neu begonnen am ${formatiereDatum(v.neubeginn)}`,
+                      v.hemmungstage > 0 && `${v.hemmungstage} Tage gehemmt`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
                 {v.ende && v.ende >= tag && v.warnen_ab && v.warnen_ab <= tag && (
                   <p>
                     <span className="fm-etikett fm-etikett--frist">Endet bald</span>

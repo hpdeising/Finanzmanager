@@ -121,3 +121,9 @@ export function ereignisangaben(e: Ereignis, titel: Titel[]): string {
     .filter(Boolean)
     .join(" · ");
 }
+
+/** Nichts mehr offen: durch Zahlungen oder, ganz oder zum Teil, durch einen Verzicht. */
+export const ERLEDIGUNG: Record<Schemas["Erledigung"], string> = {
+  bezahlt: "Bezahlt",
+  erledigt: "Erledigt",
+};

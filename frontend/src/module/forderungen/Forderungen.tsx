@@ -10,6 +10,7 @@ import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Auswahl, Mehrzeilig, Textfeld } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Rueckfrage } from "../../kern/Rueckfrage";
 import {
   alsBestandteil,
   alsSchuldner,
@@ -321,6 +322,19 @@ export function Schuldnerliste() {
                           />
                         )}
                       </Dialogknopf>
+                      <Rueckfrage
+                        text="Schuldner löschen"
+                        frage="Name, Anschrift und Notiz sind danach weg. Das geht nur, solange es keine Forderung dazu gibt."
+                        ja="Ja, löschen"
+                        tue={async () => {
+                          const { error } = await api.DELETE(
+                            "/api/forderungen/schuldner/{schuldner_id}",
+                            { params: { path: { schuldner_id: s.id } } },
+                          );
+                          if (error) setFehler(fehlertext(error));
+                          else lade();
+                        }}
+                      />
                     </div>
                   </li>
                 ))}

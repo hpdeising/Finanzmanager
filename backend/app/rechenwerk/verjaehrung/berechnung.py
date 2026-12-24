@@ -168,6 +168,8 @@ class Verjaehrung:
     warnstufen: tuple[date, ...] = ()
     hinweise: tuple[str, ...] = ()
     fehlt: Fehlend | None = None
+    zinsen_bis: date | None = None
+    """Bei Zinsen der letzte Tag, bis zu dem sie zu diesem Gegenstand gehören; sonst leer."""
 
     @property
     def norm(self) -> str:
@@ -316,29 +318,34 @@ def _berechne(
             verzug = _hemmung_verzug(erfasst, titel, b, ersatzdatum=not uebernommen)
             ohne_entstehung = verzug is None
             hemmungen.extend(verzug or [])
-        for gegenstand, fall, lauf in _gegenstaende(b, titel, abschnitte, verbraucherdarlehen):
+        for gegenstand, fall, lauf, zinsen_bis in _gegenstaende(
+            b, titel, abschnitte, verbraucherdarlehen
+        ):
             if lauf is None or ohne_entstehung:
                 fehlt = _fehlt(b, fall, ohne_entstehung=ohne_entstehung)
                 if fall is Verjaehrungsfall.NICHT_TITULIERT and b.faellig_am is None:
                     warnungen.append(f"{b.kennung}: Fälligkeit fehlt; keine Verjährung berechnet.")
                 elif fehlt is Fehlend.ENTSTEHUNG and ohne_entstehung:
                     warnungen.append(f"{b.kennung}: Entstehung fehlt; keine Verjährung berechnet.")
-                eintraege.append(Verjaehrung(gegenstand, b.kennung, fall, None, None, fehlt=fehlt))
+                eintraege.append(
+                    Verjaehrung(
+                        gegenstand, b.kennung, fall, None, None, fehlt=fehlt, zinsen_bis=zinsen_bis
+                    )
+                )
                 continue
             neubeginn = _neubeginn_ereignisse(erfasst, b, gegenstand, einstellungen, anrechnungen)
-            eintraege.append(
-                _verjaehrung(
-                    gegenstand,
-                    b.kennung,
-                    fall,
-                    lauf,
-                    hemmungen,
-                    neubeginn,
-                    kalender,
-                    haushalt_land,
-                    einstellungen,
-                )
+            eintrag = _verjaehrung(
+                gegenstand,
+                b.kennung,
+                fall,
+                lauf,
+                hemmungen,
+                neubeginn,
+                kalender,
+                haushalt_land,
+                einstellungen,
             )
+            eintraege.append(replace(eintrag, zinsen_bis=zinsen_bis))
     return Verjaehrungsergebnis(tuple(eintraege), tuple(dict.fromkeys(warnungen)))
 
 
@@ -449,11 +456,12 @@ def _fehlt(b: Bestandteil, fall: Verjaehrungsfall, *, ohne_entstehung: bool) -> 
 
 def _gegenstaende(
     b: Bestandteil, titel: _Titel, abschnitte: Sequence[Abschnitt], verbraucherdarlehen: bool
-) -> Iterable[tuple[str, Verjaehrungsfall, _Lauf | None]]:
-    """Gegenstände eines Bestandteils mit Fall und regelmäßigem Lauf (ohne Lauf: offen)."""
+) -> Iterable[tuple[str, Verjaehrungsfall, _Lauf | None, date | None]]:
+    """Gegenstände eines Bestandteils mit Fall und regelmäßigem Lauf (ohne Lauf: offen), bei Zinsen
+    mit dem letzten Tag, bis zu dem sie dazugehören."""
     if b.art is Bestandteilart.KOSTEN_VOLLSTRECKUNG:
         fall = Verjaehrungsfall.KOSTEN_ZWANGSVOLLSTRECKUNG
-        yield b.kennung, fall, _ab_ereignis(b.entstanden_am, fall)
+        yield b.kennung, fall, _ab_ereignis(b.entstanden_am, fall), None
     elif (
         titel.datum is not None
         and titel.fall is not None
@@ -462,21 +470,22 @@ def _gegenstaende(
         lauf = _ab_ereignis(titel.datum, titel.fall)
         if lauf is not None and titel.hinweis:
             lauf.hinweise.append(titel.hinweis)
-        yield b.kennung, titel.fall, lauf
+        yield b.kennung, titel.fall, lauf, None
     elif titel.unbekannt:
-        yield b.kennung, Verjaehrungsfall.RECHTSKRAEFTIG_FESTGESTELLT, None
+        yield b.kennung, Verjaehrungsfall.RECHTSKRAEFTIG_FESTGESTELLT, None, None
         return
     else:
         start = _kenntnis(b)
         fall = Verjaehrungsfall.NICHT_TITULIERT
         entstanden = b.entstanden_am or b.faellig_am
-        yield b.kennung, fall, _ab_jahresschluss(start.year, fall, entstanden) if start else None
+        regel = _ab_jahresschluss(start.year, fall, entstanden) if start else None
+        yield b.kennung, fall, regel, None
     yield from _zinsen(b, titel, abschnitte, verbraucherdarlehen)
 
 
 def _zinsen(
     b: Bestandteil, titel: _Titel, abschnitte: Sequence[Abschnitt], verbraucherdarlehen: bool
-) -> Iterable[tuple[str, Verjaehrungsfall, _Lauf | None]]:
+) -> Iterable[tuple[str, Verjaehrungsfall, _Lauf | None, date | None]]:
     """Zinsen eines Bestandteils: bis zur Titulierung mit dem Titel; danach je Kalenderjahr
     der Entstehung (§ 197 Abs. 2 BGB), bei Verbraucherdarlehen 30 Jahre (§ 497 Abs. 3 BGB)."""
     tage = [(a.von, a.bis) for a in abschnitte if a.bestandteil == b.kennung and a.zins > 0]
@@ -488,13 +497,19 @@ def _zinsen(
                 f"{b.kennung}: Zinsen bis Titulierung",
                 titel.fall,
                 _ab_ereignis(titel.datum, titel.fall),
+                titel.datum,
             )
         danach = [(max(von, titel.datum + EIN_TAG), bis) for von, bis in tage if bis > titel.datum]
         if not danach:
             return
         if verbraucherdarlehen:
             fall = Verjaehrungsfall.VERBRAUCHERDARLEHEN_ZINSEN
-            yield f"{b.kennung}: Zinsen ab Titulierung", fall, _ab_ereignis(titel.datum, fall)
+            yield (
+                f"{b.kennung}: Zinsen ab Titulierung",
+                fall,
+                _ab_ereignis(titel.datum, fall),
+                date.max,
+            )
             return
         fall = Verjaehrungsfall.LAUFENDE_ZINSEN
     else:
@@ -505,7 +520,8 @@ def _zinsen(
         erster = min(
             max(von, date(jahr, 1, 1)) for von, bis in danach if von.year <= jahr <= bis.year
         )
-        yield f"{b.kennung}: Zinsen {jahr}", fall, _ab_jahresschluss(jahr, fall, erster)
+        regel = _ab_jahresschluss(jahr, fall, erster)
+        yield f"{b.kennung}: Zinsen {jahr}", fall, regel, date(jahr, 12, 31)
 
 
 def _kenntnis(b: Bestandteil) -> date | None:

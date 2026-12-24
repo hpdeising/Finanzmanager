@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Eine eigene Forderung mit ihren Reitern (Fachkonzept E-70). Alle Werte sind erfunden.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
@@ -75,6 +75,9 @@ describe("Überblick", () => {
       [`DELETE ${F}/ereignisse/${RATENPLAN!.id}`]: {},
     });
     fireEvent.click(await screen.findByRole("button", { name: "Zahlung stornieren" }));
+    expect(
+      screen.getByText(/später zurückgegangen ist, kann das Programm noch nicht/),
+    ).toBeTruthy();
     expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Ja, stornieren" }));
     await waitFor(async () =>
@@ -85,6 +88,19 @@ describe("Überblick", () => {
     await waitFor(async () =>
       expect((await gesendet(attrappe, "DELETE")).pfad).toBe(`${F}/ereignisse/${RATENPLAN!.id}`),
     );
+  });
+
+  it("nennt die Art eines Teils nur, wenn sie nicht schon im Titel steht", async () => {
+    zeige("ueberblick");
+    const teile = await screen.findByRole("region", { name: "Woraus sie besteht" });
+    const zeile = within(teile).getAllByRole("listitem")[0]!;
+    expect(zeile.textContent!.match(/Hauptforderung/g)).toHaveLength(1);
+  });
+
+  it("zeigt bezahlte Teile ohne Datum der Verjährung", async () => {
+    zeige("rechenweg");
+    const zeile = (await screen.findByText("Bezahlt")).closest("li")!;
+    expect(zeile.textContent).toBe("Vorgerichtliche KostenBezahlt");
   });
 
   it("erfasst einen Verzicht auf einen Betrag mit den genannten Teilen", async () => {

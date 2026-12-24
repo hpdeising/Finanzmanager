@@ -284,6 +284,39 @@ def test_verjaehrung_zeigt_das_fruehere_ende_mit_grund(client: TestClient) -> No
     assert any("Neubeginn vor dem Anfang" in g for g in mit["gruende"])
 
 
+def test_bezahlte_teile_bestimmen_die_verjaehrung_nicht(client: TestClient) -> None:
+    """Beispiel aus dem Review zu #246: Die Kosten sind bezahlt; ihr früheres Ende zählt nicht."""
+    faellig: dict[str, object] = {
+        "entstanden_am": "2022-03-01",
+        "faellig_am": "2022-03-01",
+        "zinsregeln": [],
+    }
+    forderung_id = neue_forderung(
+        client,
+        {"art": "hauptforderung", "betrag": "1000.00", **faellig},
+        {"art": "kosten_vorgerichtlich", "betrag": "80.00", **faellig},
+    )
+    angelegt(sende(client, forderung_id, "zahlungen", datum="2024-02-14", betrag="80.00"))
+    angelegt(sende(client, forderung_id, "zahlungen", datum="2025-11-10", betrag="500.00"))
+    haupt, kosten = lies(client, forderung_id)["verjaehrung"]
+    assert (haupt["ende"], haupt["erledigung"]) == ("2028-11-10", None)
+    assert (kosten["ende"], kosten["erledigung"]) == (None, "bezahlt")
+    assert kosten["gruende"] == []
+    assert liste(client)[0]["verjaehrt_ab"] == "2028-11-10"
+    angelegt(
+        sende(
+            client,
+            forderung_id,
+            "ereignisse",
+            typ="erlass",
+            datum="2025-12-01",
+            umfang="betrag",
+            betrag="500.00",
+        )
+    )
+    assert lies(client, forderung_id)["zustand"] == "ausgeglichen"
+
+
 def test_zurueckgegebene_zahlung_mindert_nichts(umgebung: Umgebung, client: TestClient) -> None:
     """P-17 bleibt offen: Sie steht ohne Buchung da und mindert den offenen Betrag nicht."""
     forderung_id = neue_forderung(client)

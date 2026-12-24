@@ -17,6 +17,7 @@ from app.module.forderungen.db import (
     NOTIZ_LAENGE,
     Forderungstitelart,
 )
+from app.module.forderungen.erledigung import Erledigung
 from app.module.forderungen.inhalt import Forderungszustand
 from app.rechenwerk import (
     Anrechnungsregel,
@@ -142,7 +143,7 @@ class ForderungKurz(BaseModel):
     zustand: Forderungszustand
     offen: Betragstext | None
     verjaehrt_ab: date | None = Field(
-        description="Letzter Tag vor Eintritt der Verjährung, früheste Annahme über alle Teile."
+        description="Letzter Tag vor Eintritt der Verjährung, früheste Annahme über alles Offene."
     )
     naechste_wiedervorlage: date | None
 
@@ -270,7 +271,10 @@ class ForderungsberechnungAusgabe(BaseModel):
 
 
 class ForderungsverjaehrungAusgabe(BaseModel):
-    """Verjährung eines Teils mit dem frühesten Ende der zulässigen Annahmen."""
+    """Verjährung eines Teils mit dem frühesten Ende der zulässigen Annahmen.
+
+    Ist davon nichts mehr offen, sagt ``erledigung``, wodurch; Daten und Gründe fehlen dann.
+    """
 
     gegenstand: str
     bestandteil: str
@@ -283,6 +287,7 @@ class ForderungsverjaehrungAusgabe(BaseModel):
     fehlt: str | None
     hinweise: list[str]
     gruende: list[str] = Field(description="Offene Fragen, von denen das Ende abhängt.")
+    erledigung: Erledigung | None
 
 
 class ForderungAusgabe(BaseModel):

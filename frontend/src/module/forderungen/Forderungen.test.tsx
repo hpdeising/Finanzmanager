@@ -142,4 +142,18 @@ describe("Schuldner", () => {
       notiz: null,
     });
   });
+
+  it("löscht einen Schuldner nach Rückfrage und zeigt, wenn das nicht geht", async () => {
+    const meldung = "Zu diesem Schuldner gibt es eine Forderung.";
+    const nein = new Response(JSON.stringify({ detail: meldung }), {
+      status: 409,
+      headers: { "Content-Type": "application/json" },
+    });
+    const attrappe = bildeApiNach({ [S]: [SCHULDNER], [`DELETE ${S}/${SCHULDNER.id}`]: nein });
+    render(<Schuldnerliste />);
+    fireEvent.click(await screen.findByRole("button", { name: "Schuldner löschen" }));
+    expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Ja, löschen" }));
+    expect(await screen.findByText(meldung)).toBeTruthy();
+  });
 });

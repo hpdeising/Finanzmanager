@@ -1,0 +1,4 @@
+bestandteil,von,bis,grund,tage,tagesbasis,basis,basiszins,satz,zins_ungerundet,zins_gerundet
+Hauptforderung,2023-09-02,2023-11-20,zinsbeginn,80,365,1850.00,,3.25,13.17808219,13.18
+Hauptforderung,2023-11-21,2025-02-14,zahlung,452,365,1713.18,,3.25,68.94962794,68.95
+Hauptforderung,2025-02-15,2026-11-15,zahlung,639,365,1564.38,,3.25,89.00893602,89.01
