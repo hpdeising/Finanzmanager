@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Migration 0047: Umsatz, dem eine Dublette gleicht (Fachkonzept Kap. 4.5, 8).
+"""Migration 0050: Umsatz, dem eine Dublette gleicht (Fachkonzept Kap. 4.5, 8).
 
 Der Rückweg entfernt nur den Verweis; Umsätze und ihr Stand bleiben. Alle Daten sind erfunden.
 """
@@ -69,7 +69,7 @@ def test_recht_und_rueckweg(admin_url: URL) -> None:
                 sitzung.execute(text(VERWEIS))
                 sitzung.commit()
             with owner.begin() as verbindung:
-                command.downgrade(alembic_config(verbindung), "0046")
+                command.downgrade(alembic_config(verbindung), "0049")
             staende = "SELECT stand FROM umsatz ORDER BY stand"
             assert katalog(owner, staende) == [("dublette",), ("storniert",)]
             with owner.begin() as verbindung:

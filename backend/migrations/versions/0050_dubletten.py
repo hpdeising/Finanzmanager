@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Umsatz, dem eine Dublette gleicht (M9f).
 
-Revision: 0047
-Vorgänger: 0046
+Revision: 0050
+Vorgänger: 0049
 
 Umsetzung von Fachkonzept Kap. 4.5 und 8, E-68: ``umsatz.gleicht_id`` nennt den Umsatz, dem eine
 mögliche oder bestätigte Dublette gleicht. Er steht nie an einem gebuchten Umsatz. Bestehende
@@ -17,8 +17,8 @@ Rückweg: entfernt die Spalte. Jeder Stand bleibt, verloren geht nur der Verweis
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0047"
-down_revision: str | tuple[str, ...] | None = "0046"
+revision: str = "0050"
+down_revision: str | tuple[str, ...] | None = "0049"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 
