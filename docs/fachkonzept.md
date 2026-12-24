@@ -551,7 +551,7 @@ Ereignistypen in Release 1: `zustellung_mahnbescheid`, `zustellung_vollstreckung
 
 - Neue Module (etwa Sachwerte) bringen eigene Rollen, Buchungsarten, Ereignistypen, Stammdaten, Vorlagen und Dashboard-Widgets mit und melden sie beim Kern an. Eine eigene Buchungslogik bringen sie nicht mit.
 - **Schnittstellen zwischen Modulen (E-72):** Der Kern führt je Schnittstelle ein Register. Ein Modul meldet sich mit einer Kennung `<modul>.<name>` und einem Namen für die Oberfläche an; wer die Schnittstelle nutzt, fragt das Register und kennt das andere Modul nicht. Jede Abfrage nennt die Person, das Modul liefert nur, was sie sehen darf.
-  - **Zuordnung von Umsätzen:** Eingabe ist ein Umsatz (Tag, Betrag mit Richtung, Gegenüber, Gegen-IBAN, Verwendungszweck). Das Modul nennt Vorschläge mit Gründen und sagt je Vorschlag, ob die Zahlung schon erfasst ist. Nach der Bestätigung liefert es die Buchungen, die zu dem Umsatz gehören, neu angelegt oder schon vorhanden. Der Kern prüft wie beim Import (Kap. 8), dass sie im selben Haushalt liegen, weder Storno noch storniert sind und zusammen genau den Betrag des Umsatzes über „Externe Mittel“ bewegen.
+  - **Zuordnung von Umsätzen:** Eingabe ist ein Umsatz (Tag, Betrag mit Richtung, Gegenüber, Gegen-IBAN, Verwendungszweck). Das Modul nennt Vorschläge mit Gründen und sagt je Vorschlag, ob die Zahlung schon erfasst ist. Nach der Bestätigung liefert es die Buchungen, die zu dem Umsatz gehören, neu angelegt oder schon vorhanden. Der Kern prüft wie beim Import (Kap. 8), dass sie im selben Haushalt liegen, weder Storno noch storniert sind und zusammen genau den Betrag des Umsatzes über „Externe Mittel“ bewegen. Für einen schon verknüpften Umsatz nennt das Modul auf Anfrage die Bezeichnung dessen, wozu er gehört.
   - **Zahlungsplan:** erwartete Zahlungen eines Zeitraums, je mit Tag, Betrag, Richtung (`eingang`, `ausgang`) und Herkunft. Verbindlichkeiten meldet künftige Raten und Vergleichszahlungen: Eine Rate ist monatlich am Kalendertag der Vereinbarung fällig, zuerst einen Monat danach, höchstens bis zur heutigen Restschuld (künftige Zinsen zählen nicht mit); sie entfällt, wenn in ihrem Monat schon mindestens so viel gezahlt ist. Ein vereinbarter Vergleich geht dem Ratenplan vor; sein Rest ist am vereinbarten Tag fällig, nach dessen Ablauf sofort.
   - **Vermögenslage:** ein Wert in Euro zu einem Stichtag, Schulden negativ, dazu ein kurzer Hinweis, wenn etwas fehlt, etwa Wertpapiere ohne Kurs. Ohne eigene Daten meldet das Modul nichts.
   - **Geldbestände:** Kennung, Bezeichnung und Stand zum Stichtag.
@@ -778,7 +778,15 @@ Die Vorgänge eines Depots werden je Wertpapier nach Tag und Laufnummer abgearbe
 4. **Ausbuchung:** verbraucht wie ein Verkauf die ältesten Posten, ohne Gewinn oder Verlust.
 5. **Teilung:** Verhältnis neu zu alt. Die Stückzahl jedes Postens ändert sich in diesem Verhältnis und wird auf acht Nachkommastellen gerundet; der Einstand bleibt.
 6. Ein Verkauf oder eine Ausbuchung über den Bestand hinaus wird abgelehnt, auch wenn erst ein nachträglich erfasster oder stornierter Vorgang dazu führt.
-7. **Kurswert:** Bestand mal letzter Kurs bis zum Stichtag, auf Cent gerundet, mit dem Datum des Kurses. **Nicht realisierter Gewinn oder Verlust:** Kurswert minus Einstand.
+7. **Kurswert:** Bestand mal letzter Kurs bis zum Stichtag, auf Cent gerundet, mit dem Datum des Kurses. Bei einer Anleihe ist die Stückzahl der Nennbetrag in Euro und der Kurs steht in Prozent; der Kurswert ist Nennbetrag mal Kurs durch 100. **Nicht realisierter Gewinn oder Verlust:** Kurswert minus Einstand.
+8. **Korrektur:** Ein falsch erfasster Vorgang wird storniert und neu erfasst. Der neue Vorgang behält am selben Tag die Laufnummer des alten, damit sich die Reihenfolge nicht ändert. Bleiben Art, Tag und Beträge gleich, etwa bei einer anderen Stückzahl, gilt die vorhandene Buchung weiter.
+
+**Erfassen (M9i):**
+
+- **Steuer:** auch negativ, wenn die Abrechnung eine Erstattung nennt. Betrag und Gebühr sind nie negativ.
+- **CSV-Vorgänge:** Spalten und Bezeichnungen der Arten ordnet der Nutzer zu. Das Vorzeichen eines Betrags zählt nicht, die Richtung folgt aus der Art. Eine Datei, die mit dem neuesten Vorgang beginnt, wird umgekehrt gelesen. Unbekannte Wertpapiere legt der Import mit der gewählten Art an. Ein Vorgang, den es am selben Tag schon gleich gibt, ist eine mögliche Dublette und wird markiert, nicht verworfen. Teilungen werden von Hand erfasst. Die Datei wird nicht aufbewahrt.
+- **Umsätze der Konten:** Aus einem Umsatz lassen sich Ausschüttung, Gebühr und Steuer neu erfassen. Kauf und Verkauf brauchen eine Stückzahl; sie werden im Depot erfasst und mit dem Umsatz verknüpft, vorgeschlagen bei gleichem Betrag im Abstand von höchstens fünf Tagen.
+- **Schließen:** Ein Depot lässt sich erst schließen, wenn es keinen Bestand mehr hat, und nicht vor dem Tag des letzten Vorgangs. Ein Wertpapier lässt sich nur löschen, solange es weder Vorgänge noch Sparpläne hat.
 
 ---
 

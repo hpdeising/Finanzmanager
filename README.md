@@ -16,7 +16,14 @@ Der Finanzmanager besteht aus einem gemeinsamen Kern und Fachmodulen. Das erste 
 - Nachwirkung nach dem Ausgleich: Titelherausgabe, Schuldnerverzeichnis, Auskunfteien
 - Schreiben als DOCX und PDF
 
-Weitere Module (Forderungen, Konten, Depot, Sachwerte) sind geplant bzw. noch offen.
+Dazu kommen vier weitere Module:
+
+- **Konten:** Umsätze aus CSV und CAMT.053 oder von Hand, Kategorien, Monatsbudgets
+- **Liquidität:** frei verfügbar je Monat, Vorschau über zwölf Monate, „Was wäre, wenn“
+- **Eigene Forderungen:** offener Betrag mit Zinsen, Zahlungen, Verjährung, zwei Schreiben
+- **Depot:** Bestand, Einstand, Kurse und Ausschüttungen
+
+Ein Modul für Sachwerte ist noch offen.
 
 ## Grundsätze
 
