@@ -10,8 +10,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Der Abschnitt für Sprachmodelle fragt beim Laden seinen Stand ab (M9c).
-const AUS = { "GET /api/zugang/sprachmodell": { freigeschaltet: false, seit: null } };
+// Die Abschnitte für den Chat (M9d) und für Sprachmodelle (M9c) fragen beim Laden ihren Stand ab.
+const AUS = {
+  "GET /api/zugang/sprachmodell": { freigeschaltet: false, seit: null },
+  "GET /api/zugang/chat": { eingerichtet: false, feste_adressen: [] },
+};
 
 const SITZUNG = {
   eingerichtet: true,

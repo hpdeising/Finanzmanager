@@ -13,6 +13,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "docxtpl>=0.20.2",
     "fastapi>=0.165.0",
+    "httpx2>=2.18.1",
     "mcp>=2.4.0",
     "psycopg>=3.3.6",
     "pydantic>=2.14.4",
@@ -37,7 +38,6 @@ c = ["psycopg[c]>=3.3.6"]
 [dependency-groups]
 dev = [
     "psycopg[binary]>=3.3.6",
-    "httpx2>=2.16.2",
     "hypothesis>=6.169.0",
     "import-linter>=2.15",
     "pyright[nodejs]>=1.1.414",

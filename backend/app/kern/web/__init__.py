@@ -16,6 +16,7 @@ from app.kern.web.abhaengigkeiten import (
 )
 from app.kern.web.anmeldung import router as anmeldung_router
 from app.kern.web.benutzer import router as benutzer_router
+from app.kern.web.chat import router as chat_router
 from app.kern.web.dateiname import DateinameAbh
 from app.kern.web.einladung import geschuetzt as einladung_router
 from app.kern.web.einladung import oeffentlich as einladungsannahme_router
@@ -42,6 +43,7 @@ __all__ = [
     "angemeldet",
     "anmeldung_router",
     "benutzer_router",
+    "chat_router",
     "einladung_router",
     "einladungsannahme_router",
     "geschuetzt",

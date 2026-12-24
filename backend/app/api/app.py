@@ -31,9 +31,11 @@ from app.kern.dokumente import (
 )
 from app.kern.module import lade_module
 from app.kern.sicherheit import STANDARD_HASHER, Geraetekennung
+from app.kern.sprachmodell import Ausgang
 from app.kern.stammdaten import (
     lade_auskunfteien,
     lade_basiszinsreihe,
+    lade_denkaufwand,
     lade_feiertagskalender,
     lade_vollstreckungsgerichte,
 )
@@ -42,6 +44,7 @@ from app.kern.web import (
     angemeldet,
     anmeldung_router,
     benutzer_router,
+    chat_router,
     einladung_router,
     einladungsannahme_router,
     geschuetzt,
@@ -76,6 +79,7 @@ def erzeuge_app(
     passwort_hasher: PasswordHasher | None = None,
     dokumente: Ablage | None = None,
     geraetekennung: Geraetekennung | None = None,
+    ausgang: Ausgang | None = None,
 ) -> FastAPI:
     """Anwendung mit Sitzungsfabrik; ohne Angabe aus ``FINANZMANAGER_DATABASE_URL``.
 
@@ -87,7 +91,9 @@ def erzeuge_app(
 
     Außer Version, Lizenzen, Einrichtung und Anmeldung braucht jede Route eine Sitzung
     (Fachkonzept 11.1). Passwörter hasht ``STANDARD_HASHER``; ``passwort_hasher`` ist nur für
-    Tests, die nicht für jede Anmeldung 64 MiB und drei Durchläufe aufwenden wollen.
+    Tests, die nicht für jede Anmeldung 64 MiB und drei Durchläufe aufwenden wollen. ``ausgang``
+    baut die Verbindungen des Chats auf; Tests übergeben einen, der ihren nachgestellten Server
+    auf dem eigenen Rechner erreicht.
 
     Zuerst lädt sie die Module über ``lade_module()``; ohne installiertes Modul startet sie nicht
     (``ModuleFehlenError``). So kennt die Web-API dieselben Anmeldungen wie die Wiederherstellung
@@ -103,6 +109,8 @@ def erzeuge_app(
         vollstreckungsgerichte=lade_vollstreckungsgerichte(),
         auskunfteien=lade_auskunfteien(),
     )
+    # Keine Rechengrundlage und deshalb nicht Teil der Stammdaten der Berechnung (E-66, Kap. 7).
+    app.state.denkaufwand = lade_denkaufwand()
     if pdf is None and os.environ.get(GOTENBERG_URL_VARIABLE):
         pdf = gotenberg_aus_umgebung()
     app.state.pdf = pdf
@@ -110,6 +118,8 @@ def erzeuge_app(
     app.state.dokumente = dokumente or ablage_aus_umgebung()
     # Schlüssel für den HMAC der Adressen (Sperre je Gerät, Fachkonzept 11.1); nur im Speicher.
     app.state.geraetekennung = geraetekennung or Geraetekennung()
+    # Der einzige Weg nach außen, nur für den Chat in der Akte (E-66).
+    app.state.ausgang = ausgang or Ausgang()
     app.include_router(kern_router)
     app.include_router(anmeldung_router)
     app.include_router(einladungsannahme_router)
@@ -117,6 +127,7 @@ def erzeuge_app(
     for geschuetzter_router in (
         geschuetzt,
         zugang_router,
+        chat_router,
         benutzer_router,
         einladung_router,
         schluesselwechsel_router,

@@ -324,3 +324,46 @@ class SprachmodellZugang(Basis):
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class ChatEinrichtung(Basis):
+    """Einrichtung des Chats in der Akte für eine Person (Fachkonzept 4.5, 11.1; E-66, M9d).
+
+    Höchstens eine je Benutzer; es gibt sie nur, solange der Chat eingeschaltet ist. Der
+    API-Schlüssel ist mit dem DEK verschlüsselt und im Register der Texte angemeldet
+    (``app.kern.texte.kern``); Benutzer und Zweck stehen damit in seinen Zusatzdaten.
+    """
+
+    __tablename__ = "chat_einrichtung"
+    __table_args__ = (
+        CheckConstraint(
+            "anbieter IN ('anthropic', 'google', 'mistral', 'openai', 'anderer')", name="anbieter"
+        ),
+        CheckConstraint("(anbieter = 'anderer') = (adresse IS NOT NULL)", name="adresse"),
+        CheckConstraint("char_length(adresse) BETWEEN 1 AND 500", name="adresse_laenge"),
+        CheckConstraint("anbieter = 'anderer' OR schluessel IS NOT NULL", name="schluessel"),
+        CheckConstraint("octet_length(schluessel) BETWEEN 29 AND 4028", name="schluessel_laenge"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("char_length(modell) BETWEEN 1 AND 200", name="modell_laenge"),
+        CheckConstraint("char_length(denkaufwand) BETWEEN 1 AND 50", name="denkaufwand_laenge"),
+        CheckConstraint(
+            "modell IS NOT NULL OR (denkaufwand IS NULL AND antwort_hoechstens IS NULL)",
+            name="nur_mit_modell",
+        ),
+        CheckConstraint("antwort_hoechstens >= 1", name="antwort_hoechstens"),
+    )
+
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), primary_key=True)
+    anbieter: Mapped[str] = mapped_column(Text)
+    adresse: Mapped[str | None] = mapped_column(Text)
+    schluessel: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int]
+    modell: Mapped[str | None] = mapped_column(Text)
+    denkaufwand: Mapped[str | None] = mapped_column(Text)
+    antwort_hoechstens: Mapped[int | None]
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    geaendert_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

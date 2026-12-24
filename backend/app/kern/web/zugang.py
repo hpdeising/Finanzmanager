@@ -82,7 +82,7 @@ class ZugangstokenAusgabe(BaseModel):
     seit: datetime
 
 
-def _falsches_passwort(session: Sitzung) -> HTTPException:
+def falsches_passwort(session: Sitzung) -> HTTPException:
     session.commit()  # Fehlversuche und Sperre bleiben erhalten
     return HTTPException(status.HTTP_403_FORBIDDEN, FALSCHES_PASSWORT)
 
@@ -109,7 +109,7 @@ def aendere_eigenes_passwort(
         geraet=geraet,
     )
     if benutzer is None:
-        raise _falsches_passwort(session)
+        raise falsches_passwort(session)
     try:
         aendere_passwort(
             session,
@@ -152,7 +152,7 @@ def erzeuge_wiederherstellungsschluessel(
         geraet=geraet,
     )
     if benutzer is None:
-        raise _falsches_passwort(session)
+        raise falsches_passwort(session)
     schluessel = erneuere_wiederherstellungsschluessel(
         session,
         benutzer_id=benutzer.id,
@@ -221,7 +221,7 @@ def schalte_sprachmodell_frei(
         geraet=geraet,
     )
     if benutzer is None:
-        raise _falsches_passwort(session)
+        raise falsches_passwort(session)
     freigeschaltet = schalte_frei(
         session, benutzer=benutzer, passwort=eingabe.passwort, zeitpunkt=zeitpunkt
     )

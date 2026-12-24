@@ -9,6 +9,7 @@ from app.kern.texte.bestand import (
     trage_nach,
     verschluessele_neu,
 )
+from app.kern.texte.kern import CHAT_EINRICHTUNG
 from app.kern.texte.register import REGISTER, Nachtrag, Textregister, Texttabelle
 from app.kern.texte.verschluesselung import (
     NICHT_LESBAR,
@@ -20,6 +21,7 @@ from app.kern.texte.verschluesselung import (
 
 __all__ = [
     "ABSCHNITT",
+    "CHAT_EINRICHTUNG",
     "NICHT_LESBAR",
     "REGISTER",
     "STICHPROBE",

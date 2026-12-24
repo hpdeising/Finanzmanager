@@ -47,6 +47,7 @@ from app.kern.sicherheit.geraet import ADRESS_HEADER, LOKALES_GERAET, Geraet, Ge
 from app.kern.sicherheit.modelle import (
     Benutzer,
     Benutzerschluessel,
+    ChatEinrichtung,
     DekUmschlag,
     Einladung,
     Fehlversuch,
@@ -104,6 +105,7 @@ __all__ = [
     "BetriebsartUngueltigError",
     "BetriebsartWechselNichtErlaubtError",
     "BetriebsartWechselUnzulaessigError",
+    "ChatEinrichtung",
     "DekUmschlag",
     "Einladung",
     "EinladungNichtErlaubtError",

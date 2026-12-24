@@ -110,6 +110,11 @@ body {
   font-size: 0.875rem;
 }
 
+/* Adresse des Anbieters im Hinweis vor dem Einschalten des Chats: lange Adressen brechen um. */
+.fm-adresse {
+  overflow-wrap: anywhere;
+}
+
 /* Akte: Überblick und Bestandteile neben Ereignissen und Zahlungen, ab 1200 px (Breite in em,
    gemessen an der Schriftgröße des Browsers, damit der Zoom die Spalten auflöst). */
 .fm-spalten {

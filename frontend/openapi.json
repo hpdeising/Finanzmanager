@@ -746,6 +746,32 @@
         "title": "Ampel",
         "type": "string"
       },
+      "AnbieterAusgabe": {
+        "description": "Ein Anbieter mit fester Adresse, für den Hinweis vor dem Einschalten.",
+        "properties": {
+          "adresse": {
+            "title": "Adresse",
+            "type": "string"
+          },
+          "anbieter": {
+            "enum": [
+              "anthropic",
+              "google",
+              "mistral",
+              "openai",
+              "anderer"
+            ],
+            "title": "Anbieter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anbieter",
+          "adresse"
+        ],
+        "title": "AnbieterAusgabe",
+        "type": "object"
+      },
       "Angelegt": {
         "properties": {
           "id": {
@@ -1368,6 +1394,144 @@
           "betriebsart"
         ],
         "title": "BetriebsartEingabe",
+        "type": "object"
+      },
+      "ChatEinrichtungAusgabe": {
+        "description": "Stand der eigenen Einrichtung. Vom Schlüssel nur, ob einer gespeichert ist.",
+        "properties": {
+          "adresse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adresse"
+          },
+          "anbieter": {
+            "anyOf": [
+              {
+                "enum": [
+                  "anthropic",
+                  "google",
+                  "mistral",
+                  "openai",
+                  "anderer"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anbieter"
+          },
+          "denkaufwand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denkaufwand"
+          },
+          "eingerichtet": {
+            "title": "Eingerichtet",
+            "type": "boolean"
+          },
+          "feste_adressen": {
+            "items": {
+              "$ref": "#/components/schemas/AnbieterAusgabe"
+            },
+            "title": "Feste Adressen",
+            "type": "array"
+          },
+          "modell": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modell"
+          },
+          "schluessel_gespeichert": {
+            "default": false,
+            "title": "Schluessel Gespeichert",
+            "type": "boolean"
+          },
+          "seit": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seit"
+          }
+        },
+        "required": [
+          "eingerichtet",
+          "feste_adressen"
+        ],
+        "title": "ChatEinrichtungAusgabe",
+        "type": "object"
+      },
+      "ChatEinrichtungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "adresse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adresse"
+          },
+          "anbieter": {
+            "enum": [
+              "anthropic",
+              "google",
+              "mistral",
+              "openai",
+              "anderer"
+            ],
+            "title": "Anbieter",
+            "type": "string"
+          },
+          "passwort": {
+            "title": "Passwort",
+            "type": "string"
+          },
+          "schluessel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schluessel"
+          }
+        },
+        "required": [
+          "passwort",
+          "anbieter"
+        ],
+        "title": "ChatEinrichtungEingabe",
         "type": "object"
       },
       "ChronikAbfrage": {
@@ -3834,6 +3998,106 @@
         ],
         "title": "Merkmal",
         "type": "string"
+      },
+      "ModellAusgabe": {
+        "description": "Ein Modell aus der Liste des Anbieters.\n\n``stufen`` leer: Das Modell hat keinen einstellbaren Denkaufwand; ``null``: unbekannt, die\nOberfläche bietet eine freie Eingabe an. ``standard``: was ohne Angabe gilt, falls bekannt.",
+        "properties": {
+          "antwort_hoechstens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Antwort Hoechstens"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "standard": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Standard"
+          },
+          "stufen": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stufen"
+          }
+        },
+        "required": [
+          "kennung",
+          "name"
+        ],
+        "title": "ModellAusgabe",
+        "type": "object"
+      },
+      "ModellwahlEingabe": {
+        "additionalProperties": false,
+        "description": "Modell und Denkaufwand; ``denkaufwand`` leer heißt „Standard des Anbieters“.",
+        "properties": {
+          "antwort_hoechstens": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Antwort Hoechstens"
+          },
+          "denkaufwand": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denkaufwand"
+          },
+          "modell": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Modell",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modell"
+        ],
+        "title": "ModellwahlEingabe",
+        "type": "object"
       },
       "Nachweis": {
         "description": "Ob ein Titel vorliegt oder der Gläubiger ihn nur behauptet (Kap. 4.5, E-59, P-28).",
@@ -11940,6 +12204,164 @@
         "tags": [
           "verbindlichkeiten",
           "vorschlaege"
+        ]
+      }
+    },
+    "/api/zugang/chat": {
+      "delete": {
+        "description": "Schlüssel und Einstellungen löschen; der Verlauf bleibt. Ohne Einrichtung dieselbe\nAntwort.",
+        "operationId": "entferne_api_zugang_chat_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Entferne",
+        "tags": [
+          "zugang"
+        ]
+      },
+      "get": {
+        "description": "Eigene Einrichtung; ohne Verbindung nach außen.",
+        "operationId": "stand_api_zugang_chat_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatEinrichtungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stand",
+        "tags": [
+          "zugang"
+        ]
+      },
+      "put": {
+        "description": "Chat für sich selbst einschalten oder Anbieter, Adresse und Schlüssel ersetzen.",
+        "operationId": "schalte_ein_api_zugang_chat_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatEinrichtungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatEinrichtungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schalte Ein",
+        "tags": [
+          "zugang"
+        ]
+      }
+    },
+    "/api/zugang/chat/modell": {
+      "put": {
+        "description": "Modell und Denkaufwand wählen; ohne Passwort, weil keine neue Adresse dazukommt.",
+        "operationId": "waehle_api_zugang_chat_modell_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModellwahlEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatEinrichtungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Waehle",
+        "tags": [
+          "zugang"
+        ]
+      }
+    },
+    "/api/zugang/chat/modelle": {
+      "post": {
+        "description": "Modelle aus der Liste des Anbieters, mit den Stufen des Denkaufwands.",
+        "operationId": "modelle_api_zugang_chat_modelle_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModellAusgabe"
+                  },
+                  "title": "Response Modelle Api Zugang Chat Modelle Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Modelle",
+        "tags": [
+          "zugang"
+        ]
+      }
+    },
+    "/api/zugang/chat/pruefung": {
+      "post": {
+        "description": "Fester Satz ohne Aktendaten an das gewählte Modell; die Antwort wird verworfen.",
+        "operationId": "pruefe_verbindung_api_zugang_chat_pruefung_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pruefe Verbindung",
+        "tags": [
+          "zugang"
         ]
       }
     },
