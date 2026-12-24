@@ -790,8 +790,16 @@ async function forderungenAblauf(browser) {
     };
     if (adresse === null) {
       await foto(seite, groesse, "forderungen-leer");
+      await seite.getByRole("button", { name: "Geld verliehen" }).click();
+      await dialog.getByLabel("An wen?").fill("Lea Beispiel");
+      await dialog.getByLabel("Betrag in Euro").fill("80,00");
+      await foto(seite, groesse, "forderungen-verliehen");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await seite.getByRole("heading", { name: /^Verliehen am/, level: 1 }).waitFor();
+      await oeffne(seite, `${ADRESSE}/#/forderungen`, "Eigene Forderungen");
       await seite.getByRole("button", { name: "Forderung anlegen" }).click();
       await dialog.getByLabel("Wofür?").fill("Darlehen Fahrrad");
+      await dialog.getByLabel("Wer schuldet dir das Geld?").selectOption("neu");
       await dialog.getByLabel("Name", { exact: true }).fill("Max Muster");
       await dialog.getByLabel(/^Anschrift/).fill("Musterweg 4\n12345 Musterstadt");
       await dialog.getByLabel("Betrag in Euro").fill("500,00");

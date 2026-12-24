@@ -31,6 +31,79 @@ type Kurz = Schemas["ForderungKurz"];
 type Schuldner = Schemas["SchuldnerAusgabe"];
 const NEU = "neu";
 
+/** Eine neue Forderung absenden und danach ihre Seite öffnen. */
+function useAnlegen() {
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  async function legeAn(body: Schemas["ForderungEingabe"]) {
+    setLaeuft(true);
+    const { data, error } = await api.POST("/api/forderungen/forderungen", { body });
+    setLaeuft(false);
+    if (data) window.location.hash = `#/forderungen/${data.id}`;
+    else setFehler(fehlertext(error));
+  }
+  return { fehler, setFehler, laeuft, legeAn };
+}
+
+const gleicherName = (a: string, b: string) =>
+  a.trim().toLocaleLowerCase("de") === b.trim().toLocaleLowerCase("de");
+
+/**
+ * Kurzer Weg für privat verliehenes Geld: Name, Betrag, Tag (Fachkonzept Kap. 10). Alles
+ * Weitere, etwa Zinsen oder ein Ratenplan, kommt bei Bedarf auf der Seite der Forderung dazu.
+ */
+function GeldVerliehen({ schuldner }: { schuldner: Schuldner[] }) {
+  const [name, setName] = useState("");
+  const [betrag, setBetrag] = useState("");
+  const [tag, setTag] = useState(heute());
+  const [zurueck, setZurueck] = useState("");
+  const { fehler, setFehler, laeuft, legeAn } = useAnlegen();
+  const bekannt = schuldner.find((s) => s.name !== null && gleicherName(s.name, name));
+  function absenden(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    const teil = alsBestandteil({ ...LEERER_TEIL, betrag, entstanden: tag, faellig: zurueck });
+    if (typeof teil === "string") return setFehler(teil);
+    void legeAn({
+      ...(bekannt
+        ? { schuldner_id: bekannt.id }
+        : { schuldner: alsSchuldner({ ...LEERER_SCHULDNER, name }) }),
+      bezeichnung: `Verliehen am ${formatiereDatum(tag)}`,
+      vorgaben: VORGABEN,
+      bestandteile: [teil],
+    });
+  }
+  return (
+    <form className="kern-stack" onSubmit={absenden}>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <Textfeld
+        id="g-name"
+        label="An wen?"
+        hinweis={
+          bekannt ? `${bekannt.name} steht schon unter „Schuldner“ und wird verwendet.` : undefined
+        }
+        wert={name}
+        setWert={setName}
+        maxLength={LAENGE.name}
+      />
+      <Textfeld id="g-betrag" label="Betrag in Euro" betrag wert={betrag} setWert={setBetrag} />
+      <Textfeld id="g-tag" label="Verliehen am" type="date" wert={tag} setWert={setTag} />
+      <Textfeld
+        id="g-zurueck"
+        label="Zurück bis"
+        hinweis="Der vereinbarte Tag. Ohne ihn berechnet das Programm keine Verjährung."
+        optional
+        type="date"
+        wert={zurueck}
+        setWert={setZurueck}
+      />
+      <p className="fm-klein">
+        Zinsen, Raten und die Anschrift kannst du danach ergänzen, wenn du sie brauchst.
+      </p>
+      <Absenden laeuft={laeuft}>Speichern</Absenden>
+    </form>
+  );
+}
+
 function NeueForderung({ schuldner }: { schuldner: Schuldner[] }) {
   const [wer, setWer] = useState(schuldner[0]?.id ?? NEU);
   const [person, setPerson] = useState(LEERER_SCHULDNER);
@@ -39,34 +112,27 @@ function NeueForderung({ schuldner }: { schuldner: Schuldner[] }) {
   const [notiz, setNotiz] = useState("");
   const [teil, setTeil] = useState(LEERER_TEIL);
   const [vorgaben, setVorgaben] = useState(VORGABEN);
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, setLaeuft] = useState(false);
+  const { fehler, setFehler, laeuft, legeAn } = useAnlegen();
 
-  async function absenden(ereignis: FormEvent) {
+  function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
     const bestandteil = alsBestandteil(teil);
     if (typeof bestandteil === "string") {
       setFehler(bestandteil);
       return;
     }
-    setLaeuft(true);
-    const { data, error } = await api.POST("/api/forderungen/forderungen", {
-      body: {
-        ...(wer === NEU ? { schuldner: alsSchuldner(person) } : { schuldner_id: wer }),
-        bezeichnung,
-        rechtsgrund: oderNichts(rechtsgrund),
-        notiz: oderNichts(notiz),
-        vorgaben,
-        bestandteile: [bestandteil],
-      },
+    void legeAn({
+      ...(wer === NEU ? { schuldner: alsSchuldner(person) } : { schuldner_id: wer }),
+      bezeichnung,
+      rechtsgrund: oderNichts(rechtsgrund),
+      notiz: oderNichts(notiz),
+      vorgaben,
+      bestandteile: [bestandteil],
     });
-    setLaeuft(false);
-    if (data) window.location.hash = `#/forderungen/${data.id}`;
-    else setFehler(fehlertext(error));
   }
 
   return (
-    <form className="kern-stack" onSubmit={(e) => void absenden(e)}>
+    <form className="kern-stack" onSubmit={absenden}>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <Textfeld
         id="f-bezeichnung"
@@ -204,6 +270,9 @@ export function Forderungen() {
           <div className="fm-aktionsleiste">
             <Dialogknopf text="Forderung anlegen" Symbol={HandCoins} haupt>
               {() => <NeueForderung schuldner={schuldner} />}
+            </Dialogknopf>
+            <Dialogknopf text="Geld verliehen">
+              {() => <GeldVerliehen schuldner={schuldner} />}
             </Dialogknopf>
           </div>
           <Liste titel="Offen" id="f-offen" eintraege={liste.filter(offen)} />
