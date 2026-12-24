@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Aufteilung der Backend-Tests in der CI (Job „Backend-Tests“). Jede Testdatei unter
+# backend/tests passt auf die Muster genau eines Teils, sonst bricht testteile.py ab.
+# „*“ steht auch für Unterordner. Die Teile sind nach Laufzeit etwa gleich groß; wird einer
+# deutlich langsamer als die anderen, hier verschieben.
+
+[teile]
+1 = [
+    "tests/golden/*",
+    "tests/installer/*",
+    "tests/kern/*",
+    "tests/module/*",
+    "tests/property/*",
+    "tests/rechenwerk/*",
+    "tests/workflows/*",
+    "tests/test_*",
+]
+2 = ["tests/api/test_[a-d]*"]
+3 = ["tests/api/test_[e-s]*"]
+4 = ["tests/api/test_[t-z]*", "tests/migrations/*"]
