@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Umsätze mit Suche, Filter, Korrektur, Storno und Dubletten (Fachkonzept Kap. 4.3, E-68).
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
@@ -29,18 +22,10 @@ const liste = (umsaetze: unknown[], anzahl = umsaetze.length) => ({
 });
 const LEER = () => new Response(null, { status: 204 });
 
-async function koerper(
-  attrappe: ReturnType<typeof bildeApiNach>,
-  pfad: string,
-) {
-  const treffer = anfragen(attrappe).filter(
-    (a) => new URL(a.url).pathname === pfad,
-  );
+async function koerper(attrappe: ReturnType<typeof bildeApiNach>, pfad: string) {
+  const treffer = anfragen(attrappe).filter((a) => new URL(a.url).pathname === pfad);
   return Promise.all(
-    treffer.map(
-      async (a) =>
-        JSON.parse(await a.clone().text()) as Record<string, unknown>,
-    ),
+    treffer.map(async (a) => JSON.parse(await a.clone().text()) as Record<string, unknown>),
   );
 }
 
@@ -61,14 +46,10 @@ describe("Umsaetze", () => {
     });
     const { container } = render(<Umsaetze kontoId={GIRO.id} />);
     expect(await screen.findByText("Beispielmarkt")).toBeTruthy();
-    expect(screen.getByText(/^51 Umsätze/).textContent).toContain(
-      "Ausgänge −12,50\u00a0€",
-    );
+    expect(screen.getByText(/^51 Umsätze/).textContent).toContain("Ausgänge −12,50\u00a0€");
     expect(await barrieren(container)).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Ältere" }));
-    await waitFor(async () =>
-      expect((await koerper(attrappe, SUCHE)).at(-1)?.seite).toBe(2),
-    );
+    await waitFor(async () => expect((await koerper(attrappe, SUCHE)).at(-1)?.seite).toBe(2));
     fireEvent.change(screen.getByLabelText("Suchen"), {
       target: { value: " Markt " },
     });
@@ -90,25 +71,19 @@ describe("Umsaetze", () => {
       [pfad]: { id: EINKAUF.id },
     });
     render(<Umsaetze />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Umsatz erfassen" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Umsatz erfassen" }));
     const formular = screen.getByRole("form", { name: "Umsatz erfassen" });
     fireEvent.change(within(formular).getByLabelText("Betrag in Euro"), {
       target: { value: "-5" },
     });
     fireEvent.submit(formular);
-    expect(
-      await within(formular).findByText(/^Der Betrag ist ungültig/),
-    ).toBeTruthy();
+    expect(await within(formular).findByText(/^Der Betrag ist ungültig/)).toBeTruthy();
     fireEvent.change(within(formular).getByLabelText("Betrag in Euro"), {
       target: { value: "7,9" },
     });
     fireEvent.submit(formular);
     await waitFor(async () =>
-      expect(await koerper(attrappe, pfad)).toMatchObject([
-        { betrag: "-7.9", notiz: null },
-      ]),
+      expect(await koerper(attrappe, pfad)).toMatchObject([{ betrag: "-7.9", notiz: null }]),
     );
   });
 
@@ -125,14 +100,10 @@ describe("Umsaetze", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stornieren" }));
     expect(screen.getByText(/bleibt als storniert erhalten/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Nein, zurück" }));
-    expect(anfragen(attrappe).some((a) => a.url.endsWith("/storno"))).toBe(
-      false,
-    );
+    expect(anfragen(attrappe).some((a) => a.url.endsWith("/storno"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Korrigieren" }));
     const formular = screen.getByRole("form", { name: "Umsatz korrigieren" });
-    expect(
-      within(formular).getByLabelText<HTMLInputElement>("Betrag in Euro").value,
-    ).toBe("12,50");
+    expect(within(formular).getByLabelText<HTMLInputElement>("Betrag in Euro").value).toBe("12,50");
     fireEvent.submit(formular);
     await waitFor(async () =>
       expect(await koerper(attrappe, `${pfad}/korrektur`)).toMatchObject([
@@ -149,9 +120,7 @@ describe("Umsaetze", () => {
       [pfad]: LEER,
     });
     render(<Umsaetze />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Doppelt, zählt nicht" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Doppelt, zählt nicht" }));
     await waitFor(async () =>
       expect(await koerper(attrappe, pfad)).toEqual([{ ist_dublette: true }]),
     );

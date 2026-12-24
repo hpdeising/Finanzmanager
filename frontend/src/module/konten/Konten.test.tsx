@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Kontenliste und Kontoauszug (Fachkonzept Kap. 4.5, 8, E-68). Alle Werte sind erfunden.
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
@@ -44,9 +37,7 @@ describe("Konten", () => {
   it("sagt ohne Konto, was zuerst zu tun ist", async () => {
     bildeApiNach({ [LISTE]: [] });
     const { container } = render(<Konten />);
-    expect(
-      await screen.findByText(/^Noch kein Konto. Lege zuerst eines an/),
-    ).toBeTruthy();
+    expect(await screen.findByText(/^Noch kein Konto. Lege zuerst eines an/)).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
   });
 
@@ -55,24 +46,18 @@ describe("Konten", () => {
     const { container } = render(<Konten />);
     const eigen = (await screen.findByText("Alltag")).closest("li")!;
     expect(eigen.textContent).toContain("−12,50\u00a0€");
-    expect(eigen.textContent).toContain(
-      "Girokonto · Musterbank · DE02 1203 0000 0000 2020 51",
-    );
+    expect(eigen.textContent).toContain("Girokonto · Musterbank · DE02 1203 0000 0000 2020 51");
     expect(within(eigen).getByText("1 Umsatz vielleicht doppelt")).toBeTruthy();
     const fremd = screen.getByText("Urlaub").closest("li")!;
     expect(within(fremd).getByText("Von einer anderen Person")).toBeTruthy();
-    expect(
-      within(fremd).queryByRole("button", { name: /Konto ändern/ }),
-    ).toBeNull();
+    expect(within(fremd).queryByRole("button", { name: /Konto ändern/ })).toBeNull();
     expect(await barrieren(container)).toEqual([]);
   });
 
   it("legt ein Konto mit negativem Anfangsbestand an, nicht sichtbar für andere", async () => {
     const attrappe = bildeApiNach({ [LISTE]: [] });
     render(<Konten />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Konto anlegen" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Konto anlegen" }));
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Karte" },
     });
@@ -81,9 +66,7 @@ describe("Konten", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(gesendet(attrappe, "POST")).toHaveLength(1));
-    const koerper = JSON.parse(
-      await gesendet(attrappe, "POST")[0]!.clone().text(),
-    ) as object;
+    const koerper = JSON.parse(await gesendet(attrappe, "POST")[0]!.clone().text()) as object;
     expect(koerper).toMatchObject({
       art: "giro",
       name: "Karte",
@@ -101,15 +84,12 @@ describe("Kontoauszug", () => {
       [LISTE]: [GIRO],
       [IMPORTE]: [IMPORT],
       "/api/import/csv-profile": [],
-      [`/api/konten/importe/${IMPORT.id}/storno`]: () =>
-        new Response(null, { status: 204 }),
+      [`/api/konten/importe/${IMPORT.id}/storno`]: () => new Response(null, { status: 204 }),
     });
     const { container } = render(<Kontoauszug kontoId={GIRO.id} />);
     expect(await screen.findByText(/Berechnet sind 80,00/)).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Import zurücknehmen" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Import zurücknehmen" }));
     expect(gesendet(attrappe, "POST")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Ja, zurücknehmen" }));
     await waitFor(() => expect(gesendet(attrappe, "POST")).toHaveLength(1));

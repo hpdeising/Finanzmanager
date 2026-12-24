@@ -45,9 +45,7 @@ export function UmsatzFormular({
     ereignis.preventDefault();
     const text = betragAusEingabe(betrag);
     if (text === null) {
-      setFehler(
-        "Der Betrag ist ungültig, etwa 12,50. Ob er abgeht, sagt die Richtung.",
-      );
+      setFehler("Der Betrag ist ungültig, etwa 12,50. Ob er abgeht, sagt die Richtung.");
       return;
     }
     const body = {
@@ -82,8 +80,7 @@ export function UmsatzFormular({
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {umsatz ? (
         <p className="kern-body">
-          Der bisherige Umsatz wird storniert, und ein neuer mit diesen Angaben
-          entsteht.
+          Der bisherige Umsatz wird storniert, und ein neuer mit diesen Angaben entsteht.
         </p>
       ) : (
         <Auswahl
@@ -101,20 +98,8 @@ export function UmsatzFormular({
         wert={richtung}
         setWert={setRichtung}
       />
-      <Textfeld
-        id="u-betrag"
-        label="Betrag in Euro"
-        betrag
-        wert={betrag}
-        setWert={setBetrag}
-      />
-      <Textfeld
-        id="u-tag"
-        label="Tag"
-        type="date"
-        wert={tag}
-        setWert={setTag}
-      />
+      <Textfeld id="u-betrag" label="Betrag in Euro" betrag wert={betrag} setWert={setBetrag} />
+      <Textfeld id="u-tag" label="Tag" type="date" wert={tag} setWert={setTag} />
       <Textfeld
         id="u-gegenueber"
         label="Gegenüber"
