@@ -9,6 +9,7 @@ import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Knopf, Mehrzeilig, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, formatiereBetrag, istNull } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Verlaufslinie } from "../../kern/Verlaufslinie";
 import { Einstellungen } from "./Einstellungen";
 import { Liquiditaetskopf } from "./Liquiditaetskopf";
 import { PostenFormular } from "./PostenFormular";
@@ -21,6 +22,7 @@ const MONAT = new Intl.DateTimeFormat("de-DE", {
   year: "numeric",
   timeZone: "UTC",
 });
+const MONAT_KURZ = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" });
 const NOTIZ_LAENGE = 20_000;
 
 const monatsname = (m: Ergebnis["monate"][number]) =>
@@ -239,6 +241,20 @@ function Monate({ v, mit }: { v: Ergebnis; mit: Ergebnis | null }) {
       <h2 className="kern-heading-medium" id="v-monate">
         Monat für Monat
       </h2>
+      <Verlaufslinie
+        stellen={v.monate.map((m) => ({
+          name: `Ende ${MONAT.format(new Date(`${m.von}T00:00:00Z`))}`,
+          kurz: MONAT_KURZ.format(new Date(`${m.von}T00:00:00Z`)),
+        }))}
+        reihen={[
+          { name: mit ? "Bisher" : "Stand", werte: v.monate.map((m) => m.stand) },
+          ...(mit ? [{ name: "Mit der Zahlung", werte: mit.monate.map((m) => m.stand) }] : []),
+        ]}
+      />
+      <p className="fm-klein fm-leise">
+        Die Linie zeigt den Stand am Ende jedes Monats. Dazwischen kann er tiefer liegen; den
+        niedrigsten nennt das Ergebnis oben.
+      </p>
       <div className="kern-table-responsive">
         <table className="kern-table kern-table--small">
           <caption className="kern-sr-only">
