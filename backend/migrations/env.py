@@ -15,7 +15,7 @@ from sqlalchemy import Connection
 from app.kern.audit import AuditEintrag
 from app.kern.db import Basis, erzeuge_engine
 from app.kern.db.bootstrap import MIGRATION_URL_VARIABLE
-from app.kern.dokumente.modelle import Dokument
+from app.kern.dokumente import Absender, Dokument
 from app.kern.haushalt import Haushalt
 from app.kern.import_.modelle import CsvProfilZeile, ImportLauf, ImportZeile, ImportZeileBuchung
 from app.kern.ledger import Buchung, Konto, Posting
@@ -35,6 +35,17 @@ from app.kern.sicherung.modelle import (
     Sicherungsschluessel,
     SicherungsstandZeile,
 )
+from app.module.forderungen.db import (
+    ForderungBestandteil,
+    ForderungDokument,
+    ForderungEreignis,
+    ForderungKonto,
+    ForderungTitel,
+    ForderungWiedervorlage,
+    ForderungZeile,
+    ForderungZinsregel,
+    Schuldner,
+)
 from app.module.konten.db import (
     Bankkonto,
     Budget,
@@ -52,7 +63,6 @@ from app.module.liquiditaet.db import (
     Liquiditaetsstand,
 )
 from app.module.verbindlichkeiten.db import (
-    Absender,
     Akte,
     AkteDokument,
     AkteFreigabe,
@@ -113,6 +123,15 @@ MODELLE = (
     Budget,
     UmsatzVerknuepfung,
     Umbuchung,
+    Schuldner,
+    ForderungZeile,
+    ForderungKonto,
+    ForderungBestandteil,
+    ForderungZinsregel,
+    ForderungTitel,
+    ForderungEreignis,
+    ForderungDokument,
+    ForderungWiedervorlage,
 )
 
 

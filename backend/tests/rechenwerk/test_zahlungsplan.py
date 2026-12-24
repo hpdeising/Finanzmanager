@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 
 from app.kern.zeit import monate_spaeter
 from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp, Zahlung
-from app.module.verbindlichkeiten.zuordnung.plan import (
+from app.rechenwerk.zahlungsplan import (
     Planzahlung,
     plan_der_raten,
     plan_des_vergleichs,

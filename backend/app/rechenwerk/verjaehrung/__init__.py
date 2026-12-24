@@ -12,15 +12,29 @@ from app.rechenwerk.verjaehrung.berechnung import (
     Verjaehrungsfall,
     verjaehrung_berechnen,
 )
+from app.rechenwerk.verjaehrung.frueher import (
+    FruehesteVerjaehrung,
+    Neubeginnwahl,
+    Pruefpunkte,
+    Ruecklastschriftwahl,
+    Werktagswahl,
+    frueheste_verjaehrung,
+)
 
 __all__ = [
     "PFLICHTHINWEIS",
     "BehaupteterTitel",
     "Fehlend",
+    "FruehesteVerjaehrung",
     "NeubeginnUmfang",
+    "Neubeginnwahl",
+    "Pruefpunkte",
+    "Ruecklastschriftwahl",
     "Verjaehrung",
     "Verjaehrungseinstellungen",
     "Verjaehrungsergebnis",
     "Verjaehrungsfall",
+    "Werktagswahl",
+    "frueheste_verjaehrung",
     "verjaehrung_berechnen",
 ]

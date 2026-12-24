@@ -13,12 +13,11 @@ from datetime import date
 import pytest
 from docx import Document
 
-from app.kern.dokumente import fuelle_vorlage
+from app.kern.dokumente import Postanschrift, fuelle_vorlage
 from app.module.verbindlichkeiten.schreiben import (
     SCHREIBEN,
     V06_HINWEIS,
     Aktenangaben,
-    Postanschrift,
     Schreibenart,
     kontext,
     schreibenart,

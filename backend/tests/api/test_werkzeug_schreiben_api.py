@@ -175,7 +175,7 @@ def test_kein_ereignis_und_keine_ablage(bestand: Bestand) -> None:
 
 
 def test_gemerkter_absender(bestand: Bestand) -> None:
-    gemerkt = bestand.client.put(f"{V}/absender", json=ABSENDER)
+    gemerkt = bestand.client.put("/api/absender", json=ABSENDER)
     assert gemerkt.status_code == 204, gemerkt.text
 
     daten = _daten(_entwurf(bestand, nummer="V-01"))

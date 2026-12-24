@@ -15,6 +15,8 @@ from app.kern.web.abhaengigkeiten import (
     angemeldet,
     installierter_haushalt,
 )
+from app.kern.web.absender import PostanschriftDaten
+from app.kern.web.absender import router as absender_router
 from app.kern.web.anmeldung import router as anmeldung_router
 from app.kern.web.benutzer import router as benutzer_router
 from app.kern.web.chat import router as chat_router
@@ -40,9 +42,11 @@ __all__ = [
     "OptionaleAblage",
     "PdfDienst",
     "PersonAbh",
+    "PostanschriftDaten",
     "Sitzung",
     "Stammdaten",
     "StammdatenAbh",
+    "absender_router",
     "angemeldet",
     "anmeldung_router",
     "benutzer_router",

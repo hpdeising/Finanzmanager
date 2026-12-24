@@ -25,8 +25,8 @@ QUERY: dict[str, str] = {
 }
 
 # Parameter im Pfad, die keine UUID sind.
-PFAD: dict[str, str] = {
-    "nummer": "muster ^V-0[1-6]$",  # Nummer der Vorlage eines Schreibens, etwa V-01
+PFAD: dict[str, set[str]] = {
+    "nummer": {"muster ^V-0[1-6]$", "muster ^F-0[12]$"},  # Vorlage eines Schreibens, etwa V-01
 }
 
 
@@ -71,7 +71,7 @@ def test_pfad_nur_mit_uuids() -> None:
     unerlaubt = {
         (route, name, art)
         for route, name, art in gefunden
-        if art != "uuid" and PFAD.get(name) != art
+        if art != "uuid" and art not in PFAD.get(name, set())
     }
     assert unerlaubt == set()
 

@@ -10,8 +10,10 @@
 // Umsätze (dahinter optional /<id> für ein Konto), #/konten/auszug/<id> das Einlesen eines
 // Kontoauszugs, #/konten/zuordnen die Vorschläge zum Zuordnen, #/konten/monat die
 // Monatsübersicht, #/konten/kategorien Kategorien und Regeln, #/liquiditaet die Vorschau
-// der Liquidität, #/liquiditaet/posten Einnahmen und Ausgaben, #/liquiditaet/staende die Stände, #/zugang Passwort und
-// Wiederherstellungsschlüssel,
+// der Liquidität, #/liquiditaet/posten Einnahmen und Ausgaben, #/liquiditaet/staende die
+// Stände, #/forderungen die eigenen Forderungen, #/forderungen/schuldner die Schuldner,
+// #/forderungen/<id> eine Forderung (dahinter optional /rechenweg, /unterlagen, /schreiben),
+// #/zugang Passwort und Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
 // Wiederherstellungsschlüssel und #/einladung die Annahme einer Einladung (beide ohne
@@ -33,6 +35,7 @@
 // Angemeldet warnt sie über jeder Seite, wenn die Sicherung ausbleibt (Kap. 11.1).
 // #/vorschlaege zeigt die offenen Vorschläge eines Sprachmodells; solange es welche gibt, weist
 // ein Hinweis über jeder anderen Seite darauf hin (Kap. 11.1, M9c).
+import { vergissAbsenderImBrowser } from "./kern/Anschrift";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, beiAbgelaufenerSitzung, setzeCsrfToken, type Schemas } from "./kern/api/client";
@@ -54,6 +57,9 @@ import "./kern/Vermoegen";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
+import { Forderung } from "./module/forderungen/Forderung";
+import { Forderungen, Schuldnerliste } from "./module/forderungen/Forderungen";
+import { istForderungsreiter } from "./module/forderungen/Kopf";
 import { Kategorien } from "./module/konten/Kategorien";
 import { Kontoauszug } from "./module/konten/Kontoauszug";
 import { Konten } from "./module/konten/Konten";
@@ -69,7 +75,7 @@ import { Auslesen } from "./module/verbindlichkeiten/Auslesen";
 import { Glaeubiger } from "./module/verbindlichkeiten/Glaeubiger";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
-import { Schreiben, vergissAbsenderImBrowser } from "./module/verbindlichkeiten/Schreiben";
+import { Schreiben } from "./module/verbindlichkeiten/Schreiben";
 import { Vertreter } from "./module/verbindlichkeiten/Vertreter";
 import { Vorschlaege, VorschlaegeHinweis } from "./module/verbindlichkeiten/Vorschlaege";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
@@ -222,6 +228,8 @@ export function App() {
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
   const umsaetze = /^#\/konten\/umsaetze(?:\/([0-9a-f-]{36}))?$/.exec(hash);
   const auszug = /^#\/konten\/auszug\/([0-9a-f-]{36})$/.exec(hash);
+  const forderung = /^#\/forderungen\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(hash);
+  const forderungsreiter = forderung?.[2] ?? "ueberblick";
   const glaeubiger = /^#\/glaeubiger\/([0-9a-f-]{36})$/.exec(hash);
   const vertreter = /^#\/vertreter\/([0-9a-f-]{36})$/.exec(hash);
   let seite = sicherungGeprueft ? <Dashboard /> : <p className="kern-body">Lädt …</p>;
@@ -297,6 +305,12 @@ export function App() {
     seite = <Umsaetze key={umsaetze[1] ?? "alle"} kontoId={umsaetze[1]} />;
   } else if (auszug?.[1]) {
     seite = <Kontoauszug key={auszug[1]} kontoId={auszug[1]} />;
+  } else if (hash === "#/forderungen") {
+    seite = <Forderungen />;
+  } else if (hash === "#/forderungen/schuldner") {
+    seite = <Schuldnerliste />;
+  } else if (forderung?.[1] && istForderungsreiter(forderungsreiter)) {
+    seite = <Forderung key={forderung[1]} id={forderung[1]} reiter={forderungsreiter} />;
   } else if (hash === "#/liquiditaet") {
     seite = <Vorschau />;
   } else if (hash === "#/liquiditaet/posten") {

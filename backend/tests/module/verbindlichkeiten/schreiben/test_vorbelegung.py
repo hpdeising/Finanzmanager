@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.kern.dokumente import Postanschrift, aus_freitext
 from app.kern.stammdaten import (
     Auskunfteien,
     Vollstreckungsgerichte,
@@ -14,8 +15,6 @@ from app.kern.stammdaten import (
 )
 from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp
 from app.module.verbindlichkeiten.schreiben import (
-    Postanschrift,
-    aus_freitext,
     schreibenart,
     vorbelegung,
 )

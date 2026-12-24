@@ -14,8 +14,6 @@ from app.module.verbindlichkeiten.zuordnung.vorschlag import (
     Treffer,
     Vorschlag,
     kompakt,
-    laufende_rate,
-    laufender_ratenplan,
     schlage_vor,
     vergleichsrate,
 )
@@ -29,8 +27,6 @@ __all__ = [
     "Zuordnung",
     "bestaetige",
     "kompakt",
-    "laufende_rate",
-    "laufender_ratenplan",
     "merkmale",
     "schlage_vor",
     "vergleichsrate",

@@ -7,21 +7,18 @@ Vollstreckungsgericht des Landes des Haushalts ist vorausgewählt (Entscheidung 
 06.12.2026). Ein freier Empfänger ist immer möglich.
 """
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Final
 
+from app.kern.dokumente import Postanschrift
 from app.kern.geld import als_text
 from app.kern.stammdaten import Anschrift, Auskunfteien, Vollstreckungsgerichte
 from app.kern.zeit import datum_text
 from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp
 from app.module.verbindlichkeiten.schreiben.katalog import Empfaengerart, Schreibenart
-from app.module.verbindlichkeiten.schreiben.kontext import Postanschrift
-
-_ORTSZEILE: Final = re.compile(r"(\d{4,5})\s+(.+)")
 
 _TITEL: Final = {
     Ereignistyp.ZUSTELLUNG_VOLLSTRECKUNGSBESCHEID: "Vollstreckungsbescheid, zugestellt am",
@@ -51,15 +48,6 @@ class Vorbelegung:
 
 def aus_stammdaten(anschrift: Anschrift) -> Postanschrift:
     return Postanschrift(anschrift.name, anschrift.zeilen, anschrift.plz, anschrift.ort)
-
-
-def aus_freitext(name: str, anschrift: str | None) -> Postanschrift:
-    """Anschrift des Gläubigers aus dem Freitext der Akte; die letzte Zeile wird, wenn sie wie
-    ``PLZ Ort`` aussieht, als solche gelesen."""
-    zeilen = [z.strip() for z in (anschrift or "").splitlines() if z.strip()]
-    if zeilen and (treffer := _ORTSZEILE.fullmatch(zeilen[-1])):
-        return Postanschrift(name, tuple(zeilen[:-1]), treffer.group(1), treffer.group(2))
-    return Postanschrift(name, tuple(zeilen))
 
 
 def _letztes(ereignisse: Sequence[Ereignis], typ: Ereignistyp) -> Ereignis | None:

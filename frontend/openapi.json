@@ -3922,6 +3922,14 @@
         "title": "Erlassumfang",
         "type": "string"
       },
+      "Erledigung": {
+        "enum": [
+          "bezahlt",
+          "erledigt"
+        ],
+        "title": "Erledigung",
+        "type": "string"
+      },
       "Fehlangabe": {
         "description": "Eine Angabe, die einer übernommenen Akte fehlt (E-65).",
         "enum": [
@@ -4201,6 +4209,1715 @@
         ],
         "title": "Folgen",
         "type": "object"
+      },
+      "ForderungAenderung": {
+        "additionalProperties": false,
+        "properties": {
+          "bezeichnung": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Bezeichnung",
+            "type": "string"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "rechtsgrund": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rechtsgrund"
+          },
+          "schuldner_id": {
+            "format": "uuid",
+            "title": "Schuldner Id",
+            "type": "string"
+          },
+          "vorgaben": {
+            "$ref": "#/components/schemas/Rechenvorgaben"
+          }
+        },
+        "required": [
+          "schuldner_id",
+          "bezeichnung"
+        ],
+        "title": "ForderungAenderung",
+        "type": "object"
+      },
+      "ForderungAusgabe": {
+        "properties": {
+          "berechnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForderungsberechnungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bestandteile": {
+            "items": {
+              "$ref": "#/components/schemas/ForderungsbestandteilAusgabe"
+            },
+            "title": "Bestandteile",
+            "type": "array"
+          },
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "dokumente": {
+            "items": {
+              "$ref": "#/components/schemas/ForderungsdokumentAusgabe"
+            },
+            "title": "Dokumente",
+            "type": "array"
+          },
+          "ereignisse": {
+            "items": {
+              "$ref": "#/components/schemas/ForderungsereignisAusgabe"
+            },
+            "title": "Ereignisse",
+            "type": "array"
+          },
+          "eroeffnet_am": {
+            "format": "date",
+            "title": "Eroeffnet Am",
+            "type": "string"
+          },
+          "hinweise": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hinweise",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "irrtuemlich_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irrtuemlich Am"
+          },
+          "laufende_rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Laufende Rate"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "rechtsgrund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rechtsgrund"
+          },
+          "schuldner": {
+            "$ref": "#/components/schemas/SchuldnerAusgabe"
+          },
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          },
+          "titel": {
+            "items": {
+              "$ref": "#/components/schemas/ForderungstitelAusgabe"
+            },
+            "title": "Titel",
+            "type": "array"
+          },
+          "verjaehrung": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ForderungsverjaehrungAusgabe"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verjaehrung"
+          },
+          "verjaehrung_hinweis": {
+            "title": "Verjaehrung Hinweis",
+            "type": "string"
+          },
+          "vorgaben": {
+            "$ref": "#/components/schemas/Rechenvorgaben"
+          },
+          "wiedervorlagen": {
+            "items": {
+              "$ref": "#/components/schemas/ForderungswiedervorlageAusgabe"
+            },
+            "title": "Wiedervorlagen",
+            "type": "array"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Forderungszustand"
+          }
+        },
+        "required": [
+          "id",
+          "stichtag",
+          "schuldner",
+          "bezeichnung",
+          "rechtsgrund",
+          "notiz",
+          "nicht_lesbar",
+          "vorgaben",
+          "eroeffnet_am",
+          "irrtuemlich_am",
+          "zustand",
+          "laufende_rate",
+          "berechnung",
+          "verjaehrung",
+          "verjaehrung_hinweis",
+          "hinweise",
+          "bestandteile",
+          "ereignisse",
+          "titel",
+          "wiedervorlagen",
+          "dokumente"
+        ],
+        "title": "ForderungAusgabe",
+        "type": "object"
+      },
+      "ForderungEingabe": {
+        "additionalProperties": false,
+        "description": "Eine neue Forderung, gegen einen vorhandenen oder einen neuen Schuldner.",
+        "properties": {
+          "bestandteile": {
+            "items": {
+              "$ref": "#/components/schemas/ForderungsbestandteilEingabe"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Bestandteile",
+            "type": "array"
+          },
+          "bezeichnung": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Bezeichnung",
+            "type": "string"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "rechtsgrund": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rechtsgrund"
+          },
+          "schuldner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SchuldnerEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schuldner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schuldner Id"
+          },
+          "vorgaben": {
+            "$ref": "#/components/schemas/Rechenvorgaben"
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "bestandteile"
+        ],
+        "title": "ForderungEingabe",
+        "type": "object"
+      },
+      "ForderungGeschlossen": {
+        "properties": {
+          "stornos": {
+            "title": "Stornos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stornos"
+        ],
+        "title": "ForderungGeschlossen",
+        "type": "object"
+      },
+      "ForderungKurz": {
+        "description": "Eine Zeile der Liste, gerechnet zum heutigen Tag.",
+        "properties": {
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "naechste_wiedervorlage": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Naechste Wiedervorlage"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "offen": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offen"
+          },
+          "schuldner_id": {
+            "format": "uuid",
+            "title": "Schuldner Id",
+            "type": "string"
+          },
+          "schuldner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schuldner Name"
+          },
+          "verjaehrt_ab": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Letzter Tag vor Eintritt der Verjährung, früheste Annahme über alles Offene.",
+            "title": "Verjaehrt Ab"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Forderungszustand"
+          }
+        },
+        "required": [
+          "id",
+          "schuldner_id",
+          "schuldner_name",
+          "bezeichnung",
+          "nicht_lesbar",
+          "zustand",
+          "offen",
+          "verjaehrt_ab",
+          "naechste_wiedervorlage"
+        ],
+        "title": "ForderungKurz",
+        "type": "object"
+      },
+      "ForderungsabschnittAusgabe": {
+        "description": "Ein Zeitraum mit gleichem Betrag und Satz im Rechenweg.",
+        "properties": {
+          "basis": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Basis",
+            "type": "string"
+          },
+          "basiszins": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basiszins"
+          },
+          "bestandteil": {
+            "title": "Bestandteil",
+            "type": "string"
+          },
+          "bis": {
+            "format": "date",
+            "title": "Bis",
+            "type": "string"
+          },
+          "gruende": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gruende",
+            "type": "array"
+          },
+          "satz": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Satz",
+            "type": "string"
+          },
+          "tage": {
+            "title": "Tage",
+            "type": "integer"
+          },
+          "tagesbasis": {
+            "title": "Tagesbasis",
+            "type": "integer"
+          },
+          "von": {
+            "format": "date",
+            "title": "Von",
+            "type": "string"
+          },
+          "zins": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Zins",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bestandteil",
+          "von",
+          "bis",
+          "gruende",
+          "tage",
+          "tagesbasis",
+          "basis",
+          "basiszins",
+          "satz",
+          "zins"
+        ],
+        "title": "ForderungsabschnittAusgabe",
+        "type": "object"
+      },
+      "ForderungsanrechnungAusgabe": {
+        "description": "Was eine Zahlung oder ein Verzicht auf einen Teil anrechnet; ohne Teil ist es zu viel.",
+        "properties": {
+          "bestandteil": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bestandteil"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "datum": {
+            "format": "date",
+            "title": "Datum",
+            "type": "string"
+          },
+          "gruppe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gruppe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offen_danach": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offen Danach"
+          },
+          "verzicht": {
+            "title": "Verzicht",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "datum",
+          "verzicht",
+          "bestandteil",
+          "gruppe",
+          "betrag",
+          "offen_danach"
+        ],
+        "title": "ForderungsanrechnungAusgabe",
+        "type": "object"
+      },
+      "ForderungsberechnungAusgabe": {
+        "properties": {
+          "abschnitte": {
+            "items": {
+              "$ref": "#/components/schemas/ForderungsabschnittAusgabe"
+            },
+            "title": "Abschnitte",
+            "type": "array"
+          },
+          "anrechnungen": {
+            "items": {
+              "$ref": "#/components/schemas/ForderungsanrechnungAusgabe"
+            },
+            "title": "Anrechnungen",
+            "type": "array"
+          },
+          "hauptforderung": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Hauptforderung",
+            "type": "string"
+          },
+          "kosten": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kosten",
+            "type": "string"
+          },
+          "offen": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Offen",
+            "type": "string"
+          },
+          "ueberzahlung": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ueberzahlung",
+            "type": "string"
+          },
+          "zinsen": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Zinsen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hauptforderung",
+          "zinsen",
+          "kosten",
+          "offen",
+          "ueberzahlung",
+          "abschnitte",
+          "anrechnungen"
+        ],
+        "title": "ForderungsberechnungAusgabe",
+        "type": "object"
+      },
+      "ForderungsbestandteilAenderung": {
+        "additionalProperties": false,
+        "description": "Was sich ohne Storno ändern lässt; Art, Betrag und Entstehung sind gebucht.",
+        "properties": {
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "faellig_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faellig Am"
+          },
+          "kenntnis_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kenntnis Am"
+          },
+          "zinsregeln": {
+            "items": {
+              "$ref": "#/components/schemas/ZinsregelSchema"
+            },
+            "maxItems": 50,
+            "title": "Zinsregeln",
+            "type": "array"
+          }
+        },
+        "title": "ForderungsbestandteilAenderung",
+        "type": "object"
+      },
+      "ForderungsbestandteilAusgabe": {
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Bestandteilart"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "entstanden_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entstanden Am"
+          },
+          "faellig_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faellig Am"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kenntnis_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kenntnis Am"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "storniert_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storniert Am"
+          },
+          "zinsregeln": {
+            "items": {
+              "$ref": "#/components/schemas/ZinsregelSchema"
+            },
+            "title": "Zinsregeln",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kennung",
+          "bezeichnung",
+          "nicht_lesbar",
+          "art",
+          "betrag",
+          "entstanden_am",
+          "faellig_am",
+          "kenntnis_am",
+          "zinsregeln",
+          "storniert_am"
+        ],
+        "title": "ForderungsbestandteilAusgabe",
+        "type": "object"
+      },
+      "ForderungsbestandteilEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Bestandteilart"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "entstanden_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entstanden Am"
+          },
+          "faellig_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faellig Am"
+          },
+          "kenntnis_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kenntnis Am"
+          },
+          "zinsregeln": {
+            "items": {
+              "$ref": "#/components/schemas/ZinsregelSchema"
+            },
+            "maxItems": 50,
+            "title": "Zinsregeln",
+            "type": "array"
+          }
+        },
+        "required": [
+          "art",
+          "betrag"
+        ],
+        "title": "ForderungsbestandteilEingabe",
+        "type": "object"
+      },
+      "ForderungsdokumentAusgabe": {
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Dateiart"
+          },
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "dateiname": {
+            "title": "Dateiname",
+            "type": "string"
+          },
+          "datum_schreiben": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datum Schreiben"
+          },
+          "entwurf": {
+            "description": "Ein abgelegtes Schreiben, kein hochgeladenes Dokument.",
+            "title": "Entwurf",
+            "type": "boolean"
+          },
+          "groesse": {
+            "title": "Groesse",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "versendet_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versendet Am"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "dateiname",
+          "groesse",
+          "angelegt_am",
+          "entwurf",
+          "bezeichnung",
+          "nicht_lesbar",
+          "datum_schreiben",
+          "versendet_am"
+        ],
+        "title": "ForderungsdokumentAusgabe",
+        "type": "object"
+      },
+      "ForderungsereignisAusgabe": {
+        "description": "Eine Zahlung oder ein Ereignis ohne Buchung.",
+        "properties": {
+          "bestandteile": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bestandteile",
+            "type": "array"
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betrag"
+          },
+          "datum": {
+            "format": "date",
+            "title": "Datum",
+            "type": "string"
+          },
+          "gericht_land": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gericht Land"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "storniert": {
+            "title": "Storniert",
+            "type": "boolean"
+          },
+          "titel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titel Id"
+          },
+          "typ": {
+            "title": "Typ",
+            "type": "string"
+          },
+          "umfang": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erlassumfang"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versaeumnisurteil": {
+            "title": "Versaeumnisurteil",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "typ",
+          "datum",
+          "storniert",
+          "betrag",
+          "rate",
+          "umfang",
+          "bestandteile",
+          "versaeumnisurteil",
+          "gericht_land",
+          "titel_id"
+        ],
+        "title": "ForderungsereignisAusgabe",
+        "type": "object"
+      },
+      "ForderungsereignisEingabe": {
+        "additionalProperties": false,
+        "description": "Ein Ereignis ohne Buchung.\n\n``zurueckgegeben`` gibt es nur bei ``zahlung``: eine Zahlung, die zurückging. Sie mindert den\noffenen Betrag nicht.",
+        "properties": {
+          "bestandteile": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Bestandteile",
+            "type": "array"
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betrag"
+          },
+          "datum": {
+            "format": "date",
+            "title": "Datum",
+            "type": "string"
+          },
+          "gericht_land": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gericht Land"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "titel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titel Id"
+          },
+          "typ": {
+            "$ref": "#/components/schemas/Ereignistyp"
+          },
+          "umfang": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erlassumfang"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versaeumnisurteil": {
+            "default": false,
+            "title": "Versaeumnisurteil",
+            "type": "boolean"
+          },
+          "zurueckgegeben": {
+            "default": false,
+            "title": "Zurueckgegeben",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "typ",
+          "datum"
+        ],
+        "title": "ForderungsereignisEingabe",
+        "type": "object"
+      },
+      "ForderungsschreibenEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "absender": {
+            "$ref": "#/components/schemas/PostanschriftDaten"
+          },
+          "empfaenger": {
+            "$ref": "#/components/schemas/PostanschriftDaten"
+          },
+          "stichtag": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ohne Angabe der heutige Tag.",
+            "title": "Stichtag"
+          },
+          "zahlbar_bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zahlbar Bis"
+          },
+          "zahlungsweg": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zahlungsweg"
+          }
+        },
+        "required": [
+          "absender",
+          "empfaenger"
+        ],
+        "title": "ForderungsschreibenEingabe",
+        "type": "object"
+      },
+      "ForderungsschreibenVorbelegung": {
+        "properties": {
+          "empfaenger": {
+            "$ref": "#/components/schemas/PostanschriftDaten"
+          }
+        },
+        "required": [
+          "empfaenger"
+        ],
+        "title": "ForderungsschreibenVorbelegung",
+        "type": "object"
+      },
+      "ForderungsschriftstueckEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "datum_schreiben": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datum Schreiben"
+          },
+          "versendet_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versendet Am"
+          }
+        },
+        "title": "ForderungsschriftstueckEingabe",
+        "type": "object"
+      },
+      "ForderungstitelAusgabe": {
+        "properties": {
+          "aktenzeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aktenzeichen"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Forderungstitelart"
+          },
+          "erlassen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erlassen Am"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "land": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Land"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "stelle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stelle"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "stelle",
+          "aktenzeichen",
+          "nicht_lesbar",
+          "land",
+          "erlassen_am"
+        ],
+        "title": "ForderungstitelAusgabe",
+        "type": "object"
+      },
+      "ForderungstitelEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "aktenzeichen": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aktenzeichen"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Forderungstitelart"
+          },
+          "erlassen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erlassen Am"
+          },
+          "land": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Land"
+          },
+          "stelle": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stelle"
+          }
+        },
+        "required": [
+          "art"
+        ],
+        "title": "ForderungstitelEingabe",
+        "type": "object"
+      },
+      "Forderungstitelart": {
+        "description": "Art eines Titels über eine eigene Forderung; eine Angabe des Nutzers.",
+        "enum": [
+          "vollstreckungsbescheid",
+          "urteil",
+          "versaeumnisurteil",
+          "kostenfestsetzungsbeschluss",
+          "vergleich_gerichtlich",
+          "vollstreckbare_urkunde",
+          "sonstiger"
+        ],
+        "title": "Forderungstitelart",
+        "type": "string"
+      },
+      "ForderungsverjaehrungAusgabe": {
+        "description": "Verjährung eines Teils mit dem frühesten Ende der zulässigen Annahmen.\n\nIst davon nichts mehr offen, sagt ``erledigung``, wodurch; Daten und Gründe fehlen dann.",
+        "properties": {
+          "beginn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beginn"
+          },
+          "bestandteil": {
+            "title": "Bestandteil",
+            "type": "string"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ende"
+          },
+          "erledigung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erledigung"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fehlt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fehlt"
+          },
+          "gegenstand": {
+            "title": "Gegenstand",
+            "type": "string"
+          },
+          "gruende": {
+            "description": "Offene Fragen, von denen das Ende abhängt.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Gruende",
+            "type": "array"
+          },
+          "hemmungstage": {
+            "title": "Hemmungstage",
+            "type": "integer"
+          },
+          "hinweise": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hinweise",
+            "type": "array"
+          },
+          "neubeginn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neubeginn"
+          },
+          "norm": {
+            "title": "Norm",
+            "type": "string"
+          },
+          "warnen_ab": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnen Ab"
+          }
+        },
+        "required": [
+          "gegenstand",
+          "bestandteil",
+          "norm",
+          "beginn",
+          "ende",
+          "hemmungstage",
+          "neubeginn",
+          "warnen_ab",
+          "fehlt",
+          "hinweise",
+          "gruende",
+          "erledigung"
+        ],
+        "title": "ForderungsverjaehrungAusgabe",
+        "type": "object"
+      },
+      "ForderungswiedervorlageAusgabe": {
+        "properties": {
+          "betreff": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betreff"
+          },
+          "erledigt_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erledigt Am"
+          },
+          "faellig_am": {
+            "format": "date",
+            "title": "Faellig Am",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          }
+        },
+        "required": [
+          "id",
+          "betreff",
+          "notiz",
+          "nicht_lesbar",
+          "faellig_am",
+          "erledigt_am"
+        ],
+        "title": "ForderungswiedervorlageAusgabe",
+        "type": "object"
+      },
+      "ForderungswiedervorlageEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "betreff": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Betreff",
+            "type": "string"
+          },
+          "erledigt_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erledigt Am"
+          },
+          "faellig_am": {
+            "format": "date",
+            "title": "Faellig Am",
+            "type": "string"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          }
+        },
+        "required": [
+          "betreff",
+          "faellig_am"
+        ],
+        "title": "ForderungswiedervorlageEingabe",
+        "type": "object"
+      },
+      "ForderungszahlungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "datum": {
+            "description": "Tag des Eingangs.",
+            "format": "date",
+            "title": "Datum",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datum",
+          "betrag"
+        ],
+        "title": "ForderungszahlungEingabe",
+        "type": "object"
+      },
+      "Forderungszustand": {
+        "description": "Stand einer Forderung am Stichtag.",
+        "enum": [
+          "offen",
+          "ausgeglichen",
+          "irrtuemlich",
+          "nicht_berechnet"
+        ],
+        "title": "Forderungszustand",
+        "type": "string"
       },
       "Format": {
         "enum": [
@@ -6171,6 +7888,16 @@
         "title": "NachwirkungWidget",
         "type": "object"
       },
+      "Neubeginnwahl": {
+        "description": "P-02: Wirkt der Neubeginn durch Zahlung für alle Bestandteile oder nur für angerechnete?",
+        "enum": [
+          "frueheres_ende",
+          "alle",
+          "angerechnete"
+        ],
+        "title": "Neubeginnwahl",
+        "type": "string"
+      },
       "NeueEinladungAusgabe": {
         "properties": {
           "angelegt_am": {
@@ -6906,6 +8633,61 @@
         "title": "RatenWidgetZeile",
         "type": "object"
       },
+      "Rechenvorgaben": {
+        "additionalProperties": false,
+        "description": "Wie gerechnet wird, und die Wahl bei offenen Fragen zur Verjährung.\n\n``frueheres_ende`` rechnet alle zulässigen Antworten und zeigt das früheste Ende.",
+        "properties": {
+          "anrechnung": {
+            "$ref": "#/components/schemas/Anrechnungsregel",
+            "default": "bgb_367"
+          },
+          "p01": {
+            "$ref": "#/components/schemas/Werktagswahl",
+            "default": "frueheres_ende"
+          },
+          "p02": {
+            "$ref": "#/components/schemas/Neubeginnwahl",
+            "default": "frueheres_ende"
+          },
+          "p17": {
+            "$ref": "#/components/schemas/Ruecklastschriftwahl",
+            "default": "frueheres_ende"
+          },
+          "reihenfolge": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Gruppe"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reihenfolge"
+          },
+          "tageszaehlung": {
+            "$ref": "#/components/schemas/Tageszaehlung",
+            "default": "act_365"
+          },
+          "teilung": {
+            "$ref": "#/components/schemas/Teilung",
+            "default": "kalender"
+          },
+          "zahltag": {
+            "$ref": "#/components/schemas/Zahltag",
+            "default": "alter_betrag"
+          },
+          "zinsbeginn": {
+            "$ref": "#/components/schemas/Zinsbeginn",
+            "default": "genannter_tag"
+          }
+        },
+        "title": "Rechenvorgaben",
+        "type": "object"
+      },
       "RegelAusgabe": {
         "properties": {
           "id": {
@@ -7105,6 +8887,16 @@
           "einmalig"
         ],
         "title": "Rhythmus",
+        "type": "string"
+      },
+      "Ruecklastschriftwahl": {
+        "description": "P-17: Lässt eine zurückgegebene Zahlung die Verjährung neu beginnen?",
+        "enum": [
+          "frueheres_ende",
+          "neubeginn",
+          "kein_neubeginn"
+        ],
+        "title": "Ruecklastschriftwahl",
         "type": "string"
       },
       "SchluesselwechselAusgabe": {
@@ -7419,6 +9211,127 @@
           "stand"
         ],
         "title": "SchrittAusgabe",
+        "type": "object"
+      },
+      "SchuldnerAusgabe": {
+        "properties": {
+          "anschrift": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anschrift"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kontakt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kontakt"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "anschrift",
+          "kontakt",
+          "notiz",
+          "nicht_lesbar"
+        ],
+        "title": "SchuldnerAusgabe",
+        "type": "object"
+      },
+      "SchuldnerEingabe": {
+        "additionalProperties": false,
+        "description": "Alle Angaben werden mit dem DEK verschlüsselt.",
+        "properties": {
+          "anschrift": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anschrift"
+          },
+          "kontakt": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kontakt"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SchuldnerEingabe",
         "type": "object"
       },
       "SicherungsauftragAusgabe": {
@@ -9885,6 +11798,16 @@
         "title": "VorschlagAusgabe",
         "type": "object"
       },
+      "Werktagswahl": {
+        "description": "P-01: Verschiebt § 193 BGB das Ende der Verjährung auf den nächsten Werktag?",
+        "enum": [
+          "frueheres_ende",
+          "verschieben",
+          "nicht_verschieben"
+        ],
+        "title": "Werktagswahl",
+        "type": "string"
+      },
       "WertstellungAus": {
         "description": "Welches Datum des Auszugs die Wertstellung wird (E-39, schließt P-16).\n\nVoreinstellung ist der Buchungstag (``WERTSTELLUNG_VORGABE``), umstellbar auf die Valuta.",
         "enum": [
@@ -10802,6 +12725,74 @@
         ]
       }
     },
+    "/api/absender": {
+      "delete": {
+        "description": "Gemerkten Absender löschen; ohne gemerkten Absender ändert sich nichts (E-47).",
+        "operationId": "vergiss_gemerkten_absender_api_absender_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Vergiss Gemerkten Absender",
+        "tags": [
+          "schreiben"
+        ]
+      },
+      "get": {
+        "description": "Der gemerkte Absender des angemeldeten Benutzers, sonst ``null`` (E-47).",
+        "operationId": "lies_gemerkten_absender_api_absender_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsenderAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Gemerkten Absender",
+        "tags": [
+          "schreiben"
+        ]
+      },
+      "put": {
+        "description": "Absender für die nächsten Schreiben merken, verschlüsselt mit dem DEK (E-47).",
+        "operationId": "merke_gemerkten_absender_api_absender_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostanschriftDaten"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Merke Gemerkten Absender",
+        "tags": [
+          "schreiben"
+        ]
+      }
+    },
     "/api/anmeldung": {
       "post": {
         "operationId": "melde_benutzer_an_api_anmeldung_post",
@@ -11118,6 +13109,1403 @@
         "summary": "Ziehe Einladung Zurueck",
         "tags": [
           "einladung"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen": {
+      "get": {
+        "description": "Eigene Forderungen mit offenem Betrag und Verjährung zum heutigen Tag.",
+        "operationId": "liste_forderungen_api_forderungen_forderungen_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ForderungKurz"
+                  },
+                  "title": "Response Liste Forderungen Api Forderungen Forderungen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Forderungen",
+        "tags": [
+          "forderungen"
+        ]
+      },
+      "post": {
+        "description": "Forderung mit ihren Bestandteilen anlegen; sie gehört dem, der sie anlegt.",
+        "operationId": "neue_forderung_api_forderungen_forderungen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neue Forderung",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}": {
+      "get": {
+        "description": "Die Forderung mit offenem Betrag, Rechenweg und Verjährung zum Stichtag.",
+        "operationId": "lies_forderung_api_forderungen_forderungen__forderung_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ohne Angabe der heutige Tag.",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ohne Angabe der heutige Tag.",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForderungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Forderung",
+        "tags": [
+          "forderungen"
+        ]
+      },
+      "put": {
+        "description": "Schuldner, Texte und Rechenvorgaben ersetzen.",
+        "operationId": "aendere_eine_forderung_api_forderungen_forderungen__forderung_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungAenderung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Eine Forderung",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/bestandteile": {
+      "post": {
+        "operationId": "neuer_bestandteil_api_forderungen_forderungen__forderung_id__bestandteile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungsbestandteilEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Bestandteil",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/bestandteile/{bestandteil_id}": {
+      "put": {
+        "description": "Bezeichnung, Fälligkeit, Kenntnis und Zinsregeln ersetzen.",
+        "operationId": "aendere_einen_bestandteil_api_forderungen_forderungen__forderung_id__bestandteile__bestandteil_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "bestandteil_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bestandteil Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungsbestandteilAenderung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Bestandteil",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/bestandteile/{bestandteil_id}/storno": {
+      "post": {
+        "description": "Falsch erfassten Bestandteil stornieren; er gilt dann als nie entstanden.",
+        "operationId": "storniere_einen_bestandteil_api_forderungen_forderungen__forderung_id__bestandteile__bestandteil_id__storno_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "bestandteil_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bestandteil Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storniere Einen Bestandteil",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/dokumente": {
+      "post": {
+        "description": "PDF, JPEG oder PNG ablegen. Den Namen trägt der Header ``X-Dateiname``, nie die URL.",
+        "operationId": "lade_hoch_api_forderungen_forderungen__forderung_id__dokumente_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Dateiname nach RFC 8187, etwa UTF-8''%C3%9Cberweisung.pdf",
+            "in": "header",
+            "name": "X-Dateiname",
+            "required": true,
+            "schema": {
+              "description": "Dateiname nach RFC 8187, etwa UTF-8''%C3%9Cberweisung.pdf",
+              "title": "X-Dateiname",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "title": "Daten",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lade Hoch",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/dokumente/{dokument_id}": {
+      "delete": {
+        "description": "Dokument endgültig löschen; ältere Sicherungen enthalten es bis zu ihrem Ablauf.",
+        "operationId": "loesche_ein_dokument_api_forderungen_forderungen__forderung_id__dokumente__dokument_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Ein Dokument",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/dokumente/{dokument_id}/inhalt": {
+      "get": {
+        "description": "Entschlüsselter Inhalt zum Herunterladen.",
+        "operationId": "lade_herunter_api_forderungen_forderungen__forderung_id__dokumente__dokument_id__inhalt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lade Herunter",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/dokumente/{dokument_id}/schriftstueck": {
+      "put": {
+        "description": "Bezeichnung, Datum des Schreibens und Tag des Versands ersetzen.",
+        "operationId": "aendere_ein_schriftstueck_api_forderungen_forderungen__forderung_id__dokumente__dokument_id__schriftstueck_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dokument_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dokument Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungsschriftstueckEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Ein Schriftstueck",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/ereignisse": {
+      "post": {
+        "description": "Ereignis ohne Buchung erfassen, etwa Verzicht, Ratenplan oder Anerkenntnis.",
+        "operationId": "neues_ereignis_api_forderungen_forderungen__forderung_id__ereignisse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungsereignisEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neues Ereignis",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/ereignisse/{ereignis_id}": {
+      "delete": {
+        "description": "Falsch erfasstes Ereignis löschen; eine Zahlung wird stattdessen storniert.",
+        "operationId": "loesche_ein_ereignis_api_forderungen_forderungen__forderung_id__ereignisse__ereignis_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ereignis_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ereignis Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Ein Ereignis",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/irrtuemlich": {
+      "post": {
+        "description": "Für eine Forderung, die es nie gab: alle Buchungen stornieren und schließen.",
+        "operationId": "schliesse_als_irrtuemlich_api_forderungen_forderungen__forderung_id__irrtuemlich_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForderungGeschlossen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schliesse Als Irrtuemlich",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/schreiben": {
+      "get": {
+        "description": "Anschrift des Schuldners als Empfänger; änderbar.",
+        "operationId": "lies_vorbelegung_api_forderungen_forderungen__forderung_id__schreiben_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForderungsschreibenVorbelegung"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Vorbelegung",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/schreiben/{nummer}": {
+      "post": {
+        "description": "Zahlungserinnerung oder Forderungsaufstellung zum Stichtag; auf Wunsch abgelegt.",
+        "operationId": "erzeuge_schreiben_api_forderungen_forderungen__forderung_id__schreiben__nummer__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "nummer",
+            "required": true,
+            "schema": {
+              "examples": [
+                "F-01"
+              ],
+              "pattern": "^F-0[12]$",
+              "title": "Nummer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "pdf",
+              "enum": [
+                "pdf",
+                "docx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Das PDF als Entwurf bei den Dokumenten ablegen.",
+            "in": "query",
+            "name": "ablegen",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Das PDF als Entwurf bei den Dokumenten ablegen.",
+              "title": "Ablegen",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungsschreibenEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}
+            },
+            "description": "Das Schreiben als PDF oder Word-Dokument zum Herunterladen.",
+            "headers": {
+              "X-Dokument-Id": {
+                "description": "Nur mit ``ablegen``: ID des abgelegten Entwurfs.",
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Erzeuge Schreiben",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/titel": {
+      "post": {
+        "operationId": "neuer_titel_api_forderungen_forderungen__forderung_id__titel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungstitelEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Titel",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/titel/{titel_id}": {
+      "delete": {
+        "operationId": "loesche_einen_titel_api_forderungen_forderungen__forderung_id__titel__titel_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "titel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Titel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Einen Titel",
+        "tags": [
+          "forderungen"
+        ]
+      },
+      "put": {
+        "operationId": "aendere_einen_titel_api_forderungen_forderungen__forderung_id__titel__titel_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "titel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Titel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungstitelEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Titel",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/wiedervorlagen": {
+      "post": {
+        "operationId": "neue_wiedervorlage_api_forderungen_forderungen__forderung_id__wiedervorlagen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungswiedervorlageEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neue Wiedervorlage",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/wiedervorlagen/{wiedervorlage_id}": {
+      "delete": {
+        "operationId": "loesche_eine_wiedervorlage_api_forderungen_forderungen__forderung_id__wiedervorlagen__wiedervorlage_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wiedervorlage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wiedervorlage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Eine Wiedervorlage",
+        "tags": [
+          "forderungen"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben ersetzen; mit ``erledigt_am`` ist sie erledigt.",
+        "operationId": "aendere_eine_wiedervorlage_api_forderungen_forderungen__forderung_id__wiedervorlagen__wiedervorlage_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wiedervorlage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wiedervorlage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungswiedervorlageEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Eine Wiedervorlage",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/zahlungen": {
+      "post": {
+        "description": "Zahlungseingang von Hand erfassen und buchen.",
+        "operationId": "neue_zahlung_api_forderungen_forderungen__forderung_id__zahlungen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForderungszahlungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neue Zahlung",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/forderungen/{forderung_id}/zahlungen/{zahlung_id}/storno": {
+      "post": {
+        "description": "Falsch erfasste Zahlung stornieren; sie gilt dann als nie geschehen.",
+        "operationId": "storniere_eine_zahlung_api_forderungen_forderungen__forderung_id__zahlungen__zahlung_id__storno_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "forderung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Forderung Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "zahlung_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Zahlung Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storniere Eine Zahlung",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/schuldner": {
+      "get": {
+        "description": "Eigene Schuldner nach Namen.",
+        "operationId": "liste_schuldner_api_forderungen_schuldner_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SchuldnerAusgabe"
+                  },
+                  "title": "Response Liste Schuldner Api Forderungen Schuldner Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Schuldner",
+        "tags": [
+          "forderungen"
+        ]
+      },
+      "post": {
+        "operationId": "neuer_schuldner_api_forderungen_schuldner_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchuldnerEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Schuldner",
+        "tags": [
+          "forderungen"
+        ]
+      }
+    },
+    "/api/forderungen/schuldner/{schuldner_id}": {
+      "delete": {
+        "description": "Nur möglich, solange es keine Forderung gegen den Schuldner gibt.",
+        "operationId": "loesche_einen_schuldner_api_forderungen_schuldner__schuldner_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schuldner_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schuldner Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Einen Schuldner",
+        "tags": [
+          "forderungen"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben ersetzen.",
+        "operationId": "aendere_einen_schuldner_api_forderungen_schuldner__schuldner_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schuldner_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schuldner Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchuldnerEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Schuldner",
+        "tags": [
+          "forderungen"
         ]
       }
     },
@@ -13445,77 +16833,6 @@
         "summary": "Lies Sitzung",
         "tags": [
           "anmeldung"
-        ]
-      }
-    },
-    "/api/verbindlichkeiten/absender": {
-      "delete": {
-        "description": "Gemerkten Absender löschen; ohne gemerkten Absender ändert sich nichts (E-47).",
-        "operationId": "vergiss_gemerkten_absender_api_verbindlichkeiten_absender_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Vergiss Gemerkten Absender",
-        "tags": [
-          "verbindlichkeiten",
-          "schreiben"
-        ]
-      },
-      "get": {
-        "description": "Der gemerkte Absender des angemeldeten Benutzers, sonst ``null`` (E-47).",
-        "operationId": "lies_gemerkten_absender_api_verbindlichkeiten_absender_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AbsenderAusgabe"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Lies Gemerkten Absender",
-        "tags": [
-          "verbindlichkeiten",
-          "schreiben"
-        ]
-      },
-      "put": {
-        "description": "Absender für die nächsten Schreiben merken, verschlüsselt mit dem DEK (E-47).",
-        "operationId": "merke_gemerkten_absender_api_verbindlichkeiten_absender_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PostanschriftDaten"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Merke Gemerkten Absender",
-        "tags": [
-          "verbindlichkeiten",
-          "schreiben"
         ]
       }
     },

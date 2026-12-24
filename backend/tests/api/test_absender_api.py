@@ -14,11 +14,10 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import erzeuge_app
-from app.kern.dokumente import Ablage
-from app.module.verbindlichkeiten.db import Absender
+from app.kern.dokumente import Ablage, Absender
 from tests.anmeldung import GUENSTIG, PASSWORT, melde_an, richte_ein
 
-PFAD = "/api/verbindlichkeiten/absender"
+PFAD = "/api/absender"
 ABSENDER = {
     "name": "Erika Beispiel",
     "zeilen": ["Testweg 1"],

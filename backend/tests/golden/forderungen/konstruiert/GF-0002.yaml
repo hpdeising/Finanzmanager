@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: GF-0002
+sorte: konstruiert
+beschreibung: Gesetzlicher Verzugszins über drei Basiszinswechsel, vereinbarte Reihenfolge, Anerkenntnis, Verzicht auf einen Betrag an einem genannten Bestandteil, Voreinstellungen der Prüfpunkte fest gewählt
+erwartungswerte:
+  quelle: berechnung
+  berechnet_am: 2026-12-24
+  verfahren:
+    - art: tabellenkalkulation
+      beleg: "GF_Rechentabelle.xlsx"
+    - art: dezimalrechnung
+stichtag: 2026-09-30
+land: SH
+forderung:
+  anrechnung: individuell
+  reihenfolge: [hauptforderung, zinsen, kosten]
+  tageszaehlung: "30_360"
+  zinsbeginn: genannter_tag
+  zahltag: alter_betrag
+  teilung: kalender
+  p01: verschieben
+  p02: alle
+  p17: neubeginn
+bestandteile:
+  - kennung: Hauptforderung
+    art: hauptforderung
+    betrag: "980.40"
+    entstanden_am: 2025-01-20
+    faellig_am: 2025-02-03
+    zinsregeln:
+      - {typ: gesetzlich_288_1, ab: 2025-03-10}
+  - kennung: Hauptforderung 2
+    art: hauptforderung
+    betrag: "312.75"
+    entstanden_am: 2025-06-02
+    faellig_am: 2025-06-16
+    kenntnis_am: 2026-01-08
+    zinsregeln:
+      - {typ: fest, satz: "4.00", ab: 2025-07-01, bis: 2026-03-31}
+ereignisse:
+  - {typ: zahlung, datum: 2025-10-17, betrag: "400.00"}
+  - {typ: anerkenntnis, datum: 2026-02-23}
+  - {typ: erlass, datum: 2026-05-04, umfang: betrag, betrag: "100.00", bestandteile: [Hauptforderung 2]}
+  - {typ: zahlung, datum: 2026-08-12, betrag: "210.00"}
+erwartung:
+  hauptforderung: "583.15"
+  zinsen: "82.83"
+  kosten: "0.00"
+  gesamt: "665.98"

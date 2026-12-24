@@ -122,12 +122,18 @@ class BehaupteterTitel(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Verjaehrungseinstellungen:
-    """Einstellbare Prüfpunkte; Voreinstellungen nach Kap. 5.5 und E-36."""
+    """Einstellbare Prüfpunkte; Voreinstellungen nach Kap. 5.5 und E-36.
+
+    ``neubeginn_vor_beginn`` rechnet eine ungeklärte Variante: Ein Ereignis nach der Entstehung,
+    aber vor dem Anfang der regelmäßigen Frist (§ 199 Abs. 1 BGB) lässt sie schon ab diesem
+    Ereignis laufen. Sie endet dann früher. Nur das Modul Forderungen fragt sie ab (E-70).
+    """
 
     p01_193_bgb: bool = True
     p17_ruecklastschrift_neubeginn: bool = True
     p02_neubeginn: NeubeginnUmfang = NeubeginnUmfang.ALLE
     p28_behaupteter_titel: BehaupteterTitel = BehaupteterTitel.BEIDE
+    neubeginn_vor_beginn: bool = False
 
 
 class Fehlend(StrEnum):
@@ -162,6 +168,8 @@ class Verjaehrung:
     warnstufen: tuple[date, ...] = ()
     hinweise: tuple[str, ...] = ()
     fehlt: Fehlend | None = None
+    zinsen_bis: date | None = None
+    """Bei Zinsen der letzte Tag, bis zu dem sie zu diesem Gegenstand gehören; sonst leer."""
 
     @property
     def norm(self) -> str:
@@ -205,11 +213,15 @@ class _Hemmung:
 
 @dataclass
 class _Lauf:
+    """``entstanden`` hat nur die regelmäßige Frist ab Jahresschluss: der erste Tag, ab dem ein
+    Neubeginn vor ihrem Anfang überhaupt in Betracht kommt."""
+
     beginn: date
     grundende: date
     jahre: int
     neubeginn: date | None = None
     hinweise: list[str] = field(default_factory=list[str])
+    entstanden: date | None = None
 
 
 def verjaehrung_berechnen(
@@ -306,29 +318,34 @@ def _berechne(
             verzug = _hemmung_verzug(erfasst, titel, b, ersatzdatum=not uebernommen)
             ohne_entstehung = verzug is None
             hemmungen.extend(verzug or [])
-        for gegenstand, fall, lauf in _gegenstaende(b, titel, abschnitte, verbraucherdarlehen):
+        for gegenstand, fall, lauf, zinsen_bis in _gegenstaende(
+            b, titel, abschnitte, verbraucherdarlehen
+        ):
             if lauf is None or ohne_entstehung:
                 fehlt = _fehlt(b, fall, ohne_entstehung=ohne_entstehung)
                 if fall is Verjaehrungsfall.NICHT_TITULIERT and b.faellig_am is None:
                     warnungen.append(f"{b.kennung}: Fälligkeit fehlt; keine Verjährung berechnet.")
                 elif fehlt is Fehlend.ENTSTEHUNG and ohne_entstehung:
                     warnungen.append(f"{b.kennung}: Entstehung fehlt; keine Verjährung berechnet.")
-                eintraege.append(Verjaehrung(gegenstand, b.kennung, fall, None, None, fehlt=fehlt))
+                eintraege.append(
+                    Verjaehrung(
+                        gegenstand, b.kennung, fall, None, None, fehlt=fehlt, zinsen_bis=zinsen_bis
+                    )
+                )
                 continue
             neubeginn = _neubeginn_ereignisse(erfasst, b, gegenstand, einstellungen, anrechnungen)
-            eintraege.append(
-                _verjaehrung(
-                    gegenstand,
-                    b.kennung,
-                    fall,
-                    lauf,
-                    hemmungen,
-                    neubeginn,
-                    kalender,
-                    haushalt_land,
-                    einstellungen,
-                )
+            eintrag = _verjaehrung(
+                gegenstand,
+                b.kennung,
+                fall,
+                lauf,
+                hemmungen,
+                neubeginn,
+                kalender,
+                haushalt_land,
+                einstellungen,
             )
+            eintraege.append(replace(eintrag, zinsen_bis=zinsen_bis))
     return Verjaehrungsergebnis(tuple(eintraege), tuple(dict.fromkeys(warnungen)))
 
 
@@ -439,11 +456,12 @@ def _fehlt(b: Bestandteil, fall: Verjaehrungsfall, *, ohne_entstehung: bool) -> 
 
 def _gegenstaende(
     b: Bestandteil, titel: _Titel, abschnitte: Sequence[Abschnitt], verbraucherdarlehen: bool
-) -> Iterable[tuple[str, Verjaehrungsfall, _Lauf | None]]:
-    """Gegenstände eines Bestandteils mit Fall und regelmäßigem Lauf (ohne Lauf: offen)."""
+) -> Iterable[tuple[str, Verjaehrungsfall, _Lauf | None, date | None]]:
+    """Gegenstände eines Bestandteils mit Fall und regelmäßigem Lauf (ohne Lauf: offen), bei Zinsen
+    mit dem letzten Tag, bis zu dem sie dazugehören."""
     if b.art is Bestandteilart.KOSTEN_VOLLSTRECKUNG:
         fall = Verjaehrungsfall.KOSTEN_ZWANGSVOLLSTRECKUNG
-        yield b.kennung, fall, _ab_ereignis(b.entstanden_am, fall)
+        yield b.kennung, fall, _ab_ereignis(b.entstanden_am, fall), None
     elif (
         titel.datum is not None
         and titel.fall is not None
@@ -452,20 +470,22 @@ def _gegenstaende(
         lauf = _ab_ereignis(titel.datum, titel.fall)
         if lauf is not None and titel.hinweis:
             lauf.hinweise.append(titel.hinweis)
-        yield b.kennung, titel.fall, lauf
+        yield b.kennung, titel.fall, lauf, None
     elif titel.unbekannt:
-        yield b.kennung, Verjaehrungsfall.RECHTSKRAEFTIG_FESTGESTELLT, None
+        yield b.kennung, Verjaehrungsfall.RECHTSKRAEFTIG_FESTGESTELLT, None, None
         return
     else:
         start = _kenntnis(b)
         fall = Verjaehrungsfall.NICHT_TITULIERT
-        yield b.kennung, fall, _ab_jahresschluss(start.year, fall) if start else None
+        entstanden = b.entstanden_am or b.faellig_am
+        regel = _ab_jahresschluss(start.year, fall, entstanden) if start else None
+        yield b.kennung, fall, regel, None
     yield from _zinsen(b, titel, abschnitte, verbraucherdarlehen)
 
 
 def _zinsen(
     b: Bestandteil, titel: _Titel, abschnitte: Sequence[Abschnitt], verbraucherdarlehen: bool
-) -> Iterable[tuple[str, Verjaehrungsfall, _Lauf | None]]:
+) -> Iterable[tuple[str, Verjaehrungsfall, _Lauf | None, date | None]]:
     """Zinsen eines Bestandteils: bis zur Titulierung mit dem Titel; danach je Kalenderjahr
     der Entstehung (§ 197 Abs. 2 BGB), bei Verbraucherdarlehen 30 Jahre (§ 497 Abs. 3 BGB)."""
     tage = [(a.von, a.bis) for a in abschnitte if a.bestandteil == b.kennung and a.zins > 0]
@@ -477,13 +497,19 @@ def _zinsen(
                 f"{b.kennung}: Zinsen bis Titulierung",
                 titel.fall,
                 _ab_ereignis(titel.datum, titel.fall),
+                titel.datum,
             )
         danach = [(max(von, titel.datum + EIN_TAG), bis) for von, bis in tage if bis > titel.datum]
         if not danach:
             return
         if verbraucherdarlehen:
             fall = Verjaehrungsfall.VERBRAUCHERDARLEHEN_ZINSEN
-            yield f"{b.kennung}: Zinsen ab Titulierung", fall, _ab_ereignis(titel.datum, fall)
+            yield (
+                f"{b.kennung}: Zinsen ab Titulierung",
+                fall,
+                _ab_ereignis(titel.datum, fall),
+                date.max,
+            )
             return
         fall = Verjaehrungsfall.LAUFENDE_ZINSEN
     else:
@@ -491,7 +517,11 @@ def _zinsen(
         fall = Verjaehrungsfall.NICHT_TITULIERT
     jahre = sorted({j for von, bis in danach for j in range(von.year, bis.year + 1)})
     for jahr in jahre:
-        yield f"{b.kennung}: Zinsen {jahr}", fall, _ab_jahresschluss(jahr, fall)
+        erster = min(
+            max(von, date(jahr, 1, 1)) for von, bis in danach if von.year <= jahr <= bis.year
+        )
+        regel = _ab_jahresschluss(jahr, fall, erster)
+        yield f"{b.kennung}: Zinsen {jahr}", fall, regel, date(jahr, 12, 31)
 
 
 def _kenntnis(b: Bestandteil) -> date | None:
@@ -509,9 +539,14 @@ def _ab_ereignis(tag: date | None, fall: Verjaehrungsfall) -> _Lauf | None:
     return _Lauf(tag + EIN_TAG, _plus_jahre(tag, fall.jahre), fall.jahre)
 
 
-def _ab_jahresschluss(jahr: int, fall: Verjaehrungsfall) -> _Lauf:
+def _ab_jahresschluss(jahr: int, fall: Verjaehrungsfall, entstanden: date | None) -> _Lauf:
     """Beginn mit dem Schluss des Jahres (§ 199 Abs. 1 BGB)."""
-    return _Lauf(date(jahr + 1, 1, 1), date(jahr + fall.jahre, 12, 31), fall.jahre)
+    return _Lauf(
+        date(jahr + 1, 1, 1),
+        date(jahr + fall.jahre, 12, 31),
+        fall.jahre,
+        entstanden=entstanden,
+    )
 
 
 def _plus_jahre(tag: date, jahre: int) -> date:
@@ -615,13 +650,18 @@ def _verjaehrung(
 ) -> Verjaehrung:
     for tag in sorted(neubeginn):
         ende, _ = _mit_hemmung(lauf.beginn, lauf.grundende, hemmungen)
-        if tag < lauf.beginn - EIN_TAG:
+        vor_beginn = tag < lauf.beginn - EIN_TAG
+        if vor_beginn and not (
+            einstellungen.neubeginn_vor_beginn
+            and lauf.entstanden is not None
+            and tag >= lauf.entstanden
+        ):
             continue  # vor Beginn der Verjährung
         if ende is not None and tag > ende:
             break  # Verjährung schon eingetreten (§ 212 BGB setzt eine laufende voraus)
         neu = _Lauf(tag + EIN_TAG, _plus_jahre(tag, lauf.jahre), lauf.jahre, tag, lauf.hinweise)
         neu_ende, _ = _mit_hemmung(neu.beginn, neu.grundende, hemmungen)
-        if ende is None or neu_ende is None or neu_ende >= ende:
+        if vor_beginn or ende is None or neu_ende is None or neu_ende >= ende:
             lauf = neu
     ende, tage = _mit_hemmung(lauf.beginn, lauf.grundende, hemmungen)
     hinweise = list(lauf.hinweise)

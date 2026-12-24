@@ -34,7 +34,8 @@
 // und ein Budget an, verbindet eine Umbuchung mit einem zweiten Konto und fotografiert Zuordnen,
 // Aufteilen, Monat und Kategorien; der Vorschlag zur Beispielakte bleibt offen. Danach erfasst es
 // Posten der Vorschau, rechnet ab dem Bestand des Kontos und fotografiert Vorschau, Grundlagen,
-// Posten und „Was wäre, wenn“. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
+// Posten und „Was wäre, wenn“. Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
+// Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
 // fotografiert die gelbe Ampel ihrer Verjährung zu einem Stichtag zehn Tage vor dem Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
@@ -769,6 +770,85 @@ async function vorschauAblauf(browser) {
     await foto(seite, groesse, "liquiditaet-was-waere-wenn");
     for (const text of konsole) {
       melde(`Konsole bei der Vorschau (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Eigene Forderung anlegen, Zahlung und Titel erfassen (Fachkonzept E-70). */
+async function forderungenAblauf(browser) {
+  let adresse = null;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, `${ADRESSE}/#/forderungen`, "Eigene Forderungen");
+    await ruhig(seite);
+    const dialog = seite.locator("dialog[open]");
+    const speichere = async () => {
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await dialog.waitFor({ state: "detached" });
+    };
+    if (adresse === null) {
+      await foto(seite, groesse, "forderungen-leer");
+      await seite.getByRole("button", { name: "Forderung anlegen" }).click();
+      await dialog.getByLabel("Wofür?").fill("Darlehen Fahrrad");
+      await dialog.getByLabel("Name", { exact: true }).fill("Max Muster");
+      await dialog.getByLabel(/^Anschrift/).fill("Musterweg 4\n12345 Musterstadt");
+      await dialog.getByLabel("Betrag in Euro").fill("500,00");
+      await dialog.getByLabel(/^Entstanden am/).fill("2025-02-01");
+      await dialog.getByLabel(/^Fällig am/).fill("2025-03-01");
+      await dialog.getByText("Weitere Angaben und Zinsen").click();
+      await dialog.getByRole("button", { name: "Zinsregel hinzufügen" }).click();
+      await dialog.getByLabel("Prozent im Jahr").fill("4,5");
+      await dialog.getByLabel("Zinsen ab").fill("2025-03-01");
+      await foto(seite, groesse, "forderungen-anlegen");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await seite.getByRole("heading", { name: "Darlehen Fahrrad", level: 1 }).waitFor();
+      adresse = seite.url();
+      await seite.getByRole("button", { name: "Zahlung erfassen" }).click();
+      await dialog.getByLabel("Eingegangen am").fill("2025-05-01");
+      await dialog.getByLabel("Betrag in Euro").fill("100,00");
+      await speichere();
+      await seite.getByRole("button", { name: "Ereignis erfassen" }).click();
+      await dialog.getByLabel("Tag", { exact: true }).fill(tagAb(-20));
+      await dialog.getByLabel("Rate im Monat in Euro").fill("50,00");
+      await foto(seite, groesse, "forderungen-ereignis");
+      await speichere();
+      await oeffne(seite, `${adresse}/unterlagen`, "Darlehen Fahrrad");
+      await seite.getByRole("button", { name: "Wiedervorlage anlegen" }).click();
+      await dialog.getByLabel("Woran erinnern?").fill("Nachfragen, ob die Rate kommt");
+      await dialog.getByLabel("Am", { exact: true }).fill(tagAb(0));
+      await speichere();
+      await seite.getByRole("button", { name: "Titel eintragen" }).click();
+      await dialog.getByLabel(/^Gericht oder Stelle/).fill("Amtsgericht Musterstadt");
+      await dialog.getByLabel(/^Aktenzeichen/).fill("11 B 1/25");
+      await speichere();
+      await oeffne(seite, `${ADRESSE}/#/forderungen`, "Eigene Forderungen");
+    }
+    await seite.getByRole("link", { name: "Darlehen Fahrrad" }).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "forderungen");
+    for (const [pfad, name] of [
+      ["", "ueberblick"],
+      ["/rechenweg", "rechenweg"],
+      ["/unterlagen", "unterlagen"],
+      ["/schreiben", "schreiben"],
+    ]) {
+      await oeffne(seite, `${adresse}${pfad}`, "Darlehen Fahrrad");
+      if (name === "schreiben") {
+        // Der Empfänger kommt vom Schuldner; auf dem Foto soll er schon dastehen.
+        await seite.waitForFunction(() =>
+          [...document.querySelectorAll("input")].some((feld) => feld.value === "Max Muster"),
+        );
+      }
+      await ruhig(seite);
+      await foto(seite, groesse, `forderungen-${name}`);
+    }
+    await oeffne(seite, `${ADRESSE}/#/forderungen/schuldner`, "Eigene Forderungen");
+    await seite.getByText("Max Muster").waitFor();
+    await foto(seite, groesse, "forderungen-schuldner");
+    for (const text of konsole) {
+      melde(`Konsole bei den Forderungen (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -2662,6 +2742,7 @@ async function alleSeiten(browser) {
   await kontenAblauf(browser);
   await haushaltsAblauf(browser);
   await vorschauAblauf(browser);
+  await forderungenAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
