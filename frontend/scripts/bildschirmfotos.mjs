@@ -2076,7 +2076,7 @@ async function auslesenAblauf(browser) {
     await seite.getByRole("button", { name: "Freigeben und auslesen" }).waitFor();
     await foto(seite, groesse, "auslesen-freigabe");
     ausgelesen = true;
-    await oeffne(seite, `${akte}/auslesen/${dokument.id}`, "Schreiben auslesen");
+    await seite.reload(); // gleiche Adresse: Öffnen allein lädt nicht neu
     const wahl = seite.getByRole("checkbox");
     await wahl.nth(1).check();
     await wahl.nth(3).check();
