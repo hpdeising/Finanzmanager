@@ -6,7 +6,10 @@ import {
   betragMitVorzeichen,
   betragZurEingabe,
   formatiereBetrag,
+  formatiereZahl,
   offenerRest,
+  zahlAusEingabe,
+  zahlZurEingabe,
 } from "./geld";
 
 describe("formatiereBetrag", () => {
@@ -68,5 +71,33 @@ describe("offenerRest", () => {
     ["10", ["abc"], null],
   ])("rechnet exakt: %s ohne %s ist %s", (gesamt, teile, erwartet) => {
     expect(offenerRest(gesamt, teile)).toBe(erwartet);
+  });
+});
+
+describe("Stückzahlen und Kurse", () => {
+  it.each([
+    ["1234.50", "1.234,5"],
+    ["10.00000000", "10"],
+    ["0.12345678", "0,12345678"],
+    ["-2.5", "−2,5"],
+  ])("%s → %s", (text, erwartet) => {
+    expect(formatiereZahl(text)).toBe(erwartet);
+  });
+
+  it.each([
+    ["1.234,5", "1234.5"],
+    ["0,12345678", "0.12345678"],
+    ["1.000", "1000"],
+    ["1.5", null],
+    ["0,123456789", null],
+    ["1,2,3", null],
+    ["-1", null],
+    ["", null],
+  ])("liest „%s“ als %s", (eingabe, erwartet) => {
+    expect(zahlAusEingabe(eingabe)).toBe(erwartet);
+  });
+
+  it("schreibt ohne Tausenderpunkte ins Feld", () => {
+    expect(zahlZurEingabe("1234.50")).toBe("1234,5");
   });
 });

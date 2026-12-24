@@ -51,6 +51,29 @@ class CsvProfil:
         return pflicht + tuple(s for s in optional if s)
 
 
+def lies_tabelle(
+    daten: bytes, *, kodierung: str, trennzeichen: str, kopfzeilen_ueberspringen: int = 0
+) -> tuple[tuple[str, ...], list[tuple[int, dict[str, str | None]]]]:
+    """Überschriften und Zeilen mit ihrer Nummer in der Datei; leere Zeilen fallen weg.
+
+    Raises:
+        ImportUngueltigError: bei falscher Kodierung.
+    """
+    try:
+        text = daten.decode(kodierung)
+    except (UnicodeDecodeError, LookupError) as fehler:
+        msg = f"Die Datei passt nicht zur Kodierung des Profils ({kodierung})."
+        raise ImportUngueltigError(msg) from fehler
+    zeilen = text.removeprefix("\ufeff").splitlines()[kopfzeilen_ueberspringen:]
+    leser = csv.DictReader(io.StringIO("\n".join(zeilen)), delimiter=trennzeichen)
+    spalten = tuple(leser.fieldnames or ())
+    return spalten, [
+        (nummer, zeile)
+        for nummer, zeile in enumerate(leser, start=kopfzeilen_ueberspringen + 2)
+        if any((wert or "").strip() for wert in zeile.values() if isinstance(wert, str))
+    ]
+
+
 def lies_csv(daten: bytes, profil: CsvProfil) -> list[Umsatz]:
     """Umsätze einer CSV-Datei nach ``profil``; leere Zeilen werden übersprungen.
 
@@ -58,24 +81,17 @@ def lies_csv(daten: bytes, profil: CsvProfil) -> list[Umsatz]:
         ImportUngueltigError: bei falscher Kodierung, fehlenden Spalten oder ungültigen Werten.
             Die Meldung nennt Zeile und Spalte, nie den Wert.
     """
-    try:
-        text = daten.decode(profil.kodierung)
-    except (UnicodeDecodeError, LookupError) as fehler:
-        msg = f"Die Datei passt nicht zur Kodierung des Profils ({profil.kodierung})."
-        raise ImportUngueltigError(msg) from fehler
-    zeilen = text.removeprefix("﻿").splitlines()[profil.kopfzeilen_ueberspringen :]
-    leser = csv.DictReader(io.StringIO("\n".join(zeilen)), delimiter=profil.trennzeichen)
-    vorhanden = set(leser.fieldnames or ())
+    spalten, zeilen = lies_tabelle(
+        daten,
+        kodierung=profil.kodierung,
+        trennzeichen=profil.trennzeichen,
+        kopfzeilen_ueberspringen=profil.kopfzeilen_ueberspringen,
+    )
     for spalte in profil.spalten:
-        if spalte not in vorhanden:
+        if spalte not in spalten:
             msg = f"Spalte fehlt: {spalte}"
             raise ImportUngueltigError(msg)
-    umsaetze: list[Umsatz] = []
-    for nummer, zeile in enumerate(leser, start=profil.kopfzeilen_ueberspringen + 2):
-        if not any((wert or "").strip() for wert in zeile.values() if isinstance(wert, str)):
-            continue
-        umsaetze.append(_umsatz(zeile, profil, nummer))
-    return umsaetze
+    return [_umsatz(zeile, profil, nummer) for nummer, zeile in zeilen]
 
 
 def _umsatz(zeile: dict[str, str | None], profil: CsvProfil, nummer: int) -> Umsatz:
@@ -107,34 +123,44 @@ def _datum(text: str, profil: CsvProfil, nummer: int, feld: str) -> date:
 
 
 def _betrag(text: str, profil: CsvProfil, nummer: int) -> Decimal:
-    """Betrag in der Schreibweise des Profils in den kanonischen Text und dann in Decimal.
-
-    Leerzeichen fallen weg, auch geschützte (U+00A0, U+202F), die manche Banken als
-    Tausenderzeichen schreiben.
-    """
-    roh = re.sub("[ \u00a0\u202f]", "", text)
-    if profil.tausendertrennzeichen:
-        teile = roh.split(profil.dezimaltrennzeichen)
-        ganz = teile[0]
-        if profil.tausendertrennzeichen in ganz:
-            if not re.fullmatch(
-                rf"[+-]?\d{{1,3}}({re.escape(profil.tausendertrennzeichen)}\d{{3}})+", ganz
-            ):
-                return _ungueltig(nummer)
-            teile[0] = ganz.replace(profil.tausendertrennzeichen, "")
-        roh = profil.dezimaltrennzeichen.join(teile)
-    if roh.count(profil.dezimaltrennzeichen) > 1:
-        return _ungueltig(nummer)
-    kanonisch = roh.replace(profil.dezimaltrennzeichen, ".").removeprefix("+")
+    """Betrag in der Schreibweise des Profils, nie null."""
     try:
-        ergebnis = kanonischer_betrag(kanonisch)
-    except (TypeError, ValueError):
-        return _ungueltig(nummer)
-    if ergebnis == 0:
-        return _ungueltig(nummer)
+        ergebnis = lies_zahl(
+            text,
+            dezimaltrennzeichen=profil.dezimaltrennzeichen,
+            tausendertrennzeichen=profil.tausendertrennzeichen,
+        )
+    except ValueError:
+        ergebnis = None
+    if not ergebnis:
+        msg = f"Zeile {nummer}: Betrag ungültig oder null."
+        raise ImportUngueltigError(msg)
     return ergebnis
 
 
-def _ungueltig(nummer: int) -> Decimal:
-    msg = f"Zeile {nummer}: Betrag ungültig oder null."
-    raise ImportUngueltigError(msg)
+def lies_zahl(text: str, *, dezimaltrennzeichen: str, tausendertrennzeichen: str | None) -> Decimal:
+    """Zahl in den kanonischen Text und dann in Decimal.
+
+    Leerzeichen fallen weg, auch geschützte (U+00A0, U+202F), die manche Banken als
+    Tausenderzeichen schreiben.
+
+    Raises:
+        ValueError: wenn der Text nicht zu dieser Schreibweise passt; die Meldung nennt ihn nicht.
+    """
+    msg = "Die Zahl passt nicht zur Schreibweise."
+    roh = re.sub("[ \u00a0\u202f]", "", text)
+    if tausendertrennzeichen:
+        teile = roh.split(dezimaltrennzeichen)
+        ganz = teile[0]
+        if tausendertrennzeichen in ganz:
+            muster = rf"[+-]?\d{{1,3}}({re.escape(tausendertrennzeichen)}\d{{3}})+"
+            if not re.fullmatch(muster, ganz):
+                raise ValueError(msg)
+            teile[0] = ganz.replace(tausendertrennzeichen, "")
+        roh = dezimaltrennzeichen.join(teile)
+    if roh.count(dezimaltrennzeichen) > 1:
+        raise ValueError(msg)
+    try:
+        return kanonischer_betrag(roh.replace(dezimaltrennzeichen, ".").removeprefix("+"))
+    except (TypeError, ValueError):
+        raise ValueError(msg) from None

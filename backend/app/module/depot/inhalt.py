@@ -1,0 +1,371 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Eigene Depots lesen und zu einem Stichtag rechnen (Fachkonzept Kap. 5.7, 11.1; E-71)."""
+
+import uuid
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.orm import Session
+
+from app.kern.geld import runde_auf_cent
+from app.kern.rhythmus import Rhythmus
+from app.kern.sicherheit import Person, Schluesselbund
+from app.kern.texte import NICHT_LESBAR, lies_texte
+from app.module.depot.bestand import (
+    NULL,
+    Abgang,
+    Bestand,
+    Vorgang,
+    Vorgangsart,
+    Wertpapierart,
+    kurswert,
+    rechne_bestand,
+)
+from app.module.depot.buchung import geldfluss
+from app.module.depot.db import (
+    DEPOT,
+    VORGANG,
+    WERTPAPIER,
+    DepotVorgang,
+    DepotZeile,
+    KursZeile,
+    SparplanZeile,
+    WertpapierZeile,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Kursstand:
+    id: uuid.UUID
+    tag: date
+    kurs: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class Wertpapier:
+    """``kurs`` ist der letzte bis zum Stichtag."""
+
+    id: uuid.UUID
+    isin: str
+    art: Wertpapierart
+    name: str | None = field(repr=False)
+    kurs: Kursstand | None
+
+    @property
+    def nicht_lesbar(self) -> bool:
+        return self.name is None
+
+    @property
+    def anzeige(self) -> str:
+        return self.name or self.isin
+
+
+@dataclass(frozen=True, slots=True)
+class Position:
+    """Bestand eines Wertpapiers in einem Depot am Stichtag."""
+
+    wertpapier: Wertpapier
+    bestand: Bestand = field(repr=False)
+
+    @property
+    def kurswert(self) -> Decimal | None:
+        if self.wertpapier.kurs is None:
+            return None
+        return kurswert(self.wertpapier.art, self.bestand.stueck, self.wertpapier.kurs.kurs)
+
+    @property
+    def gewinn(self) -> Decimal | None:
+        """Nicht realisierter Gewinn oder Verlust der Stücke mit bekanntem Einstand."""
+        kurs, einstand = self.wertpapier.kurs, self.bestand.einstand
+        if kurs is None or einstand is None:
+            return None
+        stueck = self.bestand.stueck - self.bestand.stueck_ohne_einstand
+        return kurswert(self.wertpapier.art, stueck, kurs.kurs) - einstand
+
+
+@dataclass(frozen=True, slots=True)
+class Vorgangsdaten:
+    id: uuid.UUID
+    art: Vorgangsart
+    tag: date
+    laufnummer: int
+    wertpapier_id: uuid.UUID | None
+    stueck: Decimal | None = field(repr=False)
+    betrag: Decimal | None = field(repr=False)
+    gebuehr: Decimal = field(repr=False)
+    steuer: Decimal = field(repr=False)
+    neu: Decimal | None
+    alt: Decimal | None
+    einstand: Decimal | None = field(repr=False)
+    angeschafft_am: date | None
+    fremdwaehrung: str | None
+    umrechnungskurs: Decimal | None
+    notiz: str | None = field(repr=False)
+    nicht_lesbar: bool
+    buchung_id: uuid.UUID | None
+    storniert: bool
+
+    @property
+    def geldfluss(self) -> Decimal:
+        """Was der Vorgang auf dem Bankkonto bewegt; null ohne Bewegung."""
+        return geldfluss(self.art, self.betrag or NULL, self.gebuehr, self.steuer)
+
+
+@dataclass(frozen=True, slots=True)
+class Sparplan:
+    id: uuid.UUID
+    depot_id: uuid.UUID
+    wertpapier: Wertpapier
+    betrag: Decimal = field(repr=False)
+    rhythmus: Rhythmus
+    beginn: date
+    ende: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class Ausschuettungen:
+    """Ausschüttungen eines Monats oder Jahres, alle Beträge in Euro."""
+
+    beginn: date
+    """Der erste Tag des Zeitraums."""
+    betrag: Decimal
+    gebuehr: Decimal
+    steuer: Decimal
+
+    @property
+    def netto(self) -> Decimal:
+        return self.betrag - self.gebuehr - self.steuer
+
+
+@dataclass(frozen=True, slots=True)
+class Depot:
+    """Ein Depot am Stichtag. ``vorgaenge`` enthält alle, auch stornierte und spätere."""
+
+    id: uuid.UUID
+    name: str | None = field(repr=False)
+    bank: str | None = field(repr=False)
+    nicht_lesbar: bool
+    geschlossen_am: date | None
+    positionen: tuple[Position, ...] = field(repr=False)
+    """Alle Wertpapiere mit einem Vorgang, auch ganz verkaufte."""
+    vorgaenge: tuple[Vorgangsdaten, ...] = field(repr=False)
+    ausschuettungen: tuple[Ausschuettungen, ...] = field(repr=False)
+    """Je Monat."""
+    ausschuettungen_je_jahr: tuple[Ausschuettungen, ...] = field(repr=False)
+    sparplaene: tuple[Sparplan, ...] = field(repr=False)
+
+    @property
+    def anzeige(self) -> str:
+        return self.name or "Depot"
+
+    @property
+    def bestaende(self) -> tuple[Position, ...]:
+        return tuple(p for p in self.positionen if p.bestand.posten)
+
+    @property
+    def ohne_kurs(self) -> int:
+        return sum(p.kurswert is None for p in self.bestaende)
+
+    @property
+    def kurswert(self) -> Decimal:
+        """Summe der Bestände mit Kurs."""
+        return sum((p.kurswert for p in self.bestaende if p.kurswert is not None), NULL)
+
+    @property
+    def abgaenge(self) -> tuple[tuple[Wertpapier, Abgang], ...]:
+        """Verkäufe und Ausbuchungen, die neuesten zuerst."""
+        alle = [(p.wertpapier, a) for p in self.positionen for a in p.bestand.abgaenge]
+        return tuple(sorted(alle, key=lambda paar: paar[1].tag, reverse=True))
+
+
+def als_vorgang(zeile: DepotVorgang) -> Vorgang:
+    return Vorgang(
+        id=zeile.id,
+        art=Vorgangsart(zeile.art),
+        tag=zeile.tag,
+        laufnummer=zeile.laufnummer,
+        stueck=zeile.stueck or NULL,
+        betrag=zeile.betrag or NULL,
+        gebuehr=zeile.gebuehr,
+        steuer=zeile.steuer,
+        neu=zeile.verhaeltnis_neu,
+        alt=zeile.verhaeltnis_alt,
+        einstand=zeile.einstand,
+        angeschafft_am=zeile.angeschafft_am,
+    )
+
+
+def wertpapiere(
+    session: Session, *, person: Person, bund: Schluesselbund, stichtag: date
+) -> list[Wertpapier]:
+    """Eigene Wertpapiere nach Namen, mit dem letzten Kurs bis zum Stichtag."""
+    zeilen = session.scalars(
+        select(WertpapierZeile).where(
+            WertpapierZeile.haushalt_id == person.haushalt_id,
+            WertpapierZeile.eigentuemer_id == person.benutzer_id,
+        )
+    ).all()
+    kurse = {
+        k.wertpapier_id: Kursstand(k.id, k.tag, k.kurs)
+        for k in session.scalars(
+            select(KursZeile)
+            .ext(distinct_on(KursZeile.wertpapier_id))
+            .where(KursZeile.wertpapier_id.in_([z.id for z in zeilen]), KursZeile.tag <= stichtag)
+            .order_by(KursZeile.wertpapier_id, KursZeile.tag.desc())
+        )
+    }
+    ergebnis: list[Wertpapier] = []
+    for zeile in zeilen:
+        name = lies_texte(bund, WERTPAPIER, zeile)["name"]
+        ergebnis.append(
+            Wertpapier(
+                zeile.id,
+                zeile.isin,
+                Wertpapierart(zeile.art),
+                None if name is NICHT_LESBAR else name,
+                kurse.get(zeile.id),
+            )
+        )
+    return sorted(ergebnis, key=lambda w: (w.anzeige.casefold(), w.isin))
+
+
+def kurse_von(session: Session, wertpapier_id: uuid.UUID) -> list[Kursstand]:
+    """Alle Kurse eines Wertpapiers, der neueste zuerst."""
+    return [
+        Kursstand(k.id, k.tag, k.kurs)
+        for k in session.scalars(
+            select(KursZeile)
+            .where(KursZeile.wertpapier_id == wertpapier_id)
+            .order_by(KursZeile.tag.desc())
+        )
+    ]
+
+
+def lade(
+    session: Session,
+    *,
+    person: Person,
+    bund: Schluesselbund,
+    stichtag: date,
+    nur: uuid.UUID | None = None,
+) -> list[Depot]:
+    """Eigene Depots, offene zuerst, dann nach Anlage."""
+    auswahl = select(DepotZeile).where(
+        DepotZeile.haushalt_id == person.haushalt_id,
+        DepotZeile.eigentuemer_id == person.benutzer_id,
+    )
+    if nur is not None:
+        auswahl = auswahl.where(DepotZeile.id == nur)
+    depots = session.scalars(auswahl.order_by(DepotZeile.angelegt_am, DepotZeile.id)).all()
+    if not depots:
+        return []
+    papiere = {w.id: w for w in wertpapiere(session, person=person, bund=bund, stichtag=stichtag)}
+    ids = [d.id for d in depots]
+    vorgaenge: dict[uuid.UUID, list[DepotVorgang]] = {i: [] for i in ids}
+    for zeile in session.scalars(
+        select(DepotVorgang)
+        .where(DepotVorgang.depot_id.in_(ids))
+        .order_by(DepotVorgang.tag.desc(), DepotVorgang.laufnummer.desc(), DepotVorgang.angelegt_am)
+    ):
+        vorgaenge[zeile.depot_id].append(zeile)
+    plaene: dict[uuid.UUID, list[Sparplan]] = {i: [] for i in ids}
+    for plan in session.scalars(
+        select(SparplanZeile)
+        .where(SparplanZeile.depot_id.in_(ids))
+        .order_by(SparplanZeile.angelegt_am, SparplanZeile.id)
+    ):
+        plaene[plan.depot_id].append(
+            Sparplan(
+                plan.id,
+                plan.depot_id,
+                papiere[plan.wertpapier_id],
+                plan.betrag,
+                Rhythmus(plan.rhythmus),
+                plan.beginn,
+                plan.ende,
+            )
+        )
+    ergebnis = [
+        _depot(bund, d, vorgaenge[d.id], papiere, tuple(plaene[d.id]), stichtag) for d in depots
+    ]
+    return sorted(ergebnis, key=lambda d: d.geschlossen_am is not None)
+
+
+def _depot(
+    bund: Schluesselbund,
+    depot: DepotZeile,
+    zeilen: list[DepotVorgang],
+    papiere: Mapping[uuid.UUID, Wertpapier],
+    sparplaene: tuple[Sparplan, ...],
+    stichtag: date,
+) -> Depot:
+    texte = lies_texte(bund, DEPOT, depot)
+    name, bank = (None if t is NICHT_LESBAR else t for t in (texte["name"], texte["bank"]))
+    geltend = [z for z in zeilen if z.storniert_am is None]
+    bis_dahin = [z for z in geltend if z.tag <= stichtag]
+    positionen = tuple(
+        Position(
+            papier,
+            rechne_bestand((als_vorgang(z) for z in geltend if z.wertpapier_id == i), stichtag),
+        )
+        for i, papier in papiere.items()
+        if any(z.wertpapier_id == i for z in geltend)
+    )
+    return Depot(
+        id=depot.id,
+        name=name,
+        bank=bank,
+        nicht_lesbar=NICHT_LESBAR in texte.values(),
+        geschlossen_am=depot.geschlossen_am,
+        positionen=positionen,
+        vorgaenge=tuple(_vorgangsdaten(bund, z) for z in zeilen),
+        ausschuettungen=_summiere(bis_dahin, lambda tag: tag.replace(day=1)),
+        ausschuettungen_je_jahr=_summiere(bis_dahin, lambda tag: tag.replace(month=1, day=1)),
+        sparplaene=sparplaene,
+    )
+
+
+def _vorgangsdaten(bund: Schluesselbund, zeile: DepotVorgang) -> Vorgangsdaten:
+    notiz = lies_texte(bund, VORGANG, zeile)["notiz"]
+    return Vorgangsdaten(
+        id=zeile.id,
+        art=Vorgangsart(zeile.art),
+        tag=zeile.tag,
+        laufnummer=zeile.laufnummer,
+        wertpapier_id=zeile.wertpapier_id,
+        stueck=zeile.stueck,
+        betrag=zeile.betrag,
+        gebuehr=zeile.gebuehr,
+        steuer=zeile.steuer,
+        neu=zeile.verhaeltnis_neu,
+        alt=zeile.verhaeltnis_alt,
+        einstand=zeile.einstand,
+        angeschafft_am=zeile.angeschafft_am,
+        fremdwaehrung=zeile.fremdwaehrung,
+        umrechnungskurs=zeile.umrechnungskurs,
+        notiz=None if notiz is NICHT_LESBAR else notiz,
+        nicht_lesbar=notiz is NICHT_LESBAR,
+        buchung_id=zeile.buchung_id,
+        storniert=zeile.storniert_am is not None,
+    )
+
+
+def _summiere(
+    zeilen: Iterable[DepotVorgang], beginn: Callable[[date], date]
+) -> tuple[Ausschuettungen, ...]:
+    """Ausschüttungen je Zeitraum, der neueste zuerst; ``beginn`` nennt dessen ersten Tag."""
+    summen: dict[date, tuple[Decimal, Decimal, Decimal]] = {}
+    for z in zeilen:
+        if z.art != Vorgangsart.AUSSCHUETTUNG.value or z.betrag is None:
+            continue
+        ab = beginn(z.tag)
+        betrag, gebuehr, steuer = summen.get(ab, (NULL, NULL, NULL))
+        summen[ab] = (betrag + z.betrag, gebuehr + z.gebuehr, steuer + z.steuer)
+    return tuple(
+        Ausschuettungen(ab, *(runde_auf_cent(w) for w in werte))
+        for ab, werte in sorted(summen.items(), reverse=True)
+    )

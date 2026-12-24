@@ -21,7 +21,13 @@ from app.kern.web.routerregister import REGISTER
 
 DATEI = Path(__file__).resolve().parents[3] / "frontend" / "openapi.json"
 METHODEN = {"get", "post", "put", "patch", "delete"}
-PFADE = ("/api/verbindlichkeiten/", "/api/liquiditaet/", "/api/konten/", "/api/forderungen/")
+PFADE = (
+    "/api/verbindlichkeiten/",
+    "/api/liquiditaet/",
+    "/api/konten/",
+    "/api/forderungen/",
+    "/api/depot/",
+)
 
 
 @pytest.fixture
@@ -59,6 +65,7 @@ def test_module_melden_ihre_router_in_der_bisherigen_reihenfolge_an(client: Test
         "liquiditaet.vorschau",
         "konten.konten",
         "forderungen.forderungen",
+        "depot.depots",
     ]
 
 

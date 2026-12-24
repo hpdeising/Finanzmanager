@@ -6,6 +6,7 @@ from app.kern.db.basis import (
     Basis,
     BetragNichtSpeicherbarError,
     BetragTyp,
+    StueckTyp,
     Xid8,
 )
 from app.kern.db.engine import erzeuge_engine, sitzungsfabrik
@@ -15,6 +16,7 @@ __all__ = [
     "Basis",
     "BetragNichtSpeicherbarError",
     "BetragTyp",
+    "StueckTyp",
     "Xid8",
     "erzeuge_engine",
     "sitzungsfabrik",

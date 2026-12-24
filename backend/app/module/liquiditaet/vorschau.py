@@ -5,7 +5,7 @@ Ohne Datenbank und ohne Wissen über die Herkunft der Zahlungen. Sie sagt, was n
 eingegebenen und gemeldeten Zahlungen übrig bleibt; sie rät zu nichts (Kap. 1.2).
 """
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -13,15 +13,9 @@ from typing import Final
 
 from app.kern.geld import runde_auf_cent
 from app.kern.zeit import monate_spaeter
-from app.module.liquiditaet.db.modelle import Postenrichtung, Rhythmus
+from app.module.liquiditaet.db.modelle import Postenrichtung
 
 VOLLE_MONATE: Final = 12
-ABSTAND: Final = {
-    Rhythmus.MONATLICH: 1,
-    Rhythmus.VIERTELJAEHRLICH: 3,
-    Rhythmus.HALBJAEHRLICH: 6,
-    Rhythmus.JAEHRLICH: 12,
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,29 +73,6 @@ def zeitraum(stichtag: date) -> tuple[date, date]:
         stichtag + timedelta(days=1),
         monate_spaeter(stichtag.replace(day=1), VOLLE_MONATE + 1) - timedelta(days=1),
     )
-
-
-def faelligkeiten(
-    rhythmus: Rhythmus, beginn: date, ende: date | None, von: date, bis: date
-) -> Iterator[date]:
-    """Fälligkeiten von ``von`` bis ``bis``, beide eingeschlossen (Kap. 5.6).
-
-    Gerechnet wird immer vom Beginn aus, damit die Reihe nicht wandert: 31.01., 28.02., 31.03.
-    """
-    if ende is not None:
-        bis = min(bis, ende)
-    if rhythmus is Rhythmus.EINMALIG:
-        if von <= beginn <= bis:
-            yield beginn
-        return
-    schritt = ABSTAND[rhythmus]
-    # Der Monat davor reicht als Anfang; so braucht auch ein alter Beginn keine lange Schleife.
-    abstand = (von.year - beginn.year) * 12 + von.month - beginn.month
-    nummer = max(0, abstand // schritt)
-    while (tag := monate_spaeter(beginn, nummer * schritt)) <= bis:
-        if tag >= von:
-            yield tag
-        nummer += 1
 
 
 def rechne(

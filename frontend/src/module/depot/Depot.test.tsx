@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Seiten zum Depot (Fachkonzept Kap. 5.7, E-71). Alle Werte sind erfunden.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
+import { Depot } from "./Depot";
+import { Depots } from "./Depots";
+import type { Reiter } from "./Kopf";
+import { Kursdatei } from "./Kursdatei";
+import { ANLEIHE, DEPOT, ID, KURZ, PAPIER } from "./testdepot";
+import { Wertpapiere } from "./Wertpapiere";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const D = "/api/depot";
+const GRUND = { [`${D}/depots/${ID}`]: DEPOT, [`${D}/wertpapiere`]: [PAPIER, ANLEIHE] };
+
+const gesendet = async (
+  attrappe: ReturnType<typeof bildeApiNach>,
+  methode: string,
+  ende: string,
+) => {
+  const anfrage = await waitFor(() => {
+    const treffer = anfragen(attrappe).find(
+      (a) => a.method === methode && new URL(a.url).pathname.endsWith(ende),
+    );
+    expect(treffer).toBeTruthy();
+    return treffer!;
+  });
+  return (await anfrage.clone().json()) as Record<string, unknown>;
+};
+const setze = (feld: RegExp | string, value: string) =>
+  fireEvent.change(screen.getByLabelText(feld), { target: { value } });
+const klicke = async (name: string) =>
+  fireEvent.click((await screen.findAllByRole("button", { name }))[0]!);
+
+async function zeige(reiter: Reiter, mehr: Record<string, unknown> = {}) {
+  const attrappe = bildeApiNach({ ...GRUND, ...mehr });
+  const { container } = render(<Depot id={ID} reiter={reiter} />);
+  await screen.findByRole("heading", { name: "Altersvorsorge", level: 1 });
+  return { attrappe, container };
+}
+
+async function waehleDatei(attrappe: ReturnType<typeof bildeApiNach>) {
+  const datei = new File(["x"], "auszug.csv", { type: "text/csv" });
+  fireEvent.change(await screen.findByLabelText("CSV-Datei"), { target: { files: [datei] } });
+  await klicke("Spalten lesen");
+  expect((await gesendet(attrappe, "POST", "/csv/spalten")).datei).toBe("eA==");
+  await screen.findByRole("heading", { name: "Welche Spalte enthält was?" });
+}
+
+describe("Depots und Wertpapiere", () => {
+  it("sagt ohne Depot und ohne Wertpapier, was zuerst zu tun ist", async () => {
+    bildeApiNach({ [`${D}/depots`]: [], [`${D}/wertpapiere`]: [] });
+    const { container, unmount } = render(<Depots />);
+    expect(await screen.findByText(/^Noch kein Depot. Lege zuerst eines an/)).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    unmount();
+    render(<Wertpapiere />);
+    expect(await screen.findByText(/^Noch kein Wertpapier/)).toBeTruthy();
+  });
+
+  it("nennt neben dem Kurswert, was ohne Kurs fehlt", async () => {
+    const ohne = { ...KURZ, id: PAPIER.id, name: "Neu", wertpapiere: 1, kurswert: "0.00" };
+    bildeApiNach({ [`${D}/depots`]: [KURZ, ohne] });
+    render(<Depots />);
+    const zeile = (await screen.findByText("Altersvorsorge")).closest("li")!;
+    expect(zeile.textContent).toContain("92,59\u00a0€");
+    expect(zeile.textContent).toContain("1 davon ohne Kurs");
+    expect(screen.getByText("Neu").closest("li")!.textContent).toContain("Kein Kurs");
+  });
+
+  it("zeigt Kurse mit Datum und trägt einen neuen ein", async () => {
+    const pfad = `${D}/wertpapiere/${PAPIER.id}/kurse`;
+    const attrappe = bildeApiNach({ [`${D}/wertpapiere`]: [PAPIER, ANLEIHE], [pfad]: {} });
+    const { container } = render(<Wertpapiere />);
+    const zeile = (await screen.findByText("Welt-Fonds")).closest("li")!;
+    expect(zeile.textContent).toContain("12,345\u00a0€");
+    expect(zeile.textContent).toContain("Kurs vom 02.06.2025");
+    expect(screen.getByText("Musteranleihe").closest("li")!.textContent).toContain("Kein Kurs");
+    expect(await barrieren(container)).toEqual([]);
+    await klicke("Kurs eintragen");
+    setze("Kurs in Euro je Stück", "1.012,5");
+    setze("Kurs vom", "2025-06-03");
+    await klicke("Speichern");
+    const koerper = await gesendet(attrappe, "POST", "/kurse");
+    expect(koerper).toEqual({ tag: "2025-06-03", kurs: "1012.5" });
+  });
+});
+
+describe("Depot", () => {
+  it("zeigt den Bestand mit Kursdatum, Gewinn und unbekanntem Einstand", async () => {
+    const { container } = await zeige("bestand");
+    const zeile = screen.getByText("Welt-Fonds").closest("li")!;
+    for (const teil of [
+      "7,5 Stück",
+      "Kurs 12,345\u00a0€ vom 02.06.2025",
+      "Einstand 75,00\u00a0€",
+      "Gewinn 17,59\u00a0€",
+    ]) {
+      expect(zeile.textContent).toContain(teil);
+    }
+    const anleihe = screen.getByText("Musteranleihe").closest("li")!;
+    expect(anleihe.textContent).toContain("Kein Kurs");
+    expect(anleihe.textContent).toContain("Einstand unbekannt für 1.000,00\u00a0€ Nennwert");
+    expect(screen.getByText(/^Ein Wertpapier hat\s+keinen Kurs/)).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("zeigt realisierte Verluste und Ausschüttungen je Jahr und Monat", async () => {
+    const { container } = await zeige("ergebnis");
+    expect(screen.getByText("Verlust 5,00\u00a0€", { normalizer: (t) => t })).toBeTruthy();
+    const jahr = screen.getByRole("table", { name: "Ausschüttungen je Jahr" });
+    expect(within(jahr).getByRole("rowheader", { name: "2025" })).toBeTruthy();
+    const monat = screen.getByRole("table", { name: "Ausschüttungen je Monat" });
+    expect(within(monat).getByRole("rowheader", { name: "05/2025" })).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("erfasst einen Kauf mit einem neuen Wertpapier", async () => {
+    const { attrappe, container } = await zeige("vorgaenge", {
+      [`POST ${D}/wertpapiere`]: { id: ANLEIHE.id },
+      [`POST ${D}/depots/${ID}/vorgaenge`]: { id: ID },
+    });
+    await klicke("Vorgang erfassen");
+    setze("Tag", "2025-02-03");
+    setze("Wertpapier", "neu");
+    setze("ISIN", "ZZ00TESTNEU2");
+    setze("Name des Wertpapiers", "Neuer Fonds");
+    setze("Stückzahl", "0,12345678");
+    setze(/^Betrag in Euro/, "1.000,00");
+    setze(/^Gebühr in Euro/, "1,50");
+    expect(await barrieren(container)).toEqual([]);
+    await klicke("Speichern");
+    expect(await gesendet(attrappe, "POST", "/wertpapiere")).toEqual({
+      isin: "ZZ00TESTNEU2",
+      name: "Neuer Fonds",
+      art: "etf",
+    });
+    expect(await gesendet(attrappe, "POST", "/vorgaenge")).toEqual({
+      art: "kauf",
+      tag: "2025-02-03",
+      wertpapier_id: ANLEIHE.id,
+      stueck: "0.12345678",
+      betrag: "1000.00",
+      gebuehr: "1.50",
+      fremdwaehrung: null,
+      notiz: null,
+    });
+  });
+
+  it("lehnt eine unklare Zahl ab, ohne etwas zu senden", async () => {
+    const { attrappe } = await zeige("vorgaenge");
+    await klicke("Vorgang erfassen");
+    setze("Stückzahl", "1.5");
+    setze(/^Betrag in Euro/, "10,00");
+    await klicke("Speichern");
+    expect((await screen.findByRole("alert")).textContent).toContain("Stückzahl");
+    expect(anfragen(attrappe).every((a) => a.method === "GET")).toBe(true);
+  });
+
+  it("berichtigt einen Vorgang mit den bisherigen Werten als Vorgabe", async () => {
+    const pfad = `${D}/vorgaenge/${DEPOT.vorgaenge[0]!.id}`;
+    const { attrappe } = await zeige("vorgaenge", { [`PUT ${pfad}`]: { id: ID } });
+    expect(screen.getAllByText("Storniert")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Berichtigen" })).toHaveLength(1);
+    await klicke("Berichtigen");
+    expect((screen.getByLabelText("Stückzahl") as HTMLInputElement).value).toBe("10");
+    setze("Stückzahl", "12");
+    await klicke("Speichern");
+    const koerper = await gesendet(attrappe, "PUT", pfad);
+    expect(koerper).toMatchObject({ stueck: "12", betrag: "98.50", gebuehr: "1.50" });
+    expect(koerper.steuer).toBeUndefined();
+  });
+
+  it("fragt vor dem Storno nach", async () => {
+    const pfad = `${D}/vorgaenge/${DEPOT.vorgaenge[0]!.id}/storno`;
+    const { attrappe } = await zeige("vorgaenge", { [`POST ${pfad}`]: {} });
+    await klicke("Stornieren");
+    expect(anfragen(attrappe).some((a) => a.method === "POST")).toBe(false);
+    await klicke("Ja, stornieren");
+    await waitFor(() =>
+      expect(anfragen(attrappe).some((a) => new URL(a.url).pathname === pfad)).toBe(true),
+    );
+  });
+
+  it("legt einen Sparplan an", async () => {
+    const { attrappe, container } = await zeige("sparplaene", {
+      [`POST ${D}/depots/${ID}/sparplaene`]: { id: ID },
+    });
+    expect(screen.getByText(/monatlich ab 01.02.2025/)).toBeTruthy();
+    await klicke("Sparplan anlegen");
+    expect(await barrieren(container)).toEqual([]);
+    setze("Wertpapier", PAPIER.id);
+    setze("Rate in Euro", "50");
+    setze("Erste Rate am", "2025-07-01");
+    await klicke("Speichern");
+    expect(await gesendet(attrappe, "POST", "/sparplaene")).toEqual({
+      wertpapier_id: PAPIER.id,
+      betrag: "50",
+      rhythmus: "monatlich",
+      beginn: "2025-07-01",
+      ende: null,
+    });
+  });
+});
+
+describe("CSV-Dateien", () => {
+  it("ordnet Spalten zu und übernimmt nur angehakte Zeilen", async () => {
+    const zeile = {
+      nummer: 2,
+      stand: "neu",
+      fehler: null,
+      isin: PAPIER.isin,
+      name: "Welt-Fonds",
+      neues_wertpapier: false,
+      art: "kauf",
+      tag: "2025-02-03",
+      stueck: "10",
+      betrag: "100.00",
+      gebuehr: "0.00",
+      steuer: null,
+    };
+    const { attrappe, container } = await zeige("einlesen", {
+      [`${D}/csv/spalten`]: {
+        zeilen: 3,
+        spalten: [
+          { name: "Datum", werte: null },
+          { name: "Vorgang", werte: ["Wertpapierkauf", "Zinsen"] },
+          { name: "ISIN", werte: [PAPIER.isin] },
+          { name: "Anzahl", werte: null },
+          { name: "Kurswert", werte: null },
+        ],
+      },
+      [`${D}/depots/${ID}/csv/vorschau`]: {
+        uebergangen: 1,
+        zeilen: [
+          zeile,
+          { ...zeile, nummer: 3, stand: "moegliche_dublette" },
+          { ...zeile, nummer: 4, stand: "fehler", fehler: "Die ISIN stimmt nicht." },
+        ],
+      },
+      [`${D}/depots/${ID}/csv`]: { anzahl: 1 },
+    });
+    await waehleDatei(attrappe);
+    expect(await barrieren(container)).toEqual([]);
+    await klicke("Zeilen ansehen");
+    expect((await gesendet(attrappe, "POST", "/csv/vorschau")).spalten).toEqual({
+      tag: "Datum",
+      isin: "ISIN",
+      art: "Vorgang",
+      arten: { Wertpapierkauf: "kauf" },
+      stueck: "Anzahl",
+      betrag: "Kurswert",
+      art_neuer_wertpapiere: "etf",
+    });
+    expect(await screen.findByText("Zeile 4: Die ISIN stimmt nicht.")).toBeTruthy();
+    expect(screen.getByText("Gibt es vielleicht schon")).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    await klicke("1 Vorgang übernehmen");
+    expect((await gesendet(attrappe, "POST", `${ID}/csv`)).zeilen).toEqual([2]);
+    expect(await screen.findByText("Ein Vorgang ist im Depot.")).toBeTruthy();
+  });
+
+  it("übernimmt Kurse mit einem Tag für alle Zeilen", async () => {
+    const attrappe = bildeApiNach({
+      [`${D}/csv/spalten`]: {
+        zeilen: 1,
+        spalten: [
+          { name: "ISIN", werte: null },
+          { name: "Kurs", werte: null },
+        ],
+      },
+      [`${D}/kurse/csv/vorschau`]: {
+        uebergangen: 2,
+        zeilen: [
+          {
+            nummer: 2,
+            stand: "neu",
+            fehler: null,
+            isin: PAPIER.isin,
+            name: "Welt-Fonds",
+            tag: "2025-06-03",
+            kurs: "12.5",
+          },
+        ],
+      },
+      [`${D}/kurse/csv`]: { anzahl: 1 },
+    });
+    render(<Kursdatei />);
+    await waehleDatei(attrappe);
+    setze("Alle Kurse sind vom", "2025-06-03");
+    await klicke("Kurse ansehen");
+    expect((await gesendet(attrappe, "POST", "/csv/vorschau")).spalten).toEqual({
+      isin: "ISIN",
+      kurs: "Kurs",
+      tag_fest: "2025-06-03",
+    });
+    expect(await screen.findByText("Welt-Fonds, 03.06.2025")).toBeTruthy();
+    await klicke("1 Kurs übernehmen");
+    expect(await screen.findByText(/^Ein Kurs ist\s+gespeichert/)).toBeTruthy();
+  });
+});

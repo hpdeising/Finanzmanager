@@ -8,9 +8,10 @@ from random import Random
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.kern.rhythmus import ABSTAND, Rhythmus, faelligkeiten
 from app.kern.zeit import monate_spaeter
-from app.module.liquiditaet.db import Postenrichtung, Rhythmus
-from app.module.liquiditaet.vorschau import ABSTAND, Zahlung, faelligkeiten, rechne, zeitraum
+from app.module.liquiditaet.db import Postenrichtung
+from app.module.liquiditaet.vorschau import Zahlung, rechne, zeitraum
 
 TAGE = st.dates(date(2020, 1, 1), date(2035, 12, 31))
 BETRAEGE = st.decimals(Decimal("0.01"), Decimal(10_000), places=2)

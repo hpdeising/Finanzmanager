@@ -5,7 +5,8 @@ import { useState } from "react";
 import { morgen } from "../../kern/datum";
 import { Auswahl, paare, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe } from "../../kern/geld";
-import { RHYTHMUS, RICHTUNG, type Rhythmus, type Richtung, type Zusatz } from "./texte";
+import { RHYTHMUS, type Rhythmus } from "../../kern/rhythmus";
+import { RICHTUNG, type Richtung, type Zusatz } from "./texte";
 
 export function useZahlung(anfang: Zusatz | null) {
   const [richtung, setRichtung] = useState<Richtung>(anfang?.richtung ?? "ausgabe");

@@ -8,7 +8,7 @@ import { heute } from "../../kern/datum";
 import { Absenden, Auswahl, Haken, Knopf, Mehrzeilig, paare, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import { useSenden } from "./senden";
+import { useSenden } from "../../kern/senden";
 import {
   BESTANDTEILART,
   EREIGNIS,

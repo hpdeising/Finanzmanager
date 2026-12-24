@@ -17,7 +17,6 @@ from app.module.liquiditaet.db.modelle import (
     Liquiditaetsposten,
     Liquiditaetsstand,
     Postenrichtung,
-    Rhythmus,
 )
 
 __all__ = [
@@ -29,5 +28,4 @@ __all__ = [
     "Liquiditaetsposten",
     "Liquiditaetsstand",
     "Postenrichtung",
-    "Rhythmus",
 ]

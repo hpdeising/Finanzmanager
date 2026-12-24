@@ -12,7 +12,7 @@ Alle Funktionen schreiben ohne Commit.
 
 import uuid
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -423,16 +423,14 @@ def zuordnungen(
     if not zeilen:
         return ergebnis
     betraege = dict(umsaetze)
-    bezeichnungen: dict[tuple[str, Richtung], dict[str, str]] = {}
+    bezeichnungen: dict[tuple[str, Richtung], Mapping[str, str]] = {}
     je_umsatz: dict[uuid.UUID, list[Verknuepft]] = defaultdict(list)
     for eintrag, storniert in zeilen:
         quelle = ZUORDNUNGEN.finde(eintrag.quelle)
         richtung = Richtung.GUTSCHRIFT if betraege[eintrag.umsatz_id] > 0 else Richtung.BELASTUNG
         if (eintrag.quelle, richtung) not in bezeichnungen:
             bezeichnungen[eintrag.quelle, richtung] = (
-                {}
-                if quelle is None
-                else {z.kennung: z.bezeichnung for z in quelle.ziele(blick, richtung)}
+                {} if quelle is None else quelle.bezeichnungen(blick, richtung)
             )
         je_umsatz[eintrag.umsatz_id].append(
             Verknuepft(

@@ -2,7 +2,7 @@
 // Eine Eingabe absenden: Meldung des Servers zeigen, sonst fertig.
 import { useState } from "react";
 
-import { fehlertext } from "../../kern/api/client";
+import { fehlertext } from "./api/client";
 
 export function useSenden(fertig: () => void) {
   const [fehler, setFehler] = useState<string | null>(null);

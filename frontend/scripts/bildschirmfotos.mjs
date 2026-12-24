@@ -35,7 +35,9 @@
 // Aufteilen, Monat und Kategorien; der Vorschlag zur Beispielakte bleibt offen. Danach erfasst es
 // Posten der Vorschau, rechnet ab dem Bestand des Kontos und fotografiert Vorschau, Grundlagen,
 // Posten und „Was wäre, wenn“. Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
-// Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
+// Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es ein Depot an,
+// liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs, Einbuchung und Sparplan ein und
+// fotografiert dessen Seiten. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
 // fotografiert die gelbe Ampel ihrer Verjährung zu einem Stichtag zehn Tage vor dem Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
@@ -770,6 +772,108 @@ async function vorschauAblauf(browser) {
     await foto(seite, groesse, "liquiditaet-was-waere-wenn");
     for (const text of konsole) {
       melde(`Konsole bei der Vorschau (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+const DEPOTDATEI = `Datum;Vorgang;ISIN;Bezeichnung;Anzahl;Kurswert;Entgelt;Steuern
+02.06.2025;Verkauf;ZZ00TESTWLT0;Beispielfonds Welt;4;460,00;1,50;3,10
+15.05.2025;Dividende;ZZ00TESTAKT8;Muster Maschinenbau AG;;24,00;;6,33
+01.04.2025;Sparplan;ZZ00TESTWLT0;Beispielfonds Welt;0,4567;50,00;;
+01.03.2025;Sparplan;ZZ00TESTWLT0;Beispielfonds Welt;0,46123;50,00;;
+03.02.2025;Kauf;ZZ00TESTAKT8;Muster Maschinenbau AG;12;840,00;4,90;
+15.01.2025;Kauf;ZZ00TESTWLT0;Beispielfonds Welt;25;2.500,00;4,90;
+10.01.2025;Zinsen;;;;1,00;;
+`;
+
+/** Depot anlegen, Vorgänge aus einer Datei, Kurs, Einbuchung und Sparplan (Fachkonzept E-71). */
+async function depotAblauf(browser) {
+  let adresse = null;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
+    await ruhig(seite);
+    const dialog = seite.locator("dialog[open]");
+    const speichere = async () => {
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await dialog.waitFor({ state: "detached" });
+    };
+    if (adresse === null) {
+      await foto(seite, groesse, "depot-leer");
+      await seite.getByRole("button", { name: "Depot anlegen" }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill("Altersvorsorge");
+      await dialog.getByLabel(/^Bank/).fill("Musterbank");
+      await speichere();
+      await seite.getByRole("link", { name: "Altersvorsorge" }).click();
+      await seite.getByRole("heading", { name: "Altersvorsorge", level: 1 }).waitFor();
+      adresse = seite.url();
+      await oeffne(seite, `${adresse}/einlesen`, "Altersvorsorge");
+      await seite.getByLabel("CSV-Datei").setInputFiles({
+        name: "depot.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(DEPOTDATEI),
+      });
+      await seite.getByRole("button", { name: "Spalten lesen" }).click();
+      await seite.getByRole("heading", { name: "Welche Spalte enthält was?" }).waitFor();
+      await foto(seite, groesse, "depot-spalten");
+      await seite.getByRole("button", { name: "Zeilen ansehen" }).click();
+      await seite.getByRole("heading", { name: "Was in der Datei steht" }).waitFor();
+      await foto(seite, groesse, "depot-zeilen");
+      await seite.getByRole("button", { name: "6 Vorgänge übernehmen" }).click();
+      await seite.getByText("6 Vorgänge sind im Depot.").waitFor();
+      await oeffne(seite, `${ADRESSE}/#/depot/wertpapiere`, "Depot");
+      await seite.getByRole("button", { name: "Wertpapier anlegen" }).click();
+      await dialog.getByLabel(/^ISIN/).fill("ZZ00TESTANL9");
+      await dialog.getByLabel("Name des Wertpapiers").fill("Musteranleihe 2030");
+      await dialog.getByLabel("Art des Wertpapiers").selectOption("anleihe");
+      await speichere();
+      const papier = seite.getByRole("listitem").filter({ hasText: "Beispielfonds Welt" });
+      await papier.getByRole("button", { name: "Kurs eintragen" }).click();
+      await dialog.getByLabel("Kurs in Euro je Stück").fill("118,42");
+      await dialog.getByLabel(/^Kurs vom/).fill("2025-06-30");
+      await speichere();
+      await oeffne(seite, `${adresse}/vorgaenge`, "Altersvorsorge");
+      await seite.getByRole("button", { name: "Vorgang erfassen" }).click();
+      await foto(seite, groesse, "depot-vorgang");
+      await dialog.getByLabel("Was?").selectOption("einbuchung");
+      await dialog.getByLabel("Tag", { exact: true }).fill("2025-02-10");
+      await dialog.getByLabel("Wertpapier", { exact: true }).selectOption({
+        label: "Musteranleihe 2030 (ZZ00TESTANL9)",
+      });
+      await dialog.getByLabel("Nennbetrag in Euro").fill("1.000,00");
+      await speichere();
+      await oeffne(seite, `${adresse}/sparplaene`, "Altersvorsorge");
+      await seite.getByRole("button", { name: "Sparplan anlegen" }).click();
+      await dialog.getByLabel("Wertpapier", { exact: true }).selectOption({
+        label: "Beispielfonds Welt (ZZ00TESTWLT0)",
+      });
+      await dialog.getByLabel("Rate in Euro").fill("50,00");
+      await dialog.getByLabel("Erste Rate am").fill(tagAb(5));
+      await speichere();
+    }
+    await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
+    await seite.getByRole("link", { name: "Altersvorsorge" }).waitFor();
+    await foto(seite, groesse, "depot");
+    for (const [pfad, name] of [
+      ["", "bestand"],
+      ["/vorgaenge", "vorgaenge"],
+      ["/ergebnis", "ergebnis"],
+      ["/sparplaene", "sparplaene"],
+      ["/einlesen", "einlesen"],
+    ]) {
+      await oeffne(seite, `${adresse}${pfad}`, "Altersvorsorge");
+      await ruhig(seite);
+      await foto(seite, groesse, `depot-${name}`);
+    }
+    await oeffne(seite, `${ADRESSE}/#/depot/wertpapiere`, "Depot");
+    await seite.getByText("Musteranleihe 2030").waitFor();
+    await foto(seite, groesse, "depot-wertpapiere");
+    await oeffne(seite, `${ADRESSE}/#/depot/kurse`, "Depot");
+    await foto(seite, groesse, "depot-kurse");
+    for (const text of konsole) {
+      melde(`Konsole beim Depot (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -2743,6 +2847,7 @@ async function alleSeiten(browser) {
   await haushaltsAblauf(browser);
   await vorschauAblauf(browser);
   await forderungenAblauf(browser);
+  await depotAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.

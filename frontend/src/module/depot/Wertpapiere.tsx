@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Die eigenen Wertpapiere mit ihrem letzten Kurs und allen erfassten Kursen (Fachkonzept E-71).
+// Kurse kommen von Hand oder aus einer CSV-Datei, nie aus dem Netz.
+import { useCallback, useEffect, useState } from "react";
+
+import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import { formatiereDatum } from "../../kern/datum";
+import { Dialogknopf } from "../../kern/Dialogknopf";
+import { Meldung } from "../../kern/Meldung";
+import { Rueckfrage } from "../../kern/Rueckfrage";
+import { KursFormular, WertpapierFormular } from "./formulare";
+import { Depotkopf } from "./Kopf";
+import { kurstext, papiername, WERTPAPIERART, type Wertpapier } from "./texte";
+
+function Kursliste({ papier, geaendert }: { papier: Wertpapier; geaendert: () => void }) {
+  const [kurse, setKurse] = useState<Schemas["KursAusgabe"][] | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const lade = useCallback(async () => {
+    const { data, error } = await api.GET("/api/depot/wertpapiere/{wertpapier_id}/kurse", {
+      params: { path: { wertpapier_id: papier.id } },
+    });
+    if (data) setKurse(data);
+    else setFehler(fehlertext(error));
+  }, [papier.id]);
+  useEffect(() => void lade(), [lade]);
+  return (
+    <>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {kurse?.length === 0 && <p className="kern-body">Noch kein Kurs.</p>}
+      <ul className="fm-eintraege">
+        {kurse?.map((k) => (
+          <li key={k.id} className="fm-stapel-eng">
+            <div className="fm-neben fm-zwischen">
+              <span>{formatiereDatum(k.tag)}</span>
+              <span className="fm-fett fm-betrag">{kurstext(k.kurs, papier.art)}</span>
+            </div>
+            <div className="fm-aktionen">
+              <Rueckfrage
+                text="Kurs löschen"
+                frage={`Der Kurs vom ${formatiereDatum(k.tag)} ist danach weg.`}
+                ja="Ja, löschen"
+                tue={async () => {
+                  const { error } = await api.DELETE("/api/depot/kurse/{kurs_id}", {
+                    params: { path: { kurs_id: k.id } },
+                  });
+                  if (error) setFehler(fehlertext(error));
+                  await lade();
+                  geaendert();
+                }}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export function Wertpapiere() {
+  const [liste, setListe] = useState<Wertpapier[] | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const lade = useCallback(async () => {
+    const { data, error } = await api.GET("/api/depot/wertpapiere");
+    if (data) {
+      setListe(data);
+      setFehler(null);
+    } else {
+      setFehler(fehlertext(error));
+    }
+  }, []);
+  useEffect(() => void lade(), [lade]);
+  const mitSchluss = (schliessen: () => void) => () => {
+    schliessen();
+    void lade();
+  };
+  return (
+    <article className="kern-stack fm-reiterinhalt">
+      <Depotkopf aktiv="#/depot/wertpapiere" />
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {liste === null ? (
+        !fehler && <p className="kern-body">Lädt …</p>
+      ) : (
+        <>
+          <p className="kern-body">
+            {liste.length === 0
+              ? "Noch kein Wertpapier. Du kannst es hier anlegen oder gleich mit dem ersten Kauf."
+              : "Das Programm ruft keine Kurse ab. Trage sie von Hand ein oder lies sie aus einer CSV-Datei ein."}
+          </p>
+          <div className="fm-aktionsleiste">
+            <Dialogknopf text="Wertpapier anlegen" haupt>
+              {(schliessen) => <WertpapierFormular papier={null} fertig={mitSchluss(schliessen)} />}
+            </Dialogknopf>
+          </div>
+          {liste.length > 0 && (
+            <section aria-label="Wertpapiere">
+              <ul className="fm-eintraege">
+                {liste.map((p) => (
+                  <li key={p.id} className="fm-stapel-eng">
+                    <div className="fm-neben fm-zwischen">
+                      <span className="fm-fett fm-umbruch">{papiername(p)}</span>
+                      <span className="fm-fett fm-betrag">
+                        {p.kurs ? kurstext(p.kurs.kurs, p.art) : "Kein Kurs"}
+                      </span>
+                    </div>
+                    <p className="fm-klein fm-leise fm-umbruch">
+                      {[
+                        WERTPAPIERART[p.art],
+                        p.isin,
+                        p.kurs && `Kurs vom ${formatiereDatum(p.kurs.tag)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    <div className="fm-aktionen">
+                      <Dialogknopf text="Kurs eintragen" titel={`Kurs: ${papiername(p)}`} klein>
+                        {(schliessen) => (
+                          <KursFormular papier={p} fertig={mitSchluss(schliessen)} />
+                        )}
+                      </Dialogknopf>
+                      {p.kurs && (
+                        <Dialogknopf text="Alle Kurse" titel={`Kurse: ${papiername(p)}`} klein>
+                          {() => <Kursliste papier={p} geaendert={() => void lade()} />}
+                        </Dialogknopf>
+                      )}
+                      <Dialogknopf text="Wertpapier ändern" klein>
+                        {(schliessen) => (
+                          <WertpapierFormular papier={p} fertig={mitSchluss(schliessen)} />
+                        )}
+                      </Dialogknopf>
+                      <Rueckfrage
+                        text="Wertpapier löschen"
+                        frage="Das geht nur ohne Vorgänge und Sparpläne. Auch seine Kurse sind danach weg."
+                        ja="Ja, löschen"
+                        tue={async () => {
+                          const { error } = await api.DELETE(
+                            "/api/depot/wertpapiere/{wertpapier_id}",
+                            { params: { path: { wertpapier_id: p.id } } },
+                          );
+                          await lade();
+                          if (error) setFehler(fehlertext(error));
+                        }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </article>
+  );
+}

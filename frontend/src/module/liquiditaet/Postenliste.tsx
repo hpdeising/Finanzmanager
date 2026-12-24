@@ -8,9 +8,10 @@ import { formatiereDatum } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { RHYTHMUS } from "../../kern/rhythmus";
 import { Liquiditaetskopf } from "./Liquiditaetskopf";
 import { PostenFormular } from "./PostenFormular";
-import { OHNE_NAMEN, RHYTHMUS, type Posten } from "./texte";
+import { OHNE_NAMEN, type Posten } from "./texte";
 
 function zeitraum(p: Posten): string {
   if (p.rhythmus === "einmalig") return `einmalig am ${formatiereDatum(p.beginn)}`;

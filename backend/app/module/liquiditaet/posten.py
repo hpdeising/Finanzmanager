@@ -14,13 +14,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.kern.geld import speicherbar
+from app.kern.rhythmus import Rhythmus
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
 from app.module.liquiditaet.db import (
     BEZEICHNUNG_LAENGE,
     Liquiditaetsposten,
     Postenrichtung,
-    Rhythmus,
 )
 from app.module.liquiditaet.db.texte import POSTEN
 

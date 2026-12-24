@@ -7,7 +7,7 @@ Buchung geht gegen „Externe Mittel“; die des Umsatzes auch, und beide gleich
 """
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
@@ -80,6 +80,13 @@ class Zuordnungsquelle:
     schlage_vor: Callable[[Blick, Sequence[Umsatz]], list[tuple[Zielvorschlag, ...]]]
     ziele: Callable[[Blick, Richtung], tuple[Ziel, ...]]
     uebernimm: Callable[[Blick, Umsatz, Sequence[Teilzuordnung]], list[uuid.UUID]]
+    benenne: Callable[[Blick, Richtung], Mapping[str, str]] | None = None
+    """Bezeichnung je Kennung für schon zugeordnete Umsätze. Ohne: die der wählbaren Ziele."""
+
+    def bezeichnungen(self, blick: Blick, richtung: Richtung) -> Mapping[str, str]:
+        if self.benenne is not None:
+            return self.benenne(blick, richtung)
+        return {z.kennung: z.bezeichnung for z in self.ziele(blick, richtung)}
 
 
 ZUORDNUNGEN: Final = Register[Zuordnungsquelle]()
