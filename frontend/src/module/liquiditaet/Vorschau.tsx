@@ -212,6 +212,7 @@ function WasWaereWenn({
         <div className="kern-stack" role="status">
           <Zusammenfassung v={v} mit={rechnung.mit} />
           <p className="kern-body">{reicht(rechnung.mit)}</p>
+          {rechnung.mit.hinweis && <p className="kern-body">{rechnung.mit.hinweis}</p>}
           <div className="fm-aktionen">
             <Dialogknopf text="Als Posten speichern">
               {(schliessen) => (

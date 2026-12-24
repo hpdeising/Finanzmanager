@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { morgen } from "../../kern/datum";
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
 import { Postenliste } from "./Postenliste";
 import { Vorschau } from "./Vorschau";
@@ -46,6 +47,7 @@ const VORSCHAU = {
       stand: "420.00",
     },
   ],
+  hinweis: null,
   doppelungen: [],
 };
 const POSTEN = {
@@ -141,6 +143,7 @@ describe("Vorschau", () => {
     const mit = {
       ...VORSCHAU,
       frei_je_monat: "90.83",
+      hinweis: "Zahlungen bis heute stecken schon im Startbestand.",
       monate: MONATE.map((m) => ({ ...m, stand: "11.00" })),
     };
     const attrappe = bildeApiNach({
@@ -150,10 +153,13 @@ describe("Vorschau", () => {
     render(<Vorschau />);
     const formular = await screen.findByRole("form", { name: "Was wäre, wenn" });
     tippe(within(formular).getByLabelText("Betrag in Euro"), "30");
-    tippe(within(formular).getByLabelText("Erstes Mal am"), "2027-02-01");
+    const beginn = within(formular).getByLabelText<HTMLInputElement>("Erstes Mal am");
+    expect(beginn.value).toBe(morgen());
+    tippe(beginn, "2027-02-01");
     fireEvent.click(within(formular).getByRole("button", { name: "Ausrechnen" }));
     const beide = await screen.findByRole("table", { name: "Ergebnis ohne und mit der Zahlung" });
     expect(beide.textContent).toContain("120,83\u00a0€90,83\u00a0€");
+    expect(screen.getByText(mit.hinweis)).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Stand mit der Zahlung" })).toBeTruthy();
     expect(await koerper(attrappe, "POST", `${L}/vorschau/was-waere-wenn`)).toEqual([
       {

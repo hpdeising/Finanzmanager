@@ -208,4 +208,7 @@ class VorschauAusgabe(BaseModel):
     )
     monate: list[MonatAusgabe]
     schritte: list[SchrittAusgabe]
+    hinweis: str | None = Field(
+        description="Zu „Was wäre, wenn“, wenn die zusätzliche Zahlung schon begonnen hat."
+    )
     doppelungen: list[DoppelungAusgabe]

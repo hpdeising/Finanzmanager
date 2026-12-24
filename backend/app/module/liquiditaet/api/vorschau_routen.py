@@ -193,7 +193,8 @@ def was_waere_wenn(eingabe: ZusatzEingabe, blick: BlickAbh, antwort: Response) -
             beginn=eingabe.beginn,
             ende=eingabe.ende,
         )
-    return _ausgabe(berechne(blick, zusatz=zusatz))
+        ergebnis = berechne(blick, zusatz=zusatz)
+    return _ausgabe(ergebnis)
 
 
 def _ausgabe(e: Ergebnis) -> VorschauAusgabe:
@@ -232,6 +233,7 @@ def _ausgabe(e: Ergebnis) -> VorschauAusgabe:
             )
             for s in v.schritte
         ],
+        hinweis=e.hinweis,
         doppelungen=[
             DoppelungAusgabe(posten=d.posten, quelle=d.quelle_name, herkunft=d.herkunft)
             for d in e.doppelungen

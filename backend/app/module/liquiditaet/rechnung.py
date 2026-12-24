@@ -146,6 +146,9 @@ def geldbestaende(blick: Blick, stichtag: date) -> list[Bestand]:
     ]
 
 
+BIS_HEUTE = "Zahlungen bis heute stecken schon im Startbestand."
+
+
 @dataclass(frozen=True, slots=True)
 class Zusatz:
     """Eine Zahlung für „Was wäre, wenn“; sie wird nicht gespeichert (Kap. 5.6 Nr. 8).
@@ -188,11 +191,22 @@ class Ergebnis:
     doppelungen: tuple[Doppelung, ...]
     leer: bool
     """Keine Zahlung und kein Startbestand: Es gibt noch nichts zu zeigen."""
+    hinweis: str | None = None
+    """Zur zusätzlichen Zahlung, wenn sie schon begonnen hat."""
 
 
 def berechne(blick: Blick, *, zusatz: Zusatz | None = None) -> Ergebnis:
-    """Die Vorschau der Person ab heute, auf Wunsch mit einer zusätzlichen Zahlung."""
+    """Die Vorschau der Person ab heute, auf Wunsch mit einer zusätzlichen Zahlung.
+
+    Raises:
+        PostenUngueltigError: bei einer einmaligen Zahlung bis heute; sie änderte nichts.
+    """
     stichtag = heute()
+    hinweis = None
+    if zusatz is not None and zusatz.beginn <= stichtag:
+        if zusatz.rhythmus is Rhythmus.EINMALIG:
+            raise PostenUngueltigError(BIS_HEUTE)
+        hinweis = BIS_HEUTE
     von, bis = zeitraum(stichtag)
     einstellung = lies_einstellung(blick.session, blick.person)
     startbestand, fehlend = _startbestand(blick, einstellung, stichtag)
@@ -228,6 +242,7 @@ def berechne(blick: Blick, *, zusatz: Zusatz | None = None) -> Ergebnis:
         fehlende_bestaende=fehlend,
         doppelungen=_doppelungen(eigene, geplante, von, bis),
         leer=leer,
+        hinweis=hinweis,
     )
 
 

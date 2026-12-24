@@ -2,7 +2,7 @@
 // Felder einer regelmäßigen oder einmaligen Zahlung, gemeinsam für Posten und „Was wäre, wenn“.
 import { useState } from "react";
 
-import { heute } from "../../kern/datum";
+import { morgen } from "../../kern/datum";
 import { Auswahl, paare, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe } from "../../kern/geld";
 import { RHYTHMUS, RICHTUNG, type Rhythmus, type Richtung, type Zusatz } from "./texte";
@@ -11,7 +11,8 @@ export function useZahlung(anfang: Zusatz | null) {
   const [richtung, setRichtung] = useState<Richtung>(anfang?.richtung ?? "ausgabe");
   const [betrag, setBetrag] = useState(anfang ? betragZurEingabe(anfang.betrag) : "");
   const [rhythmus, setRhythmus] = useState<Rhythmus>(anfang?.rhythmus ?? "monatlich");
-  const [beginn, setBeginn] = useState(anfang?.beginn ?? heute());
+  // Zahlungen am heutigen Tag stecken schon im Startbestand und zählten nicht mit (Kap. 5.6).
+  const [beginn, setBeginn] = useState(anfang?.beginn ?? morgen());
   const [ende, setEnde] = useState(anfang?.ende ?? "");
   /** Die Angaben für die Schnittstelle oder die Meldung, was daran fehlt. */
   function lies(): Zusatz | string {

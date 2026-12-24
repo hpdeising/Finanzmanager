@@ -265,6 +265,26 @@ def test_was_waere_wenn_speichert_nichts(client: TestClient) -> None:
     assert falsch.status_code == 422
 
 
+def test_was_waere_wenn_nennt_zahlungen_bis_heute(client: TestClient) -> None:
+    """Kap. 5.6 Nr. 8: Was bis zum Stichtag fällig war, steckt schon im Startbestand."""
+    pfad = f"{L}/vorschau/was-waere-wenn"
+    text = "Zahlungen bis heute stecken schon im Startbestand."
+    stichtag = date.fromisoformat(lies(client, "vorschau")["stichtag"])
+    zusatz = {"richtung": "ausgabe", "betrag": "2000", "rhythmus": "einmalig"}
+    for tag in (stichtag, stichtag - timedelta(days=3)):
+        antwort = client.post(pfad, json=zusatz | {"beginn": tag.isoformat()})
+        assert (antwort.status_code, antwort.json()["detail"]) == (422, text)
+        mit = client.post(
+            pfad, json=zusatz | {"rhythmus": "monatlich", "beginn": tag.isoformat()}
+        ).json()
+        assert mit["hinweis"] == text
+        assert len(mit["schritte"]) >= 12
+    morgen = {"beginn": (stichtag + timedelta(days=1)).isoformat()}
+    mit = client.post(pfad, json=zusatz | morgen).json()
+    assert mit["hinweis"] is None
+    assert mit["niedrigster"] == {"betrag": "-2000.00", "tag": morgen["beginn"]}
+
+
 def test_echte_quellen_sind_angemeldet() -> None:
     assert "verbindlichkeiten" in {q.kennung.split(".")[0] for q in ZAHLUNGSPLAENE.alle()}
 

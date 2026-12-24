@@ -9761,6 +9761,18 @@
             "title": "Frei Je Monat",
             "type": "string"
           },
+          "hinweis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zu „Was wäre, wenn“, wenn die zusätzliche Zahlung schon begonnen hat.",
+            "title": "Hinweis"
+          },
           "leer": {
             "description": "Es gibt weder Zahlungen noch einen Startbestand.",
             "title": "Leer",
@@ -9831,6 +9843,7 @@
           "niedrigster_ohne_puffer",
           "monate",
           "schritte",
+          "hinweis",
           "doppelungen"
         ],
         "title": "VorschauAusgabe",
