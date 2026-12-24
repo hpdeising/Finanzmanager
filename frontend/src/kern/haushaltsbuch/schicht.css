@@ -624,6 +624,45 @@ main.fm-inhalt:focus {
   color: var(--fm-frist);
 }
 
+/* Liste von Einträgen mit Aktionen über die ganze Breite der Karte: Konten, Umsätze, Importe. */
+.fm-eintraege {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-inhalt .fm-eintraege > li {
+  max-width: none;
+  margin: 0;
+  padding: var(--fm-abstand-4) 0;
+  align-items: stretch;
+  border-top: var(--fm-strich) solid var(--fm-linie);
+}
+
+.fm-inhalt .fm-eintraege p {
+  margin: 0;
+}
+
+/* Flache Knöpfe beginnen bündig mit dem Text darüber. */
+.fm-eintraege .kern-btn--tertiary {
+  align-self: flex-start;
+  padding-inline: 0;
+}
+
+/* Betrag in einer Liste: bricht nicht um, Ziffern gleich breit. */
+.fm-betrag {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ein Umsatz: Text links, Betrag rechts, auch auf schmalen Fenstern nebeneinander. */
+.fm-umsatz {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--fm-abstand-4);
+  align-items: baseline;
+}
+
 /* Lange Texte kürzen; der ganze Text bleibt im Dokument. */
 .fm-kurz-1 {
   display: -webkit-box;
@@ -733,6 +772,11 @@ a.fm-kurz__feld:hover {
 .fm-hinweisliste {
   margin: 0;
   padding-left: 1.25rem;
+}
+
+/* Symbol auf dem gefüllten Knopf in der Farbe seiner Aufschrift. */
+.kern-btn--primary > .fm-symbol {
+  color: var(--fm-auf-aktion);
 }
 
 /* Knopfleiste: „Zahlung erfassen“ zuerst und gefüllt. */

@@ -10,6 +10,7 @@ import {
   FolderOpen,
   House,
   Inbox,
+  Landmark,
   LogOut,
   PiggyBank,
   Settings,
@@ -38,6 +39,7 @@ interface Eintrag {
 const BEREICHE: Eintrag[] = [
   { ziel: "#/", text: "Übersicht", Symbol: House },
   { ziel: "#/akten", text: "Akten", Symbol: FolderOpen },
+  { ziel: "#/konten", text: "Konten", Symbol: Landmark },
   { ziel: "#/importe", text: "Import", Symbol: Upload },
   { ziel: "#/liquiditaet", text: "Liquidität", Symbol: PiggyBank },
   { ziel: "#/vorschlaege", text: "Vorschläge", Symbol: Inbox },

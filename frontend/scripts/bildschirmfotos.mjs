@@ -28,7 +28,9 @@
 // Zum Chat in der Akte (E-66) fotografiert es die Seite „Zugang“ mit eingerichtetem Sprachmodell
 // und ein Gespräch; Einrichtung und Gespräch bildet es nur im Browser nach.
 // Auf der Seite Liquidität erfasst es einen Stand und fotografiert Formular, Liste und die
-// Übersicht mit dem Widget des jüngsten eigenen Stands. Ganz zuletzt legt es eine zweite,
+// Übersicht mit dem Widget des jüngsten eigenen Stands. Auf den Kontenseiten legt es ein Konto an,
+// liest einen erfundenen Kontoauszug zweimal ein, damit mögliche Dubletten entstehen, und
+// fotografiert Konten, Einlesen und Umsätze. Ganz zuletzt legt es eine zweite,
 // erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
 // Stichtag zehn Tage vor dem Ende.
 //
@@ -143,6 +145,7 @@ const SEITEN = [
   { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen", datei: "#i-datei" },
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
   { name: "haushalt", hash: "#/haushalt", ueberschrift: "Haushalt" },
+  { name: "konten-leer", hash: "#/konten", ueberschrift: "Konten" },
   { name: "liquiditaet", hash: "#/liquiditaet", ueberschrift: "Liquidität" },
   // Ohne Zugang für Sprachmodelle gibt es keine Vorschläge; die Seite zeigt den leeren Stand.
   { name: "vorschlaege", hash: "#/vorschlaege", ueberschrift: "Vorschläge" },
@@ -510,6 +513,90 @@ async function liquiditaetAblauf(browser) {
     await foto(seite, groesse, "uebersicht-liquiditaet");
     for (const text of konsole) {
       melde(`Konsole bei der Liquidität (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Erfundenes Konto und Kontoauszug (Fachkonzept E-68); die Tage zählen ab heute. */
+const KONTO = {
+  name: "Alltagskonto",
+  bank: "Musterbank",
+  bestand: "1.250,00",
+  schlusssaldo: "2829.21",
+  umsaetze: [
+    [-20, "2100.00", "CRDT", "Beispiel GmbH", "Gehalt"],
+    [-18, "480.00", "DBIT", "Hausverwaltung Muster", "Miete Wohnung 7"],
+    [-9, "12.39", "DBIT", "Biomarkt Beispiel", "Kartenzahlung 4711"],
+    [-3, "28.40", "DBIT", "Stadtwerke Musterstadt mit einem sehr langen Namen", "Abschlag Strom"],
+  ],
+};
+
+function kontoauszug() {
+  const eintraege = KONTO.umsaetze.map(([tage, betrag, art, name, zweck]) => {
+    const partei = art === "DBIT" ? "Cdtr" : "Dbtr";
+    return (
+      `<Ntry><Amt Ccy="EUR">${betrag}</Amt><CdtDbtInd>${art}</CdtDbtInd><Sts>BOOK</Sts>` +
+      `<BookgDt><Dt>${tagAb(tage)}</Dt></BookgDt><NtryDtls><TxDtls>` +
+      `<RltdPties><${partei}><Nm>${name}</Nm></${partei}></RltdPties>` +
+      `<RmtInf><Ustrd>${zweck}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>`
+    );
+  });
+  return Buffer.from(
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>' +
+      `<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${KONTO.schlusssaldo}</Amt>` +
+      `<CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${tagAb(-3)}</Dt></Dt></Bal>` +
+      `${eintraege.join("")}</Stmt></BkToCstmrStmt></Document>`,
+  );
+}
+
+/**
+ * Eigene Konten (Fachkonzept E-68): Konto anlegen, denselben Auszug zweimal einlesen, Umsätze
+ * mit möglichen Dubletten und ein Umsatz im Dialog.
+ */
+async function kontenAblauf(browser) {
+  let angelegt = false;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    await ruhig(seite);
+    if (!angelegt) {
+      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      const dialog = seite.locator("dialog[open]");
+      await dialog.getByLabel("Name").fill(KONTO.name);
+      await dialog.getByLabel(/^Bank/).fill(KONTO.bank);
+      await dialog.getByLabel("Anfangsbestand in Euro").fill(KONTO.bestand);
+      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-30));
+      await foto(seite, groesse, "konten-anlegen");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await seite.getByRole("link", { name: /^Kontoauszug einlesen/ }).click();
+      for (const erwartet of [1, 2]) {
+        await seite.locator("#a-datei").setInputFiles({
+          name: DATEINAME,
+          mimeType: "application/xml",
+          buffer: kontoauszug(),
+        });
+        await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
+        await seite.getByText(/^4 Umsätze vom/).nth(erwartet - 1).waitFor();
+      }
+      await foto(seite, groesse, "konten-auszug");
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      angelegt = true;
+    }
+    await seite.getByText("4 Umsätze vielleicht doppelt").waitFor();
+    await foto(seite, groesse, "konten");
+    await seite.getByRole("link", { name: KONTO.name, exact: true }).click();
+    await seite.getByText(/^8 Umsätze/).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "konten-umsaetze");
+    await seite.getByRole("button", { name: /^Ansehen/ }).first().click();
+    await seite.locator("dialog[open]").waitFor();
+    await foto(seite, groesse, "konten-umsatz");
+    for (const text of konsole) {
+      melde(`Konsole bei den Konten (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -2400,6 +2487,7 @@ async function alleSeiten(browser) {
   await erlassAblauf(browser, akte);
   await wiedervorlagenAblauf(browser, akte);
   await liquiditaetAblauf(browser);
+  await kontenAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
