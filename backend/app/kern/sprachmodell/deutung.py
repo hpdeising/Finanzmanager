@@ -63,6 +63,10 @@ def _art(status: int, text: str) -> Fehlerart:
         return Fehlerart.DENKAUFWAND
     if status in {400, 422} and "tool" in text and _enthaelt(text, "not support", "unsupported"):
         return Fehlerart.WERKZEUGE
+    if status in {400, 415, 422} and _enthaelt(
+        text, "image", "vision", "multimodal", "document_url", "pdf", "media_type"
+    ):
+        return Fehlerart.BILD
     if status in {404, 405}:
         return Fehlerart.KEIN_DIENST
     if status == 408 or status >= 500:

@@ -11,6 +11,7 @@ nur für dieselbe Antwort und denselben Anbieter; gespeichert wird er nicht.
 """
 
 import enum
+from base64 import b64encode
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal, Protocol
@@ -64,9 +65,29 @@ class Werkzeugangabe:
 # --- Was an das Modell geht ---------------------------------------------------------------------
 
 
+Medientyp = Literal["application/pdf", "image/jpeg", "image/png"]
+
+
+@dataclass(frozen=True, slots=True)
+class Anlage:
+    """Ein Scan oder Foto, das die Person freigegeben hat (E-67). Der Dateiname geht nicht mit."""
+
+    medientyp: Medientyp
+    daten: bytes = field(repr=False)
+
+    @property
+    def base64(self) -> str:
+        return b64encode(self.daten).decode("ascii")
+
+    @property
+    def data_url(self) -> str:
+        return f"data:{self.medientyp};base64,{self.base64}"
+
+
 @dataclass(frozen=True, slots=True)
 class PersonText:
     text: str = field(repr=False)
+    anlage: Anlage | None = None
 
 
 @dataclass(frozen=True, slots=True)
