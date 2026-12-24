@@ -21,6 +21,7 @@ export const DETAIL = {
   eroeffnet_am: "2024-03-01",
   verbraucherdarlehen: false,
   oeffentlich_rechtlich: false,
+  sprachmodell_andere: false,
   parameter: {
     anrechnung: "bgb_367",
     reihenfolge: null,

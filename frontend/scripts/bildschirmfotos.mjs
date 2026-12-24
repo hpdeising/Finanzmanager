@@ -135,6 +135,8 @@ const SEITEN = [
   // Die Aktenseite mit jedem Reiter (Entwurf vom 21.12.2026); die Dateiauswahl im Dialog.
   { name: "akte", hash: null, ueberschrift: null },
   ...REITER.map((reiter) => ({ name: `akte-${reiter}`, hash: null, reiter })),
+  // Der Chat ohne eingerichtetes Sprachmodell: Hinweis mit Link zu „Zugang“ (E-66).
+  { name: "akte-chat", hash: null, reiter: "chat" },
   { name: "akte-dialog-dokument", hash: null, dialog: "Dokument hochladen", datei: "#d-datei" },
   { name: "import", hash: "#/importe", ueberschrift: "Import von Zahlungen", datei: "#i-datei" },
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },

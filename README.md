@@ -198,7 +198,7 @@ Das Stammzertifikat ist nicht auf einen Namen beschränkt: Wer den privaten Schl
 
 ## Sprachmodelle anbinden (MCP)
 
-Auf Wunsch liest eine App mit einem Sprachmodell deine Akten über den MCP-Server des Finanzmanagers: Sie fragt Restschuld und Berechnung ab, entwirft Schreiben und schlägt Zahlungen, Ereignisse, Wiedervorlagen oder Schriftverkehr vor. Ändern kann sie nichts: Ein Vorschlag wirkt erst, wenn du ihn auf der Seite „Vorschläge“ übernimmst. Jeder Zugriff steht im Audit-Log. Welches Modell die App nutzt, entscheidet allein die App. Bei einem Modell in der Cloud gehen die gelesenen Daten an dessen Anbieter; mit einem lokalen Modell in einer App, die MCP über stdio unterstützt, bleiben sie auf deinen Rechnern. Der Finanzmanager speichert keine Schlüssel von KI-Anbietern und öffnet keinen Port dafür.
+Auf Wunsch liest eine App mit einem Sprachmodell deine Akten über den MCP-Server des Finanzmanagers: Sie fragt Restschuld und Berechnung ab, entwirft Schreiben und schlägt Zahlungen, Ereignisse, Wiedervorlagen oder Schriftverkehr vor. Ändern kann sie nichts: Ein Vorschlag wirkt erst, wenn du ihn auf der Seite „Vorschläge“ übernimmst. Jeder Zugriff steht im Audit-Log. Akten, die einer anderen Person gehören, liest sie nur, wenn der Eigentümer das erlaubt (Akte, Reiter „Einstellungen“). Welches Modell die App nutzt, entscheidet allein die App. Bei einem Modell in der Cloud gehen die gelesenen Daten an dessen Anbieter; mit einem lokalen Modell in einer App, die MCP über stdio unterstützt, bleiben sie auf deinen Rechnern. Der Finanzmanager speichert für diesen Weg keine Schlüssel von KI-Anbietern und öffnet keinen Port dafür. Ohne eigene App geht es auch: [Chat in der Akte](#chat-in-der-akte).
 
 **Freischalten:** Der Zugang ist aus, bis du ihn auf der Seite „Zugang“ im Abschnitt „Zugang für Sprachmodelle“ mit deinem Passwort freischaltest; jede Person nur für sich. Die Seite zeigt das Zugangstoken genau einmal und dazu einen fertigen Eintrag für die Konfiguration der App. Wer das Token kennt, kann deine Daten lesen; geh damit um wie mit deinem Passwort. Auf derselben Seite widerrufst du den Zugang; das Token gilt dann sofort nicht mehr, auch in einer laufenden Verbindung.
 
@@ -264,6 +264,66 @@ Auf Wunsch liest eine App mit einem Sprachmodell deine Akten über den MCP-Serve
    ```
 
 So steht das Token auf keinem der beiden Rechner in einer Befehlszeile und damit nicht in der Prozessliste (`ps`). Schreib es deshalb nie in den Befehl, etwa als `FINANZMANAGER_MCP_TOKEN=… docker compose …` hinter `ssh`: Dann stünde es in der Befehlszeile der Shell auf dem Rechner. Leg es auch nicht in einer Datei auf dem Rechner mit dem Finanzmanager ab: Das Token öffnet deinen privaten Schlüssel, und dort liegen schon die verschlüsselten Daten. Antwortet die App mit „Kein gültiger Zugang“, fehlt meist die Zeile `AcceptEnv` oder `SendEnv`, oder der Zugang wurde widerrufen oder neu freigeschaltet. Den ganzen Weg, direkt und über SSH, prüft die CI im Job „Ende zu Ende (Sprachmodell)“.
+
+## Chat in der Akte
+
+In jeder Akte kannst du mit einem Sprachmodell deiner Wahl über genau diese Akte sprechen. Es fragt Restschuld, Berechnung, Verlauf und Fristen über den Finanzmanager ab, statt selbst zu rechnen, entwirft Schreiben und schlägt Einträge vor. Buchen, ändern oder löschen kann es nichts: Ein Vorschlag wirkt erst, wenn du ihn auf der Seite „Vorschläge“ übernimmst. An jeder Antwort steht, was das Modell abgefragt hat. Antworten können falsch sein und sind keine Rechtsberatung.
+
+**Einrichten:** Der Chat ist aus, bis du ihn auf der Seite „Zugang“ mit deinem Passwort einschaltest; jede Person nur für sich und mit eigenem Zugang zum Anbieter. Zur Auswahl stehen Anthropic, Google, Mistral, OpenAI und „Anderer Anbieter oder eigener Rechner“ für jeden Dienst mit einer Schnittstelle im OpenAI-Format. „Verbindung prüfen“ sendet keine Daten aus deinen Akten. „Entfernen“ löscht Schlüssel und Einstellungen.
+
+**Wohin die Daten gehen:** Stellst du eine Frage, gehen sie, das Gespräch und die abgefragten Daten der Akte an die eingestellte Adresse, sonst nirgendwohin. Es gelten die Bedingungen des Anbieters. Dokumente schickt der Finanzmanager nicht mit, nur ihre Liste. Sollen die Daten deinen Rechner nicht verlassen, nimm ein lokales Modell.
+
+**Akten anderer Personen:** Du kannst sie nur mit einem Sprachmodell besprechen, wenn der Eigentümer es in der Akte unter „Einstellungen“ erlaubt. Das gilt auch für den Zugang über MCP.
+
+### Modell auf demselben Rechner
+
+Der Finanzmanager läuft in Docker. `localhost` meint dort den Container, nicht deinen Rechner. Deinen Rechner erreicht er unter `host.docker.internal`; trage auf der Seite „Zugang“ unter „Anderer Anbieter oder eigener Rechner“ zum Beispiel für [Ollama](https://ollama.com) diese Adresse ein:
+
+```text
+http://host.docker.internal:11434/v1
+```
+
+Unter Windows und macOS mit Docker Desktop genügt das meist. Unter Linux lauscht ein solcher Dienst in der Regel nur an `127.0.0.1`, und dort erreicht ihn der Container nicht. Er muss also zusätzlich an einer Adresse außerhalb von `127.0.0.1` lauschen. Nimm dafür nur die Adresse des Docker-Netzes, nicht `0.0.0.0`: Sonst erreicht jedes Gerät im Heimnetz dein Modell, meist ohne Passwort. So geht es mit Ollama als Dienst von systemd:
+
+1. Adresse des Docker-Netzes anzeigen, meist `172.17.0.1`:
+
+   ```bash
+   docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}'
+   ```
+
+2. Die Einstellungen des Dienstes öffnen:
+
+   ```bash
+   sudo systemctl edit ollama
+   ```
+
+   Diese Zeilen eintragen, mit der Adresse aus Schritt 1. Ollama startet damit erst nach Docker, weil es die Adresse vorher nicht gibt:
+
+   ```ini
+   [Unit]
+   After=docker.service
+   Wants=docker.service
+
+   [Service]
+   Environment="OLLAMA_HOST=172.17.0.1:11434"
+   Environment="OLLAMA_CONTEXT_LENGTH=64000"
+   ```
+
+3. Neu starten:
+
+   ```bash
+   sudo systemctl restart ollama
+   ```
+
+Ollama lauscht dann nur noch an dieser Adresse; der Befehl `ollama` braucht sie auch, etwa `OLLAMA_HOST=172.17.0.1:11434 ollama list`. Blockiert eine Firewall die Verbindung, erlaube Port 11434 nur für die Netze von Docker. Mit `ufw` und Dockers üblichem Adressbereich:
+
+```bash
+sudo ufw allow from 172.16.0.0/12 to 172.17.0.1 port 11434 proto tcp
+```
+
+`OLLAMA_CONTEXT_LENGTH` vergrößert, was sich das Modell merken kann; mit der kleinen Vorgabe fallen ihm schon die Daten einer Akte wieder heraus. Ein größerer Wert braucht mehr Speicher. Das Modell muss außerdem Werkzeuge unterstützen („Tools“ in der Modellliste von Ollama), sonst kann es die Akte nicht lesen.
+
+Für ein Modell auf einem anderen Rechner im Heimnetz trägst du dessen private IP-Adresse oder Namen ein. HTTP ohne Verschlüsselung nimmt der Finanzmanager nur bei privaten Adressen an, sonst ist HTTPS Pflicht.
 
 ## Fehlersuche
 
