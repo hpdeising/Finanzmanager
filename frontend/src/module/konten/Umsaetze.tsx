@@ -92,9 +92,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
   }, [ladeKonten]);
 
   const eigene = beschreibbar(konten ?? []);
-  const seiten = liste
-    ? Math.max(1, Math.ceil(liste.anzahl / liste.je_seite))
-    : 1;
+  const seiten = liste ? Math.max(1, Math.ceil(liste.anzahl / liste.je_seite)) : 1;
   const gefiltert =
     filter.suche.trim() !== "" ||
     filter.von !== "" ||
@@ -105,9 +103,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
   return (
     <article className="kern-stack fm-reiterinhalt">
       <Kontenkopf aktiv="#/konten/umsaetze" />
-      {(fehler ?? ladefehler) && (
-        <Meldung art="danger">{fehler ?? ladefehler}</Meldung>
-      )}
+      {(fehler ?? ladefehler) && <Meldung art="danger">{fehler ?? ladefehler}</Meldung>}
       {konten !== null && konten.length === 0 ? (
         <p className="kern-body">
           Umsätze gehören zu einem Konto.{" "}
@@ -123,11 +119,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                 {(schliessen) => (
                   <UmsatzFormular
                     konten={eigene}
-                    kontoId={
-                      eigene.some((k) => k.id === filter.konto)
-                        ? filter.konto
-                        : ""
-                    }
+                    kontoId={eigene.some((k) => k.id === filter.konto) ? filter.konto : ""}
                     fertig={() => {
                       schliessen();
                       geaendert();
@@ -137,11 +129,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
               </Dialogknopf>
             </div>
           )}
-          <div
-            className="fm-formular"
-            role="search"
-            aria-label="Umsätze durchsuchen"
-          >
+          <div className="fm-formular" role="search" aria-label="Umsätze durchsuchen">
             <Textfeld
               id="f-suche"
               label="Suchen"
@@ -199,9 +187,8 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
             ) : (
               <>
                 <p className="kern-body" role="status">
-                  {liste.anzahl === 1 ? "1 Umsatz" : `${liste.anzahl} Umsätze`}{" "}
-                  · Eingänge {formatiereBetrag(liste.eingaenge)} · Ausgänge{" "}
-                  {formatiereBetrag(liste.ausgaenge)}
+                  {liste.anzahl === 1 ? "1 Umsatz" : `${liste.anzahl} Umsätze`} · Eingänge{" "}
+                  {formatiereBetrag(liste.eingaenge)} · Ausgänge {formatiereBetrag(liste.ausgaenge)}
                 </p>
                 <ul className="fm-eintraege">
                   {liste.umsaetze.map((u) => (

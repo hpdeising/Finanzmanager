@@ -39,11 +39,7 @@ function Notiz({ umsatz, fertig }: { umsatz: Umsatz; fertig: () => void }) {
     else fertig();
   }
   return (
-    <form
-      className="kern-stack"
-      onSubmit={(e) => void speichere(e)}
-      aria-label="Notiz"
-    >
+    <form className="kern-stack" onSubmit={(e) => void speichere(e)} aria-label="Notiz">
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <Mehrzeilig
         id="n-notiz"
@@ -58,13 +54,7 @@ function Notiz({ umsatz, fertig }: { umsatz: Umsatz; fertig: () => void }) {
   );
 }
 
-function Angaben({
-  umsatz: u,
-  konto,
-}: {
-  umsatz: Umsatz;
-  konto: Konto | undefined;
-}) {
+function Angaben({ umsatz: u, konto }: { umsatz: Umsatz; konto: Konto | undefined }) {
   const angaben = [
     ["Betrag", formatiereBetrag(u.betrag)],
     ["Konto", kontoname(konto)],
@@ -73,10 +63,7 @@ function Angaben({
     ["Gegenüber", u.gegenueber],
     ["IBAN des Gegenübers", u.gegen_iban && formatiereIban(u.gegen_iban)],
     ["Verwendungszweck", u.verwendungszweck],
-    [
-      "Herkunft",
-      u.herkunft === "import" ? "Aus einem Kontoauszug" : "Von Hand erfasst",
-    ],
+    ["Herkunft", u.herkunft === "import" ? "Aus einem Kontoauszug" : "Von Hand erfasst"],
     ["Stand", UMSATZSTAND[u.stand]],
   ] as const;
   return (
@@ -86,9 +73,7 @@ function Angaben({
           wert && (
             <div className="kern-description-list-item" key={name}>
               <dt className="kern-description-list-item__key">{name}</dt>
-              <dd className="kern-description-list-item__value fm-umbruch">
-                {wert}
-              </dd>
+              <dd className="kern-description-list-item__value fm-umbruch">{wert}</dd>
             </div>
           ),
       )}
@@ -108,27 +93,20 @@ function Einzelheiten({
   const [korrigiert, setKorrigiert] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   async function storniere() {
-    const { error } = await api.POST(
-      "/api/konten/umsaetze/{umsatz_id}/storno",
-      {
-        params: { path: { umsatz_id: umsatz.id } },
-      },
-    );
+    const { error } = await api.POST("/api/konten/umsaetze/{umsatz_id}/storno", {
+      params: { path: { umsatz_id: umsatz.id } },
+    });
     if (error) setFehler(fehlertext(error));
     else fertig();
   }
   if (korrigiert) {
-    return (
-      <UmsatzFormular konten={[]} kontoId="" umsatz={umsatz} fertig={fertig} />
-    );
+    return <UmsatzFormular konten={[]} kontoId="" umsatz={umsatz} fertig={fertig} />;
   }
   return (
     <div className="kern-stack">
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {umsatz.nicht_lesbar && (
-        <Meldung art="warning">
-          Ein Text dieses Umsatzes lässt sich nicht öffnen.
-        </Meldung>
+        <Meldung art="warning">Ein Text dieses Umsatzes lässt sich nicht öffnen.</Meldung>
       )}
       <Angaben umsatz={umsatz} konto={konto} />
       {umsatz.eigen && <Notiz umsatz={umsatz} fertig={fertig} />}
@@ -160,13 +138,10 @@ export function Umsatzzeile({
   const titel = umsatztitel(u);
   const offen = u.eigen && u.stand === "moegliche_dublette";
   async function entscheide(ist_dublette: boolean) {
-    const { error } = await api.POST(
-      "/api/konten/umsaetze/{umsatz_id}/dublette",
-      {
-        params: { path: { umsatz_id: u.id } },
-        body: { ist_dublette },
-      },
-    );
+    const { error } = await api.POST("/api/konten/umsaetze/{umsatz_id}/dublette", {
+      params: { path: { umsatz_id: u.id } },
+      body: { ist_dublette },
+    });
     if (error) setFehler(fehlertext(error));
     else geaendert();
   }
@@ -182,9 +157,7 @@ export function Umsatzzeile({
             {formatiereDatum(u.buchungstag)} · {kontoname(konto)}
           </p>
         </div>
-        <p
-          className={`fm-betrag fm-fett${u.stand === "gebucht" ? "" : " fm-leise"}`}
-        >
+        <p className={`fm-betrag fm-fett${u.stand === "gebucht" ? "" : " fm-leise"}`}>
           {formatiereBetrag(u.betrag)}
         </p>
       </div>
@@ -209,8 +182,8 @@ export function Umsatzzeile({
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {offen && (
         <p className="fm-klein" id={`doppelt-${u.id}`}>
-          Am selben Tag gibt es schon einen Umsatz mit gleichem Betrag und
-          Zweck. Dieser hier zählt erst, wenn du entscheidest.
+          Am selben Tag gibt es schon einen Umsatz mit gleichem Betrag und Zweck. Dieser hier zählt
+          erst, wenn du entscheidest.
         </p>
       )}
       <div
@@ -224,9 +197,7 @@ export function Umsatzzeile({
             <Knopf art="secondary" onClick={() => void entscheide(false)}>
               Eigener Umsatz, zählt mit
             </Knopf>
-            <Knopf onClick={() => void entscheide(true)}>
-              Doppelt, zählt nicht
-            </Knopf>
+            <Knopf onClick={() => void entscheide(true)}>Doppelt, zählt nicht</Knopf>
           </>
         )}
         <Dialogknopf text="Ansehen" titel={titel} klein>

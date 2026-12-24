@@ -3,15 +3,7 @@
 // einen Namen hat und sein Hinweis vorgelesen wird.
 import type { HTMLInputTypeAttribute, ReactNode } from "react";
 
-function Beschriftung({
-  id,
-  label,
-  optional,
-}: {
-  id: string;
-  label: string;
-  optional: boolean;
-}) {
+function Beschriftung({ id, label, optional }: { id: string; label: string; optional: boolean }) {
   return (
     <label className="kern-label" htmlFor={id}>
       {label}
@@ -176,20 +168,10 @@ export function Haken({
   );
 }
 
-export function Absenden({
-  children,
-  laeuft = false,
-}: {
-  children: ReactNode;
-  laeuft?: boolean;
-}) {
+export function Absenden({ children, laeuft = false }: { children: ReactNode; laeuft?: boolean }) {
   return (
     <div className="fm-formular__absenden">
-      <button
-        type="submit"
-        className="kern-btn kern-btn--primary"
-        disabled={laeuft}
-      >
+      <button type="submit" className="kern-btn kern-btn--primary" disabled={laeuft}>
         <span className="kern-label">{children}</span>
       </button>
     </div>

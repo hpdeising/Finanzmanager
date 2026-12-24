@@ -8,36 +8,18 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Auswahl, Haken, Textfeld } from "../../kern/formular";
-import {
-  betragMitVorzeichen,
-  betragZurEingabe,
-  formatiereBetrag,
-} from "../../kern/geld";
+import { betragMitVorzeichen, betragZurEingabe, formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
-import {
-  formatiereIban,
-  kontoname,
-  KONTOTYP,
-  paare,
-  type Konto,
-} from "./texte";
+import { formatiereIban, kontoname, KONTOTYP, paare, type Konto } from "./texte";
 import { useKonten } from "./useKonten";
 
-function KontoFormular({
-  konto,
-  fertig,
-}: {
-  konto: Konto | null;
-  fertig: () => void;
-}) {
+function KontoFormular({ konto, fertig }: { konto: Konto | null; fertig: () => void }) {
   const [art, setArt] = useState<Schemas["Kontotyp"]>(konto?.art ?? "giro");
   const [name, setName] = useState(konto?.name ?? "");
   const [bank, setBank] = useState(konto?.bank ?? "");
   const [iban, setIban] = useState(konto?.iban ?? "");
-  const [bestand, setBestand] = useState(
-    konto ? betragZurEingabe(konto.anfangsbestand) : "",
-  );
+  const [bestand, setBestand] = useState(konto ? betragZurEingabe(konto.anfangsbestand) : "");
   const [tag, setTag] = useState(konto?.anfang_am ?? heute());
   const [sichtbar, setSichtbar] = useState(konto?.sichtbar ?? false);
   const [geschlossen, setGeschlossen] = useState(konto?.geschlossen_am ?? "");
@@ -78,40 +60,14 @@ function KontoFormular({
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {konto?.nicht_lesbar && (
         <Meldung art="warning">
-          Ein Text dieses Kontos lässt sich nicht öffnen; sein Feld ist leer.
-          Speichern ersetzt ihn durch das, was im Feld steht.
+          Ein Text dieses Kontos lässt sich nicht öffnen; sein Feld ist leer. Speichern ersetzt ihn
+          durch das, was im Feld steht.
         </Meldung>
       )}
-      <Auswahl
-        id="k-art"
-        label="Art"
-        werte={paare(KONTOTYP)}
-        wert={art}
-        setWert={setArt}
-      />
-      <Textfeld
-        id="k-name"
-        label="Name"
-        wert={name}
-        setWert={setName}
-        maxLength={200}
-      />
-      <Textfeld
-        id="k-bank"
-        label="Bank"
-        optional
-        wert={bank}
-        setWert={setBank}
-        maxLength={200}
-      />
-      <Textfeld
-        id="k-iban"
-        label="IBAN"
-        optional
-        wert={iban}
-        setWert={setIban}
-        maxLength={50}
-      />
+      <Auswahl id="k-art" label="Art" werte={paare(KONTOTYP)} wert={art} setWert={setArt} />
+      <Textfeld id="k-name" label="Name" wert={name} setWert={setName} maxLength={200} />
+      <Textfeld id="k-bank" label="Bank" optional wert={bank} setWert={setBank} maxLength={200} />
+      <Textfeld id="k-iban" label="IBAN" optional wert={iban} setWert={setIban} maxLength={50} />
       <Textfeld
         id="k-bestand"
         label="Anfangsbestand in Euro"
@@ -157,45 +113,24 @@ function KontoFormular({
   );
 }
 
-function Kontozeile({
-  konto,
-  geaendert,
-}: {
-  konto: Konto;
-  geaendert: () => void;
-}) {
-  const angaben = [
-    KONTOTYP[konto.art],
-    konto.bank,
-    konto.iban && formatiereIban(konto.iban),
-  ];
+function Kontozeile({ konto, geaendert }: { konto: Konto; geaendert: () => void }) {
+  const angaben = [KONTOTYP[konto.art], konto.bank, konto.iban && formatiereIban(konto.iban)];
   const etiketten = [
     !konto.eigen && "Von einer anderen Person",
     konto.eigen && konto.sichtbar && "Für alle sichtbar",
-    konto.geschlossen_am &&
-      `Geschlossen am ${formatiereDatum(konto.geschlossen_am)}`,
+    konto.geschlossen_am && `Geschlossen am ${formatiereDatum(konto.geschlossen_am)}`,
   ].filter((e) => typeof e === "string");
   return (
     <li className="fm-stapel-eng">
       <div className="fm-neben fm-zwischen">
-        <a
-          className="kern-link fm-fett fm-umbruch"
-          href={`#/konten/umsaetze/${konto.id}`}
-        >
+        <a className="kern-link fm-fett fm-umbruch" href={`#/konten/umsaetze/${konto.id}`}>
           {kontoname(konto)}
         </a>
-        <span className="fm-fett fm-betrag">
-          {formatiereBetrag(konto.stand)}
-        </span>
+        <span className="fm-fett fm-betrag">{formatiereBetrag(konto.stand)}</span>
       </div>
-      <p className="fm-klein fm-leise fm-umbruch">
-        {angaben.filter(Boolean).join(" · ")}
-      </p>
+      <p className="fm-klein fm-leise fm-umbruch">{angaben.filter(Boolean).join(" · ")}</p>
       {(etiketten.length > 0 || konto.moegliche_dubletten > 0) && (
-        <ul
-          className="fm-etiketten"
-          aria-label={`Hinweise zu ${kontoname(konto)}`}
-        >
+        <ul className="fm-etiketten" aria-label={`Hinweise zu ${kontoname(konto)}`}>
           {etiketten.map((e) => (
             <li key={e}>
               <span className="fm-etikett">{e}</span>
@@ -215,10 +150,7 @@ function Kontozeile({
       {konto.eigen && (
         <div className="fm-aktionen">
           {konto.art !== "bargeld" && konto.geschlossen_am === null && (
-            <a
-              className="kern-link fm-linkziel"
-              href={`#/konten/auszug/${konto.id}`}
-            >
+            <a className="kern-link fm-linkziel" href={`#/konten/auszug/${konto.id}`}>
               Kontoauszug einlesen
               <span className="kern-sr-only"> für {kontoname(konto)}</span>
             </a>

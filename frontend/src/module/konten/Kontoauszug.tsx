@@ -17,25 +17,20 @@ import { useKonten } from "./useKonten";
 
 type Import = Schemas["KontoimportAusgabe"];
 
-const umsaetze = (anzahl: number) =>
-  anzahl === 1 ? "1 Umsatz" : `${anzahl} Umsätze`;
+const umsaetze = (anzahl: number) => (anzahl === 1 ? "1 Umsatz" : `${anzahl} Umsätze`);
 
 function Saldo({ i }: { i: Import }) {
   if (i.schlusssaldo === null) {
-    return (
-      <p className="fm-klein fm-leise">Die Datei nennt keinen Schlusssaldo.</p>
-    );
+    return <p className="fm-klein fm-leise">Die Datei nennt keinen Schlusssaldo.</p>;
   }
   const laut = `Schlusssaldo der Datei am ${formatiereDatum(i.schlusssaldo_am)}: ${formatiereBetrag(i.schlusssaldo)}.`;
   if (i.berechnet === null) return <p className="fm-klein">{laut}</p>;
   return i.berechnet === i.schlusssaldo ? (
-    <p className="fm-klein">
-      {laut} Der berechnete Stand stimmt damit überein.
-    </p>
+    <p className="fm-klein">{laut} Der berechnete Stand stimmt damit überein.</p>
   ) : (
     <Meldung art="warning">
-      {laut} Berechnet sind {formatiereBetrag(i.berechnet)}. Prüfe den
-      Anfangsbestand, mögliche Dubletten und ob ein Auszug dazwischen fehlt.
+      {laut} Berechnet sind {formatiereBetrag(i.berechnet)}. Prüfe den Anfangsbestand, mögliche
+      Dubletten und ob ein Auszug dazwischen fehlt.
     </Meldung>
   );
 }
@@ -57,8 +52,7 @@ function Importzeile({ i, geaendert }: { i: Import; geaendert: () => void }) {
   return (
     <li className="fm-stapel-eng">
       <p className="fm-fett">
-        {umsaetze(i.zeilen)} vom {formatiereDatum(i.von)} bis{" "}
-        {formatiereDatum(i.bis)}
+        {umsaetze(i.zeilen)} vom {formatiereDatum(i.von)} bis {formatiereDatum(i.bis)}
       </p>
       <p className="fm-klein fm-leise">
         Eingelesen am {formatiereZeitpunkt(i.angelegt_am)} · {stand.join(" · ")}
@@ -90,20 +84,15 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
   const konto = konten?.find((k) => k.id === kontoId && k.eigen);
 
   const lade = useCallback(async () => {
-    const { data, error } = await api.GET(
-      "/api/konten/bankkonten/{konto_id}/importe",
-      {
-        params: { path: { konto_id: kontoId } },
-      },
-    );
+    const { data, error } = await api.GET("/api/konten/bankkonten/{konto_id}/importe", {
+      params: { path: { konto_id: kontoId } },
+    });
     if (data) setImporte(data);
     else setFehler(fehlertext(error));
   }, [kontoId]);
   useEffect(() => {
     void lade();
-    void api
-      .GET("/api/import/csv-profile")
-      .then(({ data }) => setProfile(data ?? []));
+    void api.GET("/api/import/csv-profile").then(({ data }) => setProfile(data ?? []));
   }, [lade]);
 
   async function absenden(ereignis: FormEvent) {
@@ -111,26 +100,22 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
     const formular = ereignis.target as HTMLFormElement;
     setFertig(false);
     if (datei === null) return setFehler("Wähle eine Datei.");
-    if (format === "csv" && profilId === "")
-      return setFehler("Wähle ein CSV-Profil.");
+    if (format === "csv" && profilId === "") return setFehler("Wähle ein CSV-Profil.");
     setFehler(null);
     setLaeuft(true);
-    const { error } = await api.POST(
-      "/api/konten/bankkonten/{konto_id}/importe",
-      {
-        params: {
-          path: { konto_id: kontoId },
-          query: {
-            dateiformat: format,
-            ...(format === "csv" ? { profil_id: profilId } : {}),
-          },
+    const { error } = await api.POST("/api/konten/bankkonten/{konto_id}/importe", {
+      params: {
+        path: { konto_id: kontoId },
+        query: {
+          dateiformat: format,
+          ...(format === "csv" ? { profil_id: profilId } : {}),
         },
-        // openapi-typescript beschreibt binäre Inhalte als string; gesendet wird die Datei selbst.
-        body: datei as unknown as string,
-        bodySerializer: (inhalt) => inhalt as unknown as Blob,
-        headers: { "Content-Type": "application/octet-stream" },
       },
-    );
+      // openapi-typescript beschreibt binäre Inhalte als string; gesendet wird die Datei selbst.
+      body: datei as unknown as string,
+      bodySerializer: (inhalt) => inhalt as unknown as Blob,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
     setLaeuft(false);
     if (error) return setFehler(fehlertext(error));
     formular.reset();
@@ -146,16 +131,11 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
         Kontoauszug einlesen{konto && `: ${kontoname(konto)}`}
       </h2>
       <p className="kern-body">
-        Alle Umsätze der Datei kommen in dieses Konto. Die Datei selbst wird
-        nicht aufbewahrt.
+        Alle Umsätze der Datei kommen in dieses Konto. Die Datei selbst wird nicht aufbewahrt.
       </p>
-      {(fehler ?? ladefehler) && (
-        <Meldung art="danger">{fehler ?? ladefehler}</Meldung>
-      )}
+      {(fehler ?? ladefehler) && <Meldung art="danger">{fehler ?? ladefehler}</Meldung>}
       {konten !== null && !konto && (
-        <Meldung art="danger">
-          Dieses Konto gibt es nicht, oder es gehört dir nicht.
-        </Meldung>
+        <Meldung art="danger">Dieses Konto gibt es nicht, oder es gehört dir nicht.</Meldung>
       )}
       {fertig && (
         <Meldung art="success">
@@ -166,11 +146,7 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
         </Meldung>
       )}
       {konto && (
-        <form
-          className="fm-formular"
-          onSubmit={(e) => void absenden(e)}
-          aria-label="Datei wählen"
-        >
+        <form className="fm-formular" onSubmit={(e) => void absenden(e)} aria-label="Datei wählen">
           <div className="kern-form-input fm-feld-datei">
             <label className="kern-label" htmlFor="a-datei">
               Datei
@@ -205,8 +181,7 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
       )}
       {konto && format === "csv" && (
         <p className="kern-body">
-          Ein CSV-Profil sagt, welche Spalte was enthält. Du legst es auf der
-          Seite{" "}
+          Ein CSV-Profil sagt, welche Spalte was enthält. Du legst es auf der Seite{" "}
           <a className="kern-link" href="#/importe">
             Import
           </a>{" "}

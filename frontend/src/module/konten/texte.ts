@@ -25,8 +25,7 @@ export const NOTIZ_LAENGE = 20_000;
 
 export const NICHT_LESBAR = "nicht lesbar";
 
-export const kontoname = (konto: Konto | undefined) =>
-  konto?.name ?? NICHT_LESBAR;
+export const kontoname = (konto: Konto | undefined) => konto?.name ?? NICHT_LESBAR;
 
 export const paare = <T extends string>(texte: Record<T, string>) =>
   Object.entries(texte) as [T, string][];
@@ -36,5 +35,4 @@ export const beschreibbar = (konten: Konto[]) =>
   konten.filter((k) => k.eigen && k.geschlossen_am === null);
 
 /** "DE02120300000000202051" → "DE02 1203 0000 0000 2020 51" */
-export const formatiereIban = (iban: string) =>
-  iban.replace(/(.{4})(?=.)/g, "$1 ");
+export const formatiereIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, "$1 ");
