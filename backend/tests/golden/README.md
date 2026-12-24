@@ -7,7 +7,7 @@ Hier liegen Testfälle, je Modul in einem eigenen Ordner (`verbindlichkeiten/`),
 
 Neben jeder YAML-Datei können `<id>.rechenweg.csv` und `<id>.anrechnung.csv` liegen; bei konstruierten Fällen sind sie Pflicht (die Anrechnung, sobald es Zahlungen gibt). Format, Spalten, Abweichungen und Beispiele: [Fachkonzept, Kapitel 12](../../../docs/fachkonzept.md#12-qualitätssicherung).
 
-Die Fälle der anderen Module sind immer konstruiert und haben ein eigenes Format, beschrieben im Kopf ihres Tests: `liquiditaet/` (Kennung `GL-nnnn`, `test_liquiditaet.py`). Für ihre Erwartungswerte gelten dieselben Regeln.
+Die Fälle der anderen Module sind immer konstruiert und haben ein eigenes Format, beschrieben im Kopf ihres Tests: `liquiditaet/` (Kennung `GL-nnnn`, `test_liquiditaet.py`), `forderungen/` (Kennung `GF-nnnn`, `test_forderungen.py`). Für ihre Erwartungswerte gelten dieselben Regeln.
 
 Regeln aus [CLAUDE.md](../../../CLAUDE.md) und dem Fachkonzept:
 
