@@ -400,13 +400,10 @@ def test_text_der_achten_vorabversion() -> None:
 
 
 def test_text_der_neunten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: der Chat in der Akte mit seiner Einrichtung
-    ohne Verweis auf die README, der geänderte Zugang über MCP gleich am Anfang des Updates, die
-    Migrationen und was am Chat noch nicht erprobt ist (E-66)."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a9"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text nennt den Chat in der Akte mit seiner Einrichtung ohne Verweis auf die README, den
+    geänderten Zugang über MCP gleich am Anfang des Updates, die Migrationen und was am Chat noch
+    nicht erprobt ist (E-66)."""
+    text = (VERSIONEN / "v0.1.0a9.md").read_text(encoding="utf-8")
     aenderungen, rest = text.split("## Änderungen seit v0.1.0a8", 1)[1].split(
         "## Chat in der Akte einrichten", 1
     )
@@ -454,6 +451,61 @@ def test_text_der_neunten_vorabversion() -> None:
     assert "Der Chat liest noch keine PDFs" in grenzen
     assert "nur gegen nachgestellte Anbieter getestet" in grenzen
     assert "Auch Ollama ist noch nicht mit einem echten Modell erprobt." in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "Die Übernahme läuft nur im Terminal" in grenzen
+    assert "IPv6" in grenzen
+
+
+def test_text_der_zehnten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: je Modul, was es kann, wie man anfängt und
+    was es nicht kann, die Weitergabe von Daten beim Auslesen, alle Migrationen und was noch nicht
+    geht (E-67 bis E-72)."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a10"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen, rest = text.split("## Änderungen seit v0.1.0a9", 1)[1].split("## Die Module", 1)
+    module, rest = rest.split("## Was beim Auslesen eines Dokuments weitergegeben wird", 1)
+    # Je Modul drei Angaben; die Schaltflächen heißen in der Oberfläche genauso.
+    schaltflaechen = {
+        "Schreiben einlesen": ("verbindlichkeiten", ["Mit Sprachmodell auslesen"]),
+        "Konten": ("konten", ["Konto anlegen", "Kontoauszug einlesen", "Zuordnen"]),
+        "Liquidität": ("liquiditaet", ["Einnahmen und Ausgaben", "Grundlagen", "Vorschau"]),
+        "Eigene Forderungen": ("forderungen", ["Forderung anlegen", "Geld verliehen"]),
+        "Depot": ("depot", ["Depot anlegen", "Wertpapiere und Kurse", "Kurse einlesen"]),
+    }
+    abschnitte = {a.split("\n", 1)[0]: a for a in module.split("\n### ")[1:]}
+    assert list(abschnitte) == list(schaltflaechen)
+    for name, (ordner, texte) in schaltflaechen.items():
+        assert f"- {name}: " in aenderungen, name
+        for angabe in ("Was es kann", "Anfangen", "Was es nicht kann"):
+            assert f"- **{angabe}:** " in abschnitte[name], (name, angabe)
+        dateien = (REPO / "frontend" / "src" / "module" / ordner).glob("*.tsx")
+        quelle = "".join(d.read_text(encoding="utf-8") for d in dateien)
+        for beschriftung in texte:
+            assert f"„{beschriftung}“" in abschnitte[name], beschriftung
+            assert beschriftung in quelle, beschriftung
+    weitergabe, rest = rest.split("## Update von v0.1.0a9", 1)
+    for hinweis in (
+        "Der ganze Inhalt des Dokuments geht an den Anbieter",
+        "sendet nur den Text",
+        "Jedes Dokument gibst du einzeln frei",
+        "Die gefundenen Werte können falsch sein.",
+    ):
+        assert hinweis in weitergabe, hinweis
+    update = rest.split("## Installation", 1)[0]
+    assert "Docker Engine 25 und Docker Compose 2.24" in update
+    assert "`update.sh`" in update
+    versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
+    neue = sorted(v.name[:4] for v in versionen if v.name[:4] > "0041")
+    assert re.findall(r"(?m)^- (\d{4}): ", update) == neue
+    assert "finanzmanager-v0.1.0a10.tar.gz" in text
+    assert "0.1.0a9.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "nur gegen nachgestellte Anbieter getestet" in grenzen
+    assert "**Was noch nicht geht:** Eine Zahlung auf eine eigene Forderung" in grenzen
     assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
     assert "Dort nichts Vertrauliches eintragen." in grenzen
     assert "Die Übernahme läuft nur im Terminal" in grenzen
