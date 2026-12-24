@@ -14,6 +14,7 @@ from app.kern.sprachmodell.fehler import MELDUNGEN, AnbieterError, Fehlerart
 from app.kern.sprachmodell.gespraech import (
     ADRESSEN,
     ANBIETER,
+    PDF_ANBIETER,
     Adapter,
     Anbieter,
     Anlage,
@@ -49,6 +50,7 @@ __all__ = [
     "ADRESSEN",
     "ANBIETER",
     "MELDUNGEN",
+    "PDF_ANBIETER",
     "Adapter",
     "Anbieter",
     "AnbieterError",

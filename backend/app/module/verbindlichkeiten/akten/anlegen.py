@@ -76,6 +76,8 @@ from app.module.verbindlichkeiten.domain import (
     Stelle,
     Vergleichspartei,
     Zahlung,
+    Zinsregel,
+    Zinsregeltyp,
     pruefe_regel,
 )
 
@@ -232,6 +234,63 @@ def lege_akte_an(
     return akte.id
 
 
+def lege_zinsregel_an(
+    session: Session, *, akte_id: uuid.UUID, kennung: str, regel: Zinsregel
+) -> uuid.UUID:
+    """Eine weitere Zinsregel an einem vorhandenen Bestandteil anlegen (Kap. 4.5, 5.2; E-67).
+
+    Bestehende Regeln bleiben unverändert. Geprüft wird der Bestandteil mit allen Regeln wie beim
+    Anlegen, auch dass Zinsen und nicht aufgeteilte Nebenforderungen keine tragen (§ 289 S. 1
+    BGB, E-65). Einen festgeschriebenen Zeitraum gleicht die nächste Festschreibung aus (E-25).
+
+    Raises:
+        AkteUnbekanntError: bei unbekannter Akte.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
+        EingabeUngueltigError: wenn es den Bestandteil nicht gibt oder die Regel nicht passt.
+    """
+    akte = _offene_akte(session, akte_id)
+    zeile = session.scalars(
+        select(BestandteilZeile)
+        .where(BestandteilZeile.akte_id == akte_id, BestandteilZeile.kennung == kennung)
+        .with_for_update()
+    ).one_or_none()
+    if zeile is None:
+        msg = "Diesen Bestandteil gibt es in der Akte nicht."
+        raise EingabeUngueltigError(msg)
+    bisher = session.scalars(
+        select(ZinsregelZeile).where(ZinsregelZeile.bestandteil_id == zeile.id)
+    ).all()
+    regeln = [
+        Zinsregel(Zinsregeltyp(r.typ), ab=r.ab, bis=r.bis, aufschlag=r.aufschlag, satz=r.satz)
+        for r in bisher
+    ]
+    Bestandteil(kennung, Bestandteilart(zeile.art), zeile.ursprungsbetrag, [*regeln, regel])
+    return _speichere_zinsregel(session, akte, zeile, regel)
+
+
+def _speichere_zinsregel(
+    session: Session, akte: Akte, bestandteil: BestandteilZeile, regel: Zinsregel
+) -> uuid.UUID:
+    """Zinsregel mit eigenem Zinskonto, wenn sie verzinst (Kap. 4.2)."""
+    zinskonto = (
+        _verknuepfe(session, akte, ROLLE_ZINSEN, "passiv", f"{bestandteil.kennung}: Zinsen")
+        if regel.typ.verzinslich
+        else None
+    )
+    zeile = ZinsregelZeile(
+        bestandteil_id=bestandteil.id,
+        typ=regel.typ.value,
+        aufschlag=regel.aufschlag,
+        satz=regel.satz,
+        ab=regel.ab,
+        bis=regel.bis,
+        konto_id=zinskonto.id if zinskonto else None,
+    )
+    session.add(zeile)
+    session.flush()
+    return zeile.id
+
+
 def lege_bestandteil_an(
     session: Session, *, akte_id: uuid.UUID, bestandteil: Bestandteil
 ) -> uuid.UUID:
@@ -284,22 +343,7 @@ def lege_bestandteil_an(
     session.add(zeile)
     session.flush()
     for regel in bestandteil.zinsregeln:
-        zinskonto = (
-            _verknuepfe(session, akte, ROLLE_ZINSEN, "passiv", f"{bestandteil.kennung}: Zinsen")
-            if regel.typ.verzinslich
-            else None
-        )
-        session.add(
-            ZinsregelZeile(
-                bestandteil_id=zeile.id,
-                typ=regel.typ.value,
-                aufschlag=regel.aufschlag,
-                satz=regel.satz,
-                ab=regel.ab,
-                bis=regel.bis,
-                konto_id=zinskonto.id if zinskonto else None,
-            )
-        )
+        _speichere_zinsregel(session, akte, zeile, regel)
     neue_kosten = (
         bestandteil.art.gruppe is Gruppe.KOSTEN
         and bestandteil.entstanden_am is not None

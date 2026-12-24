@@ -18,6 +18,7 @@ from app.module.verbindlichkeiten.api.schemas import (
     SchriftverkehrEingabe,
     TitelEingabe,
     WiedervorlageEingabe,
+    ZinsregelSchema,
 )
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
@@ -49,16 +50,20 @@ def aktenparameter(p: Parameter) -> Aktenparameter:
     )
 
 
+def zinsregel(eingabe: ZinsregelSchema) -> Zinsregel:
+    """Zinsregel eines Bestandteils (Kap. 5.2)."""
+    return Zinsregel(
+        eingabe.typ, ab=eingabe.ab, bis=eingabe.bis, aufschlag=eingabe.aufschlag, satz=eingabe.satz
+    )
+
+
 def bestandteil(eingabe: BestandteilEingabe) -> Bestandteil:
     """Bestandteil mit seinen Zinsregeln (Kap. 4.5)."""
     return Bestandteil(
         eingabe.kennung,
         eingabe.art,
         eingabe.betrag,
-        [
-            Zinsregel(r.typ, ab=r.ab, bis=r.bis, aufschlag=r.aufschlag, satz=r.satz)
-            for r in eingabe.zinsregeln
-        ],
+        [zinsregel(r) for r in eingabe.zinsregeln],
         eingabe.entstanden_am,
         faellig_am=eingabe.faellig_am,
         kenntnis_am=eingabe.kenntnis_am,

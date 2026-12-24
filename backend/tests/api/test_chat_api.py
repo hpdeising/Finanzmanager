@@ -126,7 +126,7 @@ def roh(client: TestClient, akte_id: str, frage: str = FRAGE, gespraech: str | N
     return client.post(f"{V}/akten/{akte_id}/chat/nachrichten", json=eingabe)
 
 
-def _ereignisse(strom: str) -> list[dict[str, Any]]:
+def ereignisse(strom: str) -> list[dict[str, Any]]:
     zeilen = [z for z in strom.splitlines() if z.startswith("data: ")]
     return [json.loads(z.removeprefix("data: ")) for z in zeilen]
 
@@ -136,7 +136,7 @@ def sende(
 ) -> list[dict[str, Any]]:
     antwort = roh(client, akte_id, frage, gespraech)
     assert antwort.status_code == 200, antwort.text
-    return _ereignisse(antwort.text)
+    return ereignisse(antwort.text)
 
 
 def werkzeugergebnisse(server: Server, anfrage: int = -1) -> list[str]:
@@ -174,7 +174,7 @@ def test_antwort_laeuft_ein_und_steht_im_verlauf(
     assert antwort.headers["content-type"].startswith("text/event-stream")
     assert antwort.headers["x-accel-buffering"] == "no"
     assert antwort.headers["cache-control"] == "no-store"
-    beginn, *stuecke, ende = _ereignisse(antwort.text)
+    beginn, *stuecke, ende = ereignisse(antwort.text)
     assert beginn["art"] == "beginn"
     assert [s["art"] for s in stuecke] == ["text", "text"]
     assert "".join(s["text"] for s in stuecke) == ANTWORT
@@ -385,7 +385,7 @@ async def _mit_verbindung(client: TestClient, akte_id: str, genug: Nach) -> list
         return {"type": "http.disconnect"}
 
     async def send(nachricht: Message) -> None:
-        empfangen.extend(_ereignisse(nachricht.get("body", b"").decode()))
+        empfangen.extend(ereignisse(nachricht.get("body", b"").decode()))
         if genug(empfangen) and not schliessen.is_set():
             schliessen.set()
 
@@ -504,7 +504,7 @@ def test_s2_erlaubnis_endet_mitten_in_der_antwort(
 ) -> None:
     erlaube(client, akte_id)
     als(client, "jonas")
-    _einrichten(client, server, "jonas")
+    richte_chat_ein(client, server, "jonas")
 
     def tue() -> None:
         with umgebung.fabrik() as session:
@@ -650,7 +650,9 @@ def test_s1_weiterleitung_wird_nicht_verfolgt(
 # --- Erlaubnis an der Akte, im Chat und über MCP ------------------------------------------------
 
 
-def _einrichten(client: TestClient, server: Server, name: str) -> None:
+def richte_chat_ein(
+    client: TestClient, server: Server, name: str, modell: str | None = "modell-x"
+) -> None:
     antwort = client.put(
         Z,
         json={
@@ -661,10 +663,11 @@ def _einrichten(client: TestClient, server: Server, name: str) -> None:
         },
     )
     assert antwort.status_code == 200, antwort.text
-    assert client.put(f"{Z}/modell", json={"modell": "modell-x"}).status_code == 200
+    if modell is not None:
+        assert client.put(f"{Z}/modell", json={"modell": modell}).status_code == 200
 
 
-def _teile(client: TestClient, umgebung: Umgebung, akte_id: str, stufe: str = "bearbeiten") -> None:
+def teile(client: TestClient, umgebung: Umgebung, akte_id: str, stufe: str = "bearbeiten") -> None:
     """In ``haushalt_getrennt`` für ``jonas`` freigeben."""
     with umgebung.fabrik() as session:
         session.execute(text("UPDATE haushalt SET betriebsart = 'haushalt_getrennt'"))
@@ -680,9 +683,9 @@ def test_freigegebene_akte_nur_mit_erlaubnis_im_chat(
     client: TestClient, umgebung: Umgebung, server: Server, akte_id: str, getrennt: bool
 ) -> None:
     if getrennt:
-        _teile(client, umgebung, akte_id)
+        teile(client, umgebung, akte_id)
     als(client, "jonas")
-    _einrichten(client, server, "jonas")
+    richte_chat_ein(client, server, "jonas")
     # Er sieht die Akte in der Oberfläche, aber sein Sprachmodell nicht.
     assert client.get(f"{V}/akten/{akte_id}").json()["sprachmodell_andere"] is False
     assert stand(client, akte_id)["erlaubt"] is False
@@ -711,7 +714,7 @@ def test_freigegebene_akte_nur_mit_erlaubnis_ueber_mcp(
     client: TestClient, umgebung: Umgebung, akte_id: str, getrennt: bool
 ) -> None:
     if getrennt:
-        _teile(client, umgebung, akte_id)
+        teile(client, umgebung, akte_id)
     als(client, "jonas")
     with umgebung.fabrik() as session:
         jonas = uuid.UUID(benutzer_id(client, "jonas"))
@@ -744,10 +747,10 @@ def test_freigegebene_akte_nur_mit_erlaubnis_ueber_mcp(
 def test_nur_mit_recht_zu_bearbeiten_ein_vorschlag(
     client: TestClient, umgebung: Umgebung, server: Server, akte_id: str
 ) -> None:
-    _teile(client, umgebung, akte_id, "lesen")
+    teile(client, umgebung, akte_id, "lesen")
     erlaube(client, akte_id)
     als(client, "jonas")
-    _einrichten(client, server, "jonas")
+    richte_chat_ein(client, server, "jonas")
     wiedervorlage = {
         "bezug": "akte",
         "betreff": "Beleg suchen",
@@ -795,7 +798,7 @@ def test_verlauf_sieht_nur_die_eigene_person(
     # An einer anderen Akte gibt es das Gespräch nicht, auch nicht für seine Person.
     assert client.get(f"{V}/akten/{andere_akte}/chat/{gespraech}").status_code == 404
     als(client, "jonas")
-    _einrichten(client, server, "jonas")
+    richte_chat_ein(client, server, "jonas")
     assert stand(client, akte_id)["gespraeche"] == []
     pfad = f"{V}/akten/{akte_id}/chat/{gespraech}"
     assert client.get(pfad).status_code == 404
@@ -808,10 +811,10 @@ def test_verlauf_sieht_nur_die_eigene_person(
 def test_ohne_recht_an_der_akte_kein_verlauf(
     client: TestClient, umgebung: Umgebung, server: Server, akte_id: str
 ) -> None:
-    _teile(client, umgebung, akte_id)
+    teile(client, umgebung, akte_id)
     erlaube(client, akte_id)
     als(client, "jonas")
-    _einrichten(client, server, "jonas")
+    richte_chat_ein(client, server, "jonas")
     server.antwortet(sagt())
     gespraech = sende(client, akte_id)[0]["gespraech_id"]
     als(client, ANMELDENAME)
@@ -857,7 +860,7 @@ def test_verlauf_verschwindet_mit_der_person_und_bleibt_sonst_lesbar(
     server.antwortet(sagt(), sagt("Für Jonas."))
     bleibt = sende(client, akte_id)[0]["gespraech_id"]
     als(client, "jonas")
-    _einrichten(client, server, "jonas")
+    richte_chat_ein(client, server, "jonas")
     sende(client, akte_id)
     als(client, ANMELDENAME)
     with umgebung.fabrik() as session:
@@ -903,7 +906,7 @@ def test_schluessel_und_inhalte_weder_in_antworten_noch_in_protokollen(
         als_json({"error": {"message": f"Invalid key {SCHLUESSEL}"}}, 401),
     )
     erste = roh(client, akte_id)
-    gespraech = _ereignisse(erste.text)[0]["gespraech_id"]
+    gespraech = ereignisse(erste.text)[0]["gespraech_id"]
     zweite = roh(client, akte_id, gespraech=gespraech)
     verlauf = client.get(f"{V}/akten/{akte_id}/chat/{gespraech}")
     for antwort in (erste, zweite, verlauf, client.get(f"{V}/akten/{akte_id}/chat")):

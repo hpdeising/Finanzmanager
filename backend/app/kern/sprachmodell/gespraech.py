@@ -66,6 +66,8 @@ class Werkzeugangabe:
 
 
 Medientyp = Literal["application/pdf", "image/jpeg", "image/png"]
+# Anbieter, deren Dokumentation ein PDF in einer Nachricht vorsieht (E-67).
+PDF_ANBIETER: Final[frozenset[Anbieter]] = frozenset({"anthropic", "mistral", "openai"})
 
 
 @dataclass(frozen=True, slots=True)

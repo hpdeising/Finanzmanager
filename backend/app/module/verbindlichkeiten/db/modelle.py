@@ -96,6 +96,8 @@ VORSCHLAG_INHALT: Final = 262_144
 CHATROLLEN: Final = ("person", "modell")
 CHATSTAENDE: Final = ("vollstaendig", "abgebrochen", "fehlgeschlagen")
 CHAT_INHALT: Final = 1_300_000
+# Höchstlänge des verschlüsselten Ergebnisses eines ausgelesenen Schreibens in Byte (E-67).
+AUSLESUNG_ERGEBNIS: Final = 1_000_000
 
 
 def werte_in(spalte: str, werte: Iterable[str]) -> str:
@@ -886,6 +888,47 @@ class ChatNachricht(Basis):
     stand: Mapped[str] = mapped_column(Text)
     eingabe_token: Mapped[int | None] = mapped_column(BigInteger)
     ausgabe_token: Mapped[int | None] = mapped_column(BigInteger)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class AuslesungZeile(Basis):
+    """Geprüftes Ergebnis aus dem Auslesen eines Schreibens (Kap. 4.5, 11.1; E-67, Migration
+    0042).
+
+    ``ergebnis`` ist JSON, verschlüsselt mit dem DEK (E-62; angemeldet in ``db.texte``). Nur die
+    Person sieht es, die das Dokument ausgelesen hat, bis sie die Prüfung abschließt oder
+    verwirft. Mit dem Dokument, der Akte und der Person verschwindet es.
+    """
+
+    __tablename__ = "auslesung"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["haushalt_id", "akte_id"], ["akte.haushalt_id", "akte.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["akte_id", "dokument_id"],
+            ["akte_dokument.akte_id", "akte_dokument.dokument_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["benutzer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(
+            f"octet_length(ergebnis) BETWEEN {_UEBERHANG + 1} AND {AUSLESUNG_ERGEBNIS}",
+            name="ergebnis_laenge",
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    akte_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    dokument_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    ergebnis: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

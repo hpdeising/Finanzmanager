@@ -49,10 +49,11 @@ def jahressatz(regel: Zinsregel, tag: date, reihe: Basiszinsreihe) -> Jahressatz
             raise ValueError(msg)
         return Jahressatz(None, regel.satz)
     basiszins = reihe.satz_am(tag)
-    return Jahressatz(basiszins, max(basiszins + _aufschlag(regel), NULL))
+    return Jahressatz(basiszins, max(basiszins + aufschlag_der_regel(regel), NULL))
 
 
-def _aufschlag(regel: Zinsregel) -> Decimal:
+def aufschlag_der_regel(regel: Zinsregel) -> Decimal:
+    """Aufschlag auf den Basiszinssatz in Prozentpunkten, nur bei basiszinsabhängigen Regeln."""
     if regel.typ is Zinsregeltyp.GESETZLICH_288_1:
         return AUFSCHLAG_288_1
     if regel.typ is Zinsregeltyp.GESETZLICH_288_2:
