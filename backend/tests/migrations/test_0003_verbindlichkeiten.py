@@ -135,7 +135,7 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, recht: str
         ("entstanden_am", True),
         ("faellig_am", True),
         ("kenntnis_am", True),
-        ("ursprungsbetrag", False),
+        ("ursprungsbetrag", True),
         ("art", False),
         ("konto_id", False),
         ("kennung", False),
@@ -143,7 +143,8 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, recht: str
     ],
 )
 def test_bestandteil_nur_daten_aenderbar(owner_engine: Engine, spalte: str, erwartet: bool) -> None:
-    """Betrag, Art und Konto hängen am Ledger (Kap. 4.2, 4.3)."""
+    """Art und Konto hängen am Ledger (Kap. 4.2, 4.3). Den Betrag ändert seit Migration 0046 nur
+    das Berichtigen, zusammen mit Storno und Neubuchung."""
     zeilen = katalog(
         owner_engine,
         "SELECT has_column_privilege(:rolle, 'public.bestandteil', :spalte, 'UPDATE')",

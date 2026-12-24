@@ -8,7 +8,7 @@ Schreiben nicht sagt, bleibt in der Vorbelegung leer, etwa die Art von Kosten; d
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -111,6 +111,8 @@ class Pruefwert:
     stand: Stand
     in_akte: tuple[str, ...]
     vorbelegung: Vorbelegung | None
+    berichtigen: str | None = None
+    """Kennung des einen Bestandteils, von dem ein Betrag abweicht; er lässt sich berichtigen."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +148,8 @@ class Aktenstand:
     wiedervorlagen: Sequence[date]
     restschuld: Decimal | None
     """Restschuld am Tag des Schreibens; ``None`` ohne diesen Tag oder ohne Berechnung."""
+    vergeben: Sequence[str] = ()
+    """Kennungen stornierter und aufgeteilter Bestandteile; sie sind weiter belegt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,7 +201,7 @@ class _Abgleich:
         self._auslesung = ergebnis.auslesung
         self._belege = iter(ergebnis.belege)
         self._akte = akte
-        self._kennungen = {b.kennung for b in akte.bestandteile}
+        self._kennungen = {*akte.vergeben, *(b.kennung for b in akte.bestandteile)}
         self._gesehen: set[tuple[object, ...]] = set()
 
     def werte(self) -> list[Pruefwert]:
@@ -313,7 +317,7 @@ class _Abgleich:
             haupt=gruppe == "hauptforderung",
             mehrfach=self._mehrfach(gruppe, fund.betrag),
         )
-        return self._wert(
+        wert = self._wert(
             gruppe,
             als_euro_text(fund.betrag),
             fund,
@@ -327,6 +331,9 @@ class _Abgleich:
             ),
             fund.bezeichnung,
         )
+        if stand is Stand.ABWEICHEND and len(vorhanden) == 1:
+            return replace(wert, berichtigen=vorhanden[0].kennung)
+        return wert
 
     def _zinssatz(self, fund: Satzfund) -> Pruefwert:
         typ = Zinsregeltyp.BASISZINS_PLUS if fund.ueber_basiszins else Zinsregeltyp.FEST

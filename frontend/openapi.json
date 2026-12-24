@@ -1986,6 +1986,19 @@
             "title": "Kennung",
             "type": "string"
           },
+          "storniert_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei einem stornierten Bestandteil der Tag des Stornos; die Berechnung lässt ihn weg.",
+            "title": "Storniert Am"
+          },
           "zinsregeln": {
             "items": {
               "$ref": "#/components/schemas/ZinsregelSchema"
@@ -2004,6 +2017,71 @@
           "zinsregeln"
         ],
         "title": "BestandteilAusgabe",
+        "type": "object"
+      },
+      "BestandteilBerichtigung": {
+        "additionalProperties": false,
+        "description": "Angaben eines falsch erfassten Bestandteils ersetzen; Art und Zinsregeln bleiben.",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "entstanden_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entstanden Am"
+          },
+          "faellig_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faellig Am"
+          },
+          "kenntnis_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kenntnis Am"
+          },
+          "kennung": {
+            "description": "Kennung des Bestandteils.",
+            "minLength": 1,
+            "title": "Kennung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung",
+          "betrag",
+          "entstanden_am",
+          "faellig_am",
+          "kenntnis_am"
+        ],
+        "title": "BestandteilBerichtigung",
         "type": "object"
       },
       "BestandteilEingabe": {
@@ -2100,6 +2178,22 @@
           "inhalt"
         ],
         "title": "BestandteilEintrag",
+        "type": "object"
+      },
+      "BestandteilStorno": {
+        "additionalProperties": false,
+        "properties": {
+          "kennung": {
+            "description": "Kennung des Bestandteils.",
+            "minLength": 1,
+            "title": "Kennung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung"
+        ],
+        "title": "BestandteilStorno",
         "type": "object"
       },
       "Bestandteilart": {
@@ -9821,6 +9915,18 @@
           "beleg": {
             "$ref": "#/components/schemas/Beleg"
           },
+          "berichtigen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung des einen Bestandteils, von dem der Betrag abweicht.",
+            "title": "Berichtigen"
+          },
           "fundstelle": {
             "title": "Fundstelle",
             "type": "string"
@@ -9891,7 +9997,8 @@
           "beleg",
           "stand",
           "in_akte",
-          "vorbelegung"
+          "vorbelegung",
+          "berichtigen"
         ],
         "title": "PruefwertAusgabe",
         "type": "object"
@@ -20459,6 +20566,100 @@
           }
         },
         "summary": "Neuer Bestandteil",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/bestandteile/berichtigung": {
+      "post": {
+        "description": "Falsch erfassten Bestandteil berichtigen (Kap. 4.1); ab Stufe ``bearbeiten``.\n\nStorno der Buchung seines Betrags und Neubuchung in einer Transaktion.",
+        "operationId": "berichtige_einen_bestandteil_api_verbindlichkeiten_akten__akte_id__bestandteile_berichtigung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BestandteilBerichtigung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Berichtige Einen Bestandteil",
+        "tags": [
+          "verbindlichkeiten"
+        ]
+      }
+    },
+    "/api/verbindlichkeiten/akten/{akte_id}/bestandteile/storno": {
+      "post": {
+        "description": "Bestandteil stornieren, den es nie gab (Kap. 4.1); ab Stufe ``bearbeiten``.",
+        "operationId": "storniere_einen_bestandteil_api_verbindlichkeiten_akten__akte_id__bestandteile_storno_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akte_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Akte Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BestandteilStorno"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storniere Einen Bestandteil",
         "tags": [
           "verbindlichkeiten"
         ]

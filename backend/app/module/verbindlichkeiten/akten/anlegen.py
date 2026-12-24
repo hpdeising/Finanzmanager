@@ -18,11 +18,12 @@ Alle Funktionen schreiben ohne Commit.
 
 import uuid
 from collections.abc import Sequence
-from datetime import date, time
+from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.kern.geld import als_text, betrag
 from app.kern.haushalt import Haushalt
@@ -40,6 +41,7 @@ from app.kern.ledger import (
     lege_konto_an,
     storniere,
 )
+from app.kern.zeit import datum_text
 from app.module.verbindlichkeiten.akten.aktenzeichen import lege_aktenzeichen_an
 from app.module.verbindlichkeiten.akten.fehler import (
     AkteUnbekanntError,
@@ -257,6 +259,9 @@ def lege_zinsregel_an(
     if zeile is None:
         msg = "Diesen Bestandteil gibt es in der Akte nicht."
         raise EingabeUngueltigError(msg)
+    if kennung in stornierte_bestandteile(session, akte_id):
+        msg = "Dieser Bestandteil ist schon storniert oder aufgeteilt."
+        raise EingabeUngueltigError(msg)
     bisher = session.scalars(
         select(ZinsregelZeile).where(ZinsregelZeile.bestandteil_id == zeile.id)
     ).all()
@@ -318,14 +323,18 @@ def lege_bestandteil_an(
     akte = _offene_akte(session, akte_id)
     if akte.anrechnung == Anrechnungsregel.BGB_497.value:
         pruefe_regel(Aktenparameter(anrechnung=Anrechnungsregel.BGB_497), [bestandteil])
-    eroeffnet = akte.eroeffnet_am
     vorhanden = session.scalar(
         select(BestandteilZeile.id).where(
             BestandteilZeile.akte_id == akte_id, BestandteilZeile.kennung == bestandteil.kennung
         )
     )
     if vorhanden is not None:
-        msg = "Die Kennung gibt es in dieser Akte schon."
+        msg = (
+            "Einen stornierten Bestandteil mit dieser Kennung gibt es in der Akte schon. Wähle"
+            " eine andere."
+            if bestandteil.kennung in stornierte_bestandteile(session, akte_id)
+            else "Die Kennung gibt es in dieser Akte schon."
+        )
         raise EingabeUngueltigError(msg)
     konto = _verknuepfe(
         session, akte, f"verbindlichkeiten.{bestandteil.art.value}", "passiv", bestandteil.kennung
@@ -344,28 +353,182 @@ def lege_bestandteil_an(
     session.flush()
     for regel in bestandteil.zinsregeln:
         _speichere_zinsregel(session, akte, zeile, regel)
+    _buche_bestandteil(session, akte, zeile)
+    return zeile.id
+
+
+def _buche_bestandteil(session: Session, akte: Akte, zeile: BestandteilZeile) -> None:
+    """Ursprungsbetrag des Bestandteils buchen (Kap. 4.3, E-26)."""
     neue_kosten = (
-        bestandteil.art.gruppe is Gruppe.KOSTEN
-        and bestandteil.entstanden_am is not None
-        and bestandteil.entstanden_am > eroeffnet
+        Bestandteilart(zeile.art).gruppe is Gruppe.KOSTEN
+        and zeile.entstanden_am is not None
+        and zeile.entstanden_am > akte.eroeffnet_am
     )
     gegen = _konto_mit_rolle(
         session, akte.haushalt_id, (KOSTENAUFWAND if neue_kosten else EROEFFNUNG)[0]
     )
-    wertstellung = bestandteil.entstanden_am or eroeffnet
+    wertstellung = zeile.entstanden_am or akte.eroeffnet_am
     buche(
         session,
         haushalt_id=akte.haushalt_id,
         art=ART_KOSTEN if neue_kosten else ART_ENTSTEHUNG,
         wertstellung=wertstellung,
         postings=[
-            PostingEingabe(gegen.id, bestandteil.betrag),
-            PostingEingabe(konto.id, -bestandteil.betrag),
+            PostingEingabe(gegen.id, zeile.ursprungsbetrag),
+            PostingEingabe(zeile.konto_id, -zeile.ursprungsbetrag),
         ],
-        buchungsdatum=buchungsdatum(session, akte_id, wertstellung),
+        buchungsdatum=buchungsdatum(session, akte.id, wertstellung),
     )
     session.flush()
-    return zeile.id
+
+
+def stornierte_bestandteile(session: Session, akte_id: uuid.UUID) -> dict[str, datetime]:
+    """Kennungen der Bestandteile, deren Betrag nicht mehr gebucht ist, mit dem Zeitpunkt des
+    letzten Stornos (Kap. 4.1). Das ergibt sich aus dem Ledger und wird nicht gespeichert.
+
+    Auch eine aufgeteilte Nebenforderung (E-65) ist hier dabei, ebenso jeder Bestandteil einer
+    als irrtümlich angelegt geschlossenen Akte (E-46).
+    """
+    storno = aliased(Buchung)
+    zeilen = session.execute(
+        select(BestandteilZeile.kennung, func.max(storno.erfasst_am))
+        .join(Posting, Posting.konto_id == BestandteilZeile.konto_id)
+        .join(Buchung, Buchung.id == Posting.buchung_id)
+        .outerjoin(storno, storno.storno_von == Buchung.id)
+        .where(BestandteilZeile.akte_id == akte_id, Buchung.art.in_([ART_ENTSTEHUNG, ART_KOSTEN]))
+        .group_by(BestandteilZeile.kennung)
+        .having(func.bool_and(storno.id.is_not(None)))
+    )
+    return {zeile[0]: zeile[1] for zeile in zeilen}
+
+
+def _geltender_bestandteil(
+    session: Session, akte_id: uuid.UUID, kennung: str
+) -> tuple[BestandteilZeile, Buchung]:
+    """Bestandteil mit der Buchung seines Betrags; gesperrt bis zum Ende der Transaktion.
+
+    Raises:
+        EingabeUngueltigError: wenn es ihn in der Akte nicht gibt oder er schon storniert oder
+            aufgeteilt ist.
+    """
+    zeile = session.scalars(
+        select(BestandteilZeile)
+        .where(BestandteilZeile.akte_id == akte_id, BestandteilZeile.kennung == kennung)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if zeile is None:
+        msg = "Diesen Bestandteil gibt es in der Akte nicht."
+        raise EingabeUngueltigError(msg)
+    storno = aliased(Buchung)
+    buchung = session.scalars(
+        select(Buchung)
+        .join(Posting, Posting.buchung_id == Buchung.id)
+        .where(
+            Posting.konto_id == zeile.konto_id,
+            Buchung.art.in_([ART_ENTSTEHUNG, ART_KOSTEN]),
+            ~exists().where(storno.storno_von == Buchung.id),
+        )
+    ).one_or_none()
+    if buchung is None:
+        msg = "Dieser Bestandteil ist schon storniert oder aufgeteilt."
+        raise EingabeUngueltigError(msg)
+    return zeile, buchung
+
+
+def _pruefe_ohne_erlass(session: Session, akte_id: uuid.UUID, kennung: str) -> None:
+    """Nennt ein Erlass den Bestandteil, wäre offen, was er danach noch erlässt (E-58)."""
+    genannt = session.scalars(
+        select(EreignisZeile).where(
+            EreignisZeile.akte_id == akte_id, EreignisZeile.typ == Ereignistyp.ERLASS.value
+        )
+    )
+    if any(kennung in e.details.get("bestandteile", ()) for e in genannt):
+        msg = (
+            "Ein Erlass nennt diesen Bestandteil. Lösche den Erlass zuerst und erfasse ihn"
+            " danach neu."
+        )
+        raise EingabeUngueltigError(msg)
+
+
+def _storniere_entstehung(session: Session, akte_id: uuid.UUID, buchung: Buchung) -> None:
+    """Storno wie bei einer Zahlung, auch im festgeschriebenen Zeitraum (Kap. 4.1, E-26)."""
+    storniere(
+        session,
+        buchung_id=buchung.id,
+        buchungsdatum=buchungsdatum(session, akte_id, buchung.wertstellung),
+    )
+    session.flush()
+
+
+def berichtige_bestandteil(
+    session: Session,
+    *,
+    akte_id: uuid.UUID,
+    kennung: str,
+    betrag: Decimal,
+    entstanden_am: date | None,
+    faellig_am: date | None,
+    kenntnis_am: date | None,
+) -> None:
+    """Falsch erfassten Bestandteil berichtigen (Kap. 4.1, 4.3, E-26).
+
+    Ändert sich der Betrag oder der Tag der Entstehung, wird die Buchung des Betrags storniert
+    und neu gebucht, auf demselben Konto. Kennung, Art und Zinsregeln bleiben. Was dadurch in
+    einem festgeschriebenen Zeitraum anders zu rechnen ist, gleicht die nächste Festschreibung
+    aus (E-25).
+
+    Raises:
+        AkteUnbekanntError: bei unbekannter Akte.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
+        EingabeUngueltigError: wenn es den Bestandteil nicht gibt, er storniert oder aufgeteilt
+            ist, ein Erlass ihn nennt, der Betrag nicht positiv ist oder eine Zinsregel vor dem
+            neuen Tag der Entstehung beginnt.
+    """
+    akte = _offene_akte(session, akte_id)
+    zeile, buchung = _geltender_bestandteil(session, akte_id, kennung)
+    art = Bestandteilart(zeile.art)
+    Bestandteil(kennung, art, betrag, (), entstanden_am, faellig_am=faellig_am)
+    neu_gebucht = betrag != zeile.ursprungsbetrag or entstanden_am != zeile.entstanden_am
+    if neu_gebucht:
+        _pruefe_ohne_erlass(session, akte_id, kennung)
+    if entstanden_am is not None and entstanden_am != zeile.entstanden_am:
+        beginn = session.scalar(
+            select(func.min(ZinsregelZeile.ab)).where(ZinsregelZeile.bestandteil_id == zeile.id)
+        )
+        if beginn is not None and beginn < entstanden_am:
+            msg = (
+                f"Die Zinsen beginnen am {datum_text(beginn)}, vor dem neuen Tag der Entstehung."
+                " Storniere den Bestandteil und lege ihn mit den richtigen Zinsen neu an."
+            )
+            raise EingabeUngueltigError(msg)
+    if neu_gebucht:
+        _storniere_entstehung(session, akte_id, buchung)
+    zeile.ursprungsbetrag = betrag
+    zeile.entstanden_am = entstanden_am
+    zeile.faellig_am = faellig_am
+    zeile.kenntnis_am = kenntnis_am
+    session.flush()
+    if neu_gebucht:
+        _buche_bestandteil(session, akte, zeile)
+
+
+def storniere_bestandteil(session: Session, *, akte_id: uuid.UUID, kennung: str) -> None:
+    """Bestandteil stornieren, den es nie gab (Kap. 4.1, E-26).
+
+    Er bleibt mit seinen Buchungen sichtbar; die Berechnung lässt ihn samt seinen Zinsen weg.
+    Schon festgeschriebene Zinsen und Anrechnungen gleicht die nächste Festschreibung aus (E-25).
+
+    Raises:
+        AkteUnbekanntError: bei unbekannter Akte.
+        AkteGesperrtError: wenn die Akte als irrtümlich angelegt geschlossen ist (E-46).
+        EingabeUngueltigError: wenn es den Bestandteil nicht gibt, er schon storniert oder
+            aufgeteilt ist oder ein Erlass ihn nennt.
+    """
+    _offene_akte(session, akte_id)
+    _, buchung = _geltender_bestandteil(session, akte_id, kennung)
+    _pruefe_ohne_erlass(session, akte_id, kennung)
+    _storniere_entstehung(session, akte_id, buchung)
 
 
 def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis) -> uuid.UUID:
@@ -411,6 +574,9 @@ def erfasse_ereignis(session: Session, *, akte_id: uuid.UUID, ereignis: Ereignis
         ).all()
         if len(set(bekannt)) != len(ereignis.bestandteile):
             msg = "Ein Bestandteil des Erlasses gehört nicht zur Akte."
+            raise EingabeUngueltigError(msg)
+        if not stornierte_bestandteile(session, akte_id).keys().isdisjoint(bekannt):
+            msg = "Ein Bestandteil des Erlasses ist storniert oder aufgeteilt."
             raise EingabeUngueltigError(msg)
     return _schreibe(session, akte_id, ereignis)
 
@@ -622,16 +788,8 @@ def teile_nebenforderung_auf(
     if sum((t.betrag for t in teile), start=betrag("0")) != zeile.ursprungsbetrag:
         msg = "Die Teile ergeben zusammen nicht den Betrag der Nebenforderung."
         raise EingabeUngueltigError(msg)
-    buchung_id = session.scalars(
-        select(Buchung.id)
-        .join(Posting, Posting.buchung_id == Buchung.id)
-        .where(
-            Posting.konto_id == zeile.konto_id,
-            Buchung.art == ART_ENTSTEHUNG,
-            Buchung.storno_von.is_(None),
-        )
-    ).one()
-    storniere(session, buchung_id=buchung_id)
+    _, buchung = _geltender_bestandteil(session, akte_id, kennung)
+    storniere(session, buchung_id=buchung.id)
     ereignis_id = _schreibe(
         session,
         akte_id,

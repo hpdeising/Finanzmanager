@@ -186,7 +186,8 @@ def festschreibe(
             inhalt.parameter, inhalt.bestandteile, inhalt.zahlungen, tag, reihe, inhalt.erlasse
         ),
         _gebucht(session, akte_id, konten),
-        [b.kennung for b in inhalt.bestandteile],
+        # Auch stornierte: Was für sie gebucht ist, nimmt eine Korrekturbuchung zurück (E-25).
+        konten.kennungen,
     )
 
     festschreibung = Festschreibung(akte_id=akte_id, stichtag=stichtag)

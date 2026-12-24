@@ -222,6 +222,9 @@ class PruefwertAusgabe(BaseModel):
     vorbelegung: AuslesenVorbelegung | None = Field(
         description="Null, wenn sich dieser Wert nicht übernehmen lässt."
     )
+    berichtigen: str | None = Field(
+        description="Kennung des einen Bestandteils, von dem der Betrag abweicht."
+    )
 
 
 class SummeAusgabe(BaseModel):
@@ -529,6 +532,7 @@ def _aktenstand(
         aktenzeichen=[z.aktenzeichen for z in inhalt.kopf.aktenzeichen],
         datum_schreiben=zuordnung.datum_schreiben,
         bestandteile=inhalt.bestandteile,
+        vergeben=[b.kennung for b, _ in (*inhalt.aufgeteilt, *inhalt.storniert)],
         zahlungen=inhalt.zahlungen,
         wiedervorlagen=[
             w.wiedervorlage.faellig_am

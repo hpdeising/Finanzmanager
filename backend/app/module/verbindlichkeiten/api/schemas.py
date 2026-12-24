@@ -526,6 +526,11 @@ class BestandteilAusgabe(BaseModel):
         description="Bei einer aufgeteilten Nebenforderung der Tag der Aufteilung; die "
         "Berechnung lässt sie weg (E-65).",
     )
+    storniert_am: date | None = Field(
+        default=None,
+        description="Bei einem stornierten Bestandteil der Tag des Stornos; die Berechnung "
+        "lässt ihn weg.",
+    )
 
 
 class EreignisAusgabe(BaseModel):
@@ -771,6 +776,20 @@ class FehlendeAngabeAusgabe(BaseModel):
     bestandteil: str | None = Field(description="Kennung des Bestandteils, dem sie fehlt.")
     titel_id: uuid.UUID | None = Field(description="Titel, dem sie fehlt.")
     ereignis_id: uuid.UUID | None = Field(description="Ereignis, dem sie fehlt.")
+
+
+class BestandteilBerichtigung(_Eingabe):
+    """Angaben eines falsch erfassten Bestandteils ersetzen; Art und Zinsregeln bleiben."""
+
+    kennung: str = Field(min_length=1, description="Kennung des Bestandteils.")
+    betrag: Betragstext
+    entstanden_am: date | None
+    faellig_am: date | None
+    kenntnis_am: date | None
+
+
+class BestandteilStorno(_Eingabe):
+    kennung: str = Field(min_length=1, description="Kennung des Bestandteils.")
 
 
 class AufteilungEingabe(_Eingabe):

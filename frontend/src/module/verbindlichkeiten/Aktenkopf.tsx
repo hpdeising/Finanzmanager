@@ -29,7 +29,7 @@ import { Ampel, restTage } from "./Ampel";
 import { DokumentHochladen } from "./Dokumente";
 import { EreignisFormular, ZahlungFormular } from "./formulare";
 import { eingabe, Formular, leererEntwurf, type Entwurf } from "./Schriftverkehr";
-import { BESTANDTEILART, EREIGNISTYP, MERKMAL, STATUS } from "./texte";
+import { BESTANDTEILART, EREIGNISTYP, gilt, MERKMAL, STATUS } from "./texte";
 import { NeueWiedervorlage } from "./Wiedervorlagen";
 
 type Seite = Schemas["AkteSeite"];
@@ -301,7 +301,7 @@ function NeuerSchriftverkehr({
 /** Knöpfe zum Erfassen; jedes Formular öffnet erst auf Klick als Dialog. */
 function Knopfleiste({ akte, lade }: { akte: Seite; lade: () => void }) {
   const id = akte.id;
-  const geltend = akte.bestandteile.filter((t) => !t.aufgeteilt_am);
+  const geltend = akte.bestandteile.filter(gilt);
   const nachSpeichern = (schliessen: () => void) => () => {
     schliessen();
     lade();

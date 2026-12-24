@@ -9,6 +9,7 @@ from app.module.verbindlichkeiten.akten.aktenzeichen import (
     loesche_aktenzeichen,
 )
 from app.module.verbindlichkeiten.akten.anlegen import (
+    berichtige_bestandteil,
     erfasse_ereignis,
     erfasse_zahlung,
     lege_akte_an,
@@ -20,6 +21,7 @@ from app.module.verbindlichkeiten.akten.anlegen import (
     markiere_vollstaendig,
     schliesse_erledigt_uebernommen,
     setze_oeffentlich_rechtlich,
+    storniere_bestandteil,
     storniere_zahlung,
     teile_nebenforderung_auf,
 )
@@ -228,6 +230,7 @@ __all__ = [
     "aktendokument",
     "aktenzeichen_der_akten",
     "anzahl_dokumente",
+    "berichtige_bestandteil",
     "dokumente_am_glaeubiger",
     "dokumente_der_akte",
     "eintraege_am_glaeubiger",
@@ -294,6 +297,7 @@ __all__ = [
     "schreibe_aktentexte",
     "setze_oeffentlich_rechtlich",
     "sichtbar",
+    "storniere_bestandteil",
     "storniere_zahlung",
     "stufe",
     "stufen",
