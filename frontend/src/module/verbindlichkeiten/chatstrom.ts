@@ -10,17 +10,17 @@ export const UNTERBROCHEN =
   "Die Verbindung ist abgebrochen. Was bis dahin ankam, steht im Verlauf.";
 
 /** Ein Block des Datenstroms; Lebenszeichen und Leeres ergeben null. */
-function ereignis(block: string): ChatEreignis | null {
+function ereignis<T>(block: string): T | null {
   const daten = block
     .split("\n")
     .filter((zeile) => zeile.startsWith("data: "))
     .map((zeile) => zeile.slice("data: ".length))
     .join("\n");
-  return daten === "" ? null : (JSON.parse(daten) as ChatEreignis);
+  return daten === "" ? null : (JSON.parse(daten) as T);
 }
 
 /** Ereignisse aus dem Körper der Antwort, auch wenn ein Block oder Zeichen geteilt ankommt. */
-export async function* lies(koerper: ReadableStream<Uint8Array>): AsyncGenerator<ChatEreignis> {
+export async function* lies<T>(koerper: ReadableStream<Uint8Array>): AsyncGenerator<T> {
   const leser = koerper.getReader();
   const text = new TextDecoder();
   let rest = "";
@@ -31,7 +31,7 @@ export async function* lies(koerper: ReadableStream<Uint8Array>): AsyncGenerator
       const bloecke = rest.split("\n\n");
       rest = bloecke.pop() ?? "";
       for (const block of bloecke) {
-        const gelesen = ereignis(block);
+        const gelesen = ereignis<T>(block);
         if (gelesen !== null) yield gelesen;
       }
       if (done) return;
@@ -67,7 +67,7 @@ export async function sende(
     if (error || !data) {
       return fehlertext(error);
     }
-    for await (const gelesen of lies(data as ReadableStream<Uint8Array>)) {
+    for await (const gelesen of lies<ChatEreignis>(data as ReadableStream<Uint8Array>)) {
       empfange(gelesen);
       if (gelesen.art === "ende") return null;
     }

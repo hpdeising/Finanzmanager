@@ -124,7 +124,7 @@ describe("lies", () => {
       },
     });
     const gelesen: ChatEreignis[] = [];
-    for await (const e of lies(koerper)) gelesen.push(e);
+    for await (const e of lies<ChatEreignis>(koerper)) gelesen.push(e);
     expect(gelesen).toEqual([BEGINN, { art: "text", text: "Größe 5 €" }]);
   });
 });

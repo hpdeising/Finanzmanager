@@ -1920,6 +1920,175 @@ async function chatAblauf(browser) {
   }
 }
 
+/** Erfundenes Schreiben mit seinem ausgelesenen Ergebnis (E-67); nur im Browser nachgebildet. */
+const AUSLESEN = {
+  dokument: {
+    id: "31111111-2222-4333-8444-555555555555",
+    art: "png",
+    dateiname: "Schreiben Muster Inkasso.png",
+    groesse: 184320,
+    angelegt_am: "2026-12-24T09:00:00Z",
+    belegt: [],
+    entwurf: false,
+    bezeichnung: null,
+    bezeichnung_nicht_lesbar: false,
+    datum_schreiben: null,
+    versendet_am: null,
+    gegenstandslos: false,
+  },
+  auslesung: {
+    id: "41111111-2222-4333-8444-555555555555",
+    dokument_id: "31111111-2222-4333-8444-555555555555",
+    angelegt_am: "2026-12-24T09:05:00Z",
+  },
+  vorschau: {
+    dateiname: "Schreiben Muster Inkasso.png",
+    seiten: 1,
+    weise: "bild",
+    ohne_text: [],
+    anbieter: "anderer",
+    adresse: "http://host.docker.internal:11434/v1",
+    modell: "beispielmodell",
+    hindernis: null,
+    einrichten: false,
+    abgrenzung: "Antworten eines Sprachmodells sind keine Rechtsberatung.",
+  },
+  brief: `<body style="font:18px serif;margin:48px;line-height:1.5"><p>Muster Inkasso GmbH<br>
+    Beispielweg 1, 12345 Musterstadt</p><p>Aktenzeichen: MI 4711/26<br>1. Februar 2026</p>
+    <h2>Forderungsaufstellung</h2><p>Hauptforderung 1.000,00 EUR<br>Mahnkosten 20,00 EUR<br>
+    Gesamt 1.030,00 EUR</p><p>Zinsen: 5 Prozentpunkte über dem Basiszinssatz seit 03.04.2025</p>
+    <p>Bitte zahlen Sie bis zum 31.03.2026.</p></body>`,
+  werte: [
+    ["absender", "Muster Inkasso GmbH", "gleich", "Muster Inkasso GmbH", null],
+    [
+      "aktenzeichen",
+      "MI 4711/26",
+      "neu",
+      "Aktenzeichen: MI 4711/26",
+      { art: "aktenzeichen", stelle: "vertreter", aktenzeichen: "MI 4711/26" },
+    ],
+    [
+      "hauptforderung",
+      "1.000,00 €",
+      "abweichend",
+      "Hauptforderung 1.000,00 EUR",
+      {
+        art: "bestandteil",
+        kennung: "Hauptforderung (2)",
+        bestandteilart: "hauptforderung",
+        betrag: "1000.00",
+      },
+    ],
+    [
+      "kosten",
+      "20,00 €",
+      "neu",
+      "Mahnkosten 20,00 EUR",
+      { art: "bestandteil", kennung: "Mahnkosten", betrag: "20.00" },
+    ],
+    [
+      "zinssatz",
+      "5 Prozentpunkte über dem Basiszinssatz",
+      "neu",
+      "5 Prozentpunkte über dem Basiszinssatz seit 03.04.2025",
+      {
+        art: "zinsregel",
+        kennung: "Hauptforderung (2)",
+        zinsregeltyp: "basiszins_plus",
+        satz: "5",
+        ab: "2025-04-03",
+      },
+    ],
+    [
+      "frist",
+      "31.03.2026",
+      "neu",
+      "Bitte zahlen Sie bis zum 31.03.2026.",
+      {
+        art: "wiedervorlage",
+        kategorie: "frist_gegenseite",
+        betreff: "Frist aus dem Schreiben vom 01.02.2026",
+        tag: "2026-03-31",
+        notiz: "Zahlung",
+      },
+    ],
+  ],
+};
+
+/** Vorbelegung, wie sie die Schnittstelle liefert: alle Felder, ohne Angabe null. */
+const VORBELEGUNG_LEER = Object.fromEntries(
+  [
+    ...["kennung", "bestandteilart", "betrag", "tag", "zinsregeltyp", "satz", "ab", "bis"],
+    ...["stelle", "aktenzeichen", "kategorie", "betreff", "notiz"],
+  ].map((feld) => [feld, null]),
+);
+
+/**
+ * Schreiben auslesen (E-67): Knopf am Dokument, Freigabe und Prüfansicht mit zwei gewählten
+ * Werten. Ein Sprachmodell gibt es in der CI nicht; die Antworten der Schnittstelle dazu bildet
+ * das Skript nur im Browser nach.
+ */
+async function auslesenAblauf(browser) {
+  const { dokument, auslesung, vorschau, werte } = AUSLESEN;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await seite.setContent(AUSLESEN.brief);
+    const bild = await seite.screenshot();
+    let ausgelesen = false;
+    const antworte = (muster, json) =>
+      kontext.route(muster, (route) => route.fulfill({ json: json() }));
+    await antworte("**/api/verbindlichkeiten/akten/*/dokumente", () => [dokument]);
+    await antworte("**/api/verbindlichkeiten/akten/*/auslesungen", () =>
+      ausgelesen ? [auslesung] : [],
+    );
+    await antworte(`**/dokumente/${dokument.id}/auslesen`, () => vorschau);
+    await kontext.route(`**/dokumente/${dokument.id}/inhalt`, (route) =>
+      route.fulfill({ body: bild, contentType: "image/png" }),
+    );
+    await antworte(`**/auslesungen/${auslesung.id}`, () => ({
+      ...auslesung,
+      bestandteile: [],
+      summe: {
+        teile: "1020.00",
+        zahlungen: "0.00",
+        genannt: "1030.00",
+        differenz: "10.00",
+        stimmt: false,
+      },
+      werte: werte.map(([gruppe, wert, stand, fundstelle, vorbelegung]) => ({
+        gruppe,
+        wert,
+        zusatz: null,
+        seite: 1,
+        fundstelle,
+        beleg: "ungeprueft",
+        stand,
+        in_akte: stand === "abweichend" ? ["Hauptforderung: 900,00 €"] : [],
+        vorbelegung: vorbelegung && { ...VORBELEGUNG_LEER, ...vorbelegung },
+      })),
+    }));
+    await anmelden(seite);
+    const akte = await adresseDerAkte(seite);
+    await oeffne(seite, `${akte}/dokumente`, null);
+    await seite.getByRole("link", { name: /^Mit Sprachmodell auslesen/ }).waitFor();
+    await foto(seite, groesse, "akte-dokumente-auslesen");
+    await oeffne(seite, `${akte}/auslesen/${dokument.id}`, "Schreiben auslesen");
+    await seite.getByRole("button", { name: "Freigeben und auslesen" }).waitFor();
+    await foto(seite, groesse, "auslesen-freigabe");
+    ausgelesen = true;
+    await oeffne(seite, `${akte}/auslesen/${dokument.id}`, "Schreiben auslesen");
+    const wahl = seite.getByRole("checkbox");
+    await wahl.nth(1).check();
+    await wahl.nth(3).check();
+    await seite.getByRole("button", { name: "2 Werte übernehmen" }).waitFor();
+    await foto(seite, groesse, "auslesen-pruefen");
+    for (const text of konsole) {
+      melde(`Konsole beim Auslesen (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Größe des erfundenen Massenfalls: Akten ohne Zinsregel und offene Wiedervorlagen. */
 const MASSENFALL = { akten: 42, wiedervorlagen: 46, ueberfaellig: 40 };
 
@@ -2206,6 +2375,7 @@ async function alleSeiten(browser) {
   }
 
   await chatAblauf(browser);
+  await auslesenAblauf(browser);
   await uebersichtAblauf(browser, "uebersicht", false);
   await uebersichtAblauf(browser, "uebersicht-ohne-sicherung", true);
   await aktentexte(browser, akte);
