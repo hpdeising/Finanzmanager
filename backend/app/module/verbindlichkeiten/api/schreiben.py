@@ -42,7 +42,6 @@ from app.module.verbindlichkeiten.akten import (
     lege_aktendokument_an,
     pruefe_recht,
 )
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Glaeubiger, Vertreter
 from app.module.verbindlichkeiten.domain import (
     EingabeUngueltigError,
@@ -68,6 +67,7 @@ from app.module.verbindlichkeiten.schreiben import (
 )
 from app.module.verbindlichkeiten.status import status_berechnen
 from app.module.verbindlichkeiten.zuordnung import laufende_rate
+from app.rechenwerk.berechnung import berechne
 
 router = APIRouter(prefix="/api/verbindlichkeiten", tags=["verbindlichkeiten", "schreiben"])
 

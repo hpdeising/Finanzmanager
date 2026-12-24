@@ -44,8 +44,8 @@ from app.module.verbindlichkeiten.domain import (
 )
 from app.module.verbindlichkeiten.fristen import Fristart
 from app.module.verbindlichkeiten.status import Aufgabentyp, Merkmal, Status
-from app.module.verbindlichkeiten.verjaehrung import Fehlend, Verjaehrungsfall
 from app.module.verbindlichkeiten.zuordnung import Grund
+from app.rechenwerk.verjaehrung import Fehlend, Verjaehrungsfall
 
 
 class _Eingabe(BaseModel):

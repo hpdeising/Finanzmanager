@@ -1,47 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Fachbegriffe und Eingaben des Moduls Verbindlichkeiten."""
+"""Fachbegriffe und Eingaben des Moduls Verbindlichkeiten.
+
+Die Begriffe und Eingaben der Berechnung kommen aus dem Rechenwerk (``app/rechenwerk``, E-70)
+und stehen hier zusammen mit denen des Moduls.
+"""
 
 from app.module.verbindlichkeiten.domain.begriffe import (
-    Anrechnungsregel,
-    Bestandteilart,
-    Bestreitensumfang,
-    Ereignistyp,
-    Erlassumfang,
     Glaeubigerart,
-    Grund,
-    Gruppe,
     Nachweis,
-    Schriftrichtung,
     Stelle,
-    Tageszaehlung,
-    Teilerlass,
-    Teilung,
     Titelart,
-    Vergleichspartei,
     Vertreterart,
     Wiedervorlagekategorie,
-    Zahltag,
-    Zinsbeginn,
-    Zinsregeltyp,
 )
-from app.module.verbindlichkeiten.domain.eingaben import (
-    GRUPPEN_PFLICHT,
-    P27,
-    TEXT_LAENGE,
-    TITEL_EREIGNISSE,
-    UEBERNAHME_EREIGNISSE,
-    VERGLEICHSEREIGNISSE,
-    Aktenparameter,
-    Bestandteil,
-    Ereignis,
-    Erlass,
-    Zahlung,
-    Zinsregel,
-    erlasse_aus,
-    pruefe_regel,
-    vertreter_am,
-)
-from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
 from app.module.verbindlichkeiten.domain.oeffentlich import (
     HINWEIS_OEFFENTLICH_RECHTLICH,
     P26,
@@ -56,6 +27,7 @@ from app.module.verbindlichkeiten.domain.schriftverkehr import (
     Schriftverkehr,
     passt_zur_suche,
 )
+from app.module.verbindlichkeiten.domain.vertreter import vertreter_am
 from app.module.verbindlichkeiten.domain.wiedervorlage import (
     BETREFF_LAENGE,
     NOTIZ_WIEDERVORLAGE,
@@ -63,6 +35,38 @@ from app.module.verbindlichkeiten.domain.wiedervorlage import (
     Wiedervorlage,
     Wiedervorlagestand,
     stand_der_wiedervorlage,
+)
+from app.rechenwerk import (
+    GRUPPEN_PFLICHT,
+    P27,
+    TEXT_LAENGE,
+    TITEL_EREIGNISSE,
+    UEBERNAHME_EREIGNISSE,
+    VERGLEICHSEREIGNISSE,
+    Aktenparameter,
+    Anrechnungsregel,
+    Bestandteil,
+    Bestandteilart,
+    Bestreitensumfang,
+    EingabeUngueltigError,
+    Ereignis,
+    Ereignistyp,
+    Erlass,
+    Erlassumfang,
+    Grund,
+    Gruppe,
+    Schriftrichtung,
+    Tageszaehlung,
+    Teilerlass,
+    Teilung,
+    Vergleichspartei,
+    Zahltag,
+    Zahlung,
+    Zinsbeginn,
+    Zinsregel,
+    Zinsregeltyp,
+    erlasse_aus,
+    pruefe_regel,
 )
 
 __all__ = [

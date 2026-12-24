@@ -7,8 +7,8 @@ from decimal import Decimal
 import pytest
 
 from app.kern.stammdaten import Basiszinsreihe, StammdatenFehlenError
-from app.module.verbindlichkeiten.domain import Zinsregel, Zinsregeltyp
-from app.module.verbindlichkeiten.zinsen import jahressatz
+from app.rechenwerk import Zinsregel, Zinsregeltyp
+from app.rechenwerk.zinsen import jahressatz
 
 # Ausgedachte Reihe; den Satz -0,88 % nennt Kap. 5.2 Schritt 6 für 01.07.2016 bis 31.12.2022.
 REIHE = Basiszinsreihe.aus_daten(

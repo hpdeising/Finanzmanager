@@ -75,7 +75,6 @@ from app.module.verbindlichkeiten.akten import (
     vertreter_sichtbar,
 )
 from app.module.verbindlichkeiten.api import umwandlung
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import (
     Akte,
     EreignisZeile,
@@ -94,6 +93,7 @@ from app.module.verbindlichkeiten.uebernahme.modelle import (
     VertreterPaket,
     schriftstueck,
 )
+from app.rechenwerk.berechnung import berechne
 
 VERGEBEN: Final = (
     "Der Herkunftsschlüssel ist im Haushalt schon vergeben, an etwas, das diese Person nicht sieht."

@@ -46,7 +46,6 @@ from app.module.verbindlichkeiten.akten.fehler import (
 )
 from app.module.verbindlichkeiten.akten.irrtuemlich import pruefe_offen
 from app.module.verbindlichkeiten.akten.laden import Akteninhalt, lade_akte
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import (
     Akte,
     AkteKonto,
@@ -66,6 +65,7 @@ from app.module.verbindlichkeiten.festschreibung import (
 )
 from app.module.verbindlichkeiten.festschreibung import Konto as Festschreibungskonto
 from app.module.verbindlichkeiten.status import stand_uebernommen
+from app.rechenwerk.berechnung import berechne
 
 PRAEFIX: Final = "verbindlichkeiten."
 

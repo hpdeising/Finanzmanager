@@ -13,7 +13,7 @@ from datetime import date
 
 from app.kern.stammdaten import Feiertagskalender
 from app.module.verbindlichkeiten.domain import Ereignis, Ereignistyp
-from app.module.verbindlichkeiten.fristen.berechnung import (
+from app.rechenwerk.fristen import (
     Dauer,
     Einheit,
     Fristart,

@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Final
 
 from app.module.verbindlichkeiten.domain.begriffe import Wiedervorlagekategorie
-from app.module.verbindlichkeiten.domain.fehler import EingabeUngueltigError
+from app.rechenwerk import EingabeUngueltigError
 
 VORLAUF_WIEDERVORLAGE: Final = 7
 """So viele Tage vor dem Fälligkeitstag beginnt die Warnung (E-57)."""

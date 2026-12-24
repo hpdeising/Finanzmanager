@@ -9,8 +9,8 @@ from datetime import date
 
 import pytest
 
-from app.module.verbindlichkeiten.domain import Tageszaehlung
-from app.module.verbindlichkeiten.zinsen import tagesbasis, zinstage
+from app.rechenwerk import Tageszaehlung
+from app.rechenwerk.zinsen import tagesbasis, zinstage
 
 T = date
 

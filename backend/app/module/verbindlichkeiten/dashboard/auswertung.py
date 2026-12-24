@@ -16,10 +16,10 @@ from enum import StrEnum
 from typing import Final
 
 from app.kern.geld import runde_auf_cent, schneide_ab, teile
-from app.module.verbindlichkeiten.berechnung import Ergebnis
 from app.module.verbindlichkeiten.domain import Aktenparameter, Ereignistyp, Zahltag, Zahlung
 from app.module.verbindlichkeiten.fristen import Frist, Fristart
 from app.module.verbindlichkeiten.status import Aufgabe, Merkmal, Status, Statusergebnis
+from app.rechenwerk.berechnung import Ergebnis
 
 HUNDERT: Final = Decimal(100)
 # „Pro Monat“ heißt hier: 30 Zinstage beim heutigen Stand (Annahme, siehe zinszuwachs_pro_monat).

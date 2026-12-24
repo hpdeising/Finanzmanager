@@ -14,7 +14,6 @@ from decimal import Decimal
 import pytest
 
 from app.kern.stammdaten import lade_basiszinsreihe, lade_feiertagskalender
-from app.module.verbindlichkeiten.berechnung import Ergebnis, berechne
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Bestandteil,
@@ -27,7 +26,8 @@ from app.module.verbindlichkeiten.domain import (
 )
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
 from app.module.verbindlichkeiten.status import Merkmal, laufendes_bestreiten, status_berechnen
-from app.module.verbindlichkeiten.verjaehrung import verjaehrung_berechnen
+from app.rechenwerk.berechnung import Ergebnis, berechne
+from app.rechenwerk.verjaehrung import verjaehrung_berechnen
 
 T = date
 D = Decimal

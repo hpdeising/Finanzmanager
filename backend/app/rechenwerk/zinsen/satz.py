@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.kern.stammdaten import Basiszinsreihe
-from app.module.verbindlichkeiten.domain import Zinsregel, Zinsregeltyp
+from app.rechenwerk import Zinsregel, Zinsregeltyp
 
 # Aufschläge in Prozentpunkten laut Kap. 5.2, Tabelle. Rechtsregeln, keine Stammdaten.
 AUFSCHLAG_288_1 = Decimal(5)  # § 288 Abs. 1 S. 2 BGB

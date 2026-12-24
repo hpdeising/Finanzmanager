@@ -34,7 +34,6 @@ from app.module.verbindlichkeiten.akten import (
     schliesse_erledigt_uebernommen,
     teile_nebenforderung_auf,
 )
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import BestandteilZeile, EreignisZeile
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
@@ -50,6 +49,7 @@ from app.module.verbindlichkeiten.domain import (
     Zahlung,
 )
 from app.module.verbindlichkeiten.status import Merkmal, status_berechnen
+from app.rechenwerk.berechnung import berechne
 from tests.module.verbindlichkeiten.test_akten import neue_akte
 
 T = date

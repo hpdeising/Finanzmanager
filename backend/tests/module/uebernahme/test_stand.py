@@ -19,11 +19,11 @@ from app.kern.dokumente import Ablage
 from app.kern.stammdaten import lade_basiszinsreihe
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import lade_akte
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Herkunft
 from app.module.verbindlichkeiten.domain import Ereignistyp
 from app.module.verbindlichkeiten.status import Merkmal, Status, status_berechnen
 from app.module.verbindlichkeiten.uebernahme.modelle import AktePaket, EreignisPaket
+from app.rechenwerk.berechnung import berechne
 from tests.kern.uebernahme.testmodul import Person, archiv, paket_json
 from tests.module.uebernahme.pakete import GLAEUBIGER, lauf, zahlen
 

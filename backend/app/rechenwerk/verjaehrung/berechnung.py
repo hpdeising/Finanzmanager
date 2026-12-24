@@ -28,16 +28,16 @@ from enum import StrEnum
 
 from app.kern.stammdaten import Feiertagskalender
 from app.kern.zeit import datum_text
-from app.module.verbindlichkeiten.anrechnung import Anrechnungszeile
-from app.module.verbindlichkeiten.berechnung import Abschnitt
-from app.module.verbindlichkeiten.domain import (
+from app.rechenwerk import (
     Bestandteil,
     Bestandteilart,
     Ereignis,
     Ereignistyp,
     Gruppe,
 )
-from app.module.verbindlichkeiten.fristen import (
+from app.rechenwerk.anrechnung import Anrechnungszeile
+from app.rechenwerk.berechnung import Abschnitt
+from app.rechenwerk.fristen import (
     Dauer,
     Einheit,
     Fristart,

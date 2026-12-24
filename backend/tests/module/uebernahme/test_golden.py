@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 from app.kern.dokumente import Ablage
 from app.kern.stammdaten import lade_basiszinsreihe
 from app.module.verbindlichkeiten.akten import lade_akte
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.db import Herkunft
+from app.rechenwerk.berechnung import berechne
 from tests.golden.test_rechnen import (
     _vergleiche,  # pyright: ignore[reportPrivateUsage]
     _zeile_anrechnung,  # pyright: ignore[reportPrivateUsage]

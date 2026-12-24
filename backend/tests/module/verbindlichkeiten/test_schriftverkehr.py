@@ -10,7 +10,6 @@ from decimal import Decimal
 import pytest
 
 from app.kern.stammdaten import lade_basiszinsreihe, lade_feiertagskalender
-from app.module.verbindlichkeiten.berechnung import berechne
 from app.module.verbindlichkeiten.domain import (
     OHNE_WIRKUNG,
     TEXT_SCHRIFTVERKEHR,
@@ -27,6 +26,7 @@ from app.module.verbindlichkeiten.domain import (
 )
 from app.module.verbindlichkeiten.fristen import fristen_aus_ereignissen
 from app.module.verbindlichkeiten.status import status_berechnen
+from app.rechenwerk.berechnung import berechne
 
 T = date
 BRIEF = Schriftverkehr(

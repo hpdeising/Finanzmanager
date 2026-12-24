@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Verjährung nach Fachkonzept Kapitel 5.5."""
 
-from app.module.verbindlichkeiten.verjaehrung.berechnung import (
+from app.rechenwerk.verjaehrung.berechnung import (
     PFLICHTHINWEIS,
     BehaupteterTitel,
     Fehlend,

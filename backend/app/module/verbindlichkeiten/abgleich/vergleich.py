@@ -36,7 +36,6 @@ from app.module.verbindlichkeiten.abgleich.aufstellung import (
     Position,
     Ursache,
 )
-from app.module.verbindlichkeiten.berechnung import Abschnitt, Anrechnungszeile, Ergebnis, berechne
 from app.module.verbindlichkeiten.domain import (
     Aktenparameter,
     Anrechnungsregel,
@@ -50,6 +49,7 @@ from app.module.verbindlichkeiten.domain import (
     Zahlung,
     Zinsbeginn,
 )
+from app.rechenwerk.berechnung import Abschnitt, Anrechnungszeile, Ergebnis, berechne
 
 _TEXT = {"bestandteil", "von", "bis", "grund", "zahlung", "gruppe"}
 _SATZ = {"basiszins", "satz"}

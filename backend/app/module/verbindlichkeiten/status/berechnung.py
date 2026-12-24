@@ -29,7 +29,6 @@ from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
 
-from app.module.verbindlichkeiten.berechnung import Ergebnis
 from app.module.verbindlichkeiten.domain import (
     VERGLEICHSEREIGNISSE,
     Ereignis,
@@ -37,6 +36,7 @@ from app.module.verbindlichkeiten.domain import (
     Zahlung,
 )
 from app.module.verbindlichkeiten.fristen import Dauer, Einheit, Fristart, fristende
+from app.rechenwerk.berechnung import Ergebnis
 
 EIN_TAG = timedelta(days=1)
 HINWEIS_IRRTUEMLICH = "Als irrtümlich angelegt geschlossen; alle Buchungen sind storniert."
