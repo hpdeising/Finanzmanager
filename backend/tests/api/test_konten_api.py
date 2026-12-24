@@ -8,7 +8,8 @@ und Beträge sind erfunden.
 
 import logging
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -45,6 +46,13 @@ CSV_PROFIL = {
 
 @pytest.fixture
 def umgebung(app_engine: Engine, tmp_path: Path) -> Iterator[Umgebung]:
+    with offene_umgebung(app_engine, tmp_path) as offen:
+        yield offen
+
+
+@contextmanager
+def offene_umgebung(app_engine: Engine, tmp_path: Path) -> Generator[Umgebung]:
+    """Anwendung in einer äußeren Transaktion, die am Ende zurückgerollt wird."""
     with app_engine.connect() as verbindung:
         transaktion = verbindung.begin()
         fabrik = sessionmaker(
@@ -103,7 +111,7 @@ def neuer_umsatz(client: TestClient, konto_id: str, betrag: str, **werte: object
 
 
 def umsaetze(client: TestClient, **filter_: Any) -> Any:
-    antwort = client.get(f"{K}/umsaetze", params=filter_)
+    antwort = client.post(f"{K}/umsaetze/suche", json=filter_)
     assert antwort.status_code == 200, antwort.text
     return antwort.json()
 
@@ -293,7 +301,7 @@ def test_storno_und_korrektur(umgebung: Umgebung, client: TestClient) -> None:
     assert konto(client, konto_id)["stand"] == "975.83"
     [zeile] = umsaetze(client)["umsaetze"]
     assert (zeile["id"], zeile["betrag"]) == (neu.json()["id"], "-24.17")
-    [storniert] = umsaetze(client, stand="storniert")["umsaetze"]
+    [storniert] = umsaetze(client, staende=["storniert"])["umsaetze"]
     assert (storniert["id"], storniert["gegenueber"]) == (alt, "Musterladen")
     # Ein stornierter Umsatz lässt sich weder stornieren noch korrigieren.
     assert client.post(f"{K}/umsaetze/{alt}/storno").status_code == 409
@@ -403,7 +411,7 @@ def test_dubletten_werden_markiert_und_zaehlen_erst_nach_bestaetigung(client: Te
     # Die zweite gleiche Zeile derselben Datei ist nur eine mögliche Dublette.
     assert konto(client, konto_id)["stand"] == "699.99"
     assert konto(client, konto_id)["moegliche_dubletten"] == 1
-    [offen] = umsaetze(client, stand="moegliche_dublette")["umsaetze"]
+    [offen] = umsaetze(client, staende=["moegliche_dublette"])["umsaetze"]
     pfad = f"{K}/umsaetze/{offen['id']}/dublette"
     assert client.post(pfad, json={"ist_dublette": True}).status_code == 204
     assert konto(client, konto_id)["stand"] == "699.99"
