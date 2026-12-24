@@ -18,6 +18,7 @@ from app.module.depot.bestand import (
     kurswert,
     rechne_bestand,
 )
+from app.module.depot.inhalt import Kursstand, Position, Wertpapier
 
 TAG = date(2025, 1, 1)
 
@@ -119,6 +120,31 @@ def test_teilung_aendert_stueck_und_laesst_den_einstand() -> None:
     assert bestand.einstand == Decimal("109.00")
     zusammen = rechne_bestand([kauf, v(Vorgangsart.TEILUNG, 3, neu="3", alt="2")])
     assert zusammen.stueck == Decimal(15)
+
+
+@pytest.mark.parametrize(
+    ("kurs_am", "kurs", "erwartet"),
+    [(150, "130.00", None), (153, "43.40", "911.40"), (160, "44.00", "924.00")],
+    ids=["davor", "am Tag der Teilung", "danach"],
+)
+def test_kurs_von_vor_der_teilung_zaehlt_nicht(
+    kurs_am: int, kurs: str, erwartet: str | None
+) -> None:
+    """7 Aktien zu 130,00, dann drei für eine: 21 Stück sind nicht 2.730,00 wert."""
+    vorgaenge = [
+        v(Vorgangsart.KAUF, 1, "7", betrag="900.00"),
+        v(Vorgangsart.TEILUNG, 153, neu="3", alt="1"),
+    ]
+    stand = Kursstand(uuid.uuid4(), TAG + timedelta(days=kurs_am), Decimal(kurs))
+    papier = Wertpapier(uuid.uuid4(), "ZZ00TESTAKT0", Wertpapierart.AKTIE, "Muster AG", stand)
+    position = Position(papier, rechne_bestand(vorgaenge))
+    wert = None if erwartet is None else Decimal(erwartet)
+    assert position.kurswert == wert
+    assert position.gewinn == (None if wert is None else wert - 900)
+    assert position.kurs_vor_teilung == (TAG + timedelta(days=153) if wert is None else None)
+    # Vor der Teilung gilt der alte Kurs für die alte Stückzahl.
+    vorher = Position(papier, rechne_bestand(vorgaenge, TAG + timedelta(days=152)))
+    assert vorher.kurswert == 7 * Decimal(kurs)
 
 
 def test_ueber_den_bestand_hinaus() -> None:

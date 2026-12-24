@@ -69,6 +69,7 @@ function Bestandszeile({ p, papiere, mitSchluss }: { p: Position } & Omit<Seite,
         {angaben([
           stuecktext(p.stueck, papier?.art),
           papier?.kurs &&
+            p.kurs_vor_teilung === null &&
             `Kurs ${kurstext(papier.kurs.kurs, papier.art)} vom ${formatiereDatum(papier.kurs.tag)}`,
           p.einstand !== null && `Einstand ${formatiereBetrag(p.einstand)}`,
           p.gewinn !== null && gewinntext(p.gewinn),
@@ -76,6 +77,12 @@ function Bestandszeile({ p, papiere, mitSchluss }: { p: Position } & Omit<Seite,
             `Einstand unbekannt für ${stuecktext(p.stueck_ohne_einstand, papier?.art)}`,
         ])}
       </p>
+      {p.kurs_vor_teilung !== null && (
+        <p className="kern-body">
+          Der letzte Kurs ist von vor der Teilung am {formatiereDatum(p.kurs_vor_teilung)}. Trage
+          einen neuen ein.
+        </p>
+      )}
       <details className="fm-aufklapper">
         <summary>Wann gekauft</summary>
         <Postenliste posten={p.posten} art={papier?.art} />

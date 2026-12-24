@@ -130,6 +130,10 @@ function Zuordnen({
           setWert={(spalte) => setFelder({ ...felder, [feld]: spalte })}
         />
       ))}
+      <p className="kern-body">
+        Eine Steuererstattung erkennt das Programm nicht. Berichtige den Vorgang danach und gib die
+        Steuer mit Minus ein.
+      </p>
       <Auswahl
         id="c-neueart"
         label="Neue Wertpapiere sind"

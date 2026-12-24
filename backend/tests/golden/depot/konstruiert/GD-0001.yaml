@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: GD-0001
+sorte: konstruiert
+beschreibung: >-
+  ETF mit drei Käufen, auch Bruchstücken, einer Ausschüttung und einem Verkauf über zwei Posten,
+  dazu eine Aktie mit Teilung und Teilverkauf danach.
+erwartungswerte:
+  quelle: berechnung
+  berechnet_am: 2026-12-24
+  verfahren:
+    - art: tabellenkalkulation
+      beleg: "GD_Rechentabelle.xlsx"
+    - art: dezimalrechnung
+stichtag: 2025-12-31
+wertpapiere:
+  - kennung: ETF Welt
+    art: etf
+    kurse:
+      - {tag: 2025-06-30, kurs: "104.3170"}
+      - {tag: 2025-12-29, kurs: "111.0825"}
+      - {tag: 2026-01-05, kurs: "112.5000"}
+  - kennung: Aktie Nord
+    art: aktie
+    kurse:
+      - {tag: 2025-12-30, kurs: "47.36"}
+vorgaenge:
+  - {art: kauf, tag: 2024-02-01, wertpapier: ETF Welt, stueck: "7.12345678", betrag: "650.00", gebuehr: "1.50"}
+  - {art: kauf, tag: 2024-05-02, wertpapier: ETF Welt, stueck: "3.33333333", betrag: "325.17"}
+  - {art: kauf, tag: 2024-07-15, wertpapier: Aktie Nord, stueck: "7", betrag: "901.40", gebuehr: "4.90"}
+  - {art: ausschuettung, tag: 2024-09-16, wertpapier: ETF Welt, betrag: "12.48", steuer: "2.31"}
+  - {art: kauf, tag: 2025-01-02, wertpapier: ETF Welt, stueck: "5", betrag: "512.35", gebuehr: "1.50"}
+  - {art: verkauf, tag: 2025-04-10, wertpapier: ETF Welt, stueck: "8.5", betrag: "871.25", gebuehr: "2.90", steuer: "14.06"}
+  - {art: teilung, tag: 2025-06-02, wertpapier: Aktie Nord, neu: "3", alt: "1"}
+  - {art: verkauf, tag: 2025-10-20, wertpapier: Aktie Nord, stueck: "4", betrag: "181.20", gebuehr: "4.90"}

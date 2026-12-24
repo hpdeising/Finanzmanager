@@ -105,6 +105,9 @@ class DepotpositionAusgabe(BaseModel):
     )
     einstand: Betragstext | None
     kurswert: Betragstext | None = Field(description="Fehlt ohne Kurs.")
+    kurs_vor_teilung: date | None = Field(
+        description="Tag der letzten Teilung, wenn der letzte Kurs von davor ist und nicht zählt."
+    )
     gewinn: Betragstext | None = Field(description="Kurswert minus Einstand, nicht realisiert.")
     posten: list[DepotpostenAusgabe] = Field(description="Die ältesten zuerst.")
 

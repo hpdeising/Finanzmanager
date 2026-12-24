@@ -119,6 +119,8 @@ class Abgang:
 class Bestand:
     posten: tuple[Posten, ...]
     abgaenge: tuple[Abgang, ...]
+    geteilt_am: date | None = None
+    """Tag der letzten Teilung; ein Kurs von davor zählt nicht (Kap. 5.7 Nr. 7)."""
 
     @property
     def stueck(self) -> Decimal:
@@ -154,6 +156,7 @@ def rechne_bestand(vorgaenge: Iterable[Vorgang], stichtag: date | None = None) -
     """
     posten: list[Posten] = []
     abgaenge: list[Abgang] = []
+    geteilt_am: date | None = None
     for v in sorted(vorgaenge, key=lambda v: (v.tag, v.laufnummer)):
         if stichtag is not None and v.tag > stichtag:
             break
@@ -178,7 +181,8 @@ def rechne_bestand(vorgaenge: Iterable[Vorgang], stichtag: date | None = None) -
                 replace(p, stueck=runde_stueck(teile(multipliziere(p.stueck, v.neu), v.alt)))
                 for p in posten
             ]
-    return Bestand(tuple(posten), tuple(abgaenge))
+            geteilt_am = v.tag
+    return Bestand(tuple(posten), tuple(abgaenge), geteilt_am)
 
 
 def _lege_dazu(posten: list[Posten], neu: Posten) -> None:

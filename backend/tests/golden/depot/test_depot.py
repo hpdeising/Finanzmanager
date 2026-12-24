@@ -183,7 +183,7 @@ def pruefe(pfad: Path) -> None:
             "stueck": _stueck(p.bestand.stueck),
             "einstand": _betrag(p.bestand.einstand),
             "stueck_ohne_einstand": _stueck(p.bestand.stueck_ohne_einstand),
-            "kurs_am": "" if p.wertpapier.kurs is None else p.wertpapier.kurs.tag.isoformat(),
+            "kurs_am": "" if p.kurs is None else p.kurs.tag.isoformat(),
             "kurswert": _betrag(p.kurswert),
             "gewinn": _betrag(p.gewinn),
         }

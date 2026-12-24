@@ -72,15 +72,32 @@ class Position:
     bestand: Bestand = field(repr=False)
 
     @property
-    def kurswert(self) -> Decimal | None:
-        if self.wertpapier.kurs is None:
+    def kurs(self) -> Kursstand | None:
+        """Letzter Kurs, der für diesen Bestand zählt: nie einer von vor der letzten Teilung.
+
+        Umgerechnet wird er nicht, weil Kurslisten alte Kurse teils schon bereinigt führen
+        (Kap. 5.7 Nr. 7).
+        """
+        return None if self.kurs_vor_teilung is not None else self.wertpapier.kurs
+
+    @property
+    def kurs_vor_teilung(self) -> date | None:
+        """Tag der letzten Teilung, wenn der letzte Kurs von davor ist."""
+        kurs, geteilt_am = self.wertpapier.kurs, self.bestand.geteilt_am
+        if kurs is None or geteilt_am is None or kurs.tag >= geteilt_am:
             return None
-        return kurswert(self.wertpapier.art, self.bestand.stueck, self.wertpapier.kurs.kurs)
+        return geteilt_am
+
+    @property
+    def kurswert(self) -> Decimal | None:
+        if self.kurs is None:
+            return None
+        return kurswert(self.wertpapier.art, self.bestand.stueck, self.kurs.kurs)
 
     @property
     def gewinn(self) -> Decimal | None:
         """Nicht realisierter Gewinn oder Verlust der Stücke mit bekanntem Einstand."""
-        kurs, einstand = self.wertpapier.kurs, self.bestand.einstand
+        kurs, einstand = self.kurs, self.bestand.einstand
         if kurs is None or einstand is None:
             return None
         stueck = self.bestand.stueck - self.bestand.stueck_ohne_einstand

@@ -778,7 +778,7 @@ Die Vorgänge eines Depots werden je Wertpapier nach Tag und Laufnummer abgearbe
 4. **Ausbuchung:** verbraucht wie ein Verkauf die ältesten Posten, ohne Gewinn oder Verlust.
 5. **Teilung:** Verhältnis neu zu alt. Die Stückzahl jedes Postens ändert sich in diesem Verhältnis und wird auf acht Nachkommastellen gerundet; der Einstand bleibt.
 6. Ein Verkauf oder eine Ausbuchung über den Bestand hinaus wird abgelehnt, auch wenn erst ein nachträglich erfasster oder stornierter Vorgang dazu führt.
-7. **Kurswert:** Bestand mal letzter Kurs bis zum Stichtag, auf Cent gerundet, mit dem Datum des Kurses. Bei einer Anleihe ist die Stückzahl der Nennbetrag in Euro und der Kurs steht in Prozent; der Kurswert ist Nennbetrag mal Kurs durch 100. **Nicht realisierter Gewinn oder Verlust:** Kurswert minus Einstand.
+7. **Kurswert:** Bestand mal letzter Kurs bis zum Stichtag, auf Cent gerundet, mit dem Datum des Kurses. Ein Kurs zählt für einen Bestand nur, wenn er nicht vor der letzten Teilung dieses Wertpapiers in diesem Depot bis zum Stichtag liegt; ein Kurs vom Tag der Teilung zählt. Gibt es keinen solchen Kurs, gilt „Kein Kurs“. Umgerechnet wird nichts, weil Kurslisten alte Kurse teils schon bereinigt führen. Bei einer Anleihe ist die Stückzahl der Nennbetrag in Euro und der Kurs steht in Prozent; der Kurswert ist Nennbetrag mal Kurs durch 100. **Nicht realisierter Gewinn oder Verlust:** Kurswert minus Einstand.
 8. **Korrektur:** Ein falsch erfasster Vorgang wird storniert und neu erfasst. Der neue Vorgang behält am selben Tag die Laufnummer des alten, damit sich die Reihenfolge nicht ändert. Bleiben Art, Tag und Beträge gleich, etwa bei einer anderen Stückzahl, gilt die vorhandene Buchung weiter.
 
 **Erfassen (M9i):**

@@ -244,6 +244,29 @@ def test_kurswert_nennt_den_letzten_kurs(client: TestClient) -> None:
     assert (kurz["kurswert"], kurz["wertpapiere"], kurz["ohne_kurs"]) == ("115.00", 1, 0)
 
 
+def test_teilung_in_nur_einem_von_zwei_depots(client: TestClient) -> None:
+    """Dasselbe Wertpapier, die Teilung nur in einem Depot: Nur dort zählt der alte Kurs nicht."""
+    papier = neues_papier(client, AKTIE, "Muster AG", "aktie")
+    geteilt, ungeteilt = neues_depot(client, "Geteilt"), neues_depot(client, "Ungeteilt")
+    for depot in (geteilt, ungeteilt):
+        angelegt(sende(client, depot, "kauf", papier, stueck="7", betrag="900.00"))
+    setze_kurs(client, papier, "2025-05-30", "130")
+    angelegt(sende(client, geteilt, "teilung", papier, tag="2025-06-02", neu="3", alt="1"))
+    [position] = lies(client, geteilt)["positionen"]
+    assert (position["stueck"], position["kurswert"], position["gewinn"]) == ("21", None, None)
+    assert position["kurs_vor_teilung"] == "2025-06-02"
+    [andere] = lies(client, ungeteilt)["positionen"]
+    assert (andere["kurswert"], andere["kurs_vor_teilung"]) == ("910.00", None)
+    assert {d["name"]: d["ohne_kurs"] for d in client.get(f"{P}/depots").json()} == {
+        "Geteilt": 1,
+        "Ungeteilt": 0,
+    }
+    [zeile] = [z for z in client.get("/api/vermoegen").json()["zeilen"] if z["name"] == "Depot"]
+    assert (zeile["betrag"], zeile["hinweis"]) == ("910.00", "1 Wertpapier ohne Kurs")
+    setze_kurs(client, papier, "2025-06-02", "43.40")
+    assert lies(client, geteilt)["positionen"][0]["kurswert"] == "911.40"
+
+
 def test_wertpapier_aendern_und_loeschen(client: TestClient) -> None:
     depot, papier = neues_depot(client), neues_papier(client)
     neu = {"isin": AKTIE, "name": "Muster AG", "art": "aktie"}

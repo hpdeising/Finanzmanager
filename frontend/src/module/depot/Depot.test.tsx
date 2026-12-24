@@ -111,6 +111,20 @@ describe("Depot", () => {
     expect(await barrieren(container)).toEqual([]);
   });
 
+  it("nennt statt eines Kurses von vor der Teilung deren Tag", async () => {
+    const [position] = DEPOT.positionen;
+    const alt = { ...position, kurswert: null, gewinn: null, kurs_vor_teilung: "2025-06-03" };
+    await zeige("bestand", { [`${D}/depots/${ID}`]: { ...DEPOT, positionen: [alt] } });
+    const zeile = screen.getByText("Welt-Fonds").closest("li")!;
+    expect(zeile.textContent).toContain("Kein Kurs");
+    expect(zeile.textContent).not.toContain("12,345");
+    expect(
+      screen.getByText(
+        "Der letzte Kurs ist von vor der Teilung am 03.06.2025. Trage einen neuen ein.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("zeigt realisierte Verluste und Ausschüttungen je Jahr und Monat", async () => {
     const { container } = await zeige("ergebnis");
     expect(screen.getByText("Verlust 5,00\u00a0€", { normalizer: (t) => t })).toBeTruthy();

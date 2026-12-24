@@ -204,6 +204,7 @@ def _depot(depot: Depot, stichtag: date) -> DepotAusgabe:
                 stueck_ohne_einstand=p.bestand.stueck_ohne_einstand,
                 einstand=p.bestand.einstand,
                 kurswert=p.kurswert,
+                kurs_vor_teilung=p.kurs_vor_teilung,
                 gewinn=p.gewinn,
                 posten=_posten(p.bestand.posten),
             )

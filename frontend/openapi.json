@@ -3613,6 +3613,19 @@
             "description": "Kurswert minus Einstand, nicht realisiert.",
             "title": "Gewinn"
           },
+          "kurs_vor_teilung": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tag der letzten Teilung, wenn der letzte Kurs von davor ist und nicht zählt.",
+            "title": "Kurs Vor Teilung"
+          },
           "kurswert": {
             "anyOf": [
               {
@@ -3667,6 +3680,7 @@
           "stueck_ohne_einstand",
           "einstand",
           "kurswert",
+          "kurs_vor_teilung",
           "gewinn",
           "posten"
         ],

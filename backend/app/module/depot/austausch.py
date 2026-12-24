@@ -70,7 +70,7 @@ def lage(blick: Blick, stichtag: date) -> Lage | None:
     depots = _depots(blick, stichtag)
     if not depots:
         return None
-    ohne = {p.wertpapier.id for d in depots for p in d.bestaende if p.wertpapier.kurs is None}
+    ohne = {p.wertpapier.id for d in depots for p in d.bestaende if p.kurswert is None}
     hinweis = None
     if ohne:
         anzahl = "1 Wertpapier" if len(ohne) == 1 else f"{len(ohne)} Wertpapiere"
