@@ -779,6 +779,25 @@ def _nginx() -> str:
     return "\n".join(zeile.split("#", 1)[0] for zeile in text.splitlines())
 
 
+def test_nginx_laesst_nur_eigene_quellen_zu() -> None:
+    """Content-Security-Policy (Fachkonzept 11.1); dass die Oberfläche damit läuft, prüft die CI."""
+    (wert,) = re.findall(r'add_header Content-Security-Policy "([^"]+)" always;', _nginx())
+    richtlinie = {
+        name: set(quellen)
+        for name, *quellen in (teil.split() for teil in wert.split(";") if teil.strip())
+    }
+    assert richtlinie["default-src"] == {"'none'"}
+    assert richtlinie["object-src"] == {"'none'"}
+    assert richtlinie["frame-ancestors"] == {"'none'"}
+    for name in ("script-src", "style-src", "font-src", "connect-src"):
+        assert richtlinie[name] == {"'self'"}, name
+    # Nichts Fremdes, keine Platzhalter und nichts Eingebettetes, auch nicht in anderen Angaben.
+    alle = set[str]().union(*richtlinie.values())
+    assert alle <= {"'none'", "'self'", "blob:", "data:"}
+    # add_header in einem location-Block verdrängte alle Kopfzeilen des Servers.
+    assert _nginx().count("add_header") == 4
+
+
 def _https_netz() -> tuple[ipaddress.IPv4Network, ipaddress.IPv4Network, ipaddress.IPv4Address]:
     compose = _compose()
     (ipam,) = compose["networks"]["https"]["ipam"]["config"]

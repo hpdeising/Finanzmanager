@@ -2530,6 +2530,36 @@ async function massenfall(browser) {
   process.stdout.write("Übersicht mit dem Massenfall aufgenommen.\n");
 }
 
+/**
+ * Die Content-Security-Policy gilt und greift (Fachkonzept 11.1): Ein eingeschleustes Skript
+ * läuft nicht, eine fremde Adresse ist nicht erreichbar. Verstöße der Oberfläche selbst stehen
+ * als Fehler in der Konsole und sind in jedem Ablauf ein Befund.
+ */
+async function pruefeRichtlinie(browser) {
+  const seite = await browser.newPage();
+  const antwort = await seite.goto(ADRESSE);
+  const richtlinie = antwort?.headers()["content-security-policy"] ?? "";
+  if (!richtlinie.includes("default-src 'none'")) {
+    melde(`Content-Security-Policy fehlt oder ist zu weit: „${richtlinie}“`);
+  }
+  const { skript, verstoesse } = await seite.evaluate(async () => {
+    const gemeldet = [];
+    document.addEventListener("securitypolicyviolation", (e) =>
+      gemeldet.push(e.effectiveDirective),
+    );
+    const eingeschleust = document.createElement("script");
+    eingeschleust.textContent = "window.eingeschleust = true";
+    document.body.append(eingeschleust);
+    await fetch("https://fremd.example/").catch(() => undefined);
+    await new Promise((weiter) => setTimeout(weiter, 100));
+    return { skript: "eingeschleust" in window, verstoesse: gemeldet };
+  });
+  if (skript || !verstoesse.includes("connect-src")) {
+    melde(`Content-Security-Policy greift nicht: ${verstoesse.join(", ") || "kein Verstoß"}`);
+  }
+  await seite.close();
+}
+
 async function main() {
   if (!PASSWORT) {
     throw new Error("FM_PASSWORT fehlt.");
@@ -2551,6 +2581,7 @@ async function main() {
     } else if (NUR_MASSENFALL) {
       await massenfall(browser);
     } else {
+      await pruefeRichtlinie(browser);
       await alleSeiten(browser);
     }
   } catch (abbruch) {
