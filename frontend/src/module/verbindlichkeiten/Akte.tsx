@@ -37,8 +37,9 @@ import { Festschreibungen } from "./Festschreibungen";
 import { Aufteilung } from "./StandUebernommen";
 import { Freigaben, FremdeAkte } from "./Freigaben";
 import { OeffentlichRechtlich } from "./OeffentlichRechtlich";
+import { BestandteilAktionen } from "./BestandteilBerichtigen";
 import { BestandteilFormular } from "./formulare";
-import { BESTANDTEILART, FEHLEND, FRISTART, ZINSREGELTYP } from "./texte";
+import { BESTANDTEILART, FEHLEND, FRISTART, gilt, ZINSREGELTYP } from "./texte";
 import { SprachmodellErlaubnis } from "./SprachmodellErlaubnis";
 import { Titel } from "./Titel";
 import { Ueberblick } from "./Ueberblick";
@@ -271,7 +272,7 @@ function Bestandteile({
   fertig: () => void;
 }) {
   const aufzuteilen = bestandteile.filter(
-    (t) => t.art === "nebenforderung_unaufgeteilt" && !t.aufgeteilt_am,
+    (t) => t.art === "nebenforderung_unaufgeteilt" && gilt(t),
   );
   return (
     <>
@@ -287,6 +288,7 @@ function Bestandteile({
               <th scope="col">Entstanden am</th>
               <th scope="col">Fällig am</th>
               <th scope="col">Zinsen</th>
+              {bearbeiten && <th scope="col">Falsch erfasst?</th>}
             </tr>
           </thead>
           <tbody className="kern-table__body">
@@ -298,7 +300,9 @@ function Bestandteile({
                     kennung={t.kennung !== t.art ? t.kennung : ""}
                     {...(t.aufgeteilt_am
                       ? { zusatz: `aufgeteilt am ${formatiereDatum(t.aufgeteilt_am)}` }
-                      : {})}
+                      : t.storniert_am
+                        ? { zusatz: `storniert am ${formatiereDatum(t.storniert_am)}` }
+                        : {})}
                   />
                 </th>
                 <td className="kern-table__cell kern-table__cell--numeric">
@@ -315,6 +319,11 @@ function Bestandteile({
                         </span>
                       ))}
                 </td>
+                {bearbeiten && (
+                  <td className="kern-table__cell">
+                    {gilt(t) && <BestandteilAktionen akteId={akteId} teil={t} fertig={fertig} />}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -422,8 +431,8 @@ export function Akte({
   const gesperrt = akte.irrtuemlich.geschlossen;
   const eigentuemer = akte.stufe === "eigentuemer";
   const bearbeitbar = !gesperrt && akte.stufe !== "lesen";
-  // Aufgeteilte Nebenforderungen stehen nur noch in der Tabelle der Bestandteile.
-  const geltend = akte.bestandteile.filter((t) => !t.aufgeteilt_am);
+  // Aufgeteilte und stornierte Teile stehen nur noch in der Tabelle der Bestandteile.
+  const geltend = akte.bestandteile.filter(gilt);
 
   const chatSichtbar = chatOffen || chat;
 

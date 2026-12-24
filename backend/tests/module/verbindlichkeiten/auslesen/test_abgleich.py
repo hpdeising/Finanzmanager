@@ -101,6 +101,22 @@ def test_aktenzeichen_ohne_unterschied_von_leerzeichen() -> None:
 def test_hauptforderung(bestand: list[Bestandteil], stand: Stand, in_akte: tuple[str, ...]) -> None:
     wert = einer(lies(hauptforderungen=[posten()]), akte(bestandteile=bestand))
     assert (wert.stand, tuple(t.replace("\u00a0", " ") for t in wert.in_akte)) == (stand, in_akte)
+    # Weicht genau ein Bestandteil ab, lässt er sich berichtigen.
+    assert wert.berichtigen == ("Rechnung 7" if stand is Stand.ABWEICHEND else None)
+
+
+def test_mehrere_abweichende_bestandteile_lassen_sich_nicht_zuordnen() -> None:
+    zweiter = Bestandteil("Rechnung 8", Bestandteilart.HAUPTFORDERUNG, Decimal("70.00"))
+    wert = einer(lies(hauptforderungen=[posten()]), akte(bestandteile=[haupt("1000.00"), zweiter]))
+    assert wert.berichtigen is None
+
+
+def test_kennung_eines_stornierten_bestandteils_bleibt_vergeben() -> None:
+    wert = einer(
+        lies(kosten=[posten("5.00", bezeichnung="Mahnkosten")]), akte(vergeben=["Mahnkosten"])
+    )
+    assert wert.vorbelegung is not None
+    assert wert.vorbelegung.kennung == "Mahnkosten (2)"
 
 
 def test_kosten_ohne_art_und_mit_eigener_kennung() -> None:

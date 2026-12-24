@@ -274,6 +274,50 @@ describe("Freigabe", () => {
 });
 
 describe("Prüfansicht", () => {
+  it("berichtigt den Bestandteil, von dem das Schreiben abweicht", async () => {
+    const teil = {
+      kennung: "Mahnkosten",
+      art: "kosten_vorgerichtlich",
+      betrag: "5.00",
+      entstanden_am: "2026-03-10",
+      faellig_am: null,
+      kenntnis_am: null,
+      zinsregeln: [],
+    };
+    const { attrappe } = zeige({
+      ...OFFEN,
+      [`GET ${ERGEBNIS}`]: {
+        ...ansicht,
+        werte: ansicht.werte.map((w) =>
+          w.stand === "abweichend" ? { ...w, berichtigen: "Mahnkosten" } : w,
+        ),
+      },
+      [`GET ${BASIS}`]: { bestandteile: [teil] },
+      [`POST ${BASIS}/bestandteile/berichtigung`]: {},
+    });
+    await screen.findByRole("heading", { name: "Gefundene Werte" });
+    const knopf = screen.getByRole("button", { name: "Mahnkosten berichtigen" });
+    const zeile = within(knopf.closest("li")!);
+    const haken = () => zeile.getByRole<HTMLInputElement>("checkbox").checked;
+    fireEvent.click(zeile.getByRole("checkbox"));
+    expect(haken()).toBe(true);
+    fireEvent.click(knopf);
+    const betrag = await screen.findByLabelText<HTMLInputElement>("Betrag in Euro");
+    expect(betrag.value).toBe("20,00");
+    fireEvent.click(screen.getByRole("button", { name: "Berichtigen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Berichtigt und nicht zusätzlich angelegt.
+    expect(haken()).toBe(false);
+    const [anfrage] = gesendet(attrappe);
+    expect(await anfrage!.json()).toEqual({
+      kennung: "Mahnkosten",
+      betrag: "20.00",
+      entstanden_am: "2026-03-10",
+      faellig_am: null,
+      kenntnis_am: null,
+    });
+  });
+
   it("zeigt Werte mit Fundstelle neben der Akte, ohne etwas vorauszuwählen", async () => {
     const { container } = zeige(OFFEN);
     await screen.findByRole("heading", { name: "Gefundene Werte" });

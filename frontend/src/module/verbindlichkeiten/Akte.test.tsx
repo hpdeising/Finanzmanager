@@ -128,20 +128,38 @@ describe("Akte", () => {
     const tabelle = (await screen.findByText("Bestandteile der Akte")).closest("table");
     expect(tabelle).toBeTruthy();
     const kopf = [...(tabelle?.querySelectorAll("thead th") ?? [])].map((z) => z.textContent);
-    expect(kopf).toEqual(["Bezeichnung", "Betrag", "Entstanden am", "Fällig am", "Zinsen"]);
+    expect(kopf).toEqual([
+      "Bezeichnung",
+      "Betrag",
+      "Entstanden am",
+      "Fällig am",
+      "Zinsen",
+      "Falsch erfasst?",
+    ]);
     const zeilen = [...(tabelle?.querySelectorAll("tbody tr") ?? [])].map((zeile) =>
       [...zeile.children].map((z) => z.textContent),
     );
     expect(zeilen).toEqual([
-      ["Hauptforderung", "1.000,00\u00a0€", "15.01.2024", "–", "–"],
+      ["Hauptforderung", "1.000,00\u00a0€", "15.01.2024", "–", "–", "BerichtigenStornieren"],
       [
         "Vorgerichtliche Kostenkosten-mahnung-2",
         "45,50\u00a0€",
         "–",
         "01.03.2024",
         "Fester Jahreszins laut Titel oder Vertrag: 4,5 % ab 02.03.2024",
+        "BerichtigenStornieren",
       ],
     ]);
+  });
+
+  it("zeigt einen stornierten Bestandteil ohne Aktionen und zählt ihn nicht mehr", async () => {
+    const storniert = { ...DETAIL.bestandteile[0], storniert_am: "2026-12-24" };
+    bildeApiNach({
+      [`/api/verbindlichkeiten/akten/${ID}`]: { ...DETAIL, bestandteile: [storniert] },
+    });
+    render(<Akte id={ID} reiter="forderung" />);
+    const zelle = await screen.findByText(/storniert am 24\.12\.2026/);
+    expect(within(zelle.closest("tr")!).queryByRole("button")).toBeNull();
   });
 
   it("zeigt bei einem behaupteten Titel beide Varianten als ungeklärt", async () => {

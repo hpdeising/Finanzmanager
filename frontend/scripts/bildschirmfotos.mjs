@@ -1799,6 +1799,58 @@ async function trageEin(bereich, w, liste = bereich) {
 }
 
 /**
+ * Bestandteil berichtigen und stornieren (Fachkonzept Kap. 4.1). Der erste Durchgang legt einen
+ * Bestandteil an und berichtigt ihn, der letzte storniert ihn; danach rechnet die Akte wie vorher.
+ */
+async function berichtigenAblauf(browser, akte) {
+  for (const [i, groesse] of GROESSEN.entries()) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, `${akte}/forderung`, null);
+    const bereich = seite.getByRole("region", { name: "Bestandteile", exact: true });
+    const zeile = bereich.getByRole("row", { name: /auskunftskosten/ });
+    if (i === 0) {
+      const neu = seite.getByRole("form", { name: "Bestandteil", exact: true });
+      await neu.getByLabel("Kennung").fill("auskunftskosten");
+      await neu.getByLabel("Art").selectOption("kosten_vorgerichtlich");
+      await neu.getByLabel("Betrag in Euro").fill("15,00");
+      await neu.getByLabel(/^Entstanden am/).fill(tagAb(-1));
+      await neu.getByRole("button", { name: "Bestandteil hinzufügen" }).click();
+      await zeile.waitFor();
+    }
+    await zeile.getByRole("button", { name: "Berichtigen" }).click();
+    const formular = seite.getByRole("form", { name: "Bestandteil berichtigen" });
+    await formular.waitFor();
+    await foto(seite, groesse, "bestandteil-berichtigen");
+    if (i === 0) {
+      await formular.getByLabel("Betrag in Euro").fill("12,50");
+      await formular.getByRole("button", { name: "Berichtigen" }).click();
+      await zeile.getByText(/12,50/).waitFor();
+    } else {
+      await seite.keyboard.press("Escape");
+    }
+    await zeile.getByRole("button", { name: "Stornieren" }).click();
+    await zeile.getByRole("button", { name: "Ja, stornieren" }).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "bestandteil-stornieren");
+    if (i === GROESSEN.length - 1) {
+      await zeile.getByRole("button", { name: "Ja, stornieren" }).click();
+      await zeile.getByText(/storniert am/).waitFor();
+      await ruhig(seite);
+      await foto(seite, groesse, "bestandteil-storniert");
+    }
+    const mehr = await ueberstand(seite);
+    if (mehr > 0) {
+      melde(`Bestandteile bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+    }
+    for (const text of konsole) {
+      melde(`Konsole beim Berichtigen (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/**
  * Festschreibung an der Akte (Fachkonzept Kap. 4.5, 5.2 Schritt 7; E-25): Der erste Durchgang
  * schreibt zum vorgeschlagenen Stichtag fest, dem Vortag; danach zeigt die Akte die
  * Festschreibung mit ihren Buchungen.
@@ -2881,6 +2933,7 @@ async function alleSeiten(browser) {
   await vergleichAblauf(browser, akte);
   await erlassAblauf(browser, akte);
   await wiedervorlagenAblauf(browser, akte);
+  await berichtigenAblauf(browser, akte);
   await liquiditaetAblauf(browser);
   await kontenAblauf(browser);
   await haushaltsAblauf(browser);

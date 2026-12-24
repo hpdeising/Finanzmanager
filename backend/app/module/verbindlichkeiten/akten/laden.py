@@ -18,12 +18,17 @@ from sqlalchemy.orm import Session, aliased
 from app.kern.haushalt import Haushalt
 from app.kern.ledger import Buchung, Posting
 from app.kern.sicherheit import Person
+from app.kern.zeit import tag_von
 from app.module.verbindlichkeiten.akten.aktenzeichen import (
     Aktenzeichen,
     aktenzeichen_der_akten,
     erstes_zeichen,
 )
-from app.module.verbindlichkeiten.akten.anlegen import ereignis_aus, zahlungskonto_id
+from app.module.verbindlichkeiten.akten.anlegen import (
+    ereignis_aus,
+    stornierte_bestandteile,
+    zahlungskonto_id,
+)
 from app.module.verbindlichkeiten.akten.fehler import AkteUnbekanntError
 from app.module.verbindlichkeiten.akten.rechte import sichtbar
 from app.module.verbindlichkeiten.akten.titel import Titel, titel_der_akten
@@ -112,6 +117,9 @@ class Akteninhalt:
     aufgeteilt: tuple[tuple[Bestandteil, date], ...] = ()
     """Aufgeteilte Nebenforderungen mit dem Tag der Aufteilung; die Berechnung lässt sie weg,
     die Akte zeigt sie (E-65)."""
+    storniert: tuple[tuple[Bestandteil, date], ...] = ()
+    """Stornierte Bestandteile mit dem Tag des Stornos; die Berechnung lässt sie weg, die Akte
+    zeigt sie (Kap. 4.1)."""
 
     @property
     def erlasse(self) -> tuple[Erlass, ...]:
@@ -185,6 +193,12 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
         if e.ereignis.typ is Ereignistyp.NEBENFORDERUNG_AUFGETEILT and e.ereignis.datum
         for kennung in e.ereignis.bestandteile
     }
+    # In einer irrtümlich angelegten Akte ist jede Buchung storniert; sie zeigt sie als Ganzes.
+    storniert = {
+        kennung: tag_von(zeitpunkt)
+        for kennung, zeitpunkt in stornierte_bestandteile(session, akte_id).items()
+        if not irrtuemlich and kennung not in aufteilung
+    }
     alle = _bestandteile(session, akte_id)
     return Akteninhalt(
         kopf=_kopf(
@@ -196,7 +210,9 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
         parameter=_parameter(session, akte),
         verbraucherdarlehen=akte.verbraucherdarlehen,
         haushalt_land=land,
-        bestandteile=tuple(b for b in alle if b.kennung not in aufteilung),
+        bestandteile=tuple(
+            b for b in alle if b.kennung not in aufteilung and b.kennung not in storniert
+        ),
         zahlungen=tuple(
             Zahlung(e.ereignis.datum, e.betrag)
             for e in sorted(gueltig, key=_reihenfolge)
@@ -207,6 +223,7 @@ def lade_akte(session: Session, *, haushalt_id: uuid.UUID, akte_id: uuid.UUID) -
         erfasst=erfasst,
         titel=titel_der_akten(session, [akte_id]).get(akte_id, ()),
         aufgeteilt=tuple((b, aufteilung[b.kennung]) for b in alle if b.kennung in aufteilung),
+        storniert=tuple((b, storniert[b.kennung]) for b in alle if b.kennung in storniert),
     )
 
 

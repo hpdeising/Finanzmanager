@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { betragAusEingabe, formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { BerichtigenAusSchreiben } from "./BestandteilBerichtigen";
 import { ZEILE } from "./Glaeubiger";
 import { BESTANDTEILART, STELLE, WIEDERVORLAGEKATEGORIE, ZINSREGELTYP } from "./texte";
 import {
@@ -528,6 +529,16 @@ export function Pruefen({
     if (fehler) meldung.current?.scrollIntoView?.({ block: "center" });
   }, [fehler]);
 
+  /** Nach dem Berichtigen neu vergleichen; was schon gewählt und eingetippt ist, bleibt. */
+  async function vergleicheNeu() {
+    const { data, error } = await api.GET(
+      "/api/verbindlichkeiten/akten/{akte_id}/auslesungen/{auslesung_id}",
+      { params: { path: { akte_id: akteId, auslesung_id: auslesungId } } },
+    );
+    if (data) setAnsicht(data);
+    else setFehler(fehlertext(error));
+  }
+
   const setze = (i: number, teil: Partial<Felder>) =>
     setFelder((alt) => alt.map((f, j) => (i === j ? { ...f, ...teil } : f)));
 
@@ -732,6 +743,18 @@ export function Pruefen({
                   </p>
                   {beleg && <p className="fm-klein fm-fett">{beleg}</p>}
                 </div>
+                {w.berichtigen && w.vorbelegung?.betrag && (
+                  <BerichtigenAusSchreiben
+                    akteId={akteId}
+                    kennung={w.berichtigen}
+                    betrag={w.vorbelegung.betrag}
+                    fertig={() => {
+                      // Sonst legte „Übernehmen“ denselben Betrag noch einmal an.
+                      setze(i, { gewaehlt: false });
+                      void vergleicheNeu();
+                    }}
+                  />
+                )}
                 {w.vorbelegung && f && (
                   <>
                     <div className="kern-form-check">

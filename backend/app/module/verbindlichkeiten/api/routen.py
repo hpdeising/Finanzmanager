@@ -70,6 +70,7 @@ from app.module.verbindlichkeiten.akten import (
     akten,
     akten_entfernter,
     anzahl_dokumente,
+    berichtige_bestandteil,
     eintraege_am_glaeubiger,
     entziehe,
     erfasse_ereignis,
@@ -112,6 +113,7 @@ from app.module.verbindlichkeiten.akten import (
     schliesse_irrtuemlich,
     schreibe_aktentexte,
     setze_oeffentlich_rechtlich,
+    storniere_bestandteil,
     storniere_zahlung,
     stufen,
     teile_nebenforderung_auf,
@@ -144,7 +146,9 @@ from app.module.verbindlichkeiten.api.schemas import (
     Bestaetigt,
     BestaetigungEingabe,
     BestandteilAusgabe,
+    BestandteilBerichtigung,
     BestandteilEingabe,
+    BestandteilStorno,
     BestreitenAusgabe,
     ChronikAbfrage,
     ChronikEintrag,
@@ -1168,6 +1172,29 @@ def neuer_bestandteil(
         )
 
 
+@router.post("/akten/{akte_id}/bestandteile/berichtigung", status_code=status.HTTP_204_NO_CONTENT)
+def berichtige_einen_bestandteil(
+    akte_id: uuid.UUID, eingabe: BestandteilBerichtigung, session: Sitzung, person: PersonAbh
+) -> None:
+    """Falsch erfassten Bestandteil berichtigen (Kap. 4.1); ab Stufe ``bearbeiten``.
+
+    Storno der Buchung seines Betrags und Neubuchung in einer Transaktion.
+    """
+    with fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        berichtige_bestandteil(session, akte_id=akte_id, **dict(eingabe))
+
+
+@router.post("/akten/{akte_id}/bestandteile/storno", status_code=status.HTTP_204_NO_CONTENT)
+def storniere_einen_bestandteil(
+    akte_id: uuid.UUID, eingabe: BestandteilStorno, session: Sitzung, person: PersonAbh
+) -> None:
+    """Bestandteil stornieren, den es nie gab (Kap. 4.1); ab Stufe ``bearbeiten``."""
+    with fachfehler():
+        pruefe_recht(session, person, akte_id, "bearbeiten")
+        storniere_bestandteil(session, akte_id=akte_id, kennung=eingabe.kennung)
+
+
 @router.post("/akten/{akte_id}/ereignisse", status_code=status.HTTP_201_CREATED)
 def neues_ereignis(
     akte_id: uuid.UUID, eingabe: EreignisEingabe, session: Sitzung, person: PersonAbh
@@ -1985,10 +2012,12 @@ def _detail(
                     for r in b.zinsregeln
                 ],
                 aufgeteilt_am=aufgeteilt_am,
+                storniert_am=storniert_am,
             )
-            for b, aufgeteilt_am in (
-                *((b, None) for b in inhalt.bestandteile),
-                *inhalt.aufgeteilt,
+            for b, aufgeteilt_am, storniert_am in (
+                *((b, None, None) for b in inhalt.bestandteile),
+                *((b, tag, None) for b, tag in inhalt.aufgeteilt),
+                *((b, None, tag) for b, tag in inhalt.storniert),
             )
         ],
         ereignisse=[

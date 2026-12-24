@@ -213,3 +213,6 @@ export const AUFGABE: Record<Schemas["Aufgabentyp"], string> = {
   auskunftei_pruefen: "Erledigungsmeldung bei Auskunfteien prüfen",
   auskunftei_loeschdatum_ueberwachen: "Löschdatum der Auskunftei überwachen",
 };
+
+/** Zählt der Bestandteil noch? Aufgeteilte und stornierte zeigt die Akte nur an. */
+export const gilt = (t: Schemas["BestandteilAusgabe"]) => !t.aufgeteilt_am && !t.storniert_am;
