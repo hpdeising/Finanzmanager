@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Beträge kommen und gehen als Text (CLAUDE.md, Geld). Hier wird nur Text umgeformt, nie mit
-// Zahlen gerechnet: Kein Betrag wird zur JavaScript-Zahl.
+// Beträge kommen und gehen als Text (CLAUDE.md, Geld). Hier wird nur Text umgeformt; kein Betrag
+// wird zur JavaScript-Zahl. Einzige Rechnung ist `offenerRest` für die Anzeige beim Aufteilen,
+// mit ganzen Zahlen (BigInt) in Zehntausendsteln, also exakt; geprüft wird im Backend.
 
 const BETRAG = /^(-?)(\d+)(?:\.(\d+))?$/;
 
@@ -53,3 +54,31 @@ export function betragZurEingabe(text: string): string {
   const [, vorzeichen = "", ganz = "0", nachkomma = ""] = treffer;
   return `${vorzeichen === "-" ? "−" : ""}${ganz},${nachkomma.padEnd(2, "0")}`;
 }
+
+/** Zehntausendstel eines Betrags; null, wenn der Text kein Betrag ist. */
+function ganzzahl(text: string): bigint | null {
+  const treffer = BETRAG.exec(text);
+  if (treffer === null || (treffer[3] ?? "").length > 4) return null;
+  const wert = BigInt(`${treffer[2]}${(treffer[3] ?? "").padEnd(4, "0")}`);
+  return treffer[1] === "-" ? -wert : wert;
+}
+
+/** Was von `gesamt` nach Abzug der Teile bleibt; null, wenn ein Text kein Betrag ist. */
+export function offenerRest(gesamt: string, teile: string[]): string | null {
+  let rest = ganzzahl(gesamt);
+  for (const teil of teile) {
+    const wert = ganzzahl(teil);
+    if (rest === null || wert === null) return null;
+    rest -= wert;
+  }
+  if (rest === null) return null;
+  const ziffern = (rest < 0n ? -rest : rest).toString().padStart(5, "0");
+  const nachkomma = ziffern.slice(-4).replace(/0{1,2}$/, "");
+  return `${rest < 0n ? "-" : ""}${ziffern.slice(0, -4)}.${nachkomma}`;
+}
+
+/** Ob der Betrag null ist: "0.00", "-0.0000". */
+export const istNull = (text: string) => /^-?0+(?:\.0+)?$/.test(text);
+
+/** "-12.50" → "12.50" */
+export const ohneVorzeichen = (text: string) => text.replace(/^-/, "");

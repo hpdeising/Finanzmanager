@@ -643,6 +643,29 @@ main.fm-inhalt:focus {
   margin: 0;
 }
 
+.fm-inhalt .fm-eintraege--eng > li {
+  align-items: center;
+  padding: var(--fm-abstand-2) 0;
+}
+
+/* Überschrift eines Eintrags in der Größe des Textes. */
+.fm-inhalt .fm-eintragstitel {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Tabelle mit Knopf je Zeile: Text und Knopf auf einer Höhe. */
+.fm-tabelle-mit-knopf .kern-table__cell {
+  vertical-align: middle;
+}
+
+/* Etikett mit freiem Text, etwa dem Namen einer Akte: bricht um, statt die Seite zu verbreitern. */
+.fm-etikett--umbruch {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Flache Knöpfe beginnen bündig mit dem Text darüber. */
 .fm-eintraege .kern-btn--tertiary {
   align-self: flex-start;
@@ -856,6 +879,11 @@ a.fm-kurz__feld:hover {
   border: var(--fm-strich) solid var(--fm-linie);
   background: var(--fm-flaeche);
   color: var(--fm-text);
+}
+
+/* Felder im Dialog nutzen dessen ganze Breite, auch in einer Gruppe. */
+.fm-dialog .kern-form-input {
+  width: 100%;
 }
 
 .fm-dialog::backdrop {

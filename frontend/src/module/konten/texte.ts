@@ -5,6 +5,8 @@ import type { Schemas } from "../../kern/api/client";
 
 export type Konto = Schemas["BankkontoAusgabe"];
 export type Umsatz = Schemas["UmsatzAusgabe"];
+export type Kategorie = Schemas["KategorieAusgabe"];
+export type Richtung = Schemas["Kategorierichtung"];
 
 export const KONTOTYP: Record<Schemas["Kontotyp"], string> = {
   giro: "Girokonto",
@@ -36,3 +38,23 @@ export const beschreibbar = (konten: Konto[]) =>
 
 /** "DE02120300000000202051" → "DE02 1203 0000 0000 2020 51" */
 export const formatiereIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, "$1 ");
+
+export const RICHTUNG: Record<Richtung, string> = {
+  ausgabe: "Ausgaben",
+  einnahme: "Einnahmen",
+};
+
+export const SUCHFELD: Record<Schemas["Suchfeld"], string> = {
+  beides: "Gegenüber oder Zweck",
+  gegenueber: "Gegenüber",
+  zweck: "Zweck",
+};
+
+export const richtungVon = (umsatz: Umsatz): Richtung =>
+  umsatz.betrag.startsWith("-") ? "ausgabe" : "einnahme";
+
+/** Womit eine Zeile den Umsatz nennt, auch für Screenreader. */
+export const umsatztitel = (u: Umsatz) =>
+  u.gegenueber ??
+  u.verwendungszweck ??
+  (richtungVon(u) === "ausgabe" ? "Ausgabe ohne Angabe" : "Einnahme ohne Angabe");

@@ -6,6 +6,7 @@ import {
   betragMitVorzeichen,
   betragZurEingabe,
   formatiereBetrag,
+  offenerRest,
 } from "./geld";
 
 describe("formatiereBetrag", () => {
@@ -56,5 +57,16 @@ describe("Beträge mit Vorzeichen", () => {
   it("schreibt einen Betrag so ins Feld, dass er sich wieder lesen lässt", () => {
     expect(betragZurEingabe("-1234.5")).toBe("−1234,50");
     expect(betragMitVorzeichen(betragZurEingabe("-1234.50"))).toBe("-1234.50");
+  });
+});
+
+describe("offenerRest", () => {
+  it.each([
+    ["50.00", ["20.00", "7.5"], "22.50"],
+    ["0.30", ["0.10", "0.20"], "0.00"],
+    ["10", ["12.3456"], "-2.3456"],
+    ["10", ["abc"], null],
+  ])("rechnet exakt: %s ohne %s ist %s", (gesamt, teile, erwartet) => {
+    expect(offenerRest(gesamt, teile)).toBe(erwartet);
   });
 });

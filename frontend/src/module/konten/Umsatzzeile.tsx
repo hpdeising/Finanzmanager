@@ -7,24 +7,23 @@ import { api, fehlertext } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Knopf, Mehrzeilig } from "../../kern/formular";
-import { formatiereBetrag } from "../../kern/geld";
+import { formatiereBetrag, ohneVorzeichen } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import {
   formatiereIban,
   kontoname,
+  NICHT_LESBAR,
   NOTIZ_LAENGE,
+  umsatztitel,
   UMSATZSTAND,
+  type Kategorie,
   type Konto,
   type Umsatz,
 } from "./texte";
+import { Zuordnen } from "./Zuordnung";
+import { KategorieWahl, setzeKategorien } from "./KategorieWahl";
 import { UmsatzFormular } from "./UmsatzFormular";
-
-/** Womit eine Zeile den Umsatz nennt, auch für Screenreader. */
-export const umsatztitel = (u: Umsatz) =>
-  u.gegenueber ??
-  u.verwendungszweck ??
-  (u.betrag.startsWith("-") ? "Ausgabe ohne Angabe" : "Einnahme ohne Angabe");
 
 function Notiz({ umsatz, fertig }: { umsatz: Umsatz; fertig: () => void }) {
   const [notiz, setNotiz] = useState(umsatz.notiz ?? "");
@@ -125,17 +124,39 @@ function Einzelheiten({
   );
 }
 
+/** Was am Umsatz hängt: Kategorien, Zuordnung, Notiz. */
+function hinweise(u: Umsatz, konten: Konto[]): string[] {
+  const kategorien = u.kategorien.map((k) =>
+    u.kategorien.length > 1
+      ? `${k.name ?? NICHT_LESBAR}: ${formatiereBetrag(k.betrag)}`
+      : (k.name ?? NICHT_LESBAR),
+  );
+  const zuordnung =
+    u.zuordnung?.art === "umbuchung"
+      ? [`Umbuchung: ${kontoname(konten.find((k) => k.id === u.zuordnung?.gegenkonto_id))}`]
+      : (u.zuordnung?.verknuepft ?? []).map(
+          (v) =>
+            `${v.quelle_name}${v.ziel ? `: ${v.ziel}` : ""}${v.storniert ? " (dort storniert)" : ""}`,
+        );
+  return [...kategorien, ...zuordnung, ...(u.notiz ? ["Mit Notiz"] : [])];
+}
+
 export function Umsatzzeile({
   umsatz: u,
-  konto,
+  konten,
+  kategorien,
   geaendert,
 }: {
   umsatz: Umsatz;
-  konto: Konto | undefined;
+  konten: Konto[];
+  kategorien: Kategorie[];
   geaendert: () => void;
 }) {
   const [fehler, setFehler] = useState<string | null>(null);
   const titel = umsatztitel(u);
+  const konto = konten.find((k) => k.id === u.bankkonto_id);
+  const frei = u.eigen && u.stand === "gebucht" && u.zuordnung === null;
+  const etiketten = hinweise(u, konten);
   const offen = u.eigen && u.stand === "moegliche_dublette";
   async function entscheide(ist_dublette: boolean) {
     const { error } = await api.POST("/api/konten/umsaetze/{umsatz_id}/dublette", {
@@ -143,6 +164,20 @@ export function Umsatzzeile({
       body: { ist_dublette },
     });
     if (error) setFehler(fehlertext(error));
+    else geaendert();
+  }
+  async function loese() {
+    const { error } = await api.DELETE("/api/konten/umsaetze/{umsatz_id}/zuordnung", {
+      params: { path: { umsatz_id: u.id } },
+    });
+    if (error) setFehler(fehlertext(error));
+    else geaendert();
+  }
+  async function nimmVorschlag(kategorie_id: string) {
+    const grund = await setzeKategorien(u, [
+      { ziel: kategorie_id, betrag: ohneVorzeichen(u.betrag) },
+    ]);
+    if (grund) setFehler(grund);
     else geaendert();
   }
   return (
@@ -161,7 +196,7 @@ export function Umsatzzeile({
           {formatiereBetrag(u.betrag)}
         </p>
       </div>
-      {(u.stand !== "gebucht" || u.notiz) && (
+      {(u.stand !== "gebucht" || etiketten.length > 0) && (
         <ul className="fm-etiketten" aria-label={`Hinweise zu ${titel}`}>
           {u.stand !== "gebucht" && (
             <li>
@@ -172,11 +207,11 @@ export function Umsatzzeile({
               </span>
             </li>
           )}
-          {u.notiz && (
-            <li>
-              <span className="fm-etikett">Mit Notiz</span>
+          {etiketten.map((text) => (
+            <li key={text}>
+              <span className="fm-etikett fm-etikett--umbruch">{text}</span>
             </li>
-          )}
+          ))}
         </ul>
       )}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
@@ -199,6 +234,51 @@ export function Umsatzzeile({
             </Knopf>
             <Knopf onClick={() => void entscheide(true)}>Doppelt, zählt nicht</Knopf>
           </>
+        )}
+        {frei && u.vorschlag && (
+          <Knopf art="secondary" onClick={() => void nimmVorschlag(u.vorschlag!.kategorie_id)}>
+            Kategorie „{u.vorschlag.name ?? NICHT_LESBAR}“ übernehmen
+          </Knopf>
+        )}
+        {frei && (
+          <>
+            <Dialogknopf text="Kategorie" titel={`Kategorie: ${titel}`} klein>
+              {(schliessen) => (
+                <KategorieWahl
+                  umsatz={u}
+                  kategorien={kategorien}
+                  fertig={() => {
+                    schliessen();
+                    geaendert();
+                  }}
+                />
+              )}
+            </Dialogknopf>
+            <Dialogknopf text="Zuordnen" titel={`Zuordnen: ${titel}`} klein>
+              {(schliessen) => (
+                <Zuordnen
+                  umsatz={u}
+                  konten={konten}
+                  fertig={() => {
+                    schliessen();
+                    geaendert();
+                  }}
+                />
+              )}
+            </Dialogknopf>
+          </>
+        )}
+        {u.eigen && u.zuordnung !== null && (
+          <Rueckfrage
+            text="Zuordnung lösen"
+            frage={
+              u.zuordnung.art === "umbuchung"
+                ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe."
+                : "Der Umsatz zählt dann wieder als Einnahme oder Ausgabe. Die Zahlung bleibt dort, wo sie erfasst ist."
+            }
+            ja="Ja, lösen"
+            tue={loese}
+          />
         )}
         <Dialogknopf text="Ansehen" titel={titel} klein>
           {(schliessen) => (

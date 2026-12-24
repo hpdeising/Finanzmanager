@@ -10,9 +10,10 @@ import { Auswahl, Knopf, Textfeld } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
-import { beschreibbar, kontoname } from "./texte";
+import { beschreibbar, kontoname, NICHT_LESBAR, RICHTUNG } from "./texte";
 import { UmsatzFormular } from "./UmsatzFormular";
 import { Umsatzzeile } from "./Umsatzzeile";
+import { useKategorien } from "./useKategorien";
 import { useKonten } from "./useKonten";
 
 type Liste = Schemas["UmsatzlisteAusgabe"];
@@ -25,6 +26,15 @@ const STAND = {
   storniert: "Storniert",
 } as const;
 
+const ART = {
+  haushalt: "Einnahmen und Ausgaben",
+  umbuchung: "Umbuchungen",
+  verknuepft: "Zahlungen in anderen Bereichen",
+} as const satisfies Record<Schemas["Zugehoerigkeit"], string>;
+
+/** Wert der Auswahl für Umsätze ohne Kategorie. */
+const OHNE = "ohne";
+
 /** So lange wartet die Suche nach der letzten Eingabe, in Millisekunden. */
 const RUHE = 300;
 
@@ -34,6 +44,8 @@ interface Filter {
   von: string;
   bis: string;
   stand: keyof typeof STAND;
+  art: keyof typeof ART | "";
+  kategorie: string;
 }
 
 function abfrage(f: Filter, seite: number): Suche {
@@ -43,19 +55,24 @@ function abfrage(f: Filter, seite: number): Suche {
     suche: f.suche.trim() || null,
     von: f.von || null,
     bis: f.bis || null,
-    ohne_kategorie: false,
+    ohne_kategorie: f.kategorie === OHNE,
+    kategorie_id: f.kategorie === OHNE ? null : f.kategorie || null,
+    zugehoerigkeit: f.art || null,
     ...(f.stand === "zaehlt" ? {} : { staende: [f.stand] }),
   } as Suche;
 }
 
 export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
   const { konten, fehler: ladefehler, lade: ladeKonten } = useKonten();
+  const { kategorien } = useKategorien();
   const [filter, setFilter] = useState<Filter>({
     konto: kontoId,
     suche: "",
     von: "",
     bis: "",
     stand: "zaehlt",
+    art: "",
+    kategorie: "",
   });
   const [seite, setSeite] = useState(1);
   const [liste, setListe] = useState<Liste | null>(null);
@@ -98,7 +115,9 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
     filter.von !== "" ||
     filter.bis !== "" ||
     filter.konto !== "" ||
-    filter.stand !== "zaehlt";
+    filter.stand !== "zaehlt" ||
+    filter.art !== "" ||
+    filter.kategorie !== "";
 
   return (
     <article className="kern-stack fm-reiterinhalt">
@@ -171,6 +190,27 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
               wert={filter.stand}
               setWert={(s) => setze({ stand: s })}
             />
+            <Auswahl
+              id="f-kategorie"
+              label="Kategorie"
+              leer="Alle"
+              werte={[
+                [OHNE, "Ohne Kategorie"] as const,
+                ...(kategorien ?? []).map(
+                  (k) => [k.id, `${k.name ?? NICHT_LESBAR} (${RICHTUNG[k.richtung]})`] as const,
+                ),
+              ]}
+              wert={filter.kategorie}
+              setWert={(kategorie) => setze({ kategorie })}
+            />
+            <Auswahl<Filter["art"]>
+              id="f-art"
+              label="Zugehörigkeit"
+              leer="Alle"
+              werte={Object.entries(ART) as [keyof typeof ART, string][]}
+              wert={filter.art}
+              setWert={(art) => setze({ art })}
+            />
           </div>
           <section className="kern-stack" aria-labelledby="umsatzliste">
             <h2 className="kern-heading-medium" id="umsatzliste">
@@ -195,7 +235,8 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                     <Umsatzzeile
                       key={u.id}
                       umsatz={u}
-                      konto={konten?.find((k) => k.id === u.bankkonto_id)}
+                      konten={konten ?? []}
+                      kategorien={kategorien ?? []}
                       geaendert={geaendert}
                     />
                   ))}

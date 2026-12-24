@@ -8,7 +8,8 @@
 // #/akten/<id>/chronik leitet auf den Verlauf der Akte (früher die Chronik), #/importe der
 // Import, #/importe/<id> ein Importlauf, #/konten die eigenen Konten, #/konten/umsaetze ihre
 // Umsätze (dahinter optional /<id> für ein Konto), #/konten/auszug/<id> das Einlesen eines
-// Kontoauszugs, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und
+// Kontoauszugs, #/konten/zuordnen die Vorschläge zum Zuordnen, #/konten/monat die
+// Monatsübersicht, #/konten/kategorien Kategorien und Regeln, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und
 // Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
@@ -52,9 +53,12 @@ import "./kern/Vermoegen";
 import { Wiederherstellung } from "./kern/Wiederherstellung";
 import { Zugang } from "./kern/Zugang";
 import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
+import { Kategorien } from "./module/konten/Kategorien";
 import { Kontoauszug } from "./module/konten/Kontoauszug";
 import { Konten } from "./module/konten/Konten";
+import { Monat } from "./module/konten/Monat";
 import { Umsaetze } from "./module/konten/Umsaetze";
+import { Zuordnungsvorschlaege } from "./module/konten/Zuordnungsvorschlaege";
 import { Liquiditaet } from "./module/liquiditaet/Liquiditaet";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { istReiter } from "./module/verbindlichkeiten/Aktenkopf";
@@ -280,6 +284,12 @@ export function App() {
     seite = <Vorschlaege />;
   } else if (hash === "#/konten") {
     seite = <Konten />;
+  } else if (hash === "#/konten/zuordnen") {
+    seite = <Zuordnungsvorschlaege />;
+  } else if (hash === "#/konten/monat") {
+    seite = <Monat />;
+  } else if (hash === "#/konten/kategorien") {
+    seite = <Kategorien />;
   } else if (umsaetze) {
     seite = <Umsaetze key={umsaetze[1] ?? "alle"} kontoId={umsaetze[1]} />;
   } else if (auszug?.[1]) {

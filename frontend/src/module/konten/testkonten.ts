@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Erfundene Konten und Umsätze für die Tests der Kontenseiten.
-import type { Konto, Umsatz } from "./texte";
+import type { Kategorie, Konto, Umsatz } from "./texte";
 
 export const GIRO: Konto = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -55,4 +55,20 @@ export const DOPPELT: Umsatz = {
   ...EINKAUF,
   id: "44444444-4444-4444-8444-444444444444",
   stand: "moegliche_dublette",
+};
+
+export const STROM: Kategorie = {
+  id: "66666666-6666-4666-8666-666666666661",
+  name: "Strom",
+  nicht_lesbar: false,
+  richtung: "ausgabe",
+  ausgeblendet: false,
+  benutzt: false,
+};
+
+export const MIETE: Kategorie = {
+  ...STROM,
+  id: "66666666-6666-4666-8666-666666666662",
+  name: "Wohnen",
+  benutzt: true,
 };
