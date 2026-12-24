@@ -486,7 +486,7 @@ Chat in der Akte (M9d, E-66; technische Festlegungen in Kap. 11.1): Die Einricht
 |---|---|
 | `auslesung` (Modul Verbindlichkeiten) | Haushalt, Akte, Dokument, Benutzer, Ergebnis (verschlüsselt mit dem DEK), Schlüsselversion, angelegt am. Das geprüfte Ergebnis eines Aufrufs, bis die Person die Prüfung abschließt oder verwirft; sichtbar nur für sie. Es verschwindet mit dem Dokument, der Akte und der Person. Der Text des Dokuments und die rohe Antwort des Modells werden nicht gespeichert |
 
-Übernommen wird über dieselbe Logik wie beim Erfassen; die Arten eines Vorschlags (`vorschlag.art`) bekommen dafür `zinsregel` und `aktenzeichen` dazu.
+Je Person und Dokument gibt es höchstens ein Ergebnis; ein neuer Aufruf ersetzt das ältere. Übernommen wird mit denselben Eingaben und derselben Logik wie beim Erfassen, alle gewählten Werte in einer Transaktion: Scheitert einer, entsteht keiner. Danach ist die Prüfung abgeschlossen und das Ergebnis gelöscht. Dafür lässt sich eine Zinsregel auch an einem vorhandenen Bestandteil anlegen. Die Tabelle `vorschlag` und ihre Arten ändern sich nicht.
 
 **Tabellen des Moduls Konten** (M9f, E-68)
 
