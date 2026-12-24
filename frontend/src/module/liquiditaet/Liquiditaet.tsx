@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Datierte Stände der Liquidität (Fachkonzept Kap. 1.2, 4.5, E-61): was eine Person zu einem
-// Stichtag zahlen könnte. Das Modul rechnet nichts und kennt keine Akte; die Werte sind Angaben
+// Stichtag zahlen könnte. Diese Seite rechnet nichts und kennt keine Akte; die Werte sind Angaben
 // des Nutzers. Ein Stand gehört dem, der ihn anlegt; nur er darf ihn ändern und löschen, in
 // einem getrennten Haushalt sieht ihn sonst niemand. Die Notiz ist verschlüsselt (E-62).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -9,6 +9,7 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
 import { betragAusEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Liquiditaetskopf } from "./Liquiditaetskopf";
 import { betrag, eingabeAus, quote } from "./werte";
 
 type Stand = Schemas["StandAusgabe"];
@@ -236,8 +237,8 @@ export function Liquiditaet() {
 
   const { entwurf } = bearbeitung;
   return (
-    <section className="kern-stack">
-      <h1 className="kern-heading-large">Liquidität</h1>
+    <article className="kern-stack fm-reiterinhalt">
+      <Liquiditaetskopf aktiv="#/liquiditaet/staende" />
       <p className="kern-body">
         Hier hältst du fest, was du zu einem Stichtag zahlen könntest: pfändbares Einkommen im
         Monat, eine verfügbare Einmalsumme oder die Quote eines Insolvenzplans. Das Programm rechnet
@@ -388,6 +389,6 @@ export function Liquiditaet() {
           )}
         </div>
       </form>
-    </section>
+    </article>
   );
 }

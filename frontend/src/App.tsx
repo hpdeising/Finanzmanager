@@ -9,7 +9,8 @@
 // Import, #/importe/<id> ein Importlauf, #/konten die eigenen Konten, #/konten/umsaetze ihre
 // Umsätze (dahinter optional /<id> für ein Konto), #/konten/auszug/<id> das Einlesen eines
 // Kontoauszugs, #/konten/zuordnen die Vorschläge zum Zuordnen, #/konten/monat die
-// Monatsübersicht, #/konten/kategorien Kategorien und Regeln, #/liquiditaet die Stände der Liquidität, #/zugang Passwort und
+// Monatsübersicht, #/konten/kategorien Kategorien und Regeln, #/liquiditaet die Vorschau
+// der Liquidität, #/liquiditaet/posten Einnahmen und Ausgaben, #/liquiditaet/staende die Stände, #/zugang Passwort und
 // Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
@@ -60,6 +61,8 @@ import { Monat } from "./module/konten/Monat";
 import { Umsaetze } from "./module/konten/Umsaetze";
 import { Zuordnungsvorschlaege } from "./module/konten/Zuordnungsvorschlaege";
 import { Liquiditaet } from "./module/liquiditaet/Liquiditaet";
+import { Postenliste } from "./module/liquiditaet/Postenliste";
+import { Vorschau } from "./module/liquiditaet/Vorschau";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { istReiter } from "./module/verbindlichkeiten/Aktenkopf";
 import { Auslesen } from "./module/verbindlichkeiten/Auslesen";
@@ -295,6 +298,10 @@ export function App() {
   } else if (auszug?.[1]) {
     seite = <Kontoauszug key={auszug[1]} kontoId={auszug[1]} />;
   } else if (hash === "#/liquiditaet") {
+    seite = <Vorschau />;
+  } else if (hash === "#/liquiditaet/posten") {
+    seite = <Postenliste />;
+  } else if (hash === "#/liquiditaet/staende") {
     seite = <Liquiditaet />;
   } else if (hash === "#/importe") {
     seite = <Importe />;

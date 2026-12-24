@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Dashboard-Widget „jüngster eigener Stand“ des Moduls Liquidität (Fachkonzept Kap. 10, E-61):
-// zeigt die Werte ohne Auswertung und ohne Notiz. Der Import dieser Datei registriert die
+// Dashboard-Widget „Liquidität“ (Fachkonzept Kap. 10, E-61, E-69): der jüngste eigene Stand ohne
+// Auswertung und ohne Notiz, darunter der niedrigste Stand der eigenen Vorschau. Der Import dieser Datei registriert die
 // Komponente beim Kern.
 import { useEffect, useState } from "react";
 
@@ -25,12 +25,28 @@ export function JuengsterStand() {
   }, []);
   if (fehler) return <Meldung art="danger">{fehler}</Meldung>;
   if (daten === null) return <WidgetLaedt />;
-  const { stand } = daten;
+  return (
+    <>
+      <Stand stand={daten.stand} />
+      {daten.niedrigster && (
+        <WidgetSatz>
+          Niedrigster Stand der{" "}
+          <a className="kern-link" href="#/liquiditaet">
+            Vorschau
+          </a>
+          : {betrag(daten.niedrigster.betrag)} am {formatiereDatum(daten.niedrigster.tag)}
+        </WidgetSatz>
+      )}
+    </>
+  );
+}
+
+function Stand({ stand }: { stand: Schemas["StandWidget"]["stand"] }) {
   if (stand === null) {
     return (
       <WidgetSatz>
         Noch kein eigener Stand.{" "}
-        <a className="kern-link" href="#/liquiditaet">
+        <a className="kern-link" href="#/liquiditaet/staende">
           Stand erfassen
         </a>
       </WidgetSatz>
@@ -65,7 +81,7 @@ export function JuengsterStand() {
           </tbody>
         </table>
       </div>
-      <a className="kern-link" href="#/liquiditaet">
+      <a className="kern-link" href="#/liquiditaet/staende">
         Alle Stände
       </a>
     </>

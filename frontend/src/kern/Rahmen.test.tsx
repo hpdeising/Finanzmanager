@@ -77,6 +77,7 @@ describe("aktuellerEintrag", () => {
     ["#/akten/3/chronik", "#/akten"],
     ["#/importe/12", "#/importe"],
     ["#/liquiditaet", "#/liquiditaet"],
+    ["#/liquiditaet/posten", "#/liquiditaet"],
     ["#/haushalt", "#/haushalt"],
     ["#/zugang?schritt=2", "#/zugang"],
     ["#/aktenzeichen", null],

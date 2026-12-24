@@ -28,6 +28,7 @@ describe("Widget jüngster eigener Stand", () => {
           einmalsumme: null,
           quote_insolvenzplan: "7",
         },
+        niedrigster: { betrag: "-150.00", tag: "2027-01-31" },
       },
     });
     const { container } = render(<JuengsterStand />);
@@ -41,15 +42,19 @@ describe("Widget jüngster eigener Stand", () => {
       "Quote Insolvenzplan7 %",
     ]);
     expect(screen.getByRole("link", { name: "Alle Stände" }).getAttribute("href")).toBe(
-      "#/liquiditaet",
+      "#/liquiditaet/staende",
+    );
+    expect(container.textContent).toContain(
+      "Niedrigster Stand der Vorschau: −150,00\u00a0€ am 31.01.2027",
     );
     expect(await barrieren(container)).toEqual([]);
   });
 
   it("verweist auf das Erfassen, solange kein eigener Stand besteht", async () => {
-    bildeApiNach({ [PFAD]: { stand: null } });
+    bildeApiNach({ [PFAD]: { stand: null, niedrigster: null } });
     render(<JuengsterStand />);
     expect(await screen.findByText(/Noch kein eigener Stand/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Stand erfassen" })).toBeTruthy();
+    expect(screen.queryByText(/Niedrigster Stand/)).toBeNull();
   });
 });

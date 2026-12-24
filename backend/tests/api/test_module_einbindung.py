@@ -56,6 +56,7 @@ def test_module_melden_ihre_router_in_der_bisherigen_reihenfolge_an(client: Test
         "verbindlichkeiten.chat",
         "verbindlichkeiten.auslesen",
         "liquiditaet.staende",
+        "liquiditaet.vorschau",
         "konten.konten",
     ]
 
