@@ -311,8 +311,17 @@ def test_verknuepfte_zahlungen_stehen_im_monat_fuer_sich(client: TestClient) -> 
     verknuepfe(client, ziel, (akte_id, "50.00", None))
     februar = monat(client, "2025-02-01")
     assert februar["ausgaben"] == "7.00"
-    assert februar["zahlungen"] == {"eingaenge": "0.00", "ausgaenge": "50.00"}
-    assert monat(client, "2025-03-01")["zahlungen_vormonat"]["ausgaenge"] == "50.00"
+    [zeile] = februar["verknuepft"]
+    assert zeile == {
+        "quelle": "verbindlichkeiten.akte",
+        "name": "Zahlungen auf Akten",
+        "richtung": "ausgabe",
+        "betrag": "50.00",
+        "vormonat": "0.00",
+    }
+    assert [(z["betrag"], z["vormonat"]) for z in monat(client, "2025-03-01")["verknuepft"]] == [
+        ("0.00", "50.00")
+    ]
 
 
 def test_rechte_an_akte_und_konto(umgebung: Umgebung) -> None:

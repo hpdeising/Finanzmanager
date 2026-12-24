@@ -16,6 +16,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.kern.austausch import ZUORDNUNGEN
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.zeit import monate_spaeter
 from app.module.konten.db import (
@@ -25,6 +26,7 @@ from app.module.konten.db import (
     Kategorierichtung,
     UmsatzKategorie,
     Umsatzstand,
+    UmsatzVerknuepfung,
     UmsatzZeile,
 )
 from app.module.konten.fehler import EingabeUngueltigError
@@ -33,7 +35,6 @@ from app.module.konten.kategorien import (
     kategorienliste,
     ohne_kategorie,
     richtung_von,
-    verknuepft,
 )
 from app.module.konten.konten import geprueft_betrag
 
@@ -60,17 +61,20 @@ class Monatszeile:
 
 
 @dataclass(frozen=True, slots=True)
-class Zahlungen:
-    """Mit anderen Modulen verknüpfte Umsätze eines Monats, etwa Zahlungen auf Akten."""
+class Herkunftszeile:
+    """Umsätze, die zu einem anderen Modul gehören, etwa „Zahlungen auf Akten“."""
 
-    eingaenge: Decimal
-    ausgaenge: Decimal
+    quelle: str
+    name: str
+    richtung: Kategorierichtung
+    betrag: Decimal
+    vormonat: Decimal
 
 
 @dataclass(frozen=True, slots=True)
 class Monatsuebersicht:
-    """``einnahmen`` und ``ausgaben`` enthalten weder Umbuchungen noch verknüpfte Zahlungen;
-    die stehen in ``zahlungen``."""
+    """``einnahmen`` und ``ausgaben`` enthalten weder Umbuchungen noch, was zu einem anderen Modul
+    gehört; das steht je Herkunft in ``verknuepft``."""
 
     monat: date
     zeilen: tuple[Monatszeile, ...]
@@ -78,8 +82,7 @@ class Monatsuebersicht:
     ausgaben: Decimal
     einnahmen_vormonat: Decimal
     ausgaben_vormonat: Decimal
-    zahlungen: Zahlungen
-    zahlungen_vormonat: Zahlungen
+    verknuepft: tuple[Herkunftszeile, ...]
 
 
 Schluessel = tuple[uuid.UUID | None, Kategorierichtung]
@@ -93,16 +96,36 @@ def _im_monat(person: Person, monat: date) -> tuple[ColumnElement[bool], ...]:
     )
 
 
-def _zahlungen(session: Session, person: Person, monat: date) -> Zahlungen:
-    summen = session.scalars(
-        select(func.sum(UmsatzZeile.betrag))
+def _nach_herkunft(
+    session: Session, person: Person, monat: date
+) -> dict[tuple[str, Kategorierichtung], Decimal]:
+    """Summe je Quelle und Richtung. Ein Umsatz gehört ganz zu einer Quelle, auch wenn er sich
+    dort auf mehrere Buchungen verteilt."""
+    quelle = select(UmsatzVerknuepfung.umsatz_id, UmsatzVerknuepfung.quelle).distinct().subquery()
+    summen = session.execute(
+        select(quelle.c.quelle, func.sum(UmsatzZeile.betrag))
+        .join(quelle, quelle.c.umsatz_id == UmsatzZeile.id)
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
-        .where(*_im_monat(person, monat), verknuepft())
-        .group_by(UmsatzZeile.betrag > 0)
-    ).all()
-    return Zahlungen(
-        eingaenge=sum((s for s in summen if s > 0), Decimal(0)),
-        ausgaenge=-sum((s for s in summen if s < 0), Decimal(0)),
+        .where(*_im_monat(person, monat))
+        .group_by(quelle.c.quelle, UmsatzZeile.betrag > 0)
+    )
+    return {(kennung, richtung_von(summe)): abs(summe) for kennung, summe in summen}
+
+
+def _herkunftszeilen(session: Session, person: Person, monat: date) -> tuple[Herkunftszeile, ...]:
+    jetzt = _nach_herkunft(session, person, monat)
+    vorher = _nach_herkunft(session, person, monate_spaeter(monat, -1))
+    return tuple(
+        Herkunftszeile(
+            quelle=q.kennung,
+            name=q.sammelname,
+            richtung=richtung,
+            betrag=jetzt.get((q.kennung, richtung), Decimal(0)),
+            vormonat=vorher.get((q.kennung, richtung), Decimal(0)),
+        )
+        for q in ZUORDNUNGEN.alle()
+        for richtung in Kategorierichtung
+        if (q.kennung, richtung) in jetzt or (q.kennung, richtung) in vorher
     )
 
 
@@ -187,8 +210,7 @@ def monatsuebersicht(
         ausgaben=summe(jetzt, Kategorierichtung.AUSGABE),
         einnahmen_vormonat=summe(vorher, Kategorierichtung.EINNAHME),
         ausgaben_vormonat=summe(vorher, Kategorierichtung.AUSGABE),
-        zahlungen=_zahlungen(session, person, monat),
-        zahlungen_vormonat=_zahlungen(session, person, monate_spaeter(monat, -1)),
+        verknuepft=_herkunftszeilen(session, person, monat),
     )
 
 

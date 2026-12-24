@@ -289,15 +289,18 @@ class MonatszeileAusgabe(BaseModel):
     budget: BudgetstandAusgabe | None
 
 
-class ZahlungenAusgabe(BaseModel):
-    """Verknüpfte Umsätze, etwa Zahlungen auf Akten; positiv, auch bei Ausgängen."""
+class HerkunftszeileAusgabe(BaseModel):
+    """Umsätze, die zu einem anderen Modul gehören, etwa „Zahlungen auf Akten“."""
 
-    eingaenge: Betragstext
-    ausgaenge: Betragstext
+    quelle: str
+    name: str
+    richtung: Kategorierichtung
+    betrag: Betragstext = Field(description="Positiv, auch bei Ausgängen.")
+    vormonat: Betragstext
 
 
 class MonatsuebersichtAusgabe(BaseModel):
-    """``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``zahlungen``."""
+    """``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``verknuepft``."""
 
     monat: date
     zeilen: list[MonatszeileAusgabe]
@@ -305,8 +308,7 @@ class MonatsuebersichtAusgabe(BaseModel):
     ausgaben: Betragstext
     einnahmen_vormonat: Betragstext
     ausgaben_vormonat: Betragstext
-    zahlungen: ZahlungenAusgabe
-    zahlungen_vormonat: ZahlungenAusgabe
+    verknuepft: list[HerkunftszeileAusgabe]
 
 
 # --- Zuordnung --------------------------------------------------------------------------------
