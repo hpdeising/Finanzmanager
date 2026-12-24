@@ -1480,6 +1480,10 @@ jobs:
       - name: Update unter Windows (pwsh)
         run: .github/skripte/update-pruefen.sh windows-update
 
+      # Zuletzt, weil die Schritte davor den Stand mit dem von vor dem Update vergleichen.
+      - name: Alle Module nach dem Update
+        run: .github/skripte/update-pruefen.sh alle-module
+
       - name: Protokolle bei Fehler
         if: failure()
         run: |
@@ -1537,6 +1541,50 @@ jobs:
 
       - name: Protokolle und Audit-Log ohne Personendaten
         run: .github/skripte/zwei-personen-pruefen.sh protokolle
+
+      - name: Protokolle bei Fehler
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Aufräumen
+        if: always()
+        run: docker compose down --volumes
+
+  # Ein erfundener Haushalt über alle Module (M9i, Fachkonzept Kap. 12) im Testbetrieb: Akte,
+  # Forderung, Konten, Depot und Liquidität mit einem Kontoauszug, dessen Umsätze jedes Modul
+  # genau einmal zählt; zwei Personen in beiden Betriebsarten; Sicherung, Wiederherstellung und
+  # Schlüsselwechsel. Die Schritte beschreibt .github/skripte/alle_module.py; jeder baut auf dem
+  # vorigen auf.
+  alle-module:
+    name: Ende zu Ende (alle Module)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Testbetrieb starten und einrichten
+        run: .github/skripte/alle_module.py start
+
+      - name: Haushalt über alle Module, jeder Betrag zählt einmal
+        run: .github/skripte/alle_module.py haushalt
+
+      - name: Zweite Person im gemeinsamen Haushalt
+        run: .github/skripte/alle_module.py zweite-person
+
+      - name: Wechsel zum getrennten Haushalt
+        run: .github/skripte/alle_module.py getrennt
+
+      - name: Sichern, ändern, wiederherstellen
+        run: .github/skripte/alle_module.py wiederherstellen
+
+      - name: Zweite Person entfernen, Schlüsselwechsel
+        run: .github/skripte/alle_module.py entfernen
+
+      - name: Protokolle und Audit-Log ohne Personendaten
+        run: .github/skripte/alle_module.py protokolle
 
       - name: Protokolle bei Fehler
         if: failure()

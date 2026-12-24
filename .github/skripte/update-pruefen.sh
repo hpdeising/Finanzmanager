@@ -15,6 +15,8 @@
 #                öffnet sie, die Sicherung von vor dem Update aber nicht.
 #   windows-rueckweg  Wie „rueckweg“, mit installer/windows/update.ps1 unter pwsh.
 #   windows-update    Update mit update.ps1 auf denselben Stand (die Testfassung) und Prüfungen.
+#   alle-module  Der Haushalt aus dem Release nutzt die neuen Module: .github/skripte/
+#                alle_module.py legt Konten, Forderung, Depot und Liquidität an, neben der Akte.
 #
 # Für die beiden Windows-Schritte ersetzt die Attrappe der Plattformschicht
 # (backend/tests/installer/windows/plattform-attrappe.ps1) die Datei plattform.ps1 in der
@@ -576,6 +578,11 @@ tag_der_sicherung() {
     TZ=Europe/Berlin date -d "${stempel:0:4}-${stempel:4:2}-${stempel:6:2}T${stempel:9:2}:${stempel:11:2}:${stempel:13:2}Z" +%F
 }
 
+schritt_alle_module() {
+    FM_ADRESSE="$ADRESSE" FM_ANMELDENAME=update FM_PASSWORT="$PASSWORT" \
+        FM_ARBEIT="$ARBEIT/alle-module" python3 "$QUELLE/.github/skripte/alle_module.py" haushalt
+}
+
 case "${1:-}" in
     release) schritt_release ;;
     daten) schritt_daten ;;
@@ -585,5 +592,6 @@ case "${1:-}" in
     zweite-person) schritt_zweite_person ;;
     windows-rueckweg) schritt_windows_rueckweg ;;
     windows-update) schritt_windows_update ;;
-    *) fehler "Aufruf: $0 release|daten|testfassung|rueckweg|update|zweite-person|windows-rueckweg|windows-update" ;;
+    alle-module) schritt_alle_module ;;
+    *) fehler "Aufruf: $0 release|daten|testfassung|rueckweg|update|zweite-person|windows-rueckweg|windows-update|alle-module" ;;
 esac
