@@ -764,7 +764,7 @@ Warnstufen: Notfristen 7, 3 und 1 Tag vor Ablauf; prozessuale Fristen 7 und 3 Ta
 5. **Niedrigster Stand:** der kleinste Stand im ganzen Zeitraum einschließlich des Startbestands, mit seinem ersten Tag.
 6. **Frei verfügbar je Monat (Durchschnitt):** Einnahmen minus Ausgaben der 12 vollen Monate, geteilt durch 12, einmal am Ende auf Cent gerundet (E-22). Der Rest des laufenden Monats zählt nicht mit.
 7. **Puffer:** Er ändert Verlauf und Durchschnitt nicht. Angezeigt wird zusätzlich der niedrigste Stand abzüglich des Puffers; ist er negativ, reicht das Geld nicht, ohne den Puffer anzugreifen.
-8. **Was wäre, wenn:** dieselbe Rechnung mit einem zusätzlichen Posten; gezeigt werden beide Ergebnisse nebeneinander.
+8. **Was wäre, wenn:** dieselbe Rechnung mit einem zusätzlichen Posten; gezeigt werden beide Ergebnisse nebeneinander. Zahlungen bis zum Stichtag stecken schon im Startbestand (Review vom 24.12.2026): Eine einmalige Zahlung bis heute lehnt das Programm deshalb ab, bei einer regelmäßigen steht der Hinweis am Ergebnis. Die Oberfläche belegt den ersten Tag mit morgen vor.
 
 ### 5.7 Bestand und Einstand im Depot (M9i, E-71)
 

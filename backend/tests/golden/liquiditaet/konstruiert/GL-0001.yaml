@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: GL-0001
+sorte: konstruiert
+beschreibung: Rest des laufenden Monats, Posten am Monatsletzten, Raten aus dem Zahlungsplan, Einnahme und Ausgabe am selben Tag
+erwartungswerte:
+  quelle: berechnung
+  berechnet_am: 2026-12-24
+  verfahren:
+    - art: tabellenkalkulation
+      beleg: "GL_Rechentabelle.xlsx"
+    - art: dezimalrechnung
+stichtag: 2027-01-20
+startbestand: "412.37"
+puffer: "150.00"
+posten:
+  - {bezeichnung: Lohn, richtung: einnahme, betrag: "2143.18", rhythmus: monatlich, beginn: 2025-08-31, ende: null}
+  - {bezeichnung: Miete, richtung: ausgabe, betrag: "1187.50", rhythmus: monatlich, beginn: 2024-03-01, ende: null}
+  - {bezeichnung: Strom, richtung: ausgabe, betrag: "96.40", rhythmus: monatlich, beginn: 2025-08-31, ende: 2027-09-30}
+  - {bezeichnung: Kfz-Versicherung, richtung: ausgabe, betrag: "388.75", rhythmus: halbjaehrlich, beginn: 2026-01-25, ende: null}
+zahlungen:
+  - {tag: 2027-02-15, richtung: ausgabe, betrag: "75.00", herkunft: Muster Inkasso}
+  - {tag: 2027-03-15, richtung: ausgabe, betrag: "75.00", herkunft: Muster Inkasso}
+  - {tag: 2027-04-15, richtung: ausgabe, betrag: "42.19", herkunft: Muster Inkasso}
+erwartung:
+  frei_je_monat: "810.61"
+  niedrigster: "-72.78"
+  niedrigster_am: 2027-01-31
+  niedrigster_ohne_puffer: "-222.78"

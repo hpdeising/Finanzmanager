@@ -10,12 +10,22 @@ export function formatiereDatum(text: string | null | undefined): string {
   return jahr && monat && tag ? `${tag}.${monat}.${jahr}` : text;
 }
 
+function alsText(wann: Date): string {
+  const monat = String(wann.getMonth() + 1).padStart(2, "0");
+  const tag = String(wann.getDate()).padStart(2, "0");
+  return `${wann.getFullYear()}-${monat}-${tag}`;
+}
+
 /** Heutiges Datum in der Zeitzone des Browsers als YYYY-MM-DD. */
 export function heute(): string {
-  const jetzt = new Date();
-  const monat = String(jetzt.getMonth() + 1).padStart(2, "0");
-  const tag = String(jetzt.getDate()).padStart(2, "0");
-  return `${jetzt.getFullYear()}-${monat}-${tag}`;
+  return alsText(new Date());
+}
+
+/** Das Datum von morgen, wie {@link heute}. */
+export function morgen(): string {
+  const wann = new Date();
+  wann.setDate(wann.getDate() + 1);
+  return alsText(wann);
 }
 
 const ZEITPUNKT = new Intl.DateTimeFormat("de-DE", {

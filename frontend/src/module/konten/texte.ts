@@ -29,8 +29,7 @@ export const NICHT_LESBAR = "nicht lesbar";
 
 export const kontoname = (konto: Konto | undefined) => konto?.name ?? NICHT_LESBAR;
 
-export const paare = <T extends string>(texte: Record<T, string>) =>
-  Object.entries(texte) as [T, string][];
+export { paare } from "../../kern/formular";
 
 /** Eigene, offene Konten: Nur dort lässt sich etwas erfassen. */
 export const beschreibbar = (konten: Konto[]) =>

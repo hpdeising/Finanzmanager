@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Vorschau, Posten und Grundlagen der Liquidität (Fachkonzept E-69). Alle Werte sind erfunden.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { morgen } from "../../kern/datum";
+import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
+import { Postenliste } from "./Postenliste";
+import { Vorschau } from "./Vorschau";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const L = "/api/liquiditaet";
+const MONATE = [
+  ["2027-01-21", "2027-01-31", false, "0.00", "80.00", "-80.00", "420.00"],
+  ["2027-02-01", "2027-02-28", true, "2100.00", "650.00", "1450.00", "1870.00"],
+].map(([von, bis, voll, einnahmen, ausgaben, ueberschuss, stand]) => ({
+  von,
+  bis,
+  voll,
+  einnahmen,
+  ausgaben,
+  ueberschuss,
+  stand,
+}));
+const VORSCHAU = {
+  leer: false,
+  stichtag: "2027-01-20",
+  startbestand: "500.00",
+  ohne_startbestand: false,
+  fehlende_bestaende: 0,
+  puffer: "100.00",
+  frei_je_monat: "120.83",
+  niedrigster: { betrag: "-230.00", tag: "2027-02-01" },
+  niedrigster_ohne_puffer: "-330.00",
+  monate: MONATE,
+  schritte: [
+    {
+      tag: "2027-01-25",
+      richtung: "ausgabe",
+      betrag: "80.00",
+      herkunft: "Muster Inkasso",
+      quelle: "Raten und Vergleiche der Akten",
+      stand: "420.00",
+    },
+  ],
+  hinweis: null,
+  doppelungen: [],
+};
+const POSTEN = {
+  id: "3e8a1c2b-5d4f-4a6e-9b7c-1d2e3f4a5b6c",
+  bezeichnung: "Miete",
+  nicht_lesbar: false,
+  richtung: "ausgabe",
+  betrag: "650.00",
+  rhythmus: "monatlich",
+  beginn: "2027-02-01",
+  ende: "2027-12-31",
+};
+const EINSTELLUNG = {
+  puffer: "0.00",
+  startbestand: null,
+  startbestand_am: null,
+  geldbestaende: [
+    {
+      kennung: "konten.konto:1",
+      quelle_name: "Konten",
+      bezeichnung: "Alltagskonto",
+      betrag: "500.00",
+      gewaehlt: false,
+    },
+  ],
+  quellen: [
+    { kennung: "a.raten", name: "Raten", richtung: "ausgabe", eingeschaltet: true },
+    { kennung: "b.eingang", name: "Eingänge", richtung: "einnahme", eingeschaltet: false },
+  ],
+};
+const LEER = () => new Response(null, { status: 204 });
+const ANGELEGT = () =>
+  new Response(JSON.stringify({ id: POSTEN.id }), {
+    status: 201,
+    headers: { "Content-Type": "application/json" },
+  });
+
+async function koerper(attrappe: ReturnType<typeof bildeApiNach>, methode: string, pfad: string) {
+  const treffer = anfragen(attrappe).filter(
+    (a) => a.method === methode && new URL(a.url).pathname === pfad,
+  );
+  return Promise.all(treffer.map(async (a) => JSON.parse(await a.clone().text()) as unknown));
+}
+
+const tippe = (feld: HTMLElement, wert: string) =>
+  fireEvent.change(feld, { target: { value: wert } });
+
+describe("Vorschau", () => {
+  it("zeigt Ergebnis, Monate und Rechenweg", async () => {
+    bildeApiNach({ [`${L}/vorschau`]: VORSCHAU });
+    const { container } = render(<Vorschau />);
+    const ergebnis = await screen.findByRole("table", { name: "Ergebnis der Vorschau" });
+    expect([...ergebnis.querySelectorAll("tr")].map((z) => z.textContent)).toEqual([
+      "Frei je Monat im Durchschnitt120,83\u00a0€",
+      "Niedrigster Stand−230,00\u00a0€",
+      "Erreicht am01.02.2027",
+      "Niedrigster Stand abzüglich Puffer (100,00\u00a0€)−330,00\u00a0€",
+    ]);
+    expect(screen.getByText(/Das Geld reicht nach dieser Rechnung nicht durchgehend/)).toBeTruthy();
+    const monate = screen.getByRole("table", { name: /Stand am Ende jedes Monats/ });
+    expect(within(monate).getByRole("rowheader", { name: "Rest Jan. 2027" })).toBeTruthy();
+    expect(within(monate).getByRole("rowheader", { name: "Feb. 2027" })).toBeTruthy();
+    expect(container.textContent).toContain("Muster Inkasso (Raten und Vergleiche der Akten)");
+    expect(container.textContent).toContain("−80,00\u00a0€");
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("sagt ohne Angaben, was zuerst zu tun ist", async () => {
+    bildeApiNach({ [`${L}/vorschau`]: { ...VORSCHAU, leer: true } });
+    render(<Vorschau />);
+    const link = await screen.findByRole("link", {
+      name: /^Einnahmen und Ausgaben/,
+      current: false,
+    });
+    expect(link.getAttribute("href")).toBe("#/liquiditaet/posten");
+    expect(screen.queryByRole("heading", { name: "Was wäre, wenn" })).toBeNull();
+  });
+
+  it("nennt fehlenden Startbestand und mögliche Doppelungen", async () => {
+    bildeApiNach({
+      [`${L}/vorschau`]: {
+        ...VORSCHAU,
+        ohne_startbestand: true,
+        doppelungen: [{ posten: "Rate", quelle: "Raten", herkunft: "Muster Inkasso" }],
+      },
+    });
+    render(<Vorschau />);
+    expect(await screen.findByText(/^Ohne Startbestand rechnet/)).toBeTruthy();
+    expect(screen.getByText(/„Rate“ und „Muster Inkasso“ \(Raten\)/)).toBeTruthy();
+  });
+
+  it("stellt „Was wäre, wenn“ neben das Ergebnis und speichert nichts", async () => {
+    const mit = {
+      ...VORSCHAU,
+      frei_je_monat: "90.83",
+      hinweis: "Zahlungen bis heute stecken schon im Startbestand.",
+      monate: MONATE.map((m) => ({ ...m, stand: "11.00" })),
+    };
+    const attrappe = bildeApiNach({
+      [`${L}/vorschau`]: VORSCHAU,
+      [`POST ${L}/vorschau/was-waere-wenn`]: mit,
+    });
+    render(<Vorschau />);
+    const formular = await screen.findByRole("form", { name: "Was wäre, wenn" });
+    tippe(within(formular).getByLabelText("Betrag in Euro"), "30");
+    const beginn = within(formular).getByLabelText<HTMLInputElement>("Erstes Mal am");
+    expect(beginn.value).toBe(morgen());
+    tippe(beginn, "2027-02-01");
+    fireEvent.click(within(formular).getByRole("button", { name: "Ausrechnen" }));
+    const beide = await screen.findByRole("table", { name: "Ergebnis ohne und mit der Zahlung" });
+    expect(beide.textContent).toContain("120,83\u00a0€90,83\u00a0€");
+    expect(screen.getByText(mit.hinweis)).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Stand mit der Zahlung" })).toBeTruthy();
+    expect(await koerper(attrappe, "POST", `${L}/vorschau/was-waere-wenn`)).toEqual([
+      {
+        richtung: "ausgabe",
+        betrag: "30",
+        rhythmus: "monatlich",
+        beginn: "2027-02-01",
+        ende: null,
+      },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
+    expect(screen.queryByRole("columnheader", { name: "Stand mit der Zahlung" })).toBeNull();
+  });
+
+  it("übernimmt die Zahlung auf Wunsch als Posten", async () => {
+    const attrappe = bildeApiNach({
+      [`${L}/vorschau`]: VORSCHAU,
+      [`POST ${L}/vorschau/was-waere-wenn`]: VORSCHAU,
+      [`POST ${L}/posten`]: ANGELEGT(),
+    });
+    render(<Vorschau />);
+    const formular = await screen.findByRole("form", { name: "Was wäre, wenn" });
+    tippe(within(formular).getByLabelText("Betrag in Euro"), "1.500,5");
+    tippe(within(formular).getByLabelText("Wie oft"), "einmalig");
+    tippe(within(formular).getByLabelText("Tag"), "2027-03-05");
+    fireEvent.click(within(formular).getByRole("button", { name: "Ausrechnen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Als Posten speichern" }));
+    const dialog = screen.getByRole("form", { name: "Posten" });
+    tippe(within(dialog).getByLabelText("Bezeichnung"), "Reparatur");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "POST", `${L}/posten`)).toEqual([
+        {
+          bezeichnung: "Reparatur",
+          richtung: "ausgabe",
+          betrag: "1500.50",
+          rhythmus: "einmalig",
+          beginn: "2027-03-05",
+          ende: null,
+        },
+      ]),
+    );
+  });
+
+  it("hält das Ergebnis als Stand fest", async () => {
+    const attrappe = bildeApiNach({
+      [`${L}/vorschau`]: VORSCHAU,
+      [`POST ${L}/staende`]: ANGELEGT(),
+    });
+    render(<Vorschau />);
+    fireEvent.click(await screen.findByRole("button", { name: "Als Stand festhalten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Der Stand ist gespeichert.")).toBeTruthy();
+    const [body] = (await koerper(attrappe, "POST", `${L}/staende`)) as { notiz: string }[];
+    expect(body).toMatchObject({ stichtag: "2027-01-20", einmalsumme: null });
+    expect(body?.notiz).toContain("Frei je Monat im Durchschnitt: 120,83\u00a0€");
+  });
+
+  it("speichert die Grundlagen mit gewählten Konten und Quellen", async () => {
+    const attrappe = bildeApiNach({
+      [`${L}/vorschau`]: VORSCHAU,
+      [`${L}/einstellung`]: EINSTELLUNG,
+      [`PUT ${L}/einstellung`]: LEER(),
+    });
+    render(<Vorschau />);
+    fireEvent.click(await screen.findByRole("button", { name: "Grundlagen" }));
+    tippe(await screen.findByLabelText("Startbestand"), "konten");
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Wähle mindestens ein Konto.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/^Alltagskonto, heute/));
+    fireEvent.click(screen.getByLabelText("Eingänge"));
+    fireEvent.click(screen.getByLabelText("Raten"));
+    tippe(screen.getByLabelText("Puffer in Euro"), "200");
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "PUT", `${L}/einstellung`)).toEqual([
+        {
+          puffer: "200",
+          startbestand: null,
+          startbestand_am: null,
+          geldbestaende: ["konten.konto:1"],
+          quellen_ein: ["b.eingang"],
+          quellen_aus: ["a.raten"],
+        },
+      ]),
+    );
+  });
+});
+
+describe("Postenliste", () => {
+  it("erklärt die leere Seite in einem Satz", async () => {
+    bildeApiNach({ [`${L}/posten`]: [] });
+    const { container } = render(<Postenliste />);
+    expect(await screen.findByText(/^Trage zuerst ein, was regelmäßig kommt/)).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("zeigt, ändert und löscht einen Posten", async () => {
+    const pfad = `${L}/posten/${POSTEN.id}`;
+    const attrappe = bildeApiNach({
+      [`${L}/posten`]: [POSTEN],
+      [`PUT ${pfad}`]: LEER(),
+      [`DELETE ${pfad}`]: LEER(),
+    });
+    const { container } = render(<Postenliste />);
+    expect(await screen.findByText("monatlich ab 01.02.2027 bis 31.12.2027")).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Ändern" }));
+    tippe(screen.getByLabelText(/^Bis/), "");
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "PUT", pfad)).toEqual([
+        {
+          bezeichnung: "Miete",
+          richtung: "ausgabe",
+          betrag: "650.00",
+          rhythmus: "monatlich",
+          beginn: "2027-02-01",
+          ende: null,
+        },
+      ]),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ändern" }));
+    fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+    expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Ja, löschen" }));
+    await waitFor(() => expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(true));
+  });
+});

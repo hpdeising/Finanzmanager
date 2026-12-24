@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: GL-0002
+sorte: konstruiert
+beschreibung: Stichtag am Monatsletzten ohne Rest, Schaltjahr, alle Rhythmen, negativer Startbestand, Durchschnitt mit Rundung
+erwartungswerte:
+  quelle: berechnung
+  berechnet_am: 2026-12-24
+  verfahren:
+    - art: tabellenkalkulation
+      beleg: "GL_Rechentabelle.xlsx"
+    - art: dezimalrechnung
+stichtag: 2027-02-28
+startbestand: "-218.05"
+puffer: "0.00"
+posten:
+  - {bezeichnung: Rente, richtung: einnahme, betrag: "1311.27", rhythmus: monatlich, beginn: 2020-01-30, ende: null}
+  - {bezeichnung: Miete, richtung: ausgabe, betrag: "702.00", rhythmus: monatlich, beginn: 2021-05-03, ende: null}
+  - {bezeichnung: Rundfunkbeitrag, richtung: ausgabe, betrag: "55.08", rhythmus: vierteljaehrlich, beginn: 2019-11-15, ende: null}
+  - {bezeichnung: Hausrat, richtung: ausgabe, betrag: "131.33", rhythmus: jaehrlich, beginn: 2024-02-29, ende: null}
+  - {bezeichnung: Kurs, richtung: ausgabe, betrag: "240.00", rhythmus: halbjaehrlich, beginn: 2026-10-10, ende: 2027-04-10}
+  - {bezeichnung: Erstattung, richtung: einnahme, betrag: "317.44", rhythmus: einmalig, beginn: 2027-07-08, ende: null}
+zahlungen: []
+erwartung:
+  frei_je_monat: "586.42"
+  niedrigster: "-920.05"
+  niedrigster_am: 2027-03-03
+  niedrigster_ohne_puffer: "-920.05"

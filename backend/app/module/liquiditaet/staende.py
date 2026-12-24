@@ -2,8 +2,8 @@
 """Liquiditätsstände speichern und lesen (Fachkonzept Kap. 1.2, 4.5, 10, 11.1; E-54, E-61,
 E-62).
 
-Das Modul rechnet nichts: keine Pfändungstabelle, keine Summen, keine Auswertung und kein Bezug
-zu Akten (Kap. 1.2). Es speichert nur, was der Nutzer angibt.
+Die Stände rechnen nichts: keine Pfändungstabelle, keine Summen, keine Auswertung und kein Bezug
+zu Akten (Kap. 1.2). Gespeichert wird nur, was der Nutzer angibt.
 
 Rechte (E-61; Kap. 11.1):
 

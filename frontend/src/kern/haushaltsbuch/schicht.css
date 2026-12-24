@@ -624,6 +624,14 @@ main.fm-inhalt:focus {
   color: var(--fm-frist);
 }
 
+/* Kurzes Formular in der Seite: Felder nebeneinander, soweit Platz ist. */
+.fm-feldgruppe {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--fm-abstand-4);
+  align-items: end;
+}
+
 /* Liste von Einträgen mit Aktionen über die ganze Breite der Karte: Konten, Umsätze, Importe. */
 .fm-eintraege {
   list-style: none;

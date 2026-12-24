@@ -101,6 +101,10 @@ export function Mehrzeilig({
   );
 }
 
+/** Werte und ihre Texte für `Auswahl`, in der Reihenfolge des Objekts. */
+export const paare = <T extends string>(texte: Record<T, string>) =>
+  Object.entries(texte) as [T, string][];
+
 export function Auswahl<T extends string>({
   id,
   label,

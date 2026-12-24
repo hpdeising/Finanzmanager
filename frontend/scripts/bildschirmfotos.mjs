@@ -32,9 +32,10 @@
 // liest einen erfundenen Kontoauszug zweimal ein, damit mögliche Dubletten entstehen, und
 // fotografiert Konten, Einlesen und Umsätze. Danach entscheidet es die Dubletten, legt eine Regel
 // und ein Budget an, verbindet eine Umbuchung mit einem zweiten Konto und fotografiert Zuordnen,
-// Aufteilen, Monat und Kategorien; der Vorschlag zur Beispielakte bleibt offen. Ganz zuletzt legt es eine zweite,
-// erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
-// Stichtag zehn Tage vor dem Ende.
+// Aufteilen, Monat und Kategorien; der Vorschlag zur Beispielakte bleibt offen. Danach erfasst es
+// Posten der Vorschau, rechnet ab dem Bestand des Kontos und fotografiert Vorschau, Grundlagen,
+// Posten und „Was wäre, wenn“. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
+// fotografiert die gelbe Ampel ihrer Verjährung zu einem Stichtag zehn Tage vor dem Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -148,7 +149,7 @@ const SEITEN = [
   { name: "zugang", hash: "#/zugang", ueberschrift: "Zugang" },
   { name: "haushalt", hash: "#/haushalt", ueberschrift: "Haushalt" },
   { name: "konten-leer", hash: "#/konten", ueberschrift: "Konten" },
-  { name: "liquiditaet", hash: "#/liquiditaet", ueberschrift: "Liquidität" },
+  { name: "liquiditaet", hash: "#/liquiditaet/staende", ueberschrift: "Liquidität" },
   // Ohne Zugang für Sprachmodelle gibt es keine Vorschläge; die Seite zeigt den leeren Stand.
   { name: "vorschlaege", hash: "#/vorschlaege", ueberschrift: "Vorschläge" },
 ];
@@ -493,7 +494,7 @@ async function liquiditaetAblauf(browser) {
   for (const groesse of GROESSEN.filter((g) => g.name !== "1920x1080")) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     await anmelden(seite);
-    await oeffne(seite, `${ADRESSE}/#/liquiditaet`, "Liquidität");
+    await oeffne(seite, `${ADRESSE}/#/liquiditaet/staende`, "Liquidität");
     await ruhig(seite);
     if (!angelegt) {
       await seite.getByLabel("Stichtag").fill(tagAb(0));
@@ -535,6 +536,13 @@ const KONTO = {
     [-3, "25.00", "DBIT", "Muster Versand", "Rate GK-0001"],
   ],
 };
+
+/** Posten der Vorschau: Bezeichnung, Richtung, Betrag, Rhythmus. */
+const POSTEN = [
+  ["Lohn", "einnahme", "2.100,00", "monatlich"],
+  ["Miete", "ausgabe", "1.480,00", "monatlich"],
+  ["Kfz-Versicherung", "ausgabe", "412,60", "halbjaehrlich"],
+];
 
 function kontoauszug() {
   const eintraege = KONTO.umsaetze.map(([tage, betrag, art, name, zweck]) => {
@@ -700,6 +708,67 @@ async function haushaltsAblauf(browser) {
     await foto(seite, groesse, "konten-monat");
     for (const text of konsole) {
       melde(`Konsole bei Kategorien und Zuordnung (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/**
+ * Vorschau der Liquidität (Fachkonzept E-69): Posten erfassen, Startbestand aus dem Konto des
+ * Ablaufs davor wählen, „Was wäre, wenn“ ausrechnen. Angelegt wird nur im ersten Durchgang.
+ */
+async function vorschauAblauf(browser) {
+  let angelegt = false;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    const dialog = seite.locator("dialog[open]");
+    const geschlossen = () => dialog.waitFor({ state: "detached" });
+    if (!angelegt) {
+      await oeffne(seite, `${ADRESSE}/#/liquiditaet/posten`, "Liquidität");
+      await seite.getByText(/^Trage zuerst ein/).waitFor();
+      await foto(seite, groesse, "liquiditaet-posten-leer");
+      for (const [name, richtung, betrag, rhythmus] of POSTEN) {
+        await seite.getByRole("button", { name: "Posten anlegen" }).click();
+        await dialog.getByLabel("Bezeichnung").fill(name);
+        await dialog.getByLabel("Richtung").selectOption(richtung);
+        await dialog.getByLabel("Betrag in Euro").fill(betrag);
+        await dialog.getByLabel("Wie oft").selectOption(rhythmus);
+        await dialog.getByLabel("Erstes Mal am").fill(tagAb(5));
+        if (name === "Miete") await foto(seite, groesse, "liquiditaet-posten-anlegen");
+        await dialog.getByRole("button", { name: "Speichern" }).click();
+        await geschlossen();
+        await seite.getByRole("heading", { name, exact: true }).waitFor();
+      }
+      await oeffne(seite, `${ADRESSE}/#/liquiditaet`, "Liquidität");
+      await seite.getByRole("button", { name: "Grundlagen" }).click();
+      await dialog.getByLabel("Startbestand").selectOption("konten");
+      await dialog.getByLabel(new RegExp(`^${KONTO.name}, heute`)).check();
+      await dialog.getByLabel("Puffer in Euro").fill("200,00");
+      await foto(seite, groesse, "liquiditaet-grundlagen");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      await seite.getByText(/^Niedrigster Stand abzüglich Puffer/).waitFor();
+      angelegt = true;
+    }
+    await oeffne(seite, `${ADRESSE}/#/liquiditaet/posten`, "Liquidität");
+    await seite.getByRole("heading", { name: "Miete", exact: true }).waitFor();
+    if (!(await aktiverReiterSichtbar(seite))) {
+      melde(`Liquidität bei ${groesse.name}: aktiver Reiter nicht sichtbar`);
+    }
+    await foto(seite, groesse, "liquiditaet-posten");
+    await oeffne(seite, `${ADRESSE}/#/liquiditaet`, "Liquidität");
+    await seite.getByRole("heading", { name: "Monat für Monat" }).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "liquiditaet-vorschau");
+    await seite.getByLabel("Betrag in Euro").fill("150,00");
+    await seite.getByRole("button", { name: "Ausrechnen" }).click();
+    await seite.getByRole("columnheader", { name: "Mit der Zahlung", exact: true }).waitFor();
+    await seite.getByText("Rechenweg", { exact: true }).click();
+    await ruhig(seite);
+    await foto(seite, groesse, "liquiditaet-was-waere-wenn");
+    for (const text of konsole) {
+      melde(`Konsole bei der Vorschau (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -2592,6 +2661,7 @@ async function alleSeiten(browser) {
   await liquiditaetAblauf(browser);
   await kontenAblauf(browser);
   await haushaltsAblauf(browser);
+  await vorschauAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
