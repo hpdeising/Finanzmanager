@@ -171,7 +171,7 @@ class OffeneAuslesung(BaseModel):
     angelegt_am: datetime
 
 
-class VorbelegungAusgabe(BaseModel):
+class AuslesenVorbelegung(BaseModel):
     """Womit das Formular beginnt; null heißt, die Person ergänzt es."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -205,7 +205,7 @@ class PruefwertAusgabe(BaseModel):
     beleg: Beleg
     stand: Stand
     in_akte: list[str]
-    vorbelegung: VorbelegungAusgabe | None = Field(
+    vorbelegung: AuslesenVorbelegung | None = Field(
         description="Null, wenn sich dieser Wert nicht übernehmen lässt."
     )
 

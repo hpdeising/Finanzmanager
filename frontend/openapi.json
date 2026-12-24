@@ -1114,6 +1114,191 @@
         "title": "AuslesenGesendet",
         "type": "object"
       },
+      "AuslesenVorbelegung": {
+        "description": "Womit das Formular beginnt; null heißt, die Person ergänzt es.",
+        "properties": {
+          "ab": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ab"
+          },
+          "aktenzeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aktenzeichen"
+          },
+          "art": {
+            "enum": [
+              "bestandteil",
+              "zinsregel",
+              "aktenzeichen",
+              "zahlung",
+              "wiedervorlage",
+              "datum_schreiben"
+            ],
+            "title": "Art",
+            "type": "string"
+          },
+          "bestandteilart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bestandteilart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betrag"
+          },
+          "betreff": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Betreff"
+          },
+          "bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bis"
+          },
+          "kategorie": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Wiedervorlagekategorie"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kennung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kennung"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "satz": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Satz"
+          },
+          "stelle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stelle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "zinsregeltyp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zinsregeltyp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "art",
+          "kennung",
+          "bestandteilart",
+          "betrag",
+          "tag",
+          "zinsregeltyp",
+          "satz",
+          "ab",
+          "bis",
+          "stelle",
+          "aktenzeichen",
+          "kategorie",
+          "betreff",
+          "notiz"
+        ],
+        "title": "AuslesenVorbelegung",
+        "type": "object"
+      },
       "AuslesenVorschau": {
         "description": "Was vor der Freigabe dort steht (E-67). Bis dahin verlässt nichts den Rechner.",
         "properties": {
@@ -5316,7 +5501,7 @@
           "vorbelegung": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__module__verbindlichkeiten__api__auslesen__VorbelegungAusgabe"
+                "$ref": "#/components/schemas/AuslesenVorbelegung"
               },
               {
                 "type": "null"
@@ -7377,6 +7562,37 @@
         "title": "Vertreterart",
         "type": "string"
       },
+      "VorbelegungAusgabe": {
+        "properties": {
+          "empfaenger": {
+            "items": {
+              "$ref": "#/components/schemas/EmpfaengervorschlagAusgabe"
+            },
+            "title": "Empfaenger",
+            "type": "array"
+          },
+          "felder": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "title": "Felder",
+            "type": "object"
+          }
+        },
+        "required": [
+          "empfaenger",
+          "felder"
+        ],
+        "title": "VorbelegungAusgabe",
+        "type": "object"
+      },
       "VorschlagAusgabe": {
         "description": "Zuordnungsvorschlag für eine offene Importzeile (Kap. 8, Schritt 4).\n\n``vorgeschlagene_akte_id`` fehlt, wenn manuell zuzuordnen ist (Kap. 5.3).",
         "properties": {
@@ -8084,222 +8300,6 @@
           "betrag"
         ],
         "title": "ZuordnungEingabe",
-        "type": "object"
-      },
-      "app__module__verbindlichkeiten__api__auslesen__VorbelegungAusgabe": {
-        "description": "Womit das Formular beginnt; null heißt, die Person ergänzt es.",
-        "properties": {
-          "ab": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ab"
-          },
-          "aktenzeichen": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aktenzeichen"
-          },
-          "art": {
-            "enum": [
-              "bestandteil",
-              "zinsregel",
-              "aktenzeichen",
-              "zahlung",
-              "wiedervorlage",
-              "datum_schreiben"
-            ],
-            "title": "Art",
-            "type": "string"
-          },
-          "bestandteilart": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Bestandteilart"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "betrag": {
-            "anyOf": [
-              {
-                "examples": [
-                  "125.30"
-                ],
-                "pattern": "^-?\\d+(\\.\\d+)?$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Betrag"
-          },
-          "betreff": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Betreff"
-          },
-          "bis": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bis"
-          },
-          "kategorie": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Wiedervorlagekategorie"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "kennung": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kennung"
-          },
-          "notiz": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notiz"
-          },
-          "satz": {
-            "anyOf": [
-              {
-                "examples": [
-                  "125.30"
-                ],
-                "pattern": "^-?\\d+(\\.\\d+)?$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Satz"
-          },
-          "stelle": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Stelle"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tag": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tag"
-          },
-          "zinsregeltyp": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Zinsregeltyp"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "art",
-          "kennung",
-          "bestandteilart",
-          "betrag",
-          "tag",
-          "zinsregeltyp",
-          "satz",
-          "ab",
-          "bis",
-          "stelle",
-          "aktenzeichen",
-          "kategorie",
-          "betreff",
-          "notiz"
-        ],
-        "title": "VorbelegungAusgabe",
-        "type": "object"
-      },
-      "app__module__verbindlichkeiten__api__schreiben__VorbelegungAusgabe": {
-        "properties": {
-          "empfaenger": {
-            "items": {
-              "$ref": "#/components/schemas/EmpfaengervorschlagAusgabe"
-            },
-            "title": "Empfaenger",
-            "type": "array"
-          },
-          "felder": {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ]
-            },
-            "title": "Felder",
-            "type": "object"
-          }
-        },
-        "required": [
-          "empfaenger",
-          "felder"
-        ],
-        "title": "VorbelegungAusgabe",
         "type": "object"
       }
     }
@@ -11390,7 +11390,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__module__verbindlichkeiten__api__schreiben__VorbelegungAusgabe"
+                  "$ref": "#/components/schemas/VorbelegungAusgabe"
                 }
               }
             },

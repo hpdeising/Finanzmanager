@@ -42,8 +42,8 @@ def _pfade_der_module() -> set[tuple[str, str]]:
 def test_module_melden_ihre_router_in_der_bisherigen_reihenfolge_an(client: TestClient) -> None:
     """Erst die Router von Verbindlichkeiten, dann der von Liquidität, wie bisher.
 
-    Die Vorschläge (M9c) und der Chat (M9d) kommen als fünfter und sechster Router von
-    Verbindlichkeiten dazu.
+    Die Vorschläge (M9c), der Chat (M9d) und das Auslesen (M9e) kommen als fünfter bis siebter
+    Router von Verbindlichkeiten dazu.
     """
     assert client.app is not None
     assert [r.kennung for r in REGISTER.router()] == [
@@ -53,6 +53,7 @@ def test_module_melden_ihre_router_in_der_bisherigen_reihenfolge_an(client: Test
         "verbindlichkeiten.schreiben",
         "verbindlichkeiten.vorschlaege",
         "verbindlichkeiten.chat",
+        "verbindlichkeiten.auslesen",
         "liquiditaet.staende",
     ]
 

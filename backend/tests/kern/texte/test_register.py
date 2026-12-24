@@ -176,7 +176,8 @@ def test_befehle_des_kerns_laden_die_module() -> None:
         "('kern.chat_einrichtung',)",
         "('kern.chat_einrichtung', 'liquiditaet.liquiditaetsstand', "
         "'verbindlichkeiten.absender', 'verbindlichkeiten.akte', "
-        "'verbindlichkeiten.akte_dokument', 'verbindlichkeiten.chat_nachricht', "
+        "'verbindlichkeiten.akte_dokument', 'verbindlichkeiten.auslesung', "
+        "'verbindlichkeiten.chat_nachricht', "
         "'verbindlichkeiten.ereignis', "
         "'verbindlichkeiten.glaeubiger', 'verbindlichkeiten.glaeubiger_dokument', "
         "'verbindlichkeiten.vertreter', 'verbindlichkeiten.vorschlag', "
