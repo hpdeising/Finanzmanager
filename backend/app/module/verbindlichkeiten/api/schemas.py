@@ -183,6 +183,12 @@ class OeffentlichRechtlichEingabe(_Eingabe):
     oeffentlich_rechtlich: StrictBool
 
 
+class SprachmodellErlaubnisEingabe(_Eingabe):
+    """„Andere dürfen diese Akte mit einem Sprachmodell besprechen“ (E-66)."""
+
+    andere: StrictBool
+
+
 class AktentexteEingabe(_Eingabe):
     """Rechtsgrund, Notiz und Einschätzung (E-57); ersetzt alle drei.
 
@@ -801,6 +807,9 @@ class AkteDetail(BaseModel):
     eroeffnet_am: date = Field(description="Tag der Eröffnung (Kap. 4.3, E-63).")
     verbraucherdarlehen: bool
     oeffentlich_rechtlich: bool = Field(description="Öffentlich-rechtliche Forderung (E-59).")
+    sprachmodell_andere: bool = Field(
+        description="Andere dürfen die Akte mit einem Sprachmodell besprechen (E-66)."
+    )
     parameter: Parameter
     bestandteile: list[BestandteilAusgabe]
     ereignisse: list[EreignisAusgabe]

@@ -308,6 +308,9 @@ def lies_akte(session: Session, aufruf: Aufruf, eingabe: AkteAbfrage) -> Ergebni
         )
         texte = aktentexte(session, aufruf.person, eingabe.akte_id, aufruf.schluesselbund)
     daten = _json(detail)
+    # Ob eine andere Akte den Gläubiger nutzt, gehört nicht hierher: Die Person sieht sie
+    # vielleicht nicht, oder ihr Eigentümer erlaubt kein Sprachmodell (E-66).
+    del daten["loeschung"]["glaeubiger"]
     daten["texte_nicht_lesbar"] = list(texte.nicht_lesbar)
     inhalte = {
         "rechtsgrund": texte.rechtsgrund,

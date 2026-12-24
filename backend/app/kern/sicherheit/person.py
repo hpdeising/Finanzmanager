@@ -6,7 +6,7 @@ entscheidet das Modul, dem die Akte gehört (E-54); es bekommt dafür diese Anga
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,6 +23,9 @@ class Person:
     haushalt_id: uuid.UUID
     betriebsart: Betriebsart
     verwalter: bool
+    sprachmodell: bool = False
+    """Ein Sprachmodell handelt für die Person, über MCP oder im Chat (E-64, E-66). Eine Akte,
+    die ihr nicht gehört, sieht es nur mit Erlaubnis des Eigentümers; das prüft das Modul."""
 
     @property
     def getrennt(self) -> bool:
@@ -66,3 +69,9 @@ def person(session: Session, benutzer_id: uuid.UUID) -> Person:
         betriebsart=betriebsart,
         verwalter=benutzer.verwalter,
     )
+
+
+def sprachmodell_der_person(session: Session, benutzer_id: uuid.UUID) -> Person:
+    """Person, für die ein Sprachmodell handelt: ohne Rechte eines Verwalters, auch wenn sie
+    Verwalter ist (Kap. 11.1; E-64, E-66)."""
+    return replace(person(session, benutzer_id), verwalter=False, sprachmodell=True)

@@ -63,7 +63,7 @@ from app.kern.sicherheit.passwort import (
     PasswortUngueltigError,
     pruefe_passwortregeln,
 )
-from app.kern.sicherheit.person import Person, person
+from app.kern.sicherheit.person import Person, person, sprachmodell_der_person
 from app.kern.sicherheit.schluesselbund import (
     Schluesselbund,
     aktuelle_schluesselversion,
@@ -148,6 +148,7 @@ __all__ = [
     "schluesselbund",
     "schluesselbund_des_benutzers",
     "setze_passwort_zurueck",
+    "sprachmodell_der_person",
     "starte_sitzung",
     "stelle_dek_zu",
     "stelle_schluessel_aus",

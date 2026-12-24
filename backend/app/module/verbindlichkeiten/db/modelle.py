@@ -92,6 +92,10 @@ VORSCHLAGSSTATUS: Final = ("offen", "uebernommen", "verworfen")
 VORSCHLAG_MIT_AKTE: Final = ("zahlung", "ereignis", "bestandteil")
 # Höchstlänge des verschlüsselten Inhalts eines Vorschlags in Byte.
 VORSCHLAG_INHALT: Final = 262_144
+# Chat in der Akte (M9d, E-66); Höchstlänge des verschlüsselten Inhalts einer Nachricht in Byte.
+CHATROLLEN: Final = ("person", "modell")
+CHATSTAENDE: Final = ("vollstaendig", "abgebrochen", "fehlgeschlagen")
+CHAT_INHALT: Final = 1_300_000
 
 
 def werte_in(spalte: str, werte: Iterable[str]) -> str:
@@ -274,6 +278,8 @@ class Akte(Basis):
     verbraucherdarlehen: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     # Öffentlich-rechtliche Forderung: keine Fristen und keine Verjährung (E-59, P-26).
     oeffentlich_rechtlich: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    # Andere dürfen die Akte mit einem Sprachmodell besprechen, im Chat und über MCP (E-66).
+    sprachmodell_andere: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
     anrechnung: Mapped[str] = mapped_column(
         Text, server_default=sql_text(f"'{Anrechnungsregel.BGB_367.value}'")
     )
@@ -813,3 +819,73 @@ class Vorschlag(Basis):
         DateTime(timezone=True), server_default=func.now()
     )
     entschieden_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ChatGespraech(Basis):
+    """Gespräch einer Person mit einem Sprachmodell über eine Akte (Kap. 4.5, 11.1; E-66,
+    Migration 0041).
+
+    Nur diese Person sieht es. Mit der Akte verschwinden ihre Gespräche; beim Entfernen der
+    Person löscht sie die Anwendung (``chat.verlauf``).
+    """
+
+    __tablename__ = "chat_gespraech"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["haushalt_id", "akte_id"], ["akte.haushalt_id", "akte.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["benutzer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    akte_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    begonnen_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ChatNachricht(Basis):
+    """Nachricht der Person oder Antwort des Modells (Kap. 4.5, 11.1; E-66, Migration 0041).
+
+    ``inhalt`` ist JSON, verschlüsselt mit dem DEK (E-62; angemeldet in ``db.texte``): der Text,
+    bei einer Antwort dazu die Namen der aufgerufenen Werkzeuge und die IDs angelegter
+    Vorschläge, nicht die Ergebnisse. Token zählt der Anbieter; ``NULL``, wenn er nichts meldet.
+    """
+
+    __tablename__ = "chat_nachricht"
+    __table_args__ = (
+        UniqueConstraint("gespraech_id", "laufnummer"),
+        CheckConstraint("laufnummer >= 1", name="laufnummer"),
+        CheckConstraint(werte_in("rolle", CHATROLLEN), name="rolle"),
+        CheckConstraint(werte_in("stand", CHATSTAENDE), name="stand"),
+        CheckConstraint(
+            "rolle = 'modell' OR (stand = 'vollstaendig' AND eingabe_token IS NULL"
+            " AND ausgabe_token IS NULL)",
+            name="person",
+        ),
+        CheckConstraint("eingabe_token >= 0 AND ausgabe_token >= 0", name="token"),
+        CheckConstraint(
+            f"octet_length(inhalt) BETWEEN {_UEBERHANG + 1} AND {CHAT_INHALT}",
+            name="inhalt_laenge",
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    gespraech_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("chat_gespraech.id", ondelete="CASCADE")
+    )
+    laufnummer: Mapped[int] = mapped_column(Integer)
+    rolle: Mapped[str] = mapped_column(Text)
+    inhalt: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    stand: Mapped[str] = mapped_column(Text)
+    eingabe_token: Mapped[int | None] = mapped_column(BigInteger)
+    ausgabe_token: Mapped[int | None] = mapped_column(BigInteger)
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

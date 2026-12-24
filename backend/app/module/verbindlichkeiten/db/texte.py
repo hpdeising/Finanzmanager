@@ -21,6 +21,8 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
   Format.
 - ``vorschlag``: der Inhalt eines Vorschlags eines Sprachmodells (M9c, E-64), eine Zeile je
   Vorschlag; er gehört zum Haushalt der Zeile.
+- ``chat_nachricht``: Nachrichten und Antworten im Chat in der Akte (M9d, E-66); sie gehören zum
+  Haushalt ihres Gesprächs.
 """
 
 import uuid
@@ -42,6 +44,8 @@ from app.module.verbindlichkeiten.db.modelle import (
     Absender,
     Akte,
     AkteDokument,
+    ChatGespraech,
+    ChatNachricht,
     EreignisZeile,
     Glaeubiger,
     GlaeubigerDokument,
@@ -92,6 +96,12 @@ def _wiedervorlage_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
 
 def _vorschlag_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
     return Vorschlag.haushalt_id == haushalt_id
+
+
+def _chat_nachricht_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return ChatNachricht.gespraech_id.in_(
+        select(ChatGespraech.id).where(ChatGespraech.haushalt_id == haushalt_id)
+    )
 
 
 def _glaeubiger_nachtrag(session: Session, haushalt_id: uuid.UUID, bund: Schluesselbund) -> None:
@@ -169,6 +179,13 @@ VORSCHLAG: Final = Texttabelle(
     haushalt=_vorschlag_im_haushalt,
 )
 
+CHAT_NACHRICHT: Final = Texttabelle(
+    kennung="verbindlichkeiten.chat_nachricht",
+    modell=ChatNachricht,
+    spalten=("inhalt",),
+    haushalt=_chat_nachricht_im_haushalt,
+)
+
 REGISTER.melde_an(AKTE)
 REGISTER.melde_an(GLAEUBIGER)
 REGISTER.melde_an(VERTRETER)
@@ -178,3 +195,4 @@ REGISTER.melde_an(AKTENDOKUMENT)
 REGISTER.melde_an(GLAEUBIGERDOKUMENT)
 REGISTER.melde_an(ABSENDER)
 REGISTER.melde_an(VORSCHLAG)
+REGISTER.melde_an(CHAT_NACHRICHT)

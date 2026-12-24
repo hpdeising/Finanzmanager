@@ -41,6 +41,7 @@ from app.kern.dokumente.modelle import Dokument
 from app.kern.dokumente.verschluesselung import entschluessele, verschluessele
 from app.kern.haushalt import Haushalt
 from app.kern.sicherheit.anmeldung import token_hash
+from app.kern.sicherheit.entfernen import REGISTER as ENTFERNREGISTER
 from app.kern.sicherheit.modelle import (
     Benutzer,
     Benutzerschluessel,
@@ -151,6 +152,8 @@ def _sperre_zugang(session: Session, benutzer: Benutzer, zeitpunkt: datetime) ->
     ):
         session.execute(delete(tabelle).where(tabelle.benutzer_id == benutzer.id))
     session.execute(delete(Benutzerschluessel).where(Benutzerschluessel.benutzer_id == benutzer.id))
+    # Was Module mit der Person löschen, etwa den Verlauf ihrer Chats (E-66).
+    ENTFERNREGISTER.loesche(session, benutzer.id)
     session.flush()
 
 
