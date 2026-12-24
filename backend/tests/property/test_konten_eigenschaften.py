@@ -15,20 +15,23 @@ from decimal import Decimal
 
 from hypothesis import given
 from hypothesis import strategies as st
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from app.kern.import_ import Format, Richtung, Umsatz
 from app.kern.ledger import Konto, Posting, salden
 from app.kern.sicherheit import Schluesselbund, person
-from app.module.konten.db import Bankkonto, Kontotyp, Umsatzstand, UmsatzZeile
+from app.module.konten.db import Bankkonto, Kategorierichtung, Kontotyp, Umsatzstand, UmsatzZeile
 from app.module.konten.einlesen import lies_ein
+from app.module.konten.kategorien import Kategorieteil, kategorienliste
 from app.module.konten.konten import Kontoangaben, aendere_bankkonto, lege_bankkonto_an
+from app.module.konten.monat import monatsuebersicht
 from app.module.konten.umsaetze import (
     Umsatzangaben,
     entscheide_dublette,
     erfasse_umsatz,
     korrigiere_umsatz,
+    setze_kategorien,
     storniere_umsatz,
 )
 from tests.datenbank import DB_EINSTELLUNGEN, roh_haushalt, sitzung_mit_rollback
@@ -155,3 +158,35 @@ def test_stand_ist_die_summe_der_gebuchten_umsaetze(
             assert -rollen.get("konten.eroeffnung", Decimal(0)) == konto.anfangsbestand
             assert -rollen.get("konten.einnahmen", Decimal(0)) == sum(b for b in gebucht if b > 0)
             assert -rollen.get("konten.ausgaben", Decimal(0)) == sum(b for b in gebucht if b < 0)
+
+
+@given(cent=st.lists(st.integers(1, 100_000), min_size=1, max_size=5), ausgabe=st.booleans())
+@DB_EINSTELLUNGEN
+def test_kategorien_ergeben_den_betrag_und_die_monatssumme(
+    app_engine: Engine, cent: list[int], *, ausgabe: bool
+) -> None:
+    """Beliebig aufgeteilt: Die Teile ergeben den Umsatz, ihre Summen den Monat."""
+    zeichen = -1 if ausgabe else 1
+    betraege = [Decimal(zeichen * c) / 100 for c in cent]
+    richtung = Kategorierichtung.AUSGABE if ausgabe else Kategorierichtung.EINNAHME
+    with sitzung_mit_rollback(app_engine) as session:
+        benutzer_id = roh_person(session, roh_haushalt(session))
+        bund = Schluesselbund(1, secrets.token_bytes(32))
+        wer = person(session, benutzer_id)
+        konto_id = lege_bankkonto_an(session, person=wer, bund=bund, angaben=_angaben(Decimal(0)))
+        umsatz_id = erfasse_umsatz(
+            session,
+            person=wer,
+            bund=bund,
+            konto_id=konto_id,
+            angaben=Umsatzangaben(ANFANG, sum(betraege, Decimal(0))),
+        )
+        ids = [
+            k.id for k in kategorienliste(session, person=wer, bund=bund) if k.richtung is richtung
+        ]
+        teile = [Kategorieteil(k, b) for k, b in zip(ids, betraege, strict=False)]
+        setze_kategorien(session, person=wer, umsatz_id=umsatz_id, teile=teile)
+        session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))  # die Prüfung der Datenbank
+        uebersicht = monatsuebersicht(session, person=wer, bund=bund, monat=ANFANG)
+        gesamt = uebersicht.ausgaben if ausgabe else uebersicht.einnahmen
+        assert gesamt == sum(z.betrag for z in uebersicht.zeilen) == abs(sum(betraege, Decimal(0)))

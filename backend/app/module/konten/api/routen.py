@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import asdict
+from datetime import date
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
@@ -28,11 +29,22 @@ from app.kern.zeit import heute
 from app.module.konten.api.schemas import (
     BankkontoAusgabe,
     BankkontoEingabe,
+    BudgetEingabe,
     Dublettenentscheidung,
+    KategorieAenderung,
+    KategorieAusgabe,
+    KategorieEingabe,
     KontoAngelegt,
     KontoimportAusgabe,
+    MonatsuebersichtAusgabe,
+    RegelAusgabe,
+    RegelEingabe,
+    RegelnAngewendet,
+    RegelnAnwenden,
+    RegelReihenfolge,
     UmsatzAusgabe,
     UmsatzEingabe,
+    UmsatzKategorien,
     UmsatzlisteAusgabe,
     UmsatzNotiz,
     Umsatzsuche,
@@ -44,12 +56,27 @@ from app.module.konten.fehler import (
     NichtMoeglichError,
     UnbekanntError,
 )
+from app.module.konten.kategorien import (
+    Kategorieteil,
+    Regelangaben,
+    aendere_kategorie,
+    aendere_regel,
+    kategorienliste,
+    lege_kategorie_an,
+    lege_regel_an,
+    loesche_kategorie,
+    loesche_regel,
+    ordne_regeln,
+    regelliste,
+    wende_an,
+)
 from app.module.konten.konten import (
     Kontoangaben,
     aendere_bankkonto,
     kontenliste,
     lege_bankkonto_an,
 )
+from app.module.konten.monat import monatsuebersicht, setze_budget
 from app.module.konten.umsaetze import (
     SEITE,
     Umsatzangaben,
@@ -58,6 +85,7 @@ from app.module.konten.umsaetze import (
     entscheide_dublette,
     erfasse_umsatz,
     korrigiere_umsatz,
+    setze_kategorien,
     storniere_umsatz,
     umsatzliste,
 )
@@ -146,6 +174,8 @@ def liste_umsaetze(eingabe: Umsatzsuche, blick: BlickAbh) -> UmsatzlisteAusgabe:
             bis=eingabe.bis,
             suche=eingabe.suche,
             staende=eingabe.staende,
+            kategorie_id=eingabe.kategorie_id,
+            ohne_kategorie=eingabe.ohne_kategorie,
         ),
         seite=eingabe.seite,
     )
@@ -222,6 +252,156 @@ def setze_notiz(umsatz_id: uuid.UUID, eingabe: UmsatzNotiz, blick: BlickAbh) -> 
             umsatz_id=umsatz_id,
             notiz=eingabe.notiz,
         )
+
+
+@router.put("/umsaetze/{umsatz_id}/kategorien", status_code=status.HTTP_204_NO_CONTENT)
+def setze_kategorien_eines_umsatzes(
+    umsatz_id: uuid.UUID, eingabe: UmsatzKategorien, blick: BlickAbh
+) -> None:
+    """Kategorien ersetzen; mehrere teilen den Umsatz auf."""
+    with _fachfehler():
+        setze_kategorien(
+            blick.session,
+            person=blick.person,
+            umsatz_id=umsatz_id,
+            teile=[Kategorieteil(t.kategorie_id, t.betrag) for t in eingabe.teile],
+        )
+
+
+# --- Kategorien, Regeln, Monatsübersicht ------------------------------------------------------
+
+
+@router.get("/kategorien")
+def liste_kategorien(blick: BlickAbh) -> list[KategorieAusgabe]:
+    """Eigene Kategorien, Einnahmen zuerst, dann nach Name; auch ausgeblendete."""
+    return [
+        KategorieAusgabe.model_validate(asdict(k))
+        for k in kategorienliste(blick.session, person=blick.person, bund=blick.bund)
+    ]
+
+
+@router.post("/kategorien", status_code=status.HTTP_201_CREATED)
+def neue_kategorie(eingabe: KategorieEingabe, blick: BlickAbh) -> KontoAngelegt:
+    with _fachfehler():
+        return KontoAngelegt(
+            id=lege_kategorie_an(
+                blick.session,
+                person=blick.person,
+                bund=blick.bund,
+                name=eingabe.name,
+                richtung=eingabe.richtung,
+            )
+        )
+
+
+@router.put("/kategorien/{kategorie_id}", status_code=status.HTTP_204_NO_CONTENT)
+def aendere_eine_kategorie(
+    kategorie_id: uuid.UUID, eingabe: KategorieAenderung, blick: BlickAbh
+) -> None:
+    with _fachfehler():
+        aendere_kategorie(
+            blick.session,
+            person=blick.person,
+            bund=blick.bund,
+            kategorie_id=kategorie_id,
+            name=eingabe.name,
+            ausgeblendet=eingabe.ausgeblendet,
+        )
+
+
+@router.delete("/kategorien/{kategorie_id}", status_code=status.HTTP_204_NO_CONTENT)
+def loesche_eine_kategorie(kategorie_id: uuid.UUID, blick: BlickAbh) -> None:
+    """Mit ihren Regeln und Budgets löschen; steht sie an Umsätzen, 409."""
+    with _fachfehler():
+        loesche_kategorie(blick.session, person=blick.person, kategorie_id=kategorie_id)
+
+
+@router.put("/kategorien/{kategorie_id}/budget", status_code=status.HTTP_204_NO_CONTENT)
+def setze_ein_budget(kategorie_id: uuid.UUID, eingabe: BudgetEingabe, blick: BlickAbh) -> None:
+    """Monatsbudget ab einem Monat setzen oder beenden; frühere Monate bleiben."""
+    with _fachfehler():
+        setze_budget(
+            blick.session,
+            person=blick.person,
+            kategorie_id=kategorie_id,
+            ab_monat=eingabe.ab_monat,
+            monatsbetrag=eingabe.monatsbetrag,
+        )
+
+
+@router.get("/regeln")
+def liste_regeln(blick: BlickAbh) -> list[RegelAusgabe]:
+    """Eigene Regeln in ihrer Reihenfolge; die erste passende gilt."""
+    return [
+        RegelAusgabe.model_validate(asdict(r))
+        for r in regelliste(blick.session, person=blick.person, bund=blick.bund)
+    ]
+
+
+@router.post("/regeln", status_code=status.HTTP_201_CREATED)
+def neue_regel(eingabe: RegelEingabe, blick: BlickAbh) -> KontoAngelegt:
+    with _fachfehler():
+        return KontoAngelegt(
+            id=lege_regel_an(
+                blick.session,
+                person=blick.person,
+                bund=blick.bund,
+                angaben=Regelangaben(**dict(eingabe)),
+            )
+        )
+
+
+@router.put("/regeln/reihenfolge", status_code=status.HTTP_204_NO_CONTENT)
+def ordne_alle_regeln(eingabe: RegelReihenfolge, blick: BlickAbh) -> None:
+    with _fachfehler():
+        ordne_regeln(blick.session, person=blick.person, regel_ids=eingabe.regel_ids)
+
+
+@router.post("/regeln/anwendung")
+def wende_regeln_an(eingabe: RegelnAnwenden, blick: BlickAbh) -> RegelnAngewendet:
+    """Allen passenden Umsätzen ohne Kategorie ihre Kategorie geben, auf Wunsch der Person."""
+    with _fachfehler():
+        return RegelnAngewendet(
+            zugeordnet=wende_an(
+                blick.session,
+                person=blick.person,
+                bund=blick.bund,
+                regel_id=eingabe.regel_id,
+            )
+        )
+
+
+@router.put("/regeln/{regel_id}", status_code=status.HTTP_204_NO_CONTENT)
+def aendere_eine_regel(regel_id: uuid.UUID, eingabe: RegelEingabe, blick: BlickAbh) -> None:
+    with _fachfehler():
+        aendere_regel(
+            blick.session,
+            person=blick.person,
+            bund=blick.bund,
+            regel_id=regel_id,
+            angaben=Regelangaben(**dict(eingabe)),
+        )
+
+
+@router.delete("/regeln/{regel_id}", status_code=status.HTTP_204_NO_CONTENT)
+def loesche_eine_regel(regel_id: uuid.UUID, blick: BlickAbh) -> None:
+    with _fachfehler():
+        loesche_regel(blick.session, person=blick.person, regel_id=regel_id)
+
+
+@router.get("/monat")
+def lies_monat(
+    blick: BlickAbh,
+    stichtag: Annotated[date | None, Query(description="Tag im Monat; Vorgabe heute")] = None,
+) -> MonatsuebersichtAusgabe:
+    """Einnahmen und Ausgaben der eigenen Konten je Kategorie, mit Vormonat und Budget."""
+    return MonatsuebersichtAusgabe.model_validate(
+        asdict(
+            monatsuebersicht(
+                blick.session, person=blick.person, bund=blick.bund, monat=stichtag or heute()
+            )
+        )
+    )
 
 
 # --- Importe ----------------------------------------------------------------------------------

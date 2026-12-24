@@ -2134,6 +2134,72 @@
         "title": "BetriebsartEingabe",
         "type": "object"
       },
+      "BudgetEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "ab_monat": {
+            "description": "Ein Tag des ersten Monats, für den es gilt.",
+            "format": "date",
+            "title": "Ab Monat",
+            "type": "string"
+          },
+          "monatsbetrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ohne Betrag endet das Budget.",
+            "title": "Monatsbetrag"
+          }
+        },
+        "required": [
+          "ab_monat",
+          "monatsbetrag"
+        ],
+        "title": "BudgetEingabe",
+        "type": "object"
+      },
+      "BudgetstandAusgabe": {
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "gilt_ab": {
+            "format": "date",
+            "title": "Gilt Ab",
+            "type": "string"
+          },
+          "rest": {
+            "description": "Negativ, wenn mehr ausgegeben ist.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Rest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "betrag",
+          "rest",
+          "gilt_ab"
+        ],
+        "title": "BudgetstandAusgabe",
+        "type": "object"
+      },
       "ChatBeginn": {
         "description": "Erstes Ereignis: Die Nachricht ist gespeichert.",
         "properties": {
@@ -4707,6 +4773,127 @@
         "title": "IrrtuemlichAusgabe",
         "type": "object"
       },
+      "KategorieAenderung": {
+        "additionalProperties": false,
+        "properties": {
+          "ausgeblendet": {
+            "title": "Ausgeblendet",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ausgeblendet"
+        ],
+        "title": "KategorieAenderung",
+        "type": "object"
+      },
+      "KategorieAusgabe": {
+        "properties": {
+          "ausgeblendet": {
+            "title": "Ausgeblendet",
+            "type": "boolean"
+          },
+          "benutzt": {
+            "description": "Steht an Umsätzen; löschen geht dann nicht.",
+            "title": "Benutzt",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nicht_lesbar": {
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Kategorierichtung"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "nicht_lesbar",
+          "richtung",
+          "ausgeblendet",
+          "benutzt"
+        ],
+        "title": "KategorieAusgabe",
+        "type": "object"
+      },
+      "KategorieEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Kategorierichtung"
+          }
+        },
+        "required": [
+          "name",
+          "richtung"
+        ],
+        "title": "KategorieEingabe",
+        "type": "object"
+      },
+      "Kategorierichtung": {
+        "enum": [
+          "einnahme",
+          "ausgabe"
+        ],
+        "title": "Kategorierichtung",
+        "type": "string"
+      },
+      "KategorievorschlagAusgabe": {
+        "properties": {
+          "kategorie_id": {
+            "format": "uuid",
+            "title": "Kategorie Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "kategorie_id",
+          "name"
+        ],
+        "title": "KategorievorschlagAusgabe",
+        "type": "object"
+      },
       "KontoAngelegt": {
         "properties": {
           "id": {
@@ -5359,6 +5546,132 @@
           "modell"
         ],
         "title": "ModellwahlEingabe",
+        "type": "object"
+      },
+      "MonatsuebersichtAusgabe": {
+        "properties": {
+          "ausgaben": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ausgaben",
+            "type": "string"
+          },
+          "ausgaben_vormonat": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ausgaben Vormonat",
+            "type": "string"
+          },
+          "einnahmen": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Einnahmen",
+            "type": "string"
+          },
+          "einnahmen_vormonat": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Einnahmen Vormonat",
+            "type": "string"
+          },
+          "monat": {
+            "format": "date",
+            "title": "Monat",
+            "type": "string"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/MonatszeileAusgabe"
+            },
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "monat",
+          "zeilen",
+          "einnahmen",
+          "ausgaben",
+          "einnahmen_vormonat",
+          "ausgaben_vormonat"
+        ],
+        "title": "MonatsuebersichtAusgabe",
+        "type": "object"
+      },
+      "MonatszeileAusgabe": {
+        "description": "Eine Kategorie; ohne ``kategorie_id`` die Umsätze ohne Kategorie.",
+        "properties": {
+          "betrag": {
+            "description": "Positiv, auch bei Ausgaben.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetstandAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kategorie_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kategorie Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Kategorierichtung"
+          },
+          "vormonat": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Vormonat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kategorie_id",
+          "name",
+          "richtung",
+          "betrag",
+          "vormonat",
+          "budget"
+        ],
+        "title": "MonatszeileAusgabe",
         "type": "object"
       },
       "NachrichtAusgabe": {
@@ -6037,6 +6350,136 @@
           "deckt_zinszuwachs_nicht"
         ],
         "title": "RatenWidgetZeile",
+        "type": "object"
+      },
+      "RegelAusgabe": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kategorie_id": {
+            "format": "uuid",
+            "title": "Kategorie Id",
+            "type": "string"
+          },
+          "nicht_lesbar": {
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "reihenfolge": {
+            "title": "Reihenfolge",
+            "type": "integer"
+          },
+          "sucht_in": {
+            "$ref": "#/components/schemas/Suchfeld"
+          },
+          "suchtext": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suchtext"
+          },
+          "treffer": {
+            "description": "Umsätze ohne Kategorie, für die sie jetzt gälte.",
+            "title": "Treffer",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kategorie_id",
+          "suchtext",
+          "nicht_lesbar",
+          "sucht_in",
+          "reihenfolge",
+          "treffer"
+        ],
+        "title": "RegelAusgabe",
+        "type": "object"
+      },
+      "RegelEingabe": {
+        "additionalProperties": false,
+        "description": "Regel „Gegenüber oder Zweck enthält …“, ohne Groß- und Kleinschreibung.",
+        "properties": {
+          "kategorie_id": {
+            "format": "uuid",
+            "title": "Kategorie Id",
+            "type": "string"
+          },
+          "sucht_in": {
+            "$ref": "#/components/schemas/Suchfeld",
+            "default": "beides"
+          },
+          "suchtext": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Suchtext",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kategorie_id",
+          "suchtext"
+        ],
+        "title": "RegelEingabe",
+        "type": "object"
+      },
+      "RegelReihenfolge": {
+        "additionalProperties": false,
+        "properties": {
+          "regel_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Regel Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "regel_ids"
+        ],
+        "title": "RegelReihenfolge",
+        "type": "object"
+      },
+      "RegelnAngewendet": {
+        "properties": {
+          "zugeordnet": {
+            "title": "Zugeordnet",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "zugeordnet"
+        ],
+        "title": "RegelnAngewendet",
+        "type": "object"
+      },
+      "RegelnAnwenden": {
+        "additionalProperties": false,
+        "properties": {
+          "regel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ohne: alle Regeln.",
+            "title": "Regel Id"
+          }
+        },
+        "title": "RegelnAnwenden",
         "type": "object"
       },
       "RestschuldWidget": {
@@ -7042,6 +7485,15 @@
         "title": "Stelle",
         "type": "string"
       },
+      "Suchfeld": {
+        "enum": [
+          "gegenueber",
+          "zweck",
+          "beides"
+        ],
+        "title": "Suchfeld",
+        "type": "string"
+      },
       "SummeAusgabe": {
         "properties": {
           "differenz": {
@@ -7461,6 +7913,13 @@
             "title": "Id",
             "type": "string"
           },
+          "kategorien": {
+            "items": {
+              "$ref": "#/components/schemas/UmsatzteilAusgabe"
+            },
+            "title": "Kategorien",
+            "type": "array"
+          },
           "nicht_lesbar": {
             "description": "Ein Text lässt sich nicht öffnen; er ist dann null.",
             "title": "Nicht Lesbar",
@@ -7502,6 +7961,17 @@
               }
             ],
             "title": "Verwendungszweck"
+          },
+          "vorschlag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KategorievorschlagAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kategorie nach den Regeln der Person; nur ohne eigene Kategorie."
           }
         },
         "required": [
@@ -7517,7 +7987,9 @@
           "nicht_lesbar",
           "herkunft",
           "stand",
-          "eigen"
+          "eigen",
+          "kategorien",
+          "vorschlag"
         ],
         "title": "UmsatzAusgabe",
         "type": "object"
@@ -7594,6 +8066,25 @@
           "betrag"
         ],
         "title": "UmsatzEingabe",
+        "type": "object"
+      },
+      "UmsatzKategorien": {
+        "additionalProperties": false,
+        "description": "Alle Kategorien eines Umsatzes; zusammen ergeben sie seinen Betrag. Leer entfernt sie.",
+        "properties": {
+          "teile": {
+            "items": {
+              "$ref": "#/components/schemas/UmsatzteilEingabe"
+            },
+            "maxItems": 50,
+            "title": "Teile",
+            "type": "array"
+          }
+        },
+        "required": [
+          "teile"
+        ],
+        "title": "UmsatzKategorien",
         "type": "object"
       },
       "UmsatzNotiz": {
@@ -7702,6 +8193,18 @@
             ],
             "title": "Import Id"
           },
+          "kategorie_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kategorie Id"
+          },
           "konto_id": {
             "anyOf": [
               {
@@ -7713,6 +8216,11 @@
               }
             ],
             "title": "Konto Id"
+          },
+          "ohne_kategorie": {
+            "default": false,
+            "title": "Ohne Kategorie",
+            "type": "boolean"
           },
           "seite": {
             "default": 1,
@@ -7758,6 +8266,67 @@
           }
         },
         "title": "Umsatzsuche",
+        "type": "object"
+      },
+      "UmsatzteilAusgabe": {
+        "properties": {
+          "betrag": {
+            "description": "Mit dem Vorzeichen des Umsatzes.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "kategorie_id": {
+            "format": "uuid",
+            "title": "Kategorie Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "kategorie_id",
+          "name",
+          "betrag"
+        ],
+        "title": "UmsatzteilAusgabe",
+        "type": "object"
+      },
+      "UmsatzteilEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "description": "Mit dem Vorzeichen des Umsatzes.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "kategorie_id": {
+            "format": "uuid",
+            "title": "Kategorie Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kategorie_id",
+          "betrag"
+        ],
+        "title": "UmsatzteilEingabe",
         "type": "object"
       },
       "ValidationError": {
@@ -10189,6 +10758,473 @@
         ]
       }
     },
+    "/api/konten/kategorien": {
+      "get": {
+        "description": "Eigene Kategorien, Einnahmen zuerst, dann nach Name; auch ausgeblendete.",
+        "operationId": "liste_kategorien_api_konten_kategorien_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KategorieAusgabe"
+                  },
+                  "title": "Response Liste Kategorien Api Konten Kategorien Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Kategorien",
+        "tags": [
+          "konten"
+        ]
+      },
+      "post": {
+        "operationId": "neue_kategorie_api_konten_kategorien_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KategorieEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neue Kategorie",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/kategorien/{kategorie_id}": {
+      "delete": {
+        "description": "Mit ihren Regeln und Budgets löschen; steht sie an Umsätzen, 409.",
+        "operationId": "loesche_eine_kategorie_api_konten_kategorien__kategorie_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kategorie_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Kategorie Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Eine Kategorie",
+        "tags": [
+          "konten"
+        ]
+      },
+      "put": {
+        "operationId": "aendere_eine_kategorie_api_konten_kategorien__kategorie_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kategorie_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Kategorie Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KategorieAenderung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Eine Kategorie",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/kategorien/{kategorie_id}/budget": {
+      "put": {
+        "description": "Monatsbudget ab einem Monat setzen oder beenden; frühere Monate bleiben.",
+        "operationId": "setze_ein_budget_api_konten_kategorien__kategorie_id__budget_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kategorie_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Kategorie Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Ein Budget",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/monat": {
+      "get": {
+        "description": "Einnahmen und Ausgaben der eigenen Konten je Kategorie, mit Vormonat und Budget.",
+        "operationId": "lies_monat_api_konten_monat_get",
+        "parameters": [
+          {
+            "description": "Tag im Monat; Vorgabe heute",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tag im Monat; Vorgabe heute",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonatsuebersichtAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Monat",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/regeln": {
+      "get": {
+        "description": "Eigene Regeln in ihrer Reihenfolge; die erste passende gilt.",
+        "operationId": "liste_regeln_api_konten_regeln_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RegelAusgabe"
+                  },
+                  "title": "Response Liste Regeln Api Konten Regeln Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Regeln",
+        "tags": [
+          "konten"
+        ]
+      },
+      "post": {
+        "operationId": "neue_regel_api_konten_regeln_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegelEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neue Regel",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/regeln/anwendung": {
+      "post": {
+        "description": "Allen passenden Umsätzen ohne Kategorie ihre Kategorie geben, auf Wunsch der Person.",
+        "operationId": "wende_regeln_an_api_konten_regeln_anwendung_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegelnAnwenden"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegelnAngewendet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Wende Regeln An",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/regeln/reihenfolge": {
+      "put": {
+        "operationId": "ordne_alle_regeln_api_konten_regeln_reihenfolge_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegelReihenfolge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ordne Alle Regeln",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/regeln/{regel_id}": {
+      "delete": {
+        "operationId": "loesche_eine_regel_api_konten_regeln__regel_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "regel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Regel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Eine Regel",
+        "tags": [
+          "konten"
+        ]
+      },
+      "put": {
+        "operationId": "aendere_eine_regel_api_konten_regeln__regel_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "regel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Regel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegelEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Eine Regel",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
     "/api/konten/umsaetze/suche": {
       "post": {
         "description": "Umsätze aller sichtbaren Konten, der jüngste zuerst, ohne stornierte und Dubletten.",
@@ -10273,6 +11309,53 @@
           }
         },
         "summary": "Entscheide Eine Dublette",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/kategorien": {
+      "put": {
+        "description": "Kategorien ersetzen; mehrere teilen den Umsatz auf.",
+        "operationId": "setze_kategorien_eines_umsatzes_api_konten_umsaetze__umsatz_id__kategorien_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UmsatzKategorien"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Kategorien Eines Umsatzes",
         "tags": [
           "konten"
         ]

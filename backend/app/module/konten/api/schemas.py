@@ -17,7 +17,9 @@ from app.module.konten.db import (
     NOTIZ_LAENGE,
     ZWECK_LAENGE,
     Herkunft,
+    Kategorierichtung,
     Kontotyp,
+    Suchfeld,
     Umsatzstand,
 )
 from app.module.konten.umsaetze import ZAEHLT
@@ -91,6 +93,17 @@ class Dublettenentscheidung(BaseModel):
     ist_dublette: bool
 
 
+class UmsatzteilAusgabe(BaseModel):
+    kategorie_id: uuid.UUID
+    name: str | None
+    betrag: Betragstext = Field(description="Mit dem Vorzeichen des Umsatzes.")
+
+
+class KategorievorschlagAusgabe(BaseModel):
+    kategorie_id: uuid.UUID
+    name: str | None
+
+
 class Umsatzsuche(BaseModel):
     """Filter der Umsatzliste; im Körper, weil Suchtexte nicht in Protokolle gehören."""
 
@@ -102,6 +115,8 @@ class Umsatzsuche(BaseModel):
     bis: date | None = None
     suche: str | None = Field(default=None, max_length=200)
     staende: list[Umsatzstand] = Field(default=list(ZAEHLT), description="Vorgabe: was zählt.")
+    kategorie_id: uuid.UUID | None = None
+    ohne_kategorie: bool = False
     seite: int = Field(default=1, ge=1)
 
 
@@ -119,6 +134,10 @@ class UmsatzAusgabe(BaseModel):
     herkunft: Herkunft
     stand: Umsatzstand
     eigen: bool
+    kategorien: list[UmsatzteilAusgabe]
+    vorschlag: KategorievorschlagAusgabe | None = Field(
+        description="Kategorie nach den Regeln der Person; nur ohne eigene Kategorie."
+    )
 
 
 class UmsatzlisteAusgabe(BaseModel):
@@ -148,3 +167,113 @@ class KontoimportAusgabe(BaseModel):
     berechnet: Betragstext | None = Field(
         description="Berechneter Stand am Tag des Schlusssaldos; null, wenn es keinen gibt."
     )
+
+
+# --- Kategorien, Regeln, Monatsübersicht ------------------------------------------------------
+
+
+class UmsatzteilEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kategorie_id: uuid.UUID
+    betrag: Betragstext = Field(description="Mit dem Vorzeichen des Umsatzes.")
+
+
+class UmsatzKategorien(BaseModel):
+    """Alle Kategorien eines Umsatzes; zusammen ergeben sie seinen Betrag. Leer entfernt sie."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    teile: list[UmsatzteilEingabe] = Field(max_length=50)
+
+
+class KategorieEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=NAME_LAENGE)
+    richtung: Kategorierichtung
+
+
+class KategorieAenderung(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=NAME_LAENGE)
+    ausgeblendet: bool
+
+
+class KategorieAusgabe(BaseModel):
+    id: uuid.UUID
+    name: str | None
+    nicht_lesbar: bool
+    richtung: Kategorierichtung
+    ausgeblendet: bool
+    benutzt: bool = Field(description="Steht an Umsätzen; löschen geht dann nicht.")
+
+
+class RegelEingabe(BaseModel):
+    """Regel „Gegenüber oder Zweck enthält …“, ohne Groß- und Kleinschreibung."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kategorie_id: uuid.UUID
+    suchtext: str = Field(min_length=1, max_length=NAME_LAENGE)
+    sucht_in: Suchfeld = Suchfeld.BEIDES
+
+
+class RegelAusgabe(BaseModel):
+    id: uuid.UUID
+    kategorie_id: uuid.UUID
+    suchtext: str | None
+    nicht_lesbar: bool
+    sucht_in: Suchfeld
+    reihenfolge: int
+    treffer: int = Field(description="Umsätze ohne Kategorie, für die sie jetzt gälte.")
+
+
+class RegelReihenfolge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    regel_ids: list[uuid.UUID]
+
+
+class RegelnAnwenden(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    regel_id: uuid.UUID | None = Field(default=None, description="Ohne: alle Regeln.")
+
+
+class RegelnAngewendet(BaseModel):
+    zugeordnet: int
+
+
+class BudgetEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ab_monat: date = Field(description="Ein Tag des ersten Monats, für den es gilt.")
+    monatsbetrag: Betragstext | None = Field(description="Ohne Betrag endet das Budget.")
+
+
+class BudgetstandAusgabe(BaseModel):
+    betrag: Betragstext
+    rest: Betragstext = Field(description="Negativ, wenn mehr ausgegeben ist.")
+    gilt_ab: date
+
+
+class MonatszeileAusgabe(BaseModel):
+    """Eine Kategorie; ohne ``kategorie_id`` die Umsätze ohne Kategorie."""
+
+    kategorie_id: uuid.UUID | None
+    name: str | None
+    richtung: Kategorierichtung
+    betrag: Betragstext = Field(description="Positiv, auch bei Ausgaben.")
+    vormonat: Betragstext
+    budget: BudgetstandAusgabe | None
+
+
+class MonatsuebersichtAusgabe(BaseModel):
+    monat: date
+    zeilen: list[MonatszeileAusgabe]
+    einnahmen: Betragstext
+    ausgaben: Betragstext
+    einnahmen_vormonat: Betragstext
+    ausgaben_vormonat: Betragstext
