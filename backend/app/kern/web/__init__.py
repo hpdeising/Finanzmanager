@@ -3,6 +3,7 @@
 
 from app.kern.web.abhaengigkeiten import (
     AngemeldetAbh,
+    BlickAbh,
     DokumentAblage,
     HaushaltId,
     OptionaleAblage,
@@ -25,11 +26,13 @@ from app.kern.web.router import geschuetzt, router
 from app.kern.web.schluesselwechsel import router as schluesselwechsel_router
 from app.kern.web.sicherung import router as sicherung_router
 from app.kern.web.typen import Betragstext, Dezimaltext
+from app.kern.web.vermoegen import router as vermoegen_router
 from app.kern.web.zugang import router as zugang_router
 
 __all__ = [
     "AngemeldetAbh",
     "Betragstext",
+    "BlickAbh",
     "DateinameAbh",
     "Dezimaltext",
     "DokumentAblage",
@@ -52,5 +55,6 @@ __all__ = [
     "router",
     "schluesselwechsel_router",
     "sicherung_router",
+    "vermoegen_router",
     "zugang_router",
 ]

@@ -5,6 +5,7 @@ from app.module.verbindlichkeiten.zuordnung.import_ import (
     ZeilenVorschlag,
     Zuordnung,
     bestaetige,
+    merkmale,
     vorschlaege,
 )
 from app.module.verbindlichkeiten.zuordnung.vorschlag import (
@@ -14,6 +15,7 @@ from app.module.verbindlichkeiten.zuordnung.vorschlag import (
     Vorschlag,
     kompakt,
     laufende_rate,
+    laufender_ratenplan,
     schlage_vor,
     vergleichsrate,
 )
@@ -28,6 +30,8 @@ __all__ = [
     "bestaetige",
     "kompakt",
     "laufende_rate",
+    "laufender_ratenplan",
+    "merkmale",
     "schlage_vor",
     "vergleichsrate",
     "vorschlaege",

@@ -4053,6 +4053,47 @@
         "title": "KopfWiedervorlagen",
         "type": "object"
       },
+      "LagezeileAusgabe": {
+        "properties": {
+          "betrag": {
+            "description": "Wert zum Stichtag; Schulden sind negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "hinweis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Was im Betrag fehlt, etwa Wertpapiere ohne Kurs.",
+            "title": "Hinweis"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung",
+          "name",
+          "betrag",
+          "hinweis"
+        ],
+        "title": "LagezeileAusgabe",
+        "type": "object"
+      },
       "LaufAusgabe": {
         "properties": {
           "abgeschlossen_am": {
@@ -6418,6 +6459,28 @@
         ],
         "title": "Verjaehrungsfall",
         "type": "string"
+      },
+      "VermoegenAusgabe": {
+        "properties": {
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/LagezeileAusgabe"
+            },
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stichtag",
+          "zeilen"
+        ],
+        "title": "VermoegenAusgabe",
+        "type": "object"
       },
       "VertreterAenderung": {
         "additionalProperties": false,
@@ -12875,6 +12938,28 @@
         "tags": [
           "verbindlichkeiten",
           "vorschlaege"
+        ]
+      }
+    },
+    "/api/vermoegen": {
+      "get": {
+        "description": "Werte aller Module zum heutigen Tag, soweit die Person sie sehen darf (Kap. 11.1).",
+        "operationId": "lies_vermoegen_api_vermoegen_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VermoegenAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Vermoegen",
+        "tags": [
+          "dashboard"
         ]
       }
     },

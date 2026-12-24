@@ -74,17 +74,29 @@ def kompakt(text: str) -> str:
 def laufende_rate(ratenplan: Sequence[Ereignis], tag: date) -> Decimal | None:
     """Rate des Ratenplans, der am ``tag`` läuft (Entscheidung vom 29.11.2026).
 
+    Ist das maßgebliche Ereignis eine Vereinbarung, gilt ihre Rate; sonst läuft kein Plan.
+    """
+    vereinbart = laufender_ratenplan(ratenplan, tag)
+    return None if vereinbart is None else vereinbart.rate
+
+
+def laufender_ratenplan(ereignisse: Sequence[Ereignis], tag: date) -> Ereignis | None:
+    """Das ``ratenplan_vereinbart``, das am ``tag`` gilt; sonst ``None``.
+
     Maßgeblich ist das letzte Ereignis ``ratenplan_vereinbart`` oder ``ratenplan_beendet`` bis
-    einschließlich ``tag``. Ist es eine Vereinbarung, gilt ihre Rate; sonst läuft kein Plan.
-    Ereignisse ohne Datum zählen nicht.
+    einschließlich ``tag``. Ereignisse anderer Typen und ohne Datum zählen nicht.
     """
     letztes = None
-    for ereignis in ratenplan:
-        if ereignis.datum is not None and ereignis.datum <= tag:
+    for ereignis in ereignisse:
+        if (
+            ereignis.typ in (Ereignistyp.RATENPLAN_VEREINBART, Ereignistyp.RATENPLAN_BEENDET)
+            and ereignis.datum is not None
+            and ereignis.datum <= tag
+        ):
             letztes = ereignis
     if letztes is None or letztes.typ is not Ereignistyp.RATENPLAN_VEREINBART:
         return None
-    return letztes.rate
+    return letztes
 
 
 def vergleichsrate(

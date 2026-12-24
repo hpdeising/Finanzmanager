@@ -28,6 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.audit import handle_als
+from app.kern.austausch import Blick
 from app.kern.dokumente import Ablage, Gotenberg
 from app.kern.haushalt import Haushalt
 from app.kern.sicherheit import (
@@ -43,22 +44,8 @@ from app.kern.sicherheit import (
     person,
     pruefe_sitzung,
 )
-from app.kern.stammdaten import (
-    Auskunfteien,
-    Basiszinsreihe,
-    Feiertagskalender,
-    Vollstreckungsgerichte,
-)
-
-
-@dataclass(frozen=True, slots=True)
-class Stammdaten:
-    """Beim Start geladene Stammdaten (Fachkonzept Kap. 7)."""
-
-    basiszinsreihe: Basiszinsreihe
-    feiertage: Feiertagskalender
-    vollstreckungsgerichte: Vollstreckungsgerichte
-    auskunfteien: Auskunfteien
+from app.kern.sicherheit.schluesselbund import schluesselbund_des_benutzers
+from app.kern.stammdaten import Stammdaten
 
 
 def sitzung(request: Request) -> Iterator[Session]:
@@ -164,6 +151,21 @@ def stammdaten(request: Request) -> Stammdaten:
 
 
 StammdatenAbh = Annotated[Stammdaten, Depends(stammdaten)]
+
+
+def blick(
+    session: Sitzung, person_: PersonAbh, anmeldung: AngemeldetAbh, stammdaten_: StammdatenAbh
+) -> Blick:
+    """Die angemeldete Person für die Schnittstellen zwischen Modulen (Kap. 4.6, E-72)."""
+    return Blick(
+        session=session,
+        person=person_,
+        bund=schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek),
+        stammdaten=stammdaten_,
+    )
+
+
+BlickAbh = Annotated[Blick, Depends(blick)]
 
 
 def pdf_dienst(request: Request) -> Gotenberg | None:
