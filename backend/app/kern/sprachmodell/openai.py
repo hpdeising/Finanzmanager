@@ -49,8 +49,17 @@ def _kopf(ziel: Ziel) -> dict[str, str]:
 
 def _eingabe(beitrag: Beitrag) -> list[Objekt]:
     match beitrag:
-        case PersonText(text=text):
-            return [{"role": "user", "content": text}]
+        case PersonText(text=text, anlage=anlage):
+            if anlage is None:
+                return [{"role": "user", "content": text}]
+            datei: Objekt = {"type": "input_image", "image_url": anlage.data_url}
+            if anlage.medientyp == "application/pdf":
+                datei = {
+                    "type": "input_file",
+                    "filename": "dokument.pdf",
+                    "file_data": anlage.data_url,
+                }
+            return [{"role": "user", "content": [datei, {"type": "input_text", "text": text}]}]
         case ModellText(text=text):
             return [{"role": "assistant", "content": text}]
         case Schritt(teile=teile):

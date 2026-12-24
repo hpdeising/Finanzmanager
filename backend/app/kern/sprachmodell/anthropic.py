@@ -86,8 +86,13 @@ def _modell(eintrag: Objekt) -> Modell:
 
 def _nachricht(beitrag: Beitrag) -> Objekt:
     match beitrag:
-        case PersonText(text=text):
-            return {"role": "user", "content": text}
+        case PersonText(text=text, anlage=anlage):
+            if anlage is None:
+                return {"role": "user", "content": text}
+            quelle = {"type": "base64", "media_type": anlage.medientyp, "data": anlage.base64}
+            art = "document" if anlage.medientyp == "application/pdf" else "image"
+            inhalt = [{"type": art, "source": quelle}, {"type": "text", "text": text}]
+            return {"role": "user", "content": inhalt}
         case ModellText(text=text):
             return {"role": "assistant", "content": text}
         case Schritt(teile=teile):

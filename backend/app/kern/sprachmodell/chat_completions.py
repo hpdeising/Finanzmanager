@@ -10,6 +10,7 @@ der Dokumentation der Anbieter (abgerufen am 24.12.2026):
 - Mistral (docs.mistral.ai): Der Text kann eine Liste aus Denk- und Textteilen sein. Unbekannte
   Felder lehnt der Anbieter ab, deshalb hier kein ``stream_options``; den Verbrauch meldet er
   ohne.
+- Mistral nimmt ein PDF als ``document_url``; Google dokumentiert in diesem Format nur Bilder.
 - Ollama (docs.ollama.com): ``stream_options`` und ``reasoning_effort`` wie bei OpenAI.
 
 Alle Felder einer Antwort, die dieser Adapter nicht kennt, gehen in der Werkzeugschleife
@@ -24,6 +25,7 @@ from typing import Any, Final
 from app.kern.sprachmodell.deutung import deute, deute_im_strom
 from app.kern.sprachmodell.fehler import AnbieterError, Fehlerart
 from app.kern.sprachmodell.gespraech import (
+    Anlage,
     Beitrag,
     Ereignis,
     Ergebnisse,
@@ -61,10 +63,30 @@ def _kopf(ziel: Ziel) -> dict[str, str]:
     return {"Authorization": f"Bearer {ziel.schluessel}"} if ziel.schluessel else {}
 
 
+def _anlage(anlage: Anlage, ziel: Ziel) -> Objekt:
+    """Bild als ``image_url``; ein PDF nimmt in diesem Format nur Mistral (``document_url``).
+
+    Raises:
+        AnbieterError: bei einem PDF an einen anderen Anbieter; gesendet wird dann nichts.
+    """
+    if anlage.medientyp != "application/pdf":
+        return {"type": "image_url", "image_url": {"url": anlage.data_url}}
+    if ziel.anbieter != "mistral":
+        raise AnbieterError(Fehlerart.PDF)
+    return {"type": "document_url", "document_url": anlage.data_url}
+
+
 def _nachrichten(beitrag: Beitrag, ziel: Ziel) -> list[Objekt]:
     match beitrag:
-        case PersonText(text=text):
-            return [{"role": "user", "content": text}]
+        case PersonText(text=text, anlage=anlage):
+            if anlage is None:
+                return [{"role": "user", "content": text}]
+            return [
+                {
+                    "role": "user",
+                    "content": [_anlage(anlage, ziel), {"type": "text", "text": text}],
+                }
+            ]
         case ModellText(text=text):
             return [{"role": "assistant", "content": text}]
         case Schritt(teile=teile):

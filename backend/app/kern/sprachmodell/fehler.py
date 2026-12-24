@@ -18,6 +18,8 @@ class Fehlerart(enum.StrEnum):
     DENKAUFWAND = "denkaufwand"
     WERKZEUGE = "werkzeuge"
     ZU_LANG = "zu_lang"
+    BILD = "bild"
+    PDF = "pdf"
     UEBERLASTET = "ueberlastet"
     NICHT_ERREICHBAR = "nicht_erreichbar"
     ZERTIFIKAT = "zertifikat"
@@ -51,6 +53,14 @@ MELDUNGEN: Final[dict[Fehlerart, str]] = {
         " Seite „Zugang“ ein anderes."
     ),
     Fehlerart.ZU_LANG: ("Das Gespräch ist für dieses Modell zu lang. Beginne ein neues Gespräch."),
+    Fehlerart.BILD: (
+        "Das Modell nimmt keine Bilder oder eingescannten Dokumente an. Wähle auf der Seite"
+        " „Zugang“ ein anderes."
+    ),
+    Fehlerart.PDF: (
+        "Dieser Anbieter nimmt eingescannte PDFs nicht an. Lade die Seiten als Bild (JPEG oder"
+        " PNG) hoch oder wähle auf der Seite „Zugang“ einen anderen Anbieter."
+    ),
     Fehlerart.UEBERLASTET: (
         "Der Anbieter ist gerade überlastet oder gestört. Versuche es später noch einmal."
     ),
