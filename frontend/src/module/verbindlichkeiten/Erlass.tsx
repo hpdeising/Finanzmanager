@@ -39,7 +39,7 @@ export function ErlassVorschlag({
     <div className="kern-stack">
       <Meldung art="info">
         Der Betrag des Vergleichs ist bezahlt. Vorschlag: den Rest erlassen. Gebucht wird der Erlass
-        erst, wenn Sie ihn hier oder als Ereignis erfassen.
+        erst, wenn du ihn hier oder als Ereignis erfasst.
       </Meldung>
       {bearbeiten && (
         <form onSubmit={(e) => void erlassen(e)} className="kern-stack" aria-label="Rest erlassen">

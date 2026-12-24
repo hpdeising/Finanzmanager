@@ -20,11 +20,11 @@ export const ABGERISSEN =
   "Die Verbindung ist abgebrochen. Lade die Seite neu; liegt kein Ergebnis vor, lies das Dokument noch einmal aus.";
 
 const GANZE_DATEI =
-  "Die ganze Datei geht an die Adresse oben. Ihr Name und die Daten der Akte gehen nicht mit.";
+  "Die ganze Datei geht an die Adresse oben. Dein Name und die Daten der Akte gehen nicht mit.";
 
 const GEHT_HINAUS: Record<NonNullable<Vorschau["weise"]>, string> = {
   text: "Der ganze Text dieses Dokuments geht an die Adresse oben. Die Datei selbst, ihr Name und die Daten der Akte gehen nicht mit.",
-  pdf: "Dieses PDF enthält keinen lesbaren Text. Deshalb geht die ganze Datei an die Adresse oben. Ihr Name und die Daten der Akte gehen nicht mit.",
+  pdf: "Dieses PDF enthält keinen lesbaren Text. Deshalb geht die ganze Datei an die Adresse oben. Dein Name und die Daten der Akte gehen nicht mit.",
   bild: "Das ganze Bild geht an die Adresse oben. Sein Name und die Daten der Akte gehen nicht mit.",
 };
 

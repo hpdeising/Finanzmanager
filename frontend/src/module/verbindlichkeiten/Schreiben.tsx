@@ -265,7 +265,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
         </p>
       </hgroup>
       <Meldung art="info">
-        Jedes Schreiben ist ein Entwurf. Prüfen Sie es vor dem Versand. Das Programm speichert
+        Jedes Schreiben ist ein Entwurf. Prüfe es vor dem Versand. Das Programm speichert
         das Schreiben nur auf Wunsch und erfasst keinen Versand.
       </Meldung>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
@@ -300,10 +300,10 @@ export function Schreiben({ akteId }: { akteId: string }) {
             <div className="kern-stack">
               <Meldung art="warning">
                 Nach der Berechnung ist die Verjährung schon eingetreten für: {verjaehrt.join(", ")}
-                . Ein Ratenangebot und jede gezahlte Rate erkennen die Forderung an. Was Sie auf
-                eine verjährte Forderung zahlen, bekommen Sie in der Regel nicht zurück. Prüfen Sie,
-                ob stattdessen V-06 (Einrede der Verjährung) passt. Sie können das Ratenangebot
-                trotzdem erzeugen.
+                . Ein Ratenangebot und jede gezahlte Rate erkennen die Forderung an. Was du auf
+                eine verjährte Forderung zahlst, bekommst du in der Regel nicht zurück. Prüfe, ob
+                stattdessen V-06 (Einrede der Verjährung) passt. Du kannst das Ratenangebot trotzdem
+                erzeugen.
               </Meldung>
               <div>
                 <button
@@ -477,7 +477,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
               </div>
               <div className="kern-hint" id="s-ablegen-hinweis">
                 Abgelegt wird nur das PDF, verschlüsselt wie jedes Dokument. Ein Ereignis entsteht
-                nicht; den Versand erfassen Sie selbst.
+                nicht; den Versand erfasst du selbst.
               </div>
             </>
           )}
@@ -579,7 +579,7 @@ function Nachher({
       <Meldung art="success">
         {datei} ist heruntergeladen.
         {abgelegt && " Es liegt als Entwurf bei den Dokumenten der Akte."} Antworten des
-        Empfängers, etwa eine Quittung, erfassen Sie als Ereignis in der Akte.
+        Empfängers, etwa eine Quittung, erfasst du als Ereignis in der Akte.
       </Meldung>
       {nummer === "V-06" &&
         erfassen &&
@@ -589,7 +589,7 @@ function Nachher({
           <form onSubmit={(e) => void erfasse(e)} className="kern-stack" aria-label="Versand erfassen">
             {fehler && <Meldung art="danger">{fehler}</Meldung>}
             <p className="kern-body">
-              Haben Sie das Schreiben abgeschickt? Dann können Sie die Einrede als Ereignis
+              Hast du das Schreiben abgeschickt? Dann kannst du die Einrede als Ereignis
               „Verjährung eingewandt“ erfassen.
             </p>
             <Feld id="s-versand" label="Abgeschickt am">
