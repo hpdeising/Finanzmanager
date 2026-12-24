@@ -23,6 +23,7 @@ from app.module.konten.db import (
     Umsatzstand,
 )
 from app.module.konten.umsaetze import ZAEHLT
+from app.module.konten.verknuepfung import Zugehoerigkeit
 
 _NICHT_LESBAR = "Ein Text lässt sich nicht öffnen; er ist dann null."
 _BETRAG = "Eingang positiv, Ausgang negativ."
@@ -117,7 +118,22 @@ class Umsatzsuche(BaseModel):
     staende: list[Umsatzstand] = Field(default=list(ZAEHLT), description="Vorgabe: was zählt.")
     kategorie_id: uuid.UUID | None = None
     ohne_kategorie: bool = False
+    zugehoerigkeit: Zugehoerigkeit | None = None
     seite: int = Field(default=1, ge=1)
+
+
+class VerknuepftAusgabe(BaseModel):
+    quelle: str
+    quelle_name: str
+    ziel: str | None = Field(description="Fehlt, wenn die Person das Ziel nicht sieht.")
+    storniert: bool = Field(description="Im anderen Modul gibt es die Buchung nicht mehr.")
+
+
+class ZuordnungAusgabe(BaseModel):
+    art: Zugehoerigkeit
+    verknuepft: list[VerknuepftAusgabe]
+    gegenumsatz_id: uuid.UUID | None
+    gegenkonto_id: uuid.UUID | None
 
 
 class UmsatzAusgabe(BaseModel):
@@ -137,6 +153,9 @@ class UmsatzAusgabe(BaseModel):
     kategorien: list[UmsatzteilAusgabe]
     vorschlag: KategorievorschlagAusgabe | None = Field(
         description="Kategorie nach den Regeln der Person; nur ohne eigene Kategorie."
+    )
+    zuordnung: ZuordnungAusgabe | None = Field(
+        description="Zahlung in einem anderen Modul oder Umbuchung; sonst Einnahme oder Ausgabe."
     )
 
 
@@ -270,10 +289,89 @@ class MonatszeileAusgabe(BaseModel):
     budget: BudgetstandAusgabe | None
 
 
+class ZahlungenAusgabe(BaseModel):
+    """Verknüpfte Umsätze, etwa Zahlungen auf Akten; positiv, auch bei Ausgängen."""
+
+    eingaenge: Betragstext
+    ausgaenge: Betragstext
+
+
 class MonatsuebersichtAusgabe(BaseModel):
+    """``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``zahlungen``."""
+
     monat: date
     zeilen: list[MonatszeileAusgabe]
     einnahmen: Betragstext
     ausgaben: Betragstext
     einnahmen_vormonat: Betragstext
     ausgaben_vormonat: Betragstext
+    zahlungen: ZahlungenAusgabe
+    zahlungen_vormonat: ZahlungenAusgabe
+
+
+# --- Zuordnung --------------------------------------------------------------------------------
+
+
+class GegenumsatzAusgabe(BaseModel):
+    umsatz_id: uuid.UUID
+    bankkonto_id: uuid.UUID
+    buchungstag: date
+    empfohlen: bool
+
+
+class ZahlungsvorschlagAusgabe(BaseModel):
+    quelle: str
+    quelle_name: str
+    ziel: str = Field(description="Kennung des Ziels beim anderen Modul.")
+    bezeichnung: str
+    gruende: list[str]
+    empfohlen: bool
+    buchung_id: uuid.UUID | None = Field(
+        description="Schon erfasste Zahlung; sie wird nur verknüpft."
+    )
+
+
+class ZielAusgabe(BaseModel):
+    kennung: str
+    bezeichnung: str
+
+
+class QuellenzieleAusgabe(BaseModel):
+    quelle: str
+    quelle_name: str
+    ziele: list[ZielAusgabe]
+
+
+class OffenerVorschlag(BaseModel):
+    umsatz: UmsatzAusgabe
+    umbuchungen: list[GegenumsatzAusgabe]
+    zahlungen: list[ZahlungsvorschlagAusgabe]
+
+
+class ZuordnungsvorschlaegeAusgabe(BaseModel):
+    umbuchungen: list[GegenumsatzAusgabe]
+    zahlungen: list[ZahlungsvorschlagAusgabe]
+    ziele: list[QuellenzieleAusgabe] = Field(description="Alles, was von Hand wählbar ist.")
+
+
+class VerknuepfungsteilEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ziel: str = Field(min_length=1, max_length=100)
+    betrag: Betragstext = Field(description="Positiv; zusammen der Betrag des Umsatzes.")
+    buchung_id: uuid.UUID | None = None
+
+
+class VerknuepfungEingabe(BaseModel):
+    """Umsatz Zahlungen eines anderen Moduls zuordnen; ohne ``buchung_id`` entsteht sie dort."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    quelle: str = Field(min_length=1, max_length=100)
+    teile: list[VerknuepfungsteilEingabe] = Field(min_length=1, max_length=50)
+
+
+class UmbuchungEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gegenumsatz_id: uuid.UUID

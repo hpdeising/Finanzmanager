@@ -22,6 +22,7 @@ from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.zeit import datum_text
 from app.module.konten.db import Bankkonto, Umsatzimport, Umsatzstand, UmsatzZeile
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
+from app.module.konten.kategorien import sperre_eigene_konten
 from app.module.konten.konten import eigenes_konto, sichtbares_konto
 from app.module.konten.umsaetze import (
     Umsatzangaben,
@@ -202,6 +203,7 @@ def nimm_zurueck(session: Session, *, person: Person, import_id: uuid.UUID) -> i
     lauf = session.get(Umsatzimport, import_id)
     if lauf is None or lauf.haushalt_id != person.haushalt_id:
         raise UnbekanntError(str(import_id))
+    sperre_eigene_konten(session, person)
     eigenes_konto(session, person, lauf.bankkonto_id)
     zeilen = session.scalars(
         select(UmsatzZeile)

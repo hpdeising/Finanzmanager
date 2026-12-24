@@ -40,8 +40,10 @@ from app.module.konten.db import (
     Budget,
     Kategorie,
     Kategorieregel,
+    Umbuchung,
     Umsatzimport,
     UmsatzKategorie,
+    UmsatzVerknuepfung,
     UmsatzZeile,
 )
 from app.module.liquiditaet.db import Liquiditaetsstand
@@ -103,6 +105,8 @@ MODELLE = (
     UmsatzKategorie,
     Kategorieregel,
     Budget,
+    UmsatzVerknuepfung,
+    Umbuchung,
 )
 
 

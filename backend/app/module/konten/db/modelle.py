@@ -287,3 +287,29 @@ class Budget(Basis):
     kategorie_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("kategorie.id", ondelete="CASCADE"))
     monatsbetrag: Mapped[Decimal | None] = mapped_column(BetragTyp)
     gilt_ab: Mapped[date] = mapped_column(Date)
+
+
+class UmsatzVerknuepfung(Basis):
+    """Buchung eines anderen Moduls, zu der ein Umsatz gehört (E-68, E-72).
+
+    ``quelle`` ist die Kennung der Zuordnungsquelle im Kern, ``ziel`` die Kennung, die dieses
+    Modul vergibt; daraus liest die Oberfläche die Bezeichnung nach den Rechten der Person.
+    """
+
+    __tablename__ = "umsatz_verknuepfung"
+    __table_args__ = (UniqueConstraint("buchung_id"),)
+
+    umsatz_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), primary_key=True)
+    buchung_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("buchung.id"), primary_key=True)
+    quelle: Mapped[str] = mapped_column(Text)
+    ziel: Mapped[str] = mapped_column(Text)
+
+
+class Umbuchung(Basis):
+    """Abgang auf einem und Zugang auf einem anderen eigenen Konto (E-68)."""
+
+    __tablename__ = "umbuchung"
+    __table_args__ = (UniqueConstraint("zugang_id"),)
+
+    abgang_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), primary_key=True)
+    zugang_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"))
