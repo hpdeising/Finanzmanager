@@ -1832,3 +1832,138 @@ a.fm-kurz__feld:hover {
     top: var(--fm-abstand-4);
   }
 }
+
+/* ---- Verlauf als Linie (kern/Verlaufslinie.tsx) -------------------------------------------- */
+
+/* Die Zeichnung füllt die Breite; Schrift und Punkte liegen als HTML darüber, damit sie beim
+   Strecken ihre Form behalten. */
+.fm-verlaufslinie {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-4);
+}
+
+.fm-verlaufslinie__legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-2) var(--fm-abstand-5);
+}
+
+.fm-verlaufslinie__farbe {
+  display: inline-block;
+  width: 1.25rem;
+  height: var(--fm-strich-daten);
+  margin-right: var(--fm-abstand-2);
+  vertical-align: middle;
+}
+
+.fm-verlaufslinie__farbe--1 {
+  background: var(--fm-reihe-1);
+}
+
+.fm-verlaufslinie__farbe--2 {
+  background: var(--fm-reihe-2);
+}
+
+.fm-verlaufslinie__farbe--3 {
+  background: var(--fm-reihe-3);
+}
+
+.fm-verlaufslinie__bild {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--fm-abstand-3) var(--fm-abstand-4);
+  padding: var(--fm-abstand-3) var(--fm-abstand-5) 0 0;
+  color: var(--fm-text-leise);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Zeilen ohne eigene Höhe: So sitzt jede Zahl genau auf der Höhe ihrer Rasterlinie. */
+.fm-verlaufslinie__achse {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  white-space: nowrap;
+  line-height: 0;
+}
+
+.fm-verlaufslinie__achse > span {
+  height: 0;
+}
+
+.fm-verlaufslinie__flaeche {
+  position: relative;
+  height: 16rem;
+  touch-action: pan-y;
+}
+
+.fm-verlaufslinie__flaeche > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.fm-verlaufslinie__flaeche :is(line, polyline) {
+  fill: none;
+  stroke-width: var(--fm-strich);
+  vector-effect: non-scaling-stroke;
+}
+
+.fm-verlaufslinie__raster {
+  stroke: var(--fm-raster);
+}
+
+.fm-verlaufslinie__null {
+  stroke: var(--fm-linie-stark);
+}
+
+.fm-verlaufslinie__flaeche .fm-verlaufslinie__linie {
+  stroke-width: var(--fm-strich-daten);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fm-verlaufslinie__linie--1 {
+  stroke: var(--fm-reihe-1);
+}
+
+.fm-verlaufslinie__linie--2 {
+  stroke: var(--fm-reihe-2);
+}
+
+.fm-verlaufslinie__linie--3 {
+  stroke: var(--fm-reihe-3);
+}
+
+.fm-verlaufslinie__punkt {
+  position: absolute;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--fm-radius-rund);
+  box-shadow: 0 0 0 var(--fm-strich-daten) var(--fm-flaeche);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.fm-verlaufslinie__stellen {
+  grid-column: 2;
+  position: relative;
+  height: 1.5rem;
+}
+
+.fm-verlaufslinie__stellen > span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* Auf schmalen Fenstern nur jede dritte Beschriftung, vom Ende her gezählt. */
+@media (max-width: 47.99em) {
+  .fm-verlaufslinie__stellen > span:not(:nth-last-child(3n + 1)) {
+    display: none;
+  }
+}
