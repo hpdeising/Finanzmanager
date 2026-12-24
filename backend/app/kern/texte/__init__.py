@@ -18,6 +18,7 @@ from app.kern.texte.verschluesselung import (
     oeffne_text,
     verschluessele_text,
 )
+from app.kern.texte.zeile import TextNichtLesbarError, lies_texte, setze_texte
 
 __all__ = [
     "ABSCHNITT",
@@ -27,11 +28,14 @@ __all__ = [
     "STICHPROBE",
     "Gelesen",
     "Nachtrag",
+    "TextNichtLesbarError",
     "Textregister",
     "Texttabelle",
     "lies_text",
+    "lies_texte",
     "oeffne_text",
     "offene_texte",
+    "setze_texte",
     "stichprobe",
     "trage_nach",
     "verschluessele_neu",

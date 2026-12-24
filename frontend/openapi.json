@@ -1459,6 +1459,213 @@
         "title": "AuslesenVorschau",
         "type": "object"
       },
+      "BankkontoAusgabe": {
+        "properties": {
+          "anfang_am": {
+            "format": "date",
+            "title": "Anfang Am",
+            "type": "string"
+          },
+          "anfangsbestand": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Anfangsbestand",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Kontotyp"
+          },
+          "bank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "eigen": {
+            "description": "Das Konto gehört der Person; nur dann darf sie es ändern.",
+            "title": "Eigen",
+            "type": "boolean"
+          },
+          "geschlossen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geschlossen Am"
+          },
+          "iban": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iban"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "letzter_umsatz_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Letzter Umsatz Am"
+          },
+          "moegliche_dubletten": {
+            "description": "Umsätze, die noch nicht mitzählen.",
+            "title": "Moegliche Dubletten",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null (E-62).",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "sichtbar": {
+            "title": "Sichtbar",
+            "type": "boolean"
+          },
+          "stand": {
+            "description": "Stand heute; ein offener Betrag ist negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stand",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "name",
+          "bank",
+          "iban",
+          "nicht_lesbar",
+          "anfangsbestand",
+          "anfang_am",
+          "sichtbar",
+          "geschlossen_am",
+          "eigen",
+          "stand",
+          "moegliche_dubletten",
+          "letzter_umsatz_am"
+        ],
+        "title": "BankkontoAusgabe",
+        "type": "object"
+      },
+      "BankkontoEingabe": {
+        "additionalProperties": false,
+        "description": "Alle Angaben eines Kontos. Name, Bank und IBAN werden mit dem DEK verschlüsselt.",
+        "properties": {
+          "anfang_am": {
+            "format": "date",
+            "title": "Anfang Am",
+            "type": "string"
+          },
+          "anfangsbestand": {
+            "description": "Stand am Anfang des Tages ``anfang_am``; ein offener Betrag ist negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Anfangsbestand",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Kontotyp"
+          },
+          "bank": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank"
+          },
+          "geschlossen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geschlossen Am"
+          },
+          "iban": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iban"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sichtbar": {
+            "default": false,
+            "description": "Für alle im Haushalt sichtbar; ändern darf nur der Eigentümer.",
+            "title": "Sichtbar",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "art",
+          "name",
+          "anfangsbestand",
+          "anfang_am"
+        ],
+        "title": "BankkontoEingabe",
+        "type": "object"
+      },
       "Beleg": {
         "description": "Ergebnis der Prüfung einer Fundstelle.",
         "enum": [
@@ -2805,6 +3012,20 @@
           "gegenstandslos"
         ],
         "title": "DokumentAusgabe",
+        "type": "object"
+      },
+      "Dublettenentscheidung": {
+        "additionalProperties": false,
+        "properties": {
+          "ist_dublette": {
+            "title": "Ist Dublette",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ist_dublette"
+        ],
+        "title": "Dublettenentscheidung",
         "type": "object"
       },
       "EinladungAusgabe": {
@@ -4418,6 +4639,14 @@
         "title": "HaushaltEingabe",
         "type": "object"
       },
+      "Herkunft": {
+        "enum": [
+          "hand",
+          "import"
+        ],
+        "title": "Herkunft",
+        "type": "string"
+      },
       "Info": {
         "properties": {
           "lizenz": {
@@ -4477,6 +4706,134 @@
         ],
         "title": "IrrtuemlichAusgabe",
         "type": "object"
+      },
+      "KontoAngelegt": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "KontoAngelegt",
+        "type": "object"
+      },
+      "KontoimportAusgabe": {
+        "description": "Ein Import in ein eigenes Konto mit dem Vergleich des Schlusssaldos (Kap. 8).",
+        "properties": {
+          "angelegt_am": {
+            "format": "date-time",
+            "title": "Angelegt Am",
+            "type": "string"
+          },
+          "berechnet": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Berechneter Stand am Tag des Schlusssaldos; null, wenn es keinen gibt.",
+            "title": "Berechnet"
+          },
+          "bis": {
+            "format": "date",
+            "title": "Bis",
+            "type": "string"
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "gebucht": {
+            "title": "Gebucht",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "moegliche_dubletten": {
+            "title": "Moegliche Dubletten",
+            "type": "integer"
+          },
+          "schlusssaldo": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laut Datei; ein Soll ist negativ.",
+            "title": "Schlusssaldo"
+          },
+          "schlusssaldo_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schlusssaldo Am"
+          },
+          "storniert": {
+            "title": "Storniert",
+            "type": "integer"
+          },
+          "von": {
+            "format": "date",
+            "title": "Von",
+            "type": "string"
+          },
+          "zeilen": {
+            "title": "Zeilen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "angelegt_am",
+          "format",
+          "zeilen",
+          "von",
+          "bis",
+          "gebucht",
+          "moegliche_dubletten",
+          "storniert",
+          "schlusssaldo",
+          "schlusssaldo_am",
+          "berechnet"
+        ],
+        "title": "KontoimportAusgabe",
+        "type": "object"
+      },
+      "Kontotyp": {
+        "enum": [
+          "giro",
+          "sparen",
+          "bargeld",
+          "kreditkarte"
+        ],
+        "title": "Kontotyp",
+        "type": "string"
       },
       "KopfVerjaehrung": {
         "description": "Verjährung in einer Angabe für den Kopf der Aktenseite (Kap. 5.5).\n\nDie Angabe fasst ``verjaehrung`` (und bei einem behaupteten Titel auch\n``verjaehrung_ohne_behauptete_titel``) zusammen und rechnet nichts Neues.",
@@ -7049,6 +7406,274 @@
         "title": "UebertragungEntfernterEingabe",
         "type": "object"
       },
+      "UmsatzAusgabe": {
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "title": "Bankkonto Id",
+            "type": "string"
+          },
+          "betrag": {
+            "description": "Eingang positiv, Ausgang negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "buchungstag": {
+            "format": "date",
+            "title": "Buchungstag",
+            "type": "string"
+          },
+          "eigen": {
+            "title": "Eigen",
+            "type": "boolean"
+          },
+          "gegen_iban": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gegen Iban"
+          },
+          "gegenueber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gegenueber"
+          },
+          "herkunft": {
+            "$ref": "#/components/schemas/Herkunft"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nicht_lesbar": {
+            "description": "Ein Text lässt sich nicht öffnen; er ist dann null (E-62).",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Umsatzstand"
+          },
+          "valuta": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuta"
+          },
+          "verwendungszweck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verwendungszweck"
+          }
+        },
+        "required": [
+          "id",
+          "bankkonto_id",
+          "buchungstag",
+          "valuta",
+          "betrag",
+          "gegenueber",
+          "gegen_iban",
+          "verwendungszweck",
+          "notiz",
+          "nicht_lesbar",
+          "herkunft",
+          "stand",
+          "eigen"
+        ],
+        "title": "UmsatzAusgabe",
+        "type": "object"
+      },
+      "UmsatzEingabe": {
+        "additionalProperties": false,
+        "description": "Ein Umsatz von Hand. Alle Texte werden mit dem DEK verschlüsselt.",
+        "properties": {
+          "betrag": {
+            "description": "Eingang positiv, Ausgang negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "buchungstag": {
+            "format": "date",
+            "title": "Buchungstag",
+            "type": "string"
+          },
+          "gegen_iban": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gegen Iban"
+          },
+          "gegenueber": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gegenueber"
+          },
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          },
+          "verwendungszweck": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verwendungszweck"
+          }
+        },
+        "required": [
+          "buchungstag",
+          "betrag"
+        ],
+        "title": "UmsatzEingabe",
+        "type": "object"
+      },
+      "UmsatzNotiz": {
+        "additionalProperties": false,
+        "properties": {
+          "notiz": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notiz"
+          }
+        },
+        "required": [
+          "notiz"
+        ],
+        "title": "UmsatzNotiz",
+        "type": "object"
+      },
+      "UmsatzlisteAusgabe": {
+        "description": "Eine Seite der Umsätze. Die Summen gelten für alle gebuchten Umsätze der Auswahl.",
+        "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          },
+          "ausgaenge": {
+            "description": "Negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ausgaenge",
+            "type": "string"
+          },
+          "eingaenge": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Eingaenge",
+            "type": "string"
+          },
+          "je_seite": {
+            "title": "Je Seite",
+            "type": "integer"
+          },
+          "umsaetze": {
+            "items": {
+              "$ref": "#/components/schemas/UmsatzAusgabe"
+            },
+            "title": "Umsaetze",
+            "type": "array"
+          }
+        },
+        "required": [
+          "umsaetze",
+          "anzahl",
+          "je_seite",
+          "eingaenge",
+          "ausgaenge"
+        ],
+        "title": "UmsatzlisteAusgabe",
+        "type": "object"
+      },
+      "Umsatzstand": {
+        "enum": [
+          "gebucht",
+          "moegliche_dublette",
+          "dublette",
+          "storniert"
+        ],
+        "title": "Umsatzstand",
+        "type": "string"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -9142,6 +9767,673 @@
         "summary": "Info",
         "tags": [
           "kern"
+        ]
+      }
+    },
+    "/api/konten/bankkonten": {
+      "get": {
+        "description": "Eigene Konten und die anderer, die für alle sichtbar sind, mit ihrem Stand heute.",
+        "operationId": "liste_konten_api_konten_bankkonten_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BankkontoAusgabe"
+                  },
+                  "title": "Response Liste Konten Api Konten Bankkonten Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Konten",
+        "tags": [
+          "konten"
+        ]
+      },
+      "post": {
+        "description": "Konto anlegen; es gehört dem, der es anlegt.",
+        "operationId": "neues_konto_api_konten_bankkonten_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankkontoEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neues Konto",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/bankkonten/{konto_id}": {
+      "put": {
+        "description": "Alle Angaben ersetzen. Mit ``geschlossen_am`` schließt das Konto, ohne öffnet es wieder.",
+        "operationId": "aendere_ein_konto_api_konten_bankkonten__konto_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankkontoEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Ein Konto",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/bankkonten/{konto_id}/importe": {
+      "get": {
+        "description": "Importe des Kontos mit dem Vergleich von Schlusssaldo und berechnetem Stand.",
+        "operationId": "liste_importe_api_konten_bankkonten__konto_id__importe_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KontoimportAusgabe"
+                  },
+                  "title": "Response Liste Importe Api Konten Bankkonten  Konto Id  Importe Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Importe",
+        "tags": [
+          "konten"
+        ]
+      },
+      "post": {
+        "description": "Kontoauszug einlesen: Alle Zeilen werden Umsätze, die Datei wird nicht aufbewahrt.",
+        "operationId": "importiere_auszug_api_konten_bankkonten__konto_id__importe_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dateiformat",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Format"
+            }
+          },
+          {
+            "description": "Nur bei CSV",
+            "in": "query",
+            "name": "profil_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Nur bei CSV",
+              "title": "Profil Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "title": "Daten",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Importiere Auszug",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/bankkonten/{konto_id}/umsaetze": {
+      "post": {
+        "description": "Umsatz erfassen und als Einnahme oder Ausgabe buchen.",
+        "operationId": "neuer_umsatz_von_hand_api_konten_bankkonten__konto_id__umsaetze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UmsatzEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Umsatz Von Hand",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/importe/{import_id}/storno": {
+      "post": {
+        "description": "Alle Umsätze eines Imports stornieren.",
+        "operationId": "nimm_einen_import_zurueck_api_konten_importe__import_id__storno_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Nimm Einen Import Zurueck",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze": {
+      "get": {
+        "description": "Umsätze aller sichtbaren Konten, der jüngste zuerst, ohne stornierte und Dubletten.",
+        "operationId": "liste_umsaetze_api_konten_umsaetze_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "konto_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Konto Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "import_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Import Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "von",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Von"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bis"
+            }
+          },
+          {
+            "in": "query",
+            "name": "suche",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Suche"
+            }
+          },
+          {
+            "description": "Vorgabe: was zählt",
+            "in": "query",
+            "name": "stand",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/Umsatzstand"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Vorgabe: was zählt",
+              "title": "Stand"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seite",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Seite",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UmsatzlisteAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Umsaetze",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/dublette": {
+      "post": {
+        "description": "Mögliche Dublette bestätigen oder als eigenen Umsatz buchen (Kap. 8).",
+        "operationId": "entscheide_eine_dublette_api_konten_umsaetze__umsatz_id__dublette_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dublettenentscheidung"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entscheide Eine Dublette",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/korrektur": {
+      "post": {
+        "description": "Umsatz stornieren und mit den neuen Angaben erfassen; liefert die neue ID.",
+        "operationId": "korrigiere_einen_umsatz_api_konten_umsaetze__umsatz_id__korrektur_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UmsatzEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoAngelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Korrigiere Einen Umsatz",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/notiz": {
+      "put": {
+        "operationId": "setze_notiz_api_konten_umsaetze__umsatz_id__notiz_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UmsatzNotiz"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Notiz",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/storno": {
+      "post": {
+        "operationId": "storniere_einen_umsatz_api_konten_umsaetze__umsatz_id__storno_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storniere Einen Umsatz",
+        "tags": [
+          "konten"
         ]
       }
     },

@@ -1,0 +1,339 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Eigene Konten anlegen, ändern und lesen (Fachkonzept Kap. 4.2, 4.5, 11.1; E-68).
+
+Rechte: Ein Konto sieht nur, wer es anlegt, in jeder Betriebsart. Ist es „Für alle im Haushalt
+sichtbar“, lesen die anderen mit; ändern darf weiter nur der Eigentümer. Konten einer entfernten
+Person sieht niemand (E-54). Was die Person nicht sieht, gibt es für sie nicht.
+
+Der Stand eines Kontos ist der Saldo seines Kontos im Buchungskern (Kap. 4.1).
+"""
+
+import re
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from typing import Final, cast
+
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.kern.geld import runde_auf_cent, speicherbar
+from app.kern.import_ import iban_normiert
+from app.kern.ledger import salden, storniere
+from app.kern.sicherheit import Benutzer, Person, Schluesselbund
+from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
+from app.kern.zeit import datum_text, heute
+from app.module.konten.buchung import buche_anfang, lege_ledgerkonto_an
+from app.module.konten.db import (
+    BANKKONTO,
+    NAME_LAENGE,
+    Bankkonto,
+    Kontotyp,
+    Umsatzstand,
+    UmsatzZeile,
+)
+from app.module.konten.fehler import (
+    EingabeUngueltigError,
+    KeinRechtError,
+    NichtMoeglichError,
+    UnbekanntError,
+)
+
+_IBAN: Final = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")
+
+
+def geprueft_betrag(wert: Decimal) -> Decimal:
+    """Betrag mit höchstens zwei Nachkommastellen, wie ihn ein Konto kennt.
+
+    Raises:
+        EingabeUngueltigError: sonst; die Meldung nennt den Wert nicht.
+    """
+    try:
+        speicherbar(wert)
+    except (TypeError, ValueError):
+        msg = "Der Betrag ist zu groß oder zu genau."
+        raise EingabeUngueltigError(msg) from None
+    if runde_auf_cent(wert) != wert:
+        msg = "Ein Betrag hat höchstens zwei Nachkommastellen."
+        raise EingabeUngueltigError(msg)
+    return wert
+
+
+def gepruefte_iban(iban: str | None) -> str | None:
+    """IBAN ohne Leerzeichen, mit geprüften Prüfziffern (ISO 13616); leer ergibt keine.
+
+    Raises:
+        EingabeUngueltigError: wenn Aufbau oder Prüfziffern nicht stimmen.
+    """
+    normiert = iban_normiert(iban)
+    if normiert is None:
+        return None
+    if _IBAN.fullmatch(normiert) is not None:
+        ziffern = "".join(str(int(z, 36)) for z in normiert[4:] + normiert[:4])
+        if int(ziffern) % 97 == 1:
+            return normiert
+    msg = "Die IBAN stimmt nicht. Prüfe die Ziffern."
+    raise EingabeUngueltigError(msg)
+
+
+@dataclass(frozen=True, slots=True)
+class Kontoangaben:
+    """Was die Person an einem Konto angibt (E-68).
+
+    Der Anfangsbestand gilt am Anfang des Tages ``anfang_am``; Umsätze davor nimmt das Konto
+    nicht an. Bei einer Kreditkarte ist ein offener Betrag negativ.
+
+    Raises:
+        EingabeUngueltigError: bei einer ungültigen Angabe.
+    """
+
+    art: Kontotyp
+    name: str = field(repr=False)
+    anfangsbestand: Decimal = field(repr=False)
+    anfang_am: date
+    bank: str | None = field(default=None, repr=False)
+    iban: str | None = field(default=None, repr=False)
+    sichtbar: bool = False
+    geschlossen_am: date | None = None
+
+    def __post_init__(self) -> None:
+        name = " ".join(self.name.split())
+        if not name:
+            msg = "Ein Konto braucht einen Namen."
+            raise EingabeUngueltigError(msg)
+        object.__setattr__(self, "name", name)
+        bank = " ".join((self.bank or "").split()) or None
+        object.__setattr__(self, "bank", bank)
+        if len(name) > NAME_LAENGE or len(bank or "") > NAME_LAENGE:
+            msg = f"Name und Bank haben höchstens {NAME_LAENGE} Zeichen."
+            raise EingabeUngueltigError(msg)
+        object.__setattr__(self, "iban", gepruefte_iban(self.iban))
+        geprueft_betrag(self.anfangsbestand)
+        if self.anfang_am > heute():
+            msg = "Der Tag des Anfangsbestands liegt nicht in der Zukunft."
+            raise EingabeUngueltigError(msg)
+        if self.geschlossen_am is not None and not (
+            self.anfang_am <= self.geschlossen_am <= heute()
+        ):
+            msg = "Geschlossen wird ein Konto zwischen dem Tag des Anfangsbestands und heute."
+            raise EingabeUngueltigError(msg)
+
+
+@dataclass(frozen=True, slots=True)
+class Kontodaten:
+    """Ein Konto, wie die Person es sieht, mit seinem Stand am Stichtag."""
+
+    id: uuid.UUID
+    art: Kontotyp
+    name: str | None
+    bank: str | None
+    iban: str | None
+    nicht_lesbar: bool
+    anfangsbestand: Decimal
+    anfang_am: date
+    sichtbar: bool
+    geschlossen_am: date | None
+    eigen: bool
+    stand: Decimal
+    moegliche_dubletten: int
+    letzter_umsatz_am: date | None
+
+
+def konto_sichtbar(person: Person) -> ColumnElement[bool]:
+    """Bedingung für ``Bankkonto``: Die Person sieht es (Kap. 11.1, E-68)."""
+    return and_(
+        Bankkonto.haushalt_id == person.haushalt_id,
+        or_(
+            Bankkonto.eigentuemer_id == person.benutzer_id,
+            and_(
+                Bankkonto.sichtbar.is_(True),
+                exists().where(
+                    Benutzer.id == Bankkonto.eigentuemer_id, Benutzer.deaktiviert_am.is_(None)
+                ),
+            ),
+        ),
+    )
+
+
+def sichtbares_konto(session: Session, person: Person, konto_id: uuid.UUID) -> Bankkonto:
+    """Raises:
+    UnbekanntError: wenn es das Konto nicht gibt oder die Person es nicht sieht.
+    """
+    konto = session.scalars(
+        select(Bankkonto).where(Bankkonto.id == konto_id, konto_sichtbar(person))
+    ).one_or_none()
+    if konto is None:
+        raise UnbekanntError(str(konto_id))
+    return konto
+
+
+def eigenes_konto(session: Session, person: Person, konto_id: uuid.UUID) -> Bankkonto:
+    """Eigenes Konto zum Ändern, bis zum Ende der Transaktion gesperrt.
+
+    Die Sperre hält gleichzeitige Importe und Änderungen am selben Konto auseinander.
+
+    Raises:
+        UnbekanntError: wenn die Person es nicht sieht.
+        KeinRechtError: wenn es ihr nicht gehört.
+    """
+    konto = sichtbares_konto(session, person, konto_id)
+    if konto.eigentuemer_id != person.benutzer_id:
+        msg = "Ändern darf nur, wer das Konto angelegt hat."
+        raise KeinRechtError(msg)
+    session.refresh(konto, with_for_update=True)
+    return konto
+
+
+def lege_bankkonto_an(
+    session: Session, *, person: Person, bund: Schluesselbund, angaben: Kontoangaben
+) -> uuid.UUID:
+    """Konto mit seinem Anfangsbestand anlegen; es gehört der Person. Liefert die ID."""
+    konto = Bankkonto(
+        id=uuid.uuid4(),  # steht in den Zusatzdaten der Texte, deshalb vor dem Speichern
+        haushalt_id=person.haushalt_id,
+        eigentuemer_id=person.benutzer_id,
+        konto_id=lege_ledgerkonto_an(session, person.haushalt_id, angaben.art),
+    )
+    _schreibe(session, konto, bund, angaben)
+    session.add(konto)
+    session.flush()
+    return konto.id
+
+
+def aendere_bankkonto(
+    session: Session,
+    *,
+    person: Person,
+    bund: Schluesselbund,
+    konto_id: uuid.UUID,
+    angaben: Kontoangaben,
+) -> None:
+    """Alle Angaben eines eigenen Kontos ersetzen. Ein anderer Anfangsbestand oder Tag storniert
+    die Buchung des Anfangsbestands und bucht neu (CLAUDE.md, Buchungen).
+
+    Raises:
+        UnbekanntError, KeinRechtError: siehe ``eigenes_konto``.
+        NichtMoeglichError: wenn aus einer Kreditkarte ein anderes Konto würde oder umgekehrt,
+            oder wenn schon Umsätze vor dem neuen Anfang oder nach dem Schließen liegen.
+    """
+    konto = eigenes_konto(session, person, konto_id)
+    if (konto.art == Kontotyp.KREDITKARTE) != (angaben.art is Kontotyp.KREDITKARTE):
+        msg = "Eine Kreditkarte bleibt eine Kreditkarte. Lege für ein anderes Konto ein neues an."
+        raise NichtMoeglichError(msg)
+    grenzen = session.execute(
+        select(func.min(UmsatzZeile.buchungstag), func.max(UmsatzZeile.buchungstag)).where(
+            UmsatzZeile.bankkonto_id == konto.id,
+            UmsatzZeile.stand != Umsatzstand.STORNIERT.value,
+        )
+    ).one()
+    # Ohne Umsätze liefert die Abfrage zweimal NULL.
+    erster, letzter = cast("tuple[date | None, date | None]", grenzen)
+    if erster is not None and erster < angaben.anfang_am:
+        msg = (
+            f"Es gibt schon einen Umsatz vom {datum_text(erster)}. Der Tag des Anfangsbestands"
+            " liegt nicht danach."
+        )
+        raise NichtMoeglichError(msg)
+    schluss = angaben.geschlossen_am
+    if schluss is not None and letzter is not None and letzter > schluss:
+        msg = (
+            f"Der letzte Umsatz ist vom {datum_text(letzter)}. Das Konto lässt sich erst zu"
+            " diesem Tag schließen."
+        )
+        raise NichtMoeglichError(msg)
+    _schreibe(session, konto, bund, angaben)
+    session.flush()
+
+
+def _schreibe(
+    session: Session, konto: Bankkonto, bund: Schluesselbund, angaben: Kontoangaben
+) -> None:
+    konto.art = angaben.art.value
+    konto.sichtbar = angaben.sichtbar
+    konto.geschlossen_am = angaben.geschlossen_am
+    setze_texte(
+        bund,
+        BANKKONTO,
+        konto,
+        {"name": angaben.name, "bank": angaben.bank, "iban": angaben.iban},
+    )
+    if (konto.anfangsbestand, konto.anfang_am) == (angaben.anfangsbestand, angaben.anfang_am):
+        return
+    if konto.anfang_buchung_id is not None:
+        storniere(session, buchung_id=konto.anfang_buchung_id)
+    konto.anfangsbestand, konto.anfang_am = angaben.anfangsbestand, angaben.anfang_am
+    konto.anfang_buchung_id = (
+        buche_anfang(session, konto, angaben.anfang_am, angaben.anfangsbestand).id
+        if angaben.anfangsbestand
+        else None
+    )
+
+
+def kontenliste(
+    session: Session,
+    *,
+    person: Person,
+    bund: Schluesselbund,
+    stichtag: date,
+    nur: uuid.UUID | None = None,
+) -> list[Kontodaten]:
+    """Alle Konten, die die Person sieht: eigene zuerst, offene vor geschlossenen, nach Anlage."""
+    auswahl = select(Bankkonto).where(konto_sichtbar(person))
+    if nur is not None:
+        auswahl = auswahl.where(Bankkonto.id == nur)
+    zeilen = session.scalars(auswahl.order_by(Bankkonto.angelegt_am, Bankkonto.id)).all()
+    zeilen = sorted(
+        zeilen,
+        key=lambda k: (k.eigentuemer_id != person.benutzer_id, k.geschlossen_am is not None),
+    )
+    return _daten(session, person, bund, zeilen, stichtag)
+
+
+def _daten(
+    session: Session,
+    person: Person,
+    bund: Schluesselbund,
+    zeilen: Sequence[Bankkonto],
+    stichtag: date,
+) -> list[Kontodaten]:
+    staende = salden(session, konto_ids=[k.konto_id for k in zeilen], stichtag=stichtag)
+    umsatz = {
+        konto_id: (dubletten, letzter)
+        for konto_id, dubletten, letzter in session.execute(
+            select(
+                UmsatzZeile.bankkonto_id,
+                func.count().filter(UmsatzZeile.stand == Umsatzstand.MOEGLICHE_DUBLETTE.value),
+                func.max(UmsatzZeile.buchungstag).filter(
+                    UmsatzZeile.stand == Umsatzstand.GEBUCHT.value
+                ),
+            )
+            .where(UmsatzZeile.bankkonto_id.in_([k.id for k in zeilen]))
+            .group_by(UmsatzZeile.bankkonto_id)
+        )
+    }
+    ergebnis: list[Kontodaten] = []
+    for konto in zeilen:
+        texte = lies_texte(bund, BANKKONTO, konto)
+        lesbar = {s: None if t is NICHT_LESBAR else t for s, t in texte.items()}
+        dubletten, letzter = umsatz.get(konto.id, (0, None))
+        ergebnis.append(
+            Kontodaten(
+                id=konto.id,
+                art=Kontotyp(konto.art),
+                name=lesbar["name"],
+                bank=lesbar["bank"],
+                iban=lesbar["iban"],
+                nicht_lesbar=NICHT_LESBAR in texte.values(),
+                anfangsbestand=konto.anfangsbestand,
+                anfang_am=konto.anfang_am,
+                sichtbar=konto.sichtbar,
+                geschlossen_am=konto.geschlossen_am,
+                eigen=konto.eigentuemer_id == person.benutzer_id,
+                stand=staende[konto.konto_id],
+                moegliche_dubletten=dubletten,
+                letzter_umsatz_am=letzter,
+            )
+        )
+    return ergebnis

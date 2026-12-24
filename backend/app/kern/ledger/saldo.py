@@ -10,6 +10,7 @@ ein Storno übernimmt das der Ursprungsbuchung und wirkt auf denselben Stichtag 
 """
 
 import uuid
+from collections.abc import Collection
 from datetime import date
 from decimal import Decimal
 
@@ -36,3 +37,19 @@ def saldo(session: Session, *, konto_id: uuid.UUID, stichtag: date) -> Decimal:
         .where(Posting.konto_id == konto_id, Buchung.buchungsdatum <= stichtag)
     )
     return summe if summe is not None else Decimal(0)
+
+
+def salden(
+    session: Session, *, konto_ids: Collection[uuid.UUID], stichtag: date
+) -> dict[uuid.UUID, Decimal]:
+    """Wie ``saldo`` für mehrere Konten mit einer Abfrage; ohne Postings ``Decimal(0)``."""
+    summen = session.execute(
+        select(Posting.konto_id, func.sum(Posting.betrag))
+        .join(Buchung, Posting.buchung_id == Buchung.id)
+        .where(Posting.konto_id.in_(konto_ids), Buchung.buchungsdatum <= stichtag)
+        .group_by(Posting.konto_id)
+    )
+    ergebnis = dict.fromkeys(konto_ids, Decimal(0))
+    for konto_id, summe in summen:
+        ergebnis[konto_id] = summe
+    return ergebnis

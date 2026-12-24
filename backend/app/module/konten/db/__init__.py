@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tabellen und Anmeldungen des Moduls Konten (Fachkonzept 4.5, 11.1; E-68, E-62)."""
+
+from app.module.konten.db import protokoll as protokoll
+from app.module.konten.db.modelle import (
+    GEGENUEBER_LAENGE,
+    NAME_LAENGE,
+    NOTIZ_LAENGE,
+    ZWECK_LAENGE,
+    Bankkonto,
+    Herkunft,
+    Kontotyp,
+    Umsatzimport,
+    Umsatzstand,
+    UmsatzZeile,
+)
+from app.module.konten.db.texte import BANKKONTO, UMSATZ
+
+__all__ = [
+    "BANKKONTO",
+    "GEGENUEBER_LAENGE",
+    "NAME_LAENGE",
+    "NOTIZ_LAENGE",
+    "UMSATZ",
+    "ZWECK_LAENGE",
+    "Bankkonto",
+    "Herkunft",
+    "Kontotyp",
+    "UmsatzZeile",
+    "Umsatzimport",
+    "Umsatzstand",
+]

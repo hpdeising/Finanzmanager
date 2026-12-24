@@ -70,7 +70,11 @@ def _alle_dateien() -> tuple[tuple[str, ...], dict[str, list[str]]]:
 
 
 def test_jedes_modul_hat_einen_entry_point() -> None:
-    assert _nur_lade_module()[0] == _alle_dateien()[0] == ("liquiditaet", "verbindlichkeiten")
+    assert (
+        _nur_lade_module()[0]
+        == _alle_dateien()[0]
+        == ("konten", "liquiditaet", "verbindlichkeiten")
+    )
 
 
 def test_jede_verschluesselte_spalte_kommt_ueber_lade_module() -> None:

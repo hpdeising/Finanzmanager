@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from datetime import date, time
 from typing import Any, Final
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.kern.geld import als_text, betrag
@@ -34,6 +34,9 @@ from app.kern.ledger import (
     Posting,
     PostingEingabe,
     buche,
+    externe_mittel,
+    finde_haushaltskonto,
+    haushaltskonto,
     lege_konto_an,
     storniere,
 )
@@ -128,9 +131,6 @@ TEILARTEN: Final = frozenset(
         Bestandteilart.KOSTEN_VOLLSTRECKUNG,
     }
 )
-
-# Namensraum der Advisory-Sperre beim Anlegen der Konten eines Haushalts: 0x56424B4F, „VBKO“.
-_NAMENSRAUM: Final = 1447185231
 
 
 def lege_glaeubiger_an(
@@ -779,65 +779,39 @@ def _ereignis(session: Session, akte_id: uuid.UUID, ereignis_id: uuid.UUID) -> E
 
 
 def _konten_des_haushalts(session: Session, haushalt_id: uuid.UUID) -> None:
-    """Konten je Haushalt anlegen, die noch fehlen (Kap. 4.2).
-
-    Eine Advisory-Sperre je Haushalt verhindert, dass zwei gleichzeitige erste Akten sie doppelt
-    anlegen; sie gilt bis zum Ende der Transaktion.
-    """
+    """Konten je Haushalt anlegen, die noch fehlen (Kap. 4.2)."""
     if session.get(Haushalt, haushalt_id) is None:
         msg = f"Unbekannter Haushalt {haushalt_id}."
         raise EingabeUngueltigError(msg)
-    session.execute(
-        select(func.pg_advisory_xact_lock(_NAMENSRAUM, func.hashtext(str(haushalt_id))))
-    )
-    for rolle, kontoart, bezeichnung in (EROEFFNUNG, ZINSAUFWAND, KOSTENAUFWAND, EXTERN):
-        if _finde_konto(session, haushalt_id, rolle) is None:
-            lege_konto_an(
-                session,
-                haushalt_id=haushalt_id,
-                kontoart=kontoart,
-                rolle=rolle,
-                bezeichnung=bezeichnung,
-            )
+    for rolle, kontoart, bezeichnung in (EROEFFNUNG, ZINSAUFWAND, KOSTENAUFWAND):
+        haushaltskonto(
+            session,
+            haushalt_id=haushalt_id,
+            rolle=rolle,
+            kontoart=kontoart,
+            bezeichnung=bezeichnung,
+        )
+    externe_mittel(session, haushalt_id)
 
 
 def erlasskonto(session: Session, haushalt_id: uuid.UUID) -> Konto:
     """Ertragskonto „Erlass“ des Haushalts; legt es an, wenn es fehlt (Kap. 4.2, E-58).
 
-    Es entsteht bei der ersten Festschreibung, die einen Erlass bucht. Dieselbe
-    Advisory-Sperre wie bei den übrigen Konten des Haushalts verhindert ein doppeltes Anlegen.
+    Es entsteht bei der ersten Festschreibung, die einen Erlass bucht.
     """
-    session.execute(
-        select(func.pg_advisory_xact_lock(_NAMENSRAUM, func.hashtext(str(haushalt_id))))
-    )
     rolle, kontoart, bezeichnung = ERLASS
-    konto = _finde_konto(session, haushalt_id, rolle)
-    if konto is None:
-        konto = lege_konto_an(
-            session,
-            haushalt_id=haushalt_id,
-            kontoart=kontoart,
-            rolle=rolle,
-            bezeichnung=bezeichnung,
-        )
-    return konto
+    return haushaltskonto(
+        session, haushalt_id=haushalt_id, rolle=rolle, kontoart=kontoart, bezeichnung=bezeichnung
+    )
 
 
 def finde_konto(session: Session, haushalt_id: uuid.UUID, rolle: str) -> Konto | None:
     """Konto des Haushalts mit dieser Rolle (Kap. 4.2); ``None``, wenn es fehlt."""
-    return _finde_konto(session, haushalt_id, rolle)
-
-
-def _finde_konto(session: Session, haushalt_id: uuid.UUID, rolle: str) -> Konto | None:
-    return session.scalars(
-        select(Konto)
-        .where(Konto.haushalt_id == haushalt_id, Konto.rolle == rolle)
-        .order_by(Konto.id)
-    ).first()
+    return finde_haushaltskonto(session, haushalt_id, rolle)
 
 
 def _konto_mit_rolle(session: Session, haushalt_id: uuid.UUID, rolle: str) -> Konto:
-    konto = _finde_konto(session, haushalt_id, rolle)
+    konto = finde_konto(session, haushalt_id, rolle)
     if konto is None:
         msg = f"Konto {rolle} fehlt im Haushalt."
         raise LookupError(msg)
