@@ -366,13 +366,10 @@ def test_text_der_siebten_vorabversion() -> None:
 
 
 def test_text_der_achten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: was seit v0.1.0a7 neu ist, vor allem der
-    Basiszinssatz ab 2027, und dass das Update dieselben Voraussetzungen hat. Die Einschränkung
-    zum fehlenden Basiszinssatz entfällt."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a8"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text nennt, was seit v0.1.0a7 neu ist, vor allem den Basiszinssatz ab 2027, und dass
+    das Update dieselben Voraussetzungen hat. Die Einschränkung zum fehlenden Basiszinssatz
+    entfällt."""
+    text = (VERSIONEN / "v0.1.0a8.md").read_text(encoding="utf-8")
     aenderungen = text.split("## Änderungen seit v0.1.0a7", 1)[1].split(
         "## Update von v0.1.0a7", 1
     )[0]
@@ -396,6 +393,67 @@ def test_text_der_achten_vorabversion() -> None:
     grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
     assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
     assert "Basiszinssatz" not in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "Die Übernahme läuft nur im Terminal" in grenzen
+    assert "IPv6" in grenzen
+
+
+def test_text_der_neunten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: der Chat in der Akte mit seiner Einrichtung
+    ohne Verweis auf die README, der geänderte Zugang über MCP gleich am Anfang des Updates, die
+    Migrationen und was am Chat noch nicht erprobt ist (E-66)."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a9"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen, rest = text.split("## Änderungen seit v0.1.0a8", 1)[1].split(
+        "## Chat in der Akte einrichten", 1
+    )
+    for thema in (
+        "Chat in der Akte",
+        "Sprachmodelle anderer Personen",
+        "Texte",
+        "Lizenztext zu lxml",
+    ):
+        assert f"- {thema}:" in aenderungen, thema
+    assert "Ein Vorschlag wirkt erst, wenn du ihn übernimmst." in aenderungen
+    einrichtung, rest = rest.split("## Update von v0.1.0a8", 1)
+    assert "README" not in einrichtung
+    for hinweis in (
+        "**Diese Daten gehen an den Anbieter:**",
+        "Der Anbieter kann dir die Nutzung berechnen.",
+        "sind keine Rechtsberatung",
+    ):
+        assert hinweis in einrichtung, hinweis
+    # Die Schritte nennen Schaltflächen und Felder so, wie sie auf der Seite „Zugang“ stehen.
+    zugang = (REPO / "frontend" / "src" / "kern" / "ChatZugang.tsx").read_text(encoding="utf-8")
+    for beschriftung in (
+        "Chat einschalten",
+        "Modelle beim Anbieter laden",
+        "Modell speichern",
+        "Verbindung prüfen",
+        "Chat ausschalten und Schlüssel entfernen",
+        "Anderer Anbieter oder eigener Rechner",
+    ):
+        assert f"„{beschriftung}“" in einrichtung, beschriftung
+        assert beschriftung in zugang, beschriftung
+    update = rest.split("## Installation", 1)[0]
+    assert update.lstrip().startswith("> **Zugang für Sprachmodelle (MCP) geändert:** ")
+    assert "„Andere dürfen diese Akte mit einem Sprachmodell besprechen“" in update
+    assert "Für alle bestehenden Akten ist es aus." in update
+    assert "Docker Engine 25 und Docker Compose 2.24" in update
+    assert "`update.sh`" in update
+    for migration in ("0040", "0041"):
+        assert migration in update, migration
+        assert list((REPO / "backend" / "migrations" / "versions").glob(f"{migration}_*.py"))
+    assert "finanzmanager-v0.1.0a9.tar.gz" in text
+    assert "0.1.0a8.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "Der Chat liest noch keine PDFs" in grenzen
+    assert "nur gegen nachgestellte Anbieter getestet" in grenzen
+    assert "Auch Ollama ist noch nicht mit einem echten Modell erprobt." in grenzen
     assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
     assert "Dort nichts Vertrauliches eintragen." in grenzen
     assert "Die Übernahme läuft nur im Terminal" in grenzen
