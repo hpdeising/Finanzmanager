@@ -10,9 +10,11 @@
 // Schreibens, versendet am und gegenstandslos. Datei und Inhalt bleiben unverändert. Wer
 // „versendet am“ setzt, bekommt angeboten, den Versand als ausgehenden Schriftverkehr zu
 // erfassen; erfasst wird er nur, wenn der Nutzer es selbst tut (Kap. 9).
+// An der Akte lässt sich jedes Schreiben mit dem eigenen Sprachmodell auslesen (E-67); das
+// geschieht auf einer eigenen Seite, erst nach der Freigabe dort. Eigene Entwürfe gehören nicht dazu.
 // Darstellung nach dem Entwurf der Aktenseite vom 21.12.2026: eine Liste mit Etiketten, die
 // gegenstandslosen Dokumente zugeklappt darunter.
-import { FileText } from "lucide-react";
+import { FileText, ScanText } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -320,6 +322,8 @@ export function Dokumente({
   // null, bis die erste Antwort da ist: Bis dahin steht „Lädt …“ statt „noch keine Dokumente“.
   const [geladen, setGeladen] = useState<Dokument[] | null>(null);
   const dokumente = geladen ?? [];
+  // Dokumente mit einem Ergebnis, das die Person noch nicht geprüft hat (E-67).
+  const [zuPruefen, setZuPruefen] = useState<string[]>([]);
   const [fehler, setFehler] = useState<string | null>(null);
   const [erledigt, setErledigt] = useState<string | null>(null);
   const [zuordnungDokument, setZuordnungDokument] = useState("");
@@ -343,6 +347,21 @@ export function Dokumente({
   // Auch neu laden, wenn sich die Ereignisse ändern: Ein gelöschtes Ereignis nimmt seinen
   // Beleg mit.
   useEffect(lade, [lade, ereignisse]);
+
+  useEffect(() => {
+    if (akteId === undefined || !bearbeiten) return;
+    let aktiv = true;
+    void api
+      .GET("/api/verbindlichkeiten/akten/{akte_id}/auslesungen", {
+        params: { path: { akte_id: akteId } },
+      })
+      .then(({ data }) => {
+        if (aktiv && data) setZuPruefen(data.map((a) => a.dokument_id));
+      });
+    return () => {
+      aktiv = false;
+    };
+  }, [akteId, bearbeiten]);
 
   useEffect(() => {
     if (zuLoeschen) rueckfrage.current?.focus();
@@ -450,7 +469,7 @@ export function Dokumente({
               .filter(Boolean)
               .join(" · ")}
           </p>
-          {(d.entwurf || d.gegenstandslos || d.belegt.length > 0) && (
+          {(d.entwurf || d.gegenstandslos || zuPruefen.includes(d.id) || d.belegt.length > 0) && (
             <ul className="fm-etiketten" aria-label="Etiketten">
               {d.entwurf && (
                 <li>
@@ -460,6 +479,11 @@ export function Dokumente({
               {d.gegenstandslos && (
                 <li>
                   <span className="fm-etikett">Gegenstandslos</span>
+                </li>
+              )}
+              {zuPruefen.includes(d.id) && (
+                <li>
+                  <span className="fm-etikett">Ausgelesen, noch nicht geprüft</span>
                 </li>
               )}
               {d.belegt.map((ereignisId) => (
@@ -472,6 +496,22 @@ export function Dokumente({
         </div>
         {bearbeiten && (
           <div className="fm-doku__knoepfe">
+            {akteId !== undefined && !d.entwurf && (
+              <a
+                className="kern-btn kern-btn--tertiary kern-btn--small"
+                href={`#/akten/${akteId}/auslesen/${d.id}`}
+                aria-label={
+                  zuPruefen.includes(d.id)
+                    ? `Ergebnis prüfen: ${d.dateiname}`
+                    : `Mit Sprachmodell auslesen: ${d.dateiname}`
+                }
+              >
+                <ScanText aria-hidden="true" className="fm-symbol" />
+                <span className="kern-label">
+                  {zuPruefen.includes(d.id) ? "Ergebnis prüfen" : "Mit Sprachmodell auslesen"}
+                </span>
+              </a>
+            )}
             <button
               type="button"
               className="kern-btn kern-btn--tertiary kern-btn--small"

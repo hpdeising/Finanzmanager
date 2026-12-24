@@ -52,6 +52,7 @@ import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
 import { Liquiditaet } from "./module/liquiditaet/Liquiditaet";
 import { Akte } from "./module/verbindlichkeiten/Akte";
 import { istReiter } from "./module/verbindlichkeiten/Aktenkopf";
+import { Auslesen } from "./module/verbindlichkeiten/Auslesen";
 import { Glaeubiger } from "./module/verbindlichkeiten/Glaeubiger";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
@@ -203,6 +204,7 @@ export function App() {
   const akte = /^#\/akten\/([0-9a-f-]{36})(?:\/([a-z]+))?(?:\?ziel=([\w-]+))?$/.exec(hash);
   const reiter = akte ? (akte[2] ?? "ueberblick") : null;
   const schreiben = /^#\/akten\/([0-9a-f-]{36})\/schreiben$/.exec(hash);
+  const auslesen = /^#\/akten\/([0-9a-f-]{36})\/auslesen\/([0-9a-f-]{36})$/.exec(hash);
   const chronik = /^#\/akten\/([0-9a-f-]{36})\/chronik$/.exec(hash);
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
   const glaeubiger = /^#\/glaeubiger\/([0-9a-f-]{36})$/.exec(hash);
@@ -258,6 +260,8 @@ export function App() {
     );
   } else if (schreiben?.[1]) {
     seite = <Schreiben akteId={schreiben[1]} />;
+  } else if (auslesen?.[1] && auslesen[2]) {
+    seite = <Auslesen key={auslesen[2]} akteId={auslesen[1]} dokumentId={auslesen[2]} />;
   } else if (chronik?.[1]) {
     seite = <Weiterleitung ziel={`#/akten/${chronik[1]}/verlauf`} />;
   } else if (glaeubiger?.[1]) {

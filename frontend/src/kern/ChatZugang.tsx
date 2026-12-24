@@ -24,7 +24,7 @@ const ANBIETER: [Anbieter, string][] = [
   ["openai", "OpenAI"],
   ["anderer", "Anderer Anbieter oder eigener Rechner"],
 ];
-const NAMEN = Object.fromEntries(ANBIETER) as Record<Anbieter, string>;
+export const NAMEN = Object.fromEntries(ANBIETER) as Record<Anbieter, string>;
 /** Auswahl in der Liste der Modelle: den Namen selbst eingeben. */
 const EIGENER_NAME = "";
 
