@@ -116,6 +116,18 @@ class PostenAusgabe(BaseModel):
     ende: date | None
 
 
+class PostenvorschlagAusgabe(BaseModel):
+    """Was sich in den Daten eines Moduls wiederholt und noch kein Posten ist."""
+
+    bezeichnung: str
+    richtung: Postenrichtung
+    betrag: Betragstext = Field(description="Der letzte Betrag.")
+    schwankt: bool = Field(description="Die Beträge davor waren andere.")
+    rhythmus: Rhythmus
+    beginn: date = Field(description="Tag der letzten Zahlung; ab ihm zählt der Rhythmus.")
+    quelle: str
+
+
 class EinstellungEingabe(BaseModel):
     """Womit die Vorschau rechnet. Der Startbestand kommt von Hand oder aus Konten, nie aus
     beidem."""

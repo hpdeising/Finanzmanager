@@ -17,11 +17,11 @@ export function PostenFormular({
   fertig,
 }: {
   posten?: Posten | null;
-  /** Vorbelegung eines neuen Postens, etwa aus „Was wäre, wenn“. */
-  vorlage?: Zusatz | null;
+  /** Vorbelegung eines neuen Postens, etwa aus „Was wäre, wenn“ oder aus den Umsätzen. */
+  vorlage?: (Zusatz & { bezeichnung?: string }) | null;
   fertig: () => void;
 }) {
-  const [bezeichnung, setBezeichnung] = useState(posten?.bezeichnung ?? "");
+  const [bezeichnung, setBezeichnung] = useState(posten?.bezeichnung ?? vorlage?.bezeichnung ?? "");
   const [fehler, setFehler] = useState<string | null>(null);
   const zahlung = useZahlung(posten ?? vorlage);
   const abschluss = (error: unknown) => (error ? setFehler(fehlertext(error)) : fertig());

@@ -23,13 +23,14 @@ from app.module.liquiditaet.api.schemas import (
     MonatAusgabe,
     PostenAusgabe,
     PostenEingabe,
+    PostenvorschlagAusgabe,
     QuelleAusgabe,
     SchrittAusgabe,
     Tiefpunkt,
     VorschauAusgabe,
     ZusatzEingabe,
 )
-from app.module.liquiditaet.db import Postenrichtung
+from app.module.liquiditaet.db import BEZEICHNUNG_LAENGE, Postenrichtung
 from app.module.liquiditaet.posten import (
     Postenangaben,
     PostenUnbekanntError,
@@ -40,6 +41,7 @@ from app.module.liquiditaet.posten import (
     posten,
 )
 from app.module.liquiditaet.rechnung import (
+    RICHTUNG,
     Einstellung,
     Ergebnis,
     Zusatz,
@@ -48,6 +50,7 @@ from app.module.liquiditaet.rechnung import (
     lies_einstellung,
     setze_einstellung,
 )
+from app.module.liquiditaet.vorschlaege import postenvorschlaege
 
 router = APIRouter(prefix="/api/liquiditaet", tags=["liquiditaet"])
 
@@ -90,6 +93,24 @@ def liste_posten(blick: BlickAbh, antwort: Response) -> list[PostenAusgabe]:
             ende=p.ende,
         )
         for p in posten(blick.session, person=blick.person, bund=blick.bund)
+    ]
+
+
+@router.get("/posten/vorschlaege")
+def liste_postenvorschlaege(blick: BlickAbh, antwort: Response) -> list[PostenvorschlagAusgabe]:
+    """Was sich in den eigenen Umsätzen wiederholt und in der Vorschau noch fehlt."""
+    antwort.headers["Cache-Control"] = "no-store"
+    return [
+        PostenvorschlagAusgabe(
+            bezeichnung=v.zahlung.bezeichnung[:BEZEICHNUNG_LAENGE],
+            richtung=RICHTUNG[v.zahlung.richtung],
+            betrag=v.zahlung.betrag,
+            schwankt=v.zahlung.schwankt,
+            rhythmus=v.zahlung.rhythmus,
+            beginn=v.zahlung.zuletzt,
+            quelle=v.quelle_name,
+        )
+        for v in postenvorschlaege(blick)
     ]
 
 

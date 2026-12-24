@@ -3,6 +3,7 @@
 import type { Schemas } from "../../kern/api/client";
 
 export type Posten = Schemas["PostenAusgabe"];
+export type Postenvorschlag = Schemas["PostenvorschlagAusgabe"];
 export type Richtung = Schemas["Postenrichtung"];
 export type Vorschau = Schemas["VorschauAusgabe"];
 export type Zusatz = Schemas["ZusatzEingabe"];
