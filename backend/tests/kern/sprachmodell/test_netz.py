@@ -331,6 +331,7 @@ def _zertifikat(ordner: Path, name: str) -> tuple[Path, ssl.SSLContext]:
         )
     )
     kontext = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    kontext.minimum_version = ssl.TLSVersion.TLSv1_2
     kontext.load_cert_chain(datei, geheim)
     return datei, kontext
 
