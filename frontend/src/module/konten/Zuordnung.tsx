@@ -26,13 +26,28 @@ export async function verknuepfe(
   return error ? fehlertext(error) : null;
 }
 
-async function bucheUm(umsatz: Umsatz, gegenumsatz_id: string) {
+export async function bucheUm(umsatz: Umsatz, gegenumsatz_id: string) {
   const { error } = await api.POST("/api/konten/umsaetze/{umsatz_id}/umbuchung", {
     params: { path: { umsatz_id: umsatz.id } },
     body: { gegenumsatz_id },
   });
   return error ? fehlertext(error) : null;
 }
+
+type Offen = Schemas["OffenerVorschlag"];
+
+/** Der einzige Vorschlag zu einem Umsatz, bereit zum Übernehmen; bei mehreren keiner. */
+export function einziger({ umsatz, zahlungen, umbuchungen }: Offen) {
+  if (zahlungen.length + umbuchungen.length !== 1) return null;
+  const [zahlung] = zahlungen;
+  const [gegen] = umbuchungen;
+  return () => (zahlung ? uebernimmZahlung(umsatz, zahlung) : bucheUm(umsatz, gegen!.umsatz_id));
+}
+
+const uebernimmZahlung = (umsatz: Umsatz, z: Zahlung) =>
+  verknuepfe(umsatz, z.quelle, [
+    { ziel: z.ziel, betrag: ohneVorzeichen(umsatz.betrag), buchung_id: z.buchung_id },
+  ]);
 
 /** Vorschläge zu einem Umsatz, jeder mit eigenem Knopf. */
 export function Vorschlagsliste({
@@ -61,9 +76,9 @@ export function Vorschlagsliste({
   return (
     <>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
-      <ul className="fm-eintraege">
+      <ul className="fm-vorschlagsliste">
         {zahlungen.map((z) => (
-          <li className="fm-stapel-eng" key={`${z.quelle} ${z.ziel} ${z.buchung_id ?? ""}`}>
+          <li key={`${z.quelle} ${z.ziel} ${z.buchung_id ?? ""}`}>
             <p className="fm-umbruch">
               {z.quelle_name}: <span className="fm-fett">{z.bezeichnung}</span>
             </p>
@@ -76,17 +91,7 @@ export function Vorschlagsliste({
               <Knopf
                 art="secondary"
                 gesperrt={laeuft}
-                onClick={() =>
-                  uebernimm(() =>
-                    verknuepfe(umsatz, z.quelle, [
-                      {
-                        ziel: z.ziel,
-                        betrag: ohneVorzeichen(umsatz.betrag),
-                        buchung_id: z.buchung_id,
-                      },
-                    ]),
-                  )
-                }
+                onClick={() => uebernimm(() => uebernimmZahlung(umsatz, z))}
               >
                 {z.buchung_id ? "Verknüpfen" : "Zahlung übernehmen"}
               </Knopf>
@@ -94,7 +99,7 @@ export function Vorschlagsliste({
           </li>
         ))}
         {umbuchungen.map((g) => (
-          <li className="fm-stapel-eng" key={g.umsatz_id}>
+          <li key={g.umsatz_id}>
             <p className="fm-umbruch">
               Umbuchung {umsatz.betrag.startsWith("-") ? "auf" : "von"}{" "}
               <span className="fm-fett">

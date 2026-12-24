@@ -59,7 +59,7 @@ describe("Kategorie am Umsatz", () => {
       { [`${PFAD}/kategorien`]: LEER },
     );
     render(<Umsaetze />);
-    fireEvent.click(await screen.findByRole("button", { name: "Kategorie „Strom“ übernehmen" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Vorschlag „Strom“ übernehmen/ }));
     await waitFor(async () =>
       expect(await koerper(attrappe, `${PFAD}/kategorien`)).toEqual([
         { teile: [{ kategorie_id: STROM.id, betrag: "-12.50" }] },
@@ -70,7 +70,8 @@ describe("Kategorie am Umsatz", () => {
   it("teilt nur auf, wenn die Teile den Betrag ergeben, und nennt den Rest", async () => {
     const attrappe = api(EINKAUF, { [`${PFAD}/kategorien`]: LEER });
     render(<Umsaetze />);
-    fireEvent.click(await screen.findByRole("button", { name: "Kategorie" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Beispielmarkt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Auf Kategorien aufteilen" }));
     const formular = screen.getByRole("form", { name: "Kategorie" });
     fireEvent.click(within(formular).getByRole("button", { name: "Betrag aufteilen" }));
     const setze = (name: string, value: string) =>
@@ -115,7 +116,8 @@ describe("Zuordnen", () => {
       [`${PFAD}/umbuchung`]: LEER,
     });
     const { container } = render(<Umsaetze />);
-    fireEvent.click(await screen.findByRole("button", { name: "Zuordnen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Beispielmarkt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zuordnen" }));
     expect(
       await screen.findByText("Die Zahlung wird dort erfasst · Aktenzeichen im Zweck"),
     ).toBeTruthy();
@@ -143,7 +145,9 @@ describe("Zuordnen", () => {
     );
     render(<Umsaetze />);
     expect(await screen.findByText("Umbuchung: Urlaub")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Kategorie" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /^Kategorie: / })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Beispielmarkt" }));
     fireEvent.click(screen.getByRole("button", { name: "Zuordnung lösen" }));
     expect(anfragen(attrappe).some((a) => a.method === "DELETE")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Ja, lösen" }));
@@ -173,5 +177,33 @@ describe("Zuordnen", () => {
         },
       ]),
     );
+  });
+
+  it("übernimmt mehrere ausgewählte Vorschläge, aber keinen mehrdeutigen", async () => {
+    const zweiter = { ...EINKAUF, id: "33333333-3333-4333-8333-333333333334", betrag: "-7.00" };
+    const dritter = { ...EINKAUF, id: "33333333-3333-4333-8333-333333333335" };
+    const pfad2 = `/api/konten/umsaetze/${zweiter.id}`;
+    const attrappe = api(EINKAUF, {
+      "/api/konten/vorschlaege": [
+        { umsatz: EINKAUF, umbuchungen: [], zahlungen: [ZAHLUNG] },
+        { umsatz: zweiter, umbuchungen: [GEGEN], zahlungen: [] },
+        { umsatz: dritter, umbuchungen: [GEGEN], zahlungen: [ZAHLUNG] },
+      ],
+      [`${PFAD}/verknuepfung`]: LEER,
+      [`${pfad2}/umbuchung`]: LEER,
+    });
+    const { container } = render(<Zuordnungsvorschlaege />);
+    await screen.findByRole("heading", { name: "3 Vorschläge" });
+    expect(screen.getAllByRole("checkbox", { name: /^Auswählen/ })).toHaveLength(2);
+    fireEvent.click(screen.getByLabelText("Alle mit genau einem Vorschlag auswählen"));
+    expect(await barrieren(container)).toEqual([]);
+    expect(anfragen(attrappe).every((a) => a.method === "GET")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "2 Vorschläge übernehmen" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, `${pfad2}/umbuchung`)).toEqual([
+        { gegenumsatz_id: GEGEN.umsatz_id },
+      ]),
+    );
+    expect(await koerper(attrappe, `${PFAD}/verknuepfung`)).toHaveLength(1);
   });
 });

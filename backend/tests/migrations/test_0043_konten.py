@@ -164,7 +164,9 @@ def test_import_gehoert_zum_selben_konto(sitzung: Session, haushalt: uuid.UUID) 
         ("umsatz_import", ""),
         (
             "umsatz",
-            "buchung_id gegen_iban gegenueber notiz schluesselversion stand verwendungszweck",
+            # gleicht_id seit den Dubletten mit Verweis.
+            "buchung_id gegen_iban gegenueber gleicht_id notiz schluesselversion stand"
+            " verwendungszweck",
         ),
     ],
 )

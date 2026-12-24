@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
-import { DOPPELT, EINKAUF, GIRO } from "./testkonten";
+import { DOPPELT, EINKAUF, FREMD, GIRO, MIETE, STROM } from "./testkonten";
 import { Umsaetze } from "./Umsaetze";
 
 afterEach(() => {
@@ -96,7 +96,7 @@ describe("Umsaetze", () => {
       [`${pfad}/storno`]: LEER,
     });
     render(<Umsaetze />);
-    fireEvent.click(await screen.findByRole("button", { name: /Ansehen/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Beispielmarkt" }));
     fireEvent.click(screen.getByRole("button", { name: "Stornieren" }));
     expect(screen.getByText(/bleibt als storniert erhalten/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Nein, zurück" }));
@@ -123,6 +123,173 @@ describe("Umsaetze", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Doppelt, zählt nicht" }));
     await waitFor(async () =>
       expect(await koerper(attrappe, pfad)).toEqual([{ ist_dublette: true }]),
+    );
+  });
+
+  it("sagt, welchem Umsatz eine Zeile gleicht", async () => {
+    const gleicht = {
+      id: EINKAUF.id,
+      buchungstag: "2026-02-01",
+      gegenueber: "Beispielmarkt",
+      verwendungszweck: null,
+      herkunft: "hand",
+      stand: "gebucht",
+      selbe_datei: false,
+    };
+    bildeApiNach({
+      "/api/konten/bankkonten": [GIRO],
+      [SUCHE]: liste([
+        { ...DOPPELT, gleicht },
+        { ...DOPPELT, id: "a", gleicht: { ...gleicht, herkunft: "import" } },
+        { ...DOPPELT, id: "b", gleicht: { ...gleicht, herkunft: "import", selbe_datei: true } },
+        { ...DOPPELT, id: "c", stand: "dublette", gleicht },
+        {
+          ...DOPPELT,
+          id: "d",
+          stand: "dublette",
+          gleicht: { ...gleicht, gegenueber: null, stand: "storniert" },
+        },
+        { ...DOPPELT, id: "e", stand: "dublette", gleicht: { ...gleicht, stand: "storniert" } },
+      ]),
+    });
+    render(<Umsaetze />);
+    const hand = "Gleicher Betrag wie der Umsatz vom 01.02.2026, „Beispielmarkt“, den du von Hand";
+    expect(await screen.findByText(new RegExp(`^${hand}.*wenn du entscheidest\\.$`))).toBeTruthy();
+    expect(screen.getByText(/„Beispielmarkt“, aus einem früheren Auszug\./)).toBeTruthy();
+    expect(screen.getByText(/^Diese Zeile steht in derselben Datei noch einmal\./)).toBeTruthy();
+    // Auch eine bestätigte Dublette lässt sich zurücknehmen.
+    const bestaetigt = screen.getByText(/von Hand erfasst hast\. Zählt nicht\.$/).parentElement!;
+    expect(within(bestaetigt).getAllByRole("button")).toHaveLength(1);
+    const storniert = "Der gleiche Umsatz vom 01.02.2026";
+    expect(screen.getByText(`${storniert} ist inzwischen storniert. Zählt nicht.`)).toBeTruthy();
+    expect(
+      screen.getByText(`${storniert}, „Beispielmarkt“, ist inzwischen storniert. Zählt nicht.`),
+    ).toBeTruthy();
+  });
+
+  it("setzt die Kategorie in der Zeile und bietet eine Regel für jedes Mal an", async () => {
+    const pfad = `/api/konten/umsaetze/${EINKAUF.id}/kategorien`;
+    const regel = { kategorie_id: STROM.id, suchtext: "Beispielmarkt", sucht_in: "gegenueber" };
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [GIRO],
+      "/api/konten/kategorien": [STROM, MIETE],
+      [SUCHE]: liste([EINKAUF]),
+      [pfad]: LEER,
+      "POST /api/konten/regeln": { id: "regel" },
+      "GET /api/konten/regeln": [{ ...regel, id: "regel", treffer: 3, reihenfolge: 1 }],
+      "/api/konten/regeln/anwendung": { zugeordnet: 3 },
+    });
+    const { container } = render(<Umsaetze />);
+    const wahl = () => screen.getByRole<HTMLSelectElement>("combobox", { name: /^Kategorie: / });
+    await screen.findByRole("option", { name: "Strom" });
+    const vorher = (await koerper(attrappe, SUCHE)).length;
+    fireEvent.change(wahl(), { target: { value: STROM.id } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Für „Beispielmarkt“ immer verwenden" }),
+    );
+    expect(await koerper(attrappe, pfad)).toEqual([
+      { teile: [{ kategorie_id: STROM.id, betrag: "-12.50" }] },
+    ]);
+    // Die Liste bleibt stehen, sonst verlöre die Auswahl den Fokus.
+    expect(wahl().value).toBe(STROM.id);
+    expect((await koerper(attrappe, SUCHE)).length).toBe(vorher);
+    const formular = screen.getByRole("form", { name: "Regel" });
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.submit(formular);
+    fireEvent.click(await screen.findByRole("button", { name: "Auf 3 Umsätze anwenden" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "/api/konten/regeln/anwendung")).toEqual([
+        { regel_id: "regel" },
+      ]),
+    );
+    const angelegt = anfragen(attrappe).filter(
+      (a) => a.method === "POST" && a.url.endsWith("/regeln"),
+    );
+    expect(await angelegt[0]!.json()).toEqual(regel);
+  });
+
+  it("gibt mehreren Umsätzen zusammen eine Kategorie", async () => {
+    const zweiter = { ...EINKAUF, id: "55555555-5555-4555-8555-555555555555" };
+    const einnahme = { ...EINKAUF, id: "e", betrag: "9.00", buchungstag: "2026-01-31" };
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [GIRO, FREMD],
+      "/api/konten/kategorien": [STROM, MIETE],
+      [SUCHE]: liste([EINKAUF, zweiter, DOPPELT, einnahme]),
+      "/api/konten/umsaetze/kategorie": LEER,
+    });
+    const { container } = render(<Umsaetze />);
+    await screen.findByRole("heading", { name: "Februar 2026" });
+    expect(screen.getByRole("heading", { name: "Januar 2026" })).toBeTruthy();
+    // Eine mögliche Dublette bekommt keine Kategorie und keinen Haken.
+    expect(screen.getAllByRole("checkbox", { name: /^Auswählen/ })).toHaveLength(3);
+    fireEvent.click(screen.getByLabelText(/^Alle auf dieser Seite/));
+    const formular = screen.getByRole("form", { name: "Ausgewählte Umsätze" });
+    expect(within(formular).getByText(/^Einnahmen und Ausgaben haben/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /9,00/ }));
+    expect(within(formular).getByText("2 ausgewählt")).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.submit(formular);
+    expect(await within(formular).findByText("Wähle eine Kategorie.")).toBeTruthy();
+    fireEvent.change(within(formular).getByRole("combobox"), { target: { value: MIETE.id } });
+    fireEvent.submit(formular);
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "/api/konten/umsaetze/kategorie")).toEqual([
+        { umsatz_ids: [EINKAUF.id, zweiter.id], kategorie_id: MIETE.id },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByText("2 ausgewählt")).toBeNull());
+  });
+
+  it("warnt vor dem Ersetzen vorhandener Kategorien und wählt nur die übrigen", async () => {
+    const teil = { kategorie_id: STROM.id, name: "Strom", betrag: "-12.50" };
+    const eine = { ...EINKAUF, id: "f1", kategorien: [teil] };
+    const zwei = {
+      ...EINKAUF,
+      id: "f2",
+      kategorien: [
+        { ...teil, betrag: "-10.00" },
+        { kategorie_id: MIETE.id, name: "Miete", betrag: "-2.50" },
+      ],
+    };
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [GIRO],
+      "/api/konten/kategorien": [STROM, MIETE],
+      [SUCHE]: liste([EINKAUF, eine, zwei]),
+      "/api/konten/umsaetze/kategorie": LEER,
+    });
+    render(<Umsaetze />);
+    const haken = await screen.findAllByRole("checkbox", { name: /^Auswählen/ });
+    fireEvent.click(haken[0]!);
+    expect(screen.queryByText(/schon eine Kategorie/)).toBeNull();
+    fireEvent.click(haken[1]!);
+    expect(screen.getByText("1 davon hat schon eine Kategorie. Sie wird ersetzt.")).toBeTruthy();
+    fireEvent.click(haken[2]!);
+    expect(
+      screen.getByText(
+        "2 davon haben schon eine Kategorie, 1 ist aufgeteilt. Beides wird ersetzt.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Nur die ohne Kategorie" }));
+    expect(screen.getByText("1 ausgewählt")).toBeTruthy();
+    const formular = screen.getByRole("form", { name: "Ausgewählte Umsätze" });
+    fireEvent.change(within(formular).getByRole("combobox"), { target: { value: MIETE.id } });
+    fireEvent.submit(formular);
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "/api/konten/umsaetze/kategorie")).toEqual([
+        { umsatz_ids: [EINKAUF.id], kategorie_id: MIETE.id },
+      ]),
+    );
+  });
+
+  it("zählt aktive Filter am Knopf für schmale Fenster", async () => {
+    bildeApiNach({ "/api/konten/bankkonten": [GIRO], [SUCHE]: liste([EINKAUF]) });
+    render(<Umsaetze kontoId={GIRO.id} />);
+    const knopf = await screen.findByRole("button", { name: "Filter (1)" });
+    expect(knopf.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(knopf);
+    fireEvent.change(screen.getByLabelText("Von"), { target: { value: "2026-02-01" } });
+    expect(screen.getByRole("button", { name: "Filter (2)" }).getAttribute("aria-expanded")).toBe(
+      "true",
     );
   });
 });

@@ -119,6 +119,19 @@ class Kategorievorschlag:
 
 
 @dataclass(frozen=True, slots=True)
+class Gleicher:
+    """Umsatz, dem eine mögliche oder bestätigte Dublette gleicht (Kap. 8)."""
+
+    id: uuid.UUID
+    buchungstag: date
+    gegenueber: str | None
+    verwendungszweck: str | None
+    herkunft: Herkunft
+    stand: Umsatzstand
+    selbe_datei: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Umsatzdaten:
     id: uuid.UUID
     bankkonto_id: uuid.UUID
@@ -136,6 +149,8 @@ class Umsatzdaten:
     kategorien: tuple[Umsatzteil, ...] = ()
     vorschlag: Kategorievorschlag | None = None
     """Kategorie nach den Regeln der Person; nur an eigenen Umsätzen ohne Kategorie."""
+    gleicht: Gleicher | None = None
+    """Nur an einer möglichen oder bestätigten Dublette."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,11 +189,11 @@ def neuer_umsatz(
     konto: Bankkonto,
     bund: Schluesselbund,
     angaben: Umsatzangaben,
-    dublette: bool = False,
+    gleicht_id: uuid.UUID | None = None,
     import_id: uuid.UUID | None = None,
     position: int | None = None,
 ) -> UmsatzZeile:
-    """Umsatz speichern und buchen; eine mögliche Dublette wird nur gespeichert (Kap. 8)."""
+    """Umsatz speichern und buchen; gleicht er einem anderen, wird er nur gespeichert (Kap. 8)."""
     zeile = UmsatzZeile(
         id=uuid.uuid4(),  # steht in den Zusatzdaten der Texte
         haushalt_id=konto.haushalt_id,
@@ -190,9 +205,10 @@ def neuer_umsatz(
         betrag=angaben.betrag,
         herkunft=(Herkunft.HAND if import_id is None else Herkunft.IMPORT).value,
         stand=Umsatzstand.MOEGLICHE_DUBLETTE.value,
+        gleicht_id=gleicht_id,
     )
     setze_texte(bund, UMSATZ, zeile, angaben.texte())
-    if not dublette:
+    if gleicht_id is None:
         _buche(session, konto, zeile)
     session.add(zeile)
     return zeile
@@ -201,6 +217,7 @@ def neuer_umsatz(
 def _buche(session: Session, konto: Bankkonto, zeile: UmsatzZeile) -> None:
     zeile.buchung_id = buche_haushalt(session, konto, zeile.buchungstag, zeile.betrag).id
     zeile.stand = Umsatzstand.GEBUCHT.value
+    zeile.gleicht_id = None
 
 
 def erfasse_umsatz(
@@ -274,7 +291,11 @@ def storniere_umsatz(session: Session, *, person: Person, umsatz_id: uuid.UUID) 
 
 def storniere_zeile(session: Session, zeile: UmsatzZeile) -> None:
     """Eine Verknüpfung oder Umbuchung entfällt; die Zahlung im anderen Modul bleibt, und die
-    andere Seite der Umbuchung ist wieder Einnahme oder Ausgabe."""
+    andere Seite der Umbuchung ist wieder Einnahme oder Ausgabe.
+
+    Eine bestätigte Dublette dieses Umsatzes ist wieder offen: Sonst zählte keiner von beiden,
+    und niemand sähe es.
+    """
     if zeile.stand == Umsatzstand.STORNIERT.value:
         msg = "Der Umsatz ist schon storniert."
         raise NichtMoeglichError(msg)
@@ -283,7 +304,15 @@ def storniere_zeile(session: Session, zeile: UmsatzZeile) -> None:
         storniere(session, buchung_id=zeile.buchung_id)
         zeile.buchung_id = None
     zeile.stand = Umsatzstand.STORNIERT.value
+    for dublette in _gleiche(session, zeile):
+        if dublette.stand == Umsatzstand.DUBLETTE.value:
+            dublette.stand = Umsatzstand.MOEGLICHE_DUBLETTE.value
     session.flush()
+
+
+def _gleiche(session: Session, zeile: UmsatzZeile) -> Sequence[UmsatzZeile]:
+    """Mögliche und bestätigte Dubletten dieses Umsatzes."""
+    return session.scalars(select(UmsatzZeile).where(UmsatzZeile.gleicht_id == zeile.id)).all()
 
 
 def korrigiere_umsatz(
@@ -296,7 +325,8 @@ def korrigiere_umsatz(
 ) -> uuid.UUID:
     """Einen gebuchten Umsatz stornieren und mit neuen Angaben erfassen. Liefert die neue ID.
 
-    Kategorien gehen mit, soweit sie eindeutig bleiben (``uebernimm_teile``). Eine Verknüpfung
+    Kategorien gehen mit, soweit sie eindeutig bleiben (``uebernimm_teile``), und seine
+    Dubletten gleichen jetzt dem neuen Umsatz. Eine Verknüpfung
     oder Umbuchung entfällt, weil sie für den alten Umsatz bestätigt war.
 
     Raises:
@@ -307,9 +337,13 @@ def korrigiere_umsatz(
     if zeile.stand != Umsatzstand.GEBUCHT.value:
         msg = "Korrigieren lässt sich nur ein gebuchter Umsatz."
         raise NichtMoeglichError(msg)
+    dubletten = [(d, d.stand) for d in _gleiche(session, zeile)]
     storniere_zeile(session, zeile)
     neu = erfasse_umsatz(session, person=person, bund=bund, konto_id=konto.id, angaben=angaben)
     uebernimm_teile(session, zeile, session.get_one(UmsatzZeile, neu))
+    for dublette, stand in dubletten:
+        dublette.gleicht_id, dublette.stand = neu, stand
+    session.flush()
     return neu
 
 
@@ -324,6 +358,26 @@ def setze_kategorien(
     """
     _, zeile = _eigener(session, person, umsatz_id)
     ordne_zu(session, person=person, zeile=zeile, teile=teile)
+
+
+def setze_kategorie_fuer(
+    session: Session,
+    *,
+    person: Person,
+    umsatz_ids: Sequence[uuid.UUID],
+    kategorie_id: uuid.UUID | None,
+) -> None:
+    """Mehreren eigenen Umsätzen dieselbe Kategorie geben, ganz oder gar nicht; ``None``
+    entfernt ihre Kategorien.
+
+    Raises:
+        UnbekanntError, KeinRechtError, NichtMoeglichError, EingabeUngueltigError: siehe
+            ``setze_kategorien``.
+    """
+    for umsatz_id in dict.fromkeys(umsatz_ids):
+        _, zeile = _eigener(session, person, umsatz_id)
+        teile = [] if kategorie_id is None else [Kategorieteil(kategorie_id, zeile.betrag)]
+        ordne_zu(session, person=person, zeile=zeile, teile=teile)
 
 
 def verknuepfe_umsatz(
@@ -475,10 +529,14 @@ def umsatzliste(
             session,
             person,
             bund,
-            [
-                umsatzdaten(bund, zeile, eigen=eigentuemer == person.benutzer_id)
-                for zeile, eigentuemer in ausschnitt
-            ],
+            _mit_gleichen(
+                session,
+                bund,
+                [
+                    (zeile, umsatzdaten(bund, zeile, eigen=eigentuemer == person.benutzer_id))
+                    for zeile, eigentuemer in ausschnitt
+                ],
+            ),
         ),
         anzahl=len(zeilen),
         eingaenge=sum((b for b in betraege if b > 0), Decimal(0)),
@@ -501,6 +559,34 @@ def lies_umsaetze(blick: Blick, umsatz_ids: Sequence[uuid.UUID]) -> tuple[Umsatz
     }
     daten = [umsatzdaten(blick.bund, zeilen[i], eigen=True) for i in umsatz_ids]
     return _mit_kategorien(blick.session, blick.person, blick.bund, daten)
+
+
+def _mit_gleichen(
+    session: Session, bund: Schluesselbund, daten: Sequence[tuple[UmsatzZeile, Umsatzdaten]]
+) -> list[Umsatzdaten]:
+    """An Dubletten ergänzen, welchem Umsatz sie gleichen; er steht am selben Konto."""
+    gesucht = {z.gleicht_id for z, _ in daten if z.gleicht_id is not None}
+    andere = {
+        z.id: z for z in session.scalars(select(UmsatzZeile).where(UmsatzZeile.id.in_(gesucht)))
+    }
+    ergebnis: list[Umsatzdaten] = []
+    for zeile, d in daten:
+        if zeile.gleicht_id is None:
+            ergebnis.append(d)
+            continue
+        anderer = andere[zeile.gleicht_id]
+        a = umsatzdaten(bund, anderer, eigen=d.eigen)
+        gleicher = Gleicher(
+            id=a.id,
+            buchungstag=a.buchungstag,
+            gegenueber=a.gegenueber,
+            verwendungszweck=a.verwendungszweck,
+            herkunft=a.herkunft,
+            stand=a.stand,
+            selbe_datei=anderer.import_id is not None and anderer.import_id == zeile.import_id,
+        )
+        ergebnis.append(replace(d, gleicht=gleicher))
+    return ergebnis
 
 
 def _mit_kategorien(
@@ -573,30 +659,3 @@ def umsatzdaten(bund: Schluesselbund, zeile: UmsatzZeile, *, eigen: bool) -> Ums
         stand=Umsatzstand(zeile.stand),
         eigen=eigen,
     )
-
-
-def dublettenschluessel(
-    tag: date, betrag: Decimal, gegen_iban: str | None, zweck: str | None
-) -> tuple[date, Decimal, str, str]:
-    """Woran eine mögliche Dublette zu erkennen ist (Kap. 8). Er wird nie gespeichert."""
-    return (tag, betrag, iban_normiert(gegen_iban) or "", " ".join((zweck or "").split()))
-
-
-def vorhandene_schluessel(
-    session: Session, bund: Schluesselbund, konto_id: uuid.UUID, tage: Sequence[date]
-) -> set[tuple[date, Decimal, str, str]]:
-    """Schlüssel der Umsätze eines Kontos an diesen Tagen, ohne stornierte und Dubletten."""
-    if not tage:
-        return set()
-    zeilen = session.scalars(
-        select(UmsatzZeile).where(
-            UmsatzZeile.bankkonto_id == konto_id,
-            UmsatzZeile.buchungstag.between(min(tage), max(tage)),
-            UmsatzZeile.stand.in_([s.value for s in ZAEHLT]),
-        )
-    )
-    ergebnis: set[tuple[date, Decimal, str, str]] = set()
-    for zeile in zeilen:
-        d = umsatzdaten(bund, zeile, eigen=True)
-        ergebnis.add(dublettenschluessel(d.buchungstag, d.betrag, d.gegen_iban, d.verwendungszweck))
-    return ergebnis

@@ -1967,3 +1967,231 @@ a.fm-kurz__feld:hover {
     display: none;
   }
 }
+
+/* Umsätze: viele Einträge, je einer eine Zeile. Auf schmalen Fenstern stehen Tag, Zweck und
+   Kategorie unter dem Titel; ab 70em alles nebeneinander, höchstens 48 px hoch. */
+.fm-inhalt .fm-monat {
+  margin: 0;
+  padding: var(--fm-abstand-4) 0 var(--fm-abstand-2);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  color: var(--fm-text-leise);
+}
+
+.fm-zeilen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-inhalt .fm-zeilen > li {
+  max-width: none;
+  margin: 0;
+  padding: var(--fm-abstand-2) 0;
+  border-top: var(--fm-strich) solid var(--fm-linie);
+}
+
+.fm-inhalt .fm-zeile p {
+  margin: 0;
+}
+
+.fm-zeile__kern {
+  display: grid;
+  grid-template-columns: var(--fm-ziel-klein) auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "haken titel titel betrag"
+    "haken tag neben neben"
+    "haken kategorie kategorie kategorie";
+  gap: var(--fm-abstand-1) var(--fm-abstand-3);
+  align-items: center;
+}
+
+.fm-zeile__haken {
+  grid-area: haken;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--fm-ziel-klein);
+}
+
+.fm-zeile__tag {
+  grid-area: tag;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-zeile__titel {
+  grid-area: titel;
+  min-width: 0;
+}
+
+.fm-zeile__neben {
+  grid-area: neben;
+}
+
+.fm-zeile__kategorie {
+  grid-area: kategorie;
+  display: flex;
+  align-items: center;
+  gap: var(--fm-abstand-2);
+  min-width: 0;
+}
+
+.fm-zeile__betrag {
+  grid-area: betrag;
+  text-align: end;
+}
+
+.fm-zeile__frage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fm-abstand-1) var(--fm-abstand-4);
+  padding: var(--fm-abstand-1) 0 0 calc(var(--fm-ziel-klein) + var(--fm-abstand-3));
+}
+
+/* Vorschläge zu einem Umsatz: Text und Knopf nebeneinander, solange beides hineinpasst. */
+.fm-vorschlagsliste {
+  list-style: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-inhalt .fm-vorschlagsliste > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fm-abstand-1) var(--fm-abstand-3);
+  max-width: none;
+  margin: 0;
+}
+
+.fm-vorschlagsliste > li + li {
+  margin-top: var(--fm-abstand-2);
+}
+
+.fm-vorschlagsliste .fm-aktionen {
+  margin-inline-start: auto;
+}
+
+/* Titel einer Zeile und Vorschlag: Text, der sich wie ein Knopf verhält. */
+.fm-zeilenknopf {
+  max-width: 100%;
+  min-height: var(--fm-ziel-klein);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fm-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fm-zeilenknopf:hover {
+  text-decoration: underline;
+}
+
+.fm-zeilenknopf:focus-visible,
+.fm-zeilenwahl:focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+.fm-zeilenknopf--vorschlag {
+  flex: 0 1 auto;
+  min-width: var(--fm-ziel-klein);
+  padding: 0 var(--fm-abstand-3);
+  border: var(--fm-strich) solid var(--fm-aktion);
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-aktion-flaeche);
+  color: var(--fm-aktion);
+  font-size: 0.875rem;
+}
+
+.fm-zeilenwahl {
+  flex: 1 1 8rem;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--fm-ziel);
+  padding: 0 var(--fm-abstand-2);
+  border: var(--fm-strich) solid var(--fm-linie-stark);
+  border-radius: var(--fm-radius-klein);
+  background: var(--fm-flaeche);
+  color: var(--fm-text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+/* Bleibt unten im Fenster, solange etwas ausgewählt ist. */
+.fm-sammelwahl {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fm-abstand-2) var(--fm-abstand-4);
+  padding: var(--fm-abstand-3) var(--fm-abstand-4);
+  border: var(--fm-strich) solid var(--fm-linie-stark);
+  border-radius: var(--fm-radius);
+  background: var(--fm-flaeche);
+  box-shadow: var(--fm-schatten-2);
+}
+
+.fm-inhalt .fm-sammelwahl p {
+  margin: 0;
+}
+
+.fm-sammelwahl .fm-zeilenwahl {
+  flex: 0 1 20rem;
+}
+
+/* Die Suche ist immer da; die übrigen Filter klappen auf schmalen Fenstern auf. */
+.fm-suchleiste {
+  display: grid;
+  gap: var(--fm-abstand-4);
+}
+
+.fm-suchleiste__knopf {
+  justify-self: start;
+  gap: var(--fm-abstand-2);
+}
+
+.fm-suchleiste__felder[data-offen="false"] {
+  display: none;
+}
+
+@media (min-width: 48em) {
+  .fm-suchleiste__knopf {
+    display: none;
+  }
+
+  .fm-suchleiste__felder[data-offen="false"] {
+    display: grid;
+  }
+}
+
+@media (min-width: 70em) {
+  .fm-inhalt .fm-zeilen > li {
+    padding: var(--fm-abstand-1) 0;
+  }
+
+  .fm-zeile__kern {
+    grid-template-columns:
+      var(--fm-ziel-klein) 6rem minmax(0, 2fr) minmax(0, 3fr) minmax(0, 21rem)
+      minmax(7rem, auto);
+    grid-template-areas: "haken tag titel neben kategorie betrag";
+  }
+
+  .fm-zeile__haken {
+    align-self: center;
+  }
+
+  .fm-zeile__kern--vorschlag {
+    grid-template-columns:
+      var(--fm-ziel-klein) 6rem minmax(0, 2fr) minmax(0, 2fr) minmax(7rem, auto)
+      minmax(0, 5fr);
+    grid-template-areas: "haken tag titel neben betrag kategorie";
+  }
+}

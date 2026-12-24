@@ -31,8 +31,10 @@ from app.module.konten.api.schemas import (
     BankkontoAusgabe,
     BankkontoEingabe,
     BudgetEingabe,
+    Dublettenbestaetigung,
     Dublettenentscheidung,
     GegenumsatzAusgabe,
+    GemeinsameKategorie,
     KategorieAenderung,
     KategorieAusgabe,
     KategorieEingabe,
@@ -57,7 +59,7 @@ from app.module.konten.api.schemas import (
     ZahlungsvorschlagAusgabe,
     ZuordnungsvorschlaegeAusgabe,
 )
-from app.module.konten.einlesen import importe, lies_ein, nimm_zurueck
+from app.module.konten.einlesen import bestaetige_dubletten, importe, lies_ein, nimm_zurueck
 from app.module.konten.fehler import (
     EingabeUngueltigError,
     KeinRechtError,
@@ -97,6 +99,7 @@ from app.module.konten.umsaetze import (
     korrigiere_umsatz,
     lies_umsaetze,
     loese_zuordnung,
+    setze_kategorie_fuer,
     setze_kategorien,
     storniere_umsatz,
     umsatzliste,
@@ -296,6 +299,18 @@ def setze_kategorien_eines_umsatzes(
             person=blick.person,
             umsatz_id=umsatz_id,
             teile=[Kategorieteil(t.kategorie_id, t.betrag) for t in eingabe.teile],
+        )
+
+
+@router.put("/umsaetze/kategorie", status_code=status.HTTP_204_NO_CONTENT)
+def setze_eine_kategorie_fuer_mehrere(eingabe: GemeinsameKategorie, blick: BlickAbh) -> None:
+    """Mehreren Umsätzen dieselbe Kategorie geben, ganz oder gar nicht."""
+    with _fachfehler():
+        setze_kategorie_fuer(
+            blick.session,
+            person=blick.person,
+            umsatz_ids=eingabe.umsatz_ids,
+            kategorie_id=eingabe.kategorie_id,
         )
 
 
@@ -561,6 +576,18 @@ def liste_importe(konto_id: uuid.UUID, blick: BlickAbh) -> list[KontoimportAusga
             KontoimportAusgabe.model_validate(asdict(i))
             for i in importe(blick.session, person=blick.person, konto_id=konto_id)
         ]
+
+
+@router.post("/importe/{import_id}/dubletten", status_code=status.HTTP_204_NO_CONTENT)
+def bestaetige_die_dubletten(
+    import_id: uuid.UUID, eingabe: Dublettenbestaetigung, blick: BlickAbh
+) -> None:
+    """Zeilen, die einem Umsatz aus einem anderen Import gleichen, zusammen als doppelt
+    bestätigen (Kap. 8)."""
+    with _fachfehler():
+        bestaetige_dubletten(
+            blick.session, person=blick.person, import_id=import_id, anzahl=eingabe.anzahl
+        )
 
 
 @router.post("/importe/{import_id}/storno", status_code=status.HTTP_204_NO_CONTENT)

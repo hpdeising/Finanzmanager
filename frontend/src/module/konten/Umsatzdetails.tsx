@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Ein Umsatz im Dialog, mit allem, was sich an ihm tun lässt (Fachkonzept Kap. 4.3, 4.5, E-68).
+// Gebuchte Umsätze werden nie geändert: Korrigieren und Stornieren lassen den alten Eintrag
+// stehen. Frei änderbar ist nur die Notiz.
+import { useState, type FormEvent } from "react";
+
+import { api, fehlertext } from "../../kern/api/client";
+import { formatiereDatum } from "../../kern/datum";
+import { Absenden, Knopf, Mehrzeilig } from "../../kern/formular";
+import { formatiereBetrag } from "../../kern/geld";
+import { Meldung } from "../../kern/Meldung";
+import { Rueckfrage } from "../../kern/Rueckfrage";
+import { KategorieWahl } from "./KategorieWahl";
+import {
+  formatiereIban,
+  kategorisierbar,
+  kontoname,
+  NICHT_LESBAR,
+  NOTIZ_LAENGE,
+  UMSATZSTAND,
+  type Kategorie,
+  type Konto,
+  type Umsatz,
+} from "./texte";
+import { UmsatzFormular } from "./UmsatzFormular";
+import { Zuordnen } from "./Zuordnung";
+
+/** Zahlung in einem anderen Bereich oder Umbuchung, als Text. */
+export function zugehoerigkeit(u: Umsatz, konten: Konto[]): string | null {
+  if (u.zuordnung === null) return null;
+  if (u.zuordnung.art === "umbuchung") {
+    return `Umbuchung: ${kontoname(konten.find((k) => k.id === u.zuordnung?.gegenkonto_id))}`;
+  }
+  return u.zuordnung.verknuepft
+    .map(
+      (v) =>
+        `${v.quelle_name}${v.ziel ? `: ${v.ziel}` : ""}${v.storniert ? " (dort storniert)" : ""}`,
+    )
+    .join(", ");
+}
+
+function Notiz({ umsatz, fertig }: { umsatz: Umsatz; fertig: () => void }) {
+  const [notiz, setNotiz] = useState(umsatz.notiz ?? "");
+  const [fehler, setFehler] = useState<string | null>(null);
+  async function speichere(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    const { error } = await api.PUT("/api/konten/umsaetze/{umsatz_id}/notiz", {
+      params: { path: { umsatz_id: umsatz.id } },
+      body: { notiz: notiz.trim() || null },
+    });
+    if (error) setFehler(fehlertext(error));
+    else fertig();
+  }
+  return (
+    <form className="kern-stack" onSubmit={(e) => void speichere(e)} aria-label="Notiz">
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <Mehrzeilig
+        id="n-notiz"
+        label="Notiz"
+        optional
+        wert={notiz}
+        setWert={setNotiz}
+        maxLength={NOTIZ_LAENGE}
+      />
+      <Absenden>Notiz speichern</Absenden>
+    </form>
+  );
+}
+
+function Angaben({ umsatz: u, konten }: { umsatz: Umsatz; konten: Konto[] }) {
+  const angaben = [
+    ["Betrag", formatiereBetrag(u.betrag)],
+    ["Konto", kontoname(konten.find((k) => k.id === u.bankkonto_id))],
+    ["Gebucht am", formatiereDatum(u.buchungstag)],
+    ["Wertstellung", u.valuta && formatiereDatum(u.valuta)],
+    ["Gegenüber", u.gegenueber],
+    ["IBAN des Gegenübers", u.gegen_iban && formatiereIban(u.gegen_iban)],
+    ["Verwendungszweck", u.verwendungszweck],
+    ["Herkunft", u.herkunft === "import" ? "Aus einem Kontoauszug" : "Von Hand erfasst"],
+    ["Stand", UMSATZSTAND[u.stand]],
+    [
+      "Kategorie",
+      u.kategorien
+        .map((k) => `${k.name ?? NICHT_LESBAR}: ${formatiereBetrag(k.betrag)}`)
+        .join(", "),
+    ],
+    ["Gehört zu", zugehoerigkeit(u, konten)],
+  ] as const;
+  return (
+    <dl className="kern-description-list">
+      {angaben.map(
+        ([name, wert]) =>
+          wert && (
+            <div className="kern-description-list-item" key={name}>
+              <dt className="kern-description-list-item__key">{name}</dt>
+              <dd className="kern-description-list-item__value fm-umbruch">{wert}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
+export function Umsatzdetails({
+  umsatz,
+  konten,
+  kategorien,
+  fertig,
+}: {
+  umsatz: Umsatz;
+  konten: Konto[];
+  kategorien: Kategorie[];
+  fertig: () => void;
+}) {
+  const [ansicht, setAnsicht] = useState<"angaben" | "kategorie" | "zuordnen" | "korrigieren">(
+    "angaben",
+  );
+  const [fehler, setFehler] = useState<string | null>(null);
+  const pfad = { params: { path: { umsatz_id: umsatz.id } } };
+  const abschluss = (error: unknown) => (error ? setFehler(fehlertext(error)) : fertig());
+  if (ansicht === "korrigieren") {
+    return <UmsatzFormular konten={[]} kontoId="" umsatz={umsatz} fertig={fertig} />;
+  }
+  if (ansicht === "kategorie") {
+    return <KategorieWahl umsatz={umsatz} kategorien={kategorien} fertig={fertig} />;
+  }
+  if (ansicht === "zuordnen") {
+    return <Zuordnen umsatz={umsatz} konten={konten} fertig={fertig} />;
+  }
+  return (
+    <div className="kern-stack">
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {umsatz.nicht_lesbar && (
+        <Meldung art="warning">Ein Text dieses Umsatzes lässt sich nicht öffnen.</Meldung>
+      )}
+      <Angaben umsatz={umsatz} konten={konten} />
+      {umsatz.eigen && umsatz.stand === "gebucht" && (
+        <div className="fm-aktionen">
+          {kategorisierbar(umsatz) && (
+            <>
+              <Knopf art="secondary" onClick={() => setAnsicht("kategorie")}>
+                Auf Kategorien aufteilen
+              </Knopf>
+              <Knopf art="secondary" onClick={() => setAnsicht("zuordnen")}>
+                Zuordnen
+              </Knopf>
+            </>
+          )}
+          {umsatz.zuordnung !== null && (
+            <Rueckfrage
+              text="Zuordnung lösen"
+              frage={
+                umsatz.zuordnung.art === "umbuchung"
+                  ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe."
+                  : "Der Umsatz zählt dann wieder als Einnahme oder Ausgabe. Die Zahlung bleibt dort, wo sie erfasst ist."
+              }
+              ja="Ja, lösen"
+              tue={async () =>
+                abschluss(
+                  (await api.DELETE("/api/konten/umsaetze/{umsatz_id}/zuordnung", pfad)).error,
+                )
+              }
+            />
+          )}
+          <Knopf onClick={() => setAnsicht("korrigieren")}>Korrigieren</Knopf>
+          <Rueckfrage
+            text="Stornieren"
+            frage="Der Umsatz zählt dann nicht mehr. Er bleibt als storniert erhalten."
+            ja="Ja, stornieren"
+            tue={async () =>
+              abschluss((await api.POST("/api/konten/umsaetze/{umsatz_id}/storno", pfad)).error)
+            }
+          />
+        </div>
+      )}
+      {umsatz.eigen && <Notiz umsatz={umsatz} fertig={fertig} />}
+    </div>
+  );
+}

@@ -95,6 +95,24 @@ describe("Kontoauszug", () => {
     await waitFor(() => expect(gesendet(attrappe, "POST")).toHaveLength(1));
   });
 
+  it("bestätigt überlappende Zeilen zusammen und nennt vorher ihre Zahl", async () => {
+    const pfad = `/api/konten/importe/${IMPORT.id}/dubletten`;
+    const attrappe = bildeApiNach({
+      [LISTE]: [GIRO],
+      [IMPORTE]: [{ ...IMPORT, moegliche_dubletten: 58, aus_frueherem_import: 57 }],
+      "/api/import/csv-profile": [],
+      [pfad]: () => new Response(null, { status: 204 }),
+    });
+    render(<Kontoauszug kontoId={GIRO.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Alle 57 als doppelt bestätigen" }));
+    expect(screen.getByText(/^57 Umsätze stehen schon in einem früheren Auszug/)).toBeTruthy();
+    expect(screen.getByText(/^Über einen Umsatz entscheidest du/)).toBeTruthy();
+    expect(gesendet(attrappe, "POST")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Ja, doppelt" }));
+    await waitFor(() => expect(gesendet(attrappe, "POST")).toHaveLength(1));
+    expect(await gesendet(attrappe, "POST")[0]!.json()).toEqual({ anzahl: 57 });
+  });
+
   it("verlangt Datei und Profil und bietet für ein fremdes Konto kein Formular an", async () => {
     bildeApiNach({
       [LISTE]: [GIRO, FREMD],

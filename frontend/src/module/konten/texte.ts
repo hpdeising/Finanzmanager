@@ -57,3 +57,35 @@ export const umsatztitel = (u: Umsatz) =>
   u.gegenueber ??
   u.verwendungszweck ??
   (richtungVon(u) === "ausgabe" ? "Ausgabe ohne Angabe" : "Einnahme ohne Angabe");
+
+const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "2026-12-24" → "Dezember 2026" */
+export const monatsname = (tag: string) =>
+  MONAT.format(new Date(`${tag.slice(0, 7)}-01T00:00:00Z`));
+
+/** Einträge in ihrer Reihenfolge nach dem Monat ihres Tags gliedern. */
+export function nachMonaten<T>(eintraege: readonly T[], tag: (eintrag: T) => string) {
+  const monate: { monat: string; eintraege: T[] }[] = [];
+  for (const eintrag of eintraege) {
+    const monat = monatsname(tag(eintrag));
+    const letzter = monate.at(-1);
+    if (letzter?.monat === monat) letzter.eintraege.push(eintrag);
+    else monate.push({ monat, eintraege: [eintrag] });
+  }
+  return monate;
+}
+
+/** Eine Kategorie bekommt nur ein eigener, gebuchter Umsatz, der zu nichts anderem gehört. */
+export const kategorisierbar = (u: Umsatz) =>
+  u.eigen && u.stand === "gebucht" && u.zuordnung === null;
+
+/** Kategorien der Richtung zur Wahl, dazu schon benutzte, auch wenn sie ausgeblendet sind. */
+export const waehlbareKategorien = (
+  kategorien: Kategorie[],
+  richtung: Richtung,
+  benutzt: string[] = [],
+) =>
+  kategorien
+    .filter((k) => k.richtung === richtung && (!k.ausgeblendet || benutzt.includes(k.id)))
+    .map((k) => [k.id, k.name ?? NICHT_LESBAR] as const);

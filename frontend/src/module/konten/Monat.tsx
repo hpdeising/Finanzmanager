@@ -10,15 +10,10 @@ import { Absenden, Knopf, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe, formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
-import { NICHT_LESBAR, RICHTUNG, type Richtung } from "./texte";
+import { monatsname, NICHT_LESBAR, RICHTUNG, type Richtung } from "./texte";
 
 type Uebersicht = Schemas["MonatsuebersichtAusgabe"];
 type Zeile = Schemas["MonatszeileAusgabe"];
-
-const NAME = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" });
-
-/** "2026-12-24" → "Dezember 2026" */
-const monatsname = (tag: string) => NAME.format(new Date(`${tag.slice(0, 7)}-01T00:00:00Z`));
 
 /** Erster Tag des Monats, der um `monate` neben dem Monat von `tag` liegt. */
 export function verschoben(tag: string, monate: number): string {

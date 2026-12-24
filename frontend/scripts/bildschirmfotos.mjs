@@ -462,14 +462,17 @@ async function pruefeUmbruch(browser, adresse, name, ueberschrift, groesse) {
   }
 }
 
-/** Foto der Seite im jetzigen Zustand, mit den Prüfungen auf Zielgröße und Umbruch. */
-async function foto(seite, groesse, name) {
+/**
+ * Foto der Seite im jetzigen Zustand, mit den Prüfungen auf Zielgröße und Umbruch. „fullPage:
+ * false“ nimmt nur das sichtbare Fenster auf, für Leisten, die an dessen Rand haften.
+ */
+async function foto(seite, groesse, name, { fullPage = true } = {}) {
   await seite.waitForLoadState("networkidle");
   pruefeNetz(seite, `vor dem Foto ${name} bei ${groesse.name}`);
   // Das Foto der ganzen Seite verschiebt in Chromium die Scrollposition, wenn ein Abschnitt am
   // Ende der Seite steht; der nächste Klick träfe dann daneben. Deshalb danach zurück.
   const y = await seite.evaluate(() => window.scrollY);
-  await seite.screenshot({ path: join(AUSGABE, `${groesse.name}-${name}.png`), fullPage: true });
+  await seite.screenshot({ path: join(AUSGABE, `${groesse.name}-${name}.png`), fullPage });
   await seite.evaluate((zurueck) => window.scrollTo(window.scrollX, zurueck), y);
   for (const fund of await zuKleineZiele(seite)) {
     melde(`${name} bei ${groesse.name}: Ziel zu klein: ${fund}`);
@@ -547,8 +550,8 @@ const POSTEN = [
   ["Kfz-Versicherung", "ausgabe", "412,60", "halbjaehrlich"],
 ];
 
-function kontoauszug() {
-  const eintraege = KONTO.umsaetze.map(([tage, betrag, art, name, zweck]) => {
+function kontoauszug(umsaetze = KONTO.umsaetze, schlusssaldo = KONTO.schlusssaldo) {
+  const eintraege = umsaetze.map(([tage, betrag, art, name, zweck]) => {
     const partei = art === "DBIT" ? "Cdtr" : "Dbtr";
     return (
       `<Ntry><Amt Ccy="EUR">${betrag}</Amt><CdtDbtInd>${art}</CdtDbtInd><Sts>BOOK</Sts>` +
@@ -560,7 +563,7 @@ function kontoauszug() {
   return Buffer.from(
     '<?xml version="1.0" encoding="UTF-8"?>' +
       '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>' +
-      `<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${KONTO.schlusssaldo}</Amt>` +
+      `<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${schlusssaldo}</Amt>` +
       `<CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${tagAb(-3)}</Dt></Dt></Bal>` +
       `${eintraege.join("")}</Stmt></BkToCstmrStmt></Document>`,
   );
@@ -607,7 +610,7 @@ async function kontenAblauf(browser) {
     await seite.getByText(/^12 Umsätze/).waitFor();
     await ruhig(seite);
     await foto(seite, groesse, "konten-umsaetze");
-    await seite.getByRole("button", { name: /^Ansehen/ }).first().click();
+    await seite.getByRole("button", { name: "Biomarkt Beispiel" }).first().click();
     await seite.locator("dialog[open]").waitFor();
     await foto(seite, groesse, "konten-umsatz");
     for (const text of konsole) {
@@ -685,7 +688,8 @@ async function haushaltsAblauf(browser) {
     await ruhig(seite);
     await foto(seite, groesse, "konten-umsaetze-zugeordnet");
     const miete = seite.locator("li").filter({ hasText: "Hausverwaltung Muster" });
-    await miete.getByRole("button", { name: "Kategorie", exact: true }).click();
+    await miete.getByRole("button", { name: "Hausverwaltung Muster" }).click();
+    await dialog.getByRole("button", { name: "Auf Kategorien aufteilen" }).click();
     await dialog.getByRole("button", { name: "Betrag aufteilen" }).click();
     await dialog.getByLabel("Betrag 1 in Euro").fill("400,00");
     await foto(seite, groesse, "konten-aufteilen");
@@ -986,6 +990,135 @@ async function forderungenAblauf(browser) {
     await foto(seite, groesse, "forderungen-schuldner");
     for (const text of konsole) {
       melde(`Konsole bei den Forderungen (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Rund 80 erfundene Umsätze über vier Monate, der jüngste zuerst wie in den meisten Dateien. */
+function vieleUmsaetze() {
+  const partner = [
+    ["Biomarkt Beispiel", "Kartenzahlung", 23.45],
+    ["Bäckerei Muster", "Kartenzahlung", 4.8],
+    ["Tankstelle Musterstadt", "Kraftstoff", 61.2],
+    ["Verkehrsbetriebe Musterstadt", "Monatskarte mit einem längeren Verwendungszweck", 49],
+    ["Drogerie Beispiel", "Einkauf", 17.35],
+    ["Streamingdienst Muster", "Abo", 12.99],
+    ["Buchladen Beispiel", "Rechnung 2207", 19.9],
+  ];
+  return Array.from({ length: 80 }, (_, i) => {
+    const tage = -3 - Math.floor(i * 1.4);
+    if (i % 20 === 10) return [tage, "1850.00", "CRDT", "Beispiel GmbH", "Gehalt"];
+    if (i % 8 === 4) return [tage, `${50 + i}.00`, "DBIT", "Erika Muster", "Rücklage"];
+    const [name, zweck, betrag] = partner[i % partner.length];
+    return [tage, (betrag + (i % 9)).toFixed(2), "DBIT", name, `${zweck} ${4000 + i}`];
+  });
+}
+
+/**
+ * Viele Umsätze (Fachkonzept Kap. 8, 10): überlappende Auszüge gemeinsam bestätigen, ein von
+ * Hand erfasster Umsatz, Kategorie in der Zeile und für mehrere, dazu viele Vorschläge. Läuft
+ * als letzter der Kontenabläufe, weil die Umsätze in den Zahlen der anderen fehlen.
+ */
+async function vieleUmsaetzeAblauf(browser) {
+  let angelegt = false;
+  const alle = vieleUmsaetze();
+  const ruecklagen = alle.filter(([, , , , zweck]) => zweck === "Rücklage");
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    const dialog = seite.locator("dialog[open]");
+    const geschlossen = () => dialog.waitFor({ state: "detached" });
+    const legeAn = async (art, name) => {
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      await dialog.getByLabel("Art").selectOption(art);
+      await dialog.getByLabel("Name").fill(name);
+      await dialog.getByLabel("Anfangsbestand in Euro").fill("500,00");
+      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-130));
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      await seite.getByRole("link", { name, exact: true }).waitFor();
+    };
+    const liesEin = async (name, umsaetze) => {
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await seite
+        .locator("li")
+        .filter({ has: seite.getByRole("link", { name, exact: true }) })
+        .getByRole("link", { name: /^Kontoauszug einlesen/ })
+        .click();
+      await seite.locator("#a-datei").setInputFiles({
+        name: DATEINAME,
+        mimeType: "application/xml",
+        buffer: kontoauszug(umsaetze, "0.00"),
+      });
+      await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
+      await seite.getByText("Der Auszug ist eingelesen.").waitFor();
+      await ruhig(seite);
+    };
+    if (!angelegt) {
+      await legeAn("giro", "Familienkonto");
+      await legeAn("sparen", "Reserve");
+      await liesEin("Familienkonto", alle.slice(20));
+      await liesEin("Familienkonto", alle);
+      await seite.getByRole("button", { name: "Alle 60 als doppelt bestätigen" }).click();
+      await seite.getByRole("button", { name: "Ja, doppelt" }).waitFor();
+      await foto(seite, groesse, "konten-alle-doppelt");
+      await seite.getByRole("button", { name: "Ja, doppelt" }).click();
+      await seite.getByRole("button", { name: /als doppelt bestätigen$/ }).waitFor({ state: "detached" });
+      await liesEin(
+        "Reserve",
+        ruecklagen.map(([tage, betrag, , , zweck]) => [tage, betrag, "CRDT", "Erika Muster", zweck]),
+      );
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    await seite.getByRole("link", { name: "Familienkonto", exact: true }).click();
+    await seite.getByText(/^80 Umsätze/).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "konten-viele-umsaetze");
+    if (groesse.width >= 1120) {
+      // Ohne Hinweis höchstens 48 px je Umsatz.
+      const hoch = await seite
+        .locator("li.fm-zeile")
+        .evaluateAll((zeilen) => Math.max(...zeilen.map((z) => z.getBoundingClientRect().height)));
+      if (hoch > 48) {
+        melde(`Umsätze bei ${groesse.name}: eine Zeile ist ${hoch} px hoch`);
+      }
+    } else {
+      await seite.getByRole("button", { name: /^Filter/ }).click();
+      await foto(seite, groesse, "konten-filter");
+      await seite.getByRole("button", { name: /^Filter/ }).click();
+    }
+    const markt = seite.locator("li.fm-zeile").filter({ hasText: "Biomarkt Beispiel" });
+    await markt.nth(0).getByRole("combobox").selectOption({ label: "Lebensmittel" });
+    await markt.nth(0).getByRole("button", { name: /immer verwenden$/ }).waitFor();
+    await markt.nth(0).getByRole("checkbox").check(); // mit dem Hinweis auf das Ersetzen
+    await markt.nth(1).getByRole("checkbox").check();
+    await markt.nth(2).getByRole("checkbox").check();
+    await ruhig(seite);
+    await foto(seite, groesse, "konten-auswahl", { fullPage: false });
+    await seite.getByRole("button", { name: "Auswahl aufheben" }).click();
+    await markt.nth(0).getByRole("button", { name: /immer verwenden$/ }).click();
+    await dialog.getByLabel("Enthält").waitFor();
+    await foto(seite, groesse, "konten-immer-verwenden");
+    await seite.keyboard.press("Escape");
+    await geschlossen();
+    await markt.nth(0).getByRole("combobox").selectOption({ label: "Ohne Kategorie" });
+    await ruhig(seite);
+    await oeffne(seite, `${ADRESSE}/#/konten/zuordnen`, "Konten");
+    await seite.getByRole("heading", { name: /^\d+ Vorschläge$/ }).waitFor();
+    await ruhig(seite);
+    await foto(seite, groesse, "konten-viele-vorschlaege");
+    angelegt = true;
+    for (const fund of await zuKleineZiele(seite)) {
+      melde(`Viele Umsätze bei ${groesse.name}: Ziel zu klein: ${fund}`);
+    }
+    const mehr = await ueberstand(seite);
+    if (mehr > 0) {
+      melde(`Viele Umsätze bei ${groesse.name}: ${mehr} px waagerecht zu breit`);
+    }
+    for (const text of konsole) {
+      melde(`Konsole bei vielen Umsätzen (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -2987,6 +3120,7 @@ async function alleSeiten(browser) {
   await verjaehrungAmpelAblauf(browser);
   // Zuletzt: Die Festschreibung sperrt die Konten der Akte bis zum Stichtag.
   await festschreibungAblauf(browser, akte);
+  await vieleUmsaetzeAblauf(browser);
 }
 
 await main();

@@ -15,6 +15,7 @@ export function Dialogknopf({
   Symbol,
   haupt = false,
   klein = false,
+  zeile = false,
   children,
 }: {
   /** Aufschrift des Knopfs. */
@@ -26,6 +27,8 @@ export function Dialogknopf({
   haupt?: boolean;
   /** Kleiner, flacher Knopf, etwa „Ändern“ an einem Eintrag einer Liste. */
   klein?: boolean;
+  /** Der Titel eines Eintrags als Knopf: Er öffnet ihn und kürzt sich auf eine Zeile. */
+  zeile?: boolean;
   /** Inhalt des Dialogs; ``schliessen`` schließt ihn, etwa nach dem Speichern. */
   children: (schliessen: () => void) => ReactNode;
 }) {
@@ -57,18 +60,22 @@ export function Dialogknopf({
       <button
         ref={knopf}
         type="button"
-        className={`kern-btn ${
-          haupt
-            ? "kern-btn--primary"
-            : klein
-              ? "kern-btn--tertiary kern-btn--small"
-              : "kern-btn--secondary"
-        }`}
+        className={
+          zeile
+            ? "fm-zeilenknopf"
+            : `kern-btn ${
+                haupt
+                  ? "kern-btn--primary"
+                  : klein
+                    ? "kern-btn--tertiary kern-btn--small"
+                    : "kern-btn--secondary"
+              }`
+        }
         aria-haspopup="dialog"
         onClick={() => setOffen(true)}
       >
         {Symbol && <Symbol aria-hidden="true" className="fm-symbol" />}
-        <span className="kern-label">{text}</span>
+        <span className={zeile ? "fm-kurz-1" : "kern-label"}>{text}</span>
       </button>
       {offen && (
         <dialog
