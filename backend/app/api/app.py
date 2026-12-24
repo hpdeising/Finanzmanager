@@ -41,6 +41,7 @@ from app.kern.stammdaten import (
 )
 from app.kern.web import (
     Stammdaten,
+    absender_router,
     angemeldet,
     anmeldung_router,
     benutzer_router,
@@ -134,6 +135,7 @@ def erzeuge_app(
         schluesselwechsel_router,
         sicherung_router,
         vermoegen_router,
+        absender_router,
         import_router,
         *(eintrag.router for eintrag in MODULROUTER.router()),
     ):

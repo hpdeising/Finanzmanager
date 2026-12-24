@@ -5,40 +5,21 @@ Der Absender wird je Schreiben eingegeben und nicht gespeichert (Entscheidung vo
 Datumsangaben erscheinen als ``TT.MM.JJJJ``, Beträge in deutscher Schreibweise ohne Rundung.
 """
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import InvalidOperation
-from typing import Final
 
+from app.kern.dokumente import (
+    AngabeUngueltigError,
+    Postanschrift,
+    pruefe_anschrift,
+    pruefe_zeile,
+)
 from app.kern.geld import als_euro_text, betrag
 from app.kern.zeit import datum_text
-from app.module.verbindlichkeiten.domain import TEXT_LAENGE, EingabeUngueltigError
+from app.module.verbindlichkeiten.domain import EingabeUngueltigError
 from app.module.verbindlichkeiten.schreiben.katalog import Feld, Feldtyp, Schreibenart
-
-_STEUERZEICHEN: Final = re.compile(r"[\x00-\x1f\x7f]")
-
-
-@dataclass(frozen=True, slots=True)
-class Postanschrift:
-    """Anschrift auf einem Schreiben; ``plz`` und ``ort`` können beim Empfänger fehlen."""
-
-    name: str
-    zeilen: tuple[str, ...] = ()
-    plz: str = ""
-    ort: str = ""
-
-    def mehrzeilig(self) -> str:
-        ortszeile = f"{self.plz} {self.ort}".strip()
-        return "\n".join([self.name, *self.zeilen, *([ortszeile] if ortszeile else [])])
-
-    def ohne_name(self) -> str:
-        ortszeile = f"{self.plz} {self.ort}".strip()
-        return ", ".join([*self.zeilen, *([ortszeile] if ortszeile else [])])
-
-    def einzeilig(self) -> str:
-        return ", ".join(t for t in (self.name, self.ohne_name()) if t)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,27 +37,17 @@ class Aktenangaben:
 
 
 def _pruefe_text(wert: str, was: str) -> str:
-    if _STEUERZEICHEN.search(wert):
-        msg = f"{was}: Steuerzeichen und Zeilenumbrüche sind nicht erlaubt."
-        raise EingabeUngueltigError(msg)
-    if len(wert) > TEXT_LAENGE:
-        msg = f"{was}: höchstens {TEXT_LAENGE} Zeichen."
-        raise EingabeUngueltigError(msg)
-    return wert.strip()
+    try:
+        return pruefe_zeile(wert, was)
+    except AngabeUngueltigError as fehler:
+        raise EingabeUngueltigError(str(fehler)) from None
 
 
-def pruefe_anschrift(anschrift: Postanschrift, was: str) -> Postanschrift:
-    """Anschrift ohne Steuerzeichen und überlange Zeilen; ein Name ist Pflicht."""
-    geprueft = Postanschrift(
-        name=_pruefe_text(anschrift.name, was),
-        zeilen=tuple(z for z in (_pruefe_text(z, was) for z in anschrift.zeilen) if z),
-        plz=_pruefe_text(anschrift.plz, was),
-        ort=_pruefe_text(anschrift.ort, was),
-    )
-    if not geprueft.name:
-        msg = f"{was}: Name fehlt."
-        raise EingabeUngueltigError(msg)
-    return geprueft
+def _pruefe_anschrift(anschrift: Postanschrift, was: str) -> Postanschrift:
+    try:
+        return pruefe_anschrift(anschrift, was)
+    except AngabeUngueltigError as fehler:
+        raise EingabeUngueltigError(str(fehler)) from None
 
 
 def _feldwert(feld: Feld, wert: str | bool | None) -> object:
@@ -139,8 +110,8 @@ def kontext(
     if unbekannt:
         msg = f"Unbekannte Felder für {art.nummer}: {', '.join(unbekannt)}."
         raise EingabeUngueltigError(msg)
-    absender = pruefe_anschrift(absender, "Absender")
-    empfaenger = pruefe_anschrift(empfaenger, "Empfänger")
+    absender = _pruefe_anschrift(absender, "Absender")
+    empfaenger = _pruefe_anschrift(empfaenger, "Empfänger")
     if not absender.ort:
         msg = "Absender: Ort fehlt; er steht vor dem Datum."
         raise EingabeUngueltigError(msg)

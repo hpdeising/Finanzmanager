@@ -33,6 +33,7 @@
 // Angemeldet warnt sie über jeder Seite, wenn die Sicherung ausbleibt (Kap. 11.1).
 // #/vorschlaege zeigt die offenen Vorschläge eines Sprachmodells; solange es welche gibt, weist
 // ein Hinweis über jeder anderen Seite darauf hin (Kap. 11.1, M9c).
+import { vergissAbsenderImBrowser } from "./kern/Anschrift";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, beiAbgelaufenerSitzung, setzeCsrfToken, type Schemas } from "./kern/api/client";
@@ -69,7 +70,7 @@ import { Auslesen } from "./module/verbindlichkeiten/Auslesen";
 import { Glaeubiger } from "./module/verbindlichkeiten/Glaeubiger";
 import { AktenEntfernter } from "./module/verbindlichkeiten/AktenEntfernter";
 import { Aktenliste } from "./module/verbindlichkeiten/Aktenliste";
-import { Schreiben, vergissAbsenderImBrowser } from "./module/verbindlichkeiten/Schreiben";
+import { Schreiben } from "./module/verbindlichkeiten/Schreiben";
 import { Vertreter } from "./module/verbindlichkeiten/Vertreter";
 import { Vorschlaege, VorschlaegeHinweis } from "./module/verbindlichkeiten/Vorschlaege";
 import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";

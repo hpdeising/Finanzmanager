@@ -54,13 +54,14 @@ from app.module.verbindlichkeiten.dashboard import summe_restschuld
 from app.module.verbindlichkeiten.db import EreignisZeile
 from app.module.verbindlichkeiten.domain import Ereignistyp, Zahlung
 from app.module.verbindlichkeiten.status import vereinbarter_vergleich
-from app.module.verbindlichkeiten.zuordnung import Grund, laufender_ratenplan, merkmale, schlage_vor
-from app.module.verbindlichkeiten.zuordnung.plan import (
+from app.module.verbindlichkeiten.zuordnung import Grund, merkmale, schlage_vor
+from app.rechenwerk.berechnung import berechne
+from app.rechenwerk.zahlungsplan import (
     Planzahlung,
+    laufender_ratenplan,
     plan_der_raten,
     plan_des_vergleichs,
 )
-from app.rechenwerk.berechnung import berechne
 
 # Abstand zwischen Umsatz und schon erfasster Zahlung (Kap. 8, Import in ein eigenes Konto).
 TAGE_ABSTAND: Final = timedelta(days=5)

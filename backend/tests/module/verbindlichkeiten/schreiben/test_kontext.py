@@ -8,12 +8,12 @@ from datetime import date
 
 import pytest
 
+from app.kern.dokumente import Postanschrift
 from app.module.verbindlichkeiten.domain import EingabeUngueltigError
 from app.module.verbindlichkeiten.schreiben import (
     SCHREIBEN,
     V06_HINWEIS,
     Aktenangaben,
-    Postanschrift,
     kontext,
     schreibenart,
 )

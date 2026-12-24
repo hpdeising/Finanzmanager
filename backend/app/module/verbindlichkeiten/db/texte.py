@@ -14,11 +14,6 @@ Schlüsselwechsel (E-52) und Stichprobe der Wiederherstellung (E-44) gehen diese
 - ``akte_dokument`` und ``glaeubiger_dokument``: die Bezeichnung eines Schriftstücks (E-60).
   Beide Tabellen haben einen zusammengesetzten Primärschlüssel; die Zeile kennzeichnet das
   Dokument, das je Tabelle höchstens einmal vorkommt und sich nie ändert.
-- ``absender``: der gemerkte Absender der Schreiben (Kap. 9, E-47), eine Zeile je Benutzer.
-  Bestand aus der Zeit vor E-62 ist mit dem Zweck
-  ``verbindlichkeiten/absender/<Benutzer>/<Version>`` verschlüsselt, ohne Spalte in den
-  Zusatzdaten; er bleibt lesbar und kommt beim nächsten Merken oder Schlüsselwechsel ins neue
-  Format.
 - ``vorschlag``: der Inhalt eines Vorschlags eines Sprachmodells (M9c, E-64), eine Zeile je
   Vorschlag; er gehört zum Haushalt der Zeile.
 - ``auslesung``: die geprüften Werte eines ausgelesenen Schreibens (M9e, E-67); sie gehören zum
@@ -33,7 +28,7 @@ from typing import Final
 from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session
 
-from app.kern.sicherheit import Benutzer, Schluesselbund
+from app.kern.sicherheit import Schluesselbund
 from app.kern.texte import REGISTER, Texttabelle
 from app.module.verbindlichkeiten.db.altangaben import uebertrage_altangaben
 from app.module.verbindlichkeiten.db.modelle import (
@@ -43,7 +38,6 @@ from app.module.verbindlichkeiten.db.modelle import (
     SCHRIFTSTUECKTEXTE,
     VERTRETERTEXTE,
     WIEDERVORLAGETEXTE,
-    Absender,
     Akte,
     AkteDokument,
     AuslesungZeile,
@@ -56,10 +50,6 @@ from app.module.verbindlichkeiten.db.modelle import (
     Vorschlag,
     WiedervorlageZeile,
 )
-
-
-def _absender_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
-    return Absender.benutzer_id.in_(select(Benutzer.id).where(Benutzer.haushalt_id == haushalt_id))
 
 
 def _akte_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
@@ -115,10 +105,6 @@ def _glaeubiger_nachtrag(session: Session, haushalt_id: uuid.UUID, bund: Schlues
     uebertrage_altangaben(session, haushalt_id, bund, tabelle=GLAEUBIGER)
 
 
-def _absender_altes_format(zeile: str, version: int) -> str:
-    return f"verbindlichkeiten/absender/{zeile}/{version}"
-
-
 AKTE: Final = Texttabelle(
     kennung="verbindlichkeiten.akte",
     modell=Akte,
@@ -171,14 +157,6 @@ GLAEUBIGERDOKUMENT: Final = Texttabelle(
     zeilenspalte="dokument_id",
 )
 
-ABSENDER: Final = Texttabelle(
-    kennung="verbindlichkeiten.absender",
-    modell=Absender,
-    spalten=("inhalt",),
-    haushalt=_absender_im_haushalt,
-    altes_format=_absender_altes_format,
-)
-
 VORSCHLAG: Final = Texttabelle(
     kennung="verbindlichkeiten.vorschlag",
     modell=Vorschlag,
@@ -207,7 +185,6 @@ REGISTER.melde_an(EREIGNIS)
 REGISTER.melde_an(WIEDERVORLAGE)
 REGISTER.melde_an(AKTENDOKUMENT)
 REGISTER.melde_an(GLAEUBIGERDOKUMENT)
-REGISTER.melde_an(ABSENDER)
 REGISTER.melde_an(VORSCHLAG)
 REGISTER.melde_an(CHAT_NACHRICHT)
 REGISTER.melde_an(AUSLESUNG)

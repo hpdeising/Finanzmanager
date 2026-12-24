@@ -58,11 +58,11 @@ from app.module.verbindlichkeiten.zuordnung import (
     Zuordnung,
     bestaetige,
     kompakt,
-    laufende_rate,
     schlage_vor,
     vergleichsrate,
     vorschlaege,
 )
+from app.rechenwerk.zahlungsplan import laufende_rate
 from tests.datenbank import person
 
 IBAN_A = "DE02120300000000202051"

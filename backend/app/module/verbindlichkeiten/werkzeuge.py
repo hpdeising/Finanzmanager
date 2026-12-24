@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.kern.dokumente import text_aus_word
+from app.kern.dokumente import lies_absender, text_aus_word
 from app.kern.mcp import (
     REGISTER,
     Aufruf,
@@ -46,6 +46,7 @@ from app.kern.mcp import (
     Werkzeug,
 )
 from app.kern.sicherheit import Person
+from app.kern.web import PostanschriftDaten
 from app.kern.zeit import heute
 from app.module.verbindlichkeiten.akten import (
     AkteUnbekanntError,
@@ -75,7 +76,6 @@ from app.module.verbindlichkeiten.api.schemas import (
 )
 from app.module.verbindlichkeiten.api.schreiben import (
     EmpfaengervorschlagAusgabe,
-    PostanschriftDaten,
     SchreibenEingabe,
     schreiben_als_word,
     vorbelegung_der_akte,
@@ -97,7 +97,6 @@ from app.module.verbindlichkeiten.schreiben import (
     Empfaengerart,
     Feldtyp,
     Schreibenart,
-    lies_absender,
     schreibenart,
 )
 

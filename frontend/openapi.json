@@ -10802,6 +10802,74 @@
         ]
       }
     },
+    "/api/absender": {
+      "delete": {
+        "description": "Gemerkten Absender löschen; ohne gemerkten Absender ändert sich nichts (E-47).",
+        "operationId": "vergiss_gemerkten_absender_api_absender_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Vergiss Gemerkten Absender",
+        "tags": [
+          "schreiben"
+        ]
+      },
+      "get": {
+        "description": "Der gemerkte Absender des angemeldeten Benutzers, sonst ``null`` (E-47).",
+        "operationId": "lies_gemerkten_absender_api_absender_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsenderAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Gemerkten Absender",
+        "tags": [
+          "schreiben"
+        ]
+      },
+      "put": {
+        "description": "Absender für die nächsten Schreiben merken, verschlüsselt mit dem DEK (E-47).",
+        "operationId": "merke_gemerkten_absender_api_absender_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostanschriftDaten"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Merke Gemerkten Absender",
+        "tags": [
+          "schreiben"
+        ]
+      }
+    },
     "/api/anmeldung": {
       "post": {
         "operationId": "melde_benutzer_an_api_anmeldung_post",
@@ -13445,77 +13513,6 @@
         "summary": "Lies Sitzung",
         "tags": [
           "anmeldung"
-        ]
-      }
-    },
-    "/api/verbindlichkeiten/absender": {
-      "delete": {
-        "description": "Gemerkten Absender löschen; ohne gemerkten Absender ändert sich nichts (E-47).",
-        "operationId": "vergiss_gemerkten_absender_api_verbindlichkeiten_absender_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Vergiss Gemerkten Absender",
-        "tags": [
-          "verbindlichkeiten",
-          "schreiben"
-        ]
-      },
-      "get": {
-        "description": "Der gemerkte Absender des angemeldeten Benutzers, sonst ``null`` (E-47).",
-        "operationId": "lies_gemerkten_absender_api_verbindlichkeiten_absender_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AbsenderAusgabe"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Lies Gemerkten Absender",
-        "tags": [
-          "verbindlichkeiten",
-          "schreiben"
-        ]
-      },
-      "put": {
-        "description": "Absender für die nächsten Schreiben merken, verschlüsselt mit dem DEK (E-47).",
-        "operationId": "merke_gemerkten_absender_api_verbindlichkeiten_absender_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PostanschriftDaten"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Merke Gemerkten Absender",
-        "tags": [
-          "verbindlichkeiten",
-          "schreiben"
         ]
       }
     },

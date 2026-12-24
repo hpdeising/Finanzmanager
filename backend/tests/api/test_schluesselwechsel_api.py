@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import erzeuge_app
 from app.kern.audit import BENUTZER_EINSTELLUNG, AuditEintrag
-from app.kern.dokumente import Ablage, Dokument
+from app.kern.dokumente import Ablage, Absender, Dokument
 from app.kern.dokumente.verschluesselung import entschluessele, verschluessele
 from app.kern.haushalt import Haushalt
 from app.kern.schluesselwechsel import (
@@ -48,7 +48,6 @@ from app.kern.sicherung import Sicherungsauftrag, Sicherungsschluessel
 from app.kern.texte import REGISTER as TEXTE
 from app.kern.web.abhaengigkeiten import CSRF_HEADER, SITZUNG_COOKIE
 from app.module.verbindlichkeiten.db import (
-    Absender,
     Akte,
     AkteDokument,
     EreignisZeile,
@@ -176,10 +175,10 @@ def zu_dritt(umgebung: Umgebung) -> Haushaltsstand:
     akte = neue_akte(client)
     dokumente = {lade_hoch(client, akte, PDF, "Titel.pdf"): PDF}
     dokumente[lade_hoch(client, akte, JPEG, "Brief.jpg")] = JPEG
-    assert client.put(f"{V}/absender", json=ABSENDER).status_code == 204
+    assert client.put("/api/absender", json=ABSENDER).status_code == 204
     als(client, "jonas")
     akte_jonas = neue_akte(client)
-    assert client.put(f"{V}/absender", json=ABSENDER).status_code == 204
+    assert client.put("/api/absender", json=ABSENDER).status_code == 204
     als(client, ANMELDENAME)
     return Haushaltsstand(akte, dokumente, akte_jonas)
 
@@ -254,7 +253,7 @@ def test_entfernen_und_schluesselwechsel(umgebung: Umgebung) -> None:
         assert entschluessele(alter_dek, uuid.UUID(dokument_id), 1, datei) is None
         assert entschluessele(neuer_dek, uuid.UUID(dokument_id), 2, datei) == daten
         assert inhalt(client, stand.akte, dokument_id) == daten
-    assert client.get(f"{V}/absender").json()["absender"]["ort"] == ABSENDER["ort"]
+    assert client.get("/api/absender").json()["absender"]["ort"] == ABSENDER["ort"]
 
     # Lena bekam den neuen Schlüssel zugestellt und liest alles; Jonas' Akte sieht niemand.
     als(client, "lena")
@@ -788,7 +787,7 @@ def frage_an(client: TestClient, anfrage: str, stand: Haushaltsstand, lena: str)
     if anfrage == "benutzer lesen":
         return client.get("/api/benutzer")
     if anfrage == "absender schreiben":
-        return client.put(f"{V}/absender", json=ABSENDER)
+        return client.put("/api/absender", json=ABSENDER)
     if anfrage == "dokument hochladen":
         return client.post(
             f"{V}/akten/{stand.akte}/dokumente",

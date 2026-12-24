@@ -50,8 +50,8 @@ from app.module.verbindlichkeiten.status import (
     status_berechnen,
     vereinbarter_vergleich,
 )
-from app.module.verbindlichkeiten.zuordnung import laufende_rate
 from app.rechenwerk.berechnung import Ergebnis, berechne
+from app.rechenwerk.zahlungsplan import laufende_rate
 
 PFAD: Final = "/api/verbindlichkeiten/dashboard"
 

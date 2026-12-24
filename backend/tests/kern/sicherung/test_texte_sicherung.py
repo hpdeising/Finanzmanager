@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import update
 
+from app.kern.dokumente import Absender, Postanschrift, lies_absender, merke_absender
 from app.kern.sicherheit import schluesselbund_des_benutzers
 from app.kern.sicherheit.daten import verschluessele_daten
 from app.kern.sicherung import PruefungFehlgeschlagenError, erstelle_sicherung
@@ -30,9 +31,8 @@ from app.module.verbindlichkeiten.akten import (
     lies_vertreter,
     schreibe_aktentexte,
 )
-from app.module.verbindlichkeiten.db import Absender, Akte, Glaeubiger
+from app.module.verbindlichkeiten.db import Akte, Glaeubiger
 from app.module.verbindlichkeiten.domain import Vertreterart
-from app.module.verbindlichkeiten.schreiben import Postanschrift, lies_absender, merke_absender
 from tests.kern.sicherung.instanz import T0, Instanz, stelle_her
 
 pytestmark = pytest.mark.usefixtures("pg_bin")

@@ -11,19 +11,19 @@ import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from app.kern.haushalt import lege_haushalt_an
-from app.kern.sicherheit import Benutzer, Schluesselbund, lege_benutzer_an
-from app.kern.sicherheit.daten import entschluessele_daten, verschluessele_daten
-from app.kern.texte import REGISTER as TEXTE
-from app.kern.texte import verschluessele_neu
-from app.module.verbindlichkeiten.db import Absender
-from app.module.verbindlichkeiten.db.texte import ABSENDER
-from app.module.verbindlichkeiten.schreiben import (
+from app.kern.dokumente import (
+    Absender,
     Postanschrift,
     lies_absender,
     merke_absender,
     vergiss_absender,
 )
+from app.kern.dokumente.absender import ABSENDER
+from app.kern.haushalt import lege_haushalt_an
+from app.kern.sicherheit import Benutzer, Schluesselbund, lege_benutzer_an
+from app.kern.sicherheit.daten import entschluessele_daten, verschluessele_daten
+from app.kern.texte import REGISTER as TEXTE
+from app.kern.texte import verschluessele_neu
 from tests.anmeldung import GUENSTIG
 
 DEK = bytes(range(32))

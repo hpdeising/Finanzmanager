@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import type { Schemas } from "../../kern/api/client";
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
-import { ALTER_ABSENDER_SCHLUESSEL, Schreiben, vergissAbsenderImBrowser } from "./Schreiben";
+import { ALTER_ABSENDER_SCHLUESSEL, vergissAbsenderImBrowser } from "../../kern/Anschrift";
+import { Schreiben } from "./Schreiben";
 
 const ID = "0b6c1e9e-8a8f-4c55-9a55-1f0d6f3c2b11";
 const V = "/api/verbindlichkeiten";
@@ -70,7 +71,7 @@ const VERTRETER = {
 };
 const NUR_GLAEUBIGER = { empfaenger: [GLAEUBIGER], felder: {} };
 const ABSENDER = { name: "Erika Beispiel", zeilen: ["Testweg 1"], plz: "12345", ort: "Beispielstadt" };
-const GEMERKT = { [`GET ${V}/absender`]: { absender: ABSENDER } };
+const GEMERKT = { [`GET /api/absender`]: { absender: ABSENDER } };
 
 function pdf(): Response {
   return new Response(new Blob(["%PDF-1.7"], { type: "application/pdf" }), {
@@ -85,9 +86,9 @@ function leer(): Response {
 
 function nachbilden(weitere: Record<string, unknown> = {}) {
   return bildeApiNach({
-    [`GET ${V}/absender`]: { absender: null },
-    [`PUT ${V}/absender`]: leer(),
-    [`DELETE ${V}/absender`]: leer(),
+    [`GET /api/absender`]: { absender: null },
+    [`PUT /api/absender`]: leer(),
+    [`DELETE /api/absender`]: leer(),
     [`${V}/schreiben`]: KATALOG,
     [`${V}/akten/${ID}/schreiben/V-01`]: NUR_GLAEUBIGER,
     [`${V}/akten/${ID}/schreiben/V-06`]: NUR_GLAEUBIGER,
@@ -108,7 +109,7 @@ function posts(attrappe: ReturnType<typeof bildeApiNach>, endung: string): Reque
 }
 
 function zumAbsender(attrappe: ReturnType<typeof bildeApiNach>, methode: string): Request[] {
-  return anfragen(attrappe).filter((a) => a.method === methode && a.url.endsWith(`${V}/absender`));
+  return anfragen(attrappe).filter((a) => a.method === methode && a.url.endsWith(`/api/absender`));
 }
 
 const MERKEN = /Absender für die nächsten Schreiben merken/;
@@ -293,7 +294,7 @@ describe("Schreiben", () => {
   it("meldet, wenn sich der Absender nicht merken lässt; das Schreiben ist trotzdem da", async () => {
     nachbilden({
       ...GEMERKT,
-      [`PUT ${V}/absender`]: new Response(JSON.stringify({ detail: "Interner Fehler." }), {
+      [`PUT /api/absender`]: new Response(JSON.stringify({ detail: "Interner Fehler." }), {
         status: 500,
         headers: { "Content-Type": "application/json" },
       }),

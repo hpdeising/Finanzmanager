@@ -6,6 +6,16 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import {
+  AbsenderMerken,
+  alsDaten,
+  AnschriftFelder,
+  ausDaten,
+  bieteAn,
+  LEER,
+  useAbsender,
+  type Anschrift,
+} from "../../kern/Anschrift";
 import { heute } from "../../kern/datum";
 import { betragAusEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
@@ -15,62 +25,7 @@ type Vorbelegung = Schemas["VorbelegungAusgabe"];
 type Format = "pdf" | "docx";
 type Heruntergeladen = { datei: string; abgelegt: boolean };
 
-/** Anschrift im Formular; die Zeilen zwischen Name und Ort als ein Text, eine Zeile je Zeile. */
-type Anschrift = { name: string; zeilen: string; plz: string; ort: string };
-
-const LEER: Anschrift = { name: "", zeilen: "", plz: "", ort: "" };
-/** Bis Migration 0015 lag ein gemerkter Absender im Speicher des Browsers (E-47). */
-export const ALTER_ABSENDER_SCHLUESSEL = "finanzmanager.schreiben.absender";
 const FREI = "frei";
-
-function ausDaten(daten: Schemas["PostanschriftDaten"]): Anschrift {
-  return {
-    name: daten.name,
-    zeilen: (daten.zeilen ?? []).join("\n"),
-    plz: daten.plz ?? "",
-    ort: daten.ort ?? "",
-  };
-}
-
-function alsDaten(anschrift: Anschrift): Schemas["PostanschriftDaten"] {
-  return {
-    name: anschrift.name.trim(),
-    zeilen: anschrift.zeilen
-      .split("\n")
-      .map((z) => z.trim())
-      .filter(Boolean),
-    plz: anschrift.plz.trim(),
-    ort: anschrift.ort.trim(),
-  };
-}
-
-/**
- * Einen Absender, den eine ältere Version im Browser gemerkt hat, löschen (E-47). Sperrt der
- * Browser den Speicher, liegt dort auch nichts.
- */
-export function vergissAbsenderImBrowser(): void {
-  try {
-    window.localStorage.removeItem(ALTER_ABSENDER_SCHLUESSEL);
-  } catch {
-    // Ohne Speicher im Browser gibt es nichts zu löschen.
-  }
-}
-
-function istLeer(a: Anschrift): boolean {
-  return !a.name && !a.zeilen && !a.plz && !a.ort;
-}
-
-/** Datei aus dem Speicher des Browsers anbieten; sie verlässt den Rechner nicht. */
-function bieteAn(datei: Blob, name: string): void {
-  const url = URL.createObjectURL(datei);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
 
 function Feld({ id, label, children }: { id: string; label: ReactNode; children: ReactNode }) {
   return (
@@ -84,46 +39,6 @@ function Feld({ id, label, children }: { id: string; label: ReactNode; children:
 }
 
 const OPTIONAL = <span className="kern-label__optional">(optional)</span>;
-
-function AnschriftFelder({
-  id,
-  titel,
-  wert,
-  setWert,
-  ortPflicht,
-}: {
-  id: string;
-  titel: string;
-  wert: Anschrift;
-  setWert: (wert: Anschrift) => void;
-  ortPflicht: boolean;
-}) {
-  const teil = (name: keyof Anschrift) => ({
-    id: `${id}-${name}`,
-    className: "kern-form-input__input",
-    value: wert[name],
-    onChange: (e: { target: { value: string } }) => setWert({ ...wert, [name]: e.target.value }),
-  });
-  return (
-    <fieldset className="kern-fieldset">
-      <legend className="kern-label">{titel}</legend>
-      <div className="kern-fieldset__body fm-formular">
-        <Feld id={`${id}-name`} label="Name">
-          <input {...teil("name")} required maxLength={300} autoComplete="off" />
-        </Feld>
-        <Feld id={`${id}-zeilen`} label={<>Straße, Postfach, Zusätze (eine Angabe je Zeile) {OPTIONAL}</>}>
-          <textarea {...teil("zeilen")} rows={3} />
-        </Feld>
-        <Feld id={`${id}-plz`} label={ortPflicht ? "PLZ" : <>PLZ {OPTIONAL}</>}>
-          <input {...teil("plz")} required={ortPflicht} maxLength={10} inputMode="numeric" />
-        </Feld>
-        <Feld id={`${id}-ort`} label={ortPflicht ? "Ort" : <>Ort {OPTIONAL}</>}>
-          <input {...teil("ort")} required={ortPflicht} maxLength={300} />
-        </Feld>
-      </div>
-    </fieldset>
-  );
-}
 
 function empfaengerName(kennung: string, anschrift: Schemas["PostanschriftDaten"]): string {
   if (kennung === "glaeubiger") return `Gläubiger: ${anschrift.name}`;
@@ -152,10 +67,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
   const [katalog, setKatalog] = useState<Art[] | null>(null);
   const [nummer, setNummer] = useState("");
   const [vorbelegung, setVorbelegung] = useState<Vorbelegung | null>(null);
-  const [absender, setAbsender] = useState<Anschrift>(LEER);
-  // Opt-in: Das Kästchen ist nur an, wenn schon ein Absender gemerkt ist (Kap. 9).
-  const [merken, setMerken] = useState(false);
-  const [gemerkt, setGemerkt] = useState(false);
+  const { absender, setAbsender, merken, setMerken, merkeOderVergiss } = useAbsender();
   const [wahl, setWahl] = useState(FREI);
   const [empfaenger, setEmpfaenger] = useState<Anschrift>(LEER);
   // „Ihr Zeichen“: das Aktenzeichen des gewählten Empfängers, änderbar (Fachkonzept Kap. 9, E-59).
@@ -186,18 +98,6 @@ export function Schreiben({ akteId }: { akteId: string }) {
         setFehler(fehlertext(error));
       } else {
         setKatalog(data);
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    void api.GET("/api/verbindlichkeiten/absender").then(({ data }) => {
-      const daten = data?.absender;
-      if (daten) {
-        // Wer schon tippt, behält seine Eingabe.
-        setAbsender((bisher) => (istLeer(bisher) ? ausDaten(daten) : bisher));
-        setMerken(true);
-        setGemerkt(true);
       }
     });
   }, []);
@@ -327,28 +227,8 @@ export function Schreiben({ akteId }: { akteId: string }) {
     const name = `${art.nummer}.${format}`;
     bieteAn(data, name);
     setHeruntergeladen({ datei: name, abgelegt: ablage });
-    await merkeOderVergiss();
-  }
-
-  /** Nach dem Erzeugen: Absender merken oder einen gemerkten vergessen, wie gewünscht (E-47). */
-  async function merkeOderVergiss() {
-    if (merken) {
-      const { error } = await api.PUT("/api/verbindlichkeiten/absender", {
-        body: alsDaten(absender),
-      });
-      if (error) {
-        setFehler(`Der Absender ließ sich nicht merken. ${fehlertext(error)}`);
-      } else {
-        setGemerkt(true);
-      }
-    } else if (gemerkt) {
-      const { error } = await api.DELETE("/api/verbindlichkeiten/absender");
-      if (error) {
-        setFehler(`Der gemerkte Absender ließ sich nicht löschen. ${fehlertext(error)}`);
-      } else {
-        setGemerkt(false);
-      }
-    }
+    const nichtGemerkt = await merkeOderVergiss();
+    if (nichtGemerkt) setFehler(nichtGemerkt);
   }
 
   function absenden(ereignis: FormEvent) {
@@ -444,18 +324,7 @@ export function Schreiben({ akteId }: { akteId: string }) {
             setWert={setAbsender}
             ortPflicht
           />
-          <div className="kern-form-check">
-            <input
-              id="s-merken"
-              type="checkbox"
-              className="kern-form-check__checkbox"
-              checked={merken}
-              onChange={(e) => setMerken(e.target.checked)}
-            />
-            <label className="kern-label" htmlFor="s-merken">
-              Absender für die nächsten Schreiben merken (verschlüsselt gespeichert)
-            </label>
-          </div>
+          <AbsenderMerken id="s-merken" merken={merken} setMerken={setMerken} />
 
           <div className="kern-form-input">
             <label className="kern-label" htmlFor="s-empfaenger">

@@ -4,8 +4,7 @@
 Das Dokument entsteht bei jeder Anfrage neu. Gespeichert wird es nur auf Wunsch
 (``ablegen``): als PDF bei den Dokumenten der Akte, gekennzeichnet als Entwurf, verschlüsselt
 wie jedes Dokument (Entscheidung vom 08.12.2026). Es erzeugt nie ein Ereignis (Entscheidung
-vom 06.12.2026). Der Absender kommt mit jeder Anfrage; auf Wunsch merkt ihn sich das Programm
-am Benutzer, verschlüsselt mit dessen DEK (E-47). Protokolliert wird nichts vom Inhalt
+vom 06.12.2026). Der Absender kommt mit jeder Anfrage (E-47). Protokolliert wird nichts vom Inhalt
 (CLAUDE.md, Sicherheit).
 """
 
@@ -19,7 +18,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.kern.dokumente import DokumentUngueltigError, PdfError, fuelle_vorlage
+from app.kern.dokumente import (
+    DokumentUngueltigError,
+    PdfError,
+    Postanschrift,
+    aus_freitext,
+    fuelle_vorlage,
+)
 from app.kern.sicherheit import Person
 from app.kern.stammdaten import StammdatenError
 from app.kern.web import (
@@ -27,6 +32,7 @@ from app.kern.web import (
     OptionaleAblage,
     PdfDienst,
     PersonAbh,
+    PostanschriftDaten,
     Sitzung,
     Stammdaten,
     StammdatenAbh,
@@ -55,19 +61,14 @@ from app.module.verbindlichkeiten.schreiben import (
     Aktenangaben,
     Empfaengerart,
     Feldtyp,
-    Postanschrift,
     Schreibenart,
-    aus_freitext,
     kontext,
-    lies_absender,
-    merke_absender,
     schreibenart,
-    vergiss_absender,
     vorbelegung,
 )
 from app.module.verbindlichkeiten.status import status_berechnen
-from app.module.verbindlichkeiten.zuordnung import laufende_rate
 from app.rechenwerk.berechnung import berechne
+from app.rechenwerk.zahlungsplan import laufende_rate
 
 router = APIRouter(prefix="/api/verbindlichkeiten", tags=["verbindlichkeiten", "schreiben"])
 
@@ -94,26 +95,6 @@ class SchreibenAusgabe(BaseModel):
     felder: list[FeldAusgabe]
     mindestens_eins: list[str]
     bestaetigung: str | None
-
-
-class PostanschriftDaten(BaseModel):
-    name: _ZEILE
-    zeilen: list[_ZEILE] = Field(default_factory=list[str], max_length=4)
-    plz: Annotated[str, Field(max_length=10)] = ""
-    ort: _ZEILE = ""
-
-    def als_anschrift(self) -> Postanschrift:
-        return Postanschrift(self.name, tuple(self.zeilen), self.plz, self.ort)
-
-    @classmethod
-    def von(cls, anschrift: Postanschrift) -> "PostanschriftDaten":
-        return cls(
-            name=anschrift.name, zeilen=list(anschrift.zeilen), plz=anschrift.plz, ort=anschrift.ort
-        )
-
-
-class AbsenderAusgabe(BaseModel):
-    absender: PostanschriftDaten | None
 
 
 class EmpfaengervorschlagAusgabe(BaseModel):
@@ -201,35 +182,6 @@ def _ausgabe(art: Schreibenart) -> SchreibenAusgabe:
 def liste_schreiben() -> list[SchreibenAusgabe]:
     """Die Schreiben aus Kap. 9 mit ihren Feldern."""
     return [_ausgabe(art) for art in SCHREIBEN]
-
-
-@router.get("/absender")
-def lies_gemerkten_absender(
-    session: Sitzung, anmeldung: AngemeldetAbh, antwort: Response
-) -> AbsenderAusgabe:
-    """Der gemerkte Absender des angemeldeten Benutzers, sonst ``null`` (E-47)."""
-    antwort.headers["Cache-Control"] = "no-store"
-    absender = lies_absender(session, benutzer_id=anmeldung.benutzer_id, dek=anmeldung.dek)
-    return AbsenderAusgabe(absender=None if absender is None else PostanschriftDaten.von(absender))
-
-
-@router.put("/absender", status_code=status.HTTP_204_NO_CONTENT)
-def merke_gemerkten_absender(
-    eingabe: PostanschriftDaten, session: Sitzung, anmeldung: AngemeldetAbh
-) -> None:
-    """Absender für die nächsten Schreiben merken, verschlüsselt mit dem DEK (E-47)."""
-    merke_absender(
-        session,
-        benutzer_id=anmeldung.benutzer_id,
-        dek=anmeldung.dek,
-        absender=eingabe.als_anschrift(),
-    )
-
-
-@router.delete("/absender", status_code=status.HTTP_204_NO_CONTENT)
-def vergiss_gemerkten_absender(session: Sitzung, anmeldung: AngemeldetAbh) -> None:
-    """Gemerkten Absender löschen; ohne gemerkten Absender ändert sich nichts (E-47)."""
-    vergiss_absender(session, benutzer_id=anmeldung.benutzer_id)
 
 
 def vorbelegung_der_akte(
