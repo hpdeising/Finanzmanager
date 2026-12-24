@@ -225,9 +225,9 @@ export function Vorschlaege() {
     <>
       <h1 className="kern-heading-large">Vorschläge</h1>
       <p className="kern-body">
-        Diese Einträge hat eine App mit einem Sprachmodell über deinen Zugang für Sprachmodelle
-        vorgeschlagen. Erfasst ist davon nichts, bis du einen Vorschlag übernimmst. Prüfe jeden
-        Vorschlag vorher.
+        Diese Einträge hat ein Sprachmodell vorgeschlagen, im Chat einer Akte oder in einer App über
+        deinen Zugang für Sprachmodelle. Erfasst ist davon nichts, bis du einen Vorschlag
+        übernimmst. Prüfe jeden Vorschlag vorher.
       </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {liste === null && !fehler && <p className="kern-body">Lädt …</p>}

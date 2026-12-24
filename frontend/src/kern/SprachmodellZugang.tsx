@@ -107,7 +107,8 @@ export function SprachmodellZugang() {
         Zugang für Sprachmodelle
       </h2>
       <p className="kern-body">
-        Mit diesem Zugang kann eine App mit einem Sprachmodell deine Daten im Finanzmanager lesen
+        Dieser Zugang ist für Apps außerhalb des Finanzmanagers; für den Chat in der Akte brauchst
+        du ihn nicht. Mit ihm kann eine App mit einem Sprachmodell deine Daten im Finanzmanager lesen
         und Änderungen vorschlagen. Ändern kann sie nichts: Ein Vorschlag wirkt erst, wenn du ihn
         hier bestätigst. Nutzt die App ein Sprachmodell in der Cloud, gehen die Daten, die es liest,
         an dessen Anbieter. Willst du das nicht, nutze ein Sprachmodell, das auf deinem Rechner
