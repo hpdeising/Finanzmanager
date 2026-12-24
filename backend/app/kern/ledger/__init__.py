@@ -23,6 +23,11 @@ from app.kern.ledger.fehler import (
     SperreUngueltigError,
     StornoNichtMoeglichError,
 )
+from app.kern.ledger.haushaltskonto import (
+    externe_mittel,
+    finde_haushaltskonto,
+    haushaltskonto,
+)
 from app.kern.ledger.loeschen import hat_postings, loesche_konten
 from app.kern.ledger.modelle import (
     EXTERNE_MITTEL,
@@ -35,7 +40,7 @@ from app.kern.ledger.modelle import (
     KontoSperre,
     Posting,
 )
-from app.kern.ledger.saldo import saldo
+from app.kern.ledger.saldo import salden, saldo
 from app.kern.ledger.sperre import halte_konten, sperrdatum, sperre_konten
 
 __all__ = [
@@ -62,12 +67,16 @@ __all__ = [
     "SperreUngueltigError",
     "StornoNichtMoeglichError",
     "buche",
+    "externe_mittel",
+    "finde_haushaltskonto",
     "halte_konten",
     "hat_postings",
+    "haushaltskonto",
     "lege_konto_an",
     "loesche_konten",
     "pruefe_buchungsentwurf",
     "pruefe_konto",
+    "salden",
     "saldo",
     "sperrdatum",
     "sperre_konten",

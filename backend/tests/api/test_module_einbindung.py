@@ -21,6 +21,7 @@ from app.kern.web.routerregister import REGISTER
 
 DATEI = Path(__file__).resolve().parents[3] / "frontend" / "openapi.json"
 METHODEN = {"get", "post", "put", "patch", "delete"}
+PFADE = ("/api/verbindlichkeiten/", "/api/liquiditaet/", "/api/konten/")
 
 
 @pytest.fixture
@@ -55,6 +56,7 @@ def test_module_melden_ihre_router_in_der_bisherigen_reihenfolge_an(client: Test
         "verbindlichkeiten.chat",
         "verbindlichkeiten.auslesen",
         "liquiditaet.staende",
+        "konten.konten",
     ]
 
 
@@ -67,7 +69,7 @@ def test_alle_bisherigen_pfade_sind_erreichbar(client: TestClient) -> None:
         (methode, pfad)
         for pfad, eintrag in dokument["paths"].items()
         for methode in eintrag
-        if methode in METHODEN and pfad.startswith(("/api/verbindlichkeiten/", "/api/liquiditaet/"))
+        if methode in METHODEN and pfad.startswith(PFADE)
     }
     assert any(pfad.startswith("/api/liquiditaet/") for _, pfad in erwartet)
     assert erwartet == _pfade_der_module()
