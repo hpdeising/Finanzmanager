@@ -292,7 +292,7 @@ def test_getrennt_sieht_nur_der_eigentuemer(umgebung: Umgebung) -> None:
     pfad = f"{L}/staende/{von_erika}"
     assert client.put(pfad, json=angaben()).status_code == 404
     assert client.delete(pfad).status_code == 404
-    assert widget(client) == {"stand": None}
+    assert widget(client) == {"stand": None, "niedrigster": None}
     von_jonas = lege_an(client)
     assert [s["id"] for s in liste(client)] == [von_jonas]
 
@@ -315,7 +315,7 @@ def test_gemeinsam_sehen_alle_aber_nur_der_eigentuemer_aendert(umgebung: Umgebun
     assert NOTIZ not in antwort.text
     assert client.delete(pfad).status_code == 403
     # Das Widget zeigt nur den jüngsten eigenen Stand.
-    assert widget(client) == {"stand": None}
+    assert widget(client) == {"stand": None, "niedrigster": None}
 
     als(client, GAST)
     assert client.put(pfad, json=angaben(einmalsumme="1")).status_code == 204
@@ -366,7 +366,7 @@ def test_widget_ist_angemeldet(client: TestClient) -> None:
 def test_widget_juengster_eigener_stand_ohne_notiz(umgebung: Umgebung) -> None:
     client = umgebung.client
     zu_zweit(client, "haushalt_gemeinsam")
-    assert widget(client) == {"stand": None}
+    assert widget(client) == {"stand": None, "niedrigster": None}
     lege_an(client, stichtag="2026-10-31", einmalsumme="100")
     lege_an(
         client,
@@ -386,7 +386,8 @@ def test_widget_juengster_eigener_stand_ohne_notiz(umgebung: Umgebung) -> None:
             "pfaendbares_einkommen": "350.25",
             "einmalsumme": "200.00",
             "quote_insolvenzplan": "7.25",
-        }
+        },
+        "niedrigster": None,
     }
 
 

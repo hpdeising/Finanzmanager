@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Schemas der Schnittstelle des Moduls Liquidität (Fachkonzept Kap. 4.5, 10; E-61).
+"""Schemas der Schnittstelle des Moduls Liquidität (Fachkonzept Kap. 4.5, 5.6, 10; E-61,
+E-69).
 
 Beträge und Quote stehen als Text, nie als JSON-Zahl (CLAUDE.md, Geld); Daten als
 ``YYYY-MM-DD``. Aus diesen Schemas entsteht die OpenAPI-Beschreibung, aus der die Oberfläche
@@ -12,7 +13,12 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.web import Betragstext, Dezimaltext
-from app.module.liquiditaet.db import NOTIZ_LAENGE
+from app.module.liquiditaet.db import (
+    BEZEICHNUNG_LAENGE,
+    NOTIZ_LAENGE,
+    Postenrichtung,
+    Rhythmus,
+)
 
 
 class StandEingabe(BaseModel):
@@ -62,8 +68,144 @@ class StandAusgabe(Standwerte):
     angelegt_am: datetime
 
 
+class Tiefpunkt(BaseModel):
+    """Der niedrigste Stand der Vorschau und sein erster Tag."""
+
+    betrag: Betragstext
+    tag: date
+
+
 class StandWidget(BaseModel):
-    """Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung
-    (Kap. 10); ``null``, solange es keinen gibt."""
+    """Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung, und der
+    niedrigste Stand der eigenen Vorschau (Kap. 10); beides ``null``, solange es fehlt."""
 
     stand: Standwerte | None
+    niedrigster: Tiefpunkt | None
+
+
+class ZusatzEingabe(BaseModel):
+    """Eine zusätzliche Zahlung für „Was wäre, wenn“; sie wird nicht gespeichert (Kap. 5.6)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    richtung: Postenrichtung
+    betrag: Betragstext = Field(description="In Euro, größer als null.")
+    rhythmus: Rhythmus
+    beginn: date = Field(description="Erste Fälligkeit; der Kalendertag gilt für alle weiteren.")
+    ende: date | None = Field(
+        default=None, description="Letzter Tag, an dem noch etwas fällig ist."
+    )
+
+
+class PostenEingabe(ZusatzEingabe):
+    """Eine regelmäßige oder einmalige Einnahme oder Ausgabe."""
+
+    bezeichnung: str = Field(min_length=1, max_length=BEZEICHNUNG_LAENGE)
+
+
+class PostenAusgabe(BaseModel):
+    id: uuid.UUID
+    bezeichnung: str | None
+    nicht_lesbar: bool = Field(
+        description="Die Bezeichnung lässt sich nicht öffnen; sie ist dann null."
+    )
+    richtung: Postenrichtung
+    betrag: Betragstext
+    rhythmus: Rhythmus
+    beginn: date
+    ende: date | None
+
+
+class EinstellungEingabe(BaseModel):
+    """Womit die Vorschau rechnet. Der Startbestand kommt von Hand oder aus Konten, nie aus
+    beidem."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    puffer: Betragstext = Field(description="Wird nicht verplant; nicht negativ.")
+    startbestand: Betragstext | None = None
+    startbestand_am: date | None = Field(
+        default=None, description="Tag, zu dem der Betrag von Hand stimmt."
+    )
+    geldbestaende: list[str] = Field(
+        default_factory=list, max_length=200, description="Kennungen der gewählten Konten."
+    )
+    quellen_ein: list[str] = Field(default_factory=list, max_length=50)
+    quellen_aus: list[str] = Field(default_factory=list, max_length=50)
+
+
+class GeldbestandAusgabe(BaseModel):
+    kennung: str
+    quelle_name: str
+    bezeichnung: str
+    betrag: Betragstext
+    gewaehlt: bool
+
+
+class QuelleAusgabe(BaseModel):
+    """Eine Quelle erwarteter Zahlungen."""
+
+    kennung: str
+    name: str
+    richtung: Postenrichtung
+    eingeschaltet: bool
+
+
+class EinstellungAusgabe(BaseModel):
+    puffer: Betragstext
+    startbestand: Betragstext | None
+    startbestand_am: date | None
+    geldbestaende: list[GeldbestandAusgabe]
+    quellen: list[QuelleAusgabe]
+
+
+class MonatAusgabe(BaseModel):
+    von: date
+    bis: date
+    voll: bool = Field(
+        description="Voller Kalendermonat; der Rest des laufenden zählt nicht zum Durchschnitt."
+    )
+    einnahmen: Betragstext
+    ausgaben: Betragstext
+    ueberschuss: Betragstext
+    stand: Betragstext = Field(description="Stand am Ende des Monats.")
+
+
+class SchrittAusgabe(BaseModel):
+    """Eine Zahlung und der Stand danach."""
+
+    tag: date
+    richtung: Postenrichtung
+    betrag: Betragstext
+    herkunft: str
+    quelle: str | None = Field(description="Name der Quelle; null bei einem eigenen Posten.")
+    stand: Betragstext
+
+
+class DoppelungAusgabe(BaseModel):
+    """Ein Posten mit demselben Betrag wie eine Zahlung aus einer Quelle."""
+
+    posten: str
+    quelle: str
+    herkunft: str
+
+
+class VorschauAusgabe(BaseModel):
+    """Die Vorschau über den Rest des Monats und zwölf volle Monate mit ihrem Rechenweg."""
+
+    leer: bool = Field(description="Es gibt weder Zahlungen noch einen Startbestand.")
+    stichtag: date
+    startbestand: Betragstext
+    ohne_startbestand: bool = Field(description="Kein Startbestand gewählt; gerechnet ab null.")
+    fehlende_bestaende: int = Field(description="Gewählte Konten, die es nicht mehr gibt.")
+    puffer: Betragstext
+    frei_je_monat: Betragstext = Field(
+        description="Einnahmen minus Ausgaben der zwölf vollen Monate, geteilt durch zwölf."
+    )
+    niedrigster: Tiefpunkt
+    niedrigster_ohne_puffer: Betragstext = Field(
+        description="Niedrigster Stand abzüglich des Puffers."
+    )
+    monate: list[MonatAusgabe]
+    schritte: list[SchrittAusgabe]
+    doppelungen: list[DoppelungAusgabe]

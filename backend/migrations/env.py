@@ -46,7 +46,11 @@ from app.module.konten.db import (
     UmsatzVerknuepfung,
     UmsatzZeile,
 )
-from app.module.liquiditaet.db import Liquiditaetsstand
+from app.module.liquiditaet.db import (
+    Liquiditaetseinstellung,
+    Liquiditaetsposten,
+    Liquiditaetsstand,
+)
 from app.module.verbindlichkeiten.db import (
     Absender,
     Akte,
@@ -97,6 +101,8 @@ MODELLE = (
     EreignisBeleg,
     Absender,
     AkteFreigabe,
+    Liquiditaetseinstellung,
+    Liquiditaetsposten,
     Liquiditaetsstand,
     Bankkonto,
     Umsatzimport,

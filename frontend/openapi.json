@@ -3080,6 +3080,30 @@
         "title": "DokumentAusgabe",
         "type": "object"
       },
+      "DoppelungAusgabe": {
+        "description": "Ein Posten mit demselben Betrag wie eine Zahlung aus einer Quelle.",
+        "properties": {
+          "herkunft": {
+            "title": "Herkunft",
+            "type": "string"
+          },
+          "posten": {
+            "title": "Posten",
+            "type": "string"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten",
+          "quelle",
+          "herkunft"
+        ],
+        "title": "DoppelungAusgabe",
+        "type": "object"
+      },
       "Dublettenentscheidung": {
         "additionalProperties": false,
         "properties": {
@@ -3163,6 +3187,141 @@
           }
         },
         "title": "EinladungEingabe",
+        "type": "object"
+      },
+      "EinstellungAusgabe": {
+        "properties": {
+          "geldbestaende": {
+            "items": {
+              "$ref": "#/components/schemas/GeldbestandAusgabe"
+            },
+            "title": "Geldbestaende",
+            "type": "array"
+          },
+          "puffer": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Puffer",
+            "type": "string"
+          },
+          "quellen": {
+            "items": {
+              "$ref": "#/components/schemas/QuelleAusgabe"
+            },
+            "title": "Quellen",
+            "type": "array"
+          },
+          "startbestand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startbestand"
+          },
+          "startbestand_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startbestand Am"
+          }
+        },
+        "required": [
+          "puffer",
+          "startbestand",
+          "startbestand_am",
+          "geldbestaende",
+          "quellen"
+        ],
+        "title": "EinstellungAusgabe",
+        "type": "object"
+      },
+      "EinstellungEingabe": {
+        "additionalProperties": false,
+        "description": "Womit die Vorschau rechnet. Der Startbestand kommt von Hand oder aus Konten, nie aus\nbeidem.",
+        "properties": {
+          "geldbestaende": {
+            "description": "Kennungen der gewählten Konten.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Geldbestaende",
+            "type": "array"
+          },
+          "puffer": {
+            "description": "Wird nicht verplant; nicht negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Puffer",
+            "type": "string"
+          },
+          "quellen_aus": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Quellen Aus",
+            "type": "array"
+          },
+          "quellen_ein": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Quellen Ein",
+            "type": "array"
+          },
+          "startbestand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startbestand"
+          },
+          "startbestand_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tag, zu dem der Betrag von Hand stimmt.",
+            "title": "Startbestand Am"
+          }
+        },
+        "required": [
+          "puffer"
+        ],
+        "title": "EinstellungEingabe",
         "type": "object"
       },
       "Empfaengerart": {
@@ -4256,6 +4415,43 @@
           "empfohlen"
         ],
         "title": "GegenumsatzAusgabe",
+        "type": "object"
+      },
+      "GeldbestandAusgabe": {
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "title": "Bezeichnung",
+            "type": "string"
+          },
+          "gewaehlt": {
+            "title": "Gewaehlt",
+            "type": "boolean"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "quelle_name": {
+            "title": "Quelle Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung",
+          "quelle_name",
+          "bezeichnung",
+          "betrag",
+          "gewaehlt"
+        ],
+        "title": "GeldbestandAusgabe",
         "type": "object"
       },
       "GespraechAusgabe": {
@@ -5621,6 +5817,69 @@
         "title": "ModellwahlEingabe",
         "type": "object"
       },
+      "MonatAusgabe": {
+        "properties": {
+          "ausgaben": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ausgaben",
+            "type": "string"
+          },
+          "bis": {
+            "format": "date",
+            "title": "Bis",
+            "type": "string"
+          },
+          "einnahmen": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Einnahmen",
+            "type": "string"
+          },
+          "stand": {
+            "description": "Stand am Ende des Monats.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stand",
+            "type": "string"
+          },
+          "ueberschuss": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ueberschuss",
+            "type": "string"
+          },
+          "voll": {
+            "description": "Voller Kalendermonat; der Rest des laufenden zählt nicht zum Durchschnitt.",
+            "title": "Voll",
+            "type": "boolean"
+          },
+          "von": {
+            "format": "date",
+            "title": "Von",
+            "type": "string"
+          }
+        },
+        "required": [
+          "von",
+          "bis",
+          "voll",
+          "einnahmen",
+          "ausgaben",
+          "ueberschuss",
+          "stand"
+        ],
+        "title": "MonatAusgabe",
+        "type": "object"
+      },
       "MonatsuebersichtAusgabe": {
         "description": "``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``verknuepft``.",
         "properties": {
@@ -6253,6 +6512,137 @@
         "title": "PostanschriftDaten",
         "type": "object"
       },
+      "PostenAusgabe": {
+        "properties": {
+          "beginn": {
+            "format": "date",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bezeichnung"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ende"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nicht_lesbar": {
+            "description": "Die Bezeichnung lässt sich nicht öffnen; sie ist dann null.",
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "rhythmus": {
+            "$ref": "#/components/schemas/Rhythmus"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Postenrichtung"
+          }
+        },
+        "required": [
+          "id",
+          "bezeichnung",
+          "nicht_lesbar",
+          "richtung",
+          "betrag",
+          "rhythmus",
+          "beginn",
+          "ende"
+        ],
+        "title": "PostenAusgabe",
+        "type": "object"
+      },
+      "PostenEingabe": {
+        "additionalProperties": false,
+        "description": "Eine regelmäßige oder einmalige Einnahme oder Ausgabe.",
+        "properties": {
+          "beginn": {
+            "description": "Erste Fälligkeit; der Kalendertag gilt für alle weiteren.",
+            "format": "date",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "betrag": {
+            "description": "In Euro, größer als null.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Bezeichnung",
+            "type": "string"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Letzter Tag, an dem noch etwas fällig ist.",
+            "title": "Ende"
+          },
+          "rhythmus": {
+            "$ref": "#/components/schemas/Rhythmus"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Postenrichtung"
+          }
+        },
+        "required": [
+          "richtung",
+          "betrag",
+          "rhythmus",
+          "beginn",
+          "bezeichnung"
+        ],
+        "title": "PostenEingabe",
+        "type": "object"
+      },
+      "Postenrichtung": {
+        "enum": [
+          "einnahme",
+          "ausgabe"
+        ],
+        "title": "Postenrichtung",
+        "type": "string"
+      },
       "Pruefansicht": {
         "properties": {
           "angelegt_am": {
@@ -6387,6 +6777,34 @@
           "vorbelegung"
         ],
         "title": "PruefwertAusgabe",
+        "type": "object"
+      },
+      "QuelleAusgabe": {
+        "description": "Eine Quelle erwarteter Zahlungen.",
+        "properties": {
+          "eingeschaltet": {
+            "title": "Eingeschaltet",
+            "type": "boolean"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Postenrichtung"
+          }
+        },
+        "required": [
+          "kennung",
+          "name",
+          "richtung",
+          "eingeschaltet"
+        ],
+        "title": "QuelleAusgabe",
         "type": "object"
       },
       "QuellenzieleAusgabe": {
@@ -6678,6 +7096,17 @@
         "title": "RestschuldWidget",
         "type": "object"
       },
+      "Rhythmus": {
+        "enum": [
+          "monatlich",
+          "vierteljaehrlich",
+          "halbjaehrlich",
+          "jaehrlich",
+          "einmalig"
+        ],
+        "title": "Rhythmus",
+        "type": "string"
+      },
       "SchluesselwechselAusgabe": {
         "properties": {
           "laeuft": {
@@ -6935,6 +7364,61 @@
           "text"
         ],
         "title": "SchriftverkehrEingabe",
+        "type": "object"
+      },
+      "SchrittAusgabe": {
+        "description": "Eine Zahlung und der Stand danach.",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "herkunft": {
+            "title": "Herkunft",
+            "type": "string"
+          },
+          "quelle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name der Quelle; null bei einem eigenen Posten.",
+            "title": "Quelle"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Postenrichtung"
+          },
+          "stand": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stand",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "richtung",
+          "betrag",
+          "herkunft",
+          "quelle",
+          "stand"
+        ],
+        "title": "SchrittAusgabe",
         "type": "object"
       },
       "SicherungsauftragAusgabe": {
@@ -7382,8 +7866,18 @@
         "type": "object"
       },
       "StandWidget": {
-        "description": "Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung\n(Kap. 10); ``null``, solange es keinen gibt.",
+        "description": "Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung, und der\nniedrigste Stand der eigenen Vorschau (Kap. 10); beides ``null``, solange es fehlt.",
         "properties": {
+          "niedrigster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tiefpunkt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "stand": {
             "anyOf": [
               {
@@ -7396,7 +7890,8 @@
           }
         },
         "required": [
-          "stand"
+          "stand",
+          "niedrigster"
         ],
         "title": "StandWidget",
         "type": "object"
@@ -7698,6 +8193,30 @@
         ],
         "title": "Teilung",
         "type": "string"
+      },
+      "Tiefpunkt": {
+        "description": "Der niedrigste Stand der Vorschau und sein erster Tag.",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "betrag",
+          "tag"
+        ],
+        "title": "Tiefpunkt",
+        "type": "object"
       },
       "TitelAusgabe": {
         "description": "Ein Titel der Akte (E-59).",
@@ -9218,6 +9737,105 @@
         "title": "VorbelegungAusgabe",
         "type": "object"
       },
+      "VorschauAusgabe": {
+        "description": "Die Vorschau über den Rest des Monats und zwölf volle Monate mit ihrem Rechenweg.",
+        "properties": {
+          "doppelungen": {
+            "items": {
+              "$ref": "#/components/schemas/DoppelungAusgabe"
+            },
+            "title": "Doppelungen",
+            "type": "array"
+          },
+          "fehlende_bestaende": {
+            "description": "Gewählte Konten, die es nicht mehr gibt.",
+            "title": "Fehlende Bestaende",
+            "type": "integer"
+          },
+          "frei_je_monat": {
+            "description": "Einnahmen minus Ausgaben der zwölf vollen Monate, geteilt durch zwölf.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Frei Je Monat",
+            "type": "string"
+          },
+          "leer": {
+            "description": "Es gibt weder Zahlungen noch einen Startbestand.",
+            "title": "Leer",
+            "type": "boolean"
+          },
+          "monate": {
+            "items": {
+              "$ref": "#/components/schemas/MonatAusgabe"
+            },
+            "title": "Monate",
+            "type": "array"
+          },
+          "niedrigster": {
+            "$ref": "#/components/schemas/Tiefpunkt"
+          },
+          "niedrigster_ohne_puffer": {
+            "description": "Niedrigster Stand abzüglich des Puffers.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Niedrigster Ohne Puffer",
+            "type": "string"
+          },
+          "ohne_startbestand": {
+            "description": "Kein Startbestand gewählt; gerechnet ab null.",
+            "title": "Ohne Startbestand",
+            "type": "boolean"
+          },
+          "puffer": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Puffer",
+            "type": "string"
+          },
+          "schritte": {
+            "items": {
+              "$ref": "#/components/schemas/SchrittAusgabe"
+            },
+            "title": "Schritte",
+            "type": "array"
+          },
+          "startbestand": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Startbestand",
+            "type": "string"
+          },
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leer",
+          "stichtag",
+          "startbestand",
+          "ohne_startbestand",
+          "fehlende_bestaende",
+          "puffer",
+          "frei_je_monat",
+          "niedrigster",
+          "niedrigster_ohne_puffer",
+          "monate",
+          "schritte",
+          "doppelungen"
+        ],
+        "title": "VorschauAusgabe",
+        "type": "object"
+      },
       "VorschlagAusgabe": {
         "description": "Zuordnungsvorschlag für eine offene Importzeile (Kap. 8, Schritt 4).\n\n``vorgeschlagene_akte_id`` fehlt, wenn manuell zuzuordnen ist (Kap. 5.3).",
         "properties": {
@@ -10099,6 +10717,54 @@
           "ziele"
         ],
         "title": "ZuordnungsvorschlaegeAusgabe",
+        "type": "object"
+      },
+      "ZusatzEingabe": {
+        "additionalProperties": false,
+        "description": "Eine zusätzliche Zahlung für „Was wäre, wenn“; sie wird nicht gespeichert (Kap. 5.6).",
+        "properties": {
+          "beginn": {
+            "description": "Erste Fälligkeit; der Kalendertag gilt für alle weiteren.",
+            "format": "date",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "betrag": {
+            "description": "In Euro, größer als null.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "ende": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Letzter Tag, an dem noch etwas fällig ist.",
+            "title": "Ende"
+          },
+          "rhythmus": {
+            "$ref": "#/components/schemas/Rhythmus"
+          },
+          "richtung": {
+            "$ref": "#/components/schemas/Postenrichtung"
+          }
+        },
+        "required": [
+          "richtung",
+          "betrag",
+          "rhythmus",
+          "beginn"
+        ],
+        "title": "ZusatzEingabe",
         "type": "object"
       }
     }
@@ -12137,7 +12803,7 @@
     },
     "/api/liquiditaet/dashboard/stand": {
       "get": {
-        "description": "Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung (Kap. 10).\n\nAuch in ``haushalt_gemeinsam`` nur der eigene, nicht der anderer Personen.",
+        "description": "Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung, dazu der\nniedrigste Stand der eigenen Vorschau (Kap. 10).\n\nAuch in ``haushalt_gemeinsam`` nur das Eigene, nicht das anderer Personen.",
         "operationId": "widget_stand_api_liquiditaet_dashboard_stand_get",
         "responses": {
           "200": {
@@ -12152,6 +12818,209 @@
           }
         },
         "summary": "Widget Stand",
+        "tags": [
+          "liquiditaet"
+        ]
+      }
+    },
+    "/api/liquiditaet/einstellung": {
+      "get": {
+        "description": "Puffer, Startbestand und Quellen, dazu alle wählbaren Konten mit ihrem Stand von heute.",
+        "operationId": "zeige_einstellung_api_liquiditaet_einstellung_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinstellungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Zeige Einstellung",
+        "tags": [
+          "liquiditaet"
+        ]
+      },
+      "put": {
+        "description": "Die eigene Einstellung ersetzen.",
+        "operationId": "aendere_einstellung_api_liquiditaet_einstellung_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EinstellungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einstellung",
+        "tags": [
+          "liquiditaet"
+        ]
+      }
+    },
+    "/api/liquiditaet/posten": {
+      "get": {
+        "description": "Die eigenen regelmäßigen Einnahmen und Ausgaben, Einnahmen zuerst.",
+        "operationId": "liste_posten_api_liquiditaet_posten_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PostenAusgabe"
+                  },
+                  "title": "Response Liste Posten Api Liquiditaet Posten Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Posten",
+        "tags": [
+          "liquiditaet"
+        ]
+      },
+      "post": {
+        "description": "Einen Posten anlegen; nur die anlegende Person sieht ihn.",
+        "operationId": "neuer_posten_api_liquiditaet_posten_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostenEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neuer Posten",
+        "tags": [
+          "liquiditaet"
+        ]
+      }
+    },
+    "/api/liquiditaet/posten/{posten_id}": {
+      "delete": {
+        "description": "Einen eigenen Posten löschen.",
+        "operationId": "loesche_einen_posten_api_liquiditaet_posten__posten_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "posten_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Posten Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Einen Posten",
+        "tags": [
+          "liquiditaet"
+        ]
+      },
+      "put": {
+        "description": "Alle Angaben eines eigenen Postens ersetzen.",
+        "operationId": "aendere_einen_posten_api_liquiditaet_posten__posten_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "posten_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Posten Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostenEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Einen Posten",
         "tags": [
           "liquiditaet"
         ]
@@ -12300,6 +13169,70 @@
           }
         },
         "summary": "Aendere Einen Stand",
+        "tags": [
+          "liquiditaet"
+        ]
+      }
+    },
+    "/api/liquiditaet/vorschau": {
+      "get": {
+        "description": "Die eigene Vorschau ab heute über zwölf volle Monate mit Rechenweg.",
+        "operationId": "zeige_vorschau_api_liquiditaet_vorschau_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VorschauAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Zeige Vorschau",
+        "tags": [
+          "liquiditaet"
+        ]
+      }
+    },
+    "/api/liquiditaet/vorschau/was-waere-wenn": {
+      "post": {
+        "description": "Dieselbe Vorschau mit einer zusätzlichen Zahlung. Gespeichert wird nichts.",
+        "operationId": "was_waere_wenn_api_liquiditaet_vorschau_was_waere_wenn_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZusatzEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VorschauAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Was Waere Wenn",
         "tags": [
           "liquiditaet"
         ]

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Routen des Moduls Liquidität unter ``/api/liquiditaet`` (Fachkonzept Kap. 4.5, 10, 11.1;
-E-61, E-62).
+"""Routen der Liquiditätsstände unter ``/api/liquiditaet`` (Fachkonzept Kap. 4.5, 10, 11.1;
+E-61, E-62) und des Dashboard-Widgets.
 
 Liste, Anlegen, Ändern und Löschen der Stände sowie die Abfrage des Dashboard-Widgets
-„jüngster eigener Stand“, das der Import dieser Datei beim Kern anmeldet. Gerechnet wird nichts
-(Kap. 1.2).
+„jüngster eigener Stand“, das der Import dieser Datei beim Kern anmeldet. Die Stände rechnen
+nichts (Kap. 1.2); das Widget zeigt dazu den niedrigsten Stand der Vorschau (E-69), deren Routen
+in ``vorschau_routen`` stehen.
 """
 
 import uuid
@@ -17,14 +18,16 @@ from sqlalchemy.orm import Session
 
 from app.kern.dashboard import REGISTER, Bereich, Widget
 from app.kern.sicherheit import Person, Schluesselbund, schluesselbund_des_benutzers
-from app.kern.web import AngemeldetAbh, PersonAbh, Sitzung
+from app.kern.web import AngemeldetAbh, BlickAbh, PersonAbh, Sitzung
 from app.module.liquiditaet.api.schemas import (
     Angelegt,
     StandAusgabe,
     StandEingabe,
     Standwerte,
     StandWidget,
+    Tiefpunkt,
 )
+from app.module.liquiditaet.rechnung import berechne
 from app.module.liquiditaet.staende import (
     EingabeUngueltigError,
     KeinRechtError,
@@ -157,19 +160,24 @@ def loesche_einen_stand(stand_id: uuid.UUID, session: Sitzung, person: PersonAbh
 
 
 @router.get("/dashboard/stand")
-def widget_stand(session: Sitzung, person: PersonAbh) -> StandWidget:
-    """Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung (Kap. 10).
+def widget_stand(blick: BlickAbh) -> StandWidget:
+    """Widget „Liquidität“: der jüngste eigene Stand, ohne Notiz und ohne Auswertung, dazu der
+    niedrigste Stand der eigenen Vorschau (Kap. 10).
 
-    Auch in ``haushalt_gemeinsam`` nur der eigene, nicht der anderer Personen.
+    Auch in ``haushalt_gemeinsam`` nur das Eigene, nicht das anderer Personen.
     """
-    werte = juengster_eigener_stand(session, person)
-    if werte is None:
-        return StandWidget(stand=None)
+    werte = juengster_eigener_stand(blick.session, blick.person)
+    ergebnis = berechne(blick)
     return StandWidget(
-        stand=Standwerte(
+        stand=None
+        if werte is None
+        else Standwerte(
             stichtag=werte.stichtag,
             pfaendbares_einkommen=werte.pfaendbares_einkommen,
             einmalsumme=werte.einmalsumme,
             quote_insolvenzplan=werte.quote_insolvenzplan,
-        )
+        ),
+        niedrigster=None
+        if ergebnis.leer
+        else Tiefpunkt(betrag=ergebnis.vorschau.niedrigster, tag=ergebnis.vorschau.niedrigster_am),
     )

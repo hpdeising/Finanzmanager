@@ -125,8 +125,9 @@ class Fall:
 
 
 def alle_faelle() -> list[Path]:
-    """Alle YAML-Dateien unter ``tests/golden/<modul>/<sorte>/``."""
-    return sorted(GOLDEN.glob("*/*/*.yaml"))
+    """Alle YAML-Dateien des Moduls Verbindlichkeiten, ``verbindlichkeiten/<sorte>/``. Die anderen
+    Module haben ihr eigenes Format und ihren eigenen Test."""
+    return sorted(GOLDEN.glob("verbindlichkeiten/*/*.yaml"))
 
 
 def kennungen(arten: list[str]) -> list[str]:
