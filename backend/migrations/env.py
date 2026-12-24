@@ -35,6 +35,17 @@ from app.kern.sicherung.modelle import (
     Sicherungsschluessel,
     SicherungsstandZeile,
 )
+from app.module.forderungen.db import (
+    ForderungBestandteil,
+    ForderungDokument,
+    ForderungEreignis,
+    ForderungKonto,
+    ForderungTitel,
+    ForderungWiedervorlage,
+    ForderungZeile,
+    ForderungZinsregel,
+    Schuldner,
+)
 from app.module.konten.db import (
     Bankkonto,
     Budget,
@@ -112,6 +123,15 @@ MODELLE = (
     Budget,
     UmsatzVerknuepfung,
     Umbuchung,
+    Schuldner,
+    ForderungZeile,
+    ForderungKonto,
+    ForderungBestandteil,
+    ForderungZinsregel,
+    ForderungTitel,
+    ForderungEreignis,
+    ForderungDokument,
+    ForderungWiedervorlage,
 )
 
 

@@ -51,6 +51,7 @@ dev = [
 # Module nennen hier das Python-Modul mit allen ihren Anmeldungen beim Kern. Web-API und
 # Wiederherstellung laden sie nur darüber (app/kern/module.py, E-62).
 [project.entry-points."finanzmanager.module"]
+forderungen = "app.module.forderungen.anmeldung"
 konten = "app.module.konten.anmeldung"
 liquiditaet = "app.module.liquiditaet.anmeldung"
 verbindlichkeiten = "app.module.verbindlichkeiten.anmeldung"
@@ -156,12 +157,20 @@ modules = ["app.module.*"]
 name = "Modul Liquidität importiert kein anderes Modul"
 type = "forbidden"
 source_modules = ["app.module.liquiditaet"]
-forbidden_modules = ["app.module.verbindlichkeiten", "app.module.konten"]
+forbidden_modules = [
+    "app.module.verbindlichkeiten",
+    "app.module.konten",
+    "app.module.forderungen",
+]
 
 [[tool.importlinter.contracts]]
 name = "Kein Modul importiert das Modul Liquidität"
 type = "forbidden"
-source_modules = ["app.module.verbindlichkeiten", "app.module.konten"]
+source_modules = [
+    "app.module.verbindlichkeiten",
+    "app.module.konten",
+    "app.module.forderungen",
+]
 forbidden_modules = ["app.module.liquiditaet"]
 
 # Modul Konten (E-68): Zahlungen anderer Module erreicht es nur über app.kern.austausch (E-72).
@@ -169,10 +178,39 @@ forbidden_modules = ["app.module.liquiditaet"]
 name = "Modul Konten importiert kein anderes Modul"
 type = "forbidden"
 source_modules = ["app.module.konten"]
-forbidden_modules = ["app.module.verbindlichkeiten", "app.module.liquiditaet"]
+forbidden_modules = [
+    "app.module.verbindlichkeiten",
+    "app.module.liquiditaet",
+    "app.module.forderungen",
+]
 
 [[tool.importlinter.contracts]]
 name = "Kein Modul importiert das Modul Konten"
 type = "forbidden"
-source_modules = ["app.module.verbindlichkeiten", "app.module.liquiditaet"]
+source_modules = [
+    "app.module.verbindlichkeiten",
+    "app.module.liquiditaet",
+    "app.module.forderungen",
+]
 forbidden_modules = ["app.module.konten"]
+
+# Modul Forderungen (E-70): Es teilt mit den Verbindlichkeiten nur das Rechenwerk.
+[[tool.importlinter.contracts]]
+name = "Modul Forderungen importiert kein anderes Modul"
+type = "forbidden"
+source_modules = ["app.module.forderungen"]
+forbidden_modules = [
+    "app.module.verbindlichkeiten",
+    "app.module.liquiditaet",
+    "app.module.konten",
+]
+
+[[tool.importlinter.contracts]]
+name = "Kein Modul importiert das Modul Forderungen"
+type = "forbidden"
+source_modules = [
+    "app.module.verbindlichkeiten",
+    "app.module.liquiditaet",
+    "app.module.konten",
+]
+forbidden_modules = ["app.module.forderungen"]

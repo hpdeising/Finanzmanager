@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Lesefassung von F-02.docx für das Review; maßgeblich ist die Word-Datei.
+# Neu schreiben: uv run python -m tests.module.forderungen.lesefassung
+
+Hinweis für Sie – nicht mitsenden
+Vor Versand prüfen
+Prüfen Sie den Entwurf vor dem Versand:
+– Stimmen Empfänger, Anschriften, Daten und Beträge?
+– Sind alle Zahlungen erfasst, die bei Ihnen eingegangen sind?
+– Stimmen die Zinsen mit dem überein, was vereinbart ist? Das Programm rechnet nur nach den Zinsregeln, die Sie eingetragen haben.
+– Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
+– Unterschreiben Sie das Schreiben.
+Senden Sie nur das Schreiben auf den folgenden Seiten ab, nicht diese Seite.
+----
+
+{{ absender }}
+
+{{ empfaenger }}
+
+{{ ort }}, {{ datum }}
+Forderungsaufstellung: {{ bezeichnung }}
+Stand: {{ stichtag }}
+{%p if rechtsgrund %}
+Grund der Forderung: {{ rechtsgrund }}
+{%p endif %}
+
+Guten Tag,
+hier ist die Aufstellung der oben genannten Forderung.
+Beträge
+{%p for zeile in bestandteile %}
+– {{ zeile }}
+{%p endfor %}
+{%p if zinszeilen %}
+Zinsen
+{%p for zeile in zinszeilen %}
+– {{ zeile }}
+{%p endfor %}
+{%p endif %}
+{%p if zahlungen %}
+Zahlungen
+{%p for zeile in zahlungen %}
+– {{ zeile }}
+{%p endfor %}
+{%p endif %}
+{%p if verzichte %}
+Erlassen
+{%p for zeile in verzichte %}
+– {{ zeile }}
+{%p endfor %}
+{%p endif %}
+Offen am {{ stichtag }}
+– Hauptforderung: {{ hauptforderung }}
+– Zinsen: {{ zinsen }}
+– Kosten: {{ kosten }}
+Zusammen: {{ offen }}
+{%p if ueberzahlung %}
+Zu viel gezahlt: {{ ueberzahlung }}
+{%p endif %}
+Mit freundlichen Grüßen
+
+
+{{ absender_name }}

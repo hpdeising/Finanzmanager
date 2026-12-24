@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Lesefassung von F-01.docx für das Review; maßgeblich ist die Word-Datei.
+# Neu schreiben: uv run python -m tests.module.forderungen.lesefassung
+
+Hinweis für Sie – nicht mitsenden
+Vor Versand prüfen
+Prüfen Sie den Entwurf vor dem Versand:
+– Stimmen Empfänger, Anschriften, Daten und Beträge?
+– Sind alle Zahlungen erfasst, die bei Ihnen eingegangen sind?
+– Passt der Text zu Ihrer Lage? Ändern Sie ihn, wo nötig.
+– Unterschreiben Sie das Schreiben.
+Senden Sie nur das Schreiben auf den folgenden Seiten ab, nicht diese Seite.
+----
+
+{{ absender }}
+
+{{ empfaenger }}
+
+{{ ort }}, {{ datum }}
+Zahlungserinnerung: {{ bezeichnung }}
+
+Guten Tag,
+zu der oben genannten Forderung sind am {{ stichtag }} noch {{ offen }} offen.
+{%p if zahlbar_bis %}
+Bitte zahlen Sie den offenen Betrag bis zum {{ zahlbar_bis }}.
+{%p else %}
+Bitte zahlen Sie den offenen Betrag.
+{%p endif %}
+{%p if zahlungsweg %}
+Zahlung an: {{ zahlungsweg }}
+{%p endif %}
+Haben Sie inzwischen gezahlt, ist dieses Schreiben erledigt.
+Mit freundlichen Grüßen
+
+
+{{ absender_name }}
