@@ -143,7 +143,7 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, recht: str
     ],
 )
 def test_bestandteil_nur_daten_aenderbar(owner_engine: Engine, spalte: str, erwartet: bool) -> None:
-    """Art und Konto hängen am Ledger (Kap. 4.2, 4.3). Den Betrag ändert seit Migration 0046 nur
+    """Art und Konto hängen am Ledger (Kap. 4.2, 4.3). Den Betrag ändert seit Migration 0049 nur
     das Berichtigen, zusammen mit Storno und Neubuchung."""
     zeilen = katalog(
         owner_engine,

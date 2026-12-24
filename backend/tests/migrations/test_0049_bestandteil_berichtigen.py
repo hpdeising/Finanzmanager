@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Migration 0046: Bestandteil berichtigen (Fachkonzept Kap. 4.1, 4.3).
+"""Migration 0049: Bestandteil berichtigen (Fachkonzept Kap. 4.1, 4.3).
 
 Die Laufzeitrolle darf den Ursprungsbetrag ändern, Konto, Art und Kennung weiter nicht; der
 Rückweg nimmt das Recht zurück und lässt die Daten, wie sie sind.
@@ -35,7 +35,7 @@ def test_recht_und_rueckweg(admin_url: URL) -> None:
             with owner.connect() as verbindung:
                 assert aenderbar(verbindung) == tage | {"ursprungsbetrag"}
             with owner.begin() as verbindung:
-                command.downgrade(alembic_config(verbindung), "0045")
+                command.downgrade(alembic_config(verbindung), "0048")
             with owner.connect() as verbindung:
                 assert aenderbar(verbindung) == tage
             with owner.begin() as verbindung:
