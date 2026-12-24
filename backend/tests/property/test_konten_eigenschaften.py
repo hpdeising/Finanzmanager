@@ -9,6 +9,7 @@ Ausgaben und Eröffnung erklären ihn vollständig.
 
 import secrets
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -21,16 +22,26 @@ from sqlalchemy.orm import Session
 from app.kern.import_ import Format, Richtung, Umsatz
 from app.kern.ledger import Konto, Posting, salden
 from app.kern.sicherheit import Schluesselbund, person
-from app.module.konten.db import Bankkonto, Kategorierichtung, Kontotyp, Umsatzstand, UmsatzZeile
+from app.module.konten.db import (
+    Bankkonto,
+    Kategorierichtung,
+    Kontotyp,
+    Umbuchung,
+    Umsatzstand,
+    UmsatzZeile,
+)
 from app.module.konten.einlesen import lies_ein
+from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError
 from app.module.konten.kategorien import Kategorieteil, kategorienliste
 from app.module.konten.konten import Kontoangaben, aendere_bankkonto, lege_bankkonto_an
 from app.module.konten.monat import monatsuebersicht
 from app.module.konten.umsaetze import (
     Umsatzangaben,
+    bilde_umbuchung,
     entscheide_dublette,
     erfasse_umsatz,
     korrigiere_umsatz,
+    loese_zuordnung,
     setze_kategorien,
     storniere_umsatz,
 )
@@ -190,3 +201,59 @@ def test_kategorien_ergeben_den_betrag_und_die_monatssumme(
         uebersicht = monatsuebersicht(session, person=wer, bund=bund, monat=ANFANG)
         gesamt = uebersicht.ausgaben if ausgabe else uebersicht.einnahmen
         assert gesamt == sum(z.betrag for z in uebersicht.zeilen) == abs(sum(betraege, Decimal(0)))
+
+
+@given(
+    folge=st.lists(
+        st.tuples(
+            st.sampled_from(["umsatz", "umbuchen", "loesen", "stornieren"]),
+            st.sampled_from([0, 1]),
+            st.integers(0, 20),
+        ),
+        max_size=14,
+    )
+)
+@DB_EINSTELLUNGEN
+def test_umbuchungen_gleichen_sich_immer_aus(
+    app_engine: Engine, folge: list[tuple[str, int, int]]
+) -> None:
+    """Kap. 4.2: „Umbuchungen“ steht nach jeder Folge von Schritten auf null, und jeder gebuchte
+    Umsatz ist genau eines: Einnahme oder Ausgabe oder eine Seite einer Umbuchung."""
+    with sitzung_mit_rollback(app_engine) as session:
+        haushalt_id = roh_haushalt(session)
+        benutzer_id = roh_person(session, haushalt_id)
+        bund = Schluesselbund(1, secrets.token_bytes(32))
+        wer = person(session, benutzer_id)
+        konten = [
+            lege_bankkonto_an(session, person=wer, bund=bund, angaben=_angaben(Decimal(0)))
+            for _ in range(2)
+        ]
+        welt = Welt(session, benutzer_id, bund, konten[0])
+        for art, seite, nummer in folge:
+            gebucht = welt.zeilen(Umsatzstand.GEBUCHT)
+            if art == "umsatz":
+                betrag = Decimal(5 if nummer % 2 else -5)
+                erfasse_umsatz(
+                    session,
+                    person=wer,
+                    bund=bund,
+                    konto_id=konten[seite],
+                    angaben=Umsatzangaben(ANFANG, betrag),
+                )
+            elif gebucht:
+                eins, zwei = (gebucht[n % len(gebucht)].id for n in (nummer, nummer // 2))
+                with suppress(NichtMoeglichError, EingabeUngueltigError):
+                    if art == "umbuchen":
+                        bilde_umbuchung(session, person=wer, umsatz_id=eins, gegenumsatz_id=zwei)
+                    elif art == "loesen":
+                        loese_zuordnung(session, person=wer, umsatz_id=eins)
+                    else:
+                        storniere_umsatz(session, person=wer, umsatz_id=eins)
+            rollen = _rollen(session, haushalt_id)
+            assert rollen.get("konten.umbuchung", Decimal(0)) == 0
+            umgebucht = set(session.scalars(select(Umbuchung.abgang_id))) | set(
+                session.scalars(select(Umbuchung.zugang_id))
+            )
+            frei = [z.betrag for z in welt.zeilen(Umsatzstand.GEBUCHT) if z.id not in umgebucht]
+            assert -rollen.get("konten.einnahmen", Decimal(0)) == sum(b for b in frei if b > 0)
+            assert -rollen.get("konten.ausgaben", Decimal(0)) == sum(b for b in frei if b < 0)

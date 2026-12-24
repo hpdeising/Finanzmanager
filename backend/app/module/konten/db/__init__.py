@@ -15,9 +15,11 @@ from app.module.konten.db.modelle import (
     Kategorierichtung,
     Kontotyp,
     Suchfeld,
+    Umbuchung,
     Umsatzimport,
     UmsatzKategorie,
     Umsatzstand,
+    UmsatzVerknuepfung,
     UmsatzZeile,
 )
 from app.module.konten.db.texte import BANKKONTO, KATEGORIE, REGEL, UMSATZ
@@ -39,7 +41,9 @@ __all__ = [
     "Kategorierichtung",
     "Kontotyp",
     "Suchfeld",
+    "Umbuchung",
     "UmsatzKategorie",
+    "UmsatzVerknuepfung",
     "UmsatzZeile",
     "Umsatzimport",
     "Umsatzstand",

@@ -4227,6 +4227,37 @@
         "title": "Fristart",
         "type": "string"
       },
+      "GegenumsatzAusgabe": {
+        "properties": {
+          "bankkonto_id": {
+            "format": "uuid",
+            "title": "Bankkonto Id",
+            "type": "string"
+          },
+          "buchungstag": {
+            "format": "date",
+            "title": "Buchungstag",
+            "type": "string"
+          },
+          "empfohlen": {
+            "title": "Empfohlen",
+            "type": "boolean"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "title": "Umsatz Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "bankkonto_id",
+          "buchungstag",
+          "empfohlen"
+        ],
+        "title": "GegenumsatzAusgabe",
+        "type": "object"
+      },
       "GespraechAusgabe": {
         "properties": {
           "begonnen_am": {
@@ -5549,6 +5580,7 @@
         "type": "object"
       },
       "MonatsuebersichtAusgabe": {
+        "description": "``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``zahlungen``.",
         "properties": {
           "ausgaben": {
             "examples": [
@@ -5587,6 +5619,12 @@
             "title": "Monat",
             "type": "string"
           },
+          "zahlungen": {
+            "$ref": "#/components/schemas/ZahlungenAusgabe"
+          },
+          "zahlungen_vormonat": {
+            "$ref": "#/components/schemas/ZahlungenAusgabe"
+          },
           "zeilen": {
             "items": {
               "$ref": "#/components/schemas/MonatszeileAusgabe"
@@ -5601,7 +5639,9 @@
           "einnahmen",
           "ausgaben",
           "einnahmen_vormonat",
-          "ausgaben_vormonat"
+          "ausgaben_vormonat",
+          "zahlungen",
+          "zahlungen_vormonat"
         ],
         "title": "MonatsuebersichtAusgabe",
         "type": "object"
@@ -5922,6 +5962,34 @@
           "angelegt_am"
         ],
         "title": "OffeneAuslesung",
+        "type": "object"
+      },
+      "OffenerVorschlag": {
+        "properties": {
+          "umbuchungen": {
+            "items": {
+              "$ref": "#/components/schemas/GegenumsatzAusgabe"
+            },
+            "title": "Umbuchungen",
+            "type": "array"
+          },
+          "umsatz": {
+            "$ref": "#/components/schemas/UmsatzAusgabe"
+          },
+          "zahlungen": {
+            "items": {
+              "$ref": "#/components/schemas/ZahlungsvorschlagAusgabe"
+            },
+            "title": "Zahlungen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "umsatz",
+          "umbuchungen",
+          "zahlungen"
+        ],
+        "title": "OffenerVorschlag",
         "type": "object"
       },
       "OffenerVorschlagAusgabe": {
@@ -6277,6 +6345,32 @@
           "vorbelegung"
         ],
         "title": "PruefwertAusgabe",
+        "type": "object"
+      },
+      "QuellenzieleAusgabe": {
+        "properties": {
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "quelle_name": {
+            "title": "Quelle Name",
+            "type": "string"
+          },
+          "ziele": {
+            "items": {
+              "$ref": "#/components/schemas/ZielAusgabe"
+            },
+            "title": "Ziele",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quelle",
+          "quelle_name",
+          "ziele"
+        ],
+        "title": "QuellenzieleAusgabe",
         "type": "object"
       },
       "RatenWidgetZeile": {
@@ -7858,6 +7952,21 @@
         "title": "UebertragungEntfernterEingabe",
         "type": "object"
       },
+      "UmbuchungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "gegenumsatz_id": {
+            "format": "uuid",
+            "title": "Gegenumsatz Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gegenumsatz_id"
+        ],
+        "title": "UmbuchungEingabe",
+        "type": "object"
+      },
       "UmsatzAusgabe": {
         "properties": {
           "bankkonto_id": {
@@ -7972,6 +8081,17 @@
               }
             ],
             "description": "Kategorie nach den Regeln der Person; nur ohne eigene Kategorie."
+          },
+          "zuordnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZuordnungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zahlung in einem anderen Modul oder Umbuchung; sonst Einnahme oder Ausgabe."
           }
         },
         "required": [
@@ -7989,7 +8109,8 @@
           "stand",
           "eigen",
           "kategorien",
-          "vorschlag"
+          "vorschlag",
+          "zuordnung"
         ],
         "title": "UmsatzAusgabe",
         "type": "object"
@@ -8263,6 +8384,16 @@
               }
             ],
             "title": "Von"
+          },
+          "zugehoerigkeit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zugehoerigkeit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "Umsatzsuche",
@@ -8608,6 +8739,108 @@
         ],
         "title": "Verjaehrungsfall",
         "type": "string"
+      },
+      "VerknuepftAusgabe": {
+        "properties": {
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "quelle_name": {
+            "title": "Quelle Name",
+            "type": "string"
+          },
+          "storniert": {
+            "description": "Im anderen Modul gibt es die Buchung nicht mehr.",
+            "title": "Storniert",
+            "type": "boolean"
+          },
+          "ziel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn die Person das Ziel nicht sieht.",
+            "title": "Ziel"
+          }
+        },
+        "required": [
+          "quelle",
+          "quelle_name",
+          "ziel",
+          "storniert"
+        ],
+        "title": "VerknuepftAusgabe",
+        "type": "object"
+      },
+      "VerknuepfungEingabe": {
+        "additionalProperties": false,
+        "description": "Umsatz Zahlungen eines anderen Moduls zuordnen; ohne ``buchung_id`` entsteht sie dort.",
+        "properties": {
+          "quelle": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Quelle",
+            "type": "string"
+          },
+          "teile": {
+            "items": {
+              "$ref": "#/components/schemas/VerknuepfungsteilEingabe"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Teile",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quelle",
+          "teile"
+        ],
+        "title": "VerknuepfungEingabe",
+        "type": "object"
+      },
+      "VerknuepfungsteilEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "description": "Positiv; zusammen der Betrag des Umsatzes.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "buchung_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buchung Id"
+          },
+          "ziel": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Ziel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ziel",
+          "betrag"
+        ],
+        "title": "VerknuepfungsteilEingabe",
+        "type": "object"
       },
       "VermoegenAusgabe": {
         "properties": {
@@ -9334,6 +9567,89 @@
         "title": "ZahlungEintrag",
         "type": "object"
       },
+      "ZahlungenAusgabe": {
+        "description": "Verknüpfte Umsätze, etwa Zahlungen auf Akten; positiv, auch bei Ausgängen.",
+        "properties": {
+          "ausgaenge": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ausgaenge",
+            "type": "string"
+          },
+          "eingaenge": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Eingaenge",
+            "type": "string"
+          }
+        },
+        "required": [
+          "eingaenge",
+          "ausgaenge"
+        ],
+        "title": "ZahlungenAusgabe",
+        "type": "object"
+      },
+      "ZahlungsvorschlagAusgabe": {
+        "properties": {
+          "bezeichnung": {
+            "title": "Bezeichnung",
+            "type": "string"
+          },
+          "buchung_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Schon erfasste Zahlung; sie wird nur verknüpft.",
+            "title": "Buchung Id"
+          },
+          "empfohlen": {
+            "title": "Empfohlen",
+            "type": "boolean"
+          },
+          "gruende": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gruende",
+            "type": "array"
+          },
+          "quelle": {
+            "title": "Quelle",
+            "type": "string"
+          },
+          "quelle_name": {
+            "title": "Quelle Name",
+            "type": "string"
+          },
+          "ziel": {
+            "description": "Kennung des Ziels beim anderen Modul.",
+            "title": "Ziel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quelle",
+          "quelle_name",
+          "ziel",
+          "bezeichnung",
+          "gruende",
+          "empfohlen",
+          "buchung_id"
+        ],
+        "title": "ZahlungsvorschlagAusgabe",
+        "type": "object"
+      },
       "ZeileAusgabe": {
         "description": "Zahlungskandidat (Kap. 8): eine Belastung; ``datum`` ist die Wertstellung nach E-39.",
         "properties": {
@@ -9433,6 +9749,24 @@
         ],
         "title": "Zeilenstatus",
         "type": "string"
+      },
+      "ZielAusgabe": {
+        "properties": {
+          "bezeichnung": {
+            "title": "Bezeichnung",
+            "type": "string"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung",
+          "bezeichnung"
+        ],
+        "title": "ZielAusgabe",
+        "type": "object"
       },
       "Zinsbeginn": {
         "description": "Aktenparameter ``zinsbeginn`` (Kap. 5.1, E-24).",
@@ -9640,6 +9974,61 @@
         "title": "ZugangstokenAusgabe",
         "type": "object"
       },
+      "Zugehoerigkeit": {
+        "enum": [
+          "haushalt",
+          "umbuchung",
+          "verknuepft"
+        ],
+        "title": "Zugehoerigkeit",
+        "type": "string"
+      },
+      "ZuordnungAusgabe": {
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Zugehoerigkeit"
+          },
+          "gegenkonto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gegenkonto Id"
+          },
+          "gegenumsatz_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gegenumsatz Id"
+          },
+          "verknuepft": {
+            "items": {
+              "$ref": "#/components/schemas/VerknuepftAusgabe"
+            },
+            "title": "Verknuepft",
+            "type": "array"
+          }
+        },
+        "required": [
+          "art",
+          "verknuepft",
+          "gegenumsatz_id",
+          "gegenkonto_id"
+        ],
+        "title": "ZuordnungAusgabe",
+        "type": "object"
+      },
       "ZuordnungEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -9662,6 +10051,39 @@
           "betrag"
         ],
         "title": "ZuordnungEingabe",
+        "type": "object"
+      },
+      "ZuordnungsvorschlaegeAusgabe": {
+        "properties": {
+          "umbuchungen": {
+            "items": {
+              "$ref": "#/components/schemas/GegenumsatzAusgabe"
+            },
+            "title": "Umbuchungen",
+            "type": "array"
+          },
+          "zahlungen": {
+            "items": {
+              "$ref": "#/components/schemas/ZahlungsvorschlagAusgabe"
+            },
+            "title": "Zahlungen",
+            "type": "array"
+          },
+          "ziele": {
+            "description": "Alles, was von Hand wählbar ist.",
+            "items": {
+              "$ref": "#/components/schemas/QuellenzieleAusgabe"
+            },
+            "title": "Ziele",
+            "type": "array"
+          }
+        },
+        "required": [
+          "umbuchungen",
+          "zahlungen",
+          "ziele"
+        ],
+        "title": "ZuordnungsvorschlaegeAusgabe",
         "type": "object"
       }
     }
@@ -11492,6 +11914,207 @@
           }
         },
         "summary": "Storniere Einen Umsatz",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/umbuchung": {
+      "post": {
+        "description": "Zwei eigene Umsätze bestätigt als Umbuchung verknüpfen.",
+        "operationId": "bilde_eine_umbuchung_api_konten_umsaetze__umsatz_id__umbuchung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UmbuchungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bilde Eine Umbuchung",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/verknuepfung": {
+      "post": {
+        "description": "Umsatz bestätigt einem anderen Modul zuordnen, etwa als Zahlung auf eine Akte.",
+        "operationId": "verknuepfe_einen_umsatz_api_konten_umsaetze__umsatz_id__verknuepfung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerknuepfungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verknuepfe Einen Umsatz",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/vorschlaege": {
+      "get": {
+        "description": "Wozu ein eigener Umsatz gehören könnte, und alles, was von Hand wählbar ist.",
+        "operationId": "lies_vorschlaege_api_konten_umsaetze__umsatz_id__vorschlaege_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZuordnungsvorschlaegeAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Vorschlaege",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/{umsatz_id}/zuordnung": {
+      "delete": {
+        "description": "Verknüpfung oder Umbuchung lösen; eine Zahlung im anderen Modul bleibt.",
+        "operationId": "loese_eine_zuordnung_api_konten_umsaetze__umsatz_id__zuordnung_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loese Eine Zuordnung",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/vorschlaege": {
+      "get": {
+        "description": "Umsätze ohne Kategorie, die eindeutig zu einer Zahlung oder Umbuchung gehören könnten.",
+        "operationId": "liste_vorschlaege_api_konten_vorschlaege_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OffenerVorschlag"
+                  },
+                  "title": "Response Liste Vorschlaege Api Konten Vorschlaege Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Vorschlaege",
         "tags": [
           "konten"
         ]

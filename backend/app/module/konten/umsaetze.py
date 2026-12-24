@@ -19,6 +19,7 @@ from typing import Final
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from app.kern.austausch import Blick, Teilzuordnung
 from app.kern.import_ import iban_normiert
 from app.kern.ledger import storniere
 from app.kern.sicherheit import Person, Schluesselbund
@@ -43,10 +44,20 @@ from app.module.konten.kategorien import (
     ohne_kategorie,
     ordne_zu,
     regelwerk,
+    sperre_eigene_konten,
     teile_der_umsaetze,
     uebernimm_teile,
+    umgebucht,
+    verknuepft,
+    zugeordnet,
 )
 from app.module.konten.konten import eigenes_konto, geprueft_betrag, konto_sichtbar
+from app.module.konten.verknuepfung import (
+    Zugehoerigkeit,
+    loese_zeile,
+    verbinde,
+    verknuepfe_zeile,
+)
 
 SEITE: Final = 100
 ZAEHLT: Final = (Umsatzstand.GEBUCHT, Umsatzstand.MOEGLICHE_DUBLETTE)
@@ -140,6 +151,7 @@ class Umsatzfilter:
     staende: Collection[Umsatzstand] = ZAEHLT
     kategorie_id: uuid.UUID | None = None
     ohne_kategorie: bool = False
+    zugehoerigkeit: Zugehoerigkeit | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,7 +246,7 @@ def pruefe_offen(konto: Bankkonto) -> None:
 def _eigener(
     session: Session, person: Person, umsatz_id: uuid.UUID
 ) -> tuple[Bankkonto, UmsatzZeile]:
-    """Umsatz eines eigenen Kontos zum Ändern; das Konto ist gesperrt."""
+    """Umsatz eines eigenen Kontos zum Ändern; alle Konten der Person sind gesperrt."""
     konto_id = session.scalar(
         select(UmsatzZeile.bankkonto_id).where(
             UmsatzZeile.id == umsatz_id, UmsatzZeile.haushalt_id == person.haushalt_id
@@ -242,6 +254,7 @@ def _eigener(
     )
     if konto_id is None:
         raise UnbekanntError(str(umsatz_id))
+    sperre_eigene_konten(session, person)
     konto = eigenes_konto(session, person, konto_id)
     zeile = session.get_one(UmsatzZeile, umsatz_id)
     session.refresh(zeile)
@@ -260,9 +273,12 @@ def storniere_umsatz(session: Session, *, person: Person, umsatz_id: uuid.UUID) 
 
 
 def storniere_zeile(session: Session, zeile: UmsatzZeile) -> None:
+    """Eine Verknüpfung oder Umbuchung entfällt; die Zahlung im anderen Modul bleibt, und die
+    andere Seite der Umbuchung ist wieder Einnahme oder Ausgabe."""
     if zeile.stand == Umsatzstand.STORNIERT.value:
         msg = "Der Umsatz ist schon storniert."
         raise NichtMoeglichError(msg)
+    loese_zeile(session, zeile, neu_buchen=False)
     if zeile.buchung_id is not None:
         storniere(session, buchung_id=zeile.buchung_id)
         zeile.buchung_id = None
@@ -280,7 +296,8 @@ def korrigiere_umsatz(
 ) -> uuid.UUID:
     """Einen gebuchten Umsatz stornieren und mit neuen Angaben erfassen. Liefert die neue ID.
 
-    Kategorien gehen mit, soweit sie eindeutig bleiben (``uebernimm_teile``).
+    Kategorien gehen mit, soweit sie eindeutig bleiben (``uebernimm_teile``). Eine Verknüpfung
+    oder Umbuchung entfällt, weil sie für den alten Umsatz bestätigt war.
 
     Raises:
         NichtMoeglichError: wenn der Umsatz nicht gebucht oder das Konto geschlossen ist.
@@ -307,6 +324,47 @@ def setze_kategorien(
     """
     _, zeile = _eigener(session, person, umsatz_id)
     ordne_zu(session, person=person, zeile=zeile, teile=teile)
+
+
+def verknuepfe_umsatz(
+    blick: Blick, *, umsatz_id: uuid.UUID, quelle: str, teile: Sequence[Teilzuordnung]
+) -> None:
+    """Eigenen Umsatz Zahlungen eines anderen Moduls zuordnen, nach Bestätigung (E-68, E-72).
+
+    Raises:
+        UnbekanntError, KeinRechtError: wenn die Person Konto oder Ziel nicht ändern darf.
+        NichtMoeglichError, EingabeUngueltigError: siehe ``verknuepfe_zeile``.
+    """
+    konto, zeile = _eigener(blick.session, blick.person, umsatz_id)
+    verknuepfe_zeile(blick, konto, zeile, quelle, teile)
+
+
+def bilde_umbuchung(
+    session: Session, *, person: Person, umsatz_id: uuid.UUID, gegenumsatz_id: uuid.UUID
+) -> None:
+    """Zwei eigene Umsätze als Umbuchung verknüpfen, nach Bestätigung (E-68).
+
+    Raises:
+        UnbekanntError, KeinRechtError: wenn die Person eines der Konten nicht ändern darf.
+        NichtMoeglichError, EingabeUngueltigError: siehe ``verbinde``.
+    """
+    eins = _eigener(session, person, umsatz_id)
+    verbinde(session, eins, _eigener(session, person, gegenumsatz_id))
+
+
+def loese_zuordnung(session: Session, *, person: Person, umsatz_id: uuid.UUID) -> None:
+    """Verknüpfung oder Umbuchung lösen; danach ist der Umsatz wieder Einnahme oder Ausgabe.
+
+    Eine Zahlung im anderen Modul bleibt.
+
+    Raises:
+        UnbekanntError, KeinRechtError: wenn die Person das Konto nicht ändern darf.
+        NichtMoeglichError: wenn der Umsatz nicht zugeordnet ist.
+    """
+    _, zeile = _eigener(session, person, umsatz_id)
+    if not loese_zeile(session, zeile, neu_buchen=True):
+        msg = "Der Umsatz ist nicht zugeordnet."
+        raise NichtMoeglichError(msg)
 
 
 def entscheide_dublette(
@@ -395,6 +453,14 @@ def umsatzliste(
         )
     if filter_.ohne_kategorie:
         auswahl = auswahl.where(ohne_kategorie())
+    if filter_.zugehoerigkeit is not None:
+        auswahl = auswahl.where(
+            {
+                Zugehoerigkeit.HAUSHALT: ~zugeordnet(),
+                Zugehoerigkeit.UMBUCHUNG: umgebucht(),
+                Zugehoerigkeit.VERKNUEPFT: verknuepft(),
+            }[filter_.zugehoerigkeit]
+        )
     if filter_.von is not None:
         auswahl = auswahl.where(UmsatzZeile.buchungstag >= filter_.von)
     if filter_.bis is not None:
@@ -420,26 +486,46 @@ def umsatzliste(
     )
 
 
+def lies_umsaetze(blick: Blick, umsatz_ids: Sequence[uuid.UUID]) -> tuple[Umsatzdaten, ...]:
+    """Umsätze eigener Konten in der genannten Reihenfolge."""
+    zeilen = {
+        z.id: z
+        for z in blick.session.scalars(
+            select(UmsatzZeile)
+            .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
+            .where(
+                UmsatzZeile.id.in_(umsatz_ids),
+                Bankkonto.eigentuemer_id == blick.person.benutzer_id,
+            )
+        )
+    }
+    daten = [umsatzdaten(blick.bund, zeilen[i], eigen=True) for i in umsatz_ids]
+    return _mit_kategorien(blick.session, blick.person, blick.bund, daten)
+
+
 def _mit_kategorien(
     session: Session, person: Person, bund: Schluesselbund, daten: Sequence[Umsatzdaten]
 ) -> tuple[Umsatzdaten, ...]:
     """Kategorien und, wo keine steht, den Vorschlag nach den Regeln ergänzen."""
-    teile = teile_der_umsaetze(session, [d.id for d in daten])
+    ids = [d.id for d in daten]
+    teile = teile_der_umsaetze(session, ids)
+    offen = set(
+        session.scalars(select(UmsatzZeile.id).where(UmsatzZeile.id.in_(ids), ohne_kategorie()))
+    )
     werk = regelwerk(session, person=person, bund=bund)
     vorschlaege = {
         d.id: regel.kategorie_id
         for d in daten
         if d.eigen
-        and d.stand is Umsatzstand.GEBUCHT
-        and d.id not in teile
+        and d.id in offen
         and (
             regel := werk.finde(
                 d.betrag, {"gegenueber": d.gegenueber, "verwendungszweck": d.verwendungszweck}
             )
         )
     }
-    ids = {t.kategorie_id for liste in teile.values() for t in liste} | set(vorschlaege.values())
-    name = namen(session, bund, ids)
+    benannt = {t.kategorie_id for liste in teile.values() for t in liste}
+    name = namen(session, bund, benannt | set(vorschlaege.values()))
     return tuple(
         replace(
             d,

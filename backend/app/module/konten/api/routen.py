@@ -6,7 +6,7 @@ Antworten mit Daten landen in keinem Zwischenspeicher.
 """
 
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date
@@ -14,6 +14,7 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 
+from app.kern.austausch import Blick, Teilzuordnung
 from app.kern.import_ import (
     Format,
     ImportUngueltigError,
@@ -31,23 +32,30 @@ from app.module.konten.api.schemas import (
     BankkontoEingabe,
     BudgetEingabe,
     Dublettenentscheidung,
+    GegenumsatzAusgabe,
     KategorieAenderung,
     KategorieAusgabe,
     KategorieEingabe,
     KontoAngelegt,
     KontoimportAusgabe,
     MonatsuebersichtAusgabe,
+    OffenerVorschlag,
+    QuellenzieleAusgabe,
     RegelAusgabe,
     RegelEingabe,
     RegelnAngewendet,
     RegelnAnwenden,
     RegelReihenfolge,
+    UmbuchungEingabe,
     UmsatzAusgabe,
     UmsatzEingabe,
     UmsatzKategorien,
     UmsatzlisteAusgabe,
     UmsatzNotiz,
     Umsatzsuche,
+    VerknuepfungEingabe,
+    ZahlungsvorschlagAusgabe,
+    ZuordnungsvorschlaegeAusgabe,
 )
 from app.module.konten.einlesen import importe, lies_ein, nimm_zurueck
 from app.module.konten.fehler import (
@@ -80,14 +88,26 @@ from app.module.konten.monat import monatsuebersicht, setze_budget
 from app.module.konten.umsaetze import (
     SEITE,
     Umsatzangaben,
+    Umsatzdaten,
     Umsatzfilter,
     aendere_notiz,
+    bilde_umbuchung,
     entscheide_dublette,
     erfasse_umsatz,
     korrigiere_umsatz,
+    lies_umsaetze,
+    loese_zuordnung,
     setze_kategorien,
     storniere_umsatz,
     umsatzliste,
+    verknuepfe_umsatz,
+)
+from app.module.konten.verknuepfung import (
+    Gegenumsatz,
+    Quellenvorschlag,
+    offene_vorschlaege,
+    vorschlaege_fuer,
+    zuordnungen,
 )
 
 PFAD: Final = "/api/konten"
@@ -160,6 +180,16 @@ def aendere_ein_konto(konto_id: uuid.UUID, eingabe: BankkontoEingabe, blick: Bli
 # --- Umsätze ----------------------------------------------------------------------------------
 
 
+def _ausgabe(blick: Blick, umsaetze: Sequence[Umsatzdaten]) -> list[UmsatzAusgabe]:
+    art = zuordnungen(blick, [(u.id, u.betrag) for u in umsaetze])
+    return [
+        UmsatzAusgabe.model_validate(
+            asdict(u) | {"zuordnung": asdict(art[u.id]) if u.id in art else None}
+        )
+        for u in umsaetze
+    ]
+
+
 @router.post("/umsaetze/suche")
 def liste_umsaetze(eingabe: Umsatzsuche, blick: BlickAbh) -> UmsatzlisteAusgabe:
     """Umsätze aller sichtbaren Konten, der jüngste zuerst, ohne stornierte und Dubletten."""
@@ -176,11 +206,12 @@ def liste_umsaetze(eingabe: Umsatzsuche, blick: BlickAbh) -> UmsatzlisteAusgabe:
             staende=eingabe.staende,
             kategorie_id=eingabe.kategorie_id,
             ohne_kategorie=eingabe.ohne_kategorie,
+            zugehoerigkeit=eingabe.zugehoerigkeit,
         ),
         seite=eingabe.seite,
     )
     return UmsatzlisteAusgabe(
-        umsaetze=[UmsatzAusgabe.model_validate(asdict(u)) for u in liste.umsaetze],
+        umsaetze=_ausgabe(blick, liste.umsaetze),
         anzahl=liste.anzahl,
         je_seite=SEITE,
         eingaenge=liste.eingaenge,
@@ -266,6 +297,86 @@ def setze_kategorien_eines_umsatzes(
             umsatz_id=umsatz_id,
             teile=[Kategorieteil(t.kategorie_id, t.betrag) for t in eingabe.teile],
         )
+
+
+# --- Zuordnung --------------------------------------------------------------------------------
+
+
+def _zahlungsvorschlag(vorschlag: Quellenvorschlag) -> ZahlungsvorschlagAusgabe:
+    v = vorschlag.vorschlag
+    return ZahlungsvorschlagAusgabe(
+        quelle=vorschlag.quelle,
+        quelle_name=vorschlag.quelle_name,
+        ziel=v.ziel.kennung,
+        bezeichnung=v.ziel.bezeichnung,
+        gruende=list(v.gruende),
+        empfohlen=v.empfohlen,
+        buchung_id=v.buchung_id,
+    )
+
+
+def _gegenumsatz(gegen: Gegenumsatz) -> GegenumsatzAusgabe:
+    return GegenumsatzAusgabe.model_validate(asdict(gegen))
+
+
+@router.get("/vorschlaege")
+def liste_vorschlaege(blick: BlickAbh) -> list[OffenerVorschlag]:
+    """Umsätze ohne Kategorie, die eindeutig zu einer Zahlung oder Umbuchung gehören könnten."""
+    offene = offene_vorschlaege(blick)
+    umsaetze = _ausgabe(blick, lies_umsaetze(blick, [v.umsatz_id for v in offene]))
+    return [
+        OffenerVorschlag(
+            umsatz=umsatz,
+            umbuchungen=[_gegenumsatz(g) for g in v.umbuchungen],
+            zahlungen=[_zahlungsvorschlag(z) for z in v.zahlungen],
+        )
+        for umsatz, v in zip(umsaetze, offene, strict=True)
+    ]
+
+
+@router.get("/umsaetze/{umsatz_id}/vorschlaege")
+def lies_vorschlaege(umsatz_id: uuid.UUID, blick: BlickAbh) -> ZuordnungsvorschlaegeAusgabe:
+    """Wozu ein eigener Umsatz gehören könnte, und alles, was von Hand wählbar ist."""
+    with _fachfehler():
+        v = vorschlaege_fuer(blick, umsatz_id)
+    return ZuordnungsvorschlaegeAusgabe(
+        umbuchungen=[_gegenumsatz(g) for g in v.umbuchungen],
+        zahlungen=[_zahlungsvorschlag(z) for z in v.zahlungen],
+        ziele=[QuellenzieleAusgabe.model_validate(asdict(q)) for q in v.ziele],
+    )
+
+
+@router.post("/umsaetze/{umsatz_id}/verknuepfung", status_code=status.HTTP_204_NO_CONTENT)
+def verknuepfe_einen_umsatz(
+    umsatz_id: uuid.UUID, eingabe: VerknuepfungEingabe, blick: BlickAbh
+) -> None:
+    """Umsatz bestätigt einem anderen Modul zuordnen, etwa als Zahlung auf eine Akte."""
+    with _fachfehler():
+        verknuepfe_umsatz(
+            blick,
+            umsatz_id=umsatz_id,
+            quelle=eingabe.quelle,
+            teile=[Teilzuordnung(t.ziel, t.betrag, t.buchung_id) for t in eingabe.teile],
+        )
+
+
+@router.post("/umsaetze/{umsatz_id}/umbuchung", status_code=status.HTTP_204_NO_CONTENT)
+def bilde_eine_umbuchung(umsatz_id: uuid.UUID, eingabe: UmbuchungEingabe, blick: BlickAbh) -> None:
+    """Zwei eigene Umsätze bestätigt als Umbuchung verknüpfen."""
+    with _fachfehler():
+        bilde_umbuchung(
+            blick.session,
+            person=blick.person,
+            umsatz_id=umsatz_id,
+            gegenumsatz_id=eingabe.gegenumsatz_id,
+        )
+
+
+@router.delete("/umsaetze/{umsatz_id}/zuordnung", status_code=status.HTTP_204_NO_CONTENT)
+def loese_eine_zuordnung(umsatz_id: uuid.UUID, blick: BlickAbh) -> None:
+    """Verknüpfung oder Umbuchung lösen; eine Zahlung im anderen Modul bleibt."""
+    with _fachfehler():
+        loese_zuordnung(blick.session, person=blick.person, umsatz_id=umsatz_id)
 
 
 # --- Kategorien, Regeln, Monatsübersicht ------------------------------------------------------

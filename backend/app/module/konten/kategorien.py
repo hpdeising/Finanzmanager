@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import ColumnElement, delete, exists, func, select
+from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.kern.sicherheit import Person, Schluesselbund
@@ -30,8 +30,10 @@ from app.module.konten.db import (
     Kategorieregel,
     Kategorierichtung,
     Suchfeld,
+    Umbuchung,
     UmsatzKategorie,
     Umsatzstand,
+    UmsatzVerknuepfung,
     UmsatzZeile,
 )
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
@@ -299,12 +301,15 @@ def ordne_zu(
 
     Raises:
         UnbekanntError: wenn eine Kategorie der Person nicht gehört.
-        NichtMoeglichError: wenn der Umsatz nicht gebucht ist.
+        NichtMoeglichError: wenn der Umsatz nicht gebucht, verknüpft oder eine Umbuchung ist.
         EingabeUngueltigError: wenn die Teile nicht den Betrag ergeben, eine Kategorie doppelt
             steht oder nicht zur Richtung passt.
     """
     if zeile.stand != Umsatzstand.GEBUCHT.value:
         msg = "Eine Kategorie bekommt nur ein gebuchter Umsatz."
+        raise NichtMoeglichError(msg)
+    if session.scalar(select(exists().where(UmsatzZeile.id == zeile.id, zugeordnet()))):
+        msg = "Eine Zahlung oder Umbuchung ist keine Einnahme oder Ausgabe und hat keine Kategorie."
         raise NichtMoeglichError(msg)
     if len({t.kategorie_id for t in teile}) != len(teile):
         msg = "Jede Kategorie steht höchstens einmal an einem Umsatz."
@@ -348,6 +353,20 @@ def uebernimm_teile(session: Session, von: UmsatzZeile, nach: UmsatzZeile) -> No
 
 
 # --- Regeln -----------------------------------------------------------------------------------
+
+
+def sperre_eigene_konten(session: Session, person: Person) -> None:
+    """Alle Konten der Person sperren, immer in derselben Reihenfolge.
+
+    Nötig, sobald eine Änderung mehr als ein Konto treffen kann, etwa über eine Umbuchung; zwei
+    Anfragen derselben Person warten sonst aufeinander.
+    """
+    session.execute(
+        select(Bankkonto.id)
+        .where(Bankkonto.eigentuemer_id == person.benutzer_id)
+        .order_by(Bankkonto.id)
+        .with_for_update()
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -412,10 +431,29 @@ def regelwerk(session: Session, *, person: Person, bund: Schluesselbund) -> Rege
     return Regelwerk(regeln)
 
 
+def verknuepft() -> ColumnElement[bool]:
+    """Bedingung für ``UmsatzZeile``: gehört zu einer Buchung eines anderen Moduls."""
+    return exists().where(UmsatzVerknuepfung.umsatz_id == UmsatzZeile.id)
+
+
+def umgebucht() -> ColumnElement[bool]:
+    """Bedingung für ``UmsatzZeile``: eine Seite einer Umbuchung."""
+    return exists().where(
+        or_(Umbuchung.abgang_id == UmsatzZeile.id, Umbuchung.zugang_id == UmsatzZeile.id)
+    )
+
+
+def zugeordnet() -> ColumnElement[bool]:
+    """Bedingung für ``UmsatzZeile``: weder Einnahme noch Ausgabe."""
+    return or_(verknuepft(), umgebucht())
+
+
 def ohne_kategorie() -> ColumnElement[bool]:
-    """Bedingung für ``UmsatzZeile``: gebucht, aber noch ohne Kategorie."""
-    return (UmsatzZeile.stand == Umsatzstand.GEBUCHT.value) & ~exists().where(
-        UmsatzKategorie.umsatz_id == UmsatzZeile.id
+    """Bedingung für ``UmsatzZeile``: Einnahme oder Ausgabe, noch ohne Kategorie."""
+    return and_(
+        UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
+        ~exists().where(UmsatzKategorie.umsatz_id == UmsatzZeile.id),
+        ~zugeordnet(),
     )
 
 
@@ -553,13 +591,7 @@ def wende_an(
     """
     if regel_id is not None:
         _eigene_regel(session, person, regel_id)
-    # Dieselbe Sperre wie bei jeder Änderung an einem Umsatz (``eigenes_konto``).
-    session.execute(
-        select(Bankkonto.id)
-        .where(Bankkonto.eigentuemer_id == person.benutzer_id)
-        .order_by(Bankkonto.id)
-        .with_for_update()
-    )
+    sperre_eigene_konten(session, person)
     treffer = [
         (zeile, regel)
         for zeile, regel in _treffer(session, person, bund)

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -33,6 +33,7 @@ from app.module.konten.kategorien import (
     kategorienliste,
     ohne_kategorie,
     richtung_von,
+    verknuepft,
 )
 from app.module.konten.konten import geprueft_betrag
 
@@ -59,31 +60,62 @@ class Monatszeile:
 
 
 @dataclass(frozen=True, slots=True)
+class Zahlungen:
+    """Mit anderen Modulen verknüpfte Umsätze eines Monats, etwa Zahlungen auf Akten."""
+
+    eingaenge: Decimal
+    ausgaenge: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class Monatsuebersicht:
+    """``einnahmen`` und ``ausgaben`` enthalten weder Umbuchungen noch verknüpfte Zahlungen;
+    die stehen in ``zahlungen``."""
+
     monat: date
     zeilen: tuple[Monatszeile, ...]
     einnahmen: Decimal
     ausgaben: Decimal
     einnahmen_vormonat: Decimal
     ausgaben_vormonat: Decimal
+    zahlungen: Zahlungen
+    zahlungen_vormonat: Zahlungen
 
 
 Schluessel = tuple[uuid.UUID | None, Kategorierichtung]
 
 
-def _summen(session: Session, person: Person, monat: date) -> dict[Schluessel, Decimal]:
-    """Summe je Kategorie und Richtung im Monat, mit positivem Betrag."""
-    im_monat = (
+def _im_monat(person: Person, monat: date) -> tuple[ColumnElement[bool], ...]:
+    return (
         Bankkonto.eigentuemer_id == person.benutzer_id,
         UmsatzZeile.buchungstag.between(monat, monate_spaeter(monat, 1) - timedelta(days=1)),
+        UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
     )
+
+
+def _zahlungen(session: Session, person: Person, monat: date) -> Zahlungen:
+    summen = session.scalars(
+        select(func.sum(UmsatzZeile.betrag))
+        .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
+        .where(*_im_monat(person, monat), verknuepft())
+        .group_by(UmsatzZeile.betrag > 0)
+    ).all()
+    return Zahlungen(
+        eingaenge=sum((s for s in summen if s > 0), Decimal(0)),
+        ausgaenge=-sum((s for s in summen if s < 0), Decimal(0)),
+    )
+
+
+def _summen(session: Session, person: Person, monat: date) -> dict[Schluessel, Decimal]:
+    """Summe je Kategorie und Richtung im Monat, mit positivem Betrag."""
+    im_monat = _im_monat(person, monat)
     eingang = UmsatzZeile.betrag > 0
     summen: dict[Schluessel, Decimal] = defaultdict(Decimal)
     mit = session.execute(
         select(UmsatzKategorie.kategorie_id, eingang, func.sum(UmsatzKategorie.betrag))
         .join(UmsatzZeile, UmsatzZeile.id == UmsatzKategorie.umsatz_id)
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
-        .where(*im_monat, UmsatzZeile.stand == Umsatzstand.GEBUCHT.value)
+        .where(*im_monat)
         .group_by(UmsatzKategorie.kategorie_id, eingang)
     )
     for kategorie_id, _, summe in mit:
@@ -155,6 +187,8 @@ def monatsuebersicht(
         ausgaben=summe(jetzt, Kategorierichtung.AUSGABE),
         einnahmen_vormonat=summe(vorher, Kategorierichtung.EINNAHME),
         ausgaben_vormonat=summe(vorher, Kategorierichtung.AUSGABE),
+        zahlungen=_zahlungen(session, person, monat),
+        zahlungen_vormonat=_zahlungen(session, person, monate_spaeter(monat, -1)),
     )
 
 
