@@ -49,4 +49,5 @@ def test_skript_kennt_genau_diese_schritte_und_jedes_modul() -> None:
     haushalt = skript[skript.index("def haushalt(") : skript.index("def zweite_person(")]
     assert "_rufe_kurse_ab(ich, papier)" in haushalt
     assert "_lies_auszug_ein(ich)" in haushalt
+    assert "_rufe_dollarkurs_ab(ich, " in haushalt
     assert "/auszug/vorschau" in stand

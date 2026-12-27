@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Texte zum Depot (Fachkonzept E-71).
 import type { Schemas } from "../../kern/api/client";
-import { formatiereBetrag, formatiereZahl } from "../../kern/geld";
+import { formatiereDatum } from "../../kern/datum";
+import { formatiereBetrag, formatiereFremdbetrag, formatiereZahl } from "../../kern/geld";
 
 export type Depotdaten = Schemas["DepotAusgabe"];
 export type DepotKurz = Schemas["DepotKurz"];
@@ -45,14 +46,41 @@ export const KURSHERKUNFT: Record<Schemas["Kursherkunft"], string> = {
   quelle: "abgerufen",
 };
 
+type Umrechnung = Schemas["UmrechnungAusgabe"];
+
+/** Britische Kurse stehen oft in Pence; das Kürzel dafür kennt kaum jemand. */
+export const waehrungstext = (waehrung: string) =>
+  waehrung.toUpperCase() === "GBX" ? "GBX (Pence)" : waehrung;
+
+/** "141,00 USD, umgerechnet zum EZB-Kurs vom 23.12.2026" (Fachkonzept E-75) */
+export const umrechnungstext = (u: Umrechnung) =>
+  `${formatiereFremdbetrag(u.kurs, waehrungstext(u.waehrung))}, umgerechnet zum EZB-Kurs vom ${formatiereDatum(u.tag)}`;
+
+/** Die Umrechnung des geltenden Kurses; gilt ein anderer, gehört sie zu `abweichend`. */
+export const geltendeUmrechnung = (kurs: Kurs): string | null =>
+  kurs.umrechnung !== null && kurs.herkunft === "quelle" ? umrechnungstext(kurs.umrechnung) : null;
+
+export const VORLAEUFIG_UMGERECHNET =
+  "Vorläufig umgerechnet: Für diesen Tag gab es noch keinen Wechselkurs. Der nächste Abruf rechnet neu.";
+export const KANN_ABWEICHEN =
+  "Ein umgerechneter Kurs kann leicht von der App deiner Bank abweichen.";
+
 /** Was an einem Kurs auffällt (Fachkonzept Kap. 5.7, E-73). */
 export const kurshinweise = (kurs: Kurs): string[] => [
   ...(kurs.vorlaeufig ? ["Vorläufiger Kurs: Beim Abruf lief der Tag noch."] : []),
+  ...(kurs.umrechnung?.vorlaeufig && kurs.herkunft === "quelle" ? [VORLAEUFIG_UMGERECHNET] : []),
   ...(kurs.sprung
     ? ["Auffälliger Sprung gegenüber dem Kurs davor. Prüfe, ob er stimmt oder eine Teilung fehlt."]
     : []),
   ...(kurs.abweichend !== null
-    ? [`Deine Quelle nennt für diesen Tag ${formatiereBetrag(kurs.abweichend)}.`]
+    ? [
+        `Deine Quelle nennt für diesen Tag ${[
+          formatiereBetrag(kurs.abweichend),
+          kurs.umrechnung && umrechnungstext(kurs.umrechnung),
+        ]
+          .filter(Boolean)
+          .join(" · ")}.`,
+      ]
     : []),
 ];
 

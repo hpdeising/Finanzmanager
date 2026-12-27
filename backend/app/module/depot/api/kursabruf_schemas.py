@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Schemas des Kursabrufs (Fachkonzept Kap. 4.5, 5.7, 11.1; E-73).
+"""Schemas des Kursabrufs (Fachkonzept Kap. 4.5, 5.7, 11.1; E-73, E-75).
 
 Den API-Schlüssel gibt es nur in der Eingabe; keine Antwort enthält ihn, auch nicht gekürzt.
 """
@@ -10,6 +10,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.web import Dezimaltext
+from app.module.depot.api.schemas import UmrechnungAusgabe
 from app.module.depot.db import Quellenart
 from app.module.depot.kursabruf.einrichtung import (
     HOECHSTLAENGE_KENNUNG,
@@ -67,6 +68,7 @@ class KursabrufPapier(BaseModel):
     kennung: str | None
     kennung_name: str | None
     boersenplatz: str | None
+    waehrung: str | None = Field(description="Währung beim Zuordnen; fehlt ohne Zuordnung.")
 
 
 class KursabrufAusgabe(BaseModel):
@@ -74,6 +76,7 @@ class KursabrufAusgabe(BaseModel):
 
     eingeschaltet: bool
     feste_adressen: list[KursquelleAdresse]
+    ezb_adresse: str = Field(description="Woher die Wechselkurse für fremde Währungen kommen.")
     papiere: list[KursabrufPapier] = Field(description="Leer, solange der Abruf aus ist.")
     quelle: Quellenart | None = None
     adresse: str | None = Field(default=None, description="Nur bei einer eigenen Adresse.")
@@ -87,6 +90,9 @@ class KursabrufAusgabe(BaseModel):
         default=False, description="Heute wurde noch nicht abgerufen; beim Öffnen ist es dran."
     )
     letzter: LetzterAbruf | None = None
+    ezb_zugestimmt: bool = Field(
+        default=False, description="Ob das Programm Wechselkurse bei der EZB laden darf."
+    )
 
 
 class KurssucheEingabe(_Eingabe):
@@ -115,15 +121,25 @@ class KurstestAusgabe(BaseModel):
     name: str | None
     boersenplatz: str | None
     waehrung: str
-    tag: date
-    kurs: Dezimaltext
+    tag: date | None
+    kurs: Dezimaltext | None = Field(description="Kurs in Euro.")
+    vorlaeufig: bool
+    umrechnung: UmrechnungAusgabe | None
     andere_isin: bool = Field(description="Die Quelle nennt zur Kennung eine andere ISIN.")
+    zustimmung_noetig: bool = Field(
+        description="Vor dem ersten Laden der Wechselkurse muss die Person zustimmen; bis dahin"
+        " fehlen Tag und Kurs."
+    )
 
 
 class KurskennungEingabe(_Eingabe):
     """Zuordnung, wie „Kurs testen“ sie gezeigt hat."""
 
-    kennung: str = Field(min_length=1, max_length=HOECHSTLAENGE_KENNUNG)
+    kennung: str | None = Field(
+        min_length=1,
+        max_length=HOECHSTLAENGE_KENNUNG,
+        description="Fehlt nur, wenn eine eigene Adresse mit der ISIN auskommt.",
+    )
     waehrung: str = Field(max_length=10)
     name: str | None = Field(default=None, max_length=HOECHSTLAENGE_NAME)
     boersenplatz: str | None = Field(default=None, max_length=HOECHSTLAENGE_NAME)
@@ -146,3 +162,4 @@ class AbrufAusgabe(BaseModel):
     verworfen: int = Field(description="Kurse aus der Zukunft, von null oder negative.")
     unlesbar: int = Field(description="Übersprungene Einträge ohne lesbares Datum oder Kurs.")
     meldung: str | None = Field(description="Warum der Abruf angehalten hat.")
+    ezb_meldung: str | None = Field(description="Wenn die Wechselkurse nicht zu laden waren.")

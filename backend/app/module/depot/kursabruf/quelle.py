@@ -18,7 +18,6 @@ from app.kern.zeit import tag_von
 from app.module.depot.db import Quellenart
 from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError, nur_kursabruffehler
 
-EURO: Final = "EUR"
 UNIX_AB: Final = 10**8
 UNIX_BIS: Final = 10**10
 _ZAHL: Final = re.compile(r"-?[0-9]{1,20}(\.[0-9]{1,20})?")
@@ -41,6 +40,8 @@ class Quellenzugang:
     adresse: str = field(repr=False)
     schluessel: str | None = field(repr=False)
     fundstellen: Fundstellen | None = None
+    ezb: bool = field(default=False, compare=False)
+    """Ob die Person dem Laden der Wechselkurse zugestimmt hat (E-75)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +70,8 @@ class Tageskurs:
 
     tag: date
     kurs: Decimal
-    waehrung: str = EURO
+    waehrung: str | None = None
+    """Fehlt, wenn die Antwort keine nennt; dann gilt die der Kennung (E-75)."""
 
 
 @dataclass(frozen=True, slots=True)

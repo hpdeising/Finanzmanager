@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Absenden } from "../../kern/formular";
 import { Meldung } from "../../kern/Meldung";
+import type { Kursabrufstand } from "./abruf";
 import { Auszugskuerzel } from "./Auszugskuerzel";
 import { Auszugsvorschau } from "./Auszugsvorschau";
 import { alsBase64, Dateifeld } from "./Datei";
@@ -33,7 +34,7 @@ export function Auszug({
   const [inhalt, setInhalt] = useState("");
   const [vorschau, setVorschau] = useState<Vorschau | null>(null);
   const [papiere, setPapiere] = useState(NOCH_KEINE_WERTPAPIERE);
-  const [kannSuchen, setKannSuchen] = useState(false);
+  const [kursabruf, setKursabruf] = useState<Kursabrufstand | null>(null);
   const [zuordnen, setZuordnen] = useState(false);
   const [anzahl, setAnzahl] = useState<number | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -70,7 +71,7 @@ export function Auszug({
       const roh = await alsBase64(gewaehlt).catch(() => "");
       setInhalt(roh);
       const [neu, abruf] = await Promise.all([lies(roh), api.GET("/api/depot/kursabruf")]);
-      setKannSuchen(abruf.data?.kann_suchen ?? false);
+      setKursabruf(abruf.data ?? null);
       setZuordnen(neu?.kuerzel.some((k) => k.wertpapier_id === null) ?? false);
     },
     [lies],
@@ -124,7 +125,7 @@ export function Auszug({
         kuerzel={vorschau.kuerzel}
         vorlage={vorlage}
         papiere={papiere}
-        kannSuchen={kannSuchen}
+        kursabruf={kursabruf}
         laeuft={laeuft}
         geaendert={async (kuerzel, id) => {
           await ladePapiere();

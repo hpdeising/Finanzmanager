@@ -29,14 +29,19 @@ from app.module.depot.db import (
 )
 from app.module.depot.depots import eigenes_wertpapier
 from app.module.depot.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
-from app.module.depot.kursabruf import eodhd
+from app.module.depot.kursabruf import eodhd, offen
 from app.module.depot.kursabruf.eigene import pruefe_fundstelle, pruefe_vorlage
-from app.module.depot.kursabruf.quelle import EURO, Fundstellen, Quellenzugang
+from app.module.depot.kursabruf.fehler import KursabrufError
+from app.module.depot.kursabruf.quelle import Fundstellen, Quellenzugang
+from app.module.depot.kursabruf.umrechnung import EURO, gepruefte_waehrung
 
 HOECHSTLAENGE_SCHLUESSEL: Final = 4000
 HOECHSTLAENGE_KENNUNG: Final = 100
 HOECHSTLAENGE_NAME: Final = 300
 NICHT_EINGERICHTET: Final = "Der Kursabruf ist nicht eingeschaltet."
+ZUSTIMMUNG_FEHLT: Final = (
+    "Bestätige zuerst, dass das Programm Wechselkurse bei der Europäischen Zentralbank laden darf."
+)
 SCHLUESSEL_NICHT_LESBAR: Final = (
     "Der gespeicherte Zugang ist nicht lesbar. Entferne den Kursabruf und richte ihn neu ein."
 )
@@ -56,21 +61,24 @@ class Quellenangaben:
 
 @dataclass(frozen=True, slots=True)
 class Kennungsangaben:
-    """Kennung eines Wertpapiers, wie „Kurs testen“ sie gezeigt hat."""
+    """Kennung eines Wertpapiers und seine Währung, wie „Kurs testen“ sie gezeigt hat. Die
+    Kennung fehlt, wenn eine eigene Adresse mit der ISIN auskommt (E-75)."""
 
-    kennung: str = field(repr=False)
+    kennung: str | None = field(repr=False)
     waehrung: str
     name: str | None = field(default=None, repr=False)
     boersenplatz: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "kennung", gepruefte_kennung(self.kennung))
+        if self.kennung is not None:
+            object.__setattr__(self, "kennung", gepruefte_kennung(self.kennung))
         for name in ("name", "boersenplatz"):
             text = " ".join((getattr(self, name) or "").split())[:HOECHSTLAENGE_NAME]
             object.__setattr__(self, name, text or None)
-        if self.waehrung != EURO:
-            msg = "Zuordnen lassen sich nur Kennungen mit Kursen in Euro."
-            raise EingabeUngueltigError(msg)
+        try:
+            object.__setattr__(self, "waehrung", gepruefte_waehrung(self.waehrung))
+        except KursabrufError as fehler:
+            raise EingabeUngueltigError(str(fehler)) from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +88,7 @@ class Kennung:
     kennung: str | None = field(repr=False)
     name: str | None = field(repr=False)
     boersenplatz: str | None = field(repr=False)
+    waehrung: str
 
 
 def gepruefte_kennung(eingabe: str) -> str:
@@ -207,6 +216,23 @@ def aendere_fundstellen(
     return zeile
 
 
+def stimme_wechselkursen_zu(
+    session: Session, *, benutzer_id: uuid.UUID, zeitpunkt: datetime
+) -> KursquelleZeile:
+    """Festhalten, dass die Person dem Laden der Wechselkurse bei der EZB zugestimmt hat (E-75).
+
+    Raises:
+        NichtMoeglichError: ohne eingeschalteten Abruf.
+    """
+    zeile = session.get(KursquelleZeile, benutzer_id)
+    if zeile is None:
+        raise NichtMoeglichError(NICHT_EINGERICHTET)
+    if zeile.ezb_seit is None:
+        zeile.ezb_seit = zeile.geaendert_am = zeitpunkt
+        session.flush()
+    return zeile
+
+
 def entferne(session: Session, benutzer_id: uuid.UUID) -> None:
     """Schlüssel und Einstellungen löschen; Kurse und Kennungen bleiben."""
     session.execute(delete(KursquelleZeile).where(KursquelleZeile.benutzer_id == benutzer_id))
@@ -234,6 +260,7 @@ def zugang_der_person(
         adresse=adresse or eodhd.ADRESSE,
         schluessel=schluessel,
         fundstellen=fundstellen_von(zeile),
+        ezb=zeile.ezb_seit is not None,
     )
 
 
@@ -267,16 +294,26 @@ def ordne_zu(
     angaben: Kennungsangaben,
 ) -> None:
     """Kennung eines eigenen Wertpapiers bei der Quelle setzen; eine vorhandene wird ersetzt.
+    Ändert sie sich oder ihre Währung, entfallen noch nicht umgerechnete Kurse (E-75).
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
-        NichtMoeglichError: bei einer Anleihe.
+        NichtMoeglichError: bei einer Anleihe und bei fremder Währung ohne Zustimmung zu den
+            Wechselkursen.
     """
     papier = eigenes_wertpapier(session, person, wertpapier_id)
     if papier.art == Wertpapierart.ANLEIHE.value:
         msg = "Für Anleihen gibt es keinen Kursabruf, weil dort Kurse in Prozent gelten."
         raise NichtMoeglichError(msg)
+    abruf = session.get(KursquelleZeile, person.benutzer_id)
+    if angaben.waehrung != EURO and (abruf is None or abruf.ezb_seit is None):
+        raise NichtMoeglichError(ZUSTIMMUNG_FEHLT)
     zeile = _kennungszeile(session, papier.id, quelle)
+    if zeile is not None and (
+        zeile.waehrung != angaben.waehrung
+        or lies_texte(bund, KURSKENNUNG, zeile)["kennung"] != angaben.kennung
+    ):
+        offen.verwirf(session, papier.id)
     if zeile is None:
         zeile = KurskennungZeile(id=uuid.uuid4(), wertpapier_id=papier.id, quelle=quelle.value)
         session.add(zeile)
@@ -286,6 +323,8 @@ def ordne_zu(
         "boersenplatz": angaben.boersenplatz,
     }
     setze_texte(bund, KURSKENNUNG, zeile, texte)
+    zeile.schluesselversion = bund.version  # auch ohne Texte, wenn nur die Währung gespeichert ist
+    zeile.waehrung = angaben.waehrung
     session.flush()
 
 
@@ -299,6 +338,7 @@ def loesche_zuordnung(
     zeile = _kennungszeile(session, papier.id, quelle)
     if zeile is None:
         raise UnbekanntError(str(wertpapier_id))
+    offen.verwirf(session, papier.id)
     session.delete(zeile)
     session.flush()
 
@@ -323,5 +363,5 @@ def kennungen(
             None if texte[s] is NICHT_LESBAR else cast("str | None", texte[s])
             for s in ("kennung", "name", "boersenplatz")
         )
-        ergebnis[zeile.wertpapier_id] = Kennung(kennung, name, platz)
+        ergebnis[zeile.wertpapier_id] = Kennung(kennung, name, platz, zeile.waehrung)
     return ergebnis

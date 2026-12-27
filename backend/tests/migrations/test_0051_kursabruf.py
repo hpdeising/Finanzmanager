@@ -28,9 +28,9 @@ from tests.migrations.test_0043_konten import TEXT
 from tests.migrations.test_0048_depot import Anlage
 
 AENDERBAR = {
-    "kursquelle": "abruf_am abruf_ergebnis abruf_offen abruf_tag adresse geaendert_am pfad_kurs"
-    " pfad_tag pfad_waehrung quelle schluessel schluesselversion",
-    "kurs_kennung": "boersenplatz kennung name schluesselversion",
+    "kursquelle": "abruf_am abruf_ergebnis abruf_offen abruf_tag adresse ezb_seit geaendert_am"
+    " pfad_kurs pfad_tag pfad_waehrung quelle schluessel schluesselversion",
+    "kurs_kennung": "boersenplatz kennung name schluesselversion waehrung",
 }
 PFADE = {"pfad_tag": "tag", "pfad_kurs": "kurs", "pfad_waehrung": "waehrung"}
 
@@ -107,6 +107,7 @@ def test_kennung_je_quelle_einmal(anlage: Anlage) -> None:
         "wertpapier_id": anlage.papier,
         "kennung": TEXT,
         "schluesselversion": 1,
+        "waehrung": "EUR",
     }
     for quelle in ("eodhd", "eigene"):
         _fuege_ein(anlage.sitzung, "kurs_kennung", werte | {"quelle": quelle})

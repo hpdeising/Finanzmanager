@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Kursabruf einrichten, Wertpapiere zuordnen, Kurse holen (Fachkonzept Kap. 5.7, 11.1; E-73).
+// Kursabruf einrichten, Wertpapiere zuordnen, Kurse holen (Fachkonzept Kap. 5.7, 11.1; E-73, E-75).
 // Standardmäßig aus; jede Person schaltet ihn nur für sich ein, mit ihrem Passwort und ihrem
 // eigenen Zugang. Den API-Schlüssel gibt der Server nie zurück.
 //
@@ -10,13 +10,20 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, formatiereZeitpunkt } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Auswahl, Knopf, Textfeld } from "../../kern/formular";
-import { formatiereBetrag } from "../../kern/geld";
+import { formatiereBetrag, formatiereZahl } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import { useSenden } from "../../kern/senden";
-import { abruffehler, type Kursabrufstand } from "./abruf";
+import { abruffehler, ohneZustimmung, type Kursabrufstand } from "./abruf";
 import { Depotkopf } from "./Kopf";
-import { NICHT_LESBAR } from "./texte";
+import {
+  KANN_ABWEICHEN,
+  NICHT_LESBAR,
+  umrechnungstext,
+  VORLAEUFIG_UMGERECHNET,
+  waehrungstext,
+} from "./texte";
+import { Wechselkurshinweis } from "./Wechselkurse";
 
 type Quelle = Schemas["Quellenart"];
 type Fundstellen = Schemas["KursFundstellen"];
@@ -45,6 +52,8 @@ const STAND: Record<Schemas["Abrufstand"], string> = {
   anleihe: "Anleihe, kein Abruf",
   fehler: "Nicht abgerufen",
   offen: "Fehlt noch",
+  nicht_umgerechnet: "Noch nicht umgerechnet",
+  ohne_zustimmung: "Zustimmung zu Wechselkursen fehlt",
 };
 
 function Angabe({ name, wert }: { name: string; wert: string }) {
@@ -90,7 +99,7 @@ function Fundstellenfelder({
       <Textfeld
         id="k-waehrung"
         label="Fundstelle der Währung"
-        hinweis="Dort muss EUR stehen; andere Währungen lehnt das Programm ab."
+        hinweis="Dort steht das Kürzel aus drei Buchstaben, etwa EUR oder USD. Kurse in fremder Währung rechnet das Programm in Euro um."
         wert={wert.waehrung}
         setWert={(waehrung) => setWert({ ...wert, waehrung })}
         maxLength={200}
@@ -99,7 +108,7 @@ function Fundstellenfelder({
   );
 }
 
-function WasGesendetWird({ ziel }: { ziel: string | null }) {
+function WasGesendetWird({ ziel, ezb }: { ziel: string | null; ezb: string }) {
   // Kein Live-Bereich: Sonst läse ein Screenreader jede Änderung der Adresse vor.
   return (
     <div className="kern-alert kern-alert--info" role="note" aria-labelledby="k-daten">
@@ -123,6 +132,12 @@ function WasGesendetWird({ ziel }: { ziel: string | null }) {
         <p className="kern-body">
           Der Anbieter erfährt die Kennung oder die ISIN deiner Wertpapiere, den abgefragten
           Zeitraum und deine IP-Adresse. Stückzahlen, Beträge und Namen werden nicht gesendet.
+        </p>
+        <p className="kern-body">
+          Hast du Wertpapiere mit Kursen in fremder Währung, lädt das Programm Wechselkurse der
+          Europäischen Zentralbank (EZB) von <strong className="fm-adresse">{ezb}</strong>. Sie
+          erfährt nur deine IP-Adresse, keine Wertpapiere und keine Währung. Vor dem ersten Mal
+          fragt dich das Programm.
         </p>
         <p className="kern-body">
           Es gelten die Bedingungen des Anbieters, auch dafür, wie oft du abfragen darfst, was du
@@ -218,7 +233,7 @@ function Einschalten({
           maxLength={4000}
         />
       )}
-      <WasGesendetWird ziel={ziel} />
+      <WasGesendetWird ziel={ziel} ezb={stand.ezb_adresse} />
       <div className="kern-form-input">
         <label className="kern-label" htmlFor="k-passwort">
           Dein Passwort für den Finanzmanager
@@ -279,14 +294,20 @@ function Trefferliste({
     <section aria-label="Treffer" className="kern-stack">
       <p className="kern-body" role="status">
         {treffer.length === 1 ? "Ein Treffer." : `${treffer.length} Treffer.`} Wähle den Börsenplatz,
-        dessen Kurse du haben willst. Übernehmen lassen sich nur Kurse in Euro.
+        dessen Kurse du haben willst. Treffer in Euro stehen oben; Kurse in anderen Währungen rechnet
+        das Programm um.
       </p>
       <ul className="fm-eintraege">
         {treffer.map((t) => (
           <li key={t.kennung} className="fm-stapel-eng">
             <span className="fm-fett fm-umbruch">{t.name ?? t.kennung}</span>
             <p className="fm-klein fm-leise fm-umbruch">
-              {[t.kennung, t.boersenplatz && `Börsenplatz ${t.boersenplatz}`, t.waehrung, t.isin]
+              {[
+                t.kennung,
+                t.boersenplatz && `Börsenplatz ${t.boersenplatz}`,
+                t.waehrung && waehrungstext(t.waehrung),
+                t.isin,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -301,15 +322,41 @@ function Trefferliste({
 }
 
 function Probeanzeige({ probe }: { probe: Probe }) {
+  const { umrechnung } = probe;
   return (
     <section aria-label="Ergebnis des Tests" className="kern-stack" role="status">
       <dl className="kern-description-list">
         <Angabe name="Name" wert={probe.name ?? "nennt die Quelle nicht"} />
         <Angabe name="Börsenplatz" wert={probe.boersenplatz ?? "nennt die Quelle nicht"} />
-        <Angabe name="Datum" wert={formatiereDatum(probe.tag)} />
-        <Angabe name="Kurs" wert={formatiereBetrag(probe.kurs)} />
-        <Angabe name="Währung" wert={probe.waehrung} />
+        <Angabe name="Währung" wert={waehrungstext(probe.waehrung)} />
+        {probe.tag !== null && <Angabe name="Datum" wert={formatiereDatum(probe.tag)} />}
+        {probe.kurs !== null && (
+          <Angabe
+            name="Kurs"
+            wert={[formatiereBetrag(probe.kurs), umrechnung && umrechnungstext(umrechnung)]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+        )}
+        {umrechnung && (
+          <Angabe
+            name="Wechselkurs"
+            wert={`1 € = ${formatiereZahl(umrechnung.referenzkurs)} ${umrechnung.waehrung === "GBX" ? "GBP" : umrechnung.waehrung}`}
+          />
+        )}
       </dl>
+      {umrechnung && (
+        <p className="kern-body">
+          {umrechnung.vorlaeufig && `${VORLAEUFIG_UMGERECHNET} `}
+          {KANN_ABWEICHEN}
+        </p>
+      )}
+      {umrechnung?.waehrung === "GBP" && (
+        <p className="kern-body">
+          Kurse aus London stehen oft in Pence. Ist dieser Kurs rund hundertmal so hoch wie in der
+          App deiner Bank, nimm eine andere Kennung.
+        </p>
+      )}
       {probe.andere_isin && (
         <p className="kern-body fm-fett">
           Achtung: Die Quelle nennt zu dieser Kennung eine andere ISIN. Prüfe, ob es dasselbe
@@ -336,6 +383,11 @@ function Zuordnung({
   const { fehler, setFehler, laeuft: speichert, sende } = useSenden(fertig);
   const gesperrt = laeuft !== null || speichert;
   const passt = getestet?.kennung === kennung.trim() ? getestet : null;
+  const erfolgreich = passt !== null && passt.probe.kurs !== null;
+  // Ohne Kennung gibt es nur etwas zu speichern, wenn die Quelle eine andere Währung nennt.
+  const kannSpeichern =
+    stand.braucht_kennung ||
+    (passt !== null && passt.probe.waehrung !== (papier.waehrung ?? "EUR"));
 
   async function suche() {
     setLaeuft("suche");
@@ -347,8 +399,7 @@ function Zuordnung({
     setFehler(data ? null : fehlertext(error));
   }
 
-  async function teste(ereignis: FormEvent) {
-    ereignis.preventDefault();
+  async function teste() {
     const gefragt = kennung.trim();
     setLaeuft("test");
     const { data, error } = await api.POST("/api/depot/kursabruf/test", {
@@ -360,7 +411,13 @@ function Zuordnung({
   }
 
   return (
-    <form className="kern-stack" onSubmit={(e) => void teste(e)}>
+    <form
+      className="kern-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void teste();
+      }}
+    >
       {stand.kann_suchen && (
         <>
           <p className="kern-body">
@@ -399,38 +456,43 @@ function Zuordnung({
       ) : (
         <p className="kern-body">
           Deine Adresse findet das Wertpapier über die ISIN {papier.isin}. Eine Zuordnung braucht es
-          nicht.
+          nur bei Kursen in fremder Währung: Dann speicherst du nach dem Test die Währung.
         </p>
       )}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {passt && <Probeanzeige probe={passt.probe} />}
+      {passt?.probe.zustimmung_noetig && (
+        <Wechselkurshinweis adresse={stand.ezb_adresse} zugestimmt={() => void teste()} />
+      )}
       <div className="fm-aktionen">
         <button type="submit" className="kern-btn kern-btn--secondary" disabled={gesperrt}>
           <span className="kern-label">
             {laeuft === "test" ? "Kurs wird getestet …" : "Kurs testen"}
           </span>
         </button>
-        {stand.braucht_kennung && (
+        {kannSpeichern && (
           <button
             type="button"
             className="kern-btn kern-btn--primary"
-            disabled={gesperrt || !passt}
+            disabled={gesperrt || !erfolgreich}
             onClick={() => {
               if (!passt) return;
               const { name, boersenplatz, waehrung } = passt.probe;
               void sende(
                 api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
                   params: { path: { wertpapier_id: papier.wertpapier_id } },
-                  body: { kennung: passt.kennung, waehrung, name, boersenplatz },
+                  body: { kennung: passt.kennung || null, waehrung, name, boersenplatz },
                 }),
               );
             }}
           >
-            <span className="kern-label">Zuordnung speichern</span>
+            <span className="kern-label">
+              {stand.braucht_kennung ? "Zuordnung speichern" : "Währung speichern"}
+            </span>
           </button>
         )}
       </div>
-      {stand.braucht_kennung && !passt && (
+      {kannSpeichern && !erfolgreich && (
         <p className="fm-klein fm-leise">Speichern geht nach einem erfolgreichen Test.</p>
       )}
     </form>
@@ -476,6 +538,9 @@ function Zuordnungen({
                   zuordnung,
                   p.kennung !== null && p.kennung_name,
                   p.kennung !== null && p.boersenplatz && `Börsenplatz ${p.boersenplatz}`,
+                  p.waehrung !== null &&
+                    p.waehrung !== "EUR" &&
+                    `Kurse in ${waehrungstext(p.waehrung)}`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -504,10 +569,14 @@ function Zuordnungen({
                       />
                     )}
                   </Dialogknopf>
-                  {p.kennung !== null && (
+                  {p.waehrung !== null && (
                     <Rueckfrage
                       text="Zuordnung löschen"
-                      frage="Für dieses Wertpapier wird danach nichts mehr abgerufen. Seine Kurse bleiben."
+                      frage={
+                        stand.braucht_kennung
+                          ? "Für dieses Wertpapier wird danach nichts mehr abgerufen. Seine Kurse bleiben."
+                          : "Danach erwartet das Programm für dieses Wertpapier Kurse in Euro. Seine Kurse bleiben."
+                      }
                       ja="Ja, löschen"
                       tue={async () => {
                         const { error } = await api.DELETE(
@@ -532,16 +601,20 @@ function Zuordnungen({
 // --- Abrufen ------------------------------------------------------------------------------------
 
 function Abrufergebnis({ ergebnis }: { ergebnis: Ergebnis }) {
-  const { neue_kurse: neu, verworfen, unlesbar, papiere, meldung } = ergebnis;
+  const { neue_kurse: neu, verworfen, unlesbar, papiere, meldung, ezb_meldung } = ergebnis;
+  const wartet = papiere.some((p) => p.stand === "nicht_umgerechnet");
   const fehlt = papiere.filter((p) => p.stand === "offen" || p.stand === "fehler").length;
   const kurse = neu === 0 ? "Keine neuen Kurse." : neu === 1 ? "Ein neuer Kurs." : `${neu} neue Kurse.`;
   return (
     <section aria-label="Ergebnis des Abrufs" className="kern-stack">
-      <Meldung art={meldung !== null || fehlt > 0 ? "warning" : "success"}>
+      <Meldung art={meldung !== null || wartet || fehlt > 0 ? "warning" : "success"}>
         {meldung !== null && `${meldung} Der Abruf hat angehalten. `}
         {kurse}
         {fehlt > 0 &&
           ` ${fehlt === 1 ? "Für ein Wertpapier fehlen" : `Für ${fehlt} Wertpapiere fehlen`} neue Kurse; der letzte Kurs bleibt mit seinem Datum stehen.`}
+        {ezb_meldung !== null && ` ${ezb_meldung}`}
+        {wartet &&
+          " Geholte Kurse in fremder Währung sind gespeichert; der nächste Abruf rechnet sie um."}
         {verworfen > 0 &&
           ` Verworfen: ${verworfen === 1 ? "ein Kurs" : `${verworfen} Kurse`} aus der Zukunft oder nicht größer als null.`}
         {unlesbar > 0 &&
@@ -588,6 +661,12 @@ function Abrufen({ stand, lade }: { stand: Kursabrufstand; lade: () => Promise<v
         Ein Kurs von Hand oder aus einer Datei wird dabei nie überschrieben. Ein Kurs vom Tag des
         Abrufs ist vorläufig; der nächste Abruf fragt ihn noch einmal ab.
       </p>
+      {stand.papiere.some((p) => p.waehrung !== null && p.waehrung !== "EUR") && (
+        <p className="kern-body">
+          Kurse in fremder Währung rechnet das Programm mit den Referenzkursen der Europäischen
+          Zentralbank (EZB) in Euro um. {KANN_ABWEICHEN}
+        </p>
+      )}
       <p className="fm-klein fm-leise">
         {stand.letzter
           ? `Zuletzt abgerufen: ${formatiereZeitpunkt(stand.letzter.am)}.`
@@ -653,6 +732,9 @@ export function Kursabruf() {
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {erfolg && <Meldung art="success">{erfolg}</Meldung>}
       {stand === null && !fehler && <p className="kern-body">Lädt …</p>}
+      {an && ohneZustimmung(stand) > 0 && (
+        <Wechselkurshinweis adresse={stand.ezb_adresse} zugestimmt={() => void lade()} />
+      )}
       {an && !stand.nicht_lesbar && <Abrufen stand={stand} lade={lade} />}
       {an && <Zuordnungen stand={stand} lade={lade} melde={setFehler} />}
       {stand && (

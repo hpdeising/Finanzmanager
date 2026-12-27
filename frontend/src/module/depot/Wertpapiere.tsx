@@ -12,6 +12,8 @@ import { KursFormular, WertpapierFormular } from "./formulare";
 import { Depotkopf } from "./Kopf";
 import {
   KURSHERKUNFT,
+  geltendeUmrechnung,
+  KANN_ABWEICHEN,
   kurshinweise,
   kurstext,
   papiername,
@@ -34,6 +36,9 @@ function Kursliste({ papier, geaendert }: { papier: Wertpapier; geaendert: () =>
     <>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {kurse?.length === 0 && <p className="kern-body">Noch kein Kurs.</p>}
+      {kurse?.some((k) => k.umrechnung !== null) && (
+        <p className="fm-klein fm-leise">{KANN_ABWEICHEN}</p>
+      )}
       <ul className="fm-eintraege">
         {kurse?.map((k) => (
           <li key={k.id} className="fm-stapel-eng">
@@ -46,6 +51,9 @@ function Kursliste({ papier, geaendert }: { papier: Wertpapier; geaendert: () =>
               </span>
               <span className="fm-fett fm-betrag">{kurstext(k.kurs, papier.art)}</span>
             </div>
+            {geltendeUmrechnung(k) && (
+              <p className="fm-klein fm-leise fm-umbruch">{geltendeUmrechnung(k)}</p>
+            )}
             {kurshinweise(k).map((h) => (
               <p key={h} className="kern-body">
                 {h}
@@ -114,6 +122,9 @@ export function Wertpapiere() {
           </div>
           {liste.length > 0 && (
             <section aria-label="Wertpapiere">
+              {liste.some((p) => p.kurs && geltendeUmrechnung(p.kurs)) && (
+                <p className="fm-klein fm-leise">{KANN_ABWEICHEN}</p>
+              )}
               <ul className="fm-eintraege">
                 {liste.map((p) => (
                   <li key={p.id} className="fm-stapel-eng">
@@ -129,6 +140,7 @@ export function Wertpapiere() {
                         p.isin,
                         p.kurs && `Kurs vom ${formatiereDatum(p.kurs.tag)}`,
                         p.kurs?.herkunft && KURSHERKUNFT[p.kurs.herkunft],
+                        p.kurs && geltendeUmrechnung(p.kurs),
                       ]
                         .filter(Boolean)
                         .join(" · ")}

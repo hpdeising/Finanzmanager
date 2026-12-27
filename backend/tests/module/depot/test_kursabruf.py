@@ -16,8 +16,8 @@ from app.module.depot.bestand import ist_sprung
 from app.module.depot.db import Quellenart
 from app.module.depot.kursabruf import eodhd, gemerkt
 from app.module.depot.kursabruf.eigene import deute, pruefe_fundstelle, pruefe_vorlage
-from app.module.depot.kursabruf.fehler import MELDUNGEN, Abrufart, KursabrufError
-from app.module.depot.kursabruf.lauf import letzter_werktag, pruefe_kurse
+from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError
+from app.module.depot.kursabruf.lauf import Geprueft, letzter_werktag, pruefe_kurse
 from app.module.depot.kursabruf.quelle import (
     Fundstellen,
     Quellenzugang,
@@ -195,12 +195,12 @@ def test_jeder_wert_ergibt_zahl_oder_fehler(wert: Any) -> None:
 # --- Regeln für Kurse ---------------------------------------------------------------------------
 
 
-def pruefe(*kurse: Tageskurs) -> tuple[dict[date, Decimal], int]:
-    return pruefe_kurse(kurse, von=VON, bis=TAG, tag=TAG)
+def pruefe(*kurse: Tageskurs, erwartet: str | None = "EUR") -> Geprueft:
+    return pruefe_kurse(kurse, von=VON, bis=TAG, tag=TAG, erwartet=erwartet)
 
 
 def test_zukunft_null_und_negativ_zaehlen_als_verworfen() -> None:
-    gut, verworfen = pruefe(
+    geprueft = pruefe(
         Tageskurs(TAG, Decimal("12.123456789")),
         Tageskurs(date(2025, 6, 12), Decimal(12)),
         Tageskurs(date(2025, 6, 10), Decimal(0)),
@@ -209,15 +209,39 @@ def test_zukunft_null_und_negativ_zaehlen_als_verworfen() -> None:
         Tageskurs(date(2025, 6, 7), Decimal(10) ** 11),
         Tageskurs(date(2025, 5, 31), Decimal(5)),  # nicht gefragt
     )
-    assert (gut, verworfen) == ({TAG: Decimal("12.12345679")}, 5)
+    assert geprueft == Geprueft({TAG: Decimal("12.12345679")}, "EUR", 5)
 
 
-def test_andere_waehrung_wird_benannt() -> None:
-    with pytest.raises(KursabrufError, match="nennt Kurse in USD"):
-        pruefe(Tageskurs(TAG, Decimal(1), "USD"))
+def test_fremde_waehrung_bleibt_ungerundet() -> None:
+    """Gerundet wird erst in Euro; was die Datenbank nicht genau aufnimmt, zählt als verworfen."""
+    genau = Decimal("141.12345678901234567")
+    geprueft = pruefe(
+        Tageskurs(TAG, genau, "usd"),
+        Tageskurs(VON, Decimal("1E-21"), "USD"),
+        erwartet=None,
+    )
+    assert geprueft == Geprueft({TAG: genau}, "USD", 1)
+    # Nennt die Antwort keine Währung, gilt die der Kennung.
+    assert pruefe(Tageskurs(TAG, genau), erwartet="USD").waehrung == "USD"
+
+
+def test_andere_waehrung_als_erwartet() -> None:
     with pytest.raises(KursabrufError) as fehler:
-        pruefe(Tageskurs(TAG, Decimal(1), "<b>x"))
-    assert str(fehler.value) == MELDUNGEN[Abrufart.WAEHRUNG]
+        pruefe(Tageskurs(TAG, Decimal(1), "USD"))
+    assert fehler.value.art is Abrufart.WAEHRUNG_ANDERS
+    assert "Kurse in US-Dollar (USD), erwartet ist Euro (EUR)" in str(fehler.value)
+    with pytest.raises(KursabrufError) as fehler:  # zwei in einer Antwort
+        pruefe(Tageskurs(TAG, Decimal(1), "USD"), Tageskurs(VON, Decimal(1), "EUR"), erwartet=None)
+    assert fehler.value.art is Abrufart.WAEHRUNG_ANDERS
+
+
+@pytest.mark.parametrize("kuerzel", ["ZAC", "ILA", "GBp", "GBP ", "Eur", "XXX", "<b>x", ""])
+def test_unbekanntes_kuerzel(kuerzel: str) -> None:
+    """``GBp`` heißt mancherorts Pence; als Pfund wäre der Kurs hundertmal zu hoch."""
+    with pytest.raises(KursabrufError) as fehler:
+        pruefe(Tageskurs(TAG, Decimal(1), kuerzel), erwartet=None)
+    assert fehler.value.art is Abrufart.WAEHRUNG
+    assert "<" not in str(fehler.value)
 
 
 @pytest.mark.parametrize(

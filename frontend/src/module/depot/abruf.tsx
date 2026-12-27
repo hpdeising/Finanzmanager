@@ -23,6 +23,12 @@ export const ohneKennung = (stand: Kursabrufstand) =>
     ? stand.papiere.filter((p) => !p.anleihe && p.kennung === null).length
     : 0;
 
+/** Kennungen in fremder Währung, für die noch keine Wechselkurse geladen werden dürfen (E-75). */
+export const ohneZustimmung = (stand: Kursabrufstand) =>
+  stand.ezb_zugestimmt
+    ? 0
+    : stand.papiere.filter((p) => p.waehrung !== null && p.waehrung !== "EUR").length;
+
 const wertpapiere = (anzahl: number) =>
   anzahl === 1 ? "ein Wertpapier" : `${anzahl} Wertpapiere`;
 
@@ -81,6 +87,7 @@ export function Kursstatus({ geaendert }: { geaendert: () => void }) {
   }
   if (!stand?.eingeschaltet) return null;
   const offen = ohneKennung(stand);
+  const gesperrt = ohneZustimmung(stand);
   const fehler = abruffehler(stand);
   const verweis = (
     <a className="kern-link" href="#/depot/kursabruf">
@@ -97,6 +104,12 @@ export function Kursstatus({ geaendert }: { geaendert: () => void }) {
       {stand.nicht_lesbar && (
         <Meldung art="warning">
           Der gespeicherte Zugang zum Kursabruf ist nicht lesbar. {verweis}
+        </Meldung>
+      )}
+      {gesperrt > 0 && (
+        <Meldung art="warning">
+          Für {wertpapiere(gesperrt)} in fremder Währung braucht das Programm deine Zustimmung zu
+          den Wechselkursen. {verweis}
         </Meldung>
       )}
       {(stand.letzter || offen > 0) && (

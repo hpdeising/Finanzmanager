@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Kurse abrufen und prüfen (Fachkonzept Kap. 5.7, 11.1; E-73).
+"""Kurse abrufen, prüfen und umrechnen (Fachkonzept Kap. 5.7, 11.1; E-73, E-75).
 
 Ein Abruf fragt nacheinander je Wertpapier, was fehlt. Vor jeder Abfrage prüft er, dass Sitzung
 und Einrichtung noch gelten; nach jeder speichert er, was gekommen ist. Während die Quelle
 antwortet, hält er keine Datenbankverbindung. Wiederholt wird nichts.
+
+Kurse in fremder Währung legt er zuerst ab (``offen``). Danach rechnet er alles um, was offen oder
+nur vorläufig umgerechnet ist, und lädt dafür Wechselkurse nur, wenn die vorhandenen nicht reichen.
 
 Das Protokoll nennt nur die Art der Quelle, Dauer und Ergebnis.
 """
@@ -12,14 +15,15 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, or_, select, true, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.audit import handle_als
@@ -35,20 +39,28 @@ from app.kern.sicherheit import (
 )
 from app.kern.sprachmodell import Ausgang, Grenzen, Leitung
 from app.kern.zeit import heute
-from app.module.depot.bestand import NULL, Wertpapierart
-from app.module.depot.db import Kursherkunft, KursquelleZeile, KursZeile
+from app.module.depot.bestand import NULL, AbgerufenerKurs, Umrechnung, Wertpapierart
+from app.module.depot.db import Kursherkunft, KursOffenZeile, KursquelleZeile, KursZeile
 from app.module.depot.depots import eigenes_wertpapier, speichere_abgerufene
 from app.module.depot.fehler import NichtMoeglichError, UnbekanntError
 from app.module.depot.inhalt import Depot, Wertpapier, lade
-from app.module.depot.kursabruf import QUELLEN
+from app.module.depot.kursabruf import QUELLEN, gemerkt, offen, wechselkurse
 from app.module.depot.kursabruf.einrichtung import kennungen, zugang_der_person
-from app.module.depot.kursabruf.fehler import ANHALTEN, Abrufart, KursabrufError
-from app.module.depot.kursabruf.quelle import (
+from app.module.depot.kursabruf.fehler import (
+    ANHALTEN,
+    MELDUNGEN,
+    Abrufart,
+    KursabrufError,
+)
+from app.module.depot.kursabruf.quelle import Papier, Quellenzugang, Tageskurs
+from app.module.depot.kursabruf.umrechnung import (
     EURO,
-    Papier,
-    Quellenzugang,
-    Tageskurs,
-    Treffer,
+    Referenzkurse,
+    gepruefte_waehrung,
+    in_euro,
+    rechne_um,
+    referenzwaehrung,
+    waehrungsname,
 )
 
 _logger = logging.getLogger(__name__)
@@ -58,6 +70,8 @@ GRENZEN: Final = Grenzen(ohne_daten=20, gesamt=90, bytes_hoechstens=4 * 1024 * 1
 ERSTE_TAGE: Final = timedelta(days=14)
 KURSGRENZE: Final = Decimal(10) ** 11
 """Kurse ab hier passen nicht in ``NUMERIC(19,8)``."""
+NACHKOMMASTELLEN: Final = 20
+"""So viele nimmt die Datenbank bei einem Kurs in fremder Währung auf; gerundet wird dort nicht."""
 
 GEAENDERT: Final = "Der Kursabruf wurde inzwischen geändert oder entfernt. Er hat angehalten."
 LAEUFT_NOCH: Final = "Es läuft schon ein Abruf. Warte, bis er fertig ist."
@@ -81,6 +95,11 @@ class Abrufstand(StrEnum):
     ANLEIHE = "anleihe"
     FEHLER = "fehler"
     OFFEN = "offen"
+    NICHT_UMGERECHNET = "nicht_umgerechnet"
+    OHNE_ZUSTIMMUNG = "ohne_zustimmung"
+
+
+FEHLT: Final = frozenset({Abrufstand.OFFEN, Abrufstand.FEHLER, Abrufstand.NICHT_UMGERECHNET})
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,13 +112,15 @@ class Papierergebnis:
 
 @dataclass(frozen=True, slots=True)
 class Abruf:
-    """Ergebnis eines Abrufs. ``meldung`` steht da, wenn er angehalten hat."""
+    """Ergebnis eines Abrufs. ``meldung`` steht da, wenn er angehalten hat, ``ezb_meldung``, wenn
+    die Wechselkurse nicht zu laden waren."""
 
     papiere: tuple[Papierergebnis, ...] = ()
     neue_kurse: int = 0
     verworfen: int = 0
     unlesbar: int = 0
     meldung: str | None = None
+    ezb_meldung: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,6 +174,8 @@ class Auftrag:
     papier: Papier
     von: date
     bis: date
+    waehrung: str
+    """Die Währung beim Zuordnen (E-75)."""
     zuletzt: date | None
     """Der jüngste Tag, für den die Quelle schon einen Kurs genannt hat."""
 
@@ -170,37 +193,51 @@ def mit_bestand(depots: Iterable[Depot]) -> list[Wertpapier]:
 
 @dataclass(frozen=True, slots=True)
 class _Vorhanden:
-    """Tage, für die die Quelle schon einen Kurs genannt hat."""
+    """Tage, für die die Quelle schon einen Kurs genannt hat, auch noch nicht umgerechnete."""
 
     aeltester: date
     juengster: date
     vorlaeufig_ab: date | None
     """Der älteste vorläufige Kurs, dessen Tag noch einmal abgefragt wird."""
 
+    def und(self, anderer: "_Vorhanden") -> "_Vorhanden":
+        vorlaeufige = [t for t in (self.vorlaeufig_ab, anderer.vorlaeufig_ab) if t is not None]
+        return _Vorhanden(
+            min(self.aeltester, anderer.aeltester),
+            max(self.juengster, anderer.juengster),
+            min(vorlaeufige, default=None),
+        )
+
 
 def _tage_der_quelle(
     session: Session, wertpapier_ids: list[uuid.UUID], tag: date
 ) -> dict[uuid.UUID, _Vorhanden]:
-    vorlaeufig = and_(KursZeile.vorlaeufig, KursZeile.tag >= tag - ERSTE_TAGE)
-    return {
-        papier: _Vorhanden(*tage)
+    vorhanden: dict[uuid.UUID, _Vorhanden] = {}
+    for tabelle, bedingung in (
+        (
+            KursZeile,
+            or_(
+                KursZeile.herkunft == Kursherkunft.QUELLE.value,
+                KursZeile.abgerufen.is_not(None),
+            ),
+        ),
+        (KursOffenZeile, true()),
+    ):
+        vorlaeufig = and_(tabelle.vorlaeufig, tabelle.tag >= tag - ERSTE_TAGE)
         for papier, *tage in session.execute(
             select(
-                KursZeile.wertpapier_id,
-                func.min(KursZeile.tag),
-                func.max(KursZeile.tag),
-                func.min(KursZeile.tag).filter(vorlaeufig),
+                tabelle.wertpapier_id,
+                func.min(tabelle.tag),
+                func.max(tabelle.tag),
+                func.min(tabelle.tag).filter(vorlaeufig),
             )
-            .where(
-                KursZeile.wertpapier_id.in_(wertpapier_ids),
-                or_(
-                    KursZeile.herkunft == Kursherkunft.QUELLE.value,
-                    KursZeile.abgerufen.is_not(None),
-                ),
-            )
-            .group_by(KursZeile.wertpapier_id)
-        )
-    }
+            .where(tabelle.wertpapier_id.in_(wertpapier_ids), bedingung)
+            .group_by(tabelle.wertpapier_id)
+        ):
+            neu = _Vorhanden(*tage)
+            bisher = vorhanden.get(papier)
+            vorhanden[papier] = neu if bisher is None else bisher.und(neu)
+    return vorhanden
 
 
 def _zeitraum(
@@ -220,6 +257,13 @@ def _zeitraum(
     return vorhanden.juengster + timedelta(days=1), tag
 
 
+@dataclass(frozen=True, slots=True)
+class Plan:
+    eintraege: list[Auftrag | Papierergebnis]
+    fremd: frozenset[uuid.UUID]
+    """Zugeordnete Wertpapiere mit Bestand in fremder Währung; nur ihretwegen geht etwas zur EZB."""
+
+
 def plane(
     session: Session,
     wer: Person,
@@ -228,7 +272,7 @@ def plane(
     zugang: Quellenzugang,
     anlass: Anlass,
     tag: date,
-) -> list[Auftrag | Papierergebnis]:
+) -> Plan:
     """Was abzufragen ist, und was ohne Abfrage feststeht; nach Namen."""
     depots = lade(session, person=wer, bund=bund, stichtag=tag)
     papiere = mit_bestand(depots)
@@ -241,6 +285,7 @@ def plane(
             if v.wertpapier_id is not None and not v.storniert:
                 beginn[v.wertpapier_id] = min(v.tag, beginn.get(v.wertpapier_id, v.tag))
     plan: list[Auftrag | Papierergebnis] = []
+    fremd: set[uuid.UUID] = set()
     for papier in papiere:
         if papier.art is Wertpapierart.ANLEIHE:
             plan.append(Papierergebnis(papier.id, papier.anzeige, Abrufstand.ANLEIHE))
@@ -250,8 +295,14 @@ def plane(
         if kennung is None and QUELLEN[zugang.quelle].braucht_kennung(zugang):
             plan.append(Papierergebnis(papier.id, papier.anzeige, Abrufstand.OHNE_KENNUNG))
             continue
+        waehrung = EURO if eintrag is None else eintrag.waehrung
+        if waehrung != EURO and not zugang.ezb:
+            plan.append(Papierergebnis(papier.id, papier.anzeige, Abrufstand.OHNE_ZUSTIMMUNG))
+            continue
         bekannt = vorhanden.get(papier.id)
         zeitraum = _zeitraum(anlass, tag, bekannt, beginn[papier.id])
+        if waehrung != EURO:
+            fremd.add(papier.id)
         if zeitraum is None:
             plan.append(Papierergebnis(papier.id, papier.anzeige, Abrufstand.AKTUELL))
             continue
@@ -261,10 +312,11 @@ def plane(
                 papier.anzeige,
                 Papier(papier.isin, kennung),
                 *zeitraum,
+                waehrung=waehrung,
                 zuletzt=None if bekannt is None else bekannt.juengster,
             )
         )
-    return plan
+    return Plan(plan, frozenset(fremd))
 
 
 def _belege_tag(session: Session, benutzer_id: uuid.UUID, tag: date, anlass: Anlass) -> bool:
@@ -287,29 +339,111 @@ def _belege_tag(session: Session, benutzer_id: uuid.UUID, tag: date, anlass: Anl
 # --- Prüfen -------------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class Geprueft:
+    """Kurse, die gelten dürfen: in Euro gerundet, in fremder Währung genau wie von der Quelle."""
+
+    kurse: dict[date, Decimal] = field(repr=False)
+    waehrung: str
+    verworfen: int
+
+
 def pruefe_kurse(
-    kurse: Iterable[Tageskurs], *, von: date, bis: date, tag: date
-) -> tuple[dict[date, Decimal], int]:
+    kurse: Iterable[Tageskurs], *, von: date, bis: date, tag: date, erwartet: str | None
+) -> Geprueft:
     """Kurse im Zeitraum, die gespeichert werden dürfen, und wie viele verworfen sind (Kap. 5.7).
 
+    ``erwartet`` ist die Währung beim Zuordnen. Fehlt sie, etwa bei „Kurs testen“, gilt die eine,
+    die die Quelle nennt.
+
     Raises:
-        KursabrufError: wenn ein Kurs nicht in Euro ist.
+        KursabrufError: bei einer anderen, einer unbekannten und bei mehreren Währungen.
     """
+    eintraege = list(kurse)
+    for genannt in {k.waehrung for k in eintraege if k.waehrung is not None}:
+        waehrung = gepruefte_waehrung(genannt)
+        erwartet = erwartet or waehrung
+        if waehrung != erwartet:
+            raise KursabrufError(
+                Abrufart.WAEHRUNG_ANDERS,
+                waehrung=waehrungsname(waehrung),
+                erwartet=waehrungsname(erwartet),
+            )
+    waehrung = erwartet or EURO
     gut: dict[date, Decimal] = {}
     verworfen = 0
-    for eintrag in kurse:
-        if eintrag.waehrung.upper() != EURO:
-            raise KursabrufError(Abrufart.WAEHRUNG, eintrag.waehrung)
-        if von <= eintrag.tag <= bis or eintrag.tag > tag:
-            if eintrag.tag > tag or not NULL < eintrag.kurs < KURSGRENZE:
-                verworfen += 1
-                continue
-            kurs = runde_stueck(eintrag.kurs)
-            if not NULL < kurs < KURSGRENZE:  # erst nach dem Runden null oder zu groß
-                verworfen += 1
-                continue
-            gut[eintrag.tag] = kurs
-    return gut, verworfen
+    for eintrag in eintraege:
+        if not (von <= eintrag.tag <= bis or eintrag.tag > tag):
+            continue
+        if eintrag.tag > tag or not _brauchbar(eintrag.kurs, waehrung):
+            verworfen += 1
+            continue
+        gut[eintrag.tag] = runde_stueck(eintrag.kurs) if waehrung == EURO else eintrag.kurs
+    return Geprueft(gut, waehrung, verworfen)
+
+
+def _brauchbar(kurs: Decimal, waehrung: str) -> bool:
+    """Größer als null und nicht zu groß, bei Euro auch noch nach dem Runden."""
+    if not NULL < kurs < KURSGRENZE:
+        return False
+    if waehrung == EURO:
+        return NULL < runde_stueck(kurs) < KURSGRENZE
+    exponent = kurs.as_tuple().exponent
+    return isinstance(exponent, int) and exponent >= -NACHKOMMASTELLEN
+
+
+# --- Umrechnen ----------------------------------------------------------------------------------
+
+
+async def _referenzkurse(
+    kontext: Kontext,
+    ausgang: Ausgang,
+    bedarf: Mapping[date, set[str]],
+    *,
+    tag: date,
+    von_selbst: bool,
+) -> tuple[Referenzkurse, bool]:
+    """Referenzkurse für Kurse dieser Tage und Währungen, und ob das Laden gescheitert ist.
+
+    Geladen wird nur, wenn die vorhandenen nicht reichen; von selbst höchstens einmal am Tag.
+    """
+    waehrungen = {referenzwaehrung(w) for gefragt in bedarf.values() for w in gefragt}
+
+    def lies(session: Session, _wer: Person, _bund: Schluesselbund) -> Referenzkurse:
+        return wechselkurse.vorhandene(session, bedarf, waehrungen, tag)
+
+    referenz = await kontext.tue(lies)
+    fehlend = [t for t in bedarf if not referenz.genuegt(t)]
+    if not fehlend:
+        return referenz, False
+    if von_selbst and not await kontext.tue(
+        lambda session, _wer, _bund: wechselkurse.belege_versuch(session, tag)
+    ):
+        return referenz, False
+    beginn = time.monotonic_ns()
+    ergebnis = "abgebrochen"
+    try:
+        von, tage = await wechselkurse.lade(ausgang, min(fehlend) - wechselkurse.FRIST, tag)
+        await kontext.tue(
+            lambda session, _wer, _bund: wechselkurse.speichere(session, von, tage, tag)
+        )
+        ergebnis = "ok"
+    except KursabrufError as fehler:
+        ergebnis = fehler.art.value
+        return referenz, True
+    finally:
+        _logger.info(
+            "Wechselkurse: Dauer %d ms, Ergebnis %s",
+            (time.monotonic_ns() - beginn) // 1_000_000,
+            ergebnis,
+        )
+    return await kontext.tue(lies), False
+
+
+def _in_euro(umrechnung: Umrechnung, *, vorlaeufig: bool) -> AbgerufenerKurs | None:
+    """Kurs in Euro; ``None``, wenn er sich nicht speichern lässt."""
+    kurs = in_euro(umrechnung, vorlaeufig=vorlaeufig)
+    return kurs if NULL < kurs.kurs < KURSGRENZE else None
 
 
 # --- Abrufen ------------------------------------------------------------------------------------
@@ -350,15 +484,23 @@ class _Lauf:
     anlass: Anlass
     tag: date
     ergebnis: str = "ok"
-    papiere: list[Papierergebnis] = field(default_factory=list[Papierergebnis], repr=False)
+    papiere: dict[uuid.UUID, Papierergebnis] = field(
+        default_factory=dict[uuid.UUID, Papierergebnis], repr=False
+    )
     neue_kurse: int = 0
     verworfen: int = 0
     unlesbar: int = 0
     meldung: str | None = None
+    ezb_meldung: str | None = None
 
     def abruf(self) -> Abruf:
         return Abruf(
-            tuple(self.papiere), self.neue_kurse, self.verworfen, self.unlesbar, self.meldung
+            tuple(self.papiere.values()),
+            self.neue_kurse,
+            self.verworfen,
+            self.unlesbar,
+            self.meldung,
+            self.ezb_meldung,
         )
 
     async def laufe(self, ausgang: Ausgang) -> None:
@@ -367,21 +509,21 @@ class _Lauf:
             self.ergebnis = "heute_schon"
             return
         async with ausgang.verbinde(GRENZEN) as leitung:
-            for eintrag in plan:
+            for eintrag in plan.eintraege:
                 if isinstance(eintrag, Papierergebnis):
-                    self.papiere.append(eintrag)
+                    self.papiere[eintrag.wertpapier_id] = eintrag
                 elif self.meldung is not None:
                     self._vermerke(eintrag, Abrufstand.OFFEN)
                 else:
                     await self._frage(leitung, eintrag)
-        offen = sum(p.stand in {Abrufstand.OFFEN, Abrufstand.FEHLER} for p in self.papiere)
-        if offen and self.ergebnis == "ok":
-            self.ergebnis = "teilweise"
-        await self.kontext.tue(lambda session, _wer, _bund: self._schliesse_ab(session, offen))
+        if plan.fremd:
+            await self._rechne_um(ausgang, plan.fremd)
+        fehlend = sum(p.stand in FEHLT for p in self.papiere.values())
+        if fehlend and self.ergebnis == "ok":
+            self.ergebnis = "teilweise" if self.ezb_meldung is None else Abrufart.WECHSELKURS.value
+        await self.kontext.tue(lambda session, _wer, _bund: self._schliesse_ab(session, fehlend))
 
-    def _beginne(
-        self, session: Session, wer: Person, bund: Schluesselbund
-    ) -> list[Auftrag | Papierergebnis] | None:
+    def _beginne(self, session: Session, wer: Person, bund: Schluesselbund) -> Plan | None:
         if not _belege_tag(session, wer.benutzer_id, self.tag, self.anlass):
             return None
         return plane(
@@ -393,15 +535,17 @@ class _Lauf:
             tag=self.tag,
         )
 
-    def _schliesse_ab(self, session: Session, offen: int) -> None:
+    def _schliesse_ab(self, session: Session, fehlend: int) -> None:
         session.execute(
             update(KursquelleZeile)
             .where(KursquelleZeile.benutzer_id == self.kontext.benutzer_id)
-            .values(abruf_am=jetzt(), abruf_ergebnis=self.ergebnis, abruf_offen=offen)
+            .values(abruf_am=jetzt(), abruf_ergebnis=self.ergebnis, abruf_offen=fehlend)
         )
 
     def _vermerke(self, auftrag: Auftrag, stand: Abrufstand, meldung: str | None = None) -> None:
-        self.papiere.append(Papierergebnis(auftrag.wertpapier_id, auftrag.name, stand, meldung))
+        self.papiere[auftrag.wertpapier_id] = Papierergebnis(
+            auftrag.wertpapier_id, auftrag.name, stand, meldung
+        )
 
     async def _frage(self, leitung: Leitung, auftrag: Auftrag) -> None:
         # Entfernen wirkt spätestens vor der nächsten Abfrage.
@@ -411,11 +555,12 @@ class _Lauf:
             antwort = await QUELLEN[zugang.quelle].kurse(
                 leitung, zugang, auftrag.papier, auftrag.von, auftrag.bis
             )
-            gut, verworfen = pruefe_kurse(
+            geprueft = pruefe_kurse(
                 antwort.kurse,
                 von=auftrag.von,
                 bis=auftrag.bis,
                 tag=self.tag,
+                erwartet=auftrag.waehrung,
             )
         except KursabrufError as fehler:
             if fehler.art in ANHALTEN:
@@ -424,15 +569,15 @@ class _Lauf:
             else:
                 self._vermerke(auftrag, Abrufstand.FEHLER, str(fehler))
             return
-        self.verworfen += verworfen
+        self.verworfen += geprueft.verworfen
         self.unlesbar += antwort.unlesbar
         neu = 0
-        if gut:
+        if geprueft.kurse:
             neu = await self.kontext.tue(
-                lambda session, wer, _: _speichere(session, wer, auftrag, gut, self.tag)
+                lambda session, wer, _: _speichere(session, wer, auftrag, geprueft, self.tag)
             )
         self.neue_kurse += neu
-        self._vermerke(auftrag, self._stand(auftrag, neu, bool(gut)))
+        self._vermerke(auftrag, self._stand(auftrag, neu, bool(geprueft.kurse)))
 
     def _stand(self, auftrag: Auftrag, neu: int, geliefert: bool) -> Abrufstand:
         if neu:
@@ -442,13 +587,108 @@ class _Lauf:
             return Abrufstand.KEIN_KURS
         return Abrufstand.AKTUELL
 
+    async def _rechne_um(self, ausgang: Ausgang, fremd: frozenset[uuid.UUID]) -> None:
+        """Alles umrechnen, was offen oder nur vorläufig umgerechnet ist (Kap. 5.7, E-75)."""
+        kurse = await self.kontext.tue(
+            lambda session, _wer, _bund: offen.umzurechnen(session, fremd)
+        )
+        if not kurse:
+            return
+        bedarf: dict[date, set[str]] = defaultdict(set)
+        for kurs in kurse:
+            bedarf[kurs.tag].add(kurs.waehrung)
+        referenz, gescheitert = await _referenzkurse(
+            self.kontext,
+            ausgang,
+            bedarf,
+            tag=self.tag,
+            von_selbst=self.anlass is Anlass.OEFFNEN,
+        )
+        if gescheitert:
+            self.ezb_meldung = MELDUNGEN[Abrufart.WECHSELKURS]
+        je_papier: dict[uuid.UUID, list[offen.OffenerKurs]] = defaultdict(list)
+        for kurs in kurse:
+            je_papier[kurs.wertpapier_id].append(kurs)
+        for papier, eintraege in je_papier.items():
+            await self._rechne_papier_um(papier, eintraege, referenz)
+
+    async def _rechne_papier_um(
+        self, papier: uuid.UUID, eintraege: list[offen.OffenerKurs], referenz: Referenzkurse
+    ) -> None:
+        fertig: dict[date, AbgerufenerKurs] = {}
+        entfallen: list[date] = []
+        meldung: str | None = None
+        wartet = False
+        for eintrag in eintraege:
+            try:
+                umrechnung = rechne_um(eintrag.kurs, eintrag.waehrung, eintrag.tag, referenz)
+            except KursabrufError as fehler:
+                meldung = str(fehler)
+                entfallen.append(eintrag.tag)
+                continue
+            if umrechnung is None:
+                wartet = wartet or not eintrag.gespeichert
+                continue
+            kurs = _in_euro(umrechnung, vorlaeufig=eintrag.vorlaeufig)
+            if kurs is None:
+                self.verworfen += 1
+                entfallen.append(eintrag.tag)
+            else:
+                fertig[eintrag.tag] = kurs
+        neu = await self.kontext.tue(
+            lambda session, wer, _: _uebernimm(session, wer, papier, fertig, entfallen)
+        )
+        self.neue_kurse += neu
+        bisher = self.papiere[papier]
+        if bisher.stand in FEHLT:  # Der Grund der Quelle ist wichtiger.
+            return
+        if wartet:
+            stand = Abrufstand.NICHT_UMGERECHNET
+        elif neu:
+            stand = Abrufstand.NEU
+        else:
+            stand = bisher.stand if meldung is None else Abrufstand.FEHLER
+        self.papiere[papier] = replace(bisher, stand=stand, meldung=meldung)
+
 
 def _speichere(
-    session: Session, wer: Person, auftrag: Auftrag, kurse: dict[date, Decimal], tag: date
+    session: Session, wer: Person, auftrag: Auftrag, geprueft: Geprueft, tag: date
+) -> int:
+    """Kurse in Euro speichern, andere ablegen, bis sie umgerechnet sind."""
+    try:
+        if geprueft.waehrung == EURO:
+            return speichere_abgerufene(
+                session,
+                person=wer,
+                wertpapier_id=auftrag.wertpapier_id,
+                kurse={
+                    t: AbgerufenerKurs(kurs, vorlaeufig=t == tag)
+                    for t, kurs in geprueft.kurse.items()
+                },
+            )
+        offen.lege_ab(
+            session,
+            person=wer,
+            wertpapier_id=auftrag.wertpapier_id,
+            waehrung=geprueft.waehrung,
+            kurse=geprueft.kurse,
+            heute=tag,
+        )
+    except UnbekanntError:  # inzwischen gelöscht
+        pass
+    return 0
+
+
+def _uebernimm(
+    session: Session,
+    wer: Person,
+    papier: uuid.UUID,
+    fertig: dict[date, AbgerufenerKurs],
+    entfallen: list[date],
 ) -> int:
     try:
-        return speichere_abgerufene(
-            session, person=wer, wertpapier_id=auftrag.wertpapier_id, kurse=kurse, heute=tag
+        return offen.uebernimm(
+            session, person=wer, wertpapier_id=papier, kurse=fertig, entfallen=entfallen
         )
     except UnbekanntError:  # inzwischen gelöscht
         return 0
@@ -464,10 +704,11 @@ class Probe:
     name: str | None = field(repr=False)
     boersenplatz: str | None
     waehrung: str
-    tag: date
-    kurs: Decimal = field(repr=False)
     andere_isin: bool
     """Die Quelle führt unter der Kennung ein Wertpapier mit anderer ISIN."""
+    tag: date | None = None
+    kurs: AbgerufenerKurs | None = None
+    """Fehlt nur, solange die Person dem Laden der Wechselkurse noch nicht zugestimmt hat."""
 
 
 def papier_zum_testen(
@@ -484,30 +725,52 @@ def papier_zum_testen(
     return Papier(zeile.isin, kennung)
 
 
-async def teste(
-    leitung: Leitung, zugang: Quellenzugang, papier: Papier, bekannt: Treffer | None
-) -> Probe:
-    """Name, Börsenplatz und letzter Kurs zur Kennung; gespeichert wird nichts. ``bekannt`` ist
-    der gemerkte Treffer einer Suche und spart die Abfrage nach der Währung.
+async def teste(kontext: Kontext, ausgang: Ausgang, leitung: Leitung, papier: Papier) -> Probe:
+    """Name, Börsenplatz und letzter Kurs zur Kennung, in Euro umgerechnet; gespeichert wird davon
+    nichts. Der gemerkte Treffer einer Suche spart die Abfrage nach der Währung.
 
     Raises:
-        KursabrufError: auch bei einer anderen Währung als Euro und ohne aktuellen Kurs.
+        KursabrufError: auch bei einer unbekannten Währung, ohne aktuellen Kurs und ohne
+            Wechselkurs.
     """
-    quelle, tag = QUELLEN[zugang.quelle], heute()
-    treffer = bekannt or await quelle.beschreibe(leitung, zugang, papier)
-    if treffer is not None and (treffer.waehrung or "").upper() != EURO:
-        raise KursabrufError(Abrufart.WAEHRUNG, treffer.waehrung)
+    zugang, tag = kontext.zugang, heute()
+    quelle, wer = QUELLEN[zugang.quelle], kontext.benutzer_id
+    treffer = gemerkt.gemerkter(wer, zugang.quelle, papier.kennung)
+    if treffer is None:
+        treffer = await quelle.beschreibe(leitung, zugang, papier)
+        if treffer is not None:
+            gemerkt.merke(wer, zugang.quelle, [treffer])
+    erwartet = None if treffer is None else gepruefte_waehrung(treffer.waehrung)
+
+    def probe(waehrung: str) -> Probe:
+        return Probe(
+            name=None if treffer is None else treffer.name,
+            boersenplatz=None if treffer is None else treffer.boersenplatz,
+            waehrung=waehrung,
+            andere_isin=treffer is not None and treffer.isin not in {None, papier.isin},
+        )
+
+    if erwartet not in {None, EURO} and not zugang.ezb:
+        return probe(erwartet or EURO)  # Ohne Zustimmung kostet der Test noch keinen Kurs.
     von = tag - ERSTE_TAGE
     antwort = await quelle.kurse(leitung, zugang, papier, von, tag)
-    gut, _ = pruefe_kurse(antwort.kurse, von=von, bis=tag, tag=tag)
-    if not gut:
+    geprueft = pruefe_kurse(antwort.kurse, von=von, bis=tag, tag=tag, erwartet=erwartet)
+    if not geprueft.kurse:
         raise KursabrufError(Abrufart.KEIN_KURS)
-    letzter = max(gut)
-    return Probe(
-        name=None if treffer is None else treffer.name,
-        boersenplatz=None if treffer is None else treffer.boersenplatz,
-        waehrung=EURO,
-        tag=letzter,
-        kurs=gut[letzter],
-        andere_isin=treffer is not None and treffer.isin not in {None, papier.isin},
+    letzter = max(geprueft.kurse)
+    ergebnis = probe(geprueft.waehrung)
+    kurs = geprueft.kurse[letzter]
+    if geprueft.waehrung == EURO:
+        return replace(ergebnis, tag=letzter, kurs=AbgerufenerKurs(kurs, vorlaeufig=letzter == tag))
+    if not zugang.ezb:
+        return ergebnis
+    referenz, _ = await _referenzkurse(
+        kontext, ausgang, {letzter: {geprueft.waehrung}}, tag=tag, von_selbst=False
     )
+    umrechnung = rechne_um(kurs, geprueft.waehrung, letzter, referenz)
+    if umrechnung is None:
+        raise KursabrufError(Abrufart.WECHSELKURS)
+    in_euro_ = _in_euro(umrechnung, vorlaeufig=letzter == tag)
+    if in_euro_ is None:
+        raise KursabrufError(Abrufart.KEIN_KURS)
+    return replace(ergebnis, tag=letzter, kurs=in_euro_)

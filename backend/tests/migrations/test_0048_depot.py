@@ -35,7 +35,12 @@ TABELLEN = {
     "depot": (False, "bank geschlossen_am name schluesselversion"),
     "wertpapier": (True, "art isin name schluesselversion"),
     "depot_vorgang": (False, "buchung_id merkmal notiz schluesselversion storniert_am"),
-    "kurs": (True, "abgerufen herkunft kurs vorlaeufig"),  # ab Migration 0053
+    # Mit den Spalten aus den Migrationen 0051, 0053 und 0054.
+    "kurs": (
+        True,
+        "abgerufen herkunft kurs quelle_kurs quelle_waehrung referenz_tag referenzkurs"
+        " umrechnung_vorlaeufig vorlaeufig",
+    ),
     "sparplan": (True, "beginn betrag ende rhythmus wertpapier_id"),
 }
 

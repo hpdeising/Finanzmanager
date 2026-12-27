@@ -8,8 +8,16 @@ import { formatiereDatum } from "../../kern/datum";
 import { Absenden, Auswahl, Haken, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import type { Kursabrufstand } from "./abruf";
 import { LEERES_PAPIER, WertpapierFelder } from "./formulare";
-import { papiername, type Wertpapier, type Wertpapierart } from "./texte";
+import {
+  papiername,
+  umrechnungstext,
+  waehrungstext,
+  type Wertpapier,
+  type Wertpapierart,
+} from "./texte";
+import { Wechselkurshinweis } from "./Wechselkurse";
 
 export type Kuerzel = Schemas["AuszugskuerzelAusgabe"];
 type Treffer = Schemas["KurstrefferAusgabe"];
@@ -51,7 +59,7 @@ function Trefferliste({
               {[
                 t.isin ?? "ohne ISIN",
                 t.boersenplatz && `Börsenplatz ${t.boersenplatz}`,
-                t.waehrung,
+                t.waehrung && waehrungstext(t.waehrung),
                 t.kennung,
               ]
                 .filter(Boolean)
@@ -81,6 +89,9 @@ async function richteAbrufEin(wertpapierId: string, treffer: Treffer): Promise<A
   if (probe.andere_isin) {
     return gescheitert("Die Quelle nennt zu dieser Kennung eine andere ISIN.");
   }
+  if (probe.kurs === null || probe.tag === null) {
+    return gescheitert("Du hast den Wechselkursen noch nicht zugestimmt.");
+  }
   const { waehrung, name, boersenplatz } = probe;
   const gespeichert = await api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
     params: { path: { wertpapier_id: wertpapierId } },
@@ -89,7 +100,9 @@ async function richteAbrufEin(wertpapierId: string, treffer: Treffer): Promise<A
   if (gespeichert.error) return gescheitert(fehlertext(gespeichert.error));
   return {
     art: "success",
-    text: `Der Kursabruf nutzt jetzt ${kennung}. Letzter Kurs: ${formatiereBetrag(probe.kurs)} vom ${formatiereDatum(probe.tag)}.`,
+    text: `Der Kursabruf nutzt jetzt ${kennung}. Letzter Kurs: ${formatiereBetrag(probe.kurs)} vom ${formatiereDatum(probe.tag)}${
+      probe.umrechnung ? ` · ${umrechnungstext(probe.umrechnung)}` : ""
+    }.`,
   };
 }
 
@@ -97,14 +110,18 @@ function Zuordnung({
   eintrag,
   vorlage,
   papiere,
-  kannSuchen,
+  kursabruf,
+  zugestimmt,
+  zustimmen,
   zugeordnet,
   abbrechen,
 }: {
   eintrag: Kuerzel;
   vorlage: Schemas["Auszugsvorlage"];
   papiere: Wertpapier[];
-  kannSuchen: boolean;
+  kursabruf: Kursabrufstand | null;
+  zugestimmt: boolean;
+  zustimmen: () => void;
   zugeordnet: (wertpapierId: string | null, abruf: Abrufhinweis | null) => Promise<void>;
   abbrechen: () => void;
 }) {
@@ -125,7 +142,8 @@ function Zuordnung({
     (uebernommen.isin === null || uebernommen.isin === ziel.isin.trim().toUpperCase())
       ? uebernommen
       : null;
-  const inEuro = passend?.waehrung?.toUpperCase() === "EUR";
+  const waehrung = passend?.waehrung?.toUpperCase();
+  const fragtNachEzb = fuerAbruf && passend !== null && waehrung !== "EUR" && !zugestimmt;
 
   async function suche() {
     setLaeuft("suche");
@@ -152,6 +170,10 @@ function Zuordnung({
 
   async function speichere(ereignis: FormEvent) {
     ereignis.preventDefault();
+    if (fragtNachEzb) {
+      setFehler("Stimme zuerst den Wechselkursen zu oder nimm den Haken heraus.");
+      return;
+    }
     setLaeuft("speichern");
     const { data, error } = await api.PUT("/api/depot/auszuege/kuerzel", {
       body: {
@@ -163,7 +185,7 @@ function Zuordnung({
     if (data) {
       const id = data.wertpapier_id;
       const abruf =
-        id !== null && passend && inEuro && fuerAbruf ? await richteAbrufEin(id, passend) : null;
+        id !== null && passend && waehrung && fuerAbruf ? await richteAbrufEin(id, passend) : null;
       await zugeordnet(id, abruf);
       return; // Das Formular ist zu.
     }
@@ -177,7 +199,7 @@ function Zuordnung({
       onSubmit={(e) => void speichere(e)}
       aria-label={`${eintrag.kuerzel} zuordnen`}
     >
-      {kannSuchen && (
+      {kursabruf?.kann_suchen && (
         <>
           <p className="fm-klein fm-leise">
             Die Suche sendet das Kürzel an deine Kursquelle und zählt dort als Abfrage.
@@ -202,7 +224,7 @@ function Zuordnung({
         setWert={setWahl}
       />
       {wahl === NEU && <WertpapierFelder wert={neu} setWert={setNeu} />}
-      {passend && inEuro && (
+      {passend && waehrung && (
         <div className="fm-stapel-eng">
           <Haken
             id="z-abruf"
@@ -213,12 +235,23 @@ function Zuordnung({
           <p className="fm-klein fm-leise">
             Das Programm testet dabei den Kurs von {passend.kennung}; das zählt als Abfrage. Eine
             bisherige Kennung des Wertpapiers wird ersetzt.
+            {waehrung !== "EUR" &&
+              ` Die Kurse stehen in ${waehrungstext(waehrung)}; das Programm rechnet sie in Euro um.`}
           </p>
+          {fragtNachEzb && kursabruf && (
+            <Wechselkurshinweis
+              adresse={kursabruf.ezb_adresse}
+              zugestimmt={() => {
+                zustimmen();
+                setFehler(null);
+              }}
+            />
+          )}
         </div>
       )}
-      {passend && !inEuro && (
+      {passend && !waehrung && (
         <p className="fm-klein fm-leise">
-          Für den Kursabruf passt {passend.kennung} nicht: Dort gehen nur Kurse in Euro.
+          Für den Kursabruf passt {passend.kennung} nicht: Die Quelle nennt dazu keine Währung.
         </p>
       )}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
@@ -235,7 +268,7 @@ export function Auszugskuerzel({
   kuerzel,
   vorlage,
   papiere,
-  kannSuchen,
+  kursabruf,
   geaendert,
   weiter,
   laeuft,
@@ -243,12 +276,13 @@ export function Auszugskuerzel({
   kuerzel: Kuerzel[];
   vorlage: Schemas["Auszugsvorlage"];
   papiere: Wertpapier[];
-  kannSuchen: boolean;
+  kursabruf: Kursabrufstand | null;
   geaendert: (kuerzel: string, wertpapierId: string | null) => Promise<void>;
   weiter: () => void;
   laeuft: boolean;
 }) {
   const [offen, setOffen] = useState<string | null>(null);
+  const [zugestimmt, setZugestimmt] = useState(kursabruf?.ezb_zugestimmt ?? false);
   const [abrufe, setAbrufe] = useState<Record<string, Abrufhinweis | null>>({});
   const fehlend = kuerzel.filter((k) => k.wertpapier_id === null);
   const zeilen = fehlend.reduce((summe, k) => summe + k.zeilen, 0);
@@ -282,7 +316,9 @@ export function Auszugskuerzel({
                   eintrag={k}
                   vorlage={vorlage}
                   papiere={papiere}
-                  kannSuchen={kannSuchen}
+                  kursabruf={kursabruf}
+                  zugestimmt={zugestimmt}
+                  zustimmen={() => setZugestimmt(true)}
                   zugeordnet={async (id, neu) => {
                     await geaendert(k.kuerzel, id);
                     setAbrufe((alt) => ({ ...alt, [k.kuerzel]: neu }));

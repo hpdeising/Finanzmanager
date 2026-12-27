@@ -9,7 +9,13 @@ const BETRAG = /^(-?)(\d+)(?:\.(\d+))?$/;
 const GESCHUETZT = "\u00a0";
 
 /** "1234.5" → "1.234,50 €"; mehr als zwei Nachkommastellen bleiben erhalten. */
-export function formatiereBetrag(text: string): string {
+export const formatiereBetrag = (text: string) => mitEinheit(text, "€");
+
+/** "1234.5", "USD" → "1.234,50 USD" */
+export const formatiereFremdbetrag = (text: string, waehrung: string) =>
+  mitEinheit(text, waehrung);
+
+function mitEinheit(text: string, einheit: string): string {
   const treffer = BETRAG.exec(text);
   if (treffer === null) {
     return text;
@@ -17,7 +23,7 @@ export function formatiereBetrag(text: string): string {
   const [, vorzeichen = "", ganz = "0", nachkomma = ""] = treffer;
   const gruppen = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const stellen = nachkomma.padEnd(2, "0");
-  return `${vorzeichen === "-" ? "−" : ""}${gruppen},${stellen}${GESCHUETZT}€`;
+  return `${vorzeichen === "-" ? "−" : ""}${gruppen},${stellen}${GESCHUETZT}${einheit}`;
 }
 
 const EINGABE = /^\d{1,15}(?:,\d{1,4})?$/;

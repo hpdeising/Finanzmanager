@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Routen des Kursabrufs unter ``/api/depot/kursabruf`` (Fachkonzept Kap. 5.7, 11.1; E-73).
+"""Routen des Kursabrufs unter ``/api/depot/kursabruf`` (Fachkonzept Kap. 5.7, 11.1; E-73, E-75).
 
 Jede Person richtet den Abruf nur für sich ein; einen Weg für andere gibt es nicht, auch nicht
 für Verwalter. Einschalten und jede neue Quelle, Adresse oder jeder neue Schlüssel verlangen das
@@ -48,15 +48,25 @@ from app.module.depot.api.kursabruf_schemas import (
     KurstrefferAusgabe,
     LetzterAbruf,
 )
+from app.module.depot.api.schemas import UmrechnungAusgabe
 from app.module.depot.bestand import Wertpapierart
 from app.module.depot.db import KursquelleZeile, Quellenart
 from app.module.depot.fehler import NichtMoeglichError
 from app.module.depot.inhalt import lade
-from app.module.depot.kursabruf import QUELLEN, einrichtung, eodhd, gemerkt, lauf
+from app.module.depot.kursabruf import (
+    QUELLEN,
+    einrichtung,
+    eodhd,
+    gemerkt,
+    lauf,
+    wechselkurse,
+)
 from app.module.depot.kursabruf.fehler import MELDUNGEN, Abrufart, KursabrufError
 from app.module.depot.kursabruf.quelle import Fundstellen, Quellenzugang
+from app.module.depot.kursabruf.umrechnung import EURO
 
 PFAD: Final = "/api/depot/kursabruf"
+KENNUNG_FEHLT: Final = "Bitte eine Kennung angeben."
 _logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix=PFAD, tags=["depot"], dependencies=[Depends(ohne_zwischenspeicher)])
@@ -69,7 +79,12 @@ def _letzter(zeile: KursquelleZeile) -> LetzterAbruf | None:
     if zeile.abruf_am is None or zeile.abruf_ergebnis is None:
         return None
     meldung = None
-    if zeile.abruf_ergebnis in set(Abrufart):
+    if zeile.abruf_ergebnis == Abrufart.WECHSELKURS.value:
+        meldung = (
+            "Die Wechselkurse der Europäischen Zentralbank (EZB) waren nicht abrufbar. Geholte"
+            " Kurse in fremder Währung rechnet der nächste Abruf um."
+        )
+    elif zeile.abruf_ergebnis in set(Abrufart):
         meldung = MELDUNGEN[Abrufart(zeile.abruf_ergebnis)]
     elif zeile.abruf_offen:
         meldung = "Nicht alle Kurse ließen sich abrufen."
@@ -95,6 +110,7 @@ def _papiere(blick: BlickAbh, quelle: Quellenart) -> list[KursabrufPapier]:
                 kennung=eintrag.kennung if eintrag else None,
                 kennung_name=eintrag.name if eintrag else None,
                 boersenplatz=eintrag.boersenplatz if eintrag else None,
+                waehrung=eintrag.waehrung if eintrag else None,
             )
         )
     return ergebnis
@@ -104,7 +120,12 @@ def _stand(blick: BlickAbh) -> KursabrufAusgabe:
     feste = [KursquelleAdresse(quelle=Quellenart.EODHD, adresse=eodhd.ADRESSE)]
     zeile = blick.session.get(KursquelleZeile, blick.person.benutzer_id)
     if zeile is None:
-        return KursabrufAusgabe(eingeschaltet=False, feste_adressen=feste, papiere=[])
+        return KursabrufAusgabe(
+            eingeschaltet=False,
+            feste_adressen=feste,
+            ezb_adresse=wechselkurse.ADRESSE,
+            papiere=[],
+        )
     quelle = Quellenart(zeile.quelle)
     try:
         zugang = einrichtung.zugang_der_person(blick.session, blick.person.benutzer_id, blick.bund)
@@ -114,6 +135,7 @@ def _stand(blick: BlickAbh) -> KursabrufAusgabe:
     return KursabrufAusgabe(
         eingeschaltet=True,
         feste_adressen=feste,
+        ezb_adresse=wechselkurse.ADRESSE,
         quelle=quelle,
         adresse=zugang.adresse if zugang and quelle is Quellenart.EIGENE else None,
         nicht_lesbar=zugang is None,
@@ -124,6 +146,7 @@ def _stand(blick: BlickAbh) -> KursabrufAusgabe:
         seit=zeile.angelegt_am,
         faellig=zugang is not None and zeile.abruf_tag != heute(),
         letzter=_letzter(zeile),
+        ezb_zugestimmt=zeile.ezb_seit is not None,
         papiere=_papiere(blick, quelle),
     )
 
@@ -181,6 +204,16 @@ def aendere_fundstellen(eingabe: KursFundstellen, blick: BlickAbh) -> KursabrufA
     return _stand(blick)
 
 
+@router.put("/wechselkurse")
+def stimme_wechselkursen_zu(blick: BlickAbh) -> KursabrufAusgabe:
+    """Dem Laden der Wechselkurse bei der EZB zustimmen, nach dem Hinweis, was sie erfährt."""
+    with fachfehler():
+        einrichtung.stimme_wechselkursen_zu(
+            blick.session, benutzer_id=blick.person.benutzer_id, zeitpunkt=jetzt()
+        )
+    return _stand(blick)
+
+
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
 def entferne_kursabruf(blick: BlickAbh) -> None:
     """Schlüssel und Einstellungen löschen; Kurse und Zuordnungen bleiben."""
@@ -202,14 +235,23 @@ def _quelle(blick: BlickAbh) -> Quellenart:
 def ordne_wertpapier_zu(
     wertpapier_id: uuid.UUID, eingabe: KurskennungEingabe, blick: BlickAbh
 ) -> None:
-    """Kennung eines Wertpapiers bei der eingeschalteten Quelle speichern."""
+    """Kennung und Währung eines Wertpapiers bei der eingeschalteten Quelle speichern."""
+    quelle = _quelle(blick)
+    bekannt = gemerkt.gemerkter(blick.person.benutzer_id, quelle, eingabe.kennung)
+    if bekannt is not None and (bekannt.waehrung or "").upper() != eingabe.waehrung.upper():
+        msg = "Die Quelle nennt zu dieser Kennung eine andere Währung. Teste den Kurs noch einmal."
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, msg)
     with fachfehler():
+        if eingabe.kennung is None and QUELLEN[quelle].braucht_kennung(
+            einrichtung.zugang_der_person(blick.session, blick.person.benutzer_id, blick.bund)
+        ):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, KENNUNG_FEHLT)
         einrichtung.ordne_zu(
             blick.session,
             person=blick.person,
             bund=blick.bund,
             wertpapier_id=wertpapier_id,
-            quelle=_quelle(blick),
+            quelle=quelle,
             angaben=einrichtung.Kennungsangaben(**eingabe.model_dump()),
         )
 
@@ -277,7 +319,8 @@ async def _kurze_leitung(
 async def suche_kennung(
     eingabe: KurssucheEingabe, kontext: KontextAbh, ausgang: AusgangAbh
 ) -> list[KurstrefferAusgabe]:
-    """Treffer der Quelle zu einer ISIN oder einem Börsenkürzel; gewählt wird nichts."""
+    """Alle Treffer der Quelle zu einer ISIN oder einem Börsenkürzel, die in Euro zuerst; gewählt
+    wird nichts."""
     quelle = QUELLEN[kontext.zugang.quelle]
     if not quelle.kann_suchen:
         raise HTTPException(status.HTTP_409_CONFLICT, "Diese Quelle bietet keine Suche.")
@@ -286,6 +329,7 @@ async def suche_kennung(
     async with _kurze_leitung(ausgang, kontext.zugang, "Kurssuche") as leitung:
         treffer = await quelle.suche(leitung, kontext.zugang, begriff)
     gemerkt.merke(kontext.benutzer_id, kontext.zugang.quelle, treffer)
+    treffer.sort(key=lambda t: (t.waehrung or "").upper() != EURO)
     return [KurstrefferAusgabe(**asdict(t)) for t in treffer]
 
 
@@ -293,24 +337,36 @@ async def suche_kennung(
 async def teste_kurs(
     eingabe: KurstestEingabe, kontext: KontextAbh, ausgang: AusgangAbh
 ) -> KurstestAusgabe:
-    """Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird nichts.
+    """Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird davon nichts.
 
-    Nach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer.
+    Nach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer. Einen
+    Kurs in fremder Währung gibt es erst, wenn die Person dem Laden der Wechselkurse zugestimmt hat.
     """
     with fachfehler():
         kennung = einrichtung.gepruefte_kennung(eingabe.kennung) if eingabe.kennung else None
         if kennung is None and QUELLEN[kontext.zugang.quelle].braucht_kennung(kontext.zugang):
-            msg = "Bitte eine Kennung angeben."
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, msg)
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, KENNUNG_FEHLT)
         papier = await kontext.tue(
             lambda session, wer, _: lauf.papier_zum_testen(
                 session, wer, eingabe.wertpapier_id, kennung
             )
         )
-    bekannt = gemerkt.gemerkter(kontext.benutzer_id, kontext.zugang.quelle, papier.kennung)
     async with _kurze_leitung(ausgang, kontext.zugang, "Kurstest") as leitung:
-        probe = await lauf.teste(leitung, kontext.zugang, papier, bekannt)
-    return KurstestAusgabe(**asdict(probe))
+        probe = await lauf.teste(kontext, ausgang, leitung, papier)
+    kurs = probe.kurs
+    return KurstestAusgabe(
+        name=probe.name,
+        boersenplatz=probe.boersenplatz,
+        waehrung=probe.waehrung,
+        andere_isin=probe.andere_isin,
+        tag=probe.tag,
+        kurs=None if kurs is None else kurs.kurs,
+        vorlaeufig=kurs is not None and kurs.vorlaeufig,
+        umrechnung=None
+        if kurs is None or kurs.umrechnung is None
+        else UmrechnungAusgabe(**asdict(kurs.umrechnung)),
+        zustimmung_noetig=kurs is None,
+    )
 
 
 @router.post("")
@@ -326,4 +382,5 @@ async def rufe_kurse_ab(
         verworfen=abruf.verworfen,
         unlesbar=abruf.unlesbar,
         meldung=abruf.meldung,
+        ezb_meldung=abruf.ezb_meldung,
     )

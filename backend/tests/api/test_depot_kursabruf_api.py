@@ -111,7 +111,7 @@ def mit_eigener(client: TestClient, server: Server, pfad: str = "/{isin}", **ang
     return antwort
 
 
-def ordne_zu(client: TestClient, papier: str, kennung: str = KENNUNG, **angaben: Any) -> Any:
+def ordne_zu(client: TestClient, papier: str, kennung: str | None = KENNUNG, **angaben: Any) -> Any:
     eingabe = {"kennung": kennung, "waehrung": "EUR", "name": "Welt", "boersenplatz": "XX"}
     return client.put(f"{K}/kennungen/{papier}", json={**eingabe, **angaben})
 
@@ -250,18 +250,27 @@ def test_fundstellen_ohne_passwort_aendern(client: TestClient, server: Server) -
 
 
 def test_suche_zeigt_alle_treffer(client: TestClient, server: Server) -> None:
-    """Gesucht wird nach ISIN oder Börsenkürzel; ausgewählt wird nichts."""
+    """Gesucht wird nach ISIN oder Börsenkürzel; Euro steht oben, ausgewählt wird nichts."""
     schalte_ein(client)
     treffer = {"Code": "TESTW", "Exchange": "XX", "Name": "Welt", "Type": "ETF", "Currency": "EUR"}
     server.antwortet(
-        als_json([treffer | {"ISIN": WELT}, treffer | {"Exchange": "YY", "Currency": "USD"}]),
+        als_json(
+            [
+                treffer | {"Exchange": "YY", "Currency": "USD"},
+                treffer | {"ISIN": WELT},
+                treffer | {"Exchange": "ZZ", "Currency": "ZAC"},
+                treffer | {"Exchange": "WW"},
+            ]
+        ),
         als_json([]),
     )
     antwort = client.post(f"{K}/suche", json={"begriff": WELT})
     assert antwort.status_code == 200, antwort.text
     assert [(t["kennung"], t["waehrung"], t["isin"]) for t in antwort.json()] == [
         ("TESTW.XX", "EUR", WELT),
+        ("TESTW.WW", "EUR", None),
         ("TESTW.YY", "USD", None),
+        ("TESTW.ZZ", "ZAC", None),
     ]
     ort, parameter = pfad(server)
     assert ort == f"/api/search/{WELT}"
@@ -286,7 +295,10 @@ def test_kurs_testen_speichert_nichts(client: TestClient, server: Server) -> Non
         "waehrung": "EUR",
         "tag": "2025-06-10",
         "kurs": "11.25",
+        "vorlaeufig": False,
+        "umrechnung": None,
         "andere_isin": True,
+        "zustimmung_noetig": False,
     }
     assert pfad(server)[0] == "/api/eod/TESTW.XX"
     assert kurse(client, papier) == []
@@ -311,8 +323,11 @@ def test_kurs_testen_nach_der_suche_mit_einer_abfrage(client: TestClient, server
     ]
     # Eine fremde Währung ist ohne jede Abfrage bekannt, auch wenn der Browser anderes behauptet.
     antwort = client.post(f"{K}/test", json=probe | {"kennung": "TESTW.YY"})
-    assert (antwort.status_code, len(server.anfragen)) == (502, 2)
-    assert "Kurse in USD" in antwort.json()["detail"]
+    assert (antwort.status_code, len(server.anfragen)) == (200, 2)
+    assert (antwort.json()["waehrung"], antwort.json()["zustimmung_noetig"]) == ("USD", True)
+    antwort = ordne_zu(client, papier, "TESTW.YY")
+    assert antwort.status_code == 422
+    assert "andere Währung" in antwort.json()["detail"]
     behauptet = probe | {"kennung": "TESTW.YY", "waehrung": "EUR"}
     assert client.post(f"{K}/test", json=behauptet).status_code == 422
     # Nach einer neuen Einrichtung fragt der Test wieder beides.
@@ -322,22 +337,23 @@ def test_kurs_testen_nach_der_suche_mit_einer_abfrage(client: TestClient, server
     assert len(server.anfragen) == 4
 
 
-def test_kurs_testen_mit_fremder_waehrung_und_unbekannter_kennung(
+def test_kurs_testen_mit_unbekannter_waehrung_und_unbekannter_kennung(
     client: TestClient, server: Server
 ) -> None:
     papier = mit_bestand(client)
     schalte_ein(client)
-    treffer = {"Code": "TESTW", "Exchange": "XX", "Name": "Welt", "Currency": "USD"}
+    treffer = {"Code": "TESTW", "Exchange": "XX", "Name": "Welt", "Currency": "ILA"}
     server.antwortet(als_json([treffer]), als_json([treffer | {"Code": "TESTWX"}]))
     probe = {"wertpapier_id": papier, "kennung": KENNUNG}
     antwort = client.post(f"{K}/test", json=probe)
     assert antwort.status_code == 502
-    assert "Kurse in USD" in antwort.json()["detail"]
-    antwort = client.post(f"{K}/test", json=probe)
+    assert "Kurse in „ILA“. Diese Währung kennt das Programm nicht" in antwort.json()["detail"]
+    antwort = client.post(f"{K}/test", json=probe | {"kennung": "ANDERS.XX"})
     assert "kennt diese Kennung nicht" in antwort.json()["detail"]
     assert len(server.anfragen) == 2
     assert client.post(f"{K}/test", json={"wertpapier_id": papier}).status_code == 422
-    assert ordne_zu(client, papier, waehrung="USD").status_code == 422
+    assert ordne_zu(client, papier, "ANDERS.XX", waehrung="ILA").status_code == 422
+    assert ordne_zu(client, papier, None).status_code == 422
 
 
 # --- Abruf --------------------------------------------------------------------------------------
@@ -377,6 +393,7 @@ def test_beim_oeffnen_nur_einmal_am_tag(
         "verworfen": 0,
         "unlesbar": 0,
         "meldung": None,
+        "ezb_meldung": None,
     }
     assert len(server.anfragen) == 1
     stelle_tag(monkeypatch, date(2025, 6, 12))
@@ -733,7 +750,7 @@ def test_eigene_adresse_mit_schluessel_in_der_url(client: TestClient, server: Se
     ergebnis = rufe_ab(client)
     assert pfad(server) == ("/k", {"p": ["x&y/z"], "key": ["a&b=c"]})
     assert "authorization" not in server.anfragen[0].kopf
-    assert "Kurse in USD" in ergebnis["papiere"][0]["meldung"]
+    assert "Kurse in US-Dollar (USD)" in ergebnis["papiere"][0]["meldung"]
     assert kurse(client, papier) == []
 
 

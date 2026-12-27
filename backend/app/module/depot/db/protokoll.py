@@ -3,7 +3,8 @@
 
 Es nennt nur Namen von Feldern, nie Werte. Kurse, Kennungen und Kürzel stehen unter ihrem
 Wertpapier, der Kursabruf unter der Person (E-73, E-74). Tag und Ergebnis eines Abrufs sind kein
-eigener Eintrag.
+eigener Eintrag. Noch nicht umgerechnete Kurse und die öffentlichen Wechselkurse stehen nicht
+darin (E-75).
 """
 
 from app.kern.audit import REGISTER, Protokolliert

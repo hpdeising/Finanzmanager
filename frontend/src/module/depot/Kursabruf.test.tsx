@@ -18,6 +18,8 @@ const K = "/api/depot/kursabruf";
 const AUS = {
   eingeschaltet: false,
   feste_adressen: [{ quelle: "eodhd", adresse: "https://eodhd.example/api" }],
+  ezb_adresse: "https://ezb.example/kurse/",
+  ezb_zugestimmt: false,
   papiere: [],
   quelle: null,
   adresse: null,
@@ -38,6 +40,7 @@ const OFFEN = {
   kennung: null as string | null,
   kennung_name: null as string | null,
   boersenplatz: null as string | null,
+  waehrung: null as string | null,
 };
 const AN = {
   ...AUS,
@@ -52,16 +55,37 @@ const AN = {
     { ...OFFEN, wertpapier_id: ANLEIHE.id, isin: ANLEIHE.isin, name: ANLEIHE.name, anleihe: true },
   ],
 };
-const ZUGEORDNET = { ...AN, papiere: [{ ...OFFEN, kennung: "TESTW.XX", kennung_name: "Welt" }] };
+const ZUGEORDNET = {
+  ...AN,
+  papiere: [{ ...OFFEN, kennung: "TESTW.XX", kennung_name: "Welt", waehrung: "EUR" }],
+};
 const PROBE = {
   name: "Welt",
   boersenplatz: "XX",
   waehrung: "EUR",
   tag: "2025-06-10",
   kurs: "11.25",
+  vorlaeufig: false,
+  umrechnung: null,
   andere_isin: false,
+  zustimmung_noetig: false,
 };
-const LEER = { papiere: [], neue_kurse: 0, verworfen: 0, unlesbar: 0, meldung: null };
+const UMRECHNUNG = {
+  kurs: "141",
+  waehrung: "USD",
+  referenzkurs: "1.25",
+  tag: "2025-06-09",
+  vorlaeufig: false,
+};
+const IN_DOLLAR = { ...PROBE, waehrung: "USD", kurs: "112.8", umrechnung: UMRECHNUNG };
+const LEER = {
+  papiere: [],
+  neue_kurse: 0,
+  verworfen: 0,
+  unlesbar: 0,
+  meldung: null,
+  ezb_meldung: null,
+};
 
 const klicke = async (name: string) =>
   fireEvent.click((await screen.findAllByRole("button", { name }))[0]!);
@@ -92,6 +116,8 @@ describe("Einrichtung", () => {
       "die Kennung oder die ISIN deiner Wertpapiere, den abgefragten Zeitraum und deine IP-Adresse",
       "Stückzahlen, Beträge und Namen werden nicht gesendet",
       "Es gelten die Bedingungen des Anbieters",
+      "https://ezb.example/kurse/",
+      "nur deine IP-Adresse, keine Wertpapiere und keine Währung",
     ]) {
       expect(hinweis).toContain(teil);
     }
@@ -176,6 +202,93 @@ describe("Zuordnung", () => {
   });
 });
 
+describe("Fremde Währung", () => {
+  const meldung = "Die Wechselkurse sind gerade nicht abrufbar.";
+
+  it("fragt vor den ersten Wechselkursen und zeigt dann beide Beträge", async () => {
+    const pfad = `${K}/kennungen/${PAPIER.id}`;
+    const ohne = { tag: null, kurs: null, umrechnung: null, zustimmung_noetig: true };
+    const antworten: Record<string, unknown> = {
+      [K]: AN,
+      [`${K}/test`]: { ...IN_DOLLAR, ...ohne },
+      [`PUT ${K}/wechselkurse`]: { ...AN, ezb_zugestimmt: true },
+      [pfad]: {},
+    };
+    const attrappe = bildeApiNach(antworten);
+    const { container } = render(<Kursabruf />);
+    await klicke("Zuordnen");
+    setze("Kennung bei der Quelle", "TESTW.YY");
+    await klicke("Kurs testen");
+    const hinweis = await screen.findByRole("note", { name: "Kurse in fremder Währung umrechnen" });
+    expect(hinweis.textContent).toContain("https://ezb.example/kurse/");
+    expect(hinweis.textContent).toContain("nur deine IP-Adresse, keine Wertpapiere");
+    const speichern = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: "Zuordnung speichern" });
+    expect(speichern().disabled).toBe(true);
+    expect(await barrieren(container)).toEqual([]);
+    antworten[`${K}/test`] = IN_DOLLAR;
+    await klicke("Einverstanden");
+    const ergebnis = await screen.findByText(/^112,80/);
+    expect(ergebnis.textContent).toBe(
+      "112,80\u00a0€ · 141,00\u00a0USD, umgerechnet zum EZB-Kurs vom 09.06.2025",
+    );
+    expect(screen.getByText("1 € = 1,25 USD")).toBeTruthy();
+    expect(screen.getByText(/leicht von der App deiner Bank abweichen/)).toBeTruthy();
+    expect(screen.queryByRole("note", { name: "Kurse in fremder Währung umrechnen" })).toBeNull();
+    fireEvent.click(speichern());
+    expect(await gesendet(attrappe, "PUT", pfad)).toMatchObject({
+      kennung: "TESTW.YY",
+      waehrung: "USD",
+    });
+  });
+
+  it("speichert bei einer Adresse mit ISIN nur die Währung", async () => {
+    const pfad = `${K}/kennungen/${PAPIER.id}`;
+    const attrappe = bildeApiNach({
+      [K]: { ...AN, quelle: "eigene", kann_suchen: false, braucht_kennung: false },
+      [`${K}/test`]: { ...IN_DOLLAR, umrechnung: { ...UMRECHNUNG, vorlaeufig: true } },
+      [pfad]: {},
+    });
+    render(<Kursabruf />);
+    await klicke("Kurs testen");
+    const dialog = await screen.findByRole("dialog");
+    expect(screen.queryByRole("button", { name: "Währung speichern" })).toBeNull();
+    fireEvent.submit(dialog.querySelector("form")!);
+    expect(await screen.findByText(/^Vorläufig umgerechnet/)).toBeTruthy();
+    await klicke("Währung speichern");
+    expect(await gesendet(attrappe, "PUT", pfad)).toMatchObject({ kennung: null, waehrung: "USD" });
+  });
+
+  it("fragt nach dem erneuten Einschalten wieder nach der Zustimmung", async () => {
+    const papiere = [{ ...OFFEN, kennung: "TESTW.YY", waehrung: "GBX" }];
+    bildeApiNach({ [K]: { ...AN, papiere }, "/api/depot/depots": [KURZ] });
+    render(<Kursabruf />);
+    expect(await screen.findByRole("button", { name: "Einverstanden" })).toBeTruthy();
+    expect(screen.getByText(/Kurse in GBX \(Pence\)/)).toBeTruthy();
+    cleanup();
+    render(<Depots />);
+    expect(await screen.findByText(/braucht das Programm deine Zustimmung/)).toBeTruthy();
+  });
+
+  it("sagt, dass geholte Kurse auf die Umrechnung warten", async () => {
+    const zeile = { wertpapier_id: PAPIER.id, name: "Welt-Fonds", meldung: null };
+    bildeApiNach({
+      [K]: { ...ZUGEORDNET, ezb_zugestimmt: true },
+      [`POST ${K}`]: {
+        ...LEER,
+        papiere: [{ ...zeile, stand: "nicht_umgerechnet" }],
+        ezb_meldung: meldung,
+      },
+    });
+    render(<Kursabruf />);
+    await klicke("Kurse jetzt abrufen");
+    const { textContent } = await screen.findByRole("region", { name: "Ergebnis des Abrufs" });
+    for (const teil of ["Achtung", meldung, "der nächste Abruf rechnet sie um", "Noch nicht umge"]) {
+      expect(textContent).toContain(teil);
+    }
+  });
+});
+
 describe("Abruf", () => {
   it("nennt beim Anhalten den Grund und was fehlt", async () => {
     const meldung = "Die Grenze deines Tarifs beim Anbieter ist erreicht.";
@@ -190,6 +303,7 @@ describe("Abruf", () => {
         verworfen: 2,
         unlesbar: 1,
         meldung,
+        ezb_meldung: null,
       },
     });
     const { container } = render(<Kursabruf />);
@@ -251,10 +365,17 @@ describe("Kurse", () => {
   it("zeigen Herkunft, Abweichung, Sprung und ob sie vorläufig sind", async () => {
     const abgerufen = { ...PAPIER.kurs, herkunft: "quelle", sprung: true, vorlaeufig: true };
     const vonHand = { ...PAPIER.kurs, herkunft: "hand", abweichend: "12.4" };
+    const umgerechnet = {
+      ...PAPIER.kurs,
+      herkunft: "quelle",
+      umrechnung: { ...UMRECHNUNG, vorlaeufig: true },
+    };
     bildeApiNach({
       "/api/depot/wertpapiere": [
         { ...PAPIER, kurs: abgerufen },
         { ...PAPIER, id: ANLEIHE.id, name: "Zwei", kurs: vonHand },
+        { ...PAPIER, id: "3", name: "Drei", kurs: umgerechnet },
+        { ...PAPIER, id: "4", name: "Vier", kurs: { ...vonHand, umrechnung: UMRECHNUNG } },
       ],
     });
     render(<Wertpapiere />);
@@ -266,5 +387,12 @@ describe("Kurse", () => {
     expect(zweites).toContain("von Hand");
     expect(zweites).not.toContain("Vorläufiger Kurs");
     expect(zweites).toContain("Deine Quelle nennt für diesen Tag 12,40\u00a0€.");
+    const quelle = "141,00\u00a0USD, umgerechnet zum EZB-Kurs vom 09.06.2025";
+    const drittes = screen.getByText("Drei").closest("li")!.textContent;
+    expect(drittes).toContain(`abgerufen · ${quelle}`);
+    expect(drittes).toContain("Vorläufig umgerechnet");
+    const viertes = screen.getByText("Vier").closest("li")!.textContent;
+    expect(viertes).toContain(`Deine Quelle nennt für diesen Tag 12,40\u00a0€ · ${quelle}.`);
+    expect(screen.getAllByText(/leicht von der App deiner Bank/)).toHaveLength(1);
   });
 });

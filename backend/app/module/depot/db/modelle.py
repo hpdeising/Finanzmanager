@@ -21,6 +21,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    Numeric,
     Text,
     UniqueConstraint,
     false,
@@ -49,6 +50,11 @@ def _uuid_pk() -> Mapped[uuid.UUID]:
 
 def _angelegt_am() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# Kurs laut Quelle in fremder Währung: genau, wie sie ihn nennt; gerundet wird erst in Euro (E-75).
+QUELLENKURS: Final = Numeric(40, 20)
+_FREMD: Final = "waehrung ~ '^[A-Z]{3}$' AND waehrung <> 'EUR'"
 
 
 class DepotZeile(Basis):
@@ -209,6 +215,9 @@ class KursZeile(Basis):
     ``herkunft`` fehlt bei Kursen aus der Zeit vor M9j; sie stammen von Hand oder aus einer
     Datei. ``abgerufen`` ist der Kurs der Quelle für einen Tag, an dem ein anderer Vorrang hat.
     ``vorlaeufig`` gilt immer dem Kurs der Quelle: Er wurde an dem Tag geholt, für den er gilt.
+
+    Auch ``quelle_kurs`` bis ``umrechnung_vorlaeufig`` gehören zum Kurs der Quelle, gleich ob er
+    in ``kurs`` oder in ``abgerufen`` steht; sie fehlen, wenn die Quelle ihn in Euro nennt (E-75).
     """
 
     __tablename__ = "kurs"
@@ -224,6 +233,19 @@ class KursZeile(Basis):
             "NOT vorlaeufig OR abgerufen IS NOT NULL OR herkunft IS NOT DISTINCT FROM 'quelle'",
             name="vorlaeufig",
         ),
+        CheckConstraint(
+            "num_nulls(quelle_kurs, quelle_waehrung, referenzkurs, referenz_tag) IN (0, 4)"
+            " AND (quelle_kurs IS NULL OR abgerufen IS NOT NULL"
+            " OR herkunft IS NOT DISTINCT FROM 'quelle')"
+            " AND (quelle_kurs IS NOT NULL OR NOT umrechnung_vorlaeufig)",
+            name="umrechnung",
+        ),
+        CheckConstraint(
+            "quelle_kurs > 0 AND referenzkurs > 0"
+            " AND quelle_waehrung ~ '^[A-Z]{3}$' AND quelle_waehrung <> 'EUR'"
+            " AND referenz_tag BETWEEN tag - 7 AND tag",
+            name="umrechnung_werte",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -235,6 +257,75 @@ class KursZeile(Basis):
     herkunft: Mapped[str | None] = mapped_column(Text)
     abgerufen: Mapped[Decimal | None] = mapped_column(StueckTyp)
     vorlaeufig: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
+    quelle_kurs: Mapped[Decimal | None] = mapped_column(QUELLENKURS)
+    quelle_waehrung: Mapped[str | None] = mapped_column(Text)
+    referenzkurs: Mapped[Decimal | None] = mapped_column(StueckTyp)
+    referenz_tag: Mapped[date | None] = mapped_column(Date)
+    umrechnung_vorlaeufig: Mapped[bool] = mapped_column(
+        Boolean, server_default=false(), default=False
+    )
+
+
+class KursOffenZeile(Basis):
+    """Geholter Kurs in fremder Währung, der noch nicht umgerechnet ist (Kap. 5.7, E-75).
+
+    Mit der Umrechnung wandert er nach ``kurs``. Er steht nicht im Audit-Log.
+    """
+
+    __tablename__ = "kurs_offen"
+    __table_args__ = (
+        CheckConstraint("kurs > 0", name="kurs"),
+        CheckConstraint(_FREMD, name="waehrung"),
+    )
+
+    wertpapier_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("wertpapier.id", ondelete="CASCADE"), primary_key=True
+    )
+    tag: Mapped[date] = mapped_column(Date, primary_key=True)
+    kurs: Mapped[Decimal] = mapped_column(QUELLENKURS)
+    waehrung: Mapped[str] = mapped_column(Text)
+    vorlaeufig: Mapped[bool] = mapped_column(Boolean)
+
+
+class WechselkursZeile(Basis):
+    """Euro-Referenzkurs der EZB: Einheiten der Währung je Euro (Kap. 5.7, E-75).
+
+    Öffentlich und gemeinsam für die Installation. Gespeichert werden immer alle Währungen eines
+    Tages, damit die Tabelle nicht verrät, welche gebraucht werden.
+    """
+
+    __tablename__ = "wechselkurs"
+    __table_args__ = (
+        CheckConstraint("kurs > 0", name="kurs"),
+        CheckConstraint(_FREMD, name="waehrung"),
+    )
+
+    tag: Mapped[date] = mapped_column(Date, primary_key=True)
+    waehrung: Mapped[str] = mapped_column(Text, primary_key=True)
+    kurs: Mapped[Decimal] = mapped_column(StueckTyp)
+
+
+class WechselkursStandZeile(Basis):
+    """Höchstens eine Zeile: Von ``von`` bis ``bis`` liegen die Referenzkurse lückenlos vor.
+
+    ``versuch_tag`` ist der Tag des letzten Versuchs von selbst, ``geladen_tag`` der des letzten
+    erfolgreichen Ladens.
+    """
+
+    __tablename__ = "wechselkurs_stand"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="id"),
+        CheckConstraint(
+            "num_nulls(von, bis, geladen_tag) IN (0, 3) AND (von IS NULL OR von <= bis)",
+            name="zeitraum",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    von: Mapped[date | None] = mapped_column(Date)
+    bis: Mapped[date | None] = mapped_column(Date)
+    versuch_tag: Mapped[date | None] = mapped_column(Date)
+    geladen_tag: Mapped[date | None] = mapped_column(Date)
 
 
 class KursquelleZeile(Basis):
@@ -277,16 +368,21 @@ class KursquelleZeile(Basis):
     abruf_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     abruf_ergebnis: Mapped[str | None] = mapped_column(Text)
     abruf_offen: Mapped[int] = mapped_column(Integer, default=0, server_default=sql_text("0"))
+    ezb_seit: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Zustimmung, Wechselkurse bei der EZB zu laden (E-75)."""
     angelegt_am: Mapped[datetime] = _angelegt_am()
     geaendert_am: Mapped[datetime] = _angelegt_am()
 
 
 class KurskennungZeile(Basis):
-    """Kennung eines Wertpapiers bei einer Quelle (Kap. 5.7, E-73)."""
+    """Kennung eines Wertpapiers bei einer Quelle und die Währung seiner Kurse (Kap. 5.7; E-73,
+    E-75). Die Kennung fehlt nur, wenn eine eigene Adresse mit der ISIN auskommt."""
 
     __tablename__ = "kurs_kennung"
     __table_args__ = (
         UniqueConstraint("wertpapier_id", "quelle"),
+        CheckConstraint("waehrung ~ '^[A-Z]{3}$'", name="waehrung"),
+        CheckConstraint("kennung IS NOT NULL OR quelle = 'eigene'", name="kennung"),
         CheckConstraint(f"quelle IN ({_werte(Quellenart)})", name="quelle"),
         CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
     )
@@ -296,7 +392,8 @@ class KurskennungZeile(Basis):
         ForeignKey("wertpapier.id", ondelete="CASCADE")
     )
     quelle: Mapped[str] = mapped_column(Text)
-    kennung: Mapped[bytes] = mapped_column(LargeBinary)
+    kennung: Mapped[bytes | None] = mapped_column(LargeBinary)
+    waehrung: Mapped[str] = mapped_column(Text)
     name: Mapped[bytes | None] = mapped_column(LargeBinary)
     boersenplatz: Mapped[bytes | None] = mapped_column(LargeBinary)
     schluesselversion: Mapped[int] = mapped_column(Integer)
