@@ -3,7 +3,7 @@
 
 Der Kern kennt hier nur Anbieter, Netz und Einrichtung der Person, keine Akten. Den Ablauf des
 Gesprächs mit den Werkzeugen steuert das Fachmodul. Ausgehende Verbindungen baut im ganzen
-Programm nur ``netz`` auf.
+Programm nur ``netz`` auf, auch für den Kursabruf im Depot (E-73).
 """
 
 from typing import Final

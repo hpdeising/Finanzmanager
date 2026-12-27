@@ -1,0 +1,743 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Kursabruf einrichten, Wertpapiere zuordnen, Kurse holen (Fachkonzept Kap. 5.7, 11.1; E-73).
+// Standardmäßig aus; jede Person schaltet ihn nur für sich ein, mit ihrem Passwort und ihrem
+// eigenen Zugang. Den API-Schlüssel gibt der Server nie zurück.
+//
+// Suche und „Kurs testen“ senden nur auf Knopfdruck etwas.
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+
+import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import { formatiereDatum, formatiereZeitpunkt } from "../../kern/datum";
+import { Dialogknopf } from "../../kern/Dialogknopf";
+import { Absenden, Auswahl, Knopf, Textfeld } from "../../kern/formular";
+import { formatiereBetrag } from "../../kern/geld";
+import { Meldung } from "../../kern/Meldung";
+import { Rueckfrage } from "../../kern/Rueckfrage";
+import { useSenden } from "../../kern/senden";
+import { abruffehler, type Kursabrufstand } from "./abruf";
+import { Depotkopf } from "./Kopf";
+import { NICHT_LESBAR } from "./texte";
+
+type Quelle = Schemas["Quellenart"];
+type Fundstellen = Schemas["KursFundstellen"];
+type Papier = Schemas["KursabrufPapier"];
+type Treffer = Schemas["KurstrefferAusgabe"];
+type Probe = Schemas["KurstestAusgabe"];
+type Ergebnis = Schemas["AbrufAusgabe"];
+type Anlass = Schemas["Anlass"];
+
+/** Ohne Vorauswahl: Das Programm bevorzugt keine Quelle. */
+const QUELLEN: [Quelle, string][] = [
+  ["eodhd", "EODHD"],
+  ["eigene", "Eigene Adresse"],
+];
+const NAME = Object.fromEntries(QUELLEN) as Record<Quelle, string>;
+const LEERE_FUNDSTELLEN: Fundstellen = { tag: "", kurs: "", waehrung: "" };
+
+const ANLEIHEN =
+  "Anleihen sind vorerst ausgenommen, weil dort Kurse in Prozent gelten. Trage sie von Hand ein oder lies sie aus einer CSV-Datei ein.";
+
+const STAND: Record<Schemas["Abrufstand"], string> = {
+  neu: "Neue Kurse",
+  aktuell: "Schon aktuell",
+  kein_kurs: "Die Quelle nennt keinen aktuellen Kurs",
+  ohne_kennung: "Noch nicht zugeordnet",
+  anleihe: "Anleihe, kein Abruf",
+  fehler: "Nicht abgerufen",
+  offen: "Fehlt noch",
+};
+
+function Angabe({ name, wert }: { name: string; wert: string }) {
+  return (
+    <div className="kern-description-list-item">
+      <dt className="kern-description-list-item__key">{name}</dt>
+      <dd className="kern-description-list-item__value fm-adresse">{wert}</dd>
+    </div>
+  );
+}
+
+// --- Einschalten --------------------------------------------------------------------------------
+
+function Fundstellenfelder({
+  wert,
+  setWert,
+}: {
+  wert: Fundstellen;
+  setWert: (wert: Fundstellen) => void;
+}) {
+  return (
+    <>
+      <p className="kern-body">
+        Sag dem Programm, wo die Angaben in der JSON-Antwort stehen. Trenne verschachtelte Felder
+        mit einem Punkt; ein Sternchen steht für jeden Eintrag einer Liste.
+      </p>
+      <Textfeld
+        id="k-tag"
+        label="Fundstelle des Datums"
+        hinweis="Zum Beispiel kurse.*.datum. Das Datum steht dort als JJJJ-MM-TT."
+        wert={wert.tag}
+        setWert={(tag) => setWert({ ...wert, tag })}
+        maxLength={200}
+      />
+      <Textfeld
+        id="k-kurs"
+        label="Fundstelle des Kurses"
+        hinweis="Der Schlusskurs des Tages, nicht um Teilungen oder Ausschüttungen bereinigt."
+        wert={wert.kurs}
+        setWert={(kurs) => setWert({ ...wert, kurs })}
+        maxLength={200}
+      />
+      <Textfeld
+        id="k-waehrung"
+        label="Fundstelle der Währung"
+        hinweis="Dort muss EUR stehen; andere Währungen lehnt das Programm ab."
+        wert={wert.waehrung}
+        setWert={(waehrung) => setWert({ ...wert, waehrung })}
+        maxLength={200}
+      />
+    </>
+  );
+}
+
+function WasGesendetWird({ ziel }: { ziel: string | null }) {
+  // Kein Live-Bereich: Sonst läse ein Screenreader jede Änderung der Adresse vor.
+  return (
+    <div className="kern-alert kern-alert--info" role="note" aria-labelledby="k-daten">
+      <div className="kern-alert__header">
+        <span className="kern-title" id="k-daten">
+          Welche Daten wohin gehen
+        </span>
+      </div>
+      <div className="kern-alert__body">
+        <p className="kern-body">
+          Die Abfrage geht{" "}
+          {ziel ? (
+            <>
+              an <strong className="fm-adresse">{ziel}</strong>
+            </>
+          ) : (
+            "an die Quelle, die du wählst"
+          )}
+          .
+        </p>
+        <p className="kern-body">
+          Der Anbieter erfährt die Kennung oder die ISIN deiner Wertpapiere und deine IP-Adresse.
+          Stückzahlen, Beträge und Namen werden nicht gesendet.
+        </p>
+        <p className="kern-body">
+          Es gelten die Bedingungen des Anbieters, auch dafür, wie oft du abfragen darfst, was du
+          mit den Kursen tun darfst und was er dir berechnet.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Einschalten({
+  stand,
+  eingeschaltet,
+}: {
+  stand: Kursabrufstand;
+  eingeschaltet: (stand: Kursabrufstand) => void;
+}) {
+  const [quelle, setQuelle] = useState<Quelle | "">(stand.quelle ?? "");
+  const [adresse, setAdresse] = useState(stand.adresse ?? "");
+  const [stellen, setStellen] = useState(stand.fundstellen ?? LEERE_FUNDSTELLEN);
+  const [schluessel, setSchluessel] = useState("");
+  const [passwort, setPasswort] = useState("");
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [sendet, setSendet] = useState(false);
+  const eigene = quelle === "eigene";
+  const ziel = eigene
+    ? adresse.trim() || null
+    : (stand.feste_adressen.find((a) => a.quelle === quelle)?.adresse ?? null);
+
+  async function absenden(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    if (quelle === "") {
+      setFehler("Bitte eine Quelle wählen.");
+      return;
+    }
+    setSendet(true);
+    const { data, error } = await api.PUT("/api/depot/kursabruf", {
+      body: {
+        passwort,
+        quelle,
+        adresse: eigene ? adresse : null,
+        schluessel: schluessel || null,
+        fundstellen: eigene ? stellen : null,
+      },
+    });
+    setSendet(false);
+    setPasswort("");
+    if (!data) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    setSchluessel("");
+    setFehler(null);
+    eingeschaltet(data);
+  }
+
+  return (
+    <form onSubmit={(e) => void absenden(e)} className="kern-stack">
+      <Auswahl
+        id="k-quelle"
+        label="Quelle"
+        werte={QUELLEN}
+        wert={quelle}
+        setWert={setQuelle}
+        leer="Bitte wählen"
+      />
+      {eigene && (
+        <>
+          <Textfeld
+            id="k-adresse"
+            label="Adresse mit Platzhaltern"
+            hinweis="Für {isin} und {kennung} setzt das Programm die Angaben des Wertpapiers ein; mindestens eines davon muss vorkommen. Adressen mit http:// gehen nur im eigenen Netz. Einen Dienst auf dem Rechner, auf dem der Finanzmanager läuft, erreichst du über host.docker.internal."
+            wert={adresse}
+            setWert={setAdresse}
+            maxLength={1000}
+          />
+          <Fundstellenfelder wert={stellen} setWert={setStellen} />
+        </>
+      )}
+      {quelle !== "" && (
+        <Textfeld
+          id="k-schluessel"
+          type="password"
+          label="API-Schlüssel"
+          optional={eigene}
+          hinweis={
+            eigene
+              ? "Er wird verschlüsselt gespeichert und nie wieder angezeigt. Das Programm sendet ihn im Kopf der Anfrage (Authorization: Bearer) oder dort, wo in der Adresse {schluessel} steht."
+              : "Du bekommst ihn beim Anbieter. Er wird verschlüsselt gespeichert und nie wieder angezeigt."
+          }
+          wert={schluessel}
+          setWert={setSchluessel}
+          maxLength={4000}
+        />
+      )}
+      <WasGesendetWird ziel={ziel} />
+      <div className="kern-form-input">
+        <label className="kern-label" htmlFor="k-passwort">
+          Dein Passwort für den Finanzmanager
+        </label>
+        <input
+          id="k-passwort"
+          type="password"
+          className="kern-form-input__input"
+          autoComplete="current-password"
+          required
+          value={passwort}
+          onChange={(e) => setPasswort(e.target.value)}
+        />
+      </div>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <Absenden laeuft={sendet}>
+        {stand.eingeschaltet ? "Änderung speichern" : "Kursabruf einschalten"}
+      </Absenden>
+    </form>
+  );
+}
+
+function FundstellenFormular({ stand, fertig }: { stand: Kursabrufstand; fertig: () => void }) {
+  const [stellen, setStellen] = useState(stand.fundstellen ?? LEERE_FUNDSTELLEN);
+  const { fehler, laeuft, sende } = useSenden(fertig);
+  return (
+    <form
+      className="kern-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void sende(api.PUT("/api/depot/kursabruf/fundstellen", { body: stellen }));
+      }}
+    >
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <Fundstellenfelder wert={stellen} setWert={setStellen} />
+      <Absenden laeuft={laeuft}>Speichern</Absenden>
+    </form>
+  );
+}
+
+// --- Zuordnung ----------------------------------------------------------------------------------
+
+function Trefferliste({
+  treffer,
+  waehle,
+}: {
+  treffer: Treffer[];
+  waehle: (kennung: string) => void;
+}) {
+  if (treffer.length === 0) {
+    return (
+      <p className="kern-body" role="status">
+        Kein Treffer. Du kannst die Kennung selbst eingeben.
+      </p>
+    );
+  }
+  return (
+    <section aria-label="Treffer" className="kern-stack">
+      <p className="kern-body" role="status">
+        {treffer.length === 1 ? "Ein Treffer." : `${treffer.length} Treffer.`} Wähle den Börsenplatz,
+        dessen Kurse du haben willst. Übernehmen lassen sich nur Kurse in Euro.
+      </p>
+      <ul className="fm-eintraege">
+        {treffer.map((t) => (
+          <li key={t.kennung} className="fm-stapel-eng">
+            <span className="fm-fett fm-umbruch">{t.name ?? t.kennung}</span>
+            <p className="fm-klein fm-leise fm-umbruch">
+              {[t.kennung, t.boersenplatz && `Börsenplatz ${t.boersenplatz}`, t.waehrung, t.isin]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <div>
+              <Knopf onClick={() => waehle(t.kennung)}>{`${t.kennung} wählen`}</Knopf>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Probeanzeige({ probe }: { probe: Probe }) {
+  return (
+    <section aria-label="Ergebnis des Tests" className="kern-stack" role="status">
+      <dl className="kern-description-list">
+        <Angabe name="Name" wert={probe.name ?? "nennt die Quelle nicht"} />
+        <Angabe name="Börsenplatz" wert={probe.boersenplatz ?? "nennt die Quelle nicht"} />
+        <Angabe name="Datum" wert={formatiereDatum(probe.tag)} />
+        <Angabe name="Kurs" wert={formatiereBetrag(probe.kurs)} />
+        <Angabe name="Währung" wert={probe.waehrung} />
+      </dl>
+      {probe.andere_isin && (
+        <p className="kern-body fm-fett">
+          Achtung: Die Quelle nennt zu dieser Kennung eine andere ISIN. Prüfe, ob es dasselbe
+          Wertpapier ist.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Zuordnung({
+  papier,
+  stand,
+  fertig,
+}: {
+  papier: Papier;
+  stand: Kursabrufstand;
+  fertig: () => void;
+}) {
+  const [kennung, setKennung] = useState(papier.kennung ?? "");
+  const [treffer, setTreffer] = useState<Treffer[] | null>(null);
+  const [getestet, setGetestet] = useState<{ kennung: string; probe: Probe } | null>(null);
+  const [laeuft, setLaeuft] = useState<"suche" | "test" | null>(null);
+  const { fehler, setFehler, laeuft: speichert, sende } = useSenden(fertig);
+  const gesperrt = laeuft !== null || speichert;
+  const passt = getestet?.kennung === kennung.trim() ? getestet : null;
+
+  async function suche() {
+    setLaeuft("suche");
+    const { data, error } = await api.POST("/api/depot/kursabruf/suche", {
+      body: { begriff: papier.isin },
+    });
+    setLaeuft(null);
+    setTreffer(data ?? null);
+    setFehler(data ? null : fehlertext(error));
+  }
+
+  async function teste(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    const gefragt = kennung.trim();
+    setLaeuft("test");
+    const { data, error } = await api.POST("/api/depot/kursabruf/test", {
+      body: { wertpapier_id: papier.wertpapier_id, kennung: gefragt || null },
+    });
+    setLaeuft(null);
+    setGetestet(data ? { kennung: gefragt, probe: data } : null);
+    setFehler(data ? null : fehlertext(error));
+  }
+
+  return (
+    <form className="kern-stack" onSubmit={(e) => void teste(e)}>
+      {stand.kann_suchen && (
+        <>
+          <p className="kern-body">
+            Die Suche sendet die ISIN {papier.isin} an deine Quelle. Suche und Test zählen dort als
+            Abfragen.
+          </p>
+          <div>
+            <Knopf art="secondary" gesperrt={gesperrt} onClick={() => void suche()}>
+              {laeuft === "suche" ? "Wird gesucht …" : "Über die ISIN suchen"}
+            </Knopf>
+          </div>
+          {treffer && (
+            <Trefferliste
+              treffer={treffer}
+              waehle={(gewaehlt) => {
+                setKennung(gewaehlt);
+                setGetestet(null);
+              }}
+            />
+          )}
+        </>
+      )}
+      {stand.braucht_kennung ? (
+        <Textfeld
+          id="k-kennung"
+          label="Kennung bei der Quelle"
+          hinweis={
+            stand.quelle === "eodhd"
+              ? "Kürzel und Börse mit einem Punkt dazwischen, etwa ABCD.XY."
+              : "Sie steht in der Adresse an der Stelle von {kennung}."
+          }
+          wert={kennung}
+          setWert={setKennung}
+          maxLength={100}
+        />
+      ) : (
+        <p className="kern-body">
+          Deine Adresse findet das Wertpapier über die ISIN {papier.isin}. Eine Zuordnung braucht es
+          nicht.
+        </p>
+      )}
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {passt && <Probeanzeige probe={passt.probe} />}
+      <div className="fm-aktionen">
+        <button type="submit" className="kern-btn kern-btn--secondary" disabled={gesperrt}>
+          <span className="kern-label">
+            {laeuft === "test" ? "Kurs wird getestet …" : "Kurs testen"}
+          </span>
+        </button>
+        {stand.braucht_kennung && (
+          <button
+            type="button"
+            className="kern-btn kern-btn--primary"
+            disabled={gesperrt || !passt}
+            onClick={() => {
+              if (!passt) return;
+              const { name, boersenplatz, waehrung } = passt.probe;
+              void sende(
+                api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
+                  params: { path: { wertpapier_id: papier.wertpapier_id } },
+                  body: { kennung: passt.kennung, waehrung, name, boersenplatz },
+                }),
+              );
+            }}
+          >
+            <span className="kern-label">Zuordnung speichern</span>
+          </button>
+        )}
+      </div>
+      {stand.braucht_kennung && !passt && (
+        <p className="fm-klein fm-leise">Speichern geht nach einem erfolgreichen Test.</p>
+      )}
+    </form>
+  );
+}
+
+function Zuordnungen({
+  stand,
+  lade,
+  melde,
+}: {
+  stand: Kursabrufstand;
+  lade: () => Promise<void>;
+  melde: (fehler: string | null) => void;
+}) {
+  return (
+    <section className="kern-stack" aria-labelledby="k-zuordnung">
+      <h2 className="kern-heading-medium" id="k-zuordnung">
+        Deine Wertpapiere
+      </h2>
+      <p className="kern-body">
+        {stand.papiere.length === 0
+          ? "Noch kein Wertpapier mit Bestand. Abgerufen wird nur, was in einem Depot liegt."
+          : stand.braucht_kennung
+            ? "Ordne jedem Wertpapier seine Kennung bei der Quelle zu. Abgerufen wird nur, was in einem Depot liegt."
+            : "Deine Adresse findet die Wertpapiere über ihre ISIN. Abgerufen wird nur, was in einem Depot liegt."}
+      </p>
+      {stand.papiere.some((p) => p.anleihe) && <p className="kern-body">{ANLEIHEN}</p>}
+      <ul className="fm-eintraege">
+        {stand.papiere.map((p) => {
+          const name = p.name ?? NICHT_LESBAR;
+          const zuordnung = p.anleihe
+            ? "Anleihe, kein Abruf"
+            : p.kennung !== null
+              ? `Kennung ${p.kennung}`
+              : stand.braucht_kennung && "Noch nicht zugeordnet";
+          return (
+            <li key={p.wertpapier_id} className="fm-stapel-eng">
+              <span className="fm-fett fm-umbruch">{name}</span>
+              <p className="fm-klein fm-leise fm-umbruch">
+                {[
+                  p.isin,
+                  zuordnung,
+                  p.kennung !== null && p.kennung_name,
+                  p.kennung !== null && p.boersenplatz && `Börsenplatz ${p.boersenplatz}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {!p.anleihe && !stand.nicht_lesbar && (
+                <div className="fm-aktionen">
+                  <Dialogknopf
+                    text={
+                      !stand.braucht_kennung
+                        ? "Kurs testen"
+                        : p.kennung === null
+                          ? "Zuordnen"
+                          : "Zuordnung ändern"
+                    }
+                    titel={`${stand.braucht_kennung ? "Zuordnen" : "Kurs testen"}: ${name}`}
+                    klein
+                  >
+                    {(schliessen) => (
+                      <Zuordnung
+                        papier={p}
+                        stand={stand}
+                        fertig={() => {
+                          schliessen();
+                          void lade();
+                        }}
+                      />
+                    )}
+                  </Dialogknopf>
+                  {p.kennung !== null && (
+                    <Rueckfrage
+                      text="Zuordnung löschen"
+                      frage="Für dieses Wertpapier wird danach nichts mehr abgerufen. Seine Kurse bleiben."
+                      ja="Ja, löschen"
+                      tue={async () => {
+                        const { error } = await api.DELETE(
+                          "/api/depot/kursabruf/kennungen/{wertpapier_id}",
+                          { params: { path: { wertpapier_id: p.wertpapier_id } } },
+                        );
+                        melde(error ? fehlertext(error) : null);
+                        await lade();
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+// --- Abrufen ------------------------------------------------------------------------------------
+
+function Abrufergebnis({ ergebnis }: { ergebnis: Ergebnis }) {
+  const { neue_kurse: neu, verworfen, papiere, meldung } = ergebnis;
+  const fehlt = papiere.filter((p) => p.stand === "offen" || p.stand === "fehler").length;
+  const kurse = neu === 0 ? "Keine neuen Kurse." : neu === 1 ? "Ein neuer Kurs." : `${neu} neue Kurse.`;
+  return (
+    <section aria-label="Ergebnis des Abrufs" className="kern-stack">
+      <Meldung art={meldung !== null || fehlt > 0 ? "warning" : "success"}>
+        {meldung !== null && `${meldung} Der Abruf hat angehalten. `}
+        {kurse}
+        {fehlt > 0 &&
+          ` ${fehlt === 1 ? "Für ein Wertpapier fehlen" : `Für ${fehlt} Wertpapiere fehlen`} neue Kurse; der letzte Kurs bleibt mit seinem Datum stehen.`}
+        {verworfen > 0 &&
+          ` Verworfen: ${verworfen === 1 ? "ein Kurs" : `${verworfen} Kurse`} aus der Zukunft oder nicht größer als null.`}
+      </Meldung>
+      <ul className="fm-eintraege">
+        {papiere.map((p) => (
+          <li key={p.wertpapier_id} className="fm-stapel-eng">
+            <div className="fm-neben fm-zwischen">
+              <span className="fm-umbruch">{p.name}</span>
+              <span className="fm-fett">{STAND[p.stand]}</span>
+            </div>
+            {p.meldung && <p className="kern-body">{p.meldung}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Abrufen({ stand, lade }: { stand: Kursabrufstand; lade: () => Promise<void> }) {
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [ergebnis, setErgebnis] = useState<Ergebnis | null>(null);
+  const letzterFehler = abruffehler(stand);
+
+  async function rufeAb(anlass: Anlass) {
+    setLaeuft(true);
+    setErgebnis(null);
+    const { data, error } = await api.POST("/api/depot/kursabruf", { body: { anlass } });
+    setLaeuft(false);
+    setErgebnis(data ?? null);
+    setFehler(data ? null : fehlertext(error));
+    await lade();
+  }
+
+  return (
+    <section className="kern-stack" aria-labelledby="k-abruf">
+      <h2 className="kern-heading-medium" id="k-abruf">
+        Kurse abrufen
+      </h2>
+      <p className="kern-body">
+        Das Programm holt Tagesschlusskurse, wenn du das Depot an einem Tag zum ersten Mal öffnest.
+        Ein Kurs von Hand oder aus einer Datei wird dabei nie überschrieben.
+      </p>
+      <p className="fm-klein fm-leise">
+        {stand.letzter
+          ? `Zuletzt abgerufen: ${formatiereZeitpunkt(stand.letzter.am)}.`
+          : "Noch nicht abgerufen."}
+      </p>
+      {!ergebnis && !laeuft && letzterFehler && <Meldung art="warning">{letzterFehler}</Meldung>}
+      <div className="fm-aktionsleiste">
+        <button
+          type="button"
+          className="kern-btn kern-btn--primary"
+          disabled={laeuft}
+          onClick={() => void rufeAb("knopf")}
+        >
+          <span className="kern-label">
+            {laeuft ? "Kurse werden abgerufen …" : "Kurse jetzt abrufen"}
+          </span>
+        </button>
+        {!laeuft && (
+          <Rueckfrage
+            text="Ältere Kurse nachladen"
+            frage="Das holt einmalig die Kurse seit dem ersten Vorgang, soweit dein Tarif es hergibt. Es kostet je Wertpapier mindestens eine Abfrage."
+            ja="Ja, nachladen"
+            tue={() => rufeAb("nachladen")}
+          />
+        )}
+      </div>
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {ergebnis && <Abrufergebnis ergebnis={ergebnis} />}
+    </section>
+  );
+}
+
+// --- Seite --------------------------------------------------------------------------------------
+
+export function Kursabruf() {
+  const [stand, setStand] = useState<Kursabrufstand | null>(null);
+  const [aendern, setAendern] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [erfolg, setErfolg] = useState<string | null>(null);
+  const lade = useCallback(async () => {
+    const { data, error } = await api.GET("/api/depot/kursabruf");
+    if (data) setStand(data);
+    else setFehler(fehlertext(error));
+  }, []);
+  useEffect(() => void lade(), [lade]);
+
+  async function entferne() {
+    const { error, response } = await api.DELETE("/api/depot/kursabruf");
+    if (error || !response.ok) {
+      setFehler(fehlertext(error));
+      return;
+    }
+    setAendern(false);
+    setFehler(null);
+    setErfolg("Der Kursabruf ist aus. Schlüssel und Einstellungen sind gelöscht, Kurse bleiben.");
+    await lade();
+  }
+
+  const an = stand?.eingeschaltet === true && stand.quelle != null;
+  return (
+    <article className="kern-stack fm-reiterinhalt">
+      <Depotkopf aktiv="#/depot/kursabruf" />
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {erfolg && <Meldung art="success">{erfolg}</Meldung>}
+      {stand === null && !fehler && <p className="kern-body">Lädt …</p>}
+      {an && !stand.nicht_lesbar && <Abrufen stand={stand} lade={lade} />}
+      {an && <Zuordnungen stand={stand} lade={lade} melde={setFehler} />}
+      {stand && (
+        <section className="kern-stack" aria-labelledby="k-einrichtung">
+          <h2 className="kern-heading-medium" id="k-einrichtung">
+            Einrichtung
+          </h2>
+          {!an && (
+            <>
+              <p className="kern-body">
+                Der Kursabruf ist aus. Du kannst ihn für dich einschalten und Tagesschlusskurse bei
+                einer Quelle deiner Wahl holen, über deinen eigenen Zugang. Kurse von Hand und aus
+                einer CSV-Datei gehen weiterhin ohne ihn.
+              </p>
+              <p className="kern-body">{ANLEIHEN}</p>
+            </>
+          )}
+          {an && stand.quelle && (
+            <>
+              {stand.nicht_lesbar && (
+                <Meldung art="warning">
+                  Der gespeicherte Zugang ist nicht lesbar. Schalte den Kursabruf aus und richte ihn
+                  neu ein.
+                </Meldung>
+              )}
+              <dl className="kern-description-list">
+                <Angabe name="Quelle" wert={NAME[stand.quelle]} />
+                <Angabe
+                  name="Adresse"
+                  wert={
+                    stand.adresse ??
+                    stand.feste_adressen.find((a) => a.quelle === stand.quelle)?.adresse ??
+                    NICHT_LESBAR
+                  }
+                />
+                <Angabe
+                  name="API-Schlüssel"
+                  wert={stand.schluessel_gespeichert ? "gespeichert" : "keiner"}
+                />
+                {stand.seit && (
+                  <Angabe name="Eingeschaltet seit" wert={formatiereZeitpunkt(stand.seit)} />
+                )}
+              </dl>
+              <div className="fm-aktionen">
+                {stand.fundstellen && (
+                  <Dialogknopf text="Fundstellen ändern" klein>
+                    {(schliessen) => (
+                      <FundstellenFormular
+                        stand={stand}
+                        fertig={() => {
+                          schliessen();
+                          void lade();
+                        }}
+                      />
+                    )}
+                  </Dialogknopf>
+                )}
+                <Knopf onClick={() => setAendern(!aendern)}>
+                  {aendern ? "Nicht ändern" : "Quelle oder Schlüssel ändern"}
+                </Knopf>
+                <Rueckfrage
+                  text="Kursabruf ausschalten"
+                  frage="Schlüssel und Einstellungen werden gelöscht. Kurse und Zuordnungen bleiben."
+                  ja="Ja, ausschalten"
+                  tue={entferne}
+                />
+              </div>
+            </>
+          )}
+          {(!an || aendern) && (
+            <Einschalten
+              stand={stand}
+              eingeschaltet={(neu) => {
+                setErfolg(
+                  stand.eingeschaltet
+                    ? "Die Änderung ist gespeichert."
+                    : neu.braucht_kennung
+                      ? "Der Kursabruf ist eingeschaltet. Ordne jetzt deine Wertpapiere zu."
+                      : "Der Kursabruf ist eingeschaltet.",
+                );
+                setFehler(null);
+                setStand(neu);
+                setAendern(false);
+              }}
+            />
+          )}
+        </section>
+      )}
+    </article>
+  );
+}

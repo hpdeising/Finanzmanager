@@ -9,7 +9,8 @@ und Nutzer sie aufrufen. Jeder Schritt ist ein Aufruf und baut auf dem vorigen a
   start             Testbetrieb mit ausprobieren.sh, Haushalt mit dem Einmalcode einrichten.
   haushalt          Akte, Forderung, zwei Konten, Depot, Posten; ein Kontoauszug mit allem, was in
                     einem Monat geschieht. Jeder Umsatz wird zugeordnet, und jeder Betrag zählt in
-                    jedem Modul genau einmal.
+                    jedem Modul genau einmal. Kurse kommen von Hand und über den Kursabruf von
+                    einem nachgestellten Anbieter auf diesem Rechner (E-73).
   zweite-person     Einladung in „haushalt_gemeinsam“: Akten sehen beide, Konten, Forderungen,
                     Depot und Liquidität nur, wer sie anlegt. Ein Konto wird sichtbar geschaltet.
   getrennt          Wechsel zu „haushalt_getrennt“: Auch die Akte ist jetzt unsichtbar, das
@@ -28,12 +29,16 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date, timedelta
 from decimal import Decimal
 from http.cookiejar import CookieJar
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -54,12 +59,13 @@ VERMIETER = "Hausverwaltung Lindenhof"
 IBAN_GLAEUBIGER = "DE02120300000000202051"
 ISIN = "ZZ00TESTWLT0"
 GEHEIM = "Sparstrumpf Geheimfach"
+KURSSCHLUESSEL = "erfundener-kursschluessel-5T"
 # Was in keinem Protokoll und keiner Sicherung im Klartext stehen darf.
 PERSOENLICH = (
     ERSTE, ZWEITE, ERSTES_PASSWORT, ZWEITES_PASSWORT, GLAEUBIGER, "Westwind", AKTENZEICHEN,
     SCHULDNER, "Beispielmann", ARBEITGEBER, "Beispielwerke", VERMIETER, "Lindenhof",
     IBAN_GLAEUBIGER, ISIN, GEHEIM, "Sparstrumpf", "Haushaltskonto", "Altersvorsorge Lang",
-    "Weltfonds", "Depotbank", "Umzug",
+    "Weltfonds", "Depotbank", "Umzug", KURSSCHLUESSEL,
 )  # fmt: skip
 
 HEUTE = date.today()
@@ -193,9 +199,76 @@ def kontoauszug(*umsaetze: tuple[str, str, str]) -> bytes:
     ).encode()
 
 
+@contextmanager
+def kursanbieter(kurse: dict[str, str]) -> Iterator[str]:
+    """Nachgestellter Anbieter auf diesem Rechner; liefert seine Adresse aus Sicht des Backends.
+
+    Er lauscht nur an der Adresse, die Docker den Containern als ``host.docker.internal`` nennt,
+    und antwortet nur auf die ISIN aus dem Haushalt mit dem erfundenen Schlüssel.
+    """
+
+    class Bedienung(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            bekannt = self.path == f"/kurse/{ISIN}"
+            erlaubt = self.headers.get("Authorization") == f"Bearer {KURSSCHLUESSEL}"
+            zeilen = [{"tag": t, "schluss": k} for t, k in kurse.items()]
+            inhalt = json.dumps({"waehrung": "EUR", "kurse": zeilen}).encode()
+            self.send_response(404 if not bekannt else 200 if erlaubt else 401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(inhalt)))
+            self.end_headers()
+            self.wfile.write(inhalt)
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Kein Protokoll."""
+
+    netz = ["docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"]
+    gastgeber = subprocess.run(netz, check=True, capture_output=True, text=True).stdout.strip()
+    server = HTTPServer((gastgeber, 0), Bedienung)
+    faden = threading.Thread(target=server.serve_forever)
+    faden.start()
+    try:
+        yield f"http://host.docker.internal:{server.server_port}/kurse/{{isin}}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        faden.join()
+
+
+def schalte_kursabruf_ein(person: Person, adresse: str) -> None:
+    fundstellen = {"tag": "kurse.*.tag", "kurs": "kurse.*.schluss", "waehrung": "waehrung"}
+    person.tue(
+        "PUT",
+        "/api/depot/kursabruf",
+        {
+            "passwort": person.passwort,
+            "quelle": "eigene",
+            "adresse": adresse,
+            "schluessel": KURSSCHLUESSEL,
+            "fundstellen": fundstellen,
+        },
+    )
+
+
+def _rufe_kurse_ab(person: Person, papier: str) -> None:
+    """Der Kurs von Hand bleibt, ein neuer Tag kommt dazu, einer aus der Zukunft nicht (E-73)."""
+    morgen = (HEUTE + timedelta(days=1)).isoformat()
+    with kursanbieter({TAG: "53.00", HEUTE.isoformat(): "52.00", morgen: "99.00"}) as adresse:
+        schalte_kursabruf_ein(person, adresse)
+        abruf = person.tue("POST", "/api/depot/kursabruf", {"anlass": "nachladen"})
+    gleich((abruf["neue_kurse"], abruf["verworfen"], abruf["meldung"]), (1, 1, None), "Kursabruf")
+    kurse = person.lies(f"/api/depot/wertpapiere/{papier}/kurse")
+    gleich(
+        [(k["tag"], k["kurs"], k["herkunft"], k["abweichend"]) for k in kurse],
+        [(HEUTE.isoformat(), "52", "quelle", None), (TAG, "52", "hand", "53")],
+        "Kurse",
+    )
+
+
 def stand(person: Person) -> dict[str, Any]:
     """Alles, was die Person in den Modulen sieht; zum Vergleich vor und nach einem Schritt."""
     v, f, d = "/api/verbindlichkeiten", "/api/forderungen/forderungen", "/api/depot/depots"
+    papiere = person.lies("/api/depot/wertpapiere")
     return {
         "akten": person.lies(f"{v}/akten"),
         "akte": [person.lies(f"{v}/akten/{a['id']}") for a in person.lies(f"{v}/akten")],
@@ -205,7 +278,8 @@ def stand(person: Person) -> dict[str, Any]:
         "monat": person.lies("/api/konten/monat", stichtag=TAG),
         "forderungen": [person.lies(f"{f}/{x['id']}") for x in person.lies(f)],
         "depots": [person.lies(f"{d}/{x['id']}") for x in person.lies(d)],
-        "wertpapiere": person.lies("/api/depot/wertpapiere"),
+        "wertpapiere": papiere,
+        "kurse": [person.lies(f"/api/depot/wertpapiere/{p['id']}/kurse") for p in papiere],
         "posten": person.lies("/api/liquiditaet/posten"),
         "vorschau": person.lies("/api/liquiditaet/vorschau"),
         "staende": person.lies("/api/liquiditaet/staende"),
@@ -283,6 +357,7 @@ def haushalt() -> None:
         art="kauf", tag=TAG, wertpapier_id=papier, stueck="10", betrag="490.00", gebuehr="10.00",
     )  # fmt: skip
     ich.tue("POST", f"{d}/wertpapiere/{papier}/kurse", {"tag": TAG, "kurs": "52.00"})
+    _rufe_kurse_ab(ich, papier)
 
     # Der Auszug enthält alles, was die Module angeht, und zwei gewöhnliche Umsätze.
     ich.tue(
@@ -376,7 +451,7 @@ def haushalt() -> None:
     gleich({m["ueberschuss"] for m in voll[1:3]}, {"1175.00"}, "Vorschau")
     gleich(ich.lies(f"{k}/vorschlaege"), [], "Offene Vorschläge")
     merke("ids", {"giro": giro, "sparen": sparen, "akte": akte, "forderung": forderung,
-                  "depot": depot, "miete": umsatz["-800.00"]})  # fmt: skip
+                  "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
     print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")
 
 
@@ -439,10 +514,12 @@ def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
         "/api/liquiditaet/posten",
     ):
         gleich(person.lies(pfad), [], f"{pfad} für {person.name}")
+    gleich(person.lies("/api/depot/kursabruf")["eingeschaltet"], False, "Fremder Kursabruf")
     gleich(person.tue("POST", "/api/konten/umsaetze/suche", {})["anzahl"], 0, "Fremde Umsätze")
     for pfad in (
         f"/api/forderungen/forderungen/{ids['forderung']}",
         f"/api/depot/depots/{ids['depot']}",
+        f"/api/depot/wertpapiere/{ids['papier']}/kurse",
         f"/api/konten/umsaetze/{ids['miete']}/vorschlaege",
     ):
         gleich(person.anfrage("GET", pfad)[0], 404, f"{pfad} für {person.name}")
@@ -508,11 +585,15 @@ def wiederherstellen() -> None:
     )
     unveraendert("erste", erste())
     unveraendert("zweite", zweite())
+    # Zugangsdaten bringt eine Sicherung nicht zurück; die Kurse sind da.
+    gleich(erste().lies("/api/depot/kursabruf")["eingeschaltet"], False, "Kursabruf danach")
     print("Nach der Wiederherstellung sehen beide genau den gesicherten Stand.")
 
 
 def entfernen() -> None:
     ich, andere = erste(), zweite()
+    for person in (ich, andere):
+        schalte_kursabruf_ein(person, "https://kurse.example/{isin}")
     [ziel] = [b["id"] for b in ich.lies("/api/benutzer") if b["anmeldename"] == ZWEITE]
     antwort = ich.tue("POST", f"/api/benutzer/{ziel}/entfernung")
     for _ in range(100):
@@ -524,6 +605,12 @@ def entfernen() -> None:
     gleich(andere.anfrage("GET", "/api/konten/bankkonten")[0], 401, "Sitzung der Entfernten")
     # Mit dem neuen Schlüssel gelesen: alles wie vorher, und nichts von der zweiten Person.
     unveraendert("erste", ich)
+    kursabruf = ich.lies("/api/depot/kursabruf")
+    gleich(
+        (kursabruf["eingeschaltet"], kursabruf["nicht_lesbar"], kursabruf["adresse"]),
+        (True, False, "https://kurse.example/{isin}"),
+        "Kursabruf nach dem Schlüsselwechsel",
+    )
     print("Zweite Person entfernt; nach dem Schlüsselwechsel ist alles lesbar und gleich.")
 
 

@@ -1,0 +1,321 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Routen des Kursabrufs unter ``/api/depot/kursabruf`` (Fachkonzept Kap. 5.7, 11.1; E-73).
+
+Jede Person richtet den Abruf nur für sich ein; einen Weg für andere gibt es nicht, auch nicht
+für Verwalter. Einschalten und jede neue Quelle, Adresse oder jeder neue Schlüssel verlangen das
+Passwort erneut. ISIN und Suchbegriffe stehen im Inhalt der Anfrage, nie in ihrer URL, damit sie
+in keinem Protokoll landen.
+
+Suche, „Kurs testen“ und Abruf geben ihre Datenbankverbindung zurück, bevor sie warten.
+"""
+
+import logging
+import time
+import uuid
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from typing import Annotated, Final
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+
+from app.kern.sicherheit import jetzt, pruefe_passwort, schluesselbund_des_benutzers
+from app.kern.sprachmodell import Leitung
+from app.kern.web.abhaengigkeiten import (
+    AngemeldetAbh,
+    BlickAbh,
+    GeraetAbh,
+    PasswortHasherAbh,
+    Sitzung,
+)
+from app.kern.web.chat import AusgangAbh
+from app.kern.web.zugang import falsches_passwort
+from app.kern.zeit import heute
+from app.module.depot.api.fehler import fachfehler, ohne_zwischenspeicher
+from app.module.depot.api.kursabruf_schemas import (
+    AbrufAusgabe,
+    AbrufPapierAusgabe,
+    KursabrufAusgabe,
+    KursabrufEingabe,
+    KursabrufPapier,
+    KursabrufStart,
+    KursFundstellen,
+    KurskennungEingabe,
+    KursquelleAdresse,
+    KurssucheEingabe,
+    KurstestAusgabe,
+    KurstestEingabe,
+    KurstrefferAusgabe,
+    LetzterAbruf,
+)
+from app.module.depot.bestand import Wertpapierart
+from app.module.depot.db import KursquelleZeile, Quellenart
+from app.module.depot.fehler import NichtMoeglichError
+from app.module.depot.inhalt import lade
+from app.module.depot.kursabruf import QUELLEN, einrichtung, eodhd, lauf
+from app.module.depot.kursabruf.fehler import MELDUNGEN, Abrufart, KursabrufError
+from app.module.depot.kursabruf.quelle import Fundstellen, Quellenzugang
+
+PFAD: Final = "/api/depot/kursabruf"
+_logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix=PFAD, tags=["depot"], dependencies=[Depends(ohne_zwischenspeicher)])
+
+
+# --- Stand und Einrichtung ----------------------------------------------------------------------
+
+
+def _letzter(zeile: KursquelleZeile) -> LetzterAbruf | None:
+    if zeile.abruf_am is None or zeile.abruf_ergebnis is None:
+        return None
+    meldung = None
+    if zeile.abruf_ergebnis in set(Abrufart):
+        meldung = MELDUNGEN[Abrufart(zeile.abruf_ergebnis)]
+    elif zeile.abruf_offen:
+        meldung = "Nicht alle Kurse ließen sich abrufen."
+    return LetzterAbruf(am=zeile.abruf_am, offen=zeile.abruf_offen, meldung=meldung)
+
+
+def _papiere(blick: BlickAbh, quelle: Quellenart) -> list[KursabrufPapier]:
+    papiere = lauf.mit_bestand(
+        lade(blick.session, person=blick.person, bund=blick.bund, stichtag=heute())
+    )
+    zugeordnet = einrichtung.kennungen(
+        blick.session, bund=blick.bund, quelle=quelle, wertpapier_ids=[p.id for p in papiere]
+    )
+    ergebnis: list[KursabrufPapier] = []
+    for papier in papiere:
+        eintrag = zugeordnet.get(papier.id)
+        ergebnis.append(
+            KursabrufPapier(
+                wertpapier_id=papier.id,
+                isin=papier.isin,
+                name=papier.name,
+                anleihe=papier.art is Wertpapierart.ANLEIHE,
+                kennung=eintrag.kennung if eintrag else None,
+                kennung_name=eintrag.name if eintrag else None,
+                boersenplatz=eintrag.boersenplatz if eintrag else None,
+            )
+        )
+    return ergebnis
+
+
+def _stand(blick: BlickAbh) -> KursabrufAusgabe:
+    feste = [KursquelleAdresse(quelle=Quellenart.EODHD, adresse=eodhd.ADRESSE)]
+    zeile = blick.session.get(KursquelleZeile, blick.person.benutzer_id)
+    if zeile is None:
+        return KursabrufAusgabe(eingeschaltet=False, feste_adressen=feste, papiere=[])
+    quelle = Quellenart(zeile.quelle)
+    try:
+        zugang = einrichtung.zugang_der_person(blick.session, blick.person.benutzer_id, blick.bund)
+    except NichtMoeglichError:
+        zugang = None
+    stellen = einrichtung.fundstellen_von(zeile)
+    return KursabrufAusgabe(
+        eingeschaltet=True,
+        feste_adressen=feste,
+        quelle=quelle,
+        adresse=zugang.adresse if zugang and quelle is Quellenart.EIGENE else None,
+        nicht_lesbar=zugang is None,
+        schluessel_gespeichert=zeile.schluessel is not None,
+        fundstellen=None if stellen is None else KursFundstellen(**asdict(stellen)),
+        kann_suchen=QUELLEN[quelle].kann_suchen,
+        braucht_kennung=zugang is None or QUELLEN[quelle].braucht_kennung(zugang),
+        seit=zeile.angelegt_am,
+        faellig=zugang is not None and zeile.abruf_tag != heute(),
+        letzter=_letzter(zeile),
+        papiere=_papiere(blick, quelle),
+    )
+
+
+@router.get("")
+def stand_des_kursabrufs(blick: BlickAbh) -> KursabrufAusgabe:
+    """Eigener Kursabruf und Wertpapiere mit Bestand; ohne Verbindung nach außen."""
+    return _stand(blick)
+
+
+@router.put("")
+def schalte_kursabruf_ein(
+    eingabe: KursabrufEingabe, blick: BlickAbh, hasher: PasswortHasherAbh, geraet: GeraetAbh
+) -> KursabrufAusgabe:
+    """Für sich selbst einschalten oder Quelle, Adresse und Schlüssel ersetzen."""
+    zeitpunkt = jetzt()
+    benutzer = pruefe_passwort(
+        blick.session,
+        benutzer_id=blick.person.benutzer_id,
+        passwort=eingabe.passwort,
+        hasher=hasher,
+        zeitpunkt=zeitpunkt,
+        geraet=geraet,
+    )
+    if benutzer is None:
+        raise falsches_passwort(blick.session)
+    stellen = eingabe.fundstellen
+    with fachfehler():
+        einrichtung.schalte_ein(
+            blick.session,
+            benutzer_id=benutzer.id,
+            bund=blick.bund,
+            angaben=einrichtung.Quellenangaben(
+                eingabe.quelle,
+                eingabe.adresse,
+                eingabe.schluessel,
+                None if stellen is None else Fundstellen(**stellen.model_dump()),
+            ),
+            zeitpunkt=zeitpunkt,
+        )
+    return _stand(blick)
+
+
+@router.put("/fundstellen")
+def aendere_fundstellen(eingabe: KursFundstellen, blick: BlickAbh) -> KursabrufAusgabe:
+    """Wo Datum, Kurs und Währung stehen; ohne Passwort, weil keine neue Adresse dazukommt."""
+    with fachfehler():
+        einrichtung.aendere_fundstellen(
+            blick.session,
+            benutzer_id=blick.person.benutzer_id,
+            fundstellen=Fundstellen(**eingabe.model_dump()),
+            zeitpunkt=jetzt(),
+        )
+    return _stand(blick)
+
+
+@router.delete("", status_code=status.HTTP_204_NO_CONTENT)
+def entferne_kursabruf(blick: BlickAbh) -> None:
+    """Schlüssel und Einstellungen löschen; Kurse und Zuordnungen bleiben."""
+    einrichtung.entferne(blick.session, blick.person.benutzer_id)
+
+
+# --- Zuordnung ----------------------------------------------------------------------------------
+
+
+def _quelle(blick: BlickAbh) -> Quellenart:
+    zeile = blick.session.get(KursquelleZeile, blick.person.benutzer_id)
+    if zeile is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, einrichtung.NICHT_EINGERICHTET)
+    return Quellenart(zeile.quelle)
+
+
+@router.put("/kennungen/{wertpapier_id}", status_code=status.HTTP_204_NO_CONTENT)
+def ordne_wertpapier_zu(
+    wertpapier_id: uuid.UUID, eingabe: KurskennungEingabe, blick: BlickAbh
+) -> None:
+    """Kennung eines Wertpapiers bei der eingeschalteten Quelle speichern."""
+    with fachfehler():
+        einrichtung.ordne_zu(
+            blick.session,
+            person=blick.person,
+            bund=blick.bund,
+            wertpapier_id=wertpapier_id,
+            quelle=_quelle(blick),
+            angaben=einrichtung.Kennungsangaben(**eingabe.model_dump()),
+        )
+
+
+@router.delete("/kennungen/{wertpapier_id}", status_code=status.HTTP_204_NO_CONTENT)
+def loesche_zuordnung(wertpapier_id: uuid.UUID, blick: BlickAbh) -> None:
+    with fachfehler():
+        einrichtung.loesche_zuordnung(
+            blick.session,
+            person=blick.person,
+            wertpapier_id=wertpapier_id,
+            quelle=_quelle(blick),
+        )
+
+
+# --- Verbindungen nach außen --------------------------------------------------------------------
+
+
+def eigener_kontext(request: Request, anmeldung: AngemeldetAbh, session: Sitzung) -> lauf.Kontext:
+    """Zugang aus der eigenen Einrichtung. Die Datenbankverbindung gibt die Route zurück, bevor
+    sie auf die Quelle wartet."""
+    bund = schluesselbund_des_benutzers(session, anmeldung.benutzer_id, anmeldung.dek)
+    with fachfehler():
+        zugang = einrichtung.zugang_der_person(session, anmeldung.benutzer_id, bund)
+    session.commit()
+    return lauf.Kontext(
+        fabrik=request.app.state.sitzungen,
+        benutzer_id=anmeldung.benutzer_id,
+        token=anmeldung.token,
+        zugang=zugang,
+    )
+
+
+KontextAbh = Annotated[lauf.Kontext, Depends(eigener_kontext)]
+
+
+@asynccontextmanager
+async def _kurze_leitung(
+    ausgang: AusgangAbh, zugang: Quellenzugang, was: str
+) -> AsyncGenerator[Leitung]:
+    """Verbindung für eine Handlung; ein Fehler wird zur Antwort 502 (gesperrte Adresse: 422).
+
+    Das Protokoll nennt nur Art der Quelle, Dauer und Ergebnis (Fachkonzept 11.1).
+    """
+    beginn = time.monotonic_ns()
+    ergebnis = "abgebrochen"
+    try:
+        async with ausgang.verbinde(lauf.GRENZEN) as leitung:
+            yield leitung
+        ergebnis = "ok"
+    except KursabrufError as fehler:
+        ergebnis = fehler.art.value
+        code = (
+            status.HTTP_422_UNPROCESSABLE_CONTENT
+            if fehler.art is Abrufart.ADRESSE
+            else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(code, str(fehler)) from None
+    finally:
+        dauer = (time.monotonic_ns() - beginn) // 1_000_000
+        _logger.info("%s: Quelle %s, Dauer %d ms, Ergebnis %s", was, zugang.quelle, dauer, ergebnis)
+
+
+@router.post("/suche")
+async def suche_kennung(
+    eingabe: KurssucheEingabe, kontext: KontextAbh, ausgang: AusgangAbh
+) -> list[KurstrefferAusgabe]:
+    """Treffer der Quelle zu einer ISIN oder einem Börsenkürzel; gewählt wird nichts."""
+    quelle = QUELLEN[kontext.zugang.quelle]
+    if not quelle.kann_suchen:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Diese Quelle bietet keine Suche.")
+    with fachfehler():
+        begriff = einrichtung.gepruefte_kennung(eingabe.begriff)
+    async with _kurze_leitung(ausgang, kontext.zugang, "Kurssuche") as leitung:
+        treffer = await quelle.suche(leitung, kontext.zugang, begriff)
+    return [KurstrefferAusgabe(**asdict(t)) for t in treffer]
+
+
+@router.post("/test")
+async def teste_kurs(
+    eingabe: KurstestEingabe, kontext: KontextAbh, ausgang: AusgangAbh
+) -> KurstestAusgabe:
+    """Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird nichts."""
+    with fachfehler():
+        kennung = einrichtung.gepruefte_kennung(eingabe.kennung) if eingabe.kennung else None
+        if kennung is None and QUELLEN[kontext.zugang.quelle].braucht_kennung(kontext.zugang):
+            msg = "Bitte eine Kennung angeben."
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, msg)
+        papier = await kontext.tue(
+            lambda session, wer, _: lauf.papier_zum_testen(
+                session, wer, eingabe.wertpapier_id, kennung
+            )
+        )
+    async with _kurze_leitung(ausgang, kontext.zugang, "Kurstest") as leitung:
+        probe = await lauf.teste(leitung, kontext.zugang, papier)
+    return KurstestAusgabe(**asdict(probe))
+
+
+@router.post("")
+async def rufe_kurse_ab(
+    eingabe: KursabrufStart, kontext: KontextAbh, ausgang: AusgangAbh
+) -> AbrufAusgabe:
+    """Fehlende Tagesschlusskurse holen. Beim Öffnen geschieht das je Tag höchstens einmal."""
+    with fachfehler():
+        abruf = await lauf.rufe_ab(kontext, ausgang, eingabe.anlass)
+    return AbrufAusgabe(
+        papiere=[AbrufPapierAusgabe(**asdict(p)) for p in abruf.papiere],
+        neue_kurse=abruf.neue_kurse,
+        verworfen=abruf.verworfen,
+        meldung=abruf.meldung,
+    )

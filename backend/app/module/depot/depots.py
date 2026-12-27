@@ -7,11 +7,12 @@ nie geändert, sondern storniert und neu erfasst. Alle Funktionen schreiben ohne
 """
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date
+from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -34,6 +35,8 @@ from app.module.depot.db import (
     WERTPAPIER,
     DepotVorgang,
     DepotZeile,
+    Kursherkunft,
+    KurskennungZeile,
     KursZeile,
     SparplanZeile,
     WertpapierZeile,
@@ -43,6 +46,7 @@ from app.module.depot.inhalt import als_vorgang
 
 # Felder, aus denen die Buchung eines Vorgangs entsteht (Kap. 4.3).
 _BUCHUNGSFELDER: Final = ("art", "tag", "betrag", "gebuehr", "steuer", "einstand")
+KURSE_JE_BEFEHL: Final = 1_000
 
 
 # --- Depot --------------------------------------------------------------------------------------
@@ -215,7 +219,7 @@ def aendere_wertpapier(
 
 
 def loesche_wertpapier(session: Session, *, person: Person, wertpapier_id: uuid.UUID) -> None:
-    """Mit seinen Kursen löschen.
+    """Mit seinen Kursen und Kennungen löschen.
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
@@ -226,7 +230,8 @@ def loesche_wertpapier(session: Session, *, person: Person, wertpapier_id: uuid.
         if session.scalar(select(modell.id).where(modell.wertpapier_id == papier.id).limit(1)):
             msg = "Zu diesem Wertpapier gibt es Vorgänge oder Sparpläne."
             raise NichtMoeglichError(msg)
-    session.execute(delete(KursZeile).where(KursZeile.wertpapier_id == papier.id))
+    for modell in (KursZeile, KurskennungZeile):
+        session.execute(delete(modell).where(modell.wertpapier_id == papier.id))
     session.delete(papier)
     session.flush()
 
@@ -429,31 +434,88 @@ def korrigiere_vorgang(
 
 
 def setze_kurs(
-    session: Session, *, person: Person, wertpapier_id: uuid.UUID, angaben: Kursangaben
+    session: Session,
+    *,
+    person: Person,
+    wertpapier_id: uuid.UUID,
+    angaben: Kursangaben,
+    herkunft: Kursherkunft = Kursherkunft.HAND,
 ) -> None:
-    """Kurs eines Tages setzen; ein vorhandener desselben Tages wird ersetzt.
+    """Kurs eines Tages von Hand oder aus einer Datei setzen; ein vorhandener desselben Tages wird
+    ersetzt. War es einer der Quelle, bleibt er daneben stehen (Kap. 5.7, E-73).
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
     """
     papier = eigenes_wertpapier(session, person, wertpapier_id)
-    eintrag = insert(KursZeile).values(wertpapier_id=papier.id, tag=angaben.tag, kurs=angaben.kurs)
+    eintrag = insert(KursZeile).values(
+        wertpapier_id=papier.id, tag=angaben.tag, kurs=angaben.kurs, herkunft=herkunft.value
+    )
     session.execute(
         eintrag.on_conflict_do_update(
-            index_elements=["wertpapier_id", "tag"], set_={"kurs": eintrag.excluded.kurs}
+            index_elements=["wertpapier_id", "tag"],
+            set_={
+                "kurs": eintrag.excluded.kurs,
+                "herkunft": eintrag.excluded.herkunft,
+                "abgerufen": case(
+                    (KursZeile.herkunft == Kursherkunft.QUELLE.value, KursZeile.kurs),
+                    else_=KursZeile.abgerufen,
+                ),
+            },
         )
     )
 
 
+def speichere_abgerufene(
+    session: Session, *, person: Person, wertpapier_id: uuid.UUID, kurse: Mapping[date, Decimal]
+) -> int:
+    """Geprüfte Kurse der Quelle speichern; liefert, wie viele Tage neu sind (Kap. 5.7, E-73).
+
+    Ein Kurs von Hand oder aus einer Datei bleibt; der Kurs der Quelle steht dann daneben. Ein
+    schon abgerufener Tag ändert sich nicht.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_wertpapier``.
+    """
+    papier = eigenes_wertpapier(session, person, wertpapier_id)
+    zeilen = [
+        {
+            "wertpapier_id": papier.id,
+            "tag": tag,
+            "kurs": kurs,
+            "herkunft": Kursherkunft.QUELLE.value,
+        }
+        for tag, kurs in sorted(kurse.items())
+    ]
+    neu = 0
+    for ab in range(0, len(zeilen), KURSE_JE_BEFEHL):
+        eintrag = insert(KursZeile).values(zeilen[ab : ab + KURSE_JE_BEFEHL])
+        herkuenfte = session.scalars(
+            eintrag.on_conflict_do_update(
+                index_elements=["wertpapier_id", "tag"],
+                set_={"abgerufen": eintrag.excluded.kurs},
+                where=KursZeile.herkunft.is_distinct_from(Kursherkunft.QUELLE.value),
+            ).returning(KursZeile.herkunft)
+        ).all()
+        neu += sum(h == Kursherkunft.QUELLE.value for h in herkuenfte)
+    return neu
+
+
 def loesche_kurs(session: Session, *, person: Person, kurs_id: uuid.UUID) -> None:
-    """Raises:
-    UnbekanntError: wenn es den Kurs nicht gibt oder er einer anderen Person gehört.
+    """Kurs löschen. Steht daneben einer der Quelle, gilt danach dieser (Kap. 5.7, E-73).
+
+    Raises:
+        UnbekanntError: wenn es den Kurs nicht gibt oder er einer anderen Person gehört.
     """
     kurs = session.get(KursZeile, kurs_id)
     if kurs is None:
         raise UnbekanntError(str(kurs_id))
     eigenes_wertpapier(session, person, kurs.wertpapier_id)
-    session.delete(kurs)
+    if kurs.abgerufen is None:
+        session.delete(kurs)
+    else:
+        kurs.kurs, kurs.abgerufen = kurs.abgerufen, None
+        kurs.herkunft = Kursherkunft.QUELLE.value
     session.flush()
 
 

@@ -11,10 +11,12 @@ import { formatiereBetrag, formatiereZahl, istNull } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { RHYTHMUS } from "../../kern/rhythmus";
 import { Rueckfrage } from "../../kern/Rueckfrage";
+import { Kursstatus } from "./abruf";
 import { DepotFormular, KursFormular, SparplanFormular } from "./formulare";
 import { KopfDesDepots, type Reiter } from "./Kopf";
 import {
   gewinntext,
+  kurshinweise,
   kurstext,
   papiername,
   stuecktext,
@@ -77,6 +79,13 @@ function Bestandszeile({ p, papiere, mitSchluss }: { p: Position } & Omit<Seite,
             `Einstand unbekannt für ${stuecktext(p.stueck_ohne_einstand, papier?.art)}`,
         ])}
       </p>
+      {papier?.kurs &&
+        p.kurs_vor_teilung === null &&
+        kurshinweise(papier.kurs).map((h) => (
+          <p key={h} className="kern-body">
+            {h}
+          </p>
+        ))}
       {p.kurs_vor_teilung !== null && (
         <p className="kern-body">
           Der letzte Kurs ist von vor der Teilung am {formatiereDatum(p.kurs_vor_teilung)}. Trage
@@ -520,6 +529,7 @@ export function Depot({ id, reiter }: { id: string; reiter: Reiter }) {
               setWert={(tag) => tag && setStichtag(tag)}
             />
           )}
+          {reiter === "bestand" && <Kursstatus geaendert={() => void lade()} />}
           {reiter === "bestand" && <Bestand {...seite} />}
           {reiter === "vorgaenge" && <Vorgaenge {...seite} />}
           {reiter === "ergebnis" && <Ergebnis {...seite} />}

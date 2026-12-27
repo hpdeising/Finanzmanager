@@ -64,6 +64,7 @@ from app.kern.sicherheit.schluesselbund import (
     umschliesse_alten_dek,
 )
 from app.kern.sicherheit.zugang import stelle_dek_zu
+from app.kern.sicherheit.zugangsdaten import REGISTER as ZUGANGSDATEN
 from app.kern.sicherung.auftrag import lege_auftrag_an
 from app.kern.sicherung.schluessel import (
     ersetze_sicherungsschluessel,
@@ -152,6 +153,8 @@ def _sperre_zugang(session: Session, benutzer: Benutzer, zeitpunkt: datetime) ->
     ):
         session.execute(delete(tabelle).where(tabelle.benutzer_id == benutzer.id))
     session.execute(delete(Benutzerschluessel).where(Benutzerschluessel.benutzer_id == benutzer.id))
+    # Zugangsdaten für fremde Dienste in Tabellen der Module (E-73).
+    ZUGANGSDATEN.loesche(session, benutzer.id)
     # Was Module mit der Person löschen, etwa den Verlauf ihrer Chats (E-66).
     ENTFERNREGISTER.loesche(session, benutzer.id)
     session.flush()

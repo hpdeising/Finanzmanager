@@ -7,14 +7,20 @@ from app.module.depot.db.modelle import (
     NOTIZ_LAENGE,
     DepotVorgang,
     DepotZeile,
+    Kursherkunft,
+    KurskennungZeile,
+    KursquelleZeile,
     KursZeile,
+    Quellenart,
     SparplanZeile,
     WertpapierZeile,
 )
-from app.module.depot.db.texte import DEPOT, VORGANG, WERTPAPIER
+from app.module.depot.db.texte import DEPOT, KURSKENNUNG, KURSQUELLE, VORGANG, WERTPAPIER
 
 __all__ = [
     "DEPOT",
+    "KURSKENNUNG",
+    "KURSQUELLE",
     "NAME_LAENGE",
     "NOTIZ_LAENGE",
     "VORGANG",
@@ -22,6 +28,10 @@ __all__ = [
     "DepotVorgang",
     "DepotZeile",
     "KursZeile",
+    "Kursherkunft",
+    "KurskennungZeile",
+    "KursquelleZeile",
+    "Quellenart",
     "SparplanZeile",
     "WertpapierZeile",
     "protokoll",

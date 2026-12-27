@@ -32,6 +32,24 @@ export const VORGANGSART: Record<Vorgangsart, string> = {
   teilung: "Teilung",
 };
 
+type Kurs = Schemas["KursAusgabe"];
+
+export const KURSHERKUNFT: Record<Schemas["Kursherkunft"], string> = {
+  hand: "von Hand",
+  datei: "aus einer Datei",
+  quelle: "abgerufen",
+};
+
+/** Was an einem Kurs auffällt (Fachkonzept Kap. 5.7, E-73). */
+export const kurshinweise = (kurs: Kurs): string[] => [
+  ...(kurs.sprung
+    ? ["Auffälliger Sprung gegenüber dem Kurs davor. Prüfe, ob er stimmt oder eine Teilung fehlt."]
+    : []),
+  ...(kurs.abweichend !== null
+    ? [`Deine Quelle nennt für diesen Tag ${formatiereBetrag(kurs.abweichend)}.`]
+    : []),
+];
+
 export const papiername = (papier: Wertpapier | undefined) => papier?.name ?? NICHT_LESBAR;
 
 /** "7.5" → "7,5 Stück"; bei einer Anleihe steht dort der Nennbetrag. */

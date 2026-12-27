@@ -6,16 +6,13 @@ keinem Zwischenspeicher.
 """
 
 import uuid
-from collections.abc import Generator, Iterable
-from contextlib import contextmanager
+from collections.abc import Iterable
 from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Final
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.kern.ledger import LedgerError
-from app.kern.texte import TextNichtLesbarError
 from app.kern.web.abhaengigkeiten import BlickAbh
 from app.kern.zeit import heute
 from app.module.depot import csv_import as datei
@@ -27,6 +24,7 @@ from app.module.depot.angaben import (
     Vorgangsangaben,
     Wertpapierangaben,
 )
+from app.module.depot.api.fehler import fachfehler, ohne_zwischenspeicher
 from app.module.depot.api.schemas import (
     DATEI_HOECHSTENS,
     AusschuettungenAusgabe,
@@ -59,7 +57,6 @@ from app.module.depot.api.schemas import (
     WertpapierEingabe,
 )
 from app.module.depot.bestand import Posten, Verbrauch, Vorgangsart
-from app.module.depot.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.depot.inhalt import Depot, Wertpapier, kurse_von, lade, wertpapiere
 
 PFAD: Final = "/api/depot"
@@ -67,24 +64,7 @@ PFAD: Final = "/api/depot"
 Stichtag = Annotated[date | None, Query(description="Ohne Angabe heute.")]
 
 
-def _ohne_zwischenspeicher(antwort: Response) -> None:
-    antwort.headers["Cache-Control"] = "no-store"
-
-
-router = APIRouter(prefix=PFAD, tags=["depot"], dependencies=[Depends(_ohne_zwischenspeicher)])
-
-
-@contextmanager
-def _fachfehler() -> Generator[None]:
-    """Fachliche Fehler in HTTP-Antworten übersetzen; keine Meldung nennt Namen oder Beträge."""
-    try:
-        yield
-    except UnbekanntError as fehler:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
-    except (NichtMoeglichError, TextNichtLesbarError, LedgerError) as fehler:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
-    except EingabeUngueltigError as fehler:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+router = APIRouter(prefix=PFAD, tags=["depot"], dependencies=[Depends(ohne_zwischenspeicher)])
 
 
 # --- Wertpapiere und Kurse ----------------------------------------------------------------------
@@ -114,7 +94,7 @@ def liste_wertpapiere(blick: BlickAbh, stichtag: Stichtag = None) -> list[Wertpa
 
 @router.post("/wertpapiere", status_code=status.HTTP_201_CREATED)
 def neues_wertpapier(eingabe: WertpapierEingabe, blick: BlickAbh) -> DepotAngelegt:
-    with _fachfehler():
+    with fachfehler():
         return DepotAngelegt(
             id=fach.lege_wertpapier_an(
                 blick.session,
@@ -130,7 +110,7 @@ def aendere_ein_wertpapier(
     wertpapier_id: uuid.UUID, eingabe: WertpapierEingabe, blick: BlickAbh
 ) -> None:
     """Alle Angaben ersetzen."""
-    with _fachfehler():
+    with fachfehler():
         fach.aendere_wertpapier(
             blick.session,
             person=blick.person,
@@ -143,14 +123,14 @@ def aendere_ein_wertpapier(
 @router.delete("/wertpapiere/{wertpapier_id}", status_code=status.HTTP_204_NO_CONTENT)
 def loesche_ein_wertpapier(wertpapier_id: uuid.UUID, blick: BlickAbh) -> None:
     """Nur möglich, solange es keine Vorgänge und Sparpläne dazu gibt."""
-    with _fachfehler():
+    with fachfehler():
         fach.loesche_wertpapier(blick.session, person=blick.person, wertpapier_id=wertpapier_id)
 
 
 @router.get("/wertpapiere/{wertpapier_id}/kurse")
 def liste_kurse(wertpapier_id: uuid.UUID, blick: BlickAbh) -> list[KursAusgabe]:
     """Alle Kurse eines Wertpapiers, der neueste zuerst."""
-    with _fachfehler():
+    with fachfehler():
         papier = fach.eigenes_wertpapier(blick.session, blick.person, wertpapier_id)
         return [KursAusgabe(**asdict(k)) for k in kurse_von(blick.session, papier.id)]
 
@@ -158,7 +138,7 @@ def liste_kurse(wertpapier_id: uuid.UUID, blick: BlickAbh) -> list[KursAusgabe]:
 @router.post("/wertpapiere/{wertpapier_id}/kurse", status_code=status.HTTP_204_NO_CONTENT)
 def setze_einen_kurs(wertpapier_id: uuid.UUID, eingabe: KursEingabe, blick: BlickAbh) -> None:
     """Kurs eines Tages setzen; ein vorhandener desselben Tages wird ersetzt."""
-    with _fachfehler():
+    with fachfehler():
         fach.setze_kurs(
             blick.session,
             person=blick.person,
@@ -169,7 +149,7 @@ def setze_einen_kurs(wertpapier_id: uuid.UUID, eingabe: KursEingabe, blick: Blic
 
 @router.delete("/kurse/{kurs_id}", status_code=status.HTTP_204_NO_CONTENT)
 def loesche_einen_kurs(kurs_id: uuid.UUID, blick: BlickAbh) -> None:
-    with _fachfehler():
+    with fachfehler():
         fach.loesche_kurs(blick.session, person=blick.person, kurs_id=kurs_id)
 
 
@@ -262,7 +242,7 @@ def liste_depots(blick: BlickAbh, stichtag: Stichtag = None) -> list[DepotKurz]:
 
 @router.post("/depots", status_code=status.HTTP_201_CREATED)
 def neues_depot(eingabe: DepotEingabe, blick: BlickAbh) -> DepotAngelegt:
-    with _fachfehler():
+    with fachfehler():
         return DepotAngelegt(
             id=fach.lege_depot_an(
                 blick.session,
@@ -286,7 +266,7 @@ def lies_depot(depot_id: uuid.UUID, blick: BlickAbh, stichtag: Stichtag = None) 
 @router.put("/depots/{depot_id}", status_code=status.HTTP_204_NO_CONTENT)
 def aendere_ein_depot(depot_id: uuid.UUID, eingabe: DepotAenderung, blick: BlickAbh) -> None:
     """Alle Angaben ersetzen; mit ``geschlossen_am`` schließen, ohne wieder öffnen."""
-    with _fachfehler():
+    with fachfehler():
         fach.aendere_depot(
             blick.session,
             person=blick.person,
@@ -303,7 +283,7 @@ def aendere_ein_depot(depot_id: uuid.UUID, eingabe: DepotAenderung, blick: Blick
 def neuer_vorgang(
     depot_id: uuid.UUID, eingabe: DepotvorgangEingabe, blick: BlickAbh
 ) -> DepotAngelegt:
-    with _fachfehler():
+    with fachfehler():
         [vorgang_id] = fach.erfasse_vorgaenge(
             blick.session,
             person=blick.person,
@@ -319,7 +299,7 @@ def korrigiere_einen_vorgang(
     vorgang_id: uuid.UUID, eingabe: DepotvorgangEingabe, blick: BlickAbh
 ) -> DepotAngelegt:
     """Vorgang stornieren und mit neuen Angaben erfassen; die Antwort nennt die neue ID."""
-    with _fachfehler():
+    with fachfehler():
         return DepotAngelegt(
             id=fach.korrigiere_vorgang(
                 blick.session,
@@ -333,7 +313,7 @@ def korrigiere_einen_vorgang(
 
 @router.post("/vorgaenge/{vorgang_id}/storno", status_code=status.HTTP_204_NO_CONTENT)
 def storniere_einen_vorgang(vorgang_id: uuid.UUID, blick: BlickAbh) -> None:
-    with _fachfehler():
+    with fachfehler():
         fach.storniere_vorgang(blick.session, person=blick.person, vorgang_id=vorgang_id)
 
 
@@ -342,7 +322,7 @@ def storniere_einen_vorgang(vorgang_id: uuid.UUID, blick: BlickAbh) -> None:
 
 @router.post("/depots/{depot_id}/sparplaene", status_code=status.HTTP_201_CREATED)
 def neuer_sparplan(depot_id: uuid.UUID, eingabe: SparplanEingabe, blick: BlickAbh) -> DepotAngelegt:
-    with _fachfehler():
+    with fachfehler():
         return DepotAngelegt(
             id=fach.lege_sparplan_an(
                 blick.session,
@@ -358,7 +338,7 @@ def aendere_einen_sparplan(
     sparplan_id: uuid.UUID, eingabe: SparplanEingabe, blick: BlickAbh
 ) -> None:
     """Alle Angaben ersetzen."""
-    with _fachfehler():
+    with fachfehler():
         fach.aendere_sparplan(
             blick.session,
             person=blick.person,
@@ -369,7 +349,7 @@ def aendere_einen_sparplan(
 
 @router.delete("/sparplaene/{sparplan_id}", status_code=status.HTTP_204_NO_CONTENT)
 def loesche_einen_sparplan(sparplan_id: uuid.UUID, blick: BlickAbh) -> None:
-    with _fachfehler():
+    with fachfehler():
         fach.loesche_sparplan(blick.session, person=blick.person, sparplan_id=sparplan_id)
 
 
@@ -386,7 +366,7 @@ def _format(eingabe: DepotDatei) -> datei.Dateiformat:
 def lies_spalten_einer_datei(eingabe: DepotDatei, blick: BlickAbh) -> DepotDateispalten:
     """Überschriften einer CSV-Datei zum Zuordnen; nichts wird gespeichert."""
     del blick  # nur für Angemeldete
-    with _fachfehler():
+    with fachfehler():
         spalten, werte, zeilen = datei.lies_spalten(eingabe.datei, _format(eingabe))
     return DepotDateispalten(
         spalten=[
@@ -402,7 +382,7 @@ def vorschau_einer_vorgangsdatei(
     depot_id: uuid.UUID, eingabe: VorgangsdateiVorschau, blick: BlickAbh
 ) -> VorgangsdateiAusgabe:
     """Was aus den Zeilen würde; nichts wird gespeichert."""
-    with _fachfehler():
+    with fachfehler():
         zeilen, uebergangen = datei.vorschau_vorgaenge(
             blick.session,
             person=blick.person,
@@ -439,7 +419,7 @@ def uebernimm_eine_vorgangsdatei(
     depot_id: uuid.UUID, eingabe: VorgangsdateiUebernahme, blick: BlickAbh
 ) -> DepotUebernommen:
     """Die gewählten Zeilen erfassen, alle oder keine."""
-    with _fachfehler():
+    with fachfehler():
         return DepotUebernommen(
             anzahl=datei.uebernimm_vorgaenge(
                 blick.session,
@@ -457,7 +437,7 @@ def uebernimm_eine_vorgangsdatei(
 @router.post("/kurse/csv/vorschau")
 def vorschau_einer_kursdatei(eingabe: Kursdatei, blick: BlickAbh) -> KursdateiAusgabe:
     """Welche Kurse die Datei enthält; nichts wird gespeichert."""
-    with _fachfehler():
+    with fachfehler():
         zeilen, uebergangen = datei.vorschau_kurse(
             blick.session,
             person=blick.person,
@@ -486,7 +466,7 @@ def vorschau_einer_kursdatei(eingabe: Kursdatei, blick: BlickAbh) -> KursdateiAu
 @router.post("/kurse/csv", status_code=status.HTTP_201_CREATED)
 def uebernimm_eine_kursdatei(eingabe: Kursdatei, blick: BlickAbh) -> DepotUebernommen:
     """Alle lesbaren Kurse setzen."""
-    with _fachfehler():
+    with fachfehler():
         return DepotUebernommen(
             anzahl=datei.uebernimm_kurse(
                 blick.session,

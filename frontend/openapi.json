@@ -1,6 +1,95 @@
 {
   "components": {
     "schemas": {
+      "AbrufAusgabe": {
+        "properties": {
+          "meldung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Warum der Abruf angehalten hat.",
+            "title": "Meldung"
+          },
+          "neue_kurse": {
+            "title": "Neue Kurse",
+            "type": "integer"
+          },
+          "papiere": {
+            "items": {
+              "$ref": "#/components/schemas/AbrufPapierAusgabe"
+            },
+            "title": "Papiere",
+            "type": "array"
+          },
+          "verworfen": {
+            "description": "Kurse aus der Zukunft, von null oder negative.",
+            "title": "Verworfen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "papiere",
+          "neue_kurse",
+          "verworfen",
+          "meldung"
+        ],
+        "title": "AbrufAusgabe",
+        "type": "object"
+      },
+      "AbrufPapierAusgabe": {
+        "properties": {
+          "meldung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meldung"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Abrufstand"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wertpapier_id",
+          "name",
+          "stand",
+          "meldung"
+        ],
+        "title": "AbrufPapierAusgabe",
+        "type": "object"
+      },
+      "Abrufstand": {
+        "description": "Was der Abruf für ein Wertpapier ergab.",
+        "enum": [
+          "neu",
+          "aktuell",
+          "kein_kurs",
+          "ohne_kennung",
+          "anleihe",
+          "fehler",
+          "offen"
+        ],
+        "title": "Abrufstand",
+        "type": "string"
+      },
       "AbschnittAusgabe": {
         "properties": {
           "basis": {
@@ -810,6 +899,16 @@
         ],
         "title": "Angelegt",
         "type": "object"
+      },
+      "Anlass": {
+        "description": "Warum abgerufen wird (Kap. 5.7).",
+        "enum": [
+          "oeffnen",
+          "knopf",
+          "nachladen"
+        ],
+        "title": "Anlass",
+        "type": "string"
       },
       "AnmeldungEingabe": {
         "additionalProperties": false,
@@ -8533,6 +8632,33 @@
       },
       "KursAusgabe": {
         "properties": {
+          "abweichend": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der Kurs der Quelle, wenn sie für diesen Tag einen anderen nennt.",
+            "title": "Abweichend"
+          },
+          "herkunft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kursherkunft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt bei älteren Kursen; sie stammen von Hand oder aus einer Datei."
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -8547,6 +8673,11 @@
             "title": "Kurs",
             "type": "string"
           },
+          "sprung": {
+            "description": "Ein Kurs der Quelle weicht auffällig vom vorigen Kurs des Wertpapiers ab.",
+            "title": "Sprung",
+            "type": "boolean"
+          },
           "tag": {
             "format": "date",
             "title": "Tag",
@@ -8556,7 +8687,10 @@
         "required": [
           "id",
           "tag",
-          "kurs"
+          "kurs",
+          "herkunft",
+          "abweichend",
+          "sprung"
         ],
         "title": "KursAusgabe",
         "type": "object"
@@ -8584,6 +8718,285 @@
           "kurs"
         ],
         "title": "KursEingabe",
+        "type": "object"
+      },
+      "KursFundstellen": {
+        "additionalProperties": false,
+        "description": "Pfade in der JSON-Antwort einer eigenen Adresse, etwa ``kurse.*.datum``.",
+        "properties": {
+          "kurs": {
+            "maxLength": 300,
+            "title": "Kurs",
+            "type": "string"
+          },
+          "tag": {
+            "maxLength": 300,
+            "title": "Tag",
+            "type": "string"
+          },
+          "waehrung": {
+            "maxLength": 300,
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "kurs",
+          "waehrung"
+        ],
+        "title": "KursFundstellen",
+        "type": "object"
+      },
+      "KursabrufAusgabe": {
+        "description": "Stand des eigenen Kursabrufs. Vom Schlüssel nur, ob einer gespeichert ist.",
+        "properties": {
+          "adresse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei einer eigenen Adresse.",
+            "title": "Adresse"
+          },
+          "braucht_kennung": {
+            "default": false,
+            "title": "Braucht Kennung",
+            "type": "boolean"
+          },
+          "eingeschaltet": {
+            "title": "Eingeschaltet",
+            "type": "boolean"
+          },
+          "faellig": {
+            "default": false,
+            "description": "Heute wurde noch nicht abgerufen; beim Öffnen ist es dran.",
+            "title": "Faellig",
+            "type": "boolean"
+          },
+          "feste_adressen": {
+            "items": {
+              "$ref": "#/components/schemas/KursquelleAdresse"
+            },
+            "title": "Feste Adressen",
+            "type": "array"
+          },
+          "fundstellen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KursFundstellen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kann_suchen": {
+            "default": false,
+            "title": "Kann Suchen",
+            "type": "boolean"
+          },
+          "letzter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LetzterAbruf"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nicht_lesbar": {
+            "default": false,
+            "title": "Nicht Lesbar",
+            "type": "boolean"
+          },
+          "papiere": {
+            "description": "Leer, solange der Abruf aus ist.",
+            "items": {
+              "$ref": "#/components/schemas/KursabrufPapier"
+            },
+            "title": "Papiere",
+            "type": "array"
+          },
+          "quelle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quellenart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schluessel_gespeichert": {
+            "default": false,
+            "title": "Schluessel Gespeichert",
+            "type": "boolean"
+          },
+          "seit": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seit"
+          }
+        },
+        "required": [
+          "eingeschaltet",
+          "feste_adressen",
+          "papiere"
+        ],
+        "title": "KursabrufAusgabe",
+        "type": "object"
+      },
+      "KursabrufEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "adresse": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei einer eigenen Adresse, mit den Platzhaltern {isin}, {kennung} und {schluessel}.",
+            "title": "Adresse"
+          },
+          "fundstellen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KursFundstellen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "passwort": {
+            "title": "Passwort",
+            "type": "string"
+          },
+          "quelle": {
+            "$ref": "#/components/schemas/Quellenart"
+          },
+          "schluessel": {
+            "anyOf": [
+              {
+                "maxLength": 4100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schluessel"
+          }
+        },
+        "required": [
+          "passwort",
+          "quelle"
+        ],
+        "title": "KursabrufEingabe",
+        "type": "object"
+      },
+      "KursabrufPapier": {
+        "description": "Ein Wertpapier mit Bestand und seine Zuordnung zur eingeschalteten Quelle.",
+        "properties": {
+          "anleihe": {
+            "description": "Für Anleihen gibt es keinen Kursabruf.",
+            "title": "Anleihe",
+            "type": "boolean"
+          },
+          "boersenplatz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boersenplatz"
+          },
+          "isin": {
+            "title": "Isin",
+            "type": "string"
+          },
+          "kennung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kennung"
+          },
+          "kennung_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kennung Name"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wertpapier_id",
+          "isin",
+          "name",
+          "anleihe",
+          "kennung",
+          "kennung_name",
+          "boersenplatz"
+        ],
+        "title": "KursabrufPapier",
+        "type": "object"
+      },
+      "KursabrufStart": {
+        "additionalProperties": false,
+        "properties": {
+          "anlass": {
+            "$ref": "#/components/schemas/Anlass"
+          }
+        },
+        "required": [
+          "anlass"
+        ],
+        "title": "KursabrufStart",
         "type": "object"
       },
       "Kursdatei": {
@@ -8638,6 +9051,257 @@
           "uebergangen"
         ],
         "title": "KursdateiAusgabe",
+        "type": "object"
+      },
+      "Kursherkunft": {
+        "description": "Woher ein Kurs stammt (Kap. 5.7, E-73).",
+        "enum": [
+          "hand",
+          "datei",
+          "quelle"
+        ],
+        "title": "Kursherkunft",
+        "type": "string"
+      },
+      "KurskennungEingabe": {
+        "additionalProperties": false,
+        "description": "Zuordnung, wie „Kurs testen“ sie gezeigt hat.",
+        "properties": {
+          "boersenplatz": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boersenplatz"
+          },
+          "kennung": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Kennung",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "waehrung": {
+            "maxLength": 10,
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennung",
+          "waehrung"
+        ],
+        "title": "KurskennungEingabe",
+        "type": "object"
+      },
+      "KursquelleAdresse": {
+        "description": "Feste Adresse einer Quelle, für den Hinweis vor dem Einschalten.",
+        "properties": {
+          "adresse": {
+            "title": "Adresse",
+            "type": "string"
+          },
+          "quelle": {
+            "$ref": "#/components/schemas/Quellenart"
+          }
+        },
+        "required": [
+          "quelle",
+          "adresse"
+        ],
+        "title": "KursquelleAdresse",
+        "type": "object"
+      },
+      "KurssucheEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "begriff": {
+            "description": "ISIN oder Börsenkürzel.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Begriff",
+            "type": "string"
+          }
+        },
+        "required": [
+          "begriff"
+        ],
+        "title": "KurssucheEingabe",
+        "type": "object"
+      },
+      "KurstestAusgabe": {
+        "description": "Was die Quelle nennt; gespeichert ist noch nichts.",
+        "properties": {
+          "andere_isin": {
+            "description": "Die Quelle nennt zur Kennung eine andere ISIN.",
+            "title": "Andere Isin",
+            "type": "boolean"
+          },
+          "boersenplatz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boersenplatz"
+          },
+          "kurs": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurs",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "boersenplatz",
+          "waehrung",
+          "tag",
+          "kurs",
+          "andere_isin"
+        ],
+        "title": "KurstestAusgabe",
+        "type": "object"
+      },
+      "KurstestEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "kennung": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kennung"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wertpapier_id"
+        ],
+        "title": "KurstestEingabe",
+        "type": "object"
+      },
+      "KurstrefferAusgabe": {
+        "properties": {
+          "art": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Art"
+          },
+          "boersenplatz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boersenplatz"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "waehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waehrung"
+          }
+        },
+        "required": [
+          "kennung",
+          "name",
+          "boersenplatz",
+          "waehrung",
+          "isin",
+          "art"
+        ],
+        "title": "KurstrefferAusgabe",
         "type": "object"
       },
       "KurszeileAusgabe": {
@@ -8928,6 +9592,39 @@
           "abgeschlossen_am"
         ],
         "title": "LaufKopf",
+        "type": "object"
+      },
+      "LetzterAbruf": {
+        "properties": {
+          "am": {
+            "format": "date-time",
+            "title": "Am",
+            "type": "string"
+          },
+          "meldung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn der Abruf vollständig war.",
+            "title": "Meldung"
+          },
+          "offen": {
+            "description": "Wertpapiere, für die Kurse fehlen.",
+            "title": "Offen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "am",
+          "offen",
+          "meldung"
+        ],
+        "title": "LetzterAbruf",
         "type": "object"
       },
       "Lizenz": {
@@ -10194,6 +10891,15 @@
         ],
         "title": "QuelleAusgabe",
         "type": "object"
+      },
+      "Quellenart": {
+        "description": "Womit eine Person Kurse abruft (E-73).",
+        "enum": [
+          "eodhd",
+          "eigene"
+        ],
+        "title": "Quellenart",
+        "type": "string"
       },
       "QuellenzieleAusgabe": {
         "properties": {
@@ -15670,6 +16376,332 @@
           }
         },
         "summary": "Neuer Vorgang",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kursabruf": {
+      "delete": {
+        "description": "Schlüssel und Einstellungen löschen; Kurse und Zuordnungen bleiben.",
+        "operationId": "entferne_kursabruf_api_depot_kursabruf_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Entferne Kursabruf",
+        "tags": [
+          "depot"
+        ]
+      },
+      "get": {
+        "description": "Eigener Kursabruf und Wertpapiere mit Bestand; ohne Verbindung nach außen.",
+        "operationId": "stand_des_kursabrufs_api_depot_kursabruf_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KursabrufAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stand Des Kursabrufs",
+        "tags": [
+          "depot"
+        ]
+      },
+      "post": {
+        "description": "Fehlende Tagesschlusskurse holen. Beim Öffnen geschieht das je Tag höchstens einmal.",
+        "operationId": "rufe_kurse_ab_api_depot_kursabruf_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KursabrufStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbrufAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rufe Kurse Ab",
+        "tags": [
+          "depot"
+        ]
+      },
+      "put": {
+        "description": "Für sich selbst einschalten oder Quelle, Adresse und Schlüssel ersetzen.",
+        "operationId": "schalte_kursabruf_ein_api_depot_kursabruf_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KursabrufEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KursabrufAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schalte Kursabruf Ein",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kursabruf/fundstellen": {
+      "put": {
+        "description": "Wo Datum, Kurs und Währung stehen; ohne Passwort, weil keine neue Adresse dazukommt.",
+        "operationId": "aendere_fundstellen_api_depot_kursabruf_fundstellen_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KursFundstellen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KursabrufAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aendere Fundstellen",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kursabruf/kennungen/{wertpapier_id}": {
+      "delete": {
+        "operationId": "loesche_zuordnung_api_depot_kursabruf_kennungen__wertpapier_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wertpapier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wertpapier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Zuordnung",
+        "tags": [
+          "depot"
+        ]
+      },
+      "put": {
+        "description": "Kennung eines Wertpapiers bei der eingeschalteten Quelle speichern.",
+        "operationId": "ordne_wertpapier_zu_api_depot_kursabruf_kennungen__wertpapier_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wertpapier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wertpapier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KurskennungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ordne Wertpapier Zu",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kursabruf/suche": {
+      "post": {
+        "description": "Treffer der Quelle zu einer ISIN oder einem Börsenkürzel; gewählt wird nichts.",
+        "operationId": "suche_kennung_api_depot_kursabruf_suche_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KurssucheEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KurstrefferAusgabe"
+                  },
+                  "title": "Response Suche Kennung Api Depot Kursabruf Suche Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suche Kennung",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kursabruf/test": {
+      "post": {
+        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird nichts.",
+        "operationId": "teste_kurs_api_depot_kursabruf_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KurstestEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KurstestAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Teste Kurs",
         "tags": [
           "depot"
         ]

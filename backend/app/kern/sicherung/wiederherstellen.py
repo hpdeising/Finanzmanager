@@ -277,9 +277,9 @@ def _bereite_umschalten_vor(
     zurueck: list[Rueckkehr],
 ) -> None:
     """Stand aus dem laufenden Bestand übernehmen (``stand.py``), die Wiederherstellung ins
-    Audit-Log eintragen (``rueckkehr.py``) und alle Zugänge von Sprachmodellen abschalten, in
-    einer Transaktion der Prüfdatenbank. Eine ältere Sicherung bringt so keinen widerrufenen
-    Zugang zurück (Fachkonzept 11.1, M9c)."""
+    Audit-Log eintragen (``rueckkehr.py``) und alle Zugänge von Sprachmodellen und
+    Zugangsdaten für fremde Dienste löschen, in einer Transaktion der Prüfdatenbank. Eine ältere
+    Sicherung bringt so keinen widerrufenen Zugang zurück (Fachkonzept 11.1, M9c, M9j)."""
     live = erzeuge_engine(live_url)
     pruef = erzeuge_engine(pruef_url)
     try:

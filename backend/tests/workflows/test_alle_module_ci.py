@@ -46,3 +46,5 @@ def test_skript_kennt_genau_diese_schritte_und_jedes_modul() -> None:
     stand = skript[skript.index("def stand(") : skript.index("def unveraendert(")]
     for modul in ("verbindlichkeiten", "konten", "forderungen", "depot", "liquiditaet"):
         assert f"/api/{modul}" in stand, modul
+    haushalt = skript[skript.index("def haushalt(") : skript.index("def zweite_person(")]
+    assert "_rufe_kurse_ab(ich, papier)" in haushalt

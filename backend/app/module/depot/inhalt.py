@@ -2,14 +2,15 @@
 """Eigene Depots lesen und zu einem Stichtag rechnen (Fachkonzept Kap. 5.7, 11.1; E-71)."""
 
 import uuid
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from itertools import zip_longest
 
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session
+from sqlalchemy import select, true
+from sqlalchemy.orm import Session, aliased
 
 from app.kern.geld import runde_auf_cent
 from app.kern.rhythmus import Rhythmus
@@ -22,6 +23,7 @@ from app.module.depot.bestand import (
     Vorgang,
     Vorgangsart,
     Wertpapierart,
+    ist_sprung,
     kurswert,
     rechne_bestand,
 )
@@ -32,6 +34,7 @@ from app.module.depot.db import (
     WERTPAPIER,
     DepotVorgang,
     DepotZeile,
+    Kursherkunft,
     KursZeile,
     SparplanZeile,
     WertpapierZeile,
@@ -40,9 +43,16 @@ from app.module.depot.db import (
 
 @dataclass(frozen=True, slots=True)
 class Kursstand:
+    """``herkunft`` fehlt bei Kursen aus der Zeit vor M9j: von Hand oder aus einer Datei."""
+
     id: uuid.UUID
     tag: date
     kurs: Decimal
+    herkunft: Kursherkunft | None = None
+    abweichend: Decimal | None = None
+    """Der Kurs der Quelle, wenn sie für diesen Tag einen anderen nennt."""
+    sprung: bool = False
+    """Ein Kurs der Quelle weicht auffällig vom vorigen Kurs ab (Kap. 5.7, E-73)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,15 +236,7 @@ def wertpapiere(
             WertpapierZeile.eigentuemer_id == person.benutzer_id,
         )
     ).all()
-    kurse = {
-        k.wertpapier_id: Kursstand(k.id, k.tag, k.kurs)
-        for k in session.scalars(
-            select(KursZeile)
-            .ext(distinct_on(KursZeile.wertpapier_id))
-            .where(KursZeile.wertpapier_id.in_([z.id for z in zeilen]), KursZeile.tag <= stichtag)
-            .order_by(KursZeile.wertpapier_id, KursZeile.tag.desc())
-        )
-    }
+    kurse = _letzte_kurse(session, [z.id for z in zeilen], stichtag)
     ergebnis: list[Wertpapier] = []
     for zeile in zeilen:
         name = lies_texte(bund, WERTPAPIER, zeile)["name"]
@@ -250,15 +252,80 @@ def wertpapiere(
     return sorted(ergebnis, key=lambda w: (w.anzeige.casefold(), w.isin))
 
 
+def _teilungstage(
+    session: Session, wertpapier_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, list[date]]:
+    """Tage geltender Teilungen je eigenem Wertpapier, in allen Depots."""
+    tage: dict[uuid.UUID, list[date]] = defaultdict(list)
+    for papier, tag in session.execute(
+        select(DepotVorgang.wertpapier_id, DepotVorgang.tag).where(
+            DepotVorgang.wertpapier_id.in_(list(wertpapier_ids)),
+            DepotVorgang.art == Vorgangsart.TEILUNG.value,
+            DepotVorgang.storniert_am.is_(None),
+        )
+    ):
+        if papier is not None:
+            tage[papier].append(tag)
+    return tage
+
+
+def _kursstand(k: KursZeile, voriger: KursZeile | None, teilungen: Iterable[date]) -> Kursstand:
+    herkunft = None if k.herkunft is None else Kursherkunft(k.herkunft)
+    vergleichbar = (
+        herkunft is Kursherkunft.QUELLE
+        and voriger is not None
+        and not any(voriger.tag < t <= k.tag for t in teilungen)
+    )
+    return Kursstand(
+        k.id,
+        k.tag,
+        k.kurs,
+        herkunft,
+        k.abgerufen if k.abgerufen != k.kurs else None,
+        vergleichbar and voriger is not None and ist_sprung(voriger.kurs, k.kurs),
+    )
+
+
+def _letzte_kurse(
+    session: Session, wertpapier_ids: list[uuid.UUID], stichtag: date
+) -> dict[uuid.UUID, Kursstand]:
+    """Der letzte Kurs je Wertpapier bis zum Stichtag, verglichen mit dem vorigen."""
+    juengste = (
+        select(KursZeile)
+        .where(KursZeile.wertpapier_id == WertpapierZeile.id, KursZeile.tag <= stichtag)
+        .order_by(KursZeile.tag.desc())
+        .limit(2)
+        .lateral()
+    )
+    eintrag = aliased(KursZeile, juengste)
+    je_papier: dict[uuid.UUID, list[KursZeile]] = defaultdict(list)
+    for k in session.scalars(
+        select(eintrag)
+        .select_from(WertpapierZeile)
+        .join(juengste, true())
+        .where(WertpapierZeile.id.in_(wertpapier_ids))
+        .order_by(eintrag.tag.desc())
+    ):
+        je_papier[k.wertpapier_id].append(k)
+    teilungen = _teilungstage(session, je_papier)
+    return {
+        papier: _kursstand(k[0], k[1] if len(k) > 1 else None, teilungen.get(papier, ()))
+        for papier, k in je_papier.items()
+    }
+
+
 def kurse_von(session: Session, wertpapier_id: uuid.UUID) -> list[Kursstand]:
     """Alle Kurse eines Wertpapiers, der neueste zuerst."""
+    zeilen = session.scalars(
+        select(KursZeile)
+        .where(KursZeile.wertpapier_id == wertpapier_id)
+        .order_by(KursZeile.tag.desc())
+    ).all()
+    teilungen = _teilungstage(session, [wertpapier_id]).get(wertpapier_id, ())
     return [
-        Kursstand(k.id, k.tag, k.kurs)
-        for k in session.scalars(
-            select(KursZeile)
-            .where(KursZeile.wertpapier_id == wertpapier_id)
-            .order_by(KursZeile.tag.desc())
-        )
+        _kursstand(k, voriger, teilungen)
+        for k, voriger in zip_longest(zeilen, zeilen[1:])
+        if k is not None
     ]
 
 

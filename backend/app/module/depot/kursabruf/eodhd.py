@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Kursquelle EODHD (Fachkonzept 11.1, E-73).
+
+Belegt aus der Dokumentation des Anbieters, Stand 27.12.2026:
+
+- Kurse: https://eodhd.com/financial-apis/api-for-historical-data-and-volumes
+  ``GET /api/eod/{KÜRZEL.BÖRSE}`` mit ``period=d``, ``from``, ``to``, ``order=a`` und
+  ``fmt=json``. ``close`` ist der Schlusskurs wie gehandelt, nicht bereinigt; ``adjusted_close``
+  ist um Teilungen und Ausschüttungen bereinigt und zählt hier nie. Eine Währung nennt die
+  Antwort nicht.
+- Suche: https://eodhd.com/financial-apis/search-api-for-stocks-etfs-mutual-funds
+  ``GET /api/search/{ISIN, Kürzel oder Name}`` mit ``limit`` und ``exchange``; die Treffer nennen
+  Kürzel, Börse, Name, Art, Währung und ISIN.
+- Grenzen: https://eodhd.com/financial-apis/api-limits
+  Suche und Kurse kosten je einen Aufruf, auch bei 404.
+- Fehler: 401 Schlüssel fehlt oder ist falsch, 402 Tagesgrenze erreicht, 403 Wertpapier nicht im
+  Tarif, 404 Kennung unbekannt, 429 zu viele Anfragen je Minute.
+
+Der Schlüssel steht als ``api_token`` in der URL, weil der Anbieter es so verlangt. Die URL
+verlässt diese Datei nur in den Ausgang.
+"""
+
+from datetime import date
+from typing import Any, Final, override
+from urllib.parse import quote, urlencode
+
+from app.kern.sprachmodell import Leitung
+from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError
+from app.module.depot.kursabruf.quelle import (
+    Kursquelle,
+    Papier,
+    Quellenzugang,
+    Tageskurs,
+    Treffer,
+    als_dezimalzahl,
+    als_kurztext,
+    als_liste,
+    als_objekt,
+    als_tag,
+    hole_json,
+)
+
+ADRESSE: Final = "https://eodhd.com/api"
+TREFFER_HOECHSTENS: Final = 50
+
+
+def _url(zugang: Quellenzugang, pfad: str, wert: str, **parameter: str) -> str:
+    angaben = {**parameter, "fmt": "json", "api_token": zugang.schluessel or ""}
+    return f"{zugang.adresse}/{pfad}/{quote(wert, safe='')}?{urlencode(angaben)}"
+
+
+def _treffer(eintrag: object) -> Treffer:
+    daten: dict[str, Any] = als_objekt(eintrag)
+    kuerzel, boerse = als_kurztext(daten.get("Code")), als_kurztext(daten.get("Exchange"))
+    if kuerzel is None or boerse is None:
+        raise KursabrufError(Abrufart.ANTWORT)
+    return Treffer(
+        kennung=f"{kuerzel}.{boerse}",
+        name=als_kurztext(daten.get("Name")),
+        boersenplatz=boerse,
+        waehrung=als_kurztext(daten.get("Currency"), 10),
+        isin=als_kurztext(daten.get("ISIN"), 20),
+        art=als_kurztext(daten.get("Type"), 60),
+    )
+
+
+class Eodhd(Kursquelle):
+    @staticmethod
+    async def _hole(leitung: Leitung, url: str) -> Any:
+        return await hole_json(leitung, url, verboten=Abrufart.TARIF)
+
+    @property
+    @override
+    def kann_suchen(self) -> bool:
+        return True
+
+    @override
+    def braucht_kennung(self, zugang: Quellenzugang) -> bool:
+        return True
+
+    @override
+    async def suche(self, leitung: Leitung, zugang: Quellenzugang, begriff: str) -> list[Treffer]:
+        url = _url(zugang, "search", begriff, limit=str(TREFFER_HOECHSTENS))
+        return [_treffer(e) for e in als_liste(await self._hole(leitung, url))][:TREFFER_HOECHSTENS]
+
+    @override
+    async def beschreibe(
+        self, leitung: Leitung, zugang: Quellenzugang, papier: Papier
+    ) -> Treffer | None:
+        """Sucht das Kürzel an seiner Börse; nur dort nennt der Anbieter die Währung.
+
+        Raises:
+            KursabrufError: auch, wenn es genau diese Kennung nicht gibt.
+        """
+        kuerzel, punkt, boerse = (papier.kennung or "").rpartition(".")
+        if punkt and kuerzel and boerse:
+            url = _url(zugang, "search", kuerzel, exchange=boerse, limit=str(TREFFER_HOECHSTENS))
+            for eintrag in als_liste(await self._hole(leitung, url)):
+                treffer = _treffer(eintrag)
+                if treffer.kennung == papier.kennung:
+                    return treffer
+        raise KursabrufError(Abrufart.KENNUNG)
+
+    @override
+    async def kurse(
+        self, leitung: Leitung, zugang: Quellenzugang, papier: Papier, von: date, bis: date
+    ) -> list[Tageskurs]:
+        url = _url(
+            zugang,
+            "eod",
+            papier.kennung or "",
+            period="d",
+            order="a",
+            **{"from": von.isoformat(), "to": bis.isoformat()},
+        )
+        zeilen = [als_objekt(z) for z in als_liste(await self._hole(leitung, url))]
+        # Die Währung ist beim Zuordnen geprüft: Nur Kennungen in Euro lassen sich speichern.
+        return [Tageskurs(als_tag(z.get("date")), als_dezimalzahl(z.get("close"))) for z in zeilen]

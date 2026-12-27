@@ -71,6 +71,7 @@ from app.kern.sicherheit.schluessel import (
     zusatzdaten,
 )
 from app.kern.sicherheit.schluesselbund import aktuelle_schluesselversion
+from app.kern.sicherheit.zugangsdaten import REGISTER as ZUGANGSDATEN
 
 SCHLUESSEL_PASST_NICHT = "Der Schlüssel passt nicht zum Passwort."
 
@@ -625,4 +626,5 @@ def setze_passwort_zurueck(
         umschlag.bestaetigt_am = zeitpunkt
     beende_sprachmodell_zugang(session, benutzer.id)
     entferne_chat_einrichtung(session, benutzer.id)
+    ZUGANGSDATEN.loesche(session, benutzer.id)
     return benutzer, Zugang(dek=dek, schluesselversion=version)

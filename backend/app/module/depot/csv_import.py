@@ -28,7 +28,7 @@ from app.module.depot.angaben import (
     gepruefte_isin,
 )
 from app.module.depot.bestand import NULL, Vorgangsart, Wertpapierart
-from app.module.depot.db import DepotVorgang
+from app.module.depot.db import DepotVorgang, Kursherkunft
 from app.module.depot.depots import (
     erfasse_vorgaenge,
     lege_wertpapier_an,
@@ -472,7 +472,11 @@ def uebernimm_kurse(
     for zeile in zeilen:
         if zeile.wertpapier_id is not None and zeile.angaben is not None:
             setze_kurs(
-                session, person=person, wertpapier_id=zeile.wertpapier_id, angaben=zeile.angaben
+                session,
+                person=person,
+                wertpapier_id=zeile.wertpapier_id,
+                angaben=zeile.angaben,
+                herkunft=Kursherkunft.DATEI,
             )
             anzahl += 1
     return anzahl
