@@ -8,7 +8,7 @@ Ohne Datenbank; stornierte Vorgänge gibt der Aufrufer nicht hinein.
 
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -233,6 +233,28 @@ def kurswert(art: Wertpapierart, stueck: Decimal, kurs: Decimal) -> Decimal:
     if art is Wertpapierart.ANLEIHE:
         return runde_auf_cent(teile(multipliziere(stueck, kurs), HUNDERT))
     return runde_auf_cent(multipliziere(stueck, kurs))
+
+
+@dataclass(frozen=True, slots=True)
+class Umrechnung:
+    """Woraus ein Kurs in Euro entstand (E-75): Kurs und Währung laut Quelle, dazu der
+    Referenzkurs der EZB in Einheiten je Euro und sein Tag."""
+
+    kurs: Decimal = field(repr=False)
+    waehrung: str
+    referenzkurs: Decimal
+    tag: date
+    vorlaeufig: bool = False
+    """Vom Kurstag oder später gab es noch keinen Referenzkurs."""
+
+
+@dataclass(frozen=True, slots=True)
+class AbgerufenerKurs:
+    """Kurs der Quelle in Euro. ``vorlaeufig``: geholt an dem Tag, für den er gilt (E-73)."""
+
+    kurs: Decimal = field(repr=False)
+    vorlaeufig: bool = False
+    umrechnung: Umrechnung | None = None
 
 
 def ist_sprung(voriger: Decimal, kurs: Decimal) -> bool:

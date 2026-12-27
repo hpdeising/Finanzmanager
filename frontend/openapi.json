@@ -3,6 +3,18 @@
     "schemas": {
       "AbrufAusgabe": {
         "properties": {
+          "ezb_meldung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wenn die Wechselkurse nicht zu laden waren.",
+            "title": "Ezb Meldung"
+          },
           "meldung": {
             "anyOf": [
               {
@@ -42,7 +54,8 @@
           "neue_kurse",
           "verworfen",
           "unlesbar",
-          "meldung"
+          "meldung",
+          "ezb_meldung"
         ],
         "title": "AbrufAusgabe",
         "type": "object"
@@ -91,7 +104,9 @@
           "ohne_kennung",
           "anleihe",
           "fehler",
-          "offen"
+          "offen",
+          "nicht_umgerechnet",
+          "ohne_zustimmung"
         ],
         "title": "Abrufstand",
         "type": "string"
@@ -9191,6 +9206,17 @@
             "title": "Tag",
             "type": "string"
           },
+          "umrechnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UmrechnungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zum Kurs der Quelle, wenn sie eine fremde Währung nennt; steht er in „abweichend“, gehört sie dazu."
+          },
           "vorlaeufig": {
             "description": "Ein Kurs der Quelle, abgerufen an dem Tag, für den er gilt.",
             "title": "Vorlaeufig",
@@ -9204,7 +9230,8 @@
           "herkunft",
           "abweichend",
           "sprung",
-          "vorlaeufig"
+          "vorlaeufig",
+          "umrechnung"
         ],
         "title": "KursAusgabe",
         "type": "object"
@@ -9284,6 +9311,17 @@
           },
           "eingeschaltet": {
             "title": "Eingeschaltet",
+            "type": "boolean"
+          },
+          "ezb_adresse": {
+            "description": "Woher die Wechselkurse für fremde Währungen kommen.",
+            "title": "Ezb Adresse",
+            "type": "string"
+          },
+          "ezb_zugestimmt": {
+            "default": false,
+            "description": "Ob das Programm Wechselkurse bei der EZB laden darf.",
+            "title": "Ezb Zugestimmt",
             "type": "boolean"
           },
           "faellig": {
@@ -9368,6 +9406,7 @@
         "required": [
           "eingeschaltet",
           "feste_adressen",
+          "ezb_adresse",
           "papiere"
         ],
         "title": "KursabrufAusgabe",
@@ -9482,6 +9521,18 @@
             ],
             "title": "Name"
           },
+          "waehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Währung beim Zuordnen; fehlt ohne Zuordnung.",
+            "title": "Waehrung"
+          },
           "wertpapier_id": {
             "format": "uuid",
             "title": "Wertpapier Id",
@@ -9495,7 +9546,8 @@
           "anleihe",
           "kennung",
           "kennung_name",
-          "boersenplatz"
+          "boersenplatz",
+          "waehrung"
         ],
         "title": "KursabrufPapier",
         "type": "object"
@@ -9594,10 +9646,18 @@
             "title": "Boersenplatz"
           },
           "kennung": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Kennung",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt nur, wenn eine eigene Adresse mit der ISIN auskommt.",
+            "title": "Kennung"
           },
           "name": {
             "anyOf": [
@@ -9679,12 +9739,20 @@
             "title": "Boersenplatz"
           },
           "kurs": {
-            "examples": [
-              "125.30"
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "pattern": "^-?\\d+(\\.\\d+)?$",
-            "title": "Kurs",
-            "type": "string"
+            "description": "Kurs in Euro.",
+            "title": "Kurs"
           },
           "name": {
             "anyOf": [
@@ -9698,13 +9766,39 @@
             "title": "Name"
           },
           "tag": {
-            "format": "date",
-            "title": "Tag",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "umrechnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UmrechnungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vorlaeufig": {
+            "title": "Vorlaeufig",
+            "type": "boolean"
           },
           "waehrung": {
             "title": "Waehrung",
             "type": "string"
+          },
+          "zustimmung_noetig": {
+            "description": "Vor dem ersten Laden der Wechselkurse muss die Person zustimmen; bis dahin fehlen Tag und Kurs.",
+            "title": "Zustimmung Noetig",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9713,7 +9807,10 @@
           "waehrung",
           "tag",
           "kurs",
-          "andere_isin"
+          "vorlaeufig",
+          "umrechnung",
+          "andere_isin",
+          "zustimmung_noetig"
         ],
         "title": "KurstestAusgabe",
         "type": "object"
@@ -13418,6 +13515,54 @@
           "gegenumsatz_id"
         ],
         "title": "UmbuchungEingabe",
+        "type": "object"
+      },
+      "UmrechnungAusgabe": {
+        "description": "Woraus ein Kurs in Euro entstand (E-75).",
+        "properties": {
+          "kurs": {
+            "description": "Kurs laut Quelle, in ihrer Währung.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurs",
+            "type": "string"
+          },
+          "referenzkurs": {
+            "description": "Euro-Referenzkurs der EZB: Einheiten je Euro, bei GBX des Pfunds.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Referenzkurs",
+            "type": "string"
+          },
+          "tag": {
+            "description": "Tag des Referenzkurses.",
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "vorlaeufig": {
+            "description": "Vom Kurstag oder später gab es noch keinen Referenzkurs.",
+            "title": "Vorlaeufig",
+            "type": "boolean"
+          },
+          "waehrung": {
+            "description": "Kürzel laut Quelle; GBX sind britische Pence.",
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kurs",
+          "waehrung",
+          "referenzkurs",
+          "tag",
+          "vorlaeufig"
+        ],
+        "title": "UmrechnungAusgabe",
         "type": "object"
       },
       "UmsatzAusgabe": {
@@ -17357,7 +17502,7 @@
         ]
       },
       "put": {
-        "description": "Kennung eines Wertpapiers bei der eingeschalteten Quelle speichern.",
+        "description": "Kennung und Währung eines Wertpapiers bei der eingeschalteten Quelle speichern.",
         "operationId": "ordne_wertpapier_zu_api_depot_kursabruf_kennungen__wertpapier_id__put",
         "parameters": [
           {
@@ -17404,7 +17549,7 @@
     },
     "/api/depot/kursabruf/suche": {
       "post": {
-        "description": "Treffer der Quelle zu einer ISIN oder einem Börsenkürzel; gewählt wird nichts.",
+        "description": "Alle Treffer der Quelle zu einer ISIN oder einem Börsenkürzel, die in Euro zuerst; gewählt\nwird nichts.",
         "operationId": "suche_kennung_api_depot_kursabruf_suche_post",
         "requestBody": {
           "content": {
@@ -17450,7 +17595,7 @@
     },
     "/api/depot/kursabruf/test": {
       "post": {
-        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird nichts.\n\nNach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer.",
+        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird davon nichts.\n\nNach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer. Einen\nKurs in fremder Währung gibt es erst, wenn die Person dem Laden der Wechselkurse zugestimmt hat.",
         "operationId": "teste_kurs_api_depot_kursabruf_test_post",
         "requestBody": {
           "content": {
@@ -17485,6 +17630,28 @@
           }
         },
         "summary": "Teste Kurs",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/kursabruf/wechselkurse": {
+      "put": {
+        "description": "Dem Laden der Wechselkurse bei der EZB zustimmen, nach dem Hinweis, was sie erfährt.",
+        "operationId": "stimme_wechselkursen_zu_api_depot_kursabruf_wechselkurse_put",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KursabrufAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stimme Wechselkursen Zu",
         "tags": [
           "depot"
         ]

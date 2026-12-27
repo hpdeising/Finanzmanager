@@ -9,7 +9,6 @@ nie geändert, sondern storniert und neu erfasst. Alle Funktionen schreiben ohne
 import uuid
 from collections.abc import Iterable, Mapping
 from datetime import date
-from decimal import Decimal
 from itertools import repeat
 from typing import Final
 
@@ -30,7 +29,9 @@ from app.module.depot.angaben import (
 )
 from app.module.depot.bestand import (
     NULL,
+    AbgerufenerKurs,
     BestandUeberschrittenError,
+    Umrechnung,
     Vorgang,
     rechne_bestand,
 )
@@ -498,14 +499,13 @@ def speichere_abgerufene(
     *,
     person: Person,
     wertpapier_id: uuid.UUID,
-    kurse: Mapping[date, Decimal],
-    heute: date,
+    kurse: Mapping[date, AbgerufenerKurs],
 ) -> int:
     """Geprüfte Kurse der Quelle speichern; liefert, wie viele neu oder anders sind (Kap. 5.7,
-    E-73).
+    E-73, E-75).
 
-    Ein Kurs von Hand oder aus einer Datei bleibt; der Kurs der Quelle steht dann daneben. Der
-    Kurs für ``heute`` ist vorläufig, und nur ein vorläufiger wird ersetzt.
+    Ein Kurs von Hand oder aus einer Datei bleibt; der Kurs der Quelle steht dann daneben. Ersetzt
+    wird nur ein vorläufiger oder vorläufig umgerechneter.
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
@@ -515,18 +515,20 @@ def speichere_abgerufene(
         {
             "wertpapier_id": papier.id,
             "tag": tag,
-            "kurs": kurs,
+            "kurs": kurs.kurs,
             "herkunft": Kursherkunft.QUELLE.value,
-            "vorlaeufig": tag == heute,
+            "vorlaeufig": kurs.vorlaeufig,
+            **_umrechnungsspalten(kurs.umrechnung),
         }
         for tag, kurs in sorted(kurse.items())
     ]
     von_der_quelle = KursZeile.herkunft.is_not_distinct_from(Kursherkunft.QUELLE.value)
+    ersetzbar = or_(KursZeile.vorlaeufig, KursZeile.umrechnung_vorlaeufig)
     vorlaeufige = {
         zeile.tag: zeile.kurs
         for zeile in session.execute(
             select(KursZeile.tag, KursZeile.kurs).where(
-                KursZeile.wertpapier_id == papier.id, KursZeile.vorlaeufig, von_der_quelle
+                KursZeile.wertpapier_id == papier.id, ersetzbar, von_der_quelle
             )
         )
     }
@@ -540,8 +542,9 @@ def speichere_abgerufene(
                     "kurs": case((von_der_quelle, eintrag.excluded.kurs), else_=KursZeile.kurs),
                     "abgerufen": case((von_der_quelle, None), else_=eintrag.excluded.kurs),
                     "vorlaeufig": eintrag.excluded.vorlaeufig,
+                    **{spalte: eintrag.excluded[spalte] for spalte in _umrechnungsspalten(None)},
                 },
-                where=or_(~von_der_quelle, KursZeile.vorlaeufig),
+                where=or_(~von_der_quelle, ersetzbar),
             ).returning(KursZeile.tag, KursZeile.kurs, KursZeile.herkunft)
         )
         neu += sum(
@@ -549,6 +552,16 @@ def speichere_abgerufene(
             for tag, kurs, herkunft in gespeichert
         )
     return neu
+
+
+def _umrechnungsspalten(umrechnung: Umrechnung | None) -> dict[str, object]:
+    return {
+        "quelle_kurs": None if umrechnung is None else umrechnung.kurs,
+        "quelle_waehrung": None if umrechnung is None else umrechnung.waehrung,
+        "referenzkurs": None if umrechnung is None else umrechnung.referenzkurs,
+        "referenz_tag": None if umrechnung is None else umrechnung.tag,
+        "umrechnung_vorlaeufig": umrechnung is not None and umrechnung.vorlaeufig,
+    }
 
 
 def loesche_kurs(session: Session, *, person: Person, kurs_id: uuid.UUID) -> None:

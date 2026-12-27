@@ -11,6 +11,8 @@ Belegt aus der Dokumentation des Anbieters, Stand 27.12.2026:
 - Suche: https://eodhd.com/financial-apis/search-api-for-stocks-etfs-mutual-funds
   ``GET /api/search/{ISIN, Kürzel oder Name}`` mit ``limit`` und ``exchange``; die Treffer nennen
   Kürzel, Börse, Name, Art, Währung und ISIN.
+- Pence: https://eodhd.com/financial-apis/api-splits-dividends
+  Kurse aus London stehen in Pence; das Kürzel dafür ist ``GBX`` (siehe ``umrechnung``).
 - Grenzen: https://eodhd.com/financial-apis/api-limits
   Suche und Kurse kosten je einen Aufruf, auch bei 404.
 - Fehler: 401 Schlüssel fehlt oder ist falsch, 402 Tagesgrenze erreicht, 403 Wertpapier nicht im
@@ -131,7 +133,6 @@ def deute(eintraege: list[Any]) -> Kursantwort:
     for eintrag in eintraege:
         with suppress(KursabrufError):
             zeile = als_objekt(eintrag)
-            # Die Währung ist beim Zuordnen geprüft: Nur Kennungen in Euro lassen sich speichern.
             kurse.append(Tageskurs(als_tag(zeile.get("date")), als_dezimalzahl(zeile.get("close"))))
     if eintraege and not kurse:
         raise KursabrufError(Abrufart.ANTWORT)

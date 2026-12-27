@@ -20,6 +20,7 @@ from app.module.depot.bestand import (
     NULL,
     Abgang,
     Bestand,
+    Umrechnung,
     Vorgang,
     Vorgangsart,
     Wertpapierart,
@@ -56,6 +57,9 @@ class Kursstand:
     """Ein Kurs der Quelle weicht auffällig vom vorigen Kurs ab (Kap. 5.7, E-73)."""
     vorlaeufig: bool = False
     """Der Kurs stammt von der Quelle und vom selben Tag; er kann sich noch ändern."""
+    umrechnung: Umrechnung | None = None
+    """Woraus der Kurs der Quelle entstand, wenn sie eine fremde Währung nennt (E-75). Hat ein
+    anderer Kurs Vorrang, gehört sie zu ``abweichend``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -301,14 +305,42 @@ def _kursstand(k: KursZeile, voriger: KursZeile | None, teilungen: Iterable[date
         and voriger is not None
         and not any(voriger.tag < t <= k.tag for t in teilungen)
     )
+    von_der_quelle = herkunft is Kursherkunft.QUELLE
+    abweichend = k.abgerufen if k.abgerufen != k.kurs else None
     return Kursstand(
         k.id,
         k.tag,
         k.kurs,
         herkunft,
-        k.abgerufen if k.abgerufen != k.kurs else None,
-        vergleichbar and voriger is not None and ist_sprung(voriger.kurs, k.kurs),
-        herkunft is Kursherkunft.QUELLE and k.vorlaeufig,
+        abweichend,
+        vergleichbar and voriger is not None and _springt(voriger, k),
+        von_der_quelle and k.vorlaeufig,
+        _umrechnung(k) if von_der_quelle or abweichend is not None else None,
+    )
+
+
+def _springt(voriger: KursZeile, k: KursZeile) -> bool:
+    """Verglichen wird in der Währung der Quelle, wenn sie beide Kurse darin nennt (E-75)."""
+    gleiche = k.quelle_waehrung is not None and voriger.quelle_waehrung == k.quelle_waehrung
+    if gleiche and voriger.quelle_kurs is not None and k.quelle_kurs is not None:
+        return ist_sprung(voriger.quelle_kurs, k.quelle_kurs)
+    return ist_sprung(voriger.kurs, k.kurs)
+
+
+def _umrechnung(k: KursZeile) -> Umrechnung | None:
+    if (
+        k.quelle_kurs is None
+        or k.quelle_waehrung is None
+        or k.referenzkurs is None
+        or k.referenz_tag is None
+    ):
+        return None
+    return Umrechnung(
+        k.quelle_kurs,
+        k.quelle_waehrung,
+        k.referenzkurs,
+        k.referenz_tag,
+        k.umrechnung_vorlaeufig,
     )
 
 

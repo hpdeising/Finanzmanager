@@ -926,6 +926,8 @@ const KURSABRUF = {
     seit: "2025-06-30T08:00:00Z",
     faellig: false,
     letzter: null,
+    ezb_adresse: "https://www.ecb.europa.eu/stats/eurofxref/",
+    ezb_zugestimmt: false,
   },
   papiere: [
     ["1", "ZZ00TESTWLT0", "Beispielfonds Welt", null],
@@ -939,6 +941,7 @@ const KURSABRUF = {
     kennung,
     kennung_name: kennung && "Muster Maschinenbau",
     boersenplatz: kennung && "XX",
+    waehrung: kennung && "EUR",
   })),
   treffer: [
     ["BSPW.XX", "XX", "EUR"],
@@ -957,7 +960,17 @@ const KURSABRUF = {
     waehrung: "EUR",
     tag: "2025-06-30",
     kurs: "118.42",
+    vorlaeufig: false,
+    umrechnung: null,
     andere_isin: false,
+    zustimmung_noetig: false,
+  },
+  umrechnung: {
+    kurs: "141",
+    waehrung: "USD",
+    referenzkurs: "1.175",
+    tag: "2025-06-30",
+    vorlaeufig: false,
   },
   grenze:
     "Die Grenze deines Tarifs beim Anbieter ist erreicht. Versuche es später noch einmal, bei" +
@@ -988,9 +1001,21 @@ async function kursabrufAblauf(browser) {
     await kontext.route("**/api/depot/kursabruf/suche", (route) =>
       route.fulfill({ json: KURSABRUF.treffer }),
     );
+    const dollar = {
+      ...KURSABRUF.probe,
+      boersenplatz: "YY",
+      waehrung: "USD",
+      kurs: "120",
+      umrechnung: KURSABRUF.umrechnung,
+    };
+    const ohne = { tag: null, kurs: null, umrechnung: null, zustimmung_noetig: true };
     await kontext.route("**/api/depot/kursabruf/test", (route) =>
-      route.fulfill({ json: KURSABRUF.probe }),
+      route.fulfill({ json: stand.ezb_zugestimmt ? dollar : { ...dollar, ...ohne } }),
     );
+    await kontext.route("**/api/depot/kursabruf/wechselkurse", (route) => {
+      stand = { ...stand, ezb_zugestimmt: true };
+      return route.fulfill({ json: stand });
+    });
     await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
     await oeffne(seite, `${ADRESSE}/#/depot/kursabruf`, "Depot");
     await seite.getByRole("heading", { name: "Deine Wertpapiere" }).waitFor();
@@ -998,20 +1023,31 @@ async function kursabrufAblauf(browser) {
     await seite.getByRole("button", { name: "Zuordnen", exact: true }).click();
     const dialog = seite.locator("dialog[open]");
     await dialog.getByRole("button", { name: "Über die ISIN suchen" }).click();
-    await dialog.getByRole("button", { name: "BSPW.XX wählen" }).click();
+    await dialog.getByRole("region", { name: "Treffer" }).waitFor();
+    await foto(seite, groesse, "kursabruf-suche", { fullPage: false });
+    await dialog.getByRole("button", { name: "BSPW.YY wählen" }).click();
     await dialog.getByRole("button", { name: "Kurs testen" }).click();
-    await dialog.getByRole("status", { name: "Ergebnis des Tests" }).waitFor();
+    await dialog.getByRole("button", { name: "Einverstanden" }).scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "kursabruf-wechselkurse", { fullPage: false });
+    await dialog.getByRole("button", { name: "Einverstanden" }).click();
+    await dialog.getByText(/umgerechnet zum EZB-Kurs/).waitFor();
     await foto(seite, groesse, "kursabruf-zuordnung");
     await dialog.getByRole("button", { name: "Zuordnung speichern" }).scrollIntoViewIfNeeded();
     await foto(seite, groesse, "kursabruf-zuordnung-ergebnis", { fullPage: false });
     await kontext.route("**/api/depot/kursabruf/kennungen/*", (route) =>
       route.fulfill({ status: 204 }),
     );
-    const zugeordnet = { ...fonds, kennung: "BSPW.XX", kennung_name: fonds.name, boersenplatz: "XX" };
+    const zugeordnet = {
+      ...fonds,
+      kennung: "BSPW.YY",
+      kennung_name: fonds.name,
+      boersenplatz: "YY",
+      waehrung: "USD",
+    };
     stand = { ...stand, papiere: [zugeordnet, aktie, anleihe] };
     await dialog.getByRole("button", { name: "Zuordnung speichern" }).click();
     await dialog.waitFor({ state: "detached" });
-    await seite.getByText("Kennung BSPW.XX").waitFor();
+    await seite.getByText("Kennung BSPW.YY").waitFor();
 
     const am = "2025-06-30T08:05:00Z";
     stand = { ...stand, letzter: { am, offen: 0, meldung: null } };
@@ -1021,6 +1057,7 @@ async function kursabrufAblauf(browser) {
       verworfen: 0,
       unlesbar: 0,
       meldung: null,
+      ezb_meldung: null,
     };
     await seite.getByRole("button", { name: "Kurse jetzt abrufen" }).click();
     await seite.getByText("4 neue Kurse.").waitFor();
@@ -1032,6 +1069,7 @@ async function kursabrufAblauf(browser) {
       verworfen: 0,
       unlesbar: 0,
       meldung: KURSABRUF.grenze,
+      ezb_meldung: null,
     };
     await seite.getByRole("button", { name: "Kurse jetzt abrufen" }).click();
     await seite.getByText("Fehlt noch").waitFor();
@@ -1040,6 +1078,33 @@ async function kursabrufAblauf(browser) {
     await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
     await seite.getByText(KURSABRUF.grenze).waitFor();
     await foto(seite, groesse, "depot-kursabruf-fehler");
+
+    // Ein umgerechneter Kurs am ersten Wertpapier mit Kurs, nur im Browser.
+    const umgerechnet = (kurs) => ({
+      ...kurs,
+      kurs: "120",
+      herkunft: "quelle",
+      abweichend: null,
+      umrechnung: KURSABRUF.umrechnung,
+    });
+    let papier = null;
+    await kontext.route("**/api/depot/wertpapiere", async (route) => {
+      const liste = await (await route.fetch()).json();
+      papier = liste.find((p) => p.kurs && p.art !== "anleihe");
+      papier.kurs = umgerechnet(papier.kurs);
+      await route.fulfill({ json: liste });
+    });
+    await kontext.route("**/api/depot/wertpapiere/*/kurse", async (route) => {
+      const [neuester, ...rest] = await (await route.fetch()).json();
+      await route.fulfill({ json: [umgerechnet(neuester), ...rest] });
+    });
+    await oeffne(seite, `${ADRESSE}/#/depot/wertpapiere`, "Depot");
+    const eintrag = seite.getByRole("listitem").filter({ hasText: "umgerechnet zum EZB-Kurs" });
+    await eintrag.waitFor();
+    await foto(seite, groesse, "wertpapiere-fremde-waehrung");
+    await eintrag.getByRole("button", { name: "Alle Kurse" }).click();
+    await seite.locator("dialog[open]").getByText(/umgerechnet zum EZB-Kurs/).waitFor();
+    await foto(seite, groesse, "kurse-fremde-waehrung", { fullPage: false });
     for (const text of konsole) {
       melde(`Konsole beim Kursabruf (${groesse.name}): ${text}`);
     }

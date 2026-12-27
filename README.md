@@ -340,7 +340,9 @@ Im Depot kannst du Tagesschlusskurse von einer Quelle deiner Wahl holen lassen. 
 
 **Was gesendet wird:** Der Anbieter erfährt die Kennung oder die ISIN deiner Wertpapiere, den abgefragten Zeitraum und deine IP-Adresse. Stückzahlen, Beträge und Namen sendet der Finanzmanager nicht.
 
-**Wann:** beim ersten Öffnen des Depots an einem Tag und mit „Kurse jetzt abrufen“, nur für Wertpapiere mit Bestand. Übernommen werden nur Kurse in Euro. Ein Kurs vom Tag des Abrufs ist vorläufig, weil der Handel noch laufen kann; der nächste Abruf ersetzt ihn. Anleihen sind vorerst ausgenommen, weil dort Kurse in Prozent gelten.
+**Kurse in fremder Währung** rechnet das Programm in Euro um und zeigt beide Beträge. Dafür lädt es die [Euro-Referenzkurse der Europäischen Zentralbank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) (EZB). Die EZB erfährt nur deine IP-Adresse, keine Wertpapiere und keine Währung. Vor dem ersten Mal fragt dich das Programm; hast du nur Wertpapiere mit Kursen in Euro, geht nichts dorthin. Es gilt der Referenzkurs des Kurstags oder der letzte davor. Der umgerechnete Kurs kann leicht von der App deiner Bank abweichen. Währungen ohne Referenzkurs der EZB lassen sich nicht umrechnen.
+
+**Wann:** beim ersten Öffnen des Depots an einem Tag und mit „Kurse jetzt abrufen“, nur für Wertpapiere mit Bestand. Ein Kurs vom Tag des Abrufs ist vorläufig, weil der Handel noch laufen kann; der nächste Abruf ersetzt ihn. Anleihen sind vorerst ausgenommen, weil dort Kurse in Prozent gelten.
 
 Läuft die Quelle auf demselben Rechner, erreichst du sie wie ein lokales Modell unter `host.docker.internal`, siehe [Modell auf demselben Rechner](#modell-auf-demselben-rechner).
 
@@ -348,7 +350,7 @@ Läuft die Quelle auf demselben Rechner, erreichst du sie wie ein lokales Modell
 
 Lade den Auszug deines Depots bei Revolut als CSV-Datei herunter und wähle ihn im Depot unter „CSV einlesen“ mit der Vorlage „Revolut“. Öffne die Datei vorher nicht in Excel, das verändert die Zahlen. Eine Verbindung zu deiner Bank baut der Finanzmanager nicht auf.
 
-- **Kürzel:** Der Auszug nennt nur Börsenkürzel, keine ISIN. Du ordnest jedes Kürzel einmal einem Wertpapier zu; beim nächsten Auszug ist das bekannt. Hast du einen Kursabruf mit Suche eingerichtet, kannst du einen Treffer in Euro gleich auch dafür verwenden.
+- **Kürzel:** Der Auszug nennt nur Börsenkürzel, keine ISIN. Du ordnest jedes Kürzel einmal einem Wertpapier zu; beim nächsten Auszug ist das bekannt. Hast du einen Kursabruf mit Suche eingerichtet, kannst du einen Treffer gleich auch dafür verwenden.
 - **Überschneidungen:** Du kannst jeden Monat den Auszug „seit Beginn“ einlesen. Schon übernommene Zeilen erkennt das Programm, auch wenn du den Vorgang inzwischen storniert hast.
 - **Gebühren:** Der Auszug hat dafür keine Spalte. Weicht der Gesamtbetrag deutlich von Stück mal Preis ab, vermutet das Programm eine Gebühr; du kannst sie abwählen.
 - **Steuern:** Bei Ausschüttungen steht der gutgeschriebene Betrag. Ob Steuer abgezogen wurde, sagt der Auszug nicht.

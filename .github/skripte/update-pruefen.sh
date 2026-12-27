@@ -580,7 +580,7 @@ tag_der_sicherung() {
 
 schritt_alle_module() {
     FM_ADRESSE="$ADRESSE" FM_ANMELDENAME=update FM_PASSWORT="$PASSWORT" \
-        FM_ARBEIT="$ARBEIT/alle-module" python3 "$QUELLE/.github/skripte/alle_module.py" haushalt
+        FM_ARBEIT="$ARBEIT/alle-module" FM_ORDNER="$(installation)" python3 "$QUELLE/.github/skripte/alle_module.py" haushalt
 }
 
 case "${1:-}" in

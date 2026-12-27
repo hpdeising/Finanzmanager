@@ -46,6 +46,18 @@ class KursEingabe(_Eingabe):
     kurs: Dezimaltext = Field(description=_KURS)
 
 
+class UmrechnungAusgabe(BaseModel):
+    """Woraus ein Kurs in Euro entstand (E-75)."""
+
+    kurs: Dezimaltext = Field(description="Kurs laut Quelle, in ihrer Währung.")
+    waehrung: str = Field(description="Kürzel laut Quelle; GBX sind britische Pence.")
+    referenzkurs: Dezimaltext = Field(
+        description="Euro-Referenzkurs der EZB: Einheiten je Euro, bei GBX des Pfunds."
+    )
+    tag: date = Field(description="Tag des Referenzkurses.")
+    vorlaeufig: bool = Field(description="Vom Kurstag oder später gab es noch keinen Referenzkurs.")
+
+
 class KursAusgabe(BaseModel):
     id: uuid.UUID
     tag: date
@@ -61,6 +73,10 @@ class KursAusgabe(BaseModel):
     )
     vorlaeufig: bool = Field(
         description="Ein Kurs der Quelle, abgerufen an dem Tag, für den er gilt."
+    )
+    umrechnung: UmrechnungAusgabe | None = Field(
+        description="Zum Kurs der Quelle, wenn sie eine fremde Währung nennt; steht er in"
+        " „abweichend“, gehört sie dazu."
     )
 
 

@@ -215,12 +215,20 @@ describe("Zuordnung der Kürzel", () => {
     waehrung: "EUR",
     tag: "2025-06-10",
     kurs: "11.25",
+    vorlaeufig: false,
+    umrechnung: null,
     andere_isin: false,
+    zustimmung_noetig: false,
   };
   const uebernimm = async (treffer: object, mehr: Record<string, unknown> = {}) => {
     const geoeffnet = await oeffne({
-      [`${D}/kursabruf`]: { kann_suchen: true },
       [`${D}/kursabruf/suche`]: [treffer],
+      [`${D}/kursabruf`]: {
+        kann_suchen: true,
+        ezb_adresse: "https://ezb.example/kurse/",
+        ezb_zugestimmt: false,
+      },
+      [`PUT ${D}/kursabruf/wechselkurse`]: {},
       [`${D}/auszuege/kuerzel`]: { wertpapier_id: PAPIER.id },
       [`${D}/kursabruf/test`]: PROBE,
       [`${D}/kursabruf/kennungen/${PAPIER.id}`]: {},
@@ -273,10 +281,38 @@ describe("Zuordnung der Kürzel", () => {
     expect(screen.getByRole("button", { name: "WXYZ anders zuordnen" })).toBeTruthy();
   });
 
-  it("bietet den Kursabruf nur für Euro und das passende Wertpapier an", async () => {
-    await uebernimm({ ...TREFFER, waehrung: "USD" });
+  it("fragt bei fremder Währung vor den ersten Wechselkursen", async () => {
+    const umrechnung = {
+      kurs: "15",
+      waehrung: "USD",
+      referenzkurs: "1.25",
+      tag: "2025-06-10",
+      vorlaeufig: false,
+    };
+    const { attrappe, container } = await uebernimm(
+      { ...TREFFER, waehrung: "USD" },
+      { [`${D}/kursabruf/test`]: { ...PROBE, waehrung: "USD", kurs: "12", umrechnung } },
+    );
+    expect(screen.queryByRole("button", { name: "Einverstanden" })).toBeNull();
+    fireEvent.click(haken()!);
+    expect(screen.getByRole("note").textContent).toContain("https://ezb.example/kurse/");
+    expect(await barrieren(container)).toEqual([]);
+    await klicke("Zuordnung speichern");
+    expect(await screen.findByText(/^Stimme zuerst den Wechselkursen zu/)).toBeTruthy();
+    expect(anfragen(attrappe).some((a) => a.url.endsWith("/kuerzel"))).toBe(false);
+    await klicke("Einverstanden");
+    await waitFor(() => expect(screen.queryByRole("note")).toBeNull());
+    await klicke("Zuordnung speichern");
+    expect(await gesendet(attrappe, `/kennungen/${PAPIER.id}`)).toMatchObject({ waehrung: "USD" });
+    expect((await screen.findByText(/^Der Kursabruf nutzt jetzt/)).textContent).toContain(
+      "12,00\u00a0€ vom 10.06.2025 · 15,00\u00a0USD, umgerechnet zum EZB-Kurs vom 10.06.2025.",
+    );
+  });
+
+  it("bietet den Kursabruf nur mit Währung und für das passende Wertpapier an", async () => {
+    await uebernimm({ ...TREFFER, waehrung: null });
     expect(haken()).toBeNull();
-    expect(screen.getByText(/passt WXYZ\.XY nicht: Dort gehen nur Kurse in Euro/)).toBeTruthy();
+    expect(screen.getByText(/passt WXYZ\.XY nicht: Die Quelle nennt dazu keine/)).toBeTruthy();
     cleanup();
     await uebernimm(TREFFER);
     expect(haken()).toBeTruthy();

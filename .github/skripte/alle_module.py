@@ -12,6 +12,8 @@ und Nutzer sie aufrufen. Jeder Schritt ist ein Aufruf und baut auf dem vorigen a
                     jedem Modul genau einmal. Kurse kommen von Hand und über den Kursabruf von
                     einem nachgestellten Anbieter auf diesem Rechner (E-73). Ein Auszug mit der
                     Vorlage „Revolut“ kommt zweimal, beim zweiten Mal zählt nur das Neue (E-74).
+                    Ein Papier in Dollar rechnet das Programm um; die Wechselkurse sind erfunden
+                    und liegen schon in der Datenbank, damit nichts zur EZB geht (E-75).
   zweite-person     Einladung in „haushalt_gemeinsam“: Akten sehen beide, Konten, Forderungen,
                     Depot und Liquidität nur, wer sie anlegt. Ein Konto wird sichtbar geschaltet.
   getrennt          Wechsel zu „haushalt_getrennt“: Auch die Akte ist jetzt unsichtbar, das
@@ -22,8 +24,8 @@ und Nutzer sie aufrufen. Jeder Schritt ist ein Aufruf und baut auf dem vorigen a
   protokolle        Kein Protokoll und kein Eintrag im Audit-Log nennt Namen, Zwecke oder IBANs.
 
 ``haushalt`` läuft im Job „Update vom letzten Release“ auch gegen die aktualisierte Installation;
-dafür gibt es FM_ANMELDENAME, FM_PASSWORT und FM_ARBEIT. Nur Standardbibliothek; alle Daten sind
-erfunden, die erwarteten Beträge sind von Hand gerechnet.
+dafür gibt es FM_ANMELDENAME, FM_PASSWORT, FM_ARBEIT und FM_ORDNER. Nur Standardbibliothek; alle
+Daten sind erfunden, die erwarteten Beträge sind von Hand gerechnet.
 """
 
 import base64
@@ -48,6 +50,7 @@ from urllib.parse import urlencode
 QUELLE = Path(__file__).resolve().parents[2]
 ADRESSE = os.environ.get("FM_ADRESSE", "http://127.0.0.1:8080")
 ARBEIT = Path(os.environ.get("FM_ARBEIT") or Path(os.environ["RUNNER_TEMP"]) / "alle-module")
+ORDNER = Path(os.environ.get("FM_ORDNER") or QUELLE)  # dort liegt die docker-compose.yml
 ERSTE = os.environ.get("FM_ANMELDENAME", "erika")
 ERSTES_PASSWORT = os.environ.get("FM_PASSWORT", "Alle-Module-Passwort-1")
 ZWEITE = "jonas"
@@ -206,19 +209,21 @@ def kontoauszug(*umsaetze: tuple[str, str, str]) -> bytes:
 
 
 @contextmanager
-def kursanbieter(kurse: dict[str, str | None]) -> Iterator[str]:
+def kursanbieter(
+    kurse: dict[str, str | None], isin: str = ISIN, waehrung: str = "EUR"
+) -> Iterator[str]:
     """Nachgestellter Anbieter auf diesem Rechner; liefert seine Adresse aus Sicht des Backends.
 
     Er lauscht nur an der Adresse, die Docker den Containern als ``host.docker.internal`` nennt,
-    und antwortet nur auf die ISIN aus dem Haushalt mit dem erfundenen Schlüssel.
+    und antwortet nur auf diese ISIN mit dem erfundenen Schlüssel.
     """
 
     class Bedienung(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            bekannt = self.path == f"/kurse/{ISIN}"
+            bekannt = self.path == f"/kurse/{isin}"
             erlaubt = self.headers.get("Authorization") == f"Bearer {KURSSCHLUESSEL}"
             zeilen = [{"tag": t, "schluss": k} for t, k in kurse.items()]
-            inhalt = json.dumps({"waehrung": "EUR", "kurse": zeilen}).encode()
+            inhalt = json.dumps({"waehrung": waehrung, "kurse": zeilen}).encode()
             self.send_response(404 if not bekannt else 200 if erlaubt else 401)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(inhalt)))
@@ -282,6 +287,48 @@ def _rufe_kurse_ab(person: Person, papier: str) -> None:
         ],
         [(HEUTE.isoformat(), "52", "quelle", None, True), (TAG, "52", "hand", "53", False)],
         "Kurse",
+    )
+
+
+def psql(befehl: str) -> str:
+    """Einen Befehl in der Datenbank der laufenden Installation ausführen."""
+    return subprocess.run(
+        ["docker", "compose", "exec", "-T", "db", "psql", "-U", "postgres", "-d", "finanzmanager",
+         "-v", "ON_ERROR_STOP=1", "-tAc", befehl],
+        check=True, capture_output=True, text=True, cwd=ORDNER,
+    ).stdout  # fmt: skip
+
+
+def _rufe_dollarkurs_ab(person: Person, papier: str) -> None:
+    """22 USD zum erfundenen Referenzkurs 1,1 sind 20 Euro. Weil Wechselkurse bis heute vorliegen,
+    fragt das Backend die EZB nicht."""
+    psql(
+        f"INSERT INTO wechselkurs (tag, waehrung, kurs) VALUES ('{TAG}', 'USD', 1.1);"
+        " INSERT INTO wechselkurs_stand (id, von, bis, geladen_tag)"
+        f" VALUES (1, date '{TAG}' - 30, '{HEUTE}', '{HEUTE}')"
+    )
+    pfad = "/api/depot/kursabruf"
+    person.tue("PUT", f"{pfad}/wechselkurse")
+    person.tue("PUT", f"{pfad}/kennungen/{papier}", {"kennung": None, "waehrung": "USD"})
+    with kursanbieter({TAG: "22.00"}, AUSZUGS_ISIN, "USD") as adresse:
+        schalte_kursabruf_ein(person, adresse)
+        abruf = person.tue("POST", pfad, {"anlass": "nachladen"})
+    staende = {p["wertpapier_id"]: p["stand"] for p in abruf["papiere"]}
+    gleich((staende[papier], abruf["ezb_meldung"]), ("neu", None), "Abruf in Dollar")
+    [kurs] = person.lies(f"/api/depot/wertpapiere/{papier}/kurse")
+    gleich(
+        (kurs["kurs"], kurs["umrechnung"]),
+        (
+            "20",
+            {
+                "kurs": "22",
+                "waehrung": "USD",
+                "referenzkurs": "1.1",
+                "tag": TAG,
+                "vorlaeufig": False,
+            },
+        ),
+        "Umgerechneter Kurs",
     )
 
 
@@ -537,6 +584,7 @@ def haushalt() -> None:
     gleich({m["ueberschuss"] for m in voll[1:3]}, {"1175.00"}, "Vorschau")
     gleich(ich.lies(f"{k}/vorschlaege"), [], "Offene Vorschläge")
     aus_auszug = _lies_auszug_ein(ich)
+    _rufe_dollarkurs_ab(ich, aus_auszug["auszugspapier"])
     merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
                   "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
     print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")
@@ -717,15 +765,11 @@ def entfernen() -> None:
 
 
 def protokolle() -> None:
-    docker = ["docker", "compose"]
     protokoll = subprocess.run(
-        [*docker, "logs", "--no-color"], check=True, capture_output=True, text=True
-    ).stdout
-    audit = subprocess.run(
-        [*docker, "exec", "-T", "db", "psql", "-U", "postgres", "-d", "finanzmanager", "-tAc",
-         "COPY (SELECT * FROM audit_log) TO STDOUT"],
-        check=True, capture_output=True, text=True,
+        ["docker", "compose", "logs", "--no-color"],
+        check=True, capture_output=True, text=True, cwd=ORDNER,
     ).stdout  # fmt: skip
+    audit = psql("COPY (SELECT * FROM audit_log) TO STDOUT")
     for name, text in (("Protokolle", protokoll), ("Audit-Log", audit)):
         if not text.strip():
             fehler(f"{name}: leer")

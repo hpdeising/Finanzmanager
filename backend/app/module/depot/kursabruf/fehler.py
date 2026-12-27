@@ -2,8 +2,8 @@
 """Fehler beim Kursabruf, in eigenen Worten (Fachkonzept 11.1, E-73).
 
 Texte des Anbieters gelangen weder in die Oberfläche noch in ein Protokoll: Sie können die URL
-mit dem Schlüssel zitieren. Jede Art hat eine feste Meldung; nur eine fremde Währung wird
-genannt, und nur, wenn sie aus drei Buchstaben besteht.
+mit dem Schlüssel zitieren. Jede Art hat eine feste Meldung; nur Währungen werden genannt, und ein
+Kürzel der Quelle nur, wenn es aus drei Buchstaben besteht.
 """
 
 import re
@@ -25,6 +25,9 @@ class Abrufart(StrEnum):
     TARIF = "tarif"
     KENNUNG = "kennung"
     WAEHRUNG = "waehrung"
+    WAEHRUNG_ANDERS = "waehrung_anders"
+    REFERENZKURS = "referenzkurs"
+    WECHSELKURS = "wechselkurs"
     KEIN_KURS = "kein_kurs"
     ANTWORT = "antwort"
     GESTOERT = "gestoert"
@@ -50,8 +53,20 @@ MELDUNGEN: Final[dict[Abrufart, str]] = {
         "Der Anbieter kennt diese Kennung nicht. Ordne das Wertpapier unter „Kursabruf“ neu zu."
     ),
     Abrufart.WAEHRUNG: (
-        "Die Quelle nennt eine andere Währung als Euro. Übernommen werden nur Kurse in Euro;"
-        " umgerechnet wird nicht."
+        "Die Quelle nennt {waehrung}. Diese Währung kennt das Programm nicht, deshalb übernimmt es"
+        " den Kurs nicht."
+    ),
+    Abrufart.WAEHRUNG_ANDERS: (
+        "Die Quelle nennt Kurse in {waehrung}, erwartet ist {erwartet}. Übernommen wurde nichts."
+        " Teste den Kurs unter „Kursabruf“ und speichere die Zuordnung neu."
+    ),
+    Abrufart.REFERENZKURS: (
+        "Die Europäische Zentralbank (EZB) nennt keinen Referenzkurs für {waehrung}. Der Kurs lässt"
+        " sich nicht umrechnen, und geschätzt wird nicht."
+    ),
+    Abrufart.WECHSELKURS: (
+        "Die Wechselkurse der Europäischen Zentralbank (EZB) sind gerade nicht abrufbar. Versuche"
+        " es später noch einmal."
     ),
     Abrufart.KEIN_KURS: "Die Quelle nennt für dieses Wertpapier keinen aktuellen Kurs.",
     Abrufart.ANTWORT: "Die Antwort der Quelle war nicht lesbar.",
@@ -99,11 +114,14 @@ _AUS_DEM_NETZ: Final[dict[Fehlerart, Abrufart]] = {
 class KursabrufError(Exception):
     """Eine Abfrage ist gescheitert; ``str()`` ist eine feste Meldung ohne Daten."""
 
-    def __init__(self, art: Abrufart, waehrung: str | None = None) -> None:
-        meldung = MELDUNGEN[art]
-        if waehrung is not None and _WAEHRUNG.fullmatch(waehrung):
-            meldung = meldung.replace("eine andere Währung als Euro", f"Kurse in {waehrung}")
-        super().__init__(meldung)
+    def __init__(
+        self, art: Abrufart, *, waehrung: str | None = None, erwartet: str | None = None
+    ) -> None:
+        """``waehrung`` ist bei ``WAEHRUNG`` das Kürzel der Quelle, sonst ein Name."""
+        if art is Abrufart.WAEHRUNG:
+            lesbar = waehrung is not None and _WAEHRUNG.fullmatch(waehrung)
+            waehrung = f"Kurse in „{waehrung}“" if lesbar else "keine lesbare Währung"
+        super().__init__(MELDUNGEN[art].format(waehrung=waehrung, erwartet=erwartet))
         self.art = art
 
 

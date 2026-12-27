@@ -15,6 +15,7 @@ export const PAPIER = {
     abweichend: null,
     sprung: false,
     vorlaeufig: false,
+    umrechnung: null,
   },
 };
 export const ANLEIHE = {

@@ -18,6 +18,8 @@ import { DepotFormular, KursFormular, SparplanFormular } from "./formulare";
 import { KopfDesDepots, type Reiter } from "./Kopf";
 import {
   gewinntext,
+  geltendeUmrechnung,
+  KANN_ABWEICHEN,
   kurshinweise,
   kurstext,
   papiername,
@@ -75,6 +77,7 @@ function Bestandszeile({ p, papiere, mitSchluss }: { p: Position } & Omit<Seite,
           papier?.kurs &&
             p.kurs_vor_teilung === null &&
             `Kurs ${kurstext(papier.kurs.kurs, papier.art)} vom ${formatiereDatum(papier.kurs.tag)}`,
+          papier?.kurs && p.kurs_vor_teilung === null && geltendeUmrechnung(papier.kurs),
           p.einstand !== null && `Einstand ${formatiereBetrag(p.einstand)}`,
           p.gewinn !== null && gewinntext(p.gewinn),
           !istNull(p.stueck_ohne_einstand) &&
@@ -110,7 +113,11 @@ function Bestandszeile({ p, papiere, mitSchluss }: { p: Position } & Omit<Seite,
 }
 
 function Bestand(seite: Seite) {
-  const { daten, mitSchluss } = seite;
+  const { daten, papiere, mitSchluss } = seite;
+  const umgerechnet = daten.positionen.some((p) => {
+    const kurs = papiere.get(p.wertpapier_id)?.kurs;
+    return p.kurs_vor_teilung === null && kurs && geltendeUmrechnung(kurs) !== null;
+  });
   return (
     <>
       <section aria-labelledby="d-stand" className="kern-stack">
@@ -156,6 +163,7 @@ function Bestand(seite: Seite) {
             ))}
           </ul>
         )}
+        {umgerechnet && <p className="fm-klein fm-leise">{KANN_ABWEICHEN}</p>}
       </section>
     </>
   );
