@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Eigene Konten anlegen, ändern und lesen (Fachkonzept Kap. 4.2, 4.5, 11.1; E-68).
+"""Eigene Konten anlegen, ändern und lesen (Fachkonzept Kap. 4.2, 4.5, 5.10, 11.1; E-68,
+E-78).
 
 Rechte: Ein Konto sieht nur, wer es anlegt, in jeder Betriebsart. Ist es „Für alle im Haushalt
 sichtbar“, lesen die anderen mit; ändern darf weiter nur der Eigentümer. Konten einer entfernten
@@ -12,7 +13,7 @@ der Stand, den die Person angibt; den Anfangsbestand rechnet ``stand`` daraus (K
 import re
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Final
@@ -23,7 +24,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.kern.geld import EURO, betrag_in, ist_waehrung, speicherbar
 from app.kern.import_ import iban_normiert
-from app.kern.ledger import salden
+from app.kern.ledger import salden, saldo
 from app.kern.sicherheit import Benutzer, Person, Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
 from app.kern.wechselkurse import Umrechnung, lade_kursbuch
@@ -43,8 +44,8 @@ from app.module.konten.fehler import (
     NichtMoeglichError,
     UnbekanntError,
 )
-from app.module.konten.kategorien import lege_grundausstattung_an
-from app.module.konten.stand import Fixpunkt, schliesse_am, setze_fixpunkt
+from app.module.konten.kategorien import lege_grundausstattung_an, sperre_eigene_konten
+from app.module.konten.stand import Fixpunkt, gruppe_von, setze_fixpunkt, ziehe_anfang_nach
 
 _IBAN: Final = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")
 
@@ -111,6 +112,9 @@ class Kontoangaben:
     sichtbar: bool = False
     geschlossen_am: date | None = None
     waehrung: str | None = None
+    hauptkonto_id: uuid.UUID | None = None
+    topf: bool = False
+    """Die Bank zählt sein Geld im Stand des Kontos ``hauptkonto_id`` mit (Kap. 5.10)."""
 
     def __post_init__(self) -> None:
         name = " ".join(self.name.split())
@@ -127,12 +131,26 @@ class Kontoangaben:
         if (self.bekannter_stand is None) != (self.bekannt_am is None):
             msg = "Gib zum Kontostand auch den Tag an, für den er gilt, oder lass beides leer."
             raise EingabeUngueltigError(msg)
+        if self.topf and (self.hauptkonto_id is None or self.iban is not None):
+            msg = "Ein Topf gehört zu einem Konto und hat keine eigene IBAN."
+            raise EingabeUngueltigError(msg)
         if self.waehrung is not None and not ist_waehrung(self.waehrung):
             msg = "Diese Währung kennt das Programm nicht. Wähle eine aus der Liste."
             raise EingabeUngueltigError(msg)
         for tag, name in ((self.bekannt_am, "Stand vom"), (self.geschlossen_am, "Geschlossen am")):
             if tag is not None and tag > heute():
                 raise EingabeUngueltigError(zukunftsmeldung(f"Der Tag bei „{name}“"))
+
+
+@dataclass(frozen=True, slots=True)
+class Gruppensumme:
+    """Stand eines Kontos mit allen Unterkonten und Töpfen; bei verschiedenen Währungen in Euro."""
+
+    betrag: Decimal
+    waehrung: str
+    umgerechnet: bool = False
+    unvollstaendig: bool = False
+    """Für mindestens eines fehlt der Wechselkurs."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +178,13 @@ class Kontodaten:
     """Stand in Euro; ``None`` bei einem Konto in Euro und ohne Wechselkurs (Kap. 5.9)."""
     moegliche_dubletten: int
     letzter_umsatz_am: date | None
+    hauptkonto_id: uuid.UUID | None = None
+    topf: bool = False
+    stand_mit_toepfen: Decimal | None = None
+    """Kontostand der Bank bei einem Konto mit Töpfen; ``stand`` ist dann „noch nicht
+    zugeordnet“."""
+    summe: Gruppensumme | None = None
+    """Nur an einem Konto, unter dem andere stehen."""
 
     @property
     def stand_in_euro(self) -> Decimal | None:
@@ -239,24 +264,66 @@ def lege_bankkonto_an(
 ) -> uuid.UUID:
     """Konto mit seinem bekannten Stand anlegen; es gehört der Person. Liefert die ID.
 
-    Mit dem ersten Konto bekommt sie die Grundausstattung an Kategorien.
+    Mit dem ersten Konto bekommt sie die Grundausstattung an Kategorien. Ein Topf beginnt mit null
+    (Kap. 5.10, Nummer 7).
+
+    Raises:
+        UnbekanntError, KeinRechtError: wenn die Person das Hauptkonto nicht ändern darf.
+        NichtMoeglichError: siehe ``_pruefe_hauptkonto``.
+        EingabeUngueltigError: bei einer Angabe, die ein Topf nicht hat.
     """
-    waehrung = angaben.waehrung or EURO
+    hauptkonto = None
+    if angaben.hauptkonto_id is not None:
+        hauptkonto = eigenes_konto(session, person, angaben.hauptkonto_id)
+        _pruefe_hauptkonto(hauptkonto, topf=angaben.topf)
+    art, waehrung = angaben.art, angaben.waehrung or EURO
+    if angaben.topf and hauptkonto is not None:
+        if angaben.waehrung not in (None, hauptkonto.waehrung):
+            msg = "Ein Topf hat die Währung seines Kontos."
+            raise EingabeUngueltigError(msg)
+        art, waehrung = _topfart(hauptkonto), hauptkonto.waehrung
     konto = Bankkonto(
         id=uuid.uuid4(),  # steht in den Zusatzdaten der Texte, deshalb vor dem Speichern
         haushalt_id=person.haushalt_id,
         eigentuemer_id=person.benutzer_id,
-        konto_id=lege_ledgerkonto_an(session, person.haushalt_id, angaben.art, waehrung),
+        hauptkonto_id=angaben.hauptkonto_id,
+        topf=angaben.topf,
+        art=art.value,
+        sichtbar=angaben.sichtbar if hauptkonto is None else hauptkonto.sichtbar,
+        konto_id=lege_ledgerkonto_an(session, person.haushalt_id, art, waehrung),
         anfangsbestand=Decimal(0),
         anfang_am=heute(),
     )
     set_committed_value(konto, "waehrung", waehrung)  # sonst erst nach dem Speichern gelesen
-    _setze_angaben(konto, bund, angaben)
-    _setze_stand(session, konto, angaben)
+    _setze_texte(konto, bund, angaben)
     session.add(konto)
     session.flush()
+    _setze_stand(session, konto, angaben)
     lege_grundausstattung_an(session, person=person, bund=bund)
     return konto.id
+
+
+def _topfart(konto: Bankkonto) -> Kontotyp:
+    art = Kontotyp(konto.art)
+    return Kontotyp.SPAREN if art is Kontotyp.GIRO else art
+
+
+def _pruefe_hauptkonto(hauptkonto: Bankkonto, *, topf: bool) -> None:
+    """Raises:
+    NichtMoeglichError: wenn darunter kein solches Konto stehen kann (Kap. 5.10, Nummern 1
+        und 2) oder es geschlossen ist.
+    """
+    if hauptkonto.topf:
+        msg = "Unter einem Topf kann kein weiteres Konto stehen."
+    elif topf and hauptkonto.art == Kontotyp.KREDITKARTE:
+        msg = "Eine Kreditkarte hat keine Töpfe."
+    elif not topf and hauptkonto.hauptkonto_id is not None:
+        msg = "Dieses Konto ist selbst ein Unterkonto. Wähle sein Hauptkonto."
+    elif hauptkonto.geschlossen_am is not None:
+        msg = "Das Hauptkonto ist geschlossen. Öffne es zuerst wieder."
+    else:
+        return
+    raise NichtMoeglichError(msg)
 
 
 def aendere_bankkonto(
@@ -270,56 +337,144 @@ def aendere_bankkonto(
     """Alle Angaben eines eigenen Kontos ersetzen. Ein anderer bekannter Stand verschiebt den
     Anfangsbestand (Kap. 5.8).
 
+    An einem Topf lassen sich nur Name und Schließen ändern, alles andere folgt seinem Konto. Ein
+    Unterkonto ist sichtbar, wenn das Hauptkonto es ist (Kap. 5.10, Nummer 3).
+
     Raises:
         UnbekanntError, KeinRechtError: siehe ``eigenes_konto``.
         NichtMoeglichError: wenn aus einer Kreditkarte ein anderes Konto würde oder umgekehrt,
-            bei einer anderen Währung oder wenn schon Umsätze nach dem Schließen liegen.
+            bei einer anderen Währung, wenn schon Umsätze nach dem Schließen liegen oder das
+            Hauptkonto nicht passt.
     """
+    sperre_eigene_konten(session, person)
     konto = eigenes_konto(session, person, konto_id)
     if angaben.waehrung not in (None, konto.waehrung):
         msg = "Die Währung eines Kontos steht fest. Lege für eine andere Währung ein neues an."
         raise NichtMoeglichError(msg)
-    if (konto.art == Kontotyp.KREDITKARTE) != (angaben.art is Kontotyp.KREDITKARTE):
+    if angaben.topf != konto.topf or (konto.topf and angaben.hauptkonto_id != konto.hauptkonto_id):
+        msg = "Ein Topf bleibt ein Topf seines Kontos. Lege für etwas anderes ein neues Konto an."
+        raise NichtMoeglichError(msg)
+    if not konto.topf and (konto.art == Kontotyp.KREDITKARTE) != (
+        angaben.art is Kontotyp.KREDITKARTE
+    ):
         msg = "Eine Kreditkarte bleibt eine Kreditkarte. Lege für ein anderes Konto ein neues an."
         raise NichtMoeglichError(msg)
+    gruppe = gruppe_von(session, konto)
+    betroffen = (konto,) if konto.topf else gruppe.alle
+    _pruefe_schluss(session, betroffen, angaben.geschlossen_am)
+    if konto.topf:
+        _pruefe_topfschluss(session, gruppe.konto, konto, angaben.geschlossen_am)
+    else:
+        _setze_hauptkonto(session, person, konto, angaben)
+        konto.art = angaben.art.value
+    _setze_texte(konto, bund, angaben)
+    session.flush()
+    _setze_stand(session, konto, angaben)
+
+
+def _pruefe_schluss(session: Session, konten: Sequence[Bankkonto], schluss: date | None) -> None:
     letzter = session.scalar(
         select(func.max(UmsatzZeile.buchungstag)).where(
-            UmsatzZeile.bankkonto_id == konto.id,
+            UmsatzZeile.bankkonto_id.in_([k.id for k in konten]),
             UmsatzZeile.stand != Umsatzstand.STORNIERT.value,
         )
     )
-    schluss = angaben.geschlossen_am
     if schluss is not None and letzter is not None and letzter > schluss:
         msg = (
             f"Der letzte Umsatz ist vom {datum_text(letzter)}. Schließe das Konto zu diesem Tag"
             " oder später."
         )
         raise NichtMoeglichError(msg)
-    _setze_angaben(konto, bund, angaben)
-    _setze_stand(session, konto, angaben)
 
 
-def _setze_angaben(konto: Bankkonto, bund: Schluesselbund, angaben: Kontoangaben) -> None:
-    konto.art = angaben.art.value
-    konto.sichtbar = angaben.sichtbar
+def _pruefe_topfschluss(
+    session: Session, uebergeordnet: Bankkonto, topf: Bankkonto, schluss: date | None
+) -> None:
+    if schluss is None:
+        if topf.geschlossen_am is not None and uebergeordnet.geschlossen_am is not None:
+            msg = "Das Konto dieses Topfs ist geschlossen. Öffne es zuerst wieder."
+            raise NichtMoeglichError(msg)
+        return
+    if topf.geschlossen_am is None and saldo(session, konto_id=topf.konto_id, stichtag=heute()):
+        msg = (
+            "In diesem Topf liegt noch Geld oder es fehlt welches. Schließen lässt er sich mit"
+            " einem Stand von null."
+        )
+        raise NichtMoeglichError(msg)
+
+
+def _setze_hauptkonto(
+    session: Session, person: Person, konto: Bankkonto, angaben: Kontoangaben
+) -> None:
+    """Hauptkonto und Sichtbarkeit; beides gilt auch für alles unter dem Konto."""
+    if angaben.hauptkonto_id != konto.hauptkonto_id:
+        if angaben.hauptkonto_id is not None:
+            _pruefe_hauptkonto(eigenes_konto(session, person, angaben.hauptkonto_id), topf=False)
+            if angaben.hauptkonto_id == konto.id or session.scalar(
+                select(
+                    exists().where(Bankkonto.hauptkonto_id == konto.id, Bankkonto.topf.is_(False))
+                )
+            ):
+                msg = "Dieses Konto ist selbst ein Hauptkonto und lässt sich nicht unterordnen."
+                raise NichtMoeglichError(msg)
+        konto.hauptkonto_id = angaben.hauptkonto_id
+    konto.sichtbar = (
+        angaben.sichtbar
+        if konto.hauptkonto_id is None
+        else session.get_one(Bankkonto, konto.hauptkonto_id).sichtbar
+    )
+    session.flush()
+    for darunter in untergeordnete(session, konto.id):
+        darunter.sichtbar = konto.sichtbar
+
+
+def untergeordnete(session: Session, konto_id: uuid.UUID) -> list[Bankkonto]:
+    """Unterkonten und Töpfe eines Kontos und die Töpfe seiner Unterkonten."""
+    ergebnis: list[Bankkonto] = []
+    ebene = [konto_id]
+    while ebene:
+        darunter = session.scalars(
+            select(Bankkonto).where(Bankkonto.hauptkonto_id.in_(ebene)).order_by(Bankkonto.id)
+        ).all()
+        ergebnis += darunter
+        ebene = [k.id for k in darunter]
+    return ergebnis
+
+
+def _setze_texte(konto: Bankkonto, bund: Schluesselbund, angaben: Kontoangaben) -> None:
+    ohne = konto.topf  # Bank und IBAN stehen an seinem Konto.
     setze_texte(
         bund,
         BANKKONTO,
         konto,
-        {"name": angaben.name, "bank": angaben.bank, "iban": angaben.iban},
+        {
+            "name": angaben.name,
+            "bank": None if ohne else angaben.bank,
+            "iban": None if ohne else angaben.iban,
+        },
     )
 
 
 def _setze_stand(session: Session, konto: Bankkonto, angaben: Kontoangaben) -> None:
-    if angaben.bekannter_stand is not None:
-        geprueft_betrag(angaben.bekannter_stand, konto.waehrung)
-    if (konto.bekannter_stand, konto.bekannt_am) != (angaben.bekannter_stand, angaben.bekannt_am):
-        neu = None
-        if angaben.bekannt_am is not None and angaben.bekannter_stand is not None:
-            offen = angaben.bekannt_am == heute()
-            neu = Fixpunkt(angaben.bekannt_am, angaben.bekannter_stand, offen)
-        setze_fixpunkt(session, konto, neu)
-    schliesse_am(session, konto, angaben.geschlossen_am)
+    schluss = angaben.geschlossen_am
+    geschlossen = {konto.id: schluss}
+    if not konto.topf:
+        if angaben.bekannter_stand is not None:
+            geprueft_betrag(angaben.bekannter_stand, konto.waehrung)
+        bisher = (konto.bekannter_stand, konto.bekannt_am)
+        if bisher != (angaben.bekannter_stand, angaben.bekannt_am):
+            neu = None
+            if angaben.bekannt_am is not None and angaben.bekannter_stand is not None:
+                offen = angaben.bekannt_am == heute()
+                neu = Fixpunkt(angaben.bekannt_am, angaben.bekannter_stand, offen)
+            setze_fixpunkt(session, konto, neu)
+        if schluss is not None:
+            geschlossen |= {
+                t.id: schluss
+                for t in gruppe_von(session, konto).toepfe
+                if t.geschlossen_am is None or t.geschlossen_am == konto.geschlossen_am
+            }
+    ziehe_anfang_nach(session, konto, geschlossen)
 
 
 def kontenliste(
@@ -330,7 +485,10 @@ def kontenliste(
     stichtag: date,
     nur: uuid.UUID | None = None,
 ) -> list[Kontodaten]:
-    """Alle Konten, die die Person sieht: eigene zuerst, offene vor geschlossenen, nach Anlage."""
+    """Alle Konten, die die Person sieht: eigene zuerst, offene vor geschlossenen, nach Anlage.
+
+    Mit ``nur`` fehlen die Summen, weil die Konten darunter nicht gelesen werden.
+    """
     auswahl = select(Bankkonto).where(konto_sichtbar(person))
     if nur is not None:
         auswahl = auswahl.where(Bankkonto.id == nur)
@@ -391,6 +549,48 @@ def _daten(
                 umrechnung=kursbuch.rechne_um(staende[konto.konto_id], konto.waehrung, stichtag),
                 moegliche_dubletten=dubletten,
                 letzter_umsatz_am=letzter,
+                hauptkonto_id=konto.hauptkonto_id,
+                topf=konto.topf,
+            )
+        )
+    return _mit_summen(ergebnis)
+
+
+def _mit_summen(konten: Sequence[Kontodaten]) -> list[Kontodaten]:
+    """Summen an Konten, unter denen andere stehen (Kap. 5.10, Nummern 4 und 8). Wer das
+    Hauptkonto sieht, sieht auch alles darunter."""
+    darunter: dict[uuid.UUID, list[Kontodaten]] = {}
+    for k in konten:
+        if k.hauptkonto_id is not None:
+            darunter.setdefault(k.hauptkonto_id, []).append(k)
+
+    def alle(konto: Kontodaten) -> list[Kontodaten]:
+        return [konto, *(d for k in darunter.get(konto.id, ()) for d in alle(k))]
+
+    ergebnis: list[Kontodaten] = []
+    for konto in konten:
+        kinder = darunter.get(konto.id, [])
+        if not kinder:
+            ergebnis.append(konto)
+            continue
+        toepfe = [k for k in kinder if k.topf]
+        ergebnis.append(
+            replace(
+                konto,
+                stand_mit_toepfen=(sum((t.stand for t in toepfe), konto.stand) if toepfe else None),
+                summe=_summe(alle(konto)),
             )
         )
     return ergebnis
+
+
+def _summe(konten: Sequence[Kontodaten]) -> Gruppensumme:
+    if len({k.waehrung for k in konten}) == 1:
+        return Gruppensumme(sum((k.stand for k in konten), Decimal(0)), konten[0].waehrung)
+    in_euro = [k.stand_in_euro for k in konten]
+    return Gruppensumme(
+        sum((b for b in in_euro if b is not None), Decimal(0)),
+        EURO,
+        umgerechnet=any(k.umrechnung is not None for k in konten),
+        unvollstaendig=None in in_euro,
+    )

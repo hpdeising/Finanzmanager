@@ -6,11 +6,11 @@ from decimal import Decimal
 
 import pytest
 
+from app.kern.import_ import ImportUngueltigError, pruefe_kein_excel
 from app.kern.zeit import datum_text, heute
 from app.module.depot.auszug import revolut
-from app.module.depot.auszug.vorlage import Auszug, Auszugszeile, pruefe_datei
+from app.module.depot.auszug.vorlage import Auszug, Auszugszeile
 from app.module.depot.bestand import Vorgangsart
-from app.module.depot.fehler import EingabeUngueltigError
 
 KOPF = "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate"
 KAUF_EURO = "2025-03-03T09:15:00.123456Z,ABCD,BUY - MARKET,0.50000000,EUR 10.00,EUR 5,EUR,1.0000"
@@ -243,12 +243,12 @@ def test_gleiche_zeile_in_anderer_schreibweise_hat_dasselbe_merkmal() -> None:
 
 @pytest.mark.parametrize("anfang", [b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"])
 def test_excel_datei_wird_am_inhalt_erkannt(anfang: bytes) -> None:
-    with pytest.raises(EingabeUngueltigError, match="in Excel gespeichert"):
-        pruefe_datei(anfang + b"\x00" * 100)
+    with pytest.raises(ImportUngueltigError, match="in Excel gespeichert"):
+        pruefe_kein_excel(anfang + b"\x00" * 100)
 
 
 def test_von_excel_umgeschriebene_csv_wird_erkannt() -> None:
-    with pytest.raises(EingabeUngueltigError, match="in Excel gespeichert"):
+    with pytest.raises(ImportUngueltigError, match="in Excel gespeichert"):
         revolut.VORLAGE.lies((KOPF + "\n" + KAUF_EURO).replace(",", ";").encode())
 
 
@@ -262,12 +262,12 @@ def test_kopf_wird_erkannt(vorsatz: str) -> None:
 )
 def test_anderer_kopf_passt_nicht(inhalt: bytes) -> None:
     assert not revolut.VORLAGE.passt(inhalt)
-    with pytest.raises(EingabeUngueltigError):
+    with pytest.raises(ImportUngueltigError):
         revolut.VORLAGE.lies(inhalt)
 
 
 def test_datei_ohne_zeilen_und_mit_zu_vielen() -> None:
-    with pytest.raises(EingabeUngueltigError, match="keine Zeilen"):
+    with pytest.raises(ImportUngueltigError, match="keine Zeilen"):
         lies()
-    with pytest.raises(EingabeUngueltigError, match="mehr als 5000"):
+    with pytest.raises(ImportUngueltigError, match=r"mehr als 5\.000"):
         lies(*[KAUF_EURO] * 5_001)

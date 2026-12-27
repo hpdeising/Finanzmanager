@@ -7,8 +7,8 @@
 // #/akten/<id>/schreiben ihre Schreiben,
 // #/akten/<id>/chronik leitet auf den Verlauf der Akte (früher die Chronik), #/importe der
 // Import, #/importe/<id> ein Importlauf, #/konten die eigenen Konten, #/konten/umsaetze ihre
-// Umsätze (dahinter optional /<id> für ein Konto), #/konten/auszug/<id> das Einlesen eines
-// Kontoauszugs, #/konten/zuordnen die Vorschläge zum Zuordnen, #/konten/monat die
+// Umsätze (dahinter optional /<id> für ein Konto), #/konten/auszug das Einlesen eines
+// Kontoauszugs (dahinter optional /<id> für ein Konto), #/konten/zuordnen die Vorschläge zum Zuordnen, #/konten/monat die
 // Monatsübersicht, #/konten/kategorien Kategorien und Regeln, #/konten/wechselkurse die
 // Wechselkurse, #/liquiditaet die Vorschau der Liquidität, #/liquiditaet/posten Einnahmen und Ausgaben, #/liquiditaet/staende die
 // Stände, #/forderungen die eigenen Forderungen, #/forderungen/schuldner die Schuldner,
@@ -237,7 +237,7 @@ export function App() {
   const chronik = /^#\/akten\/([0-9a-f-]{36})\/chronik$/.exec(hash);
   const lauf = /^#\/importe\/([0-9a-f-]{36})$/.exec(hash);
   const umsaetze = /^#\/konten\/umsaetze(?:\/([0-9a-f-]{36}))?$/.exec(hash);
-  const auszug = /^#\/konten\/auszug\/([0-9a-f-]{36})$/.exec(hash);
+  const auszug = /^#\/konten\/auszug(?:\/([0-9a-f-]{36}))?$/.exec(hash);
   const forderung = /^#\/forderungen\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(hash);
   const forderungsreiter = forderung?.[2] ?? "ueberblick";
   const depot = /^#\/depot\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(hash);
@@ -317,8 +317,8 @@ export function App() {
     seite = <Wechselkurse />;
   } else if (umsaetze) {
     seite = <Umsaetze key={umsaetze[1] ?? "alle"} kontoId={umsaetze[1]} />;
-  } else if (auszug?.[1]) {
-    seite = <Kontoauszug key={auszug[1]} kontoId={auszug[1]} />;
+  } else if (auszug) {
+    seite = <Kontoauszug key={auszug[1] ?? "alle"} kontoId={auszug[1] ?? null} />;
   } else if (hash === "#/forderungen") {
     seite = <Forderungen />;
   } else if (hash === "#/forderungen/schuldner") {

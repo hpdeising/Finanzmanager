@@ -106,9 +106,12 @@ class Bekannt:
 
 
 def finde_gleiche(
-    zeilen: Sequence[Schluessel], bekannte: Sequence[Bekannt]
+    zeilen: Sequence[Schluessel], bekannte: Sequence[Bekannt], *, in_datei: bool = True
 ) -> list[uuid.UUID | int | None]:
-    """Je Zeile der Umsatz, dem sie gleicht, oder der Platz einer früheren Zeile der Datei."""
+    """Je Zeile der Umsatz, dem sie gleicht, oder der Platz einer früheren Zeile der Datei.
+
+    ``in_datei`` ist falsch, wenn die Vorlage gleiche Zeilen selbst unterscheidet (E-78).
+    """
     genau: dict[Schluessel, list[Bekannt]] = {}
     for b in sorted(bekannte, key=lambda b: b.rang):
         genau.setdefault(b.schluessel, []).append(b)
@@ -120,7 +123,8 @@ def finde_gleiche(
         if frei is not None:
             vergeben.add(frei.ursprung)
         ergebnis.append(frueher.get(zeile) if frei is None else frei.id)
-        frueher.setdefault(zeile, platz)
+        if in_datei:
+            frueher.setdefault(zeile, platz)
 
     von_hand: dict[Decimal, list[Bekannt]] = {}
     for b in bekannte:

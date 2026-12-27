@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Kontoauszug mit erkannten Konten und Töpfen einlesen (Fachkonzept Kap. 5.10 und 8, E-76, E-78).
+// Alle Werte sind erfunden.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
+import { Kontoauszug } from "./Kontoauszug";
+import { FREMD, GIRO, TOPF } from "./testkonten";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const LISTE = "/api/konten/bankkonten";
+const IMPORTE = `${LISTE}/${GIRO.id}/importe`;
+const AUSZUEGE = "/api/konten/auszuege";
+const PROFIL = { id: "99999999-9999-4999-8999-999999999991", name: "Musterbank" };
+
+const PLAN = {
+  neu: 3,
+  moegliche_dubletten: 1,
+  bekannt: 0,
+  nachgetragen: 0,
+  storniert: 0,
+  gebuehren: 0,
+  von: "2025-02-01",
+  bis: "2026-02-03",
+  vorher: { anfang_am: "2026-01-01", anfangsbestand: "100.00", stand_heute: "87.50" },
+  nachher: { anfang_am: "2025-02-01", anfangsbestand: "412.30", stand_heute: "87.50" },
+  schlusssaldo: "87.50",
+  schlusssaldo_am: "2026-02-03",
+  uebernimmt_stand: false,
+  frage: null,
+  abweichung: null,
+  saldo_hinweis: null,
+  toepfe: [] as object[],
+  nicht_zugeordnet: "87.50",
+  offene: [] as object[],
+  offene_gesamt: 0,
+};
+const KONTO = {
+  nummer: 1,
+  in_datei: "DE02120300000000202051",
+  waehrung: "EUR",
+  waehrung_waehlbar: false,
+  weg: "bekannt",
+  wahl: "vorhanden",
+  konto_id: GIRO.id,
+  name: "Alltag",
+  art: "giro",
+  unter_nummer: null,
+  unter_id: null,
+  zeilen: 3,
+  plan: PLAN as object | null,
+};
+const VORSCHAU = {
+  format: "camt053",
+  konten: [KONTO],
+  umbuchungen: 0,
+  umtausche: 0,
+  uebergangen: [] as object[],
+  fehler: [] as object[],
+  luecken: [] as number[],
+};
+const mitPlan = (plan: object) => ({ ...VORSCHAU, konten: [{ ...KONTO, plan: { ...PLAN, ...plan } }] });
+
+/** Ein neues Girokonto und ein neues Sparkonto mit zwei Töpfen, wie aus einer Datei von Revolut. */
+const TOEPFE = [
+  { nummer: 3, in_datei: "Urlaub", weg: "neu", wahl: "neu", topf_id: null, mit: null, name: "Urlaub", stand: "30.00" },
+  { nummer: 4, in_datei: "Uralub", weg: "neu", wahl: "neu", topf_id: null, mit: null, name: "Uralub", stand: "5.00" },
+];
+const NEUES = { wahl: "neu", weg: "neu", konto_id: null };
+const REVOLUT = {
+  ...VORSCHAU,
+  format: "revolut",
+  umbuchungen: 2,
+  konten: [
+    { ...KONTO, ...NEUES, in_datei: "Giro", name: "Revolut Giro", plan: { ...PLAN, vorher: null, uebernimmt_stand: true } },
+    {
+      ...KONTO,
+      ...NEUES,
+      nummer: 2,
+      in_datei: "Erspartes",
+      name: "Revolut Erspartes",
+      art: "sparen",
+      unter_nummer: 1,
+      plan: {
+        ...PLAN,
+        vorher: null,
+        uebernimmt_stand: true,
+        nachher: { anfang_am: "2025-02-01", anfangsbestand: "0.00", stand_heute: "45.00" },
+        toepfe: TOEPFE,
+        nicht_zugeordnet: "10.00",
+        offene: [
+          { zeile: 7, tag: "2025-03-04", betrag: "-2.00", text: "Auszahlung bei Pocket", moeglich: [0, 1] },
+          { zeile: 9, tag: "2025-03-05", betrag: "-3.00", text: "Auszahlung bei Pocket", moeglich: [0, 1] },
+        ],
+        offene_gesamt: 2,
+      },
+    },
+  ],
+};
+
+type Antworten = Parameters<typeof bildeApiNach>[0];
+
+function bereite(vorschau: unknown, format = "camt053", weitere: Antworten = {}) {
+  return bildeApiNach({
+    [LISTE]: [GIRO],
+    [IMPORTE]: [],
+    "/api/import/csv-profile": [PROFIL],
+    [`${AUSZUEGE}/erkennen`]: { format },
+    [`${AUSZUEGE}/vorschau`]: vorschau,
+    [AUSZUEGE]: {
+      neu: 3,
+      nachgetragen: 0,
+      konten: [{ nummer: 1, konto_id: GIRO.id, import_id: "i1" }],
+    },
+    ...weitere,
+  } as Antworten);
+}
+
+async function waehle() {
+  const datei = new File(["<Document/>"], "auszug.xml", { type: "text/xml" });
+  fireEvent.change(await screen.findByLabelText("Datei"), { target: { files: [datei] } });
+}
+
+async function zurVorschau() {
+  await waehle();
+  await screen.findByText(/Du ordnest keine Spalten zu/);
+  fireEvent.submit(screen.getByRole("form", { name: "Datei wählen" }));
+  return screen.findByRole("form", { name: "Vorschau" });
+}
+
+async function koerper(attrappe: ReturnType<typeof bildeApiNach>, pfad: string) {
+  const treffer = anfragen(attrappe).filter((a) => new URL(a.url).pathname === pfad);
+  return Promise.all(
+    treffer.map(async (a) => JSON.parse(await a.clone().text()) as Record<string, unknown>),
+  );
+}
+const letzte = async (attrappe: ReturnType<typeof bildeApiNach>) =>
+  (await koerper(attrappe, `${AUSZUEGE}/vorschau`)).at(-1)!;
+
+describe("Kontoauszug", () => {
+  it("zeigt zuerst die Vorschau und liest erst danach ein", async () => {
+    const attrappe = bereite(VORSCHAU);
+    const { container } = render(<Kontoauszug kontoId={GIRO.id} />);
+    const formular = await zurVorschau();
+    const angaben = [...document.querySelectorAll("dl > div")].map((z) => z.textContent);
+    expect(angaben).toEqual([
+      "Zeitraum der Datei01.02.2025 bis 03.02.2026",
+      "Inhalt3 neue Umsätze, davon 1 vielleicht doppelt; er zählt erst nach deiner Entscheidung",
+      "Beginn des Kontos01.02.2025 (bisher 01.01.2026)",
+      "Berechneter Anfangsbestand412,30\u00a0€ (bisher 100,00\u00a0€)",
+      "Stand heute87,50\u00a0€",
+    ]);
+    expect(screen.getByText("Der Saldo der Datei passt zum berechneten Stand.")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(await koerper(attrappe, AUSZUEGE)).toHaveLength(0);
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.submit(formular);
+    expect(await screen.findByText(/^Der Auszug ist eingelesen, 3 Umsätze/)).toBeTruthy();
+    expect(await koerper(attrappe, AUSZUEGE)).toEqual([
+      {
+        datei: btoa("<Document/>"),
+        profil_id: null,
+        konto_id: GIRO.id,
+        entscheidungen: [],
+        zeilen: [],
+        trotz_luecken: false,
+        nochmal: false,
+      },
+    ]);
+  });
+
+  it("schlägt neue Konten und Töpfe vor und lässt sie ändern", async () => {
+    const attrappe = bereite(REVOLUT, "revolut");
+    const { container } = render(<Kontoauszug />);
+    await zurVorschau();
+    expect(screen.getByText(/Die Datei enthält 2 Konten/)).toBeTruthy();
+    expect(screen.getByText("Dabei entstehen 2 Konten und 2 Töpfe.")).toBeTruthy();
+    expect(screen.getByText(/werden 2 Umbuchungen gleich verbunden/)).toBeTruthy();
+    const spar = screen.getByRole("region", { name: "Revolut Erspartes" });
+    expect(spar.textContent).toContain("wird Unterkonto von „Revolut Giro“");
+    const toepfe = within(spar).getByRole("list", { name: "Töpfe in Revolut Erspartes" });
+    expect([...toepfe.children].map((z) => z.textContent)).toEqual([
+      "UrlaubNeuÄndern30,00\u00a0€",
+      "UralubNeuÄndern5,00\u00a0€",
+      "Noch nicht zugeordnet10,00\u00a0€",
+      "Zusammen, wie bei der Bank45,00\u00a0€",
+    ]);
+    expect(await barrieren(container)).toEqual([]);
+
+    fireEvent.click(within(spar).getByRole("button", { name: "Ändern: Uralub" }));
+    fireEvent.change(screen.getByLabelText(/^Umsätze für/), { target: { value: "mit:3" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Topf Uralub" }));
+    await waitFor(async () =>
+      expect((await letzte(attrappe)).entscheidungen).toEqual([
+        { nummer: 4, wahl: "zusammen", mit: 3, name: null, konto_id: null },
+      ]),
+    );
+    fireEvent.click(await within(spar).findByRole("button", { name: /^Umbenennen/ }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Sparen" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Konto für Revolut Erspartes" }));
+    await waitFor(async () =>
+      expect((await letzte(attrappe)).entscheidungen).toContainEqual({
+        nummer: 2,
+        wahl: "neu",
+        name: "Sparen",
+        konto_id: null,
+      }),
+    );
+  });
+
+  it("ordnet viele Auszahlungen ohne Topfnamen zusammen zu und nimmt es zurück", async () => {
+    const attrappe = bereite(REVOLUT, "revolut");
+    render(<Kontoauszug />);
+    await zurVorschau();
+    fireEvent.click(screen.getByText("2 Umsätze passen zu keinem Topf eindeutig"));
+    expect(screen.getAllByText("Möglich: Urlaub, Uralub")).toHaveLength(2);
+    fireEvent.click(screen.getByLabelText("Alle 2 auswählen"));
+    const wahl = screen.getByRole("form", { name: /^Ausgewählte Umsätze/ });
+    fireEvent.change(within(wahl).getByRole("combobox"), { target: { value: "0" } });
+    fireEvent.submit(wahl);
+    await waitFor(async () =>
+      expect((await letzte(attrappe)).zeilen).toEqual([
+        { zeile: 7, topf_nummer: 3 },
+        { zeile: 9, topf_nummer: 3 },
+      ]),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Zurücknehmen" }));
+    await waitFor(async () => expect((await letzte(attrappe)).zeilen).toEqual([]));
+  });
+
+  it("legt Umsätze in einen vorhandenen Topf", async () => {
+    const vorhanden = {
+      nummer: null,
+      in_datei: null,
+      weg: "bekannt",
+      wahl: "vorhanden",
+      topf_id: TOPF.id,
+      mit: null,
+      name: "Notgroschen",
+      stand: "40.00",
+    };
+    const offene = [
+      { zeile: 5, tag: "2025-03-04", betrag: "-2.00", text: "Auszahlung bei Pocket", moeglich: [] },
+    ];
+    const attrappe = bereite(
+      mitPlan({ toepfe: [vorhanden], offene, offene_gesamt: 1 }),
+      "revolut",
+      { [LISTE]: [GIRO, TOPF] },
+    );
+    render(<Kontoauszug kontoId={GIRO.id} />);
+    await zurVorschau();
+    expect(screen.getByText("Kein Topf deckt den Betrag")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Auswählen"));
+    const wahl = screen.getByRole("form", { name: /^Ausgewählte Umsätze/ });
+    fireEvent.change(within(wahl).getByRole("combobox"), { target: { value: "0" } });
+    fireEvent.submit(wahl);
+    await waitFor(async () =>
+      expect((await letzte(attrappe)).zeilen).toEqual([{ zeile: 5, topf_id: TOPF.id }]),
+    );
+  });
+
+  it("fragt nach dem Konto, wenn die Datei keines nennt", async () => {
+    const offen = {
+      ...KONTO,
+      in_datei: null,
+      weg: "offen",
+      konto_id: null,
+      waehrung: "",
+      waehrung_waehlbar: true,
+      plan: null,
+    };
+    const attrappe = bereite({ ...VORSCHAU, format: "csv", konten: [offen] }, "csv");
+    const { container } = render(<Kontoauszug />);
+    await waehle();
+    fireEvent.change(await screen.findByLabelText("CSV-Profil"), { target: { value: PROFIL.id } });
+    fireEvent.submit(screen.getByRole("form", { name: "Datei wählen" }));
+    fireEvent.submit(await screen.findByRole("form", { name: "Vorschau" }));
+    expect(await screen.findByText("Wähle zuerst das Konto für diese Datei.")).toBeTruthy();
+    expect(await koerper(attrappe, AUSZUEGE)).toHaveLength(0);
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.change(screen.getByLabelText("Umsätze einlesen in"), { target: { value: GIRO.id } });
+    fireEvent.submit(screen.getByRole("form", { name: /^Konto für/ }));
+    await waitFor(async () =>
+      expect(await letzte(attrappe)).toMatchObject({
+        profil_id: PROFIL.id,
+        konto_id: null,
+        entscheidungen: [{ nummer: 1, wahl: "vorhanden", konto_id: GIRO.id }],
+      }),
+    );
+  });
+
+  it("nennt Übergangenes und liest bei Lücken nur nach Bestätigung ein", async () => {
+    const attrappe = bereite({
+      ...VORSCHAU,
+      luecken: [12],
+      fehler: [{ nummer: 4, fehler: "Der Betrag ist keine Zahl." }],
+      uebergangen: [
+        { grund: "ausstehend", name: null, zeilen: 1 },
+        { grund: "unbekanntes_produkt", name: "Gold", zeilen: 2 },
+      ],
+    });
+    render(<Kontoauszug kontoId={GIRO.id} />);
+    const formular = await zurVorschau();
+    expect(
+      screen.getByText(
+        "Nicht übernommen: 1 Zeile noch nicht abgeschlossen, 2 Zeilen mit unbekanntem Produkt „Gold“.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Zeile 4: Der Betrag ist keine Zahl.")).toBeTruthy();
+    fireEvent.submit(formular);
+    expect(await screen.findByText(/^Bestätige zuerst/)).toBeTruthy();
+    expect(await koerper(attrappe, AUSZUEGE)).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText("Trotzdem einlesen"));
+    await waitFor(async () => expect((await letzte(attrappe)).trotz_luecken).toBe(true));
+  });
+
+  it("sagt, dass alles schon eingelesen ist, und liest Storniertes nur auf Wunsch wieder ein", async () => {
+    const attrappe = bereite(mitPlan({ neu: 0, moegliche_dubletten: 0, bekannt: 2, storniert: 1 }));
+    render(<Kontoauszug kontoId={GIRO.id} />);
+    await zurVorschau();
+    expect(screen.getByText("Alles aus dieser Datei ist schon eingelesen.")).toBeTruthy();
+    expect(screen.getByText(/^2 Umsätze aus einem früheren Auszug; 1 Umsatz, von dir/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/^Auch Umsätze wieder einlesen/));
+    await waitFor(async () => expect((await letzte(attrappe)).nochmal).toBe(true));
+  });
+
+  it("fragt nach dem Tag des Stands und liest ohne Antwort nicht ein", async () => {
+    const frage = { tag: "2026-02-03", umsaetze: 2, enthalten: 2, antwort: "offen" };
+    const attrappe = bereite(mitPlan({ frage, schlusssaldo: null }));
+    const { container } = render(<Kontoauszug kontoId={GIRO.id} />);
+    const formular = await zurVorschau();
+    expect(
+      screen.getByRole("group", {
+        name: "Du hast den Kontostand vom 03.02.2026 angegeben. Waren die 2 Umsätze der Datei von diesem Tag darin schon enthalten?",
+      }),
+    ).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.submit(formular);
+    expect(await screen.findByText(/^Beantworte zuerst die Frage/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Nein, erst danach gekommen"));
+    await waitFor(async () =>
+      expect((await letzte(attrappe)).entscheidungen).toEqual([
+        { nummer: 1, im_stand_enthalten: false },
+      ]),
+    );
+    expect(await koerper(attrappe, AUSZUEGE)).toHaveLength(0);
+  });
+
+  it("sagt, wenn der Saldo der Datei die Frage beantwortet", async () => {
+    const frage = { tag: "2026-02-03", umsaetze: 3, enthalten: 1, antwort: "datei" };
+    bereite(mitPlan({ frage }));
+    render(<Kontoauszug kontoId={GIRO.id} />);
+    await zurVorschau();
+    expect(screen.getByText(/Laut Saldo der Datei waren davon 1 im angegebenen Stand/)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("nennt Tag und Differenz und übernimmt den Stand nur auf Wunsch", async () => {
+    const abweichung = {
+      tag: "2026-02-02",
+      laut_datei: "95.00",
+      berechnet: "100.00",
+      differenz: "-5.00",
+    };
+    const attrappe = bereite(mitPlan({ abweichung }));
+    render(<Kontoauszug kontoId={GIRO.id} />);
+    await zurVorschau();
+    expect(screen.getByRole("region", { name: "Alltag" }).textContent).toContain(
+      "Am 02.02.2026 nennt die Datei 95,00\u00a0€, berechnet sind 100,00\u00a0€. Das sind 5,00\u00a0€ Unterschied.",
+    );
+    const haken = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: /^Stand aus der Datei übernehmen: 87,50.€ am 03\.02\.2026$/,
+    });
+    expect(haken.checked).toBe(false);
+    fireEvent.click(haken);
+    await waitFor(() => expect(haken.checked).toBe(true));
+    expect((await letzte(attrappe)).entscheidungen).toEqual([
+      { nummer: 1, stand_uebernehmen: true },
+    ]);
+  });
+
+  it("behält die Vorschau, wenn eine Entscheidung nicht geht", async () => {
+    bereite(REVOLUT, "revolut");
+    render(<Kontoauszug />);
+    await zurVorschau();
+    const spar = screen.getByRole("region", { name: "Revolut Erspartes" });
+    fireEvent.click(within(spar).getByRole("button", { name: "Ändern: Uralub" }));
+    bereite(
+      new Response(JSON.stringify({ detail: "Den Namen gibt es schon." }), {
+        status: 422,
+        headers: { "Content-Type": "application/json" },
+      }),
+      "revolut",
+    );
+    fireEvent.submit(screen.getByRole("form", { name: "Topf Uralub" }));
+    expect(await screen.findByText("Den Namen gibt es schon.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Revolut Erspartes" })).toBeTruthy();
+  });
+
+  it("verlangt Datei und Profil und bietet für ein fremdes Konto und einen Topf kein Formular an", async () => {
+    bereite(VORSCHAU, "csv", { [LISTE]: [GIRO, FREMD, TOPF] });
+    render(<Kontoauszug kontoId={GIRO.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Weiter zur Vorschau" }));
+    expect(await screen.findByText("Wähle eine Datei.")).toBeTruthy();
+    await waehle();
+    await screen.findByLabelText("CSV-Profil");
+    fireEvent.click(screen.getByRole("button", { name: "Weiter zur Vorschau" }));
+    expect(await screen.findByText("Wähle ein CSV-Profil.")).toBeTruthy();
+    cleanup();
+    render(<Kontoauszug kontoId={FREMD.id} />);
+    expect(await screen.findByText(/oder es gehört dir nicht/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Weiter zur Vorschau" })).toBeNull();
+    cleanup();
+    render(<Kontoauszug kontoId={TOPF.id} />);
+    expect(await screen.findByText(/nicht beim Topf „Alltag: Notgroschen“/)).toBeTruthy();
+  });
+});

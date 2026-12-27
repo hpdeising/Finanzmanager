@@ -9,9 +9,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kern.geld import runde_auf_cent
+from app.kern.import_ import baue_merkmale
 from app.module.depot.auszug import revolut
 from app.module.depot.bestand import NULL, Vorgangsart
-from app.module.depot.merkmal import Platz, baue_alle, ordne, zeitpunkt
+from app.module.depot.merkmal import Platz, ordne, zeitpunkt
 from tests.module.depot.test_auszug_revolut import KOPF
 
 ARTEN = {"BUY - MARKET": Vorgangsart.KAUF, "SELL - MARKET": Vorgangsart.VERKAUF}
@@ -91,6 +92,6 @@ def test_reihenfolge_am_tag(vorgaenge: list[tuple[int, int | None]]) -> None:
 def test_merkmale_einer_datei_sind_verschieden(kuerzel: list[str]) -> None:
     """Auch gleiche Zeilen; der Zeitpunkt lässt sich wieder lesen."""
     zeit = datetime(2025, 3, 3, 8, tzinfo=UTC)
-    merkmale = baue_alle("revolut", [(zeit.isoformat(), k) for k in kuerzel])
+    merkmale = baue_merkmale("revolut", [(zeit.isoformat(), k) for k in kuerzel])
     assert len(set(merkmale)) == len(kuerzel)
     assert all(zeitpunkt(m) == zeit for m in merkmale)

@@ -12,11 +12,14 @@ import { Meldung } from "../../kern/Meldung";
 import { setzeKategorien } from "./KategorieWahl";
 import {
   kategorisierbar,
-  kontoname,
+  kontotitel,
   NICHT_LESBAR,
   richtungVon,
   umsatztitel,
+  UMSCHICHTUNG,
+  UMSCHICHTUNG_WERT,
   UMSATZSTAND,
+  verschiebbar,
   waehlbareKategorien,
   type Kategorie,
   type Konto,
@@ -74,6 +77,7 @@ function Kategorieauswahl({
           {text}
         </option>
       ))}
+      <option value={UMSCHICHTUNG_WERT}>{UMSCHICHTUNG}</option>
     </select>
   );
 }
@@ -100,7 +104,8 @@ export function Umsatzzeile({
   geaendert: () => void;
 }) {
   const [fehler, setFehler] = useState<string | null>(null);
-  const [neu, setNeu] = useState<string | null>(null);
+  /** Womit „immer verwenden“ angeboten wird; ohne Kategorie als Umschichtung. */
+  const [neu, setNeu] = useState<{ kategorieId: string | null } | null>(null);
   const titel = umsatztitel(u);
   const tag = formatiereDatum(u.buchungstag);
   const name = `${titel}, ${tag}, ${formatiereBetrag(u.betrag, u.waehrung)}`;
@@ -108,10 +113,12 @@ export function Umsatzzeile({
   const offen = u.eigen && u.stand === "moegliche_dublette";
   const doppelt = u.eigen && u.stand === "dublette";
   const gehoertZu = zugehoerigkeit(u, konten);
+  const vorschlag =
+    u.vorschlag?.kategorie_id === null ? UMSCHICHTUNG : (u.vorschlag?.name ?? NICHT_LESBAR);
   const zweck = u.verwendungszweck === titel ? null : u.verwendungszweck;
   const neben = [
     zweck,
-    mitKonto && kontoname(konten.find((k) => k.id === u.bankkonto_id)),
+    mitKonto && kontotitel(konten, u.bankkonto_id),
     u.notiz && "Mit Notiz",
   ].filter(Boolean);
 
@@ -123,7 +130,30 @@ export function Umsatzzeile({
     if (error) setFehler(fehlertext(error));
     else geaendert();
   }
+  async function schichteUm() {
+    const { error } = await api.PUT("/api/konten/umsaetze/umschichtung", {
+      body: { umsatz_ids: [u.id] },
+    });
+    setFehler(error ? fehlertext(error) : null);
+    if (error) return;
+    ersetze({
+      ...u,
+      vorschlag: null,
+      kategorien: [],
+      zuordnung: {
+        art: "umschichtung",
+        verknuepft: [],
+        euro_betrag: null,
+        gegenumsatz_id: null,
+        gegenkonto_id: null,
+        ist_umtausch: false,
+        umtausch: null,
+      },
+    });
+    setNeu(u.gegenueber && u.vorschlag?.kategorie_id !== null ? { kategorieId: null } : null);
+  }
   async function setze(id: string) {
+    if (id === UMSCHICHTUNG_WERT) return schichteUm();
     const abgelehnt = await setzeKategorien(
       u,
       id === "" ? [] : [{ ziel: id, betrag: ohneVorzeichen(u.betrag) }],
@@ -137,14 +167,16 @@ export function Umsatzzeile({
       kategorien: kategorie ? [{ kategorie_id: id, name: kategorie.name, betrag: u.betrag }] : [],
     });
     // Folgt die Wahl schon einer Regel, braucht es keine weitere.
-    setNeu(id !== "" && u.gegenueber && u.vorschlag?.kategorie_id !== id ? id : null);
+    setNeu(
+      id !== "" && u.gegenueber && u.vorschlag?.kategorie_id !== id ? { kategorieId: id } : null,
+    );
   }
 
   return (
     <li className="fm-zeile">
       <div className="fm-zeile__kern">
         <span className="fm-zeile__haken">
-          {frei && (
+          {(frei || verschiebbar(konten, u)) && (
             <input
               type="checkbox"
               className="kern-form-check__checkbox"
@@ -184,10 +216,10 @@ export function Umsatzzeile({
                 <button
                   type="button"
                   className="fm-zeilenknopf fm-zeilenknopf--vorschlag"
-                  aria-label={`Vorschlag „${u.vorschlag.name ?? NICHT_LESBAR}“ übernehmen: ${name}`}
-                  onClick={() => void setze(u.vorschlag!.kategorie_id)}
+                  aria-label={`Vorschlag „${vorschlag}“ übernehmen: ${name}`}
+                  onClick={() => void setze(u.vorschlag!.kategorie_id ?? UMSCHICHTUNG_WERT)}
                 >
-                  <span className="fm-kurz-1">{u.vorschlag.name ?? NICHT_LESBAR}?</span>
+                  <span className="fm-kurz-1">{vorschlag}?</span>
                 </button>
               )}
             </>
@@ -212,9 +244,9 @@ export function Umsatzzeile({
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {neu && (
         <ImmerVerwenden
-          key={neu}
+          key={neu.kategorieId}
           umsatz={u}
-          kategorieId={neu}
+          kategorieId={neu.kategorieId}
           kategorien={kategorien}
           fertig={() => setNeu(null)}
           geaendert={geaendert}

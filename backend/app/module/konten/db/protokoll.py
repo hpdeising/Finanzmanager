@@ -7,6 +7,7 @@ Das Audit-Log nennt nur Namen geänderter Felder, nie Werte.
 from app.kern.audit import REGISTER, Protokolliert
 
 REGISTER.melde_an(Protokolliert("bankkonto"))
+REGISTER.melde_an(Protokolliert("konto_merkmal"))
 REGISTER.melde_an(Protokolliert("umsatz_import"))
 REGISTER.melde_an(Protokolliert("umsatz"))
 REGISTER.melde_an(Protokolliert("kategorie"))

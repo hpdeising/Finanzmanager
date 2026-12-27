@@ -3,6 +3,7 @@
 E-72): Vermögenslage und Geldbestände der Konten, die die Person sieht.
 """
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -39,7 +40,7 @@ def lage(blick: Blick, stichtag: date) -> Lage | None:
             if dubletten == 1
             else f"{dubletten} mögliche Dubletten zählen nicht mit"
         )
-    if ohne := sum(k.bekannt_am is None for k in konten):
+    if ohne := sum(k.bekannt_am is None and not k.topf for k in konten):
         hinweise.append(
             "bei 1 Konto fehlt der Kontostand"
             if ohne == 1
@@ -64,9 +65,13 @@ def lage(blick: Blick, stichtag: date) -> Lage | None:
     )
 
 
-def _bezeichnung(konto: Kontodaten) -> str:
-    """Ohne angegebenen Stand steht das dabei: Der Startbestand stimmt sonst unbemerkt nicht."""
+def _bezeichnung(konto: Kontodaten, darueber: Kontodaten | None) -> str:
+    """Ohne angegebenen Stand steht das dabei: Der Startbestand stimmt sonst unbemerkt nicht. Ein
+    Topf nennt sein Konto, dessen Stand auch für ihn gilt."""
     name = konto.name or OHNE_NAMEN
+    if darueber is not None:
+        name = f"{darueber.name or OHNE_NAMEN}: {name}"
+        konto = replace(konto, bekannt_am=darueber.bekannt_am)
     if konto.waehrung != EURO:
         name = f"{name} ({konto.waehrung})"
     return name if konto.bekannt_am is not None else f"{name} (Kontostand nicht angegeben)"
@@ -74,9 +79,14 @@ def _bezeichnung(konto: Kontodaten) -> str:
 
 def geldbestaende(blick: Blick, stichtag: date) -> tuple[Geldbestand, ...]:
     """Je offenem Konto ein Bestand, aus dem die Liquidität ihren Startbestand wählt (E-69)."""
+    konten = {k.id: k for k in _konten(blick, stichtag)}
     return tuple(
-        Geldbestand(str(k.id), _bezeichnung(k), k.stand_in_euro)
-        for k in _konten(blick, stichtag)
+        Geldbestand(
+            str(k.id),
+            _bezeichnung(k, konten.get(k.hauptkonto_id) if k.topf and k.hauptkonto_id else None),
+            k.stand_in_euro,
+        )
+        for k in konten.values()
         if k.geschlossen_am is None
     )
 

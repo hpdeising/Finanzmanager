@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Welche Datei wie gelesen wird (Fachkonzept Kap. 8; E-68, E-78).
+
+Eine weitere Bank bekommt einen Wert in ``Auszugsformat``, eine Umsetzung von ``Kontovorlage`` und
+einen Eintrag in ``VORLAGEN``.
+"""
+
+from collections.abc import Mapping
+from typing import Final
+
+from app.kern.import_ import CsvProfil, Format, pruefe_kein_excel
+from app.module.konten.auszug import revolut
+from app.module.konten.auszug.datei import Auszugsdatei, Kontovorlage, lies_ohne_vorlage
+from app.module.konten.db import Auszugsformat
+from app.module.konten.fehler import EingabeUngueltigError
+
+VORLAGEN: Final[Mapping[Auszugsformat, Kontovorlage]] = {Auszugsformat.REVOLUT: revolut.VORLAGE}
+
+
+def erkenne_format(daten: bytes) -> Auszugsformat:
+    """Vorlage an der Kopfzeile, CAMT.053 am ersten Zeichen, sonst CSV.
+
+    Raises:
+        ImportUngueltigError: bei einer Excel-Datei.
+    """
+    pruefe_kein_excel(daten)
+    for name, vorlage in VORLAGEN.items():
+        if vorlage.passt(daten):
+            return name
+    anfang = daten[:1000].removeprefix(b"\xef\xbb\xbf").lstrip()
+    return Auszugsformat.CAMT053 if anfang.startswith(b"<") else Auszugsformat.CSV
+
+
+def lies_auszug(daten: bytes, profil: CsvProfil | None) -> Auszugsdatei:
+    """Datei lesen, nur im Speicher; ein CSV-Profil zählt nur bei CSV ohne Vorlage.
+
+    Raises:
+        ImportUngueltigError: wenn sich die Datei nicht lesen lässt.
+        EingabeUngueltigError: wenn sie ein CSV-Profil braucht und keins gewählt ist.
+    """
+    dateiformat = erkenne_format(daten)
+    if dateiformat in VORLAGEN:
+        return VORLAGEN[dateiformat].lies(daten)
+    if dateiformat is Auszugsformat.CAMT053:
+        return lies_ohne_vorlage(daten, Format.CAMT053, None)
+    if profil is None:
+        msg = "Für diese CSV-Datei gibt es keine Vorlage. Wähle ein CSV-Profil."
+        raise EingabeUngueltigError(msg)
+    return lies_ohne_vorlage(daten, Format.CSV, profil)
+
+
+def topfname(texte: tuple[str | None, ...]) -> str | None:
+    """Name eines Topfs in den Texten eines Umsatzes, wie ihn eine der Vorlagen kennt."""
+    return next(
+        (
+            name
+            for text in texte
+            if text is not None
+            for vorlage in VORLAGEN.values()
+            if (name := vorlage.topfname(text)) is not None
+        ),
+        None,
+    )

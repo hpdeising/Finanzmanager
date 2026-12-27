@@ -7,7 +7,7 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Auswahl, Knopf, paare } from "../../kern/formular";
 import { Meldung } from "../../kern/Meldung";
 import { Auszug } from "./Auszug";
-import { alsBase64 } from "./Datei";
+import { alsBase64 } from "../../kern/datei";
 import { AUSZUGSVORLAGE } from "./texte";
 import { Vorgangsdatei } from "./Vorgangsdatei";
 

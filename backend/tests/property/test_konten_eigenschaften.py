@@ -21,12 +21,15 @@ from hypothesis import strategies as st
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
-from app.kern.import_ import Format, Richtung, Umsatz
+from app.kern.import_ import Kontokennung
 from app.kern.ledger import Konto, Posting, salden
 from app.kern.sicherheit import Person, Schluesselbund, person
 from app.kern.zeit import heute
-from app.module.konten.auszug import Auszug
+from app.module.konten.auszug.datei import Auszugsdatei, Dateizeile
+from app.module.konten.auszug.einlesen import lies_ein, zeige_vorschau
+from app.module.konten.auszug.plan import Auszug
 from app.module.konten.db import (
+    Auszugsformat,
     Bankkonto,
     Kategorierichtung,
     Kontotyp,
@@ -34,7 +37,6 @@ from app.module.konten.db import (
     Umsatzstand,
     UmsatzZeile,
 )
-from app.module.konten.einlesen import lies_ein, zeige_vorschau
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError
 from app.module.konten.kategorien import Kategorieteil, kategorienliste
 from app.module.konten.konten import Kontoangaben, aendere_bankkonto, lege_bankkonto_an
@@ -89,6 +91,17 @@ def _angaben(anfang: Decimal) -> Kontoangaben:
     return Kontoangaben(Kontotyp.GIRO, "Muster", anfang, ANFANG)
 
 
+def _auszug(konto_id: uuid.UUID, umsaetze: list[tuple[date, Decimal, str]]) -> Auszug:
+    """Datei ohne Angabe eines Kontos aus (Tag, Betrag, Zweck)."""
+    zeilen = tuple(
+        Dateizeile(
+            nummer, nummer, Kontokennung(), Umsatzangaben(tag, betrag, verwendungszweck=zweck)
+        )
+        for nummer, (tag, betrag, zweck) in enumerate(umsaetze, start=1)
+    )
+    return Auszug(Auszugsdatei(Auszugsformat.CAMT053, zeilen, {}), konto_id)
+
+
 def _schritt(welt: Welt, art: str, betrag: Decimal, tag: date, nummer: int) -> None:
     session, bund = welt.session, welt.bund
     wer = person(session, welt.benutzer_id)
@@ -101,14 +114,11 @@ def _schritt(welt: Welt, art: str, betrag: Decimal, tag: date, nummer: int) -> N
             angaben=Umsatzangaben(tag, betrag),
         )
     elif art == "einlesen":
-        richtung = Richtung.GUTSCHRIFT if betrag > 0 else Richtung.BELASTUNG
-        umsatz = Umsatz(tag, None, abs(betrag), richtung, None, None, "Zweck")
         lies_ein(
             session,
             person=wer,
             bund=bund,
-            konto_id=welt.konto_id,
-            auszug=Auszug([umsatz] * (nummer % 3 + 1), Format.CAMT053),
+            auszug=_auszug(welt.konto_id, [(tag, betrag, "Zweck")] * (nummer % 3 + 1)),
         )
     elif art == "anfang":
         aendere_bankkonto(
@@ -316,23 +326,11 @@ def _lies_in_stapeln(
                         angaben=Umsatzangaben(ANFANG + timedelta(days=n), betrag),
                     )
                 continue
-            auszug = Auszug(
-                [
-                    Umsatz(
-                        ANFANG + timedelta(days=n),
-                        None,
-                        abs(betrag),
-                        Richtung.GUTSCHRIFT if betrag > 0 else Richtung.BELASTUNG,
-                        None,
-                        None,
-                        f"Zweck {n}",
-                    )
-                    for n, betrag in zeilen
-                ],
-                Format.CAMT053,
+            auszug = _auszug(
+                konto_id, [(ANFANG + timedelta(days=n), b, f"Zweck {n}") for n, b in zeilen]
             )
-            plan = zeige_vorschau(session, person=wer, bund=bund, konto_id=konto_id, auszug=auszug)
-            lies_ein(session, person=wer, bund=bund, konto_id=konto_id, auszug=auszug)
+            [plan] = zeige_vorschau(session, person=wer, bund=bund, auszug=auszug).konten
+            lies_ein(session, person=wer, bund=bund, auszug=auszug)
             session.refresh(konto)
             assert (plan.nachher.anfang_am, plan.nachher.anfangsbestand) == (
                 konto.anfang_am,

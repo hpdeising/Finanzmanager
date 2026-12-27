@@ -9,7 +9,7 @@ import { Haken, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
-import { kontoname, nachMonaten, umsatztitel, type Kategorie, type Konto } from "./texte";
+import { kontotitel, nachMonaten, umsatztitel, type Kategorie, type Konto } from "./texte";
 import { useKategorien } from "./useKategorien";
 import { useKonten } from "./useKonten";
 import { einziger, Eurofeld, useEurobetrag, Vorschlagsliste } from "./Zuordnung";
@@ -36,7 +36,7 @@ function Vorschlagszeile({
   const titel = umsatztitel(u);
   const tag = formatiereDatum(u.buchungstag);
   const neben = [
-    kontoname(konten.find((k) => k.id === u.bankkonto_id)),
+    kontotitel(konten, u.bankkonto_id),
     u.verwendungszweck !== titel && u.verwendungszweck,
   ].filter(Boolean);
   return (

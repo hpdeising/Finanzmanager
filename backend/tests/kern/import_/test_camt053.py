@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.kern.import_ import ImportUngueltigError, Richtung, lies_camt053, lies_schlusssaldo
+from app.kern.import_ import ImportUngueltigError, Richtung, lies_camt053, lies_schlusssalden
 
 
 def eintrag(
@@ -167,16 +167,15 @@ def saldo(betrag: str, ind: str = "CRDT", tag: str | None = "2025-02-28", art: s
     ids=["haben", "soll", "null", "juengster-tag"],
 )
 def test_schlusssaldo(staende: tuple[str, ...], erwartet: tuple[str, date]) -> None:
-    gelesen = lies_schlusssaldo(auszug(*staende, eintrag()))
-    assert gelesen is not None
+    [gelesen] = lies_schlusssalden(auszug(*staende, eintrag()))
     assert (gelesen.betrag, gelesen.tag) == (Decimal(erwartet[0]), erwartet[1])
 
 
 def test_ohne_schlusssaldo() -> None:
-    assert lies_schlusssaldo(auszug(saldo("10.00", art="OPBD"), eintrag())) is None
+    assert lies_schlusssalden(auszug(saldo("10.00", art="OPBD"), eintrag())) == []
 
 
 @pytest.mark.parametrize("stand", [saldo("5.00", tag=None), saldo("5.00", ind="")])
 def test_unvollstaendiger_schlusssaldo(stand: str) -> None:
     with pytest.raises(ImportUngueltigError, match="Schlusssaldo"):
-        lies_schlusssaldo(auszug(stand))
+        lies_schlusssalden(auszug(stand))

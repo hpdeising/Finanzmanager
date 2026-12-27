@@ -7,13 +7,14 @@ kennt keine Akten; die Zuordnung macht das Modul.
 """
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
 from app.kern.geld import als_text, ohne_nullen
+from app.kern.import_.konto import Kontokennung
 
 
 class ImportUngueltigError(ValueError):
@@ -59,6 +60,8 @@ class Umsatz:
     """Stand des Kontos nach diesem Umsatz laut Datei; ein Soll ist negativ (E-76)."""
     waehrung: str | None = None
     """Kürzel nach ISO 4217; ``None``, wenn die Datei keine Währung nennt (E-77)."""
+    konto: Kontokennung = field(default_factory=Kontokennung)
+    """Konto, zu dem der Umsatz laut Datei gehört (E-78)."""
 
     def __post_init__(self) -> None:
         if self.betrag <= 0:

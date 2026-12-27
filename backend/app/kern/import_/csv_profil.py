@@ -14,6 +14,7 @@ from decimal import Decimal
 
 from app.kern.geld import betrag as kanonischer_betrag
 from app.kern.geld import ist_waehrung
+from app.kern.import_.konto import Kontokennung
 from app.kern.import_.umsatz import ImportUngueltigError, Richtung, Umsatz, iban_normiert
 
 
@@ -33,6 +34,8 @@ class CsvProfil:
     """Stand des Kontos nach jedem Umsatz (E-76)."""
     spalte_waehrung: str | None = None
     """Kürzel der Währung nach ISO 4217 in jeder Zeile (E-77)."""
+    spalte_konto: str | None = None
+    """IBAN oder Nummer des eigenen Kontos in jeder Zeile (E-78)."""
     trennzeichen: str = ";"
     kodierung: str = "utf-8"
     datumsformat: str = "%d.%m.%Y"
@@ -58,6 +61,7 @@ class CsvProfil:
             self.spalte_gegen_iban,
             self.spalte_saldo,
             self.spalte_waehrung,
+            self.spalte_konto,
         )
         return pflicht + tuple(s for s in optional if s)
 
@@ -114,6 +118,11 @@ def _umsatz(zeile: dict[str, str | None], profil: CsvProfil, nummer: int) -> Ums
     valuta = _datum(valuta_text, profil, nummer, "Valuta") if valuta_text else None
     betrag = _betrag(wert(profil.spalte_betrag), profil, nummer)
     zweck = " ".join(teil for teil in (wert(s) for s in profil.spalten_verwendungszweck) if teil)
+    waehrung = (
+        _waehrung(wert(profil.spalte_waehrung), profil.spalte_waehrung, nummer)
+        if profil.spalte_waehrung
+        else None
+    )
     return Umsatz(
         buchungstag=buchungstag,
         valuta=valuta,
@@ -123,12 +132,24 @@ def _umsatz(zeile: dict[str, str | None], profil: CsvProfil, nummer: int) -> Ums
         gegen_iban=iban_normiert(wert(profil.spalte_gegen_iban)),
         verwendungszweck=zweck,
         saldo=_saldo(wert(profil.spalte_saldo), profil, nummer),
-        waehrung=(
-            _waehrung(wert(profil.spalte_waehrung), profil.spalte_waehrung, nummer)
-            if profil.spalte_waehrung
-            else None
+        waehrung=waehrung,
+        konto=(
+            _konto(wert(profil.spalte_konto), profil.spalte_konto, nummer, waehrung)
+            if profil.spalte_konto
+            else Kontokennung(waehrung)
         ),
     )
+
+
+def _konto(text: str, spalte: str, nummer: int, waehrung: str | None) -> Kontokennung:
+    """Mit Buchstaben am Anfang ist es eine IBAN, sonst eine Kontonummer."""
+    kennung = iban_normiert(text)
+    if kennung is None:
+        msg = f"Zeile {nummer}: In der Spalte „{spalte}“ fehlt das Konto."
+        raise ImportUngueltigError(msg)
+    if kennung[:2].isalpha():
+        return Kontokennung(waehrung, iban=kennung)
+    return Kontokennung(waehrung, nummer=kennung)
 
 
 def _waehrung(text: str, spalte: str, nummer: int) -> str:

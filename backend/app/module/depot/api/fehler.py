@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 from fastapi import HTTPException, Response, status
 
+from app.kern.import_ import ImportUngueltigError
 from app.kern.ledger import LedgerError
 from app.kern.texte import TextNichtLesbarError
 from app.module.depot.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
@@ -27,5 +28,5 @@ def fachfehler() -> Generator[None]:
         ) from fehler
     except (NichtMoeglichError, TextNichtLesbarError, LedgerError) as fehler:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
-    except EingabeUngueltigError as fehler:
+    except (EingabeUngueltigError, ImportUngueltigError) as fehler:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler

@@ -18,7 +18,7 @@ import { inWaehrung } from "../../kern/waehrungen";
 import { Aufteilung, geprueft, type Teil } from "./Aufteilung";
 import {
   istFremd,
-  kontoname,
+  kontotitel,
   umgerechnet,
   waehlbareKategorien,
   type Kategorie,
@@ -238,7 +238,7 @@ export function Vorschlagsliste({
               <p className="fm-umbruch">
                 {tausch ? "Umtausch" : "Umbuchung"} {abgang ? "auf" : "von"}{" "}
                 <span className="fm-fett">
-                  {kontoname(konten.find((k) => k.id === g.bankkonto_id))}
+                  {kontotitel(konten, g.bankkonto_id)}
                 </span>{" "}
                 am {formatiereDatum(g.buchungstag)}
                 {tausch && <>: {formatiereBetrag(g.betrag, g.waehrung)}</>}

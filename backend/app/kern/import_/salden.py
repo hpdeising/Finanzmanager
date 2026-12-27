@@ -6,11 +6,12 @@ daraus ergibt sich der Stand am Ende jedes Tages. Meldungen nennen die Nummer de
 einen Wert.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
-from app.kern.import_.camt053 import Schlusssaldo, lies_schlusssaldo
+from app.kern.import_.camt053 import Schlusssaldo, lies_schlusssalden
+from app.kern.import_.konto import Kontokennung
 from app.kern.import_.modelle import Format
 from app.kern.import_.umsatz import Richtung, Umsatz
 
@@ -30,16 +31,20 @@ class Dateisalden:
         return self.staende[-1] if self.staende else None
 
 
-def lies_salden(daten: bytes, dateiformat: Format, umsaetze: Sequence[Umsatz]) -> Dateisalden:
-    """Salden einer Datei, deren Umsätze schon gelesen sind.
+def lies_salden(
+    daten: bytes, dateiformat: Format, umsaetze: Sequence[Umsatz]
+) -> Mapping[Kontokennung, Dateisalden]:
+    """Salden einer Datei, deren Umsätze schon gelesen sind, je Konto der Datei (E-78).
 
     Raises:
         ImportUngueltigError: bei einem Schlusssaldo ohne Tag oder Richtung.
     """
     if dateiformat is Format.CSV:
-        return salden_aus_umsaetzen(umsaetze)
-    schluss = lies_schlusssaldo(daten)
-    return Dateisalden(() if schluss is None else (schluss,))
+        je_konto: dict[Kontokennung, list[Umsatz]] = {}
+        for umsatz in umsaetze:
+            je_konto.setdefault(umsatz.konto, []).append(umsatz)
+        return {konto: salden_aus_umsaetzen(liste) for konto, liste in je_konto.items()}
+    return {s.konto: Dateisalden((s,)) for s in lies_schlusssalden(daten)}
 
 
 def salden_aus_umsaetzen(umsaetze: Sequence[Umsatz]) -> Dateisalden:

@@ -24,6 +24,7 @@ from tests.api.test_konten_api import (
     K,
     haushaltssalden,
     importiere,
+    importiert,
     konto,
     neuer_umsatz,
     neues_konto,
@@ -210,7 +211,7 @@ def test_storno_des_umsatzes_loest_die_verknuepfung(
     akte_id = neue_akte(client)
     konto_id = neues_konto(client)
     if weg == "import":
-        lauf = importiere(client, konto_id, auszug(eintrag(betrag="50.00"))).json()["id"]
+        lauf = importiert(importiere(client, konto_id, auszug(eintrag(betrag="50.00"))))
         ziel = umsaetze(client)["umsaetze"][0]["id"]
         pfad, koerper = f"{K}/importe/{lauf}/storno", None
     else:

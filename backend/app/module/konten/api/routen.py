@@ -6,44 +6,28 @@ Antworten mit Daten landen in keinem Zwischenspeicher.
 """
 
 import uuid
-from collections.abc import Generator, Sequence
-from contextlib import contextmanager
+from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Final
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, Query, status
 
 from app.kern.austausch import Blick, Teilzuordnung
-from app.kern.import_ import (
-    Format,
-    ImportUngueltigError,
-    ProfilUnbekanntError,
-    lies_datei,
-    lies_salden,
-    profil,
-)
-from app.kern.ledger import LedgerError
-from app.kern.texte import TextNichtLesbarError
 from app.kern.web.abhaengigkeiten import BlickAbh
 from app.kern.zeit import heute
+from app.module.konten.api.fehler import fachfehler, ohne_zwischenspeicher
 from app.module.konten.api.schemas import (
-    AbweichungAusgabe,
     BankkontoAusgabe,
     BankkontoEingabe,
     BudgetEingabe,
-    Dublettenbestaetigung,
     Dublettenentscheidung,
     GegenumsatzAusgabe,
     GemeinsameKategorie,
-    ImportvorschauAusgabe,
     KategorieAenderung,
     KategorieAusgabe,
     KategorieEingabe,
     KontoAngelegt,
-    KontoimportAusgabe,
-    LagebildAusgabe,
     MonatsuebersichtAusgabe,
     OffenerVorschlag,
     OhneKursAusgabe,
@@ -53,9 +37,9 @@ from app.module.konten.api.schemas import (
     RegelnAngewendet,
     RegelnAnwenden,
     RegelReihenfolge,
-    TagesfrageAusgabe,
     UmbuchungEingabe,
     UmsatzAusgabe,
+    UmsatzAuswahl,
     UmsatzEingabe,
     UmsatzKategorien,
     UmsatzlisteAusgabe,
@@ -63,25 +47,8 @@ from app.module.konten.api.schemas import (
     Umsatzsuche,
     VerknuepfungEingabe,
     Vorschlagssuche,
-    WaehrungPasstNicht,
     ZahlungsvorschlagAusgabe,
     ZuordnungsvorschlaegeAusgabe,
-)
-from app.module.konten.auszug import Auszug
-from app.module.konten.einlesen import (
-    bestaetige_dubletten,
-    importe,
-    lies_ein,
-    nimm_zurueck,
-    uebernimm_stand,
-    zeige_vorschau,
-)
-from app.module.konten.fehler import (
-    EingabeUngueltigError,
-    KeinRechtError,
-    NichtMoeglichError,
-    UnbekanntError,
-    WaehrungPasstNichtError,
 )
 from app.module.konten.kategorien import (
     Kategorieteil,
@@ -116,6 +83,7 @@ from app.module.konten.umsaetze import (
     korrigiere_umsatz,
     lies_umsaetze,
     loese_zuordnung,
+    ordne_als_umschichtung_ein,
     setze_kategorie_fuer,
     setze_kategorien,
     storniere_umsatz,
@@ -133,34 +101,9 @@ from app.module.konten.verknuepfung import (
 )
 
 PFAD: Final = "/api/konten"
-HOECHSTGROESSE: Final = 10 * 1024 * 1024
 
 
-def _ohne_zwischenspeicher(antwort: Response) -> None:
-    antwort.headers["Cache-Control"] = "no-store"
-
-
-router = APIRouter(prefix=PFAD, tags=["konten"], dependencies=[Depends(_ohne_zwischenspeicher)])
-
-
-@contextmanager
-def _fachfehler() -> Generator[None]:
-    """Fachliche Fehler in HTTP-Antworten übersetzen; keine Meldung nennt Namen oder IBANs."""
-    try:
-        yield
-    except UnbekanntError as fehler:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            "Nicht gefunden. Lade die Seite neu.",
-        ) from fehler
-    except KeinRechtError as fehler:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from fehler
-    except (NichtMoeglichError, TextNichtLesbarError) as fehler:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
-    except (EingabeUngueltigError, ImportUngueltigError) as fehler:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
-    except LedgerError as fehler:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
+router = APIRouter(prefix=PFAD, tags=["konten"], dependencies=[Depends(ohne_zwischenspeicher)])
 
 
 # --- Konten -----------------------------------------------------------------------------------
@@ -178,7 +121,7 @@ def liste_konten(blick: BlickAbh) -> list[BankkontoAusgabe]:
 @router.post("/bankkonten", status_code=status.HTTP_201_CREATED)
 def neues_konto(eingabe: BankkontoEingabe, blick: BlickAbh) -> KontoAngelegt:
     """Konto anlegen; es gehört dem, der es anlegt."""
-    with _fachfehler():
+    with fachfehler():
         return KontoAngelegt(
             id=lege_bankkonto_an(
                 blick.session,
@@ -192,7 +135,7 @@ def neues_konto(eingabe: BankkontoEingabe, blick: BlickAbh) -> KontoAngelegt:
 @router.put("/bankkonten/{konto_id}", status_code=status.HTTP_204_NO_CONTENT)
 def aendere_ein_konto(konto_id: uuid.UUID, eingabe: BankkontoEingabe, blick: BlickAbh) -> None:
     """Alle Angaben ersetzen. Mit ``geschlossen_am`` schließt das Konto, ohne öffnet es wieder."""
-    with _fachfehler():
+    with fachfehler():
         aendere_bankkonto(
             blick.session,
             person=blick.person,
@@ -258,7 +201,7 @@ def neuer_umsatz_von_hand(
     konto_id: uuid.UUID, eingabe: UmsatzEingabe, blick: BlickAbh
 ) -> KontoAngelegt:
     """Umsatz erfassen und als Einnahme oder Ausgabe buchen."""
-    with _fachfehler():
+    with fachfehler():
         return KontoAngelegt(
             id=erfasse_umsatz(
                 blick.session,
@@ -276,7 +219,7 @@ def korrigiere_einen_umsatz(
     umsatz_id: uuid.UUID, eingabe: UmsatzEingabe, blick: BlickAbh
 ) -> KontoAngelegt:
     """Umsatz stornieren und mit den neuen Angaben erfassen; liefert die neue ID."""
-    with _fachfehler():
+    with fachfehler():
         return KontoAngelegt(
             id=korrigiere_umsatz(
                 blick.session,
@@ -291,7 +234,7 @@ def korrigiere_einen_umsatz(
 
 @router.post("/umsaetze/{umsatz_id}/storno", status_code=status.HTTP_204_NO_CONTENT)
 def storniere_einen_umsatz(umsatz_id: uuid.UUID, blick: BlickAbh) -> None:
-    with _fachfehler():
+    with fachfehler():
         storniere_umsatz(blick.session, person=blick.person, umsatz_id=umsatz_id)
 
 
@@ -300,7 +243,7 @@ def entscheide_eine_dublette(
     umsatz_id: uuid.UUID, eingabe: Dublettenentscheidung, blick: BlickAbh
 ) -> None:
     """Mögliche Dublette bestätigen oder als eigenen Umsatz buchen (Kap. 8)."""
-    with _fachfehler():
+    with fachfehler():
         entscheide_dublette(
             blick.session,
             person=blick.person,
@@ -311,7 +254,7 @@ def entscheide_eine_dublette(
 
 @router.put("/umsaetze/{umsatz_id}/notiz", status_code=status.HTTP_204_NO_CONTENT)
 def setze_notiz(umsatz_id: uuid.UUID, eingabe: UmsatzNotiz, blick: BlickAbh) -> None:
-    with _fachfehler():
+    with fachfehler():
         aendere_notiz(
             blick.session,
             person=blick.person,
@@ -326,7 +269,7 @@ def setze_kategorien_eines_umsatzes(
     umsatz_id: uuid.UUID, eingabe: UmsatzKategorien, blick: BlickAbh
 ) -> None:
     """Kategorien ersetzen; mehrere teilen den Umsatz auf."""
-    with _fachfehler():
+    with fachfehler():
         setze_kategorien(
             blick.session,
             person=blick.person,
@@ -338,12 +281,22 @@ def setze_kategorien_eines_umsatzes(
 @router.put("/umsaetze/kategorie", status_code=status.HTTP_204_NO_CONTENT)
 def setze_eine_kategorie_fuer_mehrere(eingabe: GemeinsameKategorie, blick: BlickAbh) -> None:
     """Mehreren Umsätzen dieselbe Kategorie geben, ganz oder gar nicht."""
-    with _fachfehler():
+    with fachfehler():
         setze_kategorie_fuer(
             blick.session,
             person=blick.person,
             umsatz_ids=eingabe.umsatz_ids,
             kategorie_id=eingabe.kategorie_id,
+        )
+
+
+@router.put("/umsaetze/umschichtung", status_code=status.HTTP_204_NO_CONTENT)
+def ordne_als_umschichtung(eingabe: UmsatzAuswahl, blick: BlickAbh) -> None:
+    """Umsätze als Geld auf ein oder von einem Konto einordnen, das nicht im Programm steht, alle
+    oder keinen (Kap. 5.10)."""
+    with fachfehler():
+        ordne_als_umschichtung_ein(
+            blick.session, person=blick.person, umsatz_ids=eingabe.umsatz_ids
         )
 
 
@@ -385,7 +338,7 @@ def liste_vorschlaege(blick: BlickAbh) -> list[OffenerVorschlag]:
 @router.get("/umsaetze/{umsatz_id}/vorschlaege")
 def lies_vorschlaege(umsatz_id: uuid.UUID, blick: BlickAbh) -> ZuordnungsvorschlaegeAusgabe:
     """Wozu ein eigener Umsatz gehören könnte, und alles, was von Hand wählbar ist."""
-    with _fachfehler():
+    with fachfehler():
         return _vorschlaege(vorschlaege_fuer(blick, umsatz_id))
 
 
@@ -395,7 +348,7 @@ def lies_vorschlaege_mit_euro_betrag(
 ) -> ZuordnungsvorschlaegeAusgabe:
     """Vorschläge zu einem Umsatz in fremder Währung mit dem Betrag laut Abrechnung. Er steht im
     Körper, weil Beträge nicht in Protokolle gehören."""
-    with _fachfehler():
+    with fachfehler():
         return _vorschlaege(vorschlaege_fuer(blick, umsatz_id, eingabe.euro_betrag))
 
 
@@ -412,7 +365,7 @@ def verknuepfe_einen_umsatz(
     umsatz_id: uuid.UUID, eingabe: VerknuepfungEingabe, blick: BlickAbh
 ) -> None:
     """Umsatz bestätigt einem anderen Modul zuordnen, etwa als Zahlung auf eine Akte."""
-    with _fachfehler():
+    with fachfehler():
         verknuepfe_umsatz(
             blick,
             umsatz_id=umsatz_id,
@@ -427,7 +380,7 @@ def bilde_eine_umbuchung(umsatz_id: uuid.UUID, eingabe: UmbuchungEingabe, blick:
     """Zwei eigene Umsätze bestätigt als Umbuchung verknüpfen, bei verschiedenen Währungen als
     Umtausch."""
     gebuehr = eingabe.gebuehr
-    with _fachfehler():
+    with fachfehler():
         bilde_umbuchung(
             blick.session,
             person=blick.person,
@@ -439,8 +392,8 @@ def bilde_eine_umbuchung(umsatz_id: uuid.UUID, eingabe: UmbuchungEingabe, blick:
 
 @router.delete("/umsaetze/{umsatz_id}/zuordnung", status_code=status.HTTP_204_NO_CONTENT)
 def loese_eine_zuordnung(umsatz_id: uuid.UUID, blick: BlickAbh) -> None:
-    """Verknüpfung oder Umbuchung lösen; eine Zahlung im anderen Modul bleibt."""
-    with _fachfehler():
+    """Verknüpfung, Umbuchung oder Umschichtung lösen; eine Zahlung im anderen Modul bleibt."""
+    with fachfehler():
         loese_zuordnung(blick.session, person=blick.person, umsatz_id=umsatz_id)
 
 
@@ -458,7 +411,7 @@ def liste_kategorien(blick: BlickAbh) -> list[KategorieAusgabe]:
 
 @router.post("/kategorien", status_code=status.HTTP_201_CREATED)
 def neue_kategorie(eingabe: KategorieEingabe, blick: BlickAbh) -> KontoAngelegt:
-    with _fachfehler():
+    with fachfehler():
         return KontoAngelegt(
             id=lege_kategorie_an(
                 blick.session,
@@ -474,7 +427,7 @@ def neue_kategorie(eingabe: KategorieEingabe, blick: BlickAbh) -> KontoAngelegt:
 def aendere_eine_kategorie(
     kategorie_id: uuid.UUID, eingabe: KategorieAenderung, blick: BlickAbh
 ) -> None:
-    with _fachfehler():
+    with fachfehler():
         aendere_kategorie(
             blick.session,
             person=blick.person,
@@ -488,14 +441,14 @@ def aendere_eine_kategorie(
 @router.delete("/kategorien/{kategorie_id}", status_code=status.HTTP_204_NO_CONTENT)
 def loesche_eine_kategorie(kategorie_id: uuid.UUID, blick: BlickAbh) -> None:
     """Mit ihren Regeln und Budgets löschen; steht sie an Umsätzen, 409."""
-    with _fachfehler():
+    with fachfehler():
         loesche_kategorie(blick.session, person=blick.person, kategorie_id=kategorie_id)
 
 
 @router.put("/kategorien/{kategorie_id}/budget", status_code=status.HTTP_204_NO_CONTENT)
 def setze_ein_budget(kategorie_id: uuid.UUID, eingabe: BudgetEingabe, blick: BlickAbh) -> None:
     """Monatsbudget ab einem Monat setzen oder beenden; frühere Monate bleiben."""
-    with _fachfehler():
+    with fachfehler():
         setze_budget(
             blick.session,
             person=blick.person,
@@ -516,7 +469,7 @@ def liste_regeln(blick: BlickAbh) -> list[RegelAusgabe]:
 
 @router.post("/regeln", status_code=status.HTTP_201_CREATED)
 def neue_regel(eingabe: RegelEingabe, blick: BlickAbh) -> KontoAngelegt:
-    with _fachfehler():
+    with fachfehler():
         return KontoAngelegt(
             id=lege_regel_an(
                 blick.session,
@@ -529,14 +482,14 @@ def neue_regel(eingabe: RegelEingabe, blick: BlickAbh) -> KontoAngelegt:
 
 @router.put("/regeln/reihenfolge", status_code=status.HTTP_204_NO_CONTENT)
 def ordne_alle_regeln(eingabe: RegelReihenfolge, blick: BlickAbh) -> None:
-    with _fachfehler():
+    with fachfehler():
         ordne_regeln(blick.session, person=blick.person, regel_ids=eingabe.regel_ids)
 
 
 @router.post("/regeln/anwendung")
 def wende_regeln_an(eingabe: RegelnAnwenden, blick: BlickAbh) -> RegelnAngewendet:
-    """Allen passenden Umsätzen ohne Kategorie ihre Kategorie geben, auf Wunsch der Person."""
-    with _fachfehler():
+    """Alle passenden Umsätze ohne Kategorie einordnen, auf Wunsch der Person."""
+    with fachfehler():
         return RegelnAngewendet(
             zugeordnet=wende_an(
                 blick.session,
@@ -549,7 +502,7 @@ def wende_regeln_an(eingabe: RegelnAnwenden, blick: BlickAbh) -> RegelnAngewende
 
 @router.put("/regeln/{regel_id}", status_code=status.HTTP_204_NO_CONTENT)
 def aendere_eine_regel(regel_id: uuid.UUID, eingabe: RegelEingabe, blick: BlickAbh) -> None:
-    with _fachfehler():
+    with fachfehler():
         aendere_regel(
             blick.session,
             person=blick.person,
@@ -561,7 +514,7 @@ def aendere_eine_regel(regel_id: uuid.UUID, eingabe: RegelEingabe, blick: BlickA
 
 @router.delete("/regeln/{regel_id}", status_code=status.HTTP_204_NO_CONTENT)
 def loesche_eine_regel(regel_id: uuid.UUID, blick: BlickAbh) -> None:
-    with _fachfehler():
+    with fachfehler():
         loesche_regel(blick.session, person=blick.person, regel_id=regel_id)
 
 
@@ -578,155 +531,3 @@ def lies_monat(
             )
         )
     )
-
-
-# --- Importe ----------------------------------------------------------------------------------
-
-
-def _auszug(
-    daten: Annotated[bytes, Body(media_type="application/octet-stream")],
-    blick: BlickAbh,
-    dateiformat: Annotated[Format, Query()],
-    profil_id: Annotated[uuid.UUID | None, Query(description="Nur bei CSV")] = None,
-    im_stand_enthalten: Annotated[
-        bool | None,
-        Query(description="Antwort auf die Frage der Vorschau zum Tag des bekannten Stands"),
-    ] = None,
-    stand_uebernehmen: Annotated[
-        bool, Query(description="Schlusssaldo der Datei als bekannten Stand eintragen")
-    ] = False,
-) -> Auszug:
-    """Hochgeladene Datei lesen, nur im Speicher."""
-    if len(daten) > HOECHSTGROESSE:
-        raise HTTPException(
-            status.HTTP_413_CONTENT_TOO_LARGE,
-            "Die Datei ist größer als 10 MiB. Teile den Zeitraum auf mehrere Dateien auf.",
-        )
-    if (dateiformat is Format.CSV) != (profil_id is not None):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Wähle für eine CSV-Datei ein CSV-Profil, für CAMT.053 keins.",
-        )
-    gewaehlt = None
-    if profil_id is not None:
-        try:
-            gewaehlt = profil(blick.session, blick.person.haushalt_id, profil_id)
-        except ProfilUnbekanntError as fehler:
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND,
-                "Das CSV-Profil gibt es nicht mehr. Wähle ein anderes.",
-            ) from fehler
-    with _fachfehler():
-        umsaetze = lies_datei(daten, dateiformat, gewaehlt)
-        return Auszug(
-            umsaetze=umsaetze,
-            dateiformat=dateiformat,
-            salden=lies_salden(daten, dateiformat, umsaetze),
-            im_stand_enthalten=im_stand_enthalten,
-            stand_uebernehmen=stand_uebernehmen,
-        )
-
-
-AuszugAbh = Annotated[Auszug, Depends(_auszug)]
-
-
-@router.post("/bankkonten/{konto_id}/importe", status_code=status.HTTP_201_CREATED)
-def importiere_auszug(konto_id: uuid.UUID, auszug: AuszugAbh, blick: BlickAbh) -> KontoAngelegt:
-    """Kontoauszug einlesen: Alle Zeilen werden Umsätze, die Datei wird nicht aufbewahrt."""
-    with _fachfehler():
-        return KontoAngelegt(
-            id=lies_ein(
-                blick.session,
-                person=blick.person,
-                bund=blick.bund,
-                konto_id=konto_id,
-                auszug=auszug,
-            )
-        )
-
-
-@router.post(
-    "/bankkonten/{konto_id}/importe/vorschau",
-    response_model=ImportvorschauAusgabe,
-    responses={status.HTTP_409_CONFLICT: {"model": WaehrungPasstNicht}},
-)
-def zeige_importvorschau(
-    konto_id: uuid.UUID, auszug: AuszugAbh, blick: BlickAbh
-) -> ImportvorschauAusgabe | JSONResponse:
-    """Was das Einlesen ändern würde: Zeitraum, Beginn, Anfangsbestand, Stand heute und der
-    Vergleich mit den Salden der Datei. Gespeichert wird nichts.
-
-    Passt die Währung der Datei nicht, nennt die Antwort sie, damit die Oberfläche ein Konto in
-    dieser Währung anbieten kann.
-    """
-    try:
-        with _fachfehler():
-            plan = zeige_vorschau(
-                blick.session,
-                person=blick.person,
-                bund=blick.bund,
-                konto_id=konto_id,
-                auszug=auszug,
-            )
-    except HTTPException as fehler:
-        if not isinstance(fehler.__cause__, WaehrungPasstNichtError):
-            raise
-        antwort = WaehrungPasstNicht(
-            detail=str(fehler.__cause__), waehrungen=list(fehler.__cause__.waehrungen)
-        )
-        return JSONResponse(
-            antwort.model_dump(), status.HTTP_409_CONFLICT, {"Cache-Control": "no-store"}
-        )
-    schluss = auszug.salden.schlusssaldo
-    return ImportvorschauAusgabe(
-        waehrung=plan.waehrung,
-        zeilen=len(plan.zeilen),
-        moegliche_dubletten=plan.moegliche_dubletten,
-        von=plan.von,
-        bis=plan.bis,
-        vorher=LagebildAusgabe.model_validate(plan.vorher),
-        nachher=LagebildAusgabe.model_validate(plan.nachher),
-        frage=None if plan.frage is None else TagesfrageAusgabe.model_validate(plan.frage),
-        schlusssaldo=None if schluss is None else schluss.betrag,
-        schlusssaldo_am=None if schluss is None else schluss.tag,
-        abweichung=(
-            None if plan.abweichung is None else AbweichungAusgabe.model_validate(plan.abweichung)
-        ),
-        saldo_hinweis=auszug.salden.hinweis,
-    )
-
-
-@router.get("/bankkonten/{konto_id}/importe")
-def liste_importe(konto_id: uuid.UUID, blick: BlickAbh) -> list[KontoimportAusgabe]:
-    """Importe des Kontos mit dem Vergleich von Schlusssaldo und berechnetem Stand."""
-    with _fachfehler():
-        return [
-            KontoimportAusgabe.model_validate(asdict(i))
-            for i in importe(blick.session, person=blick.person, konto_id=konto_id)
-        ]
-
-
-@router.post("/importe/{import_id}/dubletten", status_code=status.HTTP_204_NO_CONTENT)
-def bestaetige_die_dubletten(
-    import_id: uuid.UUID, eingabe: Dublettenbestaetigung, blick: BlickAbh
-) -> None:
-    """Zeilen, die einem Umsatz aus einem anderen Import gleichen, zusammen als doppelt
-    bestätigen (Kap. 8)."""
-    with _fachfehler():
-        bestaetige_dubletten(
-            blick.session, person=blick.person, import_id=import_id, anzahl=eingabe.anzahl
-        )
-
-
-@router.post("/importe/{import_id}/storno", status_code=status.HTTP_204_NO_CONTENT)
-def nimm_einen_import_zurueck(import_id: uuid.UUID, blick: BlickAbh) -> None:
-    """Alle Umsätze eines Imports stornieren."""
-    with _fachfehler():
-        nimm_zurueck(blick.session, person=blick.person, import_id=import_id)
-
-
-@router.post("/importe/{import_id}/stand", status_code=status.HTTP_204_NO_CONTENT)
-def uebernimm_den_stand(import_id: uuid.UUID, blick: BlickAbh) -> None:
-    """Schlusssaldo eines Imports als bekannten Stand des Kontos eintragen (Kap. 8, E-76)."""
-    with _fachfehler():
-        uebernimm_stand(blick.session, person=blick.person, import_id=import_id)

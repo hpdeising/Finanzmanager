@@ -16,11 +16,12 @@ from enum import StrEnum
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.kern.import_ import Fehlerzeile, baue_merkmale, pruefe_kein_excel
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.zeit import heute
 from app.module.depot.auszug import VORLAGEN
 from app.module.depot.auszug.kuerzel import zuordnungen
-from app.module.depot.auszug.vorlage import Auszugszeile, Fehlerzeile, pruefe_datei
+from app.module.depot.auszug.vorlage import Auszugszeile
 from app.module.depot.bestand import (
     NULL,
     BestandUeberschrittenError,
@@ -33,7 +34,7 @@ from app.module.depot.db import Auszugsvorlage, DepotVorgang
 from app.module.depot.depots import erfasse_vorgaenge, offenes_depot
 from app.module.depot.fehler import EingabeUngueltigError, NichtMoeglichError
 from app.module.depot.inhalt import Wertpapier, als_vorgang, merkmal_von, wertpapiere
-from app.module.depot.merkmal import Platz, baue_alle, ordne, zeitpunkt
+from app.module.depot.merkmal import Platz, ordne, zeitpunkt
 
 
 class Auszugsstand(StrEnum):
@@ -104,9 +105,9 @@ def erkenne(daten: bytes) -> Auszugsvorlage | None:
     """Vorlage, deren Kopfzeile die Datei hat.
 
     Raises:
-        EingabeUngueltigError: bei einer Excel-Datei.
+        ImportUngueltigError: bei einer Excel-Datei.
     """
-    pruefe_datei(daten)
+    pruefe_kein_excel(daten)
     return next((name for name, vorlage in VORLAGEN.items() if vorlage.passt(daten)), None)
 
 
@@ -163,7 +164,7 @@ def _lies(
     )
     zeilen: list[Vorschauzeile] = []
     for zeile, merkmal in zip(
-        gelesen, baue_alle(vorlage.value, (z.merkmal for z in gelesen)), strict=True
+        gelesen, baue_merkmale(vorlage.value, (z.merkmal for z in gelesen)), strict=True
     ):
         papier = zugeordnet.get(zeile.kuerzel)
         schluessel = _dublettenschluessel(

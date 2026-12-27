@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
-import { DOPPELT, EINKAUF, FREMD, GIRO, MIETE, STROM } from "./testkonten";
+import { DOPPELT, EINKAUF, FREMD, GIRO, MIETE, STROM, TOPF } from "./testkonten";
 import { Umsaetze } from "./Umsaetze";
 
 afterEach(() => {
@@ -257,7 +257,7 @@ describe("Umsaetze", () => {
     expect(within(formular).getByText("2 ausgewählt")).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
     fireEvent.submit(formular);
-    expect(await within(formular).findByText("Wähle eine Kategorie.")).toBeTruthy();
+    expect(await within(formular).findByText("Wähle, was mit den Umsätzen geschehen soll.")).toBeTruthy();
     fireEvent.change(within(formular).getByRole("combobox"), { target: { value: MIETE.id } });
     fireEvent.submit(formular);
     await waitFor(async () =>
@@ -306,6 +306,107 @@ describe("Umsaetze", () => {
       expect(await koerper(attrappe, "/api/konten/umsaetze/kategorie")).toEqual([
         { umsatz_ids: [EINKAUF.id], kategorie_id: MIETE.id },
       ]),
+    );
+  });
+
+  it("ordnet als Umschichtung ein und bietet auch dafür eine Regel an", async () => {
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [GIRO],
+      "/api/konten/kategorien": [STROM],
+      [SUCHE]: liste([EINKAUF]),
+      "/api/konten/umsaetze/umschichtung": LEER,
+      "POST /api/konten/regeln": { id: "regel" },
+      "GET /api/konten/regeln": [],
+    });
+    const { container } = render(<Umsaetze />);
+    fireEvent.change(await screen.findByRole("combobox", { name: /^Kategorie: / }), {
+      target: { value: "umschichtung" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Für „Beispielmarkt“ immer verwenden" }),
+    );
+    expect(await koerper(attrappe, "/api/konten/umsaetze/umschichtung")).toEqual([
+      { umsatz_ids: [EINKAUF.id] },
+    ]);
+    expect(screen.queryByRole("combobox", { name: /^Kategorie: / })).toBeNull();
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.submit(screen.getByRole("form", { name: "Regel" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "/api/konten/regeln")).toEqual([
+        { kategorie_id: null, suchtext: "Beispielmarkt", sucht_in: "gegenueber" },
+      ]),
+    );
+  });
+
+  it("übernimmt einen Vorschlag für eine Umschichtung", async () => {
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [GIRO],
+      "/api/konten/kategorien": [STROM],
+      [SUCHE]: liste([{ ...EINKAUF, vorschlag: { kategorie_id: null, name: null } }]),
+      "/api/konten/umsaetze/umschichtung": LEER,
+    });
+    render(<Umsaetze />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Vorschlag „Umschichtung“/ }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, "/api/konten/umsaetze/umschichtung")).toHaveLength(1),
+    );
+    // Die Regel gibt es schon.
+    expect(screen.queryByRole("button", { name: /immer verwenden/ })).toBeNull();
+  });
+
+  it("verschiebt Umsätze in einen Topf, auch Umbuchungen", async () => {
+    const umbuchung = {
+      ...EINKAUF,
+      id: "u",
+      zuordnung: { art: "umbuchung", verknuepft: [], gegenkonto_id: TOPF.id, umtausch: null },
+    };
+    const pfad = `/api/konten/bankkonten/${TOPF.id}/verschiebung`;
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [GIRO, TOPF],
+      "/api/konten/kategorien": [STROM],
+      [SUCHE]: liste([EINKAUF, umbuchung]),
+      [pfad]: { verschoben: 2 },
+    });
+    const { container } = render(<Umsaetze />);
+    // Ein Topf steht mit dem Namen seines Kontos da.
+    expect(await screen.findByText("Umbuchung: Alltag: Notgroschen")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/^Alle auf dieser Seite/));
+    const formular = screen.getByRole("form", { name: "Ausgewählte Umsätze" });
+    const wahl = within(formular).getByRole<HTMLSelectElement>("combobox");
+    expect([...wahl.options].map((o) => o.text)).toEqual(["Topf wählen", "Notgroschen"]);
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.change(wahl, { target: { value: `topf:${TOPF.id}` } });
+    fireEvent.submit(formular);
+    await waitFor(async () =>
+      expect(await koerper(attrappe, pfad)).toEqual([{ umsatz_ids: [EINKAUF.id, "u"] }]),
+    );
+  });
+
+  it("verschiebt einen einzelnen Umsatz zurück und nennt Beginn und Gebühr", async () => {
+    const pfad = `/api/konten/bankkonten/${GIRO.id}/verschiebung`;
+    const imTopf = {
+      ...EINKAUF,
+      bankkonto_id: TOPF.id,
+      begonnen_am: "2026-02-01",
+      gebuehr: "2.50",
+    };
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [GIRO, TOPF],
+      "/api/konten/kategorien": [],
+      [SUCHE]: liste([imTopf]),
+      [pfad]: { verschoben: 1 },
+    });
+    render(<Umsaetze />);
+    fireEvent.click(await screen.findByRole("button", { name: "Beispielmarkt" }));
+    const angaben = [...document.querySelectorAll("dl > div")].map((z) => z.textContent);
+    expect(angaben).toContain("Begonnen am01.02.2026");
+    expect(angaben).toContain("Gebühr2,50\u00a0€, im Betrag schon abgezogen");
+    expect(angaben).toContain("KontoAlltag: Notgroschen");
+    fireEvent.click(screen.getByRole("button", { name: "In einen Topf verschieben" }));
+    fireEvent.change(screen.getByLabelText("Topf"), { target: { value: GIRO.id } });
+    fireEvent.submit(screen.getByRole("form", { name: "Verschieben" }));
+    await waitFor(async () =>
+      expect(await koerper(attrappe, pfad)).toEqual([{ umsatz_ids: [EINKAUF.id] }]),
     );
   });
 

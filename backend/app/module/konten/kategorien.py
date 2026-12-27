@@ -4,9 +4,9 @@
 Kategorien, Regeln und Budgets gehören der Person, die sie anlegt; niemand sonst ändert sie. Wer
 ein für alle sichtbares Konto mitliest, sieht an dessen Umsätzen auch die Namen der Kategorien.
 
-Eine Kategorie ist eine Angabe am Umsatz und ändert keine Buchung. Regeln schlagen nur vor; für
-alle passenden Umsätze wirken sie auf ausdrücklichen Wunsch. Alle Funktionen schreiben ohne
-Commit.
+Eine Kategorie ist eine Angabe am Umsatz und ändert keine Buchung; eine Umschichtung bucht neu
+(Kap. 5.10, E-78). Regeln schlagen nur vor; für alle passenden Umsätze wirken sie auf ausdrücklichen
+Wunsch. Alle Funktionen schreiben ohne Commit.
 """
 
 import uuid
@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
+from app.module.konten.buchung import Weise
 from app.module.konten.db import (
     KATEGORIE,
     NAME_LAENGE,
@@ -37,6 +38,7 @@ from app.module.konten.db import (
     UmsatzZeile,
 )
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
+from app.module.konten.zeilen import Buchungsauftrag, buche_zeilen, konten_von
 
 # Änderbare Vorgabe (E-68); sie entsteht mit dem ersten Konto einer Person.
 GRUNDAUSSTATTUNG: Final[tuple[tuple[Kategorierichtung, str], ...]] = (
@@ -84,7 +86,8 @@ class Regelangaben:
     EingabeUngueltigError: wenn der Suchtext fehlt oder zu lang ist.
     """
 
-    kategorie_id: uuid.UUID
+    kategorie_id: uuid.UUID | None
+    """``None`` heißt: Umschichtung (Kap. 5.10, Nummer 16)."""
     suchtext: str = field(repr=False)
     sucht_in: Suchfeld = Suchfeld.BEIDES
 
@@ -99,13 +102,13 @@ class Regelangaben:
 @dataclass(frozen=True, slots=True)
 class Regeldaten:
     id: uuid.UUID
-    kategorie_id: uuid.UUID
+    kategorie_id: uuid.UUID | None
     suchtext: str | None
     nicht_lesbar: bool
     sucht_in: Suchfeld
     reihenfolge: int
     treffer: int
-    """Umsätze ohne Kategorie, denen diese Regel jetzt ihre Kategorie gäbe."""
+    """Umsätze ohne Kategorie, die diese Regel jetzt einordnen würde."""
 
 
 # --- Kategorien -------------------------------------------------------------------------------
@@ -179,6 +182,25 @@ def eigene_kategorie(session: Session, person: Person, kategorie_id: uuid.UUID) 
     if zeile is None or zeile.eigentuemer_id != person.benutzer_id:
         raise UnbekanntError(str(kategorie_id))
     return zeile
+
+
+GEBUEHREN: Final = "Gebühren und Steuern"
+
+
+def gebuehrenkategorie(
+    session: Session, *, person: Person, bund: Schluesselbund
+) -> uuid.UUID | None:
+    """Kategorie für die Gebühr eines Umtauschs, wenn die Person sie so noch hat (Kap. 8)."""
+    return next(
+        (
+            k.id
+            for k in _eigene(session, person)
+            if k.richtung == Kategorierichtung.AUSGABE.value
+            and not k.ausgeblendet
+            and _name(bund, k) == GEBUEHREN
+        ),
+        None,
+    )
 
 
 def lege_kategorie_an(
@@ -319,7 +341,10 @@ def ordne_zu(
         )
         raise NichtMoeglichError(msg)
     if session.scalar(select(exists().where(UmsatzZeile.id == zeile.id, zugeordnet()))):
-        msg = "Eine Zahlung oder Umbuchung hat keine Kategorie. Löse zuerst die Zuordnung."
+        msg = (
+            "Eine Zahlung, Umbuchung oder Umschichtung hat keine Kategorie. Löse zuerst die"
+            " Zuordnung."
+        )
         raise NichtMoeglichError(msg)
     if len({t.kategorie_id for t in teile}) != len(teile):
         msg = "Eine Kategorie steht doppelt an diesem Umsatz. Fasse ihre Teile zusammen."
@@ -387,8 +412,9 @@ def sperre_eigene_konten(session: Session, person: Person) -> None:
 @dataclass(frozen=True, slots=True)
 class _Regel:
     id: uuid.UUID
-    kategorie_id: uuid.UUID
-    richtung: Kategorierichtung
+    kategorie_id: uuid.UUID | None
+    richtung: Kategorierichtung | None
+    """``None`` bei einer Umschichtung: Sie gilt für beide Richtungen."""
     suchtext: str = field(repr=False)
     sucht_in: Suchfeld
 
@@ -404,7 +430,7 @@ class Regelwerk:
         zweck = _vergleichbar(texte["verwendungszweck"])
         richtung = richtung_von(betrag)
         for regel in self._regeln:
-            if regel.richtung is not richtung:
+            if regel.richtung not in (None, richtung):
                 continue
             if regel.sucht_in is not Suchfeld.ZWECK and regel.suchtext in gegenueber:
                 return regel
@@ -431,14 +457,18 @@ def regelwerk(session: Session, *, person: Person, bund: Schluesselbund) -> Rege
     regeln: list[_Regel] = []
     for zeile in _regelzeilen(session, person):
         text = lies_texte(bund, REGEL, zeile)["suchtext"]
-        kategorie = kategorien.get(zeile.kategorie_id)
-        if kategorie is None or text is None or text is NICHT_LESBAR:
+        if text is None or text is NICHT_LESBAR:
             continue
+        richtung = None
+        if zeile.kategorie_id is not None:
+            if zeile.kategorie_id not in kategorien:
+                continue
+            richtung = Kategorierichtung(kategorien[zeile.kategorie_id].richtung)
         regeln.append(
             _Regel(
                 zeile.id,
                 zeile.kategorie_id,
-                Kategorierichtung(kategorie.richtung),
+                richtung,
                 _vergleichbar(text),
                 Suchfeld(zeile.sucht_in),
             )
@@ -467,7 +497,7 @@ def mit_gebuehr_in(kategorie_id: uuid.UUID) -> ColumnElement[bool]:
 
 def zugeordnet() -> ColumnElement[bool]:
     """Bedingung für ``UmsatzZeile``: weder Einnahme noch Ausgabe."""
-    return or_(verknuepft(), umgebucht())
+    return or_(verknuepft(), umgebucht(), UmsatzZeile.umgeschichtet.is_(True))
 
 
 def ohne_kategorie() -> ColumnElement[bool]:
@@ -529,7 +559,7 @@ def lege_regel_an(
     Raises:
         UnbekanntError: wenn die Kategorie der Person nicht gehört.
     """
-    eigene_kategorie(session, person, angaben.kategorie_id)
+    _pruefe_kategorie(session, person, angaben)
     letzte = session.scalar(
         select(func.max(Kategorieregel.reihenfolge)).where(
             Kategorieregel.eigentuemer_id == person.benutzer_id
@@ -543,6 +573,11 @@ def lege_regel_an(
     )
     _schreibe_regel(session, bund, zeile, angaben)
     return zeile.id
+
+
+def _pruefe_kategorie(session: Session, person: Person, angaben: Regelangaben) -> None:
+    if angaben.kategorie_id is not None:
+        eigene_kategorie(session, person, angaben.kategorie_id)
 
 
 def _schreibe_regel(
@@ -572,7 +607,7 @@ def aendere_regel(
 ) -> None:
     """Raises: UnbekanntError: wenn Regel oder Kategorie der Person nicht gehört."""
     zeile = _eigene_regel(session, person, regel_id)
-    eigene_kategorie(session, person, angaben.kategorie_id)
+    _pruefe_kategorie(session, person, angaben)
     _schreibe_regel(session, bund, zeile, angaben)
 
 
@@ -604,7 +639,8 @@ def loesche_regel(session: Session, *, person: Person, regel_id: uuid.UUID) -> N
 def wende_an(
     session: Session, *, person: Person, bund: Schluesselbund, regel_id: uuid.UUID | None = None
 ) -> int:
-    """Kategorien nach den Regeln zuordnen, nur an Umsätzen ohne Kategorie. Liefert die Zahl.
+    """Umsätze ohne Kategorie nach den Regeln einordnen, in eine Kategorie oder als Umschichtung.
+    Liefert die Zahl.
 
     Mit ``regel_id`` nur die Umsätze, für die diese Regel als erste passt.
 
@@ -622,6 +658,17 @@ def wende_an(
     session.add_all(
         UmsatzKategorie(umsatz_id=z.id, kategorie_id=r.kategorie_id, betrag=z.betrag)
         for z, r in treffer
+        if r.kategorie_id is not None
     )
     session.flush()
+    schichte_um(session, [z for z, r in treffer if r.kategorie_id is None])
     return len(treffer)
+
+
+def schichte_um(session: Session, zeilen: Sequence[UmsatzZeile]) -> None:
+    """Freie gebuchte Umsätze als Umschichtung einordnen (Kap. 5.10, Nummer 15); ihre Konten sind
+    gesperrt."""
+    konten = konten_von(session, zeilen)
+    buche_zeilen(
+        session, [Buchungsauftrag(konten[z.bankkonto_id], z, Weise.UMSCHICHTUNG) for z in zeilen]
+    )

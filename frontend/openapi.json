@@ -1162,6 +1162,18 @@
         "title": "AufteilungEingabe",
         "type": "object"
       },
+      "Auslassungsgrund": {
+        "description": "Warum die Datei Zeilen enthält, aus denen kein Umsatz wird.",
+        "enum": [
+          "ausstehend",
+          "storniert",
+          "ohne_betrag",
+          "unbekanntes_produkt",
+          "unbekannter_status"
+        ],
+        "title": "Auslassungsgrund",
+        "type": "string"
+      },
       "AuslesenBeginn": {
         "description": "Erstes Ereignis: Das Dokument wird vorbereitet.",
         "properties": {
@@ -1902,6 +1914,16 @@
         "title": "AuszugsfehlerAusgabe",
         "type": "object"
       },
+      "Auszugsformat": {
+        "description": "Wie eine Datei gelesen wurde: allgemeines Format oder Vorlage einer Bank.",
+        "enum": [
+          "csv",
+          "camt053",
+          "revolut"
+        ],
+        "title": "Auszugsformat",
+        "type": "string"
+      },
       "AuszugskuerzelAusgabe": {
         "properties": {
           "kuerzel": {
@@ -2200,6 +2222,18 @@
             ],
             "title": "Geschlossen Am"
           },
+          "hauptkonto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hauptkonto Id"
+          },
           "iban": {
             "anyOf": [
               {
@@ -2262,6 +2296,37 @@
             "title": "Stand",
             "type": "string"
           },
+          "stand_mit_toepfen": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kontostand der Bank bei einem Konto mit Töpfen; ``stand`` ist dann, was zu keinem gehört.",
+            "title": "Stand Mit Toepfen"
+          },
+          "summe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GruppensummeAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur an einem Konto, unter dem andere stehen."
+          },
+          "topf": {
+            "title": "Topf",
+            "type": "boolean"
+          },
           "umrechnung": {
             "anyOf": [
               {
@@ -2297,7 +2362,11 @@
           "stand",
           "umrechnung",
           "moegliche_dubletten",
-          "letzter_umsatz_am"
+          "letzter_umsatz_am",
+          "hauptkonto_id",
+          "topf",
+          "stand_mit_toepfen",
+          "summe"
         ],
         "title": "BankkontoAusgabe",
         "type": "object"
@@ -2361,6 +2430,19 @@
             ],
             "title": "Geschlossen Am"
           },
+          "hauptkonto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Macht es zum Unterkonto; bei einem Topf das Konto darüber.",
+            "title": "Hauptkonto Id"
+          },
           "iban": {
             "anyOf": [
               {
@@ -2383,6 +2465,12 @@
             "default": false,
             "description": "Für alle im Haushalt sichtbar; ändern darf nur der Eigentümer.",
             "title": "Sichtbar",
+            "type": "boolean"
+          },
+          "topf": {
+            "default": false,
+            "description": "Die Bank zählt sein Geld im Stand des Kontos darüber mit.",
+            "title": "Topf",
             "type": "boolean"
           },
           "waehrung": {
@@ -3605,6 +3693,18 @@
             ],
             "title": "Spalte Gegen Name"
           },
+          "spalte_konto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IBAN oder Nummer des eigenen Kontos (E-78).",
+            "title": "Spalte Konto"
+          },
           "spalte_saldo": {
             "anyOf": [
               {
@@ -3742,6 +3842,18 @@
               }
             ],
             "title": "Spalte Gegen Name"
+          },
+          "spalte_konto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IBAN oder Nummer des eigenen Kontos (E-78).",
+            "title": "Spalte Konto"
           },
           "spalte_saldo": {
             "anyOf": [
@@ -5181,6 +5293,39 @@
         "title": "EigenerKursEingabe",
         "type": "object"
       },
+      "EingelesenesKonto": {
+        "properties": {
+          "import_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt ohne neue Umsätze.",
+            "title": "Import Id"
+          },
+          "konto_id": {
+            "format": "uuid",
+            "title": "Konto Id",
+            "type": "string"
+          },
+          "nummer": {
+            "title": "Nummer",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nummer",
+          "konto_id",
+          "import_id"
+        ],
+        "title": "EingelesenesKonto",
+        "type": "object"
+      },
       "EinladungAusgabe": {
         "properties": {
           "angelegt_am": {
@@ -5429,6 +5574,101 @@
           "zeichen"
         ],
         "title": "EmpfaengervorschlagAusgabe",
+        "type": "object"
+      },
+      "EntscheidungEingabe": {
+        "additionalProperties": false,
+        "description": "Was mit einem Konto oder Topf der Datei geschieht. Ohne ``wahl`` gilt der Vorschlag.",
+        "properties": {
+          "im_stand_enthalten": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Antwort auf die Frage zum Tag des bekannten Stands.",
+            "title": "Im Stand Enthalten"
+          },
+          "konto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei ``vorhanden``.",
+            "title": "Konto Id"
+          },
+          "mit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei ``zusammen`` der andere Topf.",
+            "title": "Mit"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei ``neu``.",
+            "title": "Name"
+          },
+          "nummer": {
+            "description": "Aus der Vorschau.",
+            "title": "Nummer",
+            "type": "integer"
+          },
+          "stand_uebernehmen": {
+            "default": false,
+            "description": "Schlusssaldo der Datei als bekannten Stand eintragen.",
+            "title": "Stand Uebernehmen",
+            "type": "boolean"
+          },
+          "waehrung": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei ``neu``, wenn die Datei keine nennt.",
+            "title": "Waehrung"
+          },
+          "wahl": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Wahl"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "nummer"
+        ],
+        "title": "EntscheidungEingabe",
         "type": "object"
       },
       "EreignisAusgabe": {
@@ -6110,6 +6350,25 @@
           "ereignis_id"
         ],
         "title": "FehlendeAngabeAusgabe",
+        "type": "object"
+      },
+      "FehlerzeileAusgabe": {
+        "properties": {
+          "fehler": {
+            "title": "Fehler",
+            "type": "string"
+          },
+          "nummer": {
+            "description": "Nummer der Zeile in der Datei.",
+            "title": "Nummer",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nummer",
+          "fehler"
+        ],
+        "title": "FehlerzeileAusgabe",
         "type": "object"
       },
       "FeldAusgabe": {
@@ -8845,6 +9104,40 @@
         "title": "Gruppe",
         "type": "string"
       },
+      "GruppensummeAusgabe": {
+        "description": "Stand eines Kontos mit allem, was darunter steht.",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "umgerechnet": {
+            "title": "Umgerechnet",
+            "type": "boolean"
+          },
+          "unvollstaendig": {
+            "description": "Für mindestens eines fehlt der Wechselkurs.",
+            "title": "Unvollstaendig",
+            "type": "boolean"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "betrag",
+          "waehrung",
+          "umgerechnet",
+          "unvollstaendig"
+        ],
+        "title": "GruppensummeAusgabe",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -8966,115 +9259,6 @@
           "vormonat"
         ],
         "title": "HerkunftszeileAusgabe",
-        "type": "object"
-      },
-      "ImportvorschauAusgabe": {
-        "description": "Was das Einlesen dieser Datei ändern würde; gespeichert ist nichts (Kap. 8, E-76).",
-        "properties": {
-          "abweichung": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AbweichungAusgabe"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "bis": {
-            "format": "date",
-            "title": "Bis",
-            "type": "string"
-          },
-          "frage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TagesfrageAusgabe"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "moegliche_dubletten": {
-            "title": "Moegliche Dubletten",
-            "type": "integer"
-          },
-          "nachher": {
-            "$ref": "#/components/schemas/LagebildAusgabe"
-          },
-          "saldo_hinweis": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Warum Salden der Datei nicht zählen.",
-            "title": "Saldo Hinweis"
-          },
-          "schlusssaldo": {
-            "anyOf": [
-              {
-                "examples": [
-                  "125.30"
-                ],
-                "pattern": "^-?\\d+(\\.\\d+)?$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Schlusssaldo"
-          },
-          "schlusssaldo_am": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Schlusssaldo Am"
-          },
-          "von": {
-            "format": "date",
-            "title": "Von",
-            "type": "string"
-          },
-          "vorher": {
-            "$ref": "#/components/schemas/LagebildAusgabe"
-          },
-          "waehrung": {
-            "description": "Währung des Kontos und aller Beträge hier.",
-            "title": "Waehrung",
-            "type": "string"
-          },
-          "zeilen": {
-            "title": "Zeilen",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "waehrung",
-          "zeilen",
-          "moegliche_dubletten",
-          "von",
-          "bis",
-          "vorher",
-          "nachher",
-          "frage",
-          "schlusssaldo",
-          "schlusssaldo_am",
-          "abweichung",
-          "saldo_hinweis"
-        ],
-        "title": "ImportvorschauAusgabe",
         "type": "object"
       },
       "Info": {
@@ -9235,9 +9419,17 @@
       "KategorievorschlagAusgabe": {
         "properties": {
           "kategorie_id": {
-            "format": "uuid",
-            "title": "Kategorie Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null heißt Umschichtung.",
+            "title": "Kategorie Id"
           },
           "name": {
             "anyOf": [
@@ -9270,6 +9462,306 @@
           "id"
         ],
         "title": "KontoAngelegt",
+        "type": "object"
+      },
+      "KontoVorschau": {
+        "description": "Ein Konto der Datei.",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Kontotyp"
+          },
+          "in_datei": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Produkt, IBAN oder Kontonummer laut Datei.",
+            "title": "In Datei"
+          },
+          "konto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vorhandenes Konto.",
+            "title": "Konto Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nummer": {
+            "title": "Nummer",
+            "type": "integer"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KontoplanAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt bei einem ausgelassenen Konto."
+          },
+          "unter_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wird Unterkonto dieses Kontos.",
+            "title": "Unter Id"
+          },
+          "unter_nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wird Unterkonto dieses neuen Kontos.",
+            "title": "Unter Nummer"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          },
+          "waehrung_waehlbar": {
+            "description": "Die Datei nennt keine Währung.",
+            "title": "Waehrung Waehlbar",
+            "type": "boolean"
+          },
+          "wahl": {
+            "$ref": "#/components/schemas/Wahl"
+          },
+          "weg": {
+            "$ref": "#/components/schemas/Weg"
+          },
+          "zeilen": {
+            "title": "Zeilen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nummer",
+          "in_datei",
+          "waehrung",
+          "waehrung_waehlbar",
+          "weg",
+          "wahl",
+          "konto_id",
+          "name",
+          "art",
+          "unter_nummer",
+          "unter_id",
+          "zeilen",
+          "plan"
+        ],
+        "title": "KontoVorschau",
+        "type": "object"
+      },
+      "KontoauszugEingabe": {
+        "additionalProperties": false,
+        "description": "Der Server liest die Datei nur im Speicher; sie geht bei jedem Schritt mit.",
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt der Datei.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          },
+          "entscheidungen": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EntscheidungEingabe"
+            },
+            "maxItems": 1000,
+            "title": "Entscheidungen",
+            "type": "array"
+          },
+          "konto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Konto, von dem aus die Person einliest.",
+            "title": "Konto Id"
+          },
+          "nochmal": {
+            "default": false,
+            "description": "Auch Zeilen übernehmen, deren Umsatz storniert ist.",
+            "title": "Nochmal",
+            "type": "boolean"
+          },
+          "profil_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei CSV ohne Vorlage.",
+            "title": "Profil Id"
+          },
+          "trotz_luecken": {
+            "default": false,
+            "description": "Auch einlesen, wenn Zeilen fehlen oder nicht lesbar sind.",
+            "title": "Trotz Luecken",
+            "type": "boolean"
+          },
+          "zeilen": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ZeileImTopfEingabe"
+            },
+            "maxItems": 25000,
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "datei"
+        ],
+        "title": "KontoauszugEingabe",
+        "type": "object"
+      },
+      "KontoauszugEingelesen": {
+        "properties": {
+          "konten": {
+            "items": {
+              "$ref": "#/components/schemas/EingelesenesKonto"
+            },
+            "title": "Konten",
+            "type": "array"
+          },
+          "nachgetragen": {
+            "title": "Nachgetragen",
+            "type": "integer"
+          },
+          "neu": {
+            "title": "Neu",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "neu",
+          "nachgetragen",
+          "konten"
+        ],
+        "title": "KontoauszugEingelesen",
+        "type": "object"
+      },
+      "KontoauszugErkannt": {
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/Auszugsformat",
+            "description": "Bei ``csv`` ist ein CSV-Profil nötig."
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "title": "KontoauszugErkannt",
+        "type": "object"
+      },
+      "KontoauszugErkennen": {
+        "additionalProperties": false,
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt der Datei.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datei"
+        ],
+        "title": "KontoauszugErkennen",
+        "type": "object"
+      },
+      "KontoauszugVorschau": {
+        "description": "Was das Einlesen dieser Datei ändern würde; gespeichert ist nichts (Kap. 8).",
+        "properties": {
+          "fehler": {
+            "items": {
+              "$ref": "#/components/schemas/FehlerzeileAusgabe"
+            },
+            "title": "Fehler",
+            "type": "array"
+          },
+          "format": {
+            "$ref": "#/components/schemas/Auszugsformat"
+          },
+          "konten": {
+            "items": {
+              "$ref": "#/components/schemas/KontoVorschau"
+            },
+            "title": "Konten",
+            "type": "array"
+          },
+          "luecken": {
+            "description": "Zeilen, vor denen die Kette der Kontostände reißt.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Luecken",
+            "type": "array"
+          },
+          "uebergangen": {
+            "items": {
+              "$ref": "#/components/schemas/UebergangenAusgabe"
+            },
+            "title": "Uebergangen",
+            "type": "array"
+          },
+          "umbuchungen": {
+            "description": "Paare, die gleich verknüpft werden.",
+            "title": "Umbuchungen",
+            "type": "integer"
+          },
+          "umtausche": {
+            "title": "Umtausche",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "konten",
+          "umbuchungen",
+          "umtausche",
+          "uebergangen",
+          "fehler",
+          "luecken"
+        ],
+        "title": "KontoauszugVorschau",
         "type": "object"
       },
       "KontoimportAusgabe": {
@@ -9307,7 +9799,7 @@
             "type": "string"
           },
           "format": {
-            "$ref": "#/components/schemas/Format"
+            "$ref": "#/components/schemas/Auszugsformat"
           },
           "gebucht": {
             "title": "Gebucht",
@@ -9359,6 +9851,11 @@
             "title": "Von",
             "type": "string"
           },
+          "weitere_konten": {
+            "description": "In so viele andere Konten ging dieselbe Datei; zurück geht nur alles.",
+            "title": "Weitere Konten",
+            "type": "integer"
+          },
           "zeilen": {
             "title": "Zeilen",
             "type": "integer"
@@ -9377,9 +9874,184 @@
           "storniert",
           "schlusssaldo",
           "schlusssaldo_am",
-          "berechnet"
+          "berechnet",
+          "weitere_konten"
         ],
         "title": "KontoimportAusgabe",
+        "type": "object"
+      },
+      "KontoplanAusgabe": {
+        "description": "Was sich an einem Konto ändert.",
+        "properties": {
+          "abweichung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbweichungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bekannt": {
+            "description": "Schon übernommene Zeilen.",
+            "title": "Bekannt",
+            "type": "integer"
+          },
+          "bis": {
+            "format": "date",
+            "title": "Bis",
+            "type": "string"
+          },
+          "frage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagesfrageAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gebuehren": {
+            "description": "Neue Umsätze mit einer Gebühr.",
+            "title": "Gebuehren",
+            "type": "integer"
+          },
+          "moegliche_dubletten": {
+            "title": "Moegliche Dubletten",
+            "type": "integer"
+          },
+          "nachgetragen": {
+            "description": "Aus einem früheren Import ohne Vorlage erkannt.",
+            "title": "Nachgetragen",
+            "type": "integer"
+          },
+          "nachher": {
+            "$ref": "#/components/schemas/LagebildAusgabe"
+          },
+          "neu": {
+            "description": "Neue Umsätze, auch mögliche Dubletten.",
+            "title": "Neu",
+            "type": "integer"
+          },
+          "nicht_zugeordnet": {
+            "description": "Teil des Stands, der in keinem Topf liegt.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Nicht Zugeordnet",
+            "type": "string"
+          },
+          "offene": {
+            "description": "Höchstens 500.",
+            "items": {
+              "$ref": "#/components/schemas/OffeneZeile"
+            },
+            "title": "Offene",
+            "type": "array"
+          },
+          "offene_gesamt": {
+            "title": "Offene Gesamt",
+            "type": "integer"
+          },
+          "saldo_hinweis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Warum Salden der Datei nicht zählen.",
+            "title": "Saldo Hinweis"
+          },
+          "schlusssaldo": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schlusssaldo"
+          },
+          "schlusssaldo_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schlusssaldo Am"
+          },
+          "storniert": {
+            "description": "Schon übernommen und dann storniert.",
+            "title": "Storniert",
+            "type": "integer"
+          },
+          "toepfe": {
+            "items": {
+              "$ref": "#/components/schemas/TopfVorschau"
+            },
+            "title": "Toepfe",
+            "type": "array"
+          },
+          "uebernimmt_stand": {
+            "description": "Der letzte Saldo der Datei wird der bekannte Stand.",
+            "title": "Uebernimmt Stand",
+            "type": "boolean"
+          },
+          "von": {
+            "format": "date",
+            "title": "Von",
+            "type": "string"
+          },
+          "vorher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LagebildAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt bei einem neuen Konto."
+          }
+        },
+        "required": [
+          "neu",
+          "moegliche_dubletten",
+          "bekannt",
+          "nachgetragen",
+          "storniert",
+          "gebuehren",
+          "von",
+          "bis",
+          "vorher",
+          "nachher",
+          "schlusssaldo",
+          "schlusssaldo_am",
+          "uebernimmt_stand",
+          "frage",
+          "abweichung",
+          "saldo_hinweis",
+          "toepfe",
+          "nicht_zugeordnet",
+          "offene",
+          "offene_gesamt"
+        ],
+        "title": "KontoplanAusgabe",
         "type": "object"
       },
       "Kontotyp": {
@@ -11428,6 +12100,56 @@
         "title": "OffeneAuslesung",
         "type": "object"
       },
+      "OffeneZeile": {
+        "description": "Eine Zeile ohne eindeutigen Topf.",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "moeglich": {
+            "description": "Plätze in ``toepfe``.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Moeglich",
+            "type": "array"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "zeile": {
+            "title": "Zeile",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "zeile",
+          "tag",
+          "betrag",
+          "text",
+          "moeglich"
+        ],
+        "title": "OffeneZeile",
+        "type": "object"
+      },
       "OffenerVorschlag": {
         "properties": {
           "umbuchungen": {
@@ -12236,9 +12958,17 @@
             "type": "string"
           },
           "kategorie_id": {
-            "format": "uuid",
-            "title": "Kategorie Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null heißt Umschichtung.",
+            "title": "Kategorie Id"
           },
           "nicht_lesbar": {
             "title": "Nicht Lesbar",
@@ -12285,9 +13015,17 @@
         "description": "Regel „Gegenüber oder Zweck enthält …“, ohne Groß- und Kleinschreibung.",
         "properties": {
           "kategorie_id": {
-            "format": "uuid",
-            "title": "Kategorie Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null heißt Umschichtung.",
+            "title": "Kategorie Id"
           },
           "sucht_in": {
             "$ref": "#/components/schemas/Suchfeld",
@@ -13953,6 +14691,277 @@
         "title": "Titelart",
         "type": "string"
       },
+      "TopfAufteilen": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ohne Namen bleibt er aus.",
+            "title": "Name"
+          },
+          "vorschlag": {
+            "description": "Name aus dem Vorschlag.",
+            "maxLength": 200,
+            "title": "Vorschlag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vorschlag",
+          "name"
+        ],
+        "title": "TopfAufteilen",
+        "type": "object"
+      },
+      "TopfVorschau": {
+        "properties": {
+          "in_datei": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name in der Datei.",
+            "title": "In Datei"
+          },
+          "mit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei ``zusammen`` der andere Topf.",
+            "title": "Mit"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn die Datei den Topf nicht nennt.",
+            "title": "Nummer"
+          },
+          "stand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nach dem Einlesen.",
+            "title": "Stand"
+          },
+          "topf_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vorhandener Topf.",
+            "title": "Topf Id"
+          },
+          "wahl": {
+            "$ref": "#/components/schemas/Wahl"
+          },
+          "weg": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weg"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "nummer",
+          "in_datei",
+          "weg",
+          "wahl",
+          "topf_id",
+          "mit",
+          "name",
+          "stand"
+        ],
+        "title": "TopfVorschau",
+        "type": "object"
+      },
+      "TopfaufteilungAusgabe": {
+        "description": "Töpfe, die die Umsätze eines Kontos nennen; gespeichert ist nichts.",
+        "properties": {
+          "betrag_offen": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag Offen",
+            "type": "string"
+          },
+          "offen": {
+            "description": "Umsätze, die „noch nicht zugeordnet“ bleiben.",
+            "title": "Offen",
+            "type": "integer"
+          },
+          "toepfe": {
+            "items": {
+              "$ref": "#/components/schemas/TopfvorschlagAusgabe"
+            },
+            "title": "Toepfe",
+            "type": "array"
+          }
+        },
+        "required": [
+          "toepfe",
+          "offen",
+          "betrag_offen"
+        ],
+        "title": "TopfaufteilungAusgabe",
+        "type": "object"
+      },
+      "TopfaufteilungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "toepfe": {
+            "items": {
+              "$ref": "#/components/schemas/TopfAufteilen"
+            },
+            "maxItems": 1000,
+            "title": "Toepfe",
+            "type": "array"
+          }
+        },
+        "required": [
+          "toepfe"
+        ],
+        "title": "TopfaufteilungEingabe",
+        "type": "object"
+      },
+      "TopfstandAusgabe": {
+        "properties": {
+          "angegeben": {
+            "description": "Die Person hat für ihn schon einen Stand angegeben.",
+            "title": "Angegeben",
+            "type": "boolean"
+          },
+          "topf_id": {
+            "format": "uuid",
+            "title": "Topf Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topf_id",
+          "angegeben"
+        ],
+        "title": "TopfstandAusgabe",
+        "type": "object"
+      },
+      "TopfstandEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "stand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ohne Stand vergisst das Programm die Angabe.",
+            "title": "Stand"
+          },
+          "topf_id": {
+            "format": "uuid",
+            "title": "Topf Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topf_id",
+          "stand"
+        ],
+        "title": "TopfstandEingabe",
+        "type": "object"
+      },
+      "TopfvorschlagAusgabe": {
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "topf_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Diesen Topf gibt es schon.",
+            "title": "Topf Id"
+          },
+          "umsaetze": {
+            "title": "Umsaetze",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "topf_id",
+          "umsaetze",
+          "betrag"
+        ],
+        "title": "TopfvorschlagAusgabe",
+        "type": "object"
+      },
       "TrefferAusgabe": {
         "properties": {
           "akte_id": {
@@ -13973,6 +14982,36 @@
           "gruende"
         ],
         "title": "TrefferAusgabe",
+        "type": "object"
+      },
+      "UebergangenAusgabe": {
+        "properties": {
+          "grund": {
+            "$ref": "#/components/schemas/Auslassungsgrund"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bei Unbekanntem, wie es in der Datei steht.",
+            "title": "Name"
+          },
+          "zeilen": {
+            "title": "Zeilen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grund",
+          "name",
+          "zeilen"
+        ],
+        "title": "UebergangenAusgabe",
         "type": "object"
       },
       "UebernahmeEingabe": {
@@ -14167,12 +15206,45 @@
         "title": "UmrechnungAusgabe",
         "type": "object"
       },
+      "UmsaetzeVerschieben": {
+        "additionalProperties": false,
+        "properties": {
+          "umsatz_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Umsatz Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "umsatz_ids"
+        ],
+        "title": "UmsaetzeVerschieben",
+        "type": "object"
+      },
       "UmsatzAusgabe": {
         "properties": {
           "bankkonto_id": {
             "format": "uuid",
             "title": "Bankkonto Id",
             "type": "string"
+          },
+          "begonnen_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laut Vorlage; die Bank hat später gebucht.",
+            "title": "Begonnen Am"
           },
           "betrag": {
             "description": "Eingang positiv, Ausgang negativ.",
@@ -14191,6 +15263,22 @@
           "eigen": {
             "title": "Eigen",
             "type": "boolean"
+          },
+          "gebuehr": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laut Vorlage; im Betrag enthalten.",
+            "title": "Gebuehr"
           },
           "gegen_iban": {
             "anyOf": [
@@ -14317,7 +15405,7 @@
                 "type": "null"
               }
             ],
-            "description": "Zahlung in einem anderen Modul oder Umbuchung; sonst Einnahme oder Ausgabe."
+            "description": "Zahlung in einem anderen Modul, Umbuchung oder Umschichtung; sonst Einnahme oder Ausgabe."
           }
         },
         "required": [
@@ -14339,9 +15427,31 @@
           "kategorien",
           "vorschlag",
           "zuordnung",
-          "gleicht"
+          "gleicht",
+          "begonnen_am",
+          "gebuehr"
         ],
         "title": "UmsatzAusgabe",
+        "type": "object"
+      },
+      "UmsatzAuswahl": {
+        "additionalProperties": false,
+        "properties": {
+          "umsatz_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Umsatz Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "umsatz_ids"
+        ],
+        "title": "UmsatzAuswahl",
         "type": "object"
       },
       "UmsatzEingabe": {
@@ -15227,6 +16337,68 @@
         "title": "VermoegenAusgabe",
         "type": "object"
       },
+      "Verschoben": {
+        "properties": {
+          "verschoben": {
+            "title": "Verschoben",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "verschoben"
+        ],
+        "title": "Verschoben",
+        "type": "object"
+      },
+      "VerteilungAusgabe": {
+        "properties": {
+          "tag": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Für diesen Tag gelten die Stände; null, wenn der Kontostand nicht bekannt ist.",
+            "title": "Tag"
+          },
+          "toepfe": {
+            "items": {
+              "$ref": "#/components/schemas/TopfstandAusgabe"
+            },
+            "title": "Toepfe",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tag",
+          "toepfe"
+        ],
+        "title": "VerteilungAusgabe",
+        "type": "object"
+      },
+      "VerteilungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "toepfe": {
+            "items": {
+              "$ref": "#/components/schemas/TopfstandEingabe"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Toepfe",
+            "type": "array"
+          }
+        },
+        "required": [
+          "toepfe"
+        ],
+        "title": "VerteilungEingabe",
+        "type": "object"
+      },
       "VertreterAenderung": {
         "additionalProperties": false,
         "description": "Alle Angaben eines Vertreters; ersetzt die bisherigen (E-59, E-62).\n\nEine leere Angabe heißt „keine Angabe“. Die Notiz wird mit dem DEK verschlüsselt.",
@@ -16089,28 +17261,16 @@
         "title": "Vorschlagssuche",
         "type": "object"
       },
-      "WaehrungPasstNicht": {
-        "description": "Die Datei nennt eine andere Währung als die des Kontos oder mehrere (Kap. 8, E-77).",
-        "properties": {
-          "detail": {
-            "title": "Detail",
-            "type": "string"
-          },
-          "waehrungen": {
-            "description": "Währungen der Datei.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Waehrungen",
-            "type": "array"
-          }
-        },
-        "required": [
-          "detail",
-          "waehrungen"
+      "Wahl": {
+        "description": "Was die Person mit einem Konto oder Topf der Datei macht.",
+        "enum": [
+          "neu",
+          "vorhanden",
+          "zusammen",
+          "auslassen"
         ],
-        "title": "WaehrungPasstNicht",
-        "type": "object"
+        "title": "Wahl",
+        "type": "string"
       },
       "WechselkursabrufAusgabe": {
         "properties": {
@@ -16195,6 +17355,18 @@
         ],
         "title": "WechselkurseAusgabe",
         "type": "object"
+      },
+      "Weg": {
+        "description": "Woher die Zuordnung kommt.",
+        "enum": [
+          "person",
+          "bekannt",
+          "vorschlag",
+          "neu",
+          "offen"
+        ],
+        "title": "Weg",
+        "type": "string"
       },
       "Werktagswahl": {
         "description": "P-01: Verschiebt § 193 BGB das Ende der Verjährung auf den nächsten Werktag?",
@@ -16801,6 +17973,46 @@
         "title": "ZeileAusgabe",
         "type": "object"
       },
+      "ZeileImTopfEingabe": {
+        "additionalProperties": false,
+        "description": "Topf für eine Zeile, die keinen nennt; ohne beide bleibt sie „noch nicht zugeordnet“.",
+        "properties": {
+          "topf_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vorhandener Topf.",
+            "title": "Topf Id"
+          },
+          "topf_nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Topf der Datei.",
+            "title": "Topf Nummer"
+          },
+          "zeile": {
+            "title": "Zeile",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "zeile"
+        ],
+        "title": "ZeileImTopfEingabe",
+        "type": "object"
+      },
       "Zeilenstand": {
         "enum": [
           "neu",
@@ -17046,7 +18258,8 @@
         "enum": [
           "haushalt",
           "umbuchung",
-          "verknuepft"
+          "verknuepft",
+          "umschichtung"
         ],
         "title": "Zugehoerigkeit",
         "type": "string"
@@ -21061,6 +22274,132 @@
         ]
       }
     },
+    "/api/konten/auszuege": {
+      "post": {
+        "description": "Die ganze Datei einlesen und neue Konten anlegen, alles oder nichts.",
+        "operationId": "lies_einen_auszug_ein_api_konten_auszuege_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KontoauszugEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoauszugEingelesen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Einen Auszug Ein",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/auszuege/erkennen": {
+      "post": {
+        "description": "Welches Format die Datei hat; gespeichert wird nichts.",
+        "operationId": "erkenne_einen_auszug_api_konten_auszuege_erkennen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KontoauszugErkennen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoauszugErkannt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Erkenne Einen Auszug",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/auszuege/vorschau": {
+      "post": {
+        "description": "Welche Konten und Töpfe die Datei enthält und was sich an ihnen ändern würde. Gespeichert\nwird nichts.",
+        "operationId": "vorschau_eines_auszugs_api_konten_auszuege_vorschau_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KontoauszugEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KontoauszugVorschau"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vorschau Eines Auszugs",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
     "/api/konten/bankkonten": {
       "get": {
         "description": "Eigene Konten und die anderer, die für alle sichtbar sind, mit ihrem Stand heute.",
@@ -21174,6 +22513,102 @@
         ]
       }
     },
+    "/api/konten/bankkonten/{konto_id}/aufteilung": {
+      "get": {
+        "description": "Welche Töpfe die Umsätze dieses Kontos nennen. Gespeichert wird nichts.",
+        "operationId": "lies_aufteilung_api_konten_bankkonten__konto_id__aufteilung_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopfaufteilungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Aufteilung",
+        "tags": [
+          "konten"
+        ]
+      },
+      "post": {
+        "description": "Vorgeschlagene Töpfe anlegen und ihre Umsätze hineinlegen; die Summe bleibt gleich.",
+        "operationId": "teile_ein_konto_auf_api_konten_bankkonten__konto_id__aufteilung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopfaufteilungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verschoben"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Teile Ein Konto Auf",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
     "/api/konten/bankkonten/{konto_id}/importe": {
       "get": {
         "description": "Importe des Kontos mit dem Vergleich von Schlusssaldo und berechnetem Stand.",
@@ -21217,240 +22652,6 @@
           }
         },
         "summary": "Liste Importe",
-        "tags": [
-          "konten"
-        ]
-      },
-      "post": {
-        "description": "Kontoauszug einlesen: Alle Zeilen werden Umsätze, die Datei wird nicht aufbewahrt.",
-        "operationId": "importiere_auszug_api_konten_bankkonten__konto_id__importe_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "konto_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Konto Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "dateiformat",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/Format"
-            }
-          },
-          {
-            "description": "Nur bei CSV",
-            "in": "query",
-            "name": "profil_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Nur bei CSV",
-              "title": "Profil Id"
-            }
-          },
-          {
-            "description": "Antwort auf die Frage der Vorschau zum Tag des bekannten Stands",
-            "in": "query",
-            "name": "im_stand_enthalten",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Antwort auf die Frage der Vorschau zum Tag des bekannten Stands",
-              "title": "Im Stand Enthalten"
-            }
-          },
-          {
-            "description": "Schlusssaldo der Datei als bekannten Stand eintragen",
-            "in": "query",
-            "name": "stand_uebernehmen",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Schlusssaldo der Datei als bekannten Stand eintragen",
-              "title": "Stand Uebernehmen",
-              "type": "boolean"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "contentMediaType": "application/octet-stream",
-                "title": "Daten",
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KontoAngelegt"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Importiere Auszug",
-        "tags": [
-          "konten"
-        ]
-      }
-    },
-    "/api/konten/bankkonten/{konto_id}/importe/vorschau": {
-      "post": {
-        "description": "Was das Einlesen ändern würde: Zeitraum, Beginn, Anfangsbestand, Stand heute und der\nVergleich mit den Salden der Datei. Gespeichert wird nichts.\n\nPasst die Währung der Datei nicht, nennt die Antwort sie, damit die Oberfläche ein Konto in\ndieser Währung anbieten kann.",
-        "operationId": "zeige_importvorschau_api_konten_bankkonten__konto_id__importe_vorschau_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "konto_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Konto Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "dateiformat",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/Format"
-            }
-          },
-          {
-            "description": "Nur bei CSV",
-            "in": "query",
-            "name": "profil_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Nur bei CSV",
-              "title": "Profil Id"
-            }
-          },
-          {
-            "description": "Antwort auf die Frage der Vorschau zum Tag des bekannten Stands",
-            "in": "query",
-            "name": "im_stand_enthalten",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Antwort auf die Frage der Vorschau zum Tag des bekannten Stands",
-              "title": "Im Stand Enthalten"
-            }
-          },
-          {
-            "description": "Schlusssaldo der Datei als bekannten Stand eintragen",
-            "in": "query",
-            "name": "stand_uebernehmen",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Schlusssaldo der Datei als bekannten Stand eintragen",
-              "title": "Stand Uebernehmen",
-              "type": "boolean"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "contentMediaType": "application/octet-stream",
-                "title": "Daten",
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportvorschauAusgabe"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WaehrungPasstNicht"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Zeige Importvorschau",
         "tags": [
           "konten"
         ]
@@ -21505,6 +22706,149 @@
           }
         },
         "summary": "Neuer Umsatz Von Hand",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/bankkonten/{konto_id}/verschiebung": {
+      "post": {
+        "description": "Umsätze in dieses Konto oder diesen Topf legen, alle oder keinen (Kap. 5.10).",
+        "operationId": "verschiebe_umsaetze_api_konten_bankkonten__konto_id__verschiebung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UmsaetzeVerschieben"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verschoben"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verschiebe Umsaetze",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/bankkonten/{konto_id}/verteilung": {
+      "get": {
+        "description": "Für welchen Tag Stände der Töpfe gelten und welche schon angegeben sind.",
+        "operationId": "lies_verteilung_api_konten_bankkonten__konto_id__verteilung_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerteilungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Verteilung",
+        "tags": [
+          "konten"
+        ]
+      },
+      "put": {
+        "description": "Bekannte Stände von Töpfen eintragen; der Rest bleibt „noch nicht zugeordnet“.",
+        "operationId": "verteile_auf_toepfe_api_konten_bankkonten__konto_id__verteilung_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerteilungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verteile Auf Toepfe",
         "tags": [
           "konten"
         ]
@@ -21596,7 +22940,7 @@
     },
     "/api/konten/importe/{import_id}/storno": {
       "post": {
-        "description": "Alle Umsätze eines Imports stornieren.",
+        "description": "Alle Umsätze der Datei stornieren, in allen Konten, in die sie ging.",
         "operationId": "nimm_einen_import_zurueck_api_konten_importe__import_id__storno_post",
         "parameters": [
           {
@@ -21944,7 +23288,7 @@
     },
     "/api/konten/regeln/anwendung": {
       "post": {
-        "description": "Allen passenden Umsätzen ohne Kategorie ihre Kategorie geben, auf Wunsch der Person.",
+        "description": "Alle passenden Umsätze ohne Kategorie einordnen, auf Wunsch der Person.",
         "operationId": "wende_regeln_an_api_konten_regeln_anwendung_post",
         "requestBody": {
           "content": {
@@ -22170,6 +23514,41 @@
           }
         },
         "summary": "Liste Umsaetze",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/umsaetze/umschichtung": {
+      "put": {
+        "description": "Umsätze als Geld auf ein oder von einem Konto einordnen, das nicht im Programm steht, alle\noder keinen (Kap. 5.10).",
+        "operationId": "ordne_als_umschichtung_api_konten_umsaetze_umschichtung_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UmsatzAuswahl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ordne Als Umschichtung",
         "tags": [
           "konten"
         ]
@@ -22597,7 +23976,7 @@
     },
     "/api/konten/umsaetze/{umsatz_id}/zuordnung": {
       "delete": {
-        "description": "Verknüpfung oder Umbuchung lösen; eine Zahlung im anderen Modul bleibt.",
+        "description": "Verknüpfung, Umbuchung oder Umschichtung lösen; eine Zahlung im anderen Modul bleibt.",
         "operationId": "loese_eine_zuordnung_api_konten_umsaetze__umsatz_id__zuordnung_delete",
         "parameters": [
           {

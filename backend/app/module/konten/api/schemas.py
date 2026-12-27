@@ -11,15 +11,15 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.geld import EURO
-from app.kern.import_ import Format
 from app.kern.web import Betragstext
 from app.kern.web.typen import Dezimaltext
-from app.module.konten.auszug import Antwort
+from app.module.konten.auszug.rechnung import Antwort
 from app.module.konten.db import (
     GEGENUEBER_LAENGE,
     NAME_LAENGE,
     NOTIZ_LAENGE,
     ZWECK_LAENGE,
+    Auszugsformat,
     Herkunft,
     Kategorierichtung,
     Kontotyp,
@@ -73,6 +73,21 @@ class BankkontoEingabe(BaseModel):
         default=False, description="Für alle im Haushalt sichtbar; ändern darf nur der Eigentümer."
     )
     geschlossen_am: date | None = None
+    hauptkonto_id: uuid.UUID | None = Field(
+        default=None, description="Macht es zum Unterkonto; bei einem Topf das Konto darüber."
+    )
+    topf: bool = Field(
+        default=False, description="Die Bank zählt sein Geld im Stand des Kontos darüber mit."
+    )
+
+
+class GruppensummeAusgabe(BaseModel):
+    """Stand eines Kontos mit allem, was darunter steht."""
+
+    betrag: Betragstext
+    waehrung: str
+    umgerechnet: bool
+    unvollstaendig: bool = Field(description="Für mindestens eines fehlt der Wechselkurs.")
 
 
 class BankkontoAusgabe(BaseModel):
@@ -101,6 +116,17 @@ class BankkontoAusgabe(BaseModel):
     )
     moegliche_dubletten: int = Field(description="Umsätze, die noch nicht mitzählen.")
     letzter_umsatz_am: date | None
+    hauptkonto_id: uuid.UUID | None
+    topf: bool
+    stand_mit_toepfen: Betragstext | None = Field(
+        description=(
+            "Kontostand der Bank bei einem Konto mit Töpfen; ``stand`` ist dann, was zu keinem"
+            " gehört."
+        )
+    )
+    summe: GruppensummeAusgabe | None = Field(
+        description="Nur an einem Konto, unter dem andere stehen."
+    )
 
 
 class KontoAngelegt(BaseModel):
@@ -152,7 +178,7 @@ class UmsatzteilAusgabe(BaseModel):
 
 
 class KategorievorschlagAusgabe(BaseModel):
-    kategorie_id: uuid.UUID
+    kategorie_id: uuid.UUID | None = Field(description="Null heißt Umschichtung.")
     name: str | None
 
 
@@ -238,9 +264,14 @@ class UmsatzAusgabe(BaseModel):
         description="Kategorie nach den Regeln der Person; nur ohne eigene Kategorie."
     )
     zuordnung: ZuordnungAusgabe | None = Field(
-        description="Zahlung in einem anderen Modul oder Umbuchung; sonst Einnahme oder Ausgabe."
+        description=(
+            "Zahlung in einem anderen Modul, Umbuchung oder Umschichtung; sonst Einnahme oder"
+            " Ausgabe."
+        )
     )
     gleicht: GleicherUmsatz | None = Field(description="Nur an Dubletten.")
+    begonnen_am: date | None = Field(description="Laut Vorlage; die Bank hat später gebucht.")
+    gebuehr: Betragstext | None = Field(description="Laut Vorlage; im Betrag enthalten.")
 
 
 class OhneKursAusgabe(BaseModel):
@@ -268,7 +299,7 @@ class KontoimportAusgabe(BaseModel):
 
     id: uuid.UUID
     angelegt_am: datetime
-    format: Format
+    format: Auszugsformat
     zeilen: int
     von: date
     bis: date
@@ -282,6 +313,9 @@ class KontoimportAusgabe(BaseModel):
     schlusssaldo_am: date | None
     berechnet: Betragstext | None = Field(
         description="Berechneter Stand am Tag des Schlusssaldos; null, wenn es keinen gibt."
+    )
+    weitere_konten: int = Field(
+        description="In so viele andere Konten ging dieselbe Datei; zurück geht nur alles."
     )
 
 
@@ -305,13 +339,6 @@ class TagesfrageAusgabe(BaseModel):
     antwort: Antwort
 
 
-class WaehrungPasstNicht(BaseModel):
-    """Die Datei nennt eine andere Währung als die des Kontos oder mehrere (Kap. 8, E-77)."""
-
-    detail: str
-    waehrungen: list[str] = Field(description="Währungen der Datei.")
-
-
 class AbweichungAusgabe(BaseModel):
     """Erster Tag, an dem ein Saldo der Datei nicht zum berechneten Stand passt."""
 
@@ -321,24 +348,6 @@ class AbweichungAusgabe(BaseModel):
     laut_datei: Betragstext
     berechnet: Betragstext
     differenz: Betragstext = Field(description="Laut Datei minus berechnet.")
-
-
-class ImportvorschauAusgabe(BaseModel):
-    """Was das Einlesen dieser Datei ändern würde; gespeichert ist nichts (Kap. 8, E-76)."""
-
-    waehrung: str = Field(description="Währung des Kontos und aller Beträge hier.")
-
-    zeilen: int
-    moegliche_dubletten: int
-    von: date
-    bis: date
-    vorher: LagebildAusgabe
-    nachher: LagebildAusgabe
-    frage: TagesfrageAusgabe | None
-    schlusssaldo: Betragstext | None
-    schlusssaldo_am: date | None
-    abweichung: AbweichungAusgabe | None
-    saldo_hinweis: str | None = Field(description="Warum Salden der Datei nicht zählen.")
 
 
 # --- Kategorien, Regeln, Monatsübersicht ------------------------------------------------------
@@ -366,6 +375,12 @@ class GemeinsameKategorie(BaseModel):
 
     umsatz_ids: list[uuid.UUID] = Field(min_length=1, max_length=SEITE)
     kategorie_id: uuid.UUID | None
+
+
+class UmsatzAuswahl(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    umsatz_ids: list[uuid.UUID] = Field(min_length=1, max_length=SEITE)
 
 
 class KategorieEingabe(BaseModel):
@@ -396,14 +411,14 @@ class RegelEingabe(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kategorie_id: uuid.UUID
+    kategorie_id: uuid.UUID | None = Field(description="Null heißt Umschichtung.")
     suchtext: str = Field(min_length=1, max_length=NAME_LAENGE)
     sucht_in: Suchfeld = Suchfeld.BEIDES
 
 
 class RegelAusgabe(BaseModel):
     id: uuid.UUID
-    kategorie_id: uuid.UUID
+    kategorie_id: uuid.UUID | None = Field(description="Null heißt Umschichtung.")
     suchtext: str | None
     nicht_lesbar: bool
     sucht_in: Suchfeld

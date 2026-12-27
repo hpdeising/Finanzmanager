@@ -552,6 +552,11 @@ main.fm-inhalt:focus {
   min-width: 0;
 }
 
+.fm-inhalt .fm-stapel-eng > p,
+.fm-inhalt .fm-stapel-eng h4 {
+  margin: 0;
+}
+
 /* Ein Link, der allein steht und nicht im Fließtext, etwa „Ganzen Verlauf ansehen“: mindestens
    24 × 24 CSS-Pixel (WCAG 2.2, 2.5.8). Relativ, damit ein Text nur für Screenreader darin
    bleibt und die Seite nicht verbreitert. */
@@ -678,6 +683,21 @@ main.fm-inhalt:focus {
 .fm-eintraege .kern-btn--tertiary {
   align-self: flex-start;
   padding-inline: 0;
+}
+
+/* Was unter einem Konto steht: eingerückt, mit einer Linie am Rand. */
+.fm-unterkonten {
+  margin-inline-start: var(--fm-abstand-3);
+  padding-inline-start: var(--fm-abstand-4);
+  border-inline-start: var(--fm-strich) solid var(--fm-linie-stark);
+}
+
+.fm-unterkonten > li:first-child {
+  border-top: 0;
+}
+
+.fm-arbeitsstand {
+  width: min(100%, 20rem);
 }
 
 /* Betrag in einer Liste: bricht nicht um, Ziffern gleich breit. */
@@ -808,6 +828,11 @@ a.fm-kurz__feld:hover {
 /* Symbol auf dem gefüllten Knopf in der Farbe seiner Aufschrift. */
 .kern-btn--primary > .fm-symbol {
   color: var(--fm-auf-aktion);
+}
+
+/* Ein Link als Knopf: das Symbol in seiner Farbe, nicht in der des Browsers. */
+a.kern-btn--secondary > .fm-symbol {
+  color: var(--fm-aktion);
 }
 
 /* Knopfleiste: „Zahlung erfassen“ zuerst und gefüllt. */
@@ -1304,6 +1329,14 @@ a.fm-kurz__feld:hover {
   gap: var(--fm-abstand-2);
 }
 
+.fm-aufklapper > summary > .fm-symbol {
+  transform: rotate(-90deg);
+}
+
+.fm-aufklapper[open] > summary > .fm-symbol {
+  transform: none;
+}
+
 .fm-aufklapper > summary > .fm-titel-klein {
   color: var(--fm-text);
   display: inline;
@@ -1767,7 +1800,8 @@ a.fm-kurz__feld:hover {
     text-align: center;
   }
 
-  .fm-aktionsleiste > .kern-btn--primary {
+  .fm-aktionsleiste > .kern-btn--primary,
+  .fm-aktionsleiste > .kern-btn:nth-child(2):last-child {
     grid-column: 1 / -1;
   }
 

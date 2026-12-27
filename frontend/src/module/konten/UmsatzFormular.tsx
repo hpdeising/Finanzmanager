@@ -10,7 +10,7 @@ import { Absenden, Auswahl, Frage, Mehrzeilig, Textfeld } from "../../kern/formu
 import { betragAusEingabe, betragZurEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { EURO, inWaehrung } from "../../kern/waehrungen";
-import { kontoname, NOTIZ_LAENGE, type Konto, type Umsatz } from "./texte";
+import { kontotitel, NOTIZ_LAENGE, type Konto, type Umsatz } from "./texte";
 
 const RICHTUNG = [
   ["ausgabe", "Ausgabe"],
@@ -110,7 +110,7 @@ export function UmsatzFormular({
         <Auswahl
           id="u-konto"
           label="Konto"
-          werte={konten.map((k) => [k.id, kontoname(k)] as const)}
+          werte={konten.map((k) => [k.id, kontotitel(konten, k.id)] as const)}
           wert={konto}
           setWert={setKonto}
         />

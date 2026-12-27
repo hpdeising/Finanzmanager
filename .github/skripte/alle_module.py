@@ -15,7 +15,8 @@ und Nutzer sie aufrufen. Jeder Schritt ist ein Aufruf und baut auf dem vorigen a
                     Ein Papier in Dollar rechnet das Programm um; die Wechselkurse sind erfunden
                     und liegen schon in der Datenbank, damit nichts zur EZB geht (E-75). Dazu ein
                     Konto in Dollar: Umtausch mit Gebühr, ein Auszug und eine Zahlung auf die Akte
-                    (E-77).
+                    (E-77). Zuletzt eine Datei mit zwei Konten und mehreren Töpfen, danach die
+                    nächste, die sich mit ihr überschneidet (E-78).
   zweite-person     Einladung in „haushalt_gemeinsam“: Akten sehen beide, Konten, Forderungen,
                     Depot und Liquidität nur, wer sie anlegt. Ein Konto wird sichtbar geschaltet.
   getrennt          Wechsel zu „haushalt_getrennt“: Auch die Akte ist jetzt unsichtbar, das
@@ -75,7 +76,7 @@ PERSOENLICH = (
     SCHULDNER, "Beispielmann", ARBEITGEBER, "Beispielwerke", VERMIETER, "Lindenhof",
     IBAN_GLAEUBIGER, ISIN, GEHEIM, "Sparstrumpf", "Haushaltskonto", "Altersvorsorge Lang",
     "Weltfonds", "Depotbank", "Umzug", KURSSCHLUESSEL, KUERZEL, AUSZUGS_ISIN, "Maschinenbau",
-    "Auszugsdepot", "Reisekasse", "Straßencafé",
+    "Auszugsdepot", "Reisekasse", "Straßencafé", "Wintermantel", "Zahnarzt", "Lastenrad",
 )  # fmt: skip
 
 HEUTE = date.today()
@@ -217,6 +218,57 @@ def kontoauszug(
         '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>'
         f"{eintraege}</Stmt></BkToCstmrStmt></Document>"
     ).encode()
+
+
+def lies_ein(
+    person: Person, inhalt: bytes, konto: str | None = None, *, vorschau: bool = False
+) -> Any:
+    """Kontoauszug einlesen oder nur ansehen, wie die Oberfläche es tut; welches Konto er enthält,
+    erkennt das Programm (E-78)."""
+    return person.tue(
+        "POST",
+        "/api/konten/auszuege" + ("/vorschau" if vorschau else ""),
+        {"datei": base64.b64encode(inhalt).decode(), "konto_id": konto},
+    )
+
+
+# Art, Produkt, Beschreibung, Betrag, Gebühr, Kontostand. Umbuchungen stehen auf beiden Seiten.
+TOPFUMSAETZE = (
+    ("Einzahlung", "Giro", "Aufladung", "500.00", "0.00", "500.00"),
+    ("Kartenbezahlung", "Giro", "Straßencafé Muster", "-12.50", "2.00", "485.50"),
+    ("Transfer", "Giro", "Um EUR Wintermantel von EUR einzustecken", "-50.00", "0.00", "435.50"),
+    ("Transfer", "Erspartes", "Um EUR Wintermantel von EUR einzustecken", "50.00", "0.00", "50.00"),
+    ("Transfer", "Giro", "Um EUR Zahnarzt von EUR einzustecken", "-30.00", "0.00", "405.50"),
+    ("Transfer", "Erspartes", "Um EUR Zahnarzt von EUR einzustecken", "30.00", "0.00", "80.00"),
+    # Nur in einem Topf liegen 40 Euro.
+    ("Transfer", "Giro", "Auszahlung bei Pocket", "40.00", "0.00", "445.50"),
+    ("Transfer", "Erspartes", "Auszahlung bei Pocket", "-40.00", "0.00", "40.00"),
+)
+TOPFUMSAETZE_SPAETER = (
+    # 5 Euro könnten aus beiden Töpfen kommen (10 und 30 Euro).
+    ("Transfer", "Giro", "Auszahlung bei Pocket", "5.00", "0.00", "450.50"),
+    ("Transfer", "Erspartes", "Auszahlung bei Pocket", "-5.00", "0.00", "35.00"),
+    ("Transfer", "Giro", "Um EUR Lastenrad von EUR einzustecken", "-20.00", "0.00", "430.50"),
+    ("Transfer", "Erspartes", "Um EUR Lastenrad von EUR einzustecken", "20.00", "0.00", "55.00"),
+)
+
+
+def topfauszug(*umsaetze: tuple[str, str, str, str, str, str]) -> bytes:
+    """Ein erfundener Kontoauszug im Aufbau der Vorlage „Revolut“; je Umbuchung eine Minute."""
+    zeilen = [
+        "Art,Produkt,Datum des Beginns,Datum des Abschlusses,Beschreibung,Betrag,Gebühr,Währung,"
+        "Status,Kontostand"
+    ]
+    minute, zuvor = 0, ""
+    for art, produkt, text, betrag, gebuehr, saldo in umsaetze:
+        if produkt == "Giro" or text != zuvor:
+            minute += 1
+        zuvor = text
+        zeit = f"{TAG} 09:{minute:02}:00"
+        zeilen.append(
+            f"{art},{produkt},{zeit},{zeit},{text},{betrag},{gebuehr},EUR,ABGESCHLOSSEN,{saldo}"
+        )
+    return "\n".join(zeilen).encode()
 
 
 @contextmanager
@@ -417,12 +469,14 @@ def _nutzt_dollarkonto(ich: Person, sparen: str, akte: str) -> None:
         saldo="75.90",
         waehrung="USD",
     )
-    # In ein Konto in Euro geht die Datei nicht; die Antwort nennt ihre Währung.
-    status, antwort = ich.anfrage(
-        "POST", f"{k}/bankkonten/{sparen}/importe/vorschau", datei, dateiformat="camt053"
+    # In ein Konto in Euro geht die Datei nicht; vorgeschlagen wird ein neues Unterkonto.
+    [vorschlag] = lies_ein(ich, datei, sparen, vorschau=True)["konten"]
+    gleich(
+        (vorschlag["wahl"], vorschlag["waehrung"], vorschlag["unter_id"]),
+        ("neu", "USD", sparen),
+        "Auszug in anderer Währung",
     )
-    gleich((status, antwort.get("waehrungen")), (409, ["USD"]), "Auszug in falscher Währung")
-    ich.tue("POST", f"{k}/bankkonten/{dollar}/importe", datei, dateiformat="camt053")
+    lies_ein(ich, datei, dollar)
     umsatz = {
         u["betrag"]: u["id"]
         for u in ich.tue("POST", f"{k}/umsaetze/suche", {"konto_id": dollar})["umsaetze"]
@@ -458,6 +512,48 @@ def _nutzt_dollarkonto(ich: Person, sparen: str, akte: str) -> None:
     gleich((monat["einnahmen"], monat["ausgaben"]), ("2000.00", "811.00"), "Monat mit Dollar")
     # Für Währungen ohne Kurs der EZB trägt die Person einen ein; nur sie sieht ihn.
     ich.tue("POST", "/api/wechselkurse/eigene", {"waehrung": "KWD", "tag": TAG, "kurs": "0.3215"})
+
+
+def _liest_toepfe_ein(ich: Person) -> None:
+    """Eine Datei legt Konten und Töpfe an; die nächste überschneidet sich und bringt einen neuen
+    Topf. Ein Abgang, der zu zwei Töpfen passt, bleibt offen, und die Summe stimmt (E-78)."""
+    k = "/api/konten"
+    datei = topfauszug(*TOPFUMSAETZE)
+    plan = lies_ein(ich, datei, vorschau=True)
+    gleich(
+        [(x["wahl"], x["plan"]["nachher"]["stand_heute"]) for x in plan["konten"]],
+        [("neu", "445.50"), ("neu", "40.00")],
+        "Erkannte Konten",
+    )
+    gleich((plan["umbuchungen"], plan["luecken"]), (3, []), "Umbuchungen in einer Datei")
+    lies_ein(ich, datei)
+    alles = topfauszug(*TOPFUMSAETZE, *TOPFUMSAETZE_SPAETER)
+    plan = lies_ein(ich, alles, vorschau=True)
+    gleich(
+        [(x["weg"], x["plan"]["neu"], x["plan"]["bekannt"]) for x in plan["konten"]],
+        [("bekannt", 2, 5), ("bekannt", 2, 3)],
+        "Überschneidung mit dem früheren Auszug",
+    )
+    toepfe = {t["name"]: (t["wahl"], t["stand"]) for t in plan["konten"][1]["plan"]["toepfe"]}
+    gleich(
+        toepfe,
+        {
+            "Wintermantel": ("vorhanden", "10.00"),
+            "Zahnarzt": ("vorhanden", "30.00"),
+            "Lastenrad": ("neu", "20.00"),
+        },
+        "Töpfe des zweiten Auszugs",
+    )
+    lies_ein(ich, alles)
+    konten = ich.lies(f"{k}/bankkonten")
+    [erspartes] = [x for x in konten if x["stand_mit_toepfen"] == "55.00"]
+    [giro] = [x for x in konten if x["id"] == erspartes["hauptkonto_id"]]
+    # 10 + 30 + 20 in den Töpfen, 5 weniger noch nicht zugeordnet
+    gleich(
+        (erspartes["stand"], giro["stand"], giro["summe"]["betrag"]),
+        ("-5.00", "430.50", "485.50"),
+        "Konto mit Töpfen",
+    )
 
 
 def stand(person: Person) -> dict[str, Any]:
@@ -563,9 +659,8 @@ def haushalt() -> None:
     _rufe_kurse_ab(ich, papier)
 
     # Der Auszug enthält alles, was die Module angeht, und zwei gewöhnliche Umsätze.
-    ich.tue(
-        "POST",
-        f"{k}/bankkonten/{giro}/importe",
+    lies_ein(
+        ich,
         kontoauszug(
             ("2000.00", ARBEITGEBER, "Gehalt"),
             ("-800.00", VERMIETER, "Miete"),
@@ -575,7 +670,7 @@ def haushalt() -> None:
             ("-500.00", "Depotbank Muster", "Wertpapierabrechnung"),
             ("5.00", "Depotbank Muster", f"Ertrag {ISIN}"),
         ),
-        dateiformat="camt053",
+        giro,
     )
     ruecklage = ich.lege_an(
         f"{k}/bankkonten/{sparen}/umsaetze", buchungstag=TAG, betrag="200.00", gegenueber=ERSTE
@@ -664,6 +759,12 @@ def haushalt() -> None:
         (soll["Konten"] - 100 + Decimal("63.25"), soll["Verbindlichkeiten"] + Decimal("20.15")),
         "Vermögen und Schulden mit Dollar",
     )
+    _liest_toepfe_ein(ich)
+    gleich(
+        Decimal(lage(ich)["Konten"]),
+        Decimal(neu["Konten"]) + Decimal("485.50"),
+        "Vermögen mit Töpfen",
+    )
     merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
                   "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
     print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")
@@ -671,21 +772,20 @@ def haushalt() -> None:
 
 def _liest_aeltere_umsaetze_ein(ich: Person, giro: str) -> None:
     """Umsätze lange vor dem angegebenen Kontostand: Nur Beginn und Anfangsbestand ändern sich."""
-    pfad = f"/api/konten/bankkonten/{giro}/importe"
     alt = ("-120.00", "Stadtwerke Muster", "Abschlag")
-    falsch = ich.tue(
-        "POST",
-        f"{pfad}/vorschau",
-        kontoauszug(alt, tag=AELTER, saldo="990.00"),
-        dateiformat="camt053",
+    datei = kontoauszug(alt, tag=AELTER, saldo="990.00")
+    [falsch] = lies_ein(ich, datei, giro, vorschau=True)["konten"]
+    gleich(
+        falsch["plan"]["abweichung"]["differenz"],
+        "-10.00",
+        "Differenz zum falschen Saldo der Datei",
     )
-    gleich(falsch["abweichung"]["differenz"], "-10.00", "Differenz zum falschen Saldo der Datei")
     datei = kontoauszug(alt, tag=AELTER, saldo="1000.00")
-    plan = ich.tue("POST", f"{pfad}/vorschau", datei, dateiformat="camt053")
+    plan = lies_ein(ich, datei, giro, vorschau=True)["konten"][0]["plan"]
     # 1000 + 120; der Stand heute bleibt
     soll = {"anfang_am": AELTER, "anfangsbestand": "1120.00", "stand_heute": "1555.00"}
     gleich((plan["nachher"], plan["abweichung"]), (soll, None), "Vorschau des älteren Auszugs")
-    ich.tue("POST", pfad, datei, dateiformat="camt053")
+    lies_ein(ich, datei, giro)
     [konto] = [x for x in ich.lies("/api/konten/bankkonten") if x["id"] == giro]
     ist = {"anfang_am": konto["anfang_am"], "anfangsbestand": konto["anfangsbestand"]}
     gleich({**ist, "stand_heute": konto["stand"]}, soll, "Konto nach dem älteren Auszug")
@@ -738,6 +838,8 @@ def zweite_person() -> None:
     eigenes = andere.lege_an("/api/depot/depots", name="Altersvorsorge Lang")
     fremd = andere.tue("POST", f"/api/depot/depots/{eigenes}/auszug/vorschau", auszug())
     gleich([k["wertpapier_id"] for k in fremd["kuerzel"]], [None], "Fremde Zuordnung")
+    fremd = lies_ein(andere, topfauszug(*TOPFUMSAETZE), vorschau=True)["konten"]
+    gleich([(k["weg"], k["konto_id"]) for k in fremd], [("neu", None)] * 2, "Fremde Konten")
     merke("erste", vorher)
     unveraendert("erste", ich)
     print("Zwei Personen, gemeinsamer Haushalt: Jede sieht nur, was sie sehen darf.")
@@ -839,6 +941,8 @@ def wiederherstellen() -> None:
     pfad = f"/api/depot/depots/{ids['auszugsdepot']}/auszug/vorschau"
     zeilen = erste().tue("POST", pfad, auszug(SPAETER))["zeilen"]
     gleich({z["stand"] for z in zeilen}, {"vorhanden"}, "Auszug nach der Wiederherstellung")
+    konten = lies_ein(erste(), topfauszug(*TOPFUMSAETZE), vorschau=True)["konten"]
+    gleich([k["plan"]["neu"] for k in konten], [0, 0], "Töpfe nach der Wiederherstellung")
     # Zugangsdaten bringt eine Sicherung nicht zurück; die Kurse sind da.
     gleich(erste().lies("/api/depot/kursabruf")["eingeschaltet"], False, "Kursabruf danach")
     print("Nach der Wiederherstellung sehen beide genau den gesicherten Stand.")

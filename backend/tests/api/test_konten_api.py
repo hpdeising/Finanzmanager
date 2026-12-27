@@ -8,6 +8,7 @@ und Beträge sind erfunden.
 
 import logging
 import uuid
+from base64 import b64encode
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from datetime import date, timedelta
@@ -117,13 +118,27 @@ def umsaetze(client: TestClient, **filter_: Any) -> Any:
     return antwort.json()
 
 
-def importiere(client: TestClient, konto_id: str, daten: bytes, **parameter: str) -> Any:
-    return client.post(
-        f"{K}/bankkonten/{konto_id}/importe",
-        params={"dateiformat": "camt053", **parameter},
-        content=daten,
-        headers={"content-type": "application/octet-stream"},
-    )
+def auszugsdatei(
+    konto_id: str | None, daten: bytes, *, profil_id: str | None = None, **entscheidung: Any
+) -> dict[str, Any]:
+    """Anfrage für eine Datei mit einem Konto; ``entscheidung`` gilt für dieses."""
+    return {
+        "datei": b64encode(daten).decode(),
+        "profil_id": profil_id,
+        "konto_id": konto_id,
+        "entscheidungen": [{"nummer": 1, **entscheidung}] if entscheidung else [],
+    }
+
+
+def importiere(client: TestClient, konto_id: str, daten: bytes, **angaben: Any) -> Any:
+    return client.post(f"{K}/auszuege", json=auszugsdatei(konto_id, daten, **angaben))
+
+
+def importiert(antwort: Any) -> str:
+    """Import des einzigen Kontos der Datei."""
+    assert antwort.status_code == 201, antwort.text
+    [eingelesen] = antwort.json()["konten"]
+    return eingelesen["import_id"]
 
 
 def haushaltssalden(umgebung: Umgebung) -> dict[str, Decimal]:
@@ -163,6 +178,10 @@ def test_konto_anlegen_und_lesen(umgebung: Umgebung, client: TestClient) -> None
             "umrechnung": None,
             "moegliche_dubletten": 0,
             "letzter_umsatz_am": None,
+            "hauptkonto_id": None,
+            "topf": False,
+            "stand_mit_toepfen": None,
+            "summe": None,
         }
     ]
     assert haushaltssalden(umgebung) == {
@@ -446,7 +465,7 @@ def test_zweiter_import_derselben_datei(client: TestClient) -> None:
 def test_import_zuruecknehmen(client: TestClient) -> None:
     konto_id = neues_konto(client)
     datei = auszug(eintrag(), eintrag(), eintrag(betrag="20.00"))
-    lauf = importiere(client, konto_id, datei).json()["id"]
+    lauf = importiert(importiere(client, konto_id, datei))
     assert client.post(f"{K}/importe/{lauf}/storno").status_code == 204
     assert (konto(client, konto_id)["stand"], umsaetze(client)["anzahl"]) == ("1000.00", 0)
     assert client.post(f"{K}/importe/{lauf}/storno").status_code == 409
@@ -463,9 +482,9 @@ def test_import_ohne_umsaetze_oder_mit_falscher_datei(client: TestClient) -> Non
         "Die Datei enthält keine Umsätze. Wähle beim Export einen längeren Zeitraum.",
     )
     assert importiere(client, konto_id, b"kein XML").status_code == 422
-    ohne_profil = importiere(client, konto_id, b"a;b", dateiformat="csv")
+    ohne_profil = importiere(client, konto_id, b"a;b")
     assert ohne_profil.status_code == 422
-    fremd = importiere(client, konto_id, b"a;b", dateiformat="csv", profil_id=str(uuid.uuid4()))
+    fremd = importiere(client, konto_id, b"a;b", profil_id=str(uuid.uuid4()))
     assert fremd.status_code == 404
 
 
@@ -478,9 +497,7 @@ def test_csv_mit_profil(client: TestClient) -> None:
         f"03.02.2025;-1.150,00;Muster Wohnen;{IBAN};Miete Februar\n"
         "28.02.2025;2.500,00;Muster GmbH;;Gehalt\n"
     )
-    antwort = importiere(
-        client, konto_id, datei.encode(), dateiformat="csv", profil_id=profil.json()["id"]
-    )
+    antwort = importiere(client, konto_id, datei.encode(), profil_id=profil.json()["id"])
     assert antwort.status_code == 201, antwort.text
     assert konto(client, konto_id)["stand"] == "2350.00"
     [gehalt, miete] = umsaetze(client)["umsaetze"]
@@ -499,7 +516,7 @@ def test_nur_wer_es_anlegt(umgebung: Umgebung, betriebsart: str) -> None:
     zu_zweit(client, betriebsart)
     konto_id = neues_konto(client)
     umsatz_id = neuer_umsatz(client, konto_id, "-5.00", gegenueber="Musterladen")
-    lauf = importiere(client, konto_id, auszug(eintrag())).json()["id"]
+    lauf = importiert(importiere(client, konto_id, auszug(eintrag())))
     pfad = f"{K}/bankkonten/{konto_id}"
     neu = {"buchungstag": "2025-02-03", "betrag": "-1.00"}
 
