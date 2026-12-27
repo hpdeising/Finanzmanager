@@ -196,6 +196,92 @@ describe("Zuordnung der Kürzel", () => {
       kuerzel: "WXYZ",
       neu: { isin: "ZZ00TESTAKT3", name: "Beispiel AG", art: "aktie" },
     });
+    // Ohne Haken bleibt der Kursabruf, wie er ist.
+    await screen.findByRole("button", { name: "WXYZ anders zuordnen" });
+    expect(anfragen(attrappe).some((a) => /kursabruf\/(test|kennungen)/.test(a.url))).toBe(false);
+  });
+
+  const TREFFER = {
+    kennung: "WXYZ.XY",
+    name: "Beispiel AG",
+    boersenplatz: "XY",
+    waehrung: "EUR",
+    isin: PAPIER.isin,
+    art: "Common Stock",
+  };
+  const PROBE = {
+    name: "Beispiel AG",
+    boersenplatz: "XY",
+    waehrung: "EUR",
+    tag: "2025-06-10",
+    kurs: "11.25",
+    andere_isin: false,
+  };
+  const uebernimm = async (treffer: object, mehr: Record<string, unknown> = {}) => {
+    const geoeffnet = await oeffne({
+      [`${D}/kursabruf`]: { kann_suchen: true },
+      [`${D}/kursabruf/suche`]: [treffer],
+      [`${D}/auszuege/kuerzel`]: { wertpapier_id: PAPIER.id },
+      [`${D}/kursabruf/test`]: PROBE,
+      [`${D}/kursabruf/kennungen/${PAPIER.id}`]: {},
+      ...mehr,
+    });
+    await klicke("WXYZ zuordnen");
+    await klicke("Nach WXYZ suchen");
+    await klicke("WXYZ.XY übernehmen");
+    return geoeffnet;
+  };
+  const haken = () =>
+    screen.queryByLabelText<HTMLInputElement>("Auch für den Kursabruf verwenden");
+
+  it("richtet auf Wunsch gleich den Kursabruf ein, nach demselben Test", async () => {
+    const { attrappe, container } = await uebernimm(TREFFER);
+    expect(haken()!.checked).toBe(false);
+    fireEvent.click(haken()!);
+    expect(await barrieren(container)).toEqual([]);
+    await klicke("Zuordnung speichern");
+    expect(await gesendet(attrappe, "/kursabruf/test")).toEqual({
+      wertpapier_id: PAPIER.id,
+      kennung: "WXYZ.XY",
+    });
+    expect(await gesendet(attrappe, `/kennungen/${PAPIER.id}`)).toEqual({
+      kennung: "WXYZ.XY",
+      waehrung: "EUR",
+      name: "Beispiel AG",
+      boersenplatz: "XY",
+    });
+    expect(
+      (await screen.findByText(/^Der Kursabruf nutzt jetzt WXYZ\.XY/)).textContent,
+    ).toContain("11,25\u00a0€ vom 10.06.2025");
+    expect(screen.getByRole("button", { name: "WXYZ anders zuordnen" })).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "ein gescheiterter Test",
+      () => new Response(JSON.stringify({ detail: "Kein aktueller Kurs." }), { status: 502 }),
+      "Kein aktueller Kurs.",
+    ],
+    ["eine andere ISIN", () => ({ ...PROBE, andere_isin: true }), "eine andere ISIN"],
+  ])("speichert das Kürzel, aber keine Kennung: %s", async (_fall, antwort, grund) => {
+    const { attrappe } = await uebernimm(TREFFER, { [`${D}/kursabruf/test`]: antwort() });
+    fireEvent.click(haken()!);
+    await klicke("Zuordnung speichern");
+    const meldung = await screen.findByText(/^Das Kürzel ist zugeordnet\. Für den Kursabruf/);
+    expect(meldung.textContent).toContain(grund);
+    expect(anfragen(attrappe).some((a) => a.url.includes("/kennungen/"))).toBe(false);
+    expect(screen.getByRole("button", { name: "WXYZ anders zuordnen" })).toBeTruthy();
+  });
+
+  it("bietet den Kursabruf nur für Euro und das passende Wertpapier an", async () => {
+    await uebernimm({ ...TREFFER, waehrung: "USD" });
+    expect(haken()).toBeNull();
+    expect(screen.getByText(/passt WXYZ\.XY nicht: Dort gehen nur Kurse in Euro/)).toBeTruthy();
+    cleanup();
+    await uebernimm(TREFFER);
+    expect(haken()).toBeTruthy();
+    setze("Wertpapier", ANLEIHE.id);
+    expect(haken()).toBeNull();
   });
 });
 

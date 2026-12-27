@@ -11,13 +11,15 @@ Punkte; ``*`` steht für jeden Eintrag einer Liste:
 """
 
 import re
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final, cast, override
 from urllib.parse import quote
 
 from app.kern.sprachmodell import Leitung, pruefe_adresse
+from app.kern.zeit import ZEITZONE
 from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError
 from app.module.depot.kursabruf.quelle import (
+    Kursantwort,
     Kursquelle,
     Papier,
     Quellenzugang,
@@ -29,7 +31,8 @@ from app.module.depot.kursabruf.quelle import (
     hole_json,
 )
 
-PLATZHALTER: Final = ("isin", "kennung", "schluessel")
+ZEITRAUM: Final = ("von", "bis", "von_unix", "bis_unix")
+PLATZHALTER: Final = ("isin", "kennung", "schluessel", *ZEITRAUM)
 HOECHSTLAENGE_VORLAGE: Final = 1000
 HOECHSTLAENGE_FUNDSTELLE: Final = 200
 _KLAMMER: Final = re.compile(r"\{([^{}]*)\}")
@@ -48,7 +51,10 @@ def pruefe_vorlage(eingabe: str) -> str:
         raise ValueError(msg)
     namen = _KLAMMER.findall(vorlage)
     if any(n not in PLATZHALTER for n in namen) or re.search(r"[{}]", _KLAMMER.sub("", vorlage)):
-        msg = "Als Platzhalter gibt es nur {isin}, {kennung} und {schluessel}."
+        msg = (
+            "Als Platzhalter gibt es nur {isin}, {kennung}, {schluessel}, {von}, {bis}, {von_unix}"
+            " und {bis_unix}."
+        )
         raise ValueError(msg)
     if not {"isin", "kennung"} & set(namen):
         msg = "In der Adresse fehlt {isin} oder {kennung}."
@@ -131,17 +137,29 @@ class EigeneAdresse(Kursquelle):
     @override
     async def kurse(
         self, leitung: Leitung, zugang: Quellenzugang, papier: Papier, von: date, bis: date
-    ) -> list[Tageskurs]:
-        url, kopf = _anfrage(zugang, papier)
-        return deute(await hole_json(leitung, url, kopf), zugang)
+    ) -> Kursantwort:
+        url, kopf = _anfrage(zugang, papier, von, bis)
+        return Kursantwort(deute(await hole_json(leitung, url, kopf), zugang))
 
 
-def _anfrage(zugang: Quellenzugang, papier: Papier) -> tuple[str, dict[str, str]]:
+def _unix(tag: date) -> int:
+    """Beginn des Tages in der Zeitzone der Installation, als Unix-Zeit in Sekunden."""
+    beginn = datetime(tag.year, tag.month, tag.day, tzinfo=ZEITZONE)
+    return (beginn - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(seconds=1)
+
+
+def _anfrage(
+    zugang: Quellenzugang, papier: Papier, von: date, bis: date
+) -> tuple[str, dict[str, str]]:
     """URL und Kopfzeilen; jeder Wert ist kodiert und kann die Adresse nicht verändern."""
     werte = {
         "isin": papier.isin,
         "kennung": papier.kennung or "",
         "schluessel": zugang.schluessel or "",
+        "von": von.isoformat(),
+        "bis": bis.isoformat(),
+        "von_unix": str(_unix(von)),
+        "bis_unix": str(_unix(bis + timedelta(days=1)) - 1),
     }
     url = _KLAMMER.sub(lambda m: quote(werte[m.group(1)], safe=""), zugang.adresse)
     im_kopf = zugang.schluessel is not None and "{schluessel}" not in zugang.adresse
@@ -149,18 +167,26 @@ def _anfrage(zugang: Quellenzugang, papier: Papier) -> tuple[str, dict[str, str]
 
 
 def deute(antwort: object, zugang: Quellenzugang) -> list[Tageskurs]:
-    """Tageskurse aus der Antwort; jeder Tag höchstens einmal.
+    """Tageskurse aus der Antwort; jeder Tag höchstens einmal. Einträge mit ``null`` als Kurs
+    zählen nicht, auch nicht als Tag.
 
     Raises:
         KursabrufError: wenn eine Angabe fehlt, sich nicht zuordnen lässt oder doppelt ist.
     """
     stellen = zugang.fundstellen
     assert stellen is not None  # noqa: S101 - CHECK der Datenbank
-    tage = [als_tag(w) for w in werte_an(antwort, stellen.tag)]
-    kurse = [als_dezimalzahl(w) for w in werte_an(antwort, stellen.kurs)]
-    waehrungen = [als_kurztext(w, 10) or "" for w in werte_an(antwort, stellen.waehrung)]
+    tage = werte_an(antwort, stellen.tag)
+    kurse = werte_an(antwort, stellen.kurs)
+    waehrungen = werte_an(antwort, stellen.waehrung)
     if len(waehrungen) == 1:
         waehrungen *= len(tage)
-    if not len(tage) == len(kurse) == len(waehrungen) or len(set(tage)) != len(tage):
+    if not len(tage) == len(kurse) == len(waehrungen):
         raise KursabrufError(Abrufart.ANTWORT)
-    return [Tageskurs(*werte) for werte in zip(tage, kurse, waehrungen, strict=True)]
+    ergebnis = [
+        Tageskurs(als_tag(tag), als_dezimalzahl(kurs), als_kurztext(waehrung, 10) or "")
+        for tag, kurs, waehrung in zip(tage, kurse, waehrungen, strict=True)
+        if kurs is not None
+    ]
+    if len({k.tag for k in ergebnis}) != len(ergebnis):
+        raise KursabrufError(Abrufart.ANTWORT)
+    return ergebnis

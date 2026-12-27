@@ -37,8 +37,8 @@ class KursabrufEingabe(_Eingabe):
     adresse: str | None = Field(
         default=None,
         max_length=2_000,
-        description="Nur bei einer eigenen Adresse, mit den Platzhaltern {isin}, {kennung} und"
-        " {schluessel}.",
+        description="Nur bei einer eigenen Adresse, mit den Platzhaltern {isin}, {kennung},"
+        " {schluessel}, {von}, {bis}, {von_unix} und {bis_unix}.",
     )
     schluessel: str | None = Field(default=None, max_length=HOECHSTLAENGE_SCHLUESSEL + 100)
     fundstellen: KursFundstellen | None = None
@@ -144,4 +144,5 @@ class AbrufAusgabe(BaseModel):
     papiere: list[AbrufPapierAusgabe]
     neue_kurse: int
     verworfen: int = Field(description="Kurse aus der Zukunft, von null oder negative.")
+    unlesbar: int = Field(description="Übersprungene Einträge ohne lesbares Datum oder Kurs.")
     meldung: str | None = Field(description="Warum der Abruf angehalten hat.")

@@ -52,7 +52,7 @@ from app.module.depot.bestand import Wertpapierart
 from app.module.depot.db import KursquelleZeile, Quellenart
 from app.module.depot.fehler import NichtMoeglichError
 from app.module.depot.inhalt import lade
-from app.module.depot.kursabruf import QUELLEN, einrichtung, eodhd, lauf
+from app.module.depot.kursabruf import QUELLEN, einrichtung, eodhd, gemerkt, lauf
 from app.module.depot.kursabruf.fehler import MELDUNGEN, Abrufart, KursabrufError
 from app.module.depot.kursabruf.quelle import Fundstellen, Quellenzugang
 
@@ -164,6 +164,7 @@ def schalte_kursabruf_ein(
             ),
             zeitpunkt=zeitpunkt,
         )
+    gemerkt.vergiss(benutzer.id)
     return _stand(blick)
 
 
@@ -184,6 +185,7 @@ def aendere_fundstellen(eingabe: KursFundstellen, blick: BlickAbh) -> KursabrufA
 def entferne_kursabruf(blick: BlickAbh) -> None:
     """Schlüssel und Einstellungen löschen; Kurse und Zuordnungen bleiben."""
     einrichtung.entferne(blick.session, blick.person.benutzer_id)
+    gemerkt.vergiss(blick.person.benutzer_id)
 
 
 # --- Zuordnung ----------------------------------------------------------------------------------
@@ -283,6 +285,7 @@ async def suche_kennung(
         begriff = einrichtung.gepruefte_kennung(eingabe.begriff)
     async with _kurze_leitung(ausgang, kontext.zugang, "Kurssuche") as leitung:
         treffer = await quelle.suche(leitung, kontext.zugang, begriff)
+    gemerkt.merke(kontext.benutzer_id, kontext.zugang.quelle, treffer)
     return [KurstrefferAusgabe(**asdict(t)) for t in treffer]
 
 
@@ -290,7 +293,10 @@ async def suche_kennung(
 async def teste_kurs(
     eingabe: KurstestEingabe, kontext: KontextAbh, ausgang: AusgangAbh
 ) -> KurstestAusgabe:
-    """Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird nichts."""
+    """Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird nichts.
+
+    Nach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer.
+    """
     with fachfehler():
         kennung = einrichtung.gepruefte_kennung(eingabe.kennung) if eingabe.kennung else None
         if kennung is None and QUELLEN[kontext.zugang.quelle].braucht_kennung(kontext.zugang):
@@ -301,8 +307,9 @@ async def teste_kurs(
                 session, wer, eingabe.wertpapier_id, kennung
             )
         )
+    bekannt = gemerkt.gemerkter(kontext.benutzer_id, kontext.zugang.quelle, papier.kennung)
     async with _kurze_leitung(ausgang, kontext.zugang, "Kurstest") as leitung:
-        probe = await lauf.teste(leitung, kontext.zugang, papier)
+        probe = await lauf.teste(leitung, kontext.zugang, papier, bekannt)
     return KurstestAusgabe(**asdict(probe))
 
 
@@ -317,5 +324,6 @@ async def rufe_kurse_ab(
         papiere=[AbrufPapierAusgabe(**asdict(p)) for p in abruf.papiere],
         neue_kurse=abruf.neue_kurse,
         verworfen=abruf.verworfen,
+        unlesbar=abruf.unlesbar,
         meldung=abruf.meldung,
     )

@@ -13,7 +13,7 @@ from decimal import Decimal
 from itertools import repeat
 from typing import Final
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -494,12 +494,18 @@ def setze_kurs(
 
 
 def speichere_abgerufene(
-    session: Session, *, person: Person, wertpapier_id: uuid.UUID, kurse: Mapping[date, Decimal]
+    session: Session,
+    *,
+    person: Person,
+    wertpapier_id: uuid.UUID,
+    kurse: Mapping[date, Decimal],
+    heute: date,
 ) -> int:
-    """Geprüfte Kurse der Quelle speichern; liefert, wie viele Tage neu sind (Kap. 5.7, E-73).
+    """Geprüfte Kurse der Quelle speichern; liefert, wie viele neu oder anders sind (Kap. 5.7,
+    E-73).
 
-    Ein Kurs von Hand oder aus einer Datei bleibt; der Kurs der Quelle steht dann daneben. Ein
-    schon abgerufener Tag ändert sich nicht.
+    Ein Kurs von Hand oder aus einer Datei bleibt; der Kurs der Quelle steht dann daneben. Der
+    Kurs für ``heute`` ist vorläufig, und nur ein vorläufiger wird ersetzt.
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
@@ -511,20 +517,37 @@ def speichere_abgerufene(
             "tag": tag,
             "kurs": kurs,
             "herkunft": Kursherkunft.QUELLE.value,
+            "vorlaeufig": tag == heute,
         }
         for tag, kurs in sorted(kurse.items())
     ]
+    von_der_quelle = KursZeile.herkunft.is_not_distinct_from(Kursherkunft.QUELLE.value)
+    vorlaeufige = {
+        zeile.tag: zeile.kurs
+        for zeile in session.execute(
+            select(KursZeile.tag, KursZeile.kurs).where(
+                KursZeile.wertpapier_id == papier.id, KursZeile.vorlaeufig, von_der_quelle
+            )
+        )
+    }
     neu = 0
     for ab in range(0, len(zeilen), KURSE_JE_BEFEHL):
         eintrag = insert(KursZeile).values(zeilen[ab : ab + KURSE_JE_BEFEHL])
-        herkuenfte = session.scalars(
+        gespeichert = session.execute(
             eintrag.on_conflict_do_update(
                 index_elements=["wertpapier_id", "tag"],
-                set_={"abgerufen": eintrag.excluded.kurs},
-                where=KursZeile.herkunft.is_distinct_from(Kursherkunft.QUELLE.value),
-            ).returning(KursZeile.herkunft)
-        ).all()
-        neu += sum(h == Kursherkunft.QUELLE.value for h in herkuenfte)
+                set_={
+                    "kurs": case((von_der_quelle, eintrag.excluded.kurs), else_=KursZeile.kurs),
+                    "abgerufen": case((von_der_quelle, None), else_=eintrag.excluded.kurs),
+                    "vorlaeufig": eintrag.excluded.vorlaeufig,
+                },
+                where=or_(~von_der_quelle, KursZeile.vorlaeufig),
+            ).returning(KursZeile.tag, KursZeile.kurs, KursZeile.herkunft)
+        )
+        neu += sum(
+            herkunft == Kursherkunft.QUELLE.value and vorlaeufige.get(tag) != kurs
+            for tag, kurs, herkunft in gespeichert
+        )
     return neu
 
 

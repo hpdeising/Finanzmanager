@@ -14,6 +14,7 @@ export const PAPIER = {
     herkunft: null,
     abweichend: null,
     sprung: false,
+    vorlaeufig: false,
   },
 };
 export const ANLEIHE = {

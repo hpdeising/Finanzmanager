@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Ein Depot (Fachkonzept Kap. 5.7, E-71): Bestand mit Kurswert, Vorgänge, realisierte Gewinne und
 // Ausschüttungen, Sparpläne und das Einlesen einer Datei. Gerechnet wird im Backend.
+import { SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
-import { Textfeld } from "../../kern/formular";
+import { Auswahl, Knopf, Textfeld } from "../../kern/formular";
 import { formatiereBetrag, formatiereZahl, istNull } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { RHYTHMUS } from "../../kern/rhythmus";
@@ -24,6 +25,7 @@ import {
   VORGANGSART,
   type Depotdaten,
   type Vorgang,
+  type Vorgangsart,
   type Wertpapier,
 } from "./texte";
 import { VorgangFormular } from "./VorgangFormular";
@@ -244,8 +246,94 @@ function Vorgangszeile({ v, daten, papiere, mitSchluss, tue }: { v: Vorgang } & 
   );
 }
 
+const PAKET = 50;
+/** Ab so vielen Vorgängen lohnen sich die Filter. */
+const FILTER_AB = 10;
+const STORNIERT = "storniert";
+const KEIN_FILTER = { papier: "", art: "" as Vorgangsart | typeof STORNIERT | "", jahr: "" };
+type Vorgangsfilter = typeof KEIN_FILTER;
+
+const jahrVon = (v: Vorgang) => v.tag.slice(0, 4);
+const passt = (v: Vorgang, { papier, art, jahr }: Vorgangsfilter) =>
+  (papier === "" || v.wertpapier_id === papier) &&
+  (art === "" || (art === STORNIERT ? v.storniert : v.art === art)) &&
+  (jahr === "" || jahrVon(v) === jahr);
+
+/** Zur Wahl steht nur, was vorkommt. */
+function Vorgangsfilterfelder({
+  vorgaenge,
+  papiere,
+  filter,
+  setze,
+}: {
+  vorgaenge: Vorgang[];
+  papiere: Papiere;
+  filter: Vorgangsfilter;
+  setze: (filter: Vorgangsfilter) => void;
+}) {
+  const [offen, setOffen] = useState(false);
+  const aktive = Object.values(filter).filter((wert) => wert !== "").length;
+  const arten = new Set(vorgaenge.map((v) => v.art));
+  const ids = new Set(vorgaenge.map((v) => v.wertpapier_id));
+  const jahre = [...new Set(vorgaenge.map(jahrVon))].sort().reverse();
+  return (
+    <div className="fm-suchleiste" role="group" aria-label="Vorgänge filtern">
+      <button
+        type="button"
+        className="kern-btn kern-btn--secondary fm-suchleiste__knopf"
+        aria-expanded={offen}
+        aria-controls="v-felder"
+        onClick={() => setOffen(!offen)}
+      >
+        <SlidersHorizontal aria-hidden="true" className="fm-symbol" />
+        <span className="kern-label">{aktive > 0 ? `Filter (${aktive})` : "Filter"}</span>
+      </button>
+      <div id="v-felder" className="fm-formular fm-suchleiste__felder" data-offen={offen}>
+        <Auswahl
+          id="v-papier"
+          label="Wertpapier"
+          leer="Alle"
+          werte={[...papiere.values()]
+            .filter((p) => ids.has(p.id))
+            .map((p) => [p.id, papiername(p)] as const)}
+          wert={filter.papier}
+          setWert={(papier) => setze({ ...filter, papier })}
+        />
+        <Auswahl<Vorgangsfilter["art"]>
+          id="v-art"
+          label="Art"
+          leer="Alle"
+          werte={[
+            ...(Object.keys(VORGANGSART) as Vorgangsart[])
+              .filter((a) => arten.has(a))
+              .map((a) => [a, VORGANGSART[a]] as const),
+            ...(vorgaenge.some((v) => v.storniert)
+              ? [[STORNIERT, "Nur stornierte"] as const]
+              : []),
+          ]}
+          wert={filter.art}
+          setWert={(art) => setze({ ...filter, art })}
+        />
+        <Auswahl
+          id="v-jahr"
+          label="Jahr"
+          leer="Alle"
+          werte={jahre.map((j) => [j, j] as const)}
+          wert={filter.jahr}
+          setWert={(jahr) => setze({ ...filter, jahr })}
+        />
+      </div>
+    </div>
+  );
+}
+
 function Vorgaenge(seite: Seite) {
-  const { daten } = seite;
+  const { daten, papiere } = seite;
+  const [filter, setFilter] = useState(KEIN_FILTER);
+  const [sichtbar, setSichtbar] = useState(PAKET);
+  const liste = daten.vorgaenge.filter((v) => passt(v, filter));
+  const rest = liste.length - sichtbar;
+  const zahl = (n: number) => formatiereZahl(String(n));
   return (
     <section aria-label="Vorgänge" className="kern-stack">
       <p className="kern-body">
@@ -257,11 +345,38 @@ function Vorgaenge(seite: Seite) {
         <NeuerVorgang {...seite} />
       </div>
       {daten.vorgaenge.length > 0 && (
-        <ul className="fm-eintraege">
-          {daten.vorgaenge.map((v) => (
-            <Vorgangszeile key={v.id} v={v} {...seite} />
-          ))}
-        </ul>
+        <>
+          {daten.vorgaenge.length > FILTER_AB && (
+            <>
+              <Vorgangsfilterfelder
+                vorgaenge={daten.vorgaenge}
+                papiere={papiere}
+                filter={filter}
+                setze={(neu) => {
+                  setFilter(neu);
+                  setSichtbar(PAKET);
+                }}
+              />
+              <p className="fm-klein fm-leise" role="status">
+                {liste.length === 0
+                  ? "Kein Vorgang passt zum Filter."
+                  : `${zahl(liste.length)} von ${zahl(daten.vorgaenge.length)} Vorgängen, die neuesten zuerst`}
+              </p>
+            </>
+          )}
+          <ul className="fm-eintraege">
+            {liste.slice(0, sichtbar).map((v) => (
+              <Vorgangszeile key={v.id} v={v} {...seite} />
+            ))}
+          </ul>
+          {rest > 0 && (
+            <div>
+              <Knopf art="secondary" onClick={() => setSichtbar(sichtbar + PAKET)}>
+                {`${Math.min(rest, PAKET)} weitere von ${zahl(rest)} anzeigen`}
+              </Knopf>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

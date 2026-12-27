@@ -74,7 +74,7 @@ function Fundstellenfelder({
       <Textfeld
         id="k-tag"
         label="Fundstelle des Datums"
-        hinweis="Zum Beispiel kurse.*.datum. Das Datum steht dort als JJJJ-MM-TT."
+        hinweis="Zum Beispiel kurse.*.datum. Das Datum steht dort als JJJJ-MM-TT oder als Unix-Zeit in Sekunden."
         wert={wert.tag}
         setWert={(tag) => setWert({ ...wert, tag })}
         maxLength={200}
@@ -82,7 +82,7 @@ function Fundstellenfelder({
       <Textfeld
         id="k-kurs"
         label="Fundstelle des Kurses"
-        hinweis="Der Schlusskurs des Tages, nicht um Teilungen oder Ausschüttungen bereinigt."
+        hinweis="Der Schlusskurs des Tages, nicht um Teilungen oder Ausschüttungen bereinigt. Steht dort null, überspringt das Programm den Tag."
         wert={wert.kurs}
         setWert={(kurs) => setWert({ ...wert, kurs })}
         maxLength={200}
@@ -121,8 +121,8 @@ function WasGesendetWird({ ziel }: { ziel: string | null }) {
           .
         </p>
         <p className="kern-body">
-          Der Anbieter erfährt die Kennung oder die ISIN deiner Wertpapiere und deine IP-Adresse.
-          Stückzahlen, Beträge und Namen werden nicht gesendet.
+          Der Anbieter erfährt die Kennung oder die ISIN deiner Wertpapiere, den abgefragten
+          Zeitraum und deine IP-Adresse. Stückzahlen, Beträge und Namen werden nicht gesendet.
         </p>
         <p className="kern-body">
           Es gelten die Bedingungen des Anbieters, auch dafür, wie oft du abfragen darfst, was du
@@ -194,7 +194,7 @@ function Einschalten({
           <Textfeld
             id="k-adresse"
             label="Adresse mit Platzhaltern"
-            hinweis="Für {isin} und {kennung} setzt das Programm die Angaben des Wertpapiers ein; mindestens eines davon muss vorkommen. Adressen mit http:// gehen nur im eigenen Netz. Einen Dienst auf dem Rechner, auf dem der Finanzmanager läuft, erreichst du über host.docker.internal."
+            hinweis="Für {isin} und {kennung} setzt das Programm die Angaben des Wertpapiers ein; mindestens eines davon muss vorkommen. Verlangt der Dienst einen Zeitraum, gibt es dafür {von} und {bis} als JJJJ-MM-TT oder {von_unix} und {bis_unix} als Unix-Zeit in Sekunden. Adressen mit http:// gehen nur im eigenen Netz. Einen Dienst auf dem Rechner, auf dem der Finanzmanager läuft, erreichst du über host.docker.internal."
             wert={adresse}
             setWert={setAdresse}
             maxLength={1000}
@@ -532,7 +532,7 @@ function Zuordnungen({
 // --- Abrufen ------------------------------------------------------------------------------------
 
 function Abrufergebnis({ ergebnis }: { ergebnis: Ergebnis }) {
-  const { neue_kurse: neu, verworfen, papiere, meldung } = ergebnis;
+  const { neue_kurse: neu, verworfen, unlesbar, papiere, meldung } = ergebnis;
   const fehlt = papiere.filter((p) => p.stand === "offen" || p.stand === "fehler").length;
   const kurse = neu === 0 ? "Keine neuen Kurse." : neu === 1 ? "Ein neuer Kurs." : `${neu} neue Kurse.`;
   return (
@@ -544,6 +544,8 @@ function Abrufergebnis({ ergebnis }: { ergebnis: Ergebnis }) {
           ` ${fehlt === 1 ? "Für ein Wertpapier fehlen" : `Für ${fehlt} Wertpapiere fehlen`} neue Kurse; der letzte Kurs bleibt mit seinem Datum stehen.`}
         {verworfen > 0 &&
           ` Verworfen: ${verworfen === 1 ? "ein Kurs" : `${verworfen} Kurse`} aus der Zukunft oder nicht größer als null.`}
+        {unlesbar > 0 &&
+          ` Übersprungen: ${unlesbar === 1 ? "ein Eintrag" : `${unlesbar} Einträge`} ohne lesbares Datum oder Kurs.`}
       </Meldung>
       <ul className="fm-eintraege">
         {papiere.map((p) => (
@@ -583,7 +585,8 @@ function Abrufen({ stand, lade }: { stand: Kursabrufstand; lade: () => Promise<v
       </h2>
       <p className="kern-body">
         Das Programm holt Tagesschlusskurse, wenn du das Depot an einem Tag zum ersten Mal öffnest.
-        Ein Kurs von Hand oder aus einer Datei wird dabei nie überschrieben.
+        Ein Kurs von Hand oder aus einer Datei wird dabei nie überschrieben. Ein Kurs vom Tag des
+        Abrufs ist vorläufig; der nächste Abruf fragt ihn noch einmal ab.
       </p>
       <p className="fm-klein fm-leise">
         {stand.letzter

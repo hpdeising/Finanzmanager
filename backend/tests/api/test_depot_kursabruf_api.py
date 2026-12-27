@@ -293,6 +293,35 @@ def test_kurs_testen_speichert_nichts(client: TestClient, server: Server) -> Non
     assert client.get(K).json()["papiere"][0]["kennung"] is None
 
 
+def test_kurs_testen_nach_der_suche_mit_einer_abfrage(client: TestClient, server: Server) -> None:
+    """Währung und ISIN kommen aus dem gemerkten Treffer, nicht vom Browser."""
+    papier = mit_bestand(client)
+    schalte_ein(client)
+    treffer = {"Code": "TESTW", "Exchange": "XX", "Name": "Welt", "Currency": "EUR", "ISIN": WELT}
+    fremd = treffer | {"Exchange": "YY", "Currency": "USD"}
+    server.antwortet(als_json([treffer, fremd]), zeilen(("2025-06-10", 11.25)))
+    client.post(f"{K}/suche", json={"begriff": WELT})
+    probe = {"wertpapier_id": papier, "kennung": KENNUNG}
+    antwort = client.post(f"{K}/test", json=probe)
+    assert antwort.status_code == 200, antwort.text
+    assert (antwort.json()["name"], antwort.json()["andere_isin"]) == ("Welt", False)
+    assert [urlsplit(a.pfad).path for a in server.anfragen] == [
+        f"/api/search/{WELT}",
+        f"/api/eod/{KENNUNG}",
+    ]
+    # Eine fremde Währung ist ohne jede Abfrage bekannt, auch wenn der Browser anderes behauptet.
+    antwort = client.post(f"{K}/test", json=probe | {"kennung": "TESTW.YY"})
+    assert (antwort.status_code, len(server.anfragen)) == (502, 2)
+    assert "Kurse in USD" in antwort.json()["detail"]
+    behauptet = probe | {"kennung": "TESTW.YY", "waehrung": "EUR"}
+    assert client.post(f"{K}/test", json=behauptet).status_code == 422
+    # Nach einer neuen Einrichtung fragt der Test wieder beides.
+    schalte_ein(client)
+    server.antwortet(als_json([treffer]), zeilen(("2025-06-10", 11.25)))
+    assert client.post(f"{K}/test", json=probe).status_code == 200
+    assert len(server.anfragen) == 4
+
+
 def test_kurs_testen_mit_fremder_waehrung_und_unbekannter_kennung(
     client: TestClient, server: Server
 ) -> None:
@@ -346,6 +375,7 @@ def test_beim_oeffnen_nur_einmal_am_tag(
         "papiere": [],
         "neue_kurse": 0,
         "verworfen": 0,
+        "unlesbar": 0,
         "meldung": None,
     }
     assert len(server.anfragen) == 1
@@ -359,14 +389,109 @@ def test_vorhandene_tage_nicht_noch_einmal(
     client: TestClient, server: Server, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     eingerichtet(client)
-    server.antwortet(zeilen(("2025-06-10", 10)), zeilen(("2025-06-11", 11)))
+    server.antwortet(zeilen(("2025-06-09", 10)), zeilen(("2025-06-10", 11)))
     rufe_ab(client)
     rufe_ab(client)
-    assert pfad(server)[1]["from"] == ["2025-06-11"]
+    assert pfad(server)[1]["from"] == ["2025-06-10"]
+    stelle_tag(monkeypatch, date(2025, 6, 10))
     assert rufe_ab(client)["papiere"][0]["stand"] == "aktuell"
-    stelle_tag(monkeypatch, date(2025, 6, 12))
+    stelle_tag(monkeypatch, HEUTE)
     assert rufe_ab(client, "oeffnen")["papiere"][0]["stand"] == "aktuell"
     assert len(server.anfragen) == 2
+
+
+def vorlaeufige(client: TestClient, papier: str) -> list[tuple[str, str]]:
+    antwort = client.get(f"{P}/wertpapiere/{papier}/kurse").json()
+    return [(k["tag"], k["kurs"]) for k in antwort if k["vorlaeufig"]]
+
+
+def test_kurs_vom_freitagmittag_wird_am_montag_ersetzt(
+    client: TestClient, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Der Kurs vom Tag des Abrufs ist vorläufig, der vom Donnerstag nicht."""
+    papier = eingerichtet(client)
+    stelle_tag(monkeypatch, date(2025, 6, 13))
+    server.antwortet(
+        zeilen(("2025-06-12", 10), ("2025-06-13", 10.5)),
+        zeilen(("2025-06-13", 10.5)),
+        zeilen(("2025-06-12", 99), ("2025-06-13", 11), ("2025-06-16", 11.2)),
+    )
+    assert rufe_ab(client)["neue_kurse"] == 2
+    assert vorlaeufige(client, papier) == [("2025-06-13", "10.5")]
+    # Noch einmal am selben Tag: gefragt wird, aber derselbe Kurs ist kein neuer.
+    ergebnis = rufe_ab(client)
+    assert (ergebnis["neue_kurse"], ergebnis["papiere"][0]["stand"]) == (0, "aktuell")
+    stelle_tag(monkeypatch, date(2025, 6, 16))
+    assert rufe_ab(client, "oeffnen")["neue_kurse"] == 2
+    assert pfad(server)[1]["from"] == ["2025-06-13"]
+    assert [k[:3] for k in kurse(client, papier)] == [
+        ("2025-06-16", "11.2", "quelle"),
+        ("2025-06-13", "11", "quelle"),
+        ("2025-06-12", "10", "quelle"),
+    ]
+    assert vorlaeufige(client, papier) == [("2025-06-16", "11.2")]
+
+
+def test_vorlaeufiger_kurs_auch_wenn_sonst_nichts_fehlt(
+    client: TestClient, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Am Samstag fehlt nur der Schlusskurs vom Freitag; danach bleibt es still."""
+    papier = eingerichtet(client)
+    stelle_tag(monkeypatch, date(2025, 6, 13))
+    server.antwortet(zeilen(("2025-06-13", 10.5)), zeilen(("2025-06-13", 11)))
+    rufe_ab(client)
+    stelle_tag(monkeypatch, date(2025, 6, 14))
+    assert rufe_ab(client, "oeffnen")["neue_kurse"] == 1
+    assert kurse(client, papier)[0][:2] == ("2025-06-13", "11")
+    stelle_tag(monkeypatch, date(2025, 6, 15))
+    assert rufe_ab(client, "oeffnen")["papiere"][0]["stand"] == "aktuell"
+    assert len(server.anfragen) == 2
+
+
+def test_vorlaeufiger_kurs_neben_einem_von_hand(
+    client: TestClient, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ersetzt wird nur der Kurs der Quelle, der daneben steht; der von Hand bleibt."""
+    papier = eingerichtet(client)
+    server.antwortet(zeilen(("2025-06-11", 10.5)), zeilen(("2025-06-11", 11)))
+    rufe_ab(client)
+    setze_kurs(client, papier, "2025-06-11", "10.8")
+    assert vorlaeufige(client, papier) == []
+    stelle_tag(monkeypatch, date(2025, 6, 12))
+    assert rufe_ab(client, "oeffnen")["neue_kurse"] == 0
+    assert kurse(client, papier) == [("2025-06-11", "10.8", "hand", "11", False)]
+    kurs_id = client.get(f"{P}/wertpapiere/{papier}/kurse").json()[0]["id"]
+    assert client.delete(f"{P}/kurse/{kurs_id}").status_code == 204
+    assert kurse(client, papier) == [("2025-06-11", "11", "quelle", None, False)]
+    assert vorlaeufige(client, papier) == []
+
+
+def test_vorlaeufiger_kurs_ohne_nachfolger(
+    client: TestClient, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nennt die Quelle den Tag nicht mehr, fragt das Programm nach 14 Tagen nicht weiter."""
+    papier = eingerichtet(client)
+    server.antwortet(zeilen(("2025-06-11", 10.5)), zeilen(("2025-06-12", 11)), als_json([]))
+    rufe_ab(client)
+    stelle_tag(monkeypatch, date(2025, 6, 25))
+    rufe_ab(client)
+    assert pfad(server)[1]["from"] == ["2025-06-11"]
+    stelle_tag(monkeypatch, date(2025, 6, 26))
+    rufe_ab(client)
+    assert pfad(server)[1]["from"] == ["2025-06-13"]
+    assert vorlaeufige(client, papier) == [("2025-06-11", "10.5")]
+
+
+def test_einzelner_eintrag_ohne_kurs_verwirft_die_anderen_nicht(
+    client: TestClient, server: Server
+) -> None:
+    papier = eingerichtet(client)
+    gut = {"date": "2025-06-10", "close": 10}
+    server.antwortet(als_json([{"hinweis": "erfunden"}, gut]), als_json([{"hinweis": "erfunden"}]))
+    ergebnis = rufe_ab(client)
+    assert (ergebnis["neue_kurse"], ergebnis["unlesbar"], ergebnis["verworfen"]) == (1, 1, 0)
+    assert "nicht lesbar" in rufe_ab(client)["papiere"][0]["meldung"]
+    assert [k[0] for k in kurse(client, papier)] == ["2025-06-10"]
 
 
 def test_nur_wertpapiere_mit_bestand_und_kennung(client: TestClient, server: Server) -> None:
@@ -575,6 +700,31 @@ def test_eigene_adresse_nur_mit_isin(client: TestClient, server: Server) -> None
     assert client.post(f"{K}/suche", json={"begriff": WELT}).status_code == 409
 
 
+def test_eigene_adresse_mit_zeitraum_und_unix_zeit(client: TestClient, server: Server) -> None:
+    """Verbreitete Form: Zeitpunkte und Kurse in zwei Listen, ``null`` an Tagen ohne Handel."""
+    papier = mit_bestand(client)
+    mit_eigener(client, server, "/{isin}?a={von}&b={bis}&p1={von_unix}&p2={bis_unix}")
+    stellen = {"tag": "zeit.*", "kurs": "schluss.*", "waehrung": "waehrung"}
+    assert client.put(f"{K}/fundstellen", json=stellen).status_code == 200
+    server.antwortet(
+        als_json(
+            {
+                "waehrung": "EUR",
+                "zeit": [1749420000, 1749506400, 1749592800],
+                "schluss": [10.5, None, 11],
+            }
+        )
+    )
+    assert rufe_ab(client)["neue_kurse"] == 2
+    assert pfad(server)[1] == {
+        "a": ["2025-05-28"],
+        "b": ["2025-06-11"],
+        "p1": ["1748383200"],
+        "p2": ["1749679199"],
+    }
+    assert [k[:2] for k in kurse(client, papier)] == [("2025-06-11", "11"), ("2025-06-09", "10.5")]
+
+
 def test_eigene_adresse_mit_schluessel_in_der_url(client: TestClient, server: Server) -> None:
     papier = mit_bestand(client)
     mit_eigener(client, server, "/k?p={kennung}&key={schluessel}", schluessel="a&b=c")
@@ -641,6 +791,24 @@ def test_jede_person_nur_fuer_sich(umgebung: Umgebung, server: Server) -> None:
     assert kurse(client, eigenes) == []
 
 
+def test_treffer_einer_anderen_person_nuetzen_nichts(umgebung: Umgebung, server: Server) -> None:
+    """Nur wer selbst gesucht hat, testet mit einer Abfrage."""
+    client = umgebung.client
+    zu_dritt(umgebung)
+    treffer = {"Code": "TESTW", "Exchange": "XX", "Name": "Welt", "Currency": "EUR"}
+    als(client, "jonas")
+    schalte_ein(client, passwort=PASSWOERTER["jonas"])
+    server.antwortet(als_json([treffer]))
+    assert len(client.post(f"{K}/suche", json={"begriff": WELT}).json()) == 1
+    als(client, ANMELDENAME)
+    papier = mit_bestand(client)
+    schalte_ein(client)
+    server.antwortet(als_json([]))
+    antwort = client.post(f"{K}/test", json={"wertpapier_id": papier, "kennung": KENNUNG})
+    assert "kennt diese Kennung nicht" in antwort.json()["detail"]
+    assert pfad(server)[0] == "/api/search/TESTW"
+
+
 # --- Der Schlüssel bleibt geheim und verschwindet -------------------------------------------------
 
 
@@ -653,8 +821,8 @@ def test_url_schluessel_und_kennung_in_keinem_protokoll(
     treffer = {"Code": "TESTW", "Exchange": "XX", "Name": "Welt", "Currency": "EUR"}
     server.antwortet(
         als_json([treffer]),
-        als_json([treffer]),
         zeilen(("2025-06-10", 77.31)),
+        als_json([treffer]),
         als_json({"message": f"api_token={SCHLUESSEL}"}, 401),
         zeilen(("2025-06-10", 77.31)),
         Antwort([], 302, {"Location": f"http://kurse.test/?api_token={SCHLUESSEL}"}),
@@ -662,8 +830,8 @@ def test_url_schluessel_und_kennung_in_keinem_protokoll(
     probe = {"wertpapier_id": papier, "kennung": KENNUNG}
     with caplog.at_level(logging.DEBUG):
         antworten = [
-            client.post(f"{K}/suche", json={"begriff": WELT}),
             client.post(f"{K}/test", json=probe),
+            client.post(f"{K}/suche", json={"begriff": WELT}),
             client.post(f"{K}/test", json=probe),
             client.post(K, json={"anlass": "knopf"}),
             client.post(K, json={"anlass": "knopf"}),
@@ -679,9 +847,12 @@ def test_url_schluessel_und_kennung_in_keinem_protokoll(
     for geheim in ("api_token", "/api/eod", "TESTW", WELT, "77.31", "Welt-Fonds", "kurse.test"):
         assert geheim not in caplog.text, geheim
     meldungen = [r.getMessage() for r in caplog.records if r.name.startswith("app.module.depot")]
-    assert [m.split(":")[0] for m in meldungen] == ["Kurssuche"] + ["Kurstest"] * 2 + [
-        "Kursabruf"
-    ] * 3
+    assert [m.split(":")[0] for m in meldungen] == [
+        "Kurstest",
+        "Kurssuche",
+        "Kurstest",
+        *["Kursabruf"] * 3,
+    ]
     assert [m.rsplit(" ", 1)[-1] for m in meldungen] == [
         "ok",
         "ok",
