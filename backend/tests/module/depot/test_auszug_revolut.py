@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.kern.zeit import datum_text, heute
 from app.module.depot.auszug import revolut
 from app.module.depot.auszug.vorlage import Auszug, Auszugszeile, pruefe_datei
 from app.module.depot.bestand import Vorgangsart
@@ -203,7 +204,8 @@ def test_es_gilt_der_tag_der_ortszeit(zeitpunkt: str, tag: date) -> None:
     ],
 )
 def test_fehler_nennen_die_spalte_und_keinen_wert(felder: dict[str, str], spalte: str) -> None:
-    meldung = fehler(zeile(**felder))
+    # Der heutige Tag in der Meldung ist kein Wert der Datei.
+    meldung = fehler(zeile(**felder)).replace(datum_text(heute()), "")
     assert f"„{spalte}“" in meldung
     assert not any(ziffer in meldung for ziffer in "123456789")
     assert "ABCD" not in meldung

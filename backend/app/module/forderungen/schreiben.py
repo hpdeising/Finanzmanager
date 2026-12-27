@@ -137,10 +137,16 @@ def kontext(
         msg = "Absender: Ort fehlt; er steht vor dem Datum."
         raise EingabeUngueltigError(msg)
     if inhalt.bezeichnung is None or any(b.nicht_lesbar for b in inhalt.bestandteile):
-        msg = "Ein Text der Forderung ist nicht lesbar; deshalb entsteht kein Schreiben."
+        msg = (
+            "Ein Text der Forderung ist nicht lesbar; deshalb entsteht kein Schreiben. Gib den "
+            "Text in der Forderung neu ein."
+        )
         raise NichtMoeglichError(msg)
     if nummer == ERINNERUNG and ergebnis.gesamt <= 0:
-        msg = "Zum Stichtag ist nichts offen; deshalb entsteht keine Zahlungserinnerung."
+        msg = (
+            "Zum Stichtag ist nichts offen; deshalb entsteht keine Zahlungserinnerung. Prüfe den "
+            "Stichtag."
+        )
         raise NichtMoeglichError(msg)
     return {
         "absender": absender.mehrzeilig(),

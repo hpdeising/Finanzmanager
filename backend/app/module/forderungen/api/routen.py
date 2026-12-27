@@ -120,7 +120,10 @@ def _fachfehler() -> Generator[None]:
     try:
         yield
     except (UnbekanntError, DokumentUnbekanntError) as fehler:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "Nicht gefunden. Lade die Seite neu.",
+        ) from fehler
     except (NichtMoeglichError, TextNichtLesbarError, LedgerError) as fehler:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
     except (EingabeUngueltigError, DokumentUngueltigError) as fehler:
@@ -737,7 +740,10 @@ def lade_hoch(
 ) -> Angelegt:
     """PDF, JPEG oder PNG ablegen. Den Namen trägt der Header ``X-Dateiname``, nie die URL."""
     if len(daten) > HOECHSTGROESSE:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 20 MiB.")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            "Die Datei ist größer als 20 MiB. Wähle eine kleinere, oder teile sie auf.",
+        )
     with _fachfehler():
         return Angelegt(
             id=dokumente.lege_ab(
@@ -874,7 +880,7 @@ def erzeuge_schreiben(
     if ablegen and format != "pdf":
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Abgelegt wird nur das PDF; das Word-Dokument gibt es nur zum Herunterladen.",
+            "Abgelegt wird nur das PDF. Wähle PDF, oder lade das Word-Dokument herunter.",
         )
     tag = eingabe.stichtag or heute()
     with _fachfehler():
@@ -907,11 +913,15 @@ def erzeuge_schreiben(
     if pdf is None:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            "PDF ist nicht eingerichtet; das Schreiben gibt es als Word-Dokument.",
+            "PDF ist nicht eingerichtet. Lade das Schreiben als Word-Dokument herunter.",
         )
     if ablegen and ablage is None:
         raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "Für Dokumente ist kein Speicherort eingerichtet."
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            (
+                "Für Dokumente ist kein Speicherort eingerichtet. Lade das Schreiben stattdessen "
+                "herunter."
+            ),
         )
     try:
         ausgabe = pdf.docx_zu_pdf(inhalt_word)

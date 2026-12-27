@@ -84,6 +84,7 @@ class CsvProfilZeile(Basis):
     spalte_valuta: Mapped[str | None] = mapped_column(Text)
     spalte_gegen_name: Mapped[str | None] = mapped_column(Text)
     spalte_gegen_iban: Mapped[str | None] = mapped_column(Text)
+    spalte_saldo: Mapped[str | None] = mapped_column(Text)
     trennzeichen: Mapped[str] = mapped_column(Text)
     kodierung: Mapped[str] = mapped_column(Text)
     datumsformat: Mapped[str] = mapped_column(Text)

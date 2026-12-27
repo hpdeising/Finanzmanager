@@ -108,7 +108,10 @@ def _gepruefter_schluessel(eingabe: str | None) -> str | None:
         return None
     sichtbar = schluessel.isascii() and schluessel.isprintable() and " " not in schluessel
     if not sichtbar or len(schluessel) > HOECHSTLAENGE_SCHLUESSEL:
-        msg = "Der API-Schlüssel enthält Zeichen, die dort nicht vorkommen, oder ist zu lang."
+        msg = (
+            "Der API-Schlüssel enthält Zeichen, die dort nicht vorkommen, oder ist zu lang. "
+            "Kopiere ihn noch einmal vom Anbieter."
+        )
         raise EingabeUngueltigError(msg)
     return schluessel
 
@@ -126,7 +129,10 @@ def _gepruefte_fundstellen(stellen: Fundstellen | None) -> Fundstellen:
     except ValueError as fehler:
         raise EingabeUngueltigError(str(fehler)) from None
     if ("*" in geprueft.tag.split(".")) != ("*" in geprueft.kurs.split(".")):
-        msg = "Datum und Kurs brauchen beide ein * oder beide keines."
+        msg = (
+            "Datum und Kurs brauchen beide ein * oder beide keines. Passe eine der beiden "
+            "Angaben an."
+        )
         raise EingabeUngueltigError(msg)
     return geprueft
 
@@ -135,7 +141,7 @@ def _geprueft(angaben: Quellenangaben) -> Quellenangaben:
     schluessel = _gepruefter_schluessel(angaben.schluessel)
     if angaben.quelle is Quellenart.EODHD:
         if angaben.adresse is not None or angaben.fundstellen is not None:
-            msg = "Adresse und Fundstellen gehören nur zu „Eigene Adresse“."
+            msg = "Adresse und Fundstellen gehören nur zu „Eigene Adresse“. Lass diese Felder leer."
             raise EingabeUngueltigError(msg)
         if schluessel is None:
             msg = "Bitte den API-Schlüssel eingeben."
@@ -208,7 +214,7 @@ def aendere_fundstellen(
     """
     zeile = session.get(KursquelleZeile, benutzer_id)
     if zeile is None or zeile.quelle != Quellenart.EIGENE.value:
-        msg = "Fundstellen gibt es nur bei „Eigene Adresse“."
+        msg = "Fundstellen gibt es nur bei „Eigene Adresse“. Lass diese Felder leer."
         raise NichtMoeglichError(msg)
     _setze_fundstellen(zeile, _gepruefte_fundstellen(fundstellen))
     zeile.geaendert_am = zeitpunkt
@@ -303,7 +309,10 @@ def ordne_zu(
     """
     papier = eigenes_wertpapier(session, person, wertpapier_id)
     if papier.art == Wertpapierart.ANLEIHE.value:
-        msg = "Für Anleihen gibt es keinen Kursabruf, weil dort Kurse in Prozent gelten."
+        msg = (
+            "Für Anleihen gibt es keinen Kursabruf, weil dort Kurse in Prozent gelten. Trage den "
+            "Kurs von Hand ein."
+        )
         raise NichtMoeglichError(msg)
     abruf = session.get(KursquelleZeile, person.benutzer_id)
     if angaben.waehrung != EURO and (abruf is None or abruf.ezb_seit is None):

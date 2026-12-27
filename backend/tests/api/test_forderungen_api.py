@@ -345,8 +345,11 @@ def test_zurueckgegebene_zahlung_mindert_nichts(umgebung: Umgebung, client: Test
     [
         ({"betrag": "0.00"}, "größer als null"),
         ({"betrag": "1.005"}, "zwei Nachkommastellen"),
-        ({"entstanden_am": "2999-01-01", "faellig_am": None}, "nicht in der Zukunft"),
-        ({"faellig_am": "2025-01-01"}, "nicht vor dem Tag der Entstehung"),
+        (
+            {"entstanden_am": "2999-01-01", "faellig_am": None},
+            "darf nicht in der Zukunft liegen. Heute ist der ",
+        ),
+        ({"faellig_am": "2025-01-01"}, "liegt vor dem Tag der Entstehung"),
         ({"art": "nebenforderung_unaufgeteilt"}, "Diese Art gibt es"),
         (
             {"art": "zinsen", "zinsregeln": [{"typ": "fest", "satz": "4", "ab": "2025-03-01"}]},

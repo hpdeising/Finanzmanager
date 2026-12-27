@@ -720,7 +720,10 @@ def papier_zum_testen(
     """
     zeile = eigenes_wertpapier(session, wer, wertpapier_id)
     if zeile.art == Wertpapierart.ANLEIHE.value:
-        msg = "Für Anleihen gibt es keinen Kursabruf, weil dort Kurse in Prozent gelten."
+        msg = (
+            "Für Anleihen gibt es keinen Kursabruf, weil dort Kurse in Prozent gelten. Trage den "
+            "Kurs von Hand ein."
+        )
         raise NichtMoeglichError(msg)
     return Papier(zeile.isin, kennung)
 

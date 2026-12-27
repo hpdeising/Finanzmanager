@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Einen Umsatz von Hand erfassen oder korrigieren (Fachkonzept Kap. 4.3, E-68). Eine Korrektur
+// Einen Umsatz von Hand erfassen oder korrigieren (Fachkonzept Kap. 4.3 und 5.8, E-68, E-76). Eine Korrektur
 // storniert den alten Umsatz und legt einen neuen an.
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext } from "../../kern/api/client";
-import { heute } from "../../kern/datum";
-import { Absenden, Auswahl, Mehrzeilig, Textfeld } from "../../kern/formular";
+import { formatiereDatum, heute } from "../../kern/datum";
+import { Absenden, Auswahl, Frage, Mehrzeilig, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { kontoname, NOTIZ_LAENGE, type Konto, type Umsatz } from "./texte";
@@ -15,13 +15,18 @@ const RICHTUNG = [
   ["einnahme", "Einnahme"],
 ] as const;
 
+const ENTHALTEN = [
+  ["ja", "Ja, er war schon abgezogen oder gutgeschrieben"],
+  ["nein", "Nein, er kam erst danach"],
+] as const;
+
 export function UmsatzFormular({
   konten,
   kontoId,
   umsatz = null,
   fertig,
 }: {
-  /** Konten zur Wahl; bei einer Korrektur ohne Bedeutung. */
+  /** Konten zur Wahl; bei einer Korrektur bleibt es beim Konto des Umsatzes. */
   konten: Konto[];
   kontoId: string;
   umsatz?: Umsatz | null;
@@ -37,12 +42,25 @@ export function UmsatzFormular({
   const [tag, setTag] = useState(umsatz?.buchungstag ?? heute());
   const [gegenueber, setGegenueber] = useState(umsatz?.gegenueber ?? "");
   const [zweck, setZweck] = useState(umsatz?.verwendungszweck ?? "");
+  const [enthalten, setEnthalten] = useState<"ja" | "nein" | "">("");
   const [notiz, setNotiz] = useState(umsatz?.notiz ?? "");
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
 
+  // An dem Tag, für den der Kontostand angegeben ist, konnten danach noch Umsätze folgen. Eine
+  // Korrektur am selben Tag übernimmt die Antwort des bisherigen Umsatzes.
+  const gewaehlt = konten.find((k) => k.id === konto);
+  const fragt =
+    gewaehlt?.bekannt_offen === true &&
+    tag === gewaehlt.bekannt_am &&
+    tag !== umsatz?.buchungstag;
+
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
+    if (fragt && enthalten === "") {
+      setFehler("Sage noch, ob der Umsatz im angegebenen Kontostand schon enthalten war.");
+      return;
+    }
     const text = betragAusEingabe(betrag);
     if (text === null) {
       setFehler("Der Betrag ist ungültig, etwa 12,50. Ob er abgeht, sagt die Richtung.");
@@ -55,6 +73,7 @@ export function UmsatzFormular({
       gegen_iban: umsatz?.gegen_iban ?? null,
       verwendungszweck: zweck.trim() || null,
       notiz: notiz.trim() || null,
+      im_stand_enthalten: fragt ? enthalten === "ja" : null,
     };
     setLaeuft(true);
     const { error } = umsatz
@@ -99,7 +118,16 @@ export function UmsatzFormular({
         setWert={setRichtung}
       />
       <Textfeld id="u-betrag" label="Betrag in Euro" betrag wert={betrag} setWert={setBetrag} />
-      <Textfeld id="u-tag" label="Tag" type="date" wert={tag} setWert={setTag} />
+      <Textfeld id="u-tag" label="Tag" type="date" bisHeute wert={tag} setWert={setTag} />
+      {fragt && (
+        <Frage
+          id="u-enthalten"
+          frage={`Du hast den Kontostand vom ${formatiereDatum(tag)} angegeben. War dieser Umsatz darin schon enthalten?`}
+          werte={ENTHALTEN}
+          wert={enthalten}
+          setWert={setEnthalten}
+        />
+      )}
       <Textfeld
         id="u-gegenueber"
         label="Gegenüber"

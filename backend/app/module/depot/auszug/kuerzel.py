@@ -73,7 +73,7 @@ def ordne_zu(
     """
     kuerzel = kuerzel.strip()
     if not kuerzel:
-        msg = "Das Kürzel fehlt."
+        msg = "Das Kürzel fehlt. Sieh dir die Vorschau noch einmal an."
         raise EingabeUngueltigError(msg)
     session.execute(
         select(func.pg_advisory_xact_lock(_NAMENSRAUM, func.hashtext(str(person.benutzer_id))))

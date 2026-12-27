@@ -119,7 +119,14 @@ export function Umsatzdetails({
   const pfad = { params: { path: { umsatz_id: umsatz.id } } };
   const abschluss = (error: unknown) => (error ? setFehler(fehlertext(error)) : fertig());
   if (ansicht === "korrigieren") {
-    return <UmsatzFormular konten={[]} kontoId="" umsatz={umsatz} fertig={fertig} />;
+    return (
+      <UmsatzFormular
+        konten={konten}
+        kontoId={umsatz.bankkonto_id}
+        umsatz={umsatz}
+        fertig={fertig}
+      />
+    );
   }
   if (ansicht === "kategorie") {
     return <KategorieWahl umsatz={umsatz} kategorien={kategorien} fertig={fertig} />;

@@ -5,7 +5,8 @@ Rechte: Ein Konto sieht nur, wer es anlegt, in jeder Betriebsart. Ist es „Für
 sichtbar“, lesen die anderen mit; ändern darf weiter nur der Eigentümer. Konten einer entfernten
 Person sieht niemand (E-54). Was die Person nicht sieht, gibt es für sie nicht.
 
-Der Stand eines Kontos ist der Saldo seines Kontos im Buchungskern (Kap. 4.1).
+Der Stand eines Kontos ist der Saldo seines Kontos im Buchungskern (Kap. 4.1). Fester Punkt ist
+der Stand, den die Person angibt; den Anfangsbestand rechnet ``stand`` daraus (Kap. 5.8, E-76).
 """
 
 import re
@@ -14,18 +15,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Final, cast
+from typing import Final
 
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.kern.geld import runde_auf_cent, speicherbar
 from app.kern.import_ import iban_normiert
-from app.kern.ledger import salden, storniere
+from app.kern.ledger import salden
 from app.kern.sicherheit import Benutzer, Person, Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
-from app.kern.zeit import datum_text, heute
-from app.module.konten.buchung import buche_anfang, lege_ledgerkonto_an
+from app.kern.zeit import datum_text, heute, zukunftsmeldung
+from app.module.konten.buchung import lege_ledgerkonto_an
 from app.module.konten.db import (
     BANKKONTO,
     NAME_LAENGE,
@@ -41,6 +42,7 @@ from app.module.konten.fehler import (
     UnbekanntError,
 )
 from app.module.konten.kategorien import lege_grundausstattung_an
+from app.module.konten.stand import Fixpunkt, schliesse_am, setze_fixpunkt
 
 _IBAN: Final = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")
 
@@ -54,10 +56,13 @@ def geprueft_betrag(wert: Decimal) -> Decimal:
     try:
         speicherbar(wert)
     except (TypeError, ValueError):
-        msg = "Der Betrag ist zu groß oder zu genau."
+        msg = (
+            "Der Betrag ist zu groß oder hat zu viele Nachkommastellen. Gib ihn auf den Cent "
+            "genau an."
+        )
         raise EingabeUngueltigError(msg) from None
     if runde_auf_cent(wert) != wert:
-        msg = "Ein Betrag hat höchstens zwei Nachkommastellen."
+        msg = "Der Betrag hat mehr als zwei Nachkommastellen. Gib ihn auf den Cent genau an."
         raise EingabeUngueltigError(msg)
     return wert
 
@@ -83,8 +88,8 @@ def gepruefte_iban(iban: str | None) -> str | None:
 class Kontoangaben:
     """Was die Person an einem Konto angibt (E-68).
 
-    Der Anfangsbestand gilt am Anfang des Tages ``anfang_am``; Umsätze davor nimmt das Konto
-    nicht an. Bei einer Kreditkarte ist ein offener Betrag negativ.
+    ``bekannter_stand`` gilt am Ende des Tages ``bekannt_am``; ohne beide kennt die Person ihn
+    nicht (E-76). Bei einer Kreditkarte ist ein offener Betrag negativ.
 
     Raises:
         EingabeUngueltigError: bei einer ungültigen Angabe.
@@ -92,8 +97,8 @@ class Kontoangaben:
 
     art: Kontotyp
     name: str = field(repr=False)
-    anfangsbestand: Decimal = field(repr=False)
-    anfang_am: date
+    bekannter_stand: Decimal | None = field(default=None, repr=False)
+    bekannt_am: date | None = None
     bank: str | None = field(default=None, repr=False)
     iban: str | None = field(default=None, repr=False)
     sichtbar: bool = False
@@ -102,24 +107,23 @@ class Kontoangaben:
     def __post_init__(self) -> None:
         name = " ".join(self.name.split())
         if not name:
-            msg = "Ein Konto braucht einen Namen."
+            msg = "Der Name fehlt. Gib dem Konto einen."
             raise EingabeUngueltigError(msg)
         object.__setattr__(self, "name", name)
         bank = " ".join((self.bank or "").split()) or None
         object.__setattr__(self, "bank", bank)
         if len(name) > NAME_LAENGE or len(bank or "") > NAME_LAENGE:
-            msg = f"Name und Bank haben höchstens {NAME_LAENGE} Zeichen."
+            msg = f"Name oder Bank ist zu lang. Kürze auf höchstens {NAME_LAENGE} Zeichen."
             raise EingabeUngueltigError(msg)
         object.__setattr__(self, "iban", gepruefte_iban(self.iban))
-        geprueft_betrag(self.anfangsbestand)
-        if self.anfang_am > heute():
-            msg = "Der Tag des Anfangsbestands liegt nicht in der Zukunft."
+        if (self.bekannter_stand is None) != (self.bekannt_am is None):
+            msg = "Gib zum Kontostand auch den Tag an, für den er gilt, oder lass beides leer."
             raise EingabeUngueltigError(msg)
-        if self.geschlossen_am is not None and not (
-            self.anfang_am <= self.geschlossen_am <= heute()
-        ):
-            msg = "Geschlossen wird ein Konto zwischen dem Tag des Anfangsbestands und heute."
-            raise EingabeUngueltigError(msg)
+        if self.bekannter_stand is not None:
+            geprueft_betrag(self.bekannter_stand)
+        for tag, name in ((self.bekannt_am, "Stand vom"), (self.geschlossen_am, "Geschlossen am")):
+            if tag is not None and tag > heute():
+                raise EingabeUngueltigError(zukunftsmeldung(f"Der Tag bei „{name}“"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +136,10 @@ class Kontodaten:
     bank: str | None
     iban: str | None
     nicht_lesbar: bool
+    bekannter_stand: Decimal | None
+    bekannt_am: date | None
+    bekannt_offen: bool
+    """An diesem Tag konnten nach der Angabe noch Umsätze folgen (Kap. 5.8, Nummer 6)."""
     anfangsbestand: Decimal
     anfang_am: date
     sichtbar: bool
@@ -181,7 +189,7 @@ def eigenes_konto(session: Session, person: Person, konto_id: uuid.UUID) -> Bank
     """
     konto = sichtbares_konto(session, person, konto_id)
     if konto.eigentuemer_id != person.benutzer_id:
-        msg = "Ändern darf nur, wer das Konto angelegt hat."
+        msg = "Ändern darf nur, wer das Konto angelegt hat. Bitte diese Person darum."
         raise KeinRechtError(msg)
     session.refresh(konto, with_for_update=True)
     return konto
@@ -190,7 +198,7 @@ def eigenes_konto(session: Session, person: Person, konto_id: uuid.UUID) -> Bank
 def lege_bankkonto_an(
     session: Session, *, person: Person, bund: Schluesselbund, angaben: Kontoangaben
 ) -> uuid.UUID:
-    """Konto mit seinem Anfangsbestand anlegen; es gehört der Person. Liefert die ID.
+    """Konto mit seinem bekannten Stand anlegen; es gehört der Person. Liefert die ID.
 
     Mit dem ersten Konto bekommt sie die Grundausstattung an Kategorien.
     """
@@ -199,8 +207,11 @@ def lege_bankkonto_an(
         haushalt_id=person.haushalt_id,
         eigentuemer_id=person.benutzer_id,
         konto_id=lege_ledgerkonto_an(session, person.haushalt_id, angaben.art),
+        anfangsbestand=Decimal(0),
+        anfang_am=heute(),
     )
-    _schreibe(session, konto, bund, angaben)
+    _setze_angaben(konto, bund, angaben)
+    _setze_stand(session, konto, angaben)
     session.add(konto)
     session.flush()
     lege_grundausstattung_an(session, person=person, bund=bund)
@@ -215,65 +226,54 @@ def aendere_bankkonto(
     konto_id: uuid.UUID,
     angaben: Kontoangaben,
 ) -> None:
-    """Alle Angaben eines eigenen Kontos ersetzen. Ein anderer Anfangsbestand oder Tag storniert
-    die Buchung des Anfangsbestands und bucht neu (CLAUDE.md, Buchungen).
+    """Alle Angaben eines eigenen Kontos ersetzen. Ein anderer bekannter Stand verschiebt den
+    Anfangsbestand (Kap. 5.8).
 
     Raises:
         UnbekanntError, KeinRechtError: siehe ``eigenes_konto``.
         NichtMoeglichError: wenn aus einer Kreditkarte ein anderes Konto würde oder umgekehrt,
-            oder wenn schon Umsätze vor dem neuen Anfang oder nach dem Schließen liegen.
+            oder wenn schon Umsätze nach dem Schließen liegen.
     """
     konto = eigenes_konto(session, person, konto_id)
     if (konto.art == Kontotyp.KREDITKARTE) != (angaben.art is Kontotyp.KREDITKARTE):
         msg = "Eine Kreditkarte bleibt eine Kreditkarte. Lege für ein anderes Konto ein neues an."
         raise NichtMoeglichError(msg)
-    grenzen = session.execute(
-        select(func.min(UmsatzZeile.buchungstag), func.max(UmsatzZeile.buchungstag)).where(
+    letzter = session.scalar(
+        select(func.max(UmsatzZeile.buchungstag)).where(
             UmsatzZeile.bankkonto_id == konto.id,
             UmsatzZeile.stand != Umsatzstand.STORNIERT.value,
         )
-    ).one()
-    # Ohne Umsätze liefert die Abfrage zweimal NULL.
-    erster, letzter = cast("tuple[date | None, date | None]", grenzen)
-    if erster is not None and erster < angaben.anfang_am:
-        msg = (
-            f"Es gibt schon einen Umsatz vom {datum_text(erster)}. Der Tag des Anfangsbestands"
-            " liegt nicht danach."
-        )
-        raise NichtMoeglichError(msg)
+    )
     schluss = angaben.geschlossen_am
     if schluss is not None and letzter is not None and letzter > schluss:
         msg = (
-            f"Der letzte Umsatz ist vom {datum_text(letzter)}. Das Konto lässt sich erst zu"
-            " diesem Tag schließen."
+            f"Der letzte Umsatz ist vom {datum_text(letzter)}. Schließe das Konto zu diesem Tag"
+            " oder später."
         )
         raise NichtMoeglichError(msg)
-    _schreibe(session, konto, bund, angaben)
-    session.flush()
+    _setze_angaben(konto, bund, angaben)
+    _setze_stand(session, konto, angaben)
 
 
-def _schreibe(
-    session: Session, konto: Bankkonto, bund: Schluesselbund, angaben: Kontoangaben
-) -> None:
+def _setze_angaben(konto: Bankkonto, bund: Schluesselbund, angaben: Kontoangaben) -> None:
     konto.art = angaben.art.value
     konto.sichtbar = angaben.sichtbar
-    konto.geschlossen_am = angaben.geschlossen_am
     setze_texte(
         bund,
         BANKKONTO,
         konto,
         {"name": angaben.name, "bank": angaben.bank, "iban": angaben.iban},
     )
-    if (konto.anfangsbestand, konto.anfang_am) == (angaben.anfangsbestand, angaben.anfang_am):
-        return
-    if konto.anfang_buchung_id is not None:
-        storniere(session, buchung_id=konto.anfang_buchung_id)
-    konto.anfangsbestand, konto.anfang_am = angaben.anfangsbestand, angaben.anfang_am
-    konto.anfang_buchung_id = (
-        buche_anfang(session, konto, angaben.anfang_am, angaben.anfangsbestand).id
-        if angaben.anfangsbestand
-        else None
-    )
+
+
+def _setze_stand(session: Session, konto: Bankkonto, angaben: Kontoangaben) -> None:
+    if (konto.bekannter_stand, konto.bekannt_am) != (angaben.bekannter_stand, angaben.bekannt_am):
+        neu = None
+        if angaben.bekannt_am is not None and angaben.bekannter_stand is not None:
+            offen = angaben.bekannt_am == heute()
+            neu = Fixpunkt(angaben.bekannt_am, angaben.bekannter_stand, offen)
+        setze_fixpunkt(session, konto, neu)
+    schliesse_am(session, konto, angaben.geschlossen_am)
 
 
 def kontenliste(
@@ -331,6 +331,9 @@ def _daten(
                 bank=lesbar["bank"],
                 iban=lesbar["iban"],
                 nicht_lesbar=NICHT_LESBAR in texte.values(),
+                bekannter_stand=konto.bekannter_stand,
+                bekannt_am=konto.bekannt_am,
+                bekannt_offen=konto.bekannt_offen,
                 anfangsbestand=konto.anfangsbestand,
                 anfang_am=konto.anfang_am,
                 sichtbar=konto.sichtbar,

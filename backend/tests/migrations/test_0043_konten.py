@@ -158,14 +158,16 @@ def test_import_gehoert_zum_selben_konto(sitzung: Session, haushalt: uuid.UUID) 
     [
         (
             "bankkonto",
-            "anfang_am anfang_buchung_id anfangsbestand art bank geschlossen_am iban name"
+            # Die drei Angaben zum bekannten Stand seit E-76.
+            "anfang_am anfang_buchung_id anfangsbestand art bank bekannt_am bekannt_offen"
+            " bekannter_stand geschlossen_am iban name"
             " schluesselversion sichtbar",
         ),
         ("umsatz_import", ""),
         (
             "umsatz",
-            # gleicht_id seit den Dubletten mit Verweis.
-            "buchung_id gegen_iban gegenueber gleicht_id notiz schluesselversion stand"
+            # gleicht_id seit den Dubletten mit Verweis, nach_stand seit E-76.
+            "buchung_id gegen_iban gegenueber gleicht_id nach_stand notiz schluesselversion stand"
             " verwendungszweck",
         ),
     ],

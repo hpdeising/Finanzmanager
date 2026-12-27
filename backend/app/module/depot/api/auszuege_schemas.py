@@ -120,7 +120,7 @@ class KuerzelEingabe(_Eingabe):
     @model_validator(mode="after")
     def _eines(self) -> Self:
         if self.wertpapier_id is not None and self.neu is not None:
-            msg = "Entweder ein vorhandenes oder ein neues Wertpapier."
+            msg = "Wähle entweder ein vorhandenes Wertpapier oder lege ein neues an, nicht beides."
             raise ValueError(msg)
         return self
 

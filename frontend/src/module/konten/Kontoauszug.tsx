@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Kontoauszug in ein eigenes Konto einlesen (Fachkonzept Kap. 8, E-68): Alle Zeilen werden Umsätze,
-// die Datei wird nicht aufbewahrt. Mögliche Dubletten zählen erst nach einer Entscheidung, und der
-// Schlusssaldo der Datei steht neben dem berechneten Stand.
+// Kontoauszug in ein eigenes Konto einlesen (Fachkonzept Kap. 8, E-68, E-76): Zuerst zeigt die
+// Vorschau, was sich ändert, dann werden alle Zeilen Umsätze. Die Datei wird nicht aufbewahrt.
+// Mögliche Dubletten zählen erst nach einer Entscheidung, und der Schlusssaldo der Datei steht neben
+// dem berechneten Stand.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, formatiereZeitpunkt } from "../../kern/datum";
-import { Absenden, Auswahl } from "../../kern/formular";
+import { Absenden, Auswahl, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { FORMAT } from "../../kern/import/texte";
 import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
+import {
+  antwortFehlt,
+  Importvorschau,
+  OHNE_WAHL,
+  type Vorschau,
+  type Wahl,
+} from "./Importvorschau";
 import { Kontenkopf } from "./Kontenkopf";
 import { kontoname, paare } from "./texte";
 import { useKonten } from "./useKonten";
@@ -29,8 +37,8 @@ function Saldo({ i }: { i: Import }) {
     <p className="fm-klein">{laut} Der berechnete Stand stimmt damit überein.</p>
   ) : (
     <Meldung art="warning">
-      {laut} Berechnet sind {formatiereBetrag(i.berechnet)}. Prüfe den Anfangsbestand, mögliche
-      Dubletten und ob ein Auszug dazwischen fehlt.
+      {laut} Berechnet sind {formatiereBetrag(i.berechnet)}. Prüfe den angegebenen
+      Kontostand, mögliche Dubletten und ob ein Auszug dazwischen fehlt.
     </Meldung>
   );
 }
@@ -65,7 +73,15 @@ function Importzeile({
     if (error) setFehler(fehlertext(error));
     else geaendert();
   }
+  async function uebernimmStand() {
+    const { error } = await api.POST("/api/konten/importe/{import_id}/stand", {
+      params: { path: { import_id: i.id } },
+    });
+    if (error) setFehler(fehlertext(error));
+    else geaendert();
+  }
   const alle = i.aus_frueherem_import;
+  const weichtAb = i.schlusssaldo !== null && i.berechnet !== i.schlusssaldo;
   return (
     <li className="fm-stapel-eng">
       <p className="fm-fett">
@@ -76,6 +92,14 @@ function Importzeile({
       </p>
       <Saldo i={i} />
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {weichtAb && i.storniert < i.zeilen && (
+        <Rueckfrage
+          text="Stand aus der Datei übernehmen"
+          frage={`Der Kontostand vom ${formatiereDatum(i.schlusssaldo_am)} ist dann ${formatiereBetrag(i.schlusssaldo ?? "")}. Der Anfangsbestand und alle Tagesstände werden daraus neu berechnet.`}
+          ja="Ja, übernehmen"
+          tue={uebernimmStand}
+        />
+      )}
       {alle > 0 && (
         <Rueckfrage
           text={alle === 1 ? "Als doppelt bestätigen" : `Alle ${alle} als doppelt bestätigen`}
@@ -113,13 +137,15 @@ function Importzeile({
 }
 
 export function Kontoauszug({ kontoId }: { kontoId: string }) {
-  const { konten, fehler: ladefehler } = useKonten();
+  const { konten, fehler: ladefehler, lade: ladeKonten } = useKonten();
   const [importe, setImporte] = useState<Import[] | null>(null);
   const [profile, setProfile] = useState<Schemas["CsvProfilAusgabe"][]>([]);
   const [datei, setDatei] = useState<File | null>(null);
   const [format, setFormat] = useState<Schemas["Format"]>("camt053");
   const [profilId, setProfilId] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
+  const [vorschau, setVorschau] = useState<Vorschau | null>(null);
+  const [wahl, setWahl] = useState<Wahl>(OHNE_WAHL);
   const [fertig, setFertig] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   const konto = konten?.find((k) => k.id === kontoId && k.eigen);
@@ -136,32 +162,67 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
     void api.GET("/api/import/csv-profile").then(({ data }) => setProfile(data ?? []));
   }, [lade]);
 
-  async function absenden(ereignis: FormEvent) {
+  const anfrage = (neu: Wahl) => ({
+    params: {
+      path: { konto_id: kontoId },
+      query: {
+        dateiformat: format,
+        ...(format === "csv" ? { profil_id: profilId } : {}),
+        ...(neu.enthalten ? { im_stand_enthalten: neu.enthalten === "ja" } : {}),
+        ...(neu.standUebernehmen ? { stand_uebernehmen: true } : {}),
+      },
+    },
+    // openapi-typescript beschreibt binäre Inhalte als string; gesendet wird die Datei selbst.
+    body: datei as unknown as string,
+    bodySerializer: (inhalt: string) => inhalt as unknown as Blob,
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+
+  /** Vorschau holen; schlägt es fehl, bleiben Vorschau und Wahl, wie sie waren. */
+  async function zeige(neu: Wahl) {
+    setFehler(null);
+    setLaeuft(true);
+    const { data, error } = await api.POST(
+      "/api/konten/bankkonten/{konto_id}/importe/vorschau",
+      anfrage(neu),
+    );
+    setLaeuft(false);
+    if (error) return setFehler(fehlertext(error));
+    setVorschau(data);
+    setWahl(neu);
+  }
+
+  async function pruefen(ereignis: FormEvent) {
     ereignis.preventDefault();
-    const formular = ereignis.target as HTMLFormElement;
     setFertig(false);
     if (datei === null) return setFehler("Wähle eine Datei.");
     if (format === "csv" && profilId === "") return setFehler("Wähle ein CSV-Profil.");
+    await zeige(OHNE_WAHL);
+  }
+
+  function zurueck() {
+    setVorschau(null);
+    setWahl(OHNE_WAHL);
+    setDatei(null);
+    setFehler(null);
+  }
+
+  async function einlesen(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    if (vorschau && antwortFehlt(vorschau)) {
+      return setFehler("Beantworte zuerst die Frage zum angegebenen Kontostand.");
+    }
     setFehler(null);
     setLaeuft(true);
-    const { error } = await api.POST("/api/konten/bankkonten/{konto_id}/importe", {
-      params: {
-        path: { konto_id: kontoId },
-        query: {
-          dateiformat: format,
-          ...(format === "csv" ? { profil_id: profilId } : {}),
-        },
-      },
-      // openapi-typescript beschreibt binäre Inhalte als string; gesendet wird die Datei selbst.
-      body: datei as unknown as string,
-      bodySerializer: (inhalt) => inhalt as unknown as Blob,
-      headers: { "Content-Type": "application/octet-stream" },
-    });
+    const { error } = await api.POST(
+      "/api/konten/bankkonten/{konto_id}/importe",
+      anfrage(wahl),
+    );
     setLaeuft(false);
     if (error) return setFehler(fehlertext(error));
-    formular.reset();
-    setDatei(null);
+    zurueck();
     setFertig(true);
+    ladeKonten();
     await lade();
   }
 
@@ -172,7 +233,8 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
         Kontoauszug einlesen{konto && `: ${kontoname(konto)}`}
       </h2>
       <p className="kern-body">
-        Alle Umsätze der Datei kommen in dieses Konto. Die Datei selbst wird nicht aufbewahrt.
+        Alle Umsätze der Datei kommen in dieses Konto, auch ältere als die bisherigen. Die Datei
+        selbst wird nicht aufbewahrt.
       </p>
       {(fehler ?? ladefehler) && <Meldung art="danger">{fehler ?? ladefehler}</Meldung>}
       {konten !== null && !konto && (
@@ -186,8 +248,31 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
           </a>
         </Meldung>
       )}
-      {konto && (
-        <form className="fm-formular" onSubmit={(e) => void absenden(e)} aria-label="Datei wählen">
+      {konto && vorschau && (
+        <form
+          className="kern-stack"
+          onSubmit={(e) => void einlesen(e)}
+          aria-labelledby="vorschau"
+          noValidate
+        >
+          <h3 className="kern-heading-small" id="vorschau">
+            Vorschau
+          </h3>
+          <p className="kern-body">Noch ist nichts gespeichert. So ist es nach dem Einlesen:</p>
+          <Importvorschau
+            vorschau={vorschau}
+            konto={konto}
+            wahl={wahl}
+            setWahl={(neu) => void zeige(neu)}
+          />
+          <Absenden laeuft={laeuft}>Einlesen</Absenden>
+          <div className="fm-aktionen">
+            <Knopf onClick={zurueck}>Andere Datei wählen</Knopf>
+          </div>
+        </form>
+      )}
+      {konto && !vorschau && (
+        <form className="fm-formular" onSubmit={(e) => void pruefen(e)} aria-label="Datei wählen">
           <div className="kern-form-input fm-feld-datei">
             <label className="kern-label" htmlFor="a-datei">
               Datei
@@ -217,10 +302,10 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
               setWert={setProfilId}
             />
           )}
-          <Absenden laeuft={laeuft}>Einlesen</Absenden>
+          <Absenden laeuft={laeuft}>Weiter zur Vorschau</Absenden>
         </form>
       )}
-      {konto && format === "csv" && (
+      {konto && !vorschau && format === "csv" && (
         <p className="kern-body">
           Ein CSV-Profil sagt, welche Spalte was enthält. Du legst es auf der Seite{" "}
           <a className="kern-link" href="#/importe">
@@ -239,7 +324,15 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
           ) : (
             <ul className="fm-eintraege">
               {importe.map((i) => (
-                <Importzeile key={i.id} i={i} kontoId={kontoId} geaendert={() => void lade()} />
+                <Importzeile
+                  key={i.id}
+                  i={i}
+                  kontoId={kontoId}
+                  geaendert={() => {
+                    ladeKonten();
+                    void lade();
+                  }}
+                />
               ))}
             </ul>
           )}

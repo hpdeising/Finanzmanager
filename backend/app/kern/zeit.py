@@ -38,6 +38,11 @@ def datum_text(tag: date) -> str:
     return tag.strftime("%d.%m.%Y")
 
 
+def zukunftsmeldung(was: str) -> str:
+    """Meldung zu einem Tag nach heute; ``was`` nennt die Angabe, etwa „Der Buchungstag“."""
+    return f"{was} darf nicht in der Zukunft liegen. Heute ist der {datum_text(heute())}."
+
+
 def tag_von(zeitpunkt: datetime) -> date:
     """Kalendertag eines Zeitstempels in der Zeitzone der Installation.
 

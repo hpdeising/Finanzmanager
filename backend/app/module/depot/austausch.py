@@ -216,15 +216,18 @@ def uebernimm_umsatz(
         if teil.buchung_id is not None:
             kennung, vorgang = vorgaenge.get(teil.buchung_id, (None, None))
             if vorgang is None:
-                msg = "Diesen Vorgang gibt es nicht."
+                msg = "Diesen Vorgang gibt es nicht mehr. Lade die Seite neu."
                 raise ZielUnbekanntError(msg)
             if kennung != teil.ziel or abs(_bewegt(vorgang)) != teil.betrag:
-                msg = "Der Vorgang hat sich geändert, oder sein Betrag ist ein anderer."
+                msg = (
+                    "Der Vorgang hat sich geändert, oder sein Betrag ist ein anderer. Lade die "
+                    "Seite neu und wähle noch einmal."
+                )
                 raise ZuordnungUngueltigError(msg)
             buchungen.append(teil.buchung_id)
             continue
         if teil.ziel not in neue:
-            msg = "Dieses Ziel gibt es nicht."
+            msg = "Dieses Depot gibt es nicht mehr. Lade die Seite neu."
             raise ZielUnbekanntError(msg)
         buchungen.append(_erfasse(blick, umsatz.buchungstag, teil))
     return buchungen
@@ -252,13 +255,13 @@ def _erfasse(blick: Blick, tag: date, teil: Teilzuordnung) -> uuid.UUID:
             ],
         )
     except (NichtMoeglichError, UnbekanntError, EingabeUngueltigError) as fehler:
-        msg = "Dieses Depot nimmt den Vorgang nicht an."
+        msg = "Dieses Depot ist geschlossen oder nimmt den Vorgang nicht an. Wähle ein anderes."
         raise ZuordnungUngueltigError(msg) from fehler
     buchung_id = blick.session.scalar(
         select(DepotVorgang.buchung_id).where(DepotVorgang.id == vorgang_id)
     )
     if buchung_id is None:  # Jede dieser drei Arten bewegt Geld.
-        msg = "Der Vorgang hat keine Buchung."
+        msg = "Der Vorgang hat keine Buchung und lässt sich nicht zuordnen. Wähle einen anderen."
         raise ZuordnungUngueltigError(msg)
     return buchung_id
 

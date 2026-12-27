@@ -4,7 +4,7 @@
 Alle Daten sind erfunden.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -30,7 +30,9 @@ def mit_konto(instanz: Instanz) -> None:
             session,
             person=wer,
             bund=bund,
-            angaben=Kontoangaben(Kontotyp.GIRO, "Haushaltskonto", Decimal(100), TAG),
+            angaben=Kontoangaben(
+                Kontotyp.GIRO, "Haushaltskonto", Decimal(100), TAG - timedelta(days=1)
+            ),
         )
         erfasse_umsatz(
             session,
@@ -57,6 +59,7 @@ def test_konto_und_umsatz_kommen_zurueck(instanz: Instanz) -> None:
         [konto] = kontenliste(session, person=wer, bund=bund, stichtag=TAG)
         [umsatz] = umsatzliste(session, person=wer, bund=bund, filter_=Umsatzfilter()).umsaetze
     assert (konto.name, konto.stand) == ("Haushaltskonto", Decimal("90.05"))
+    assert (konto.bekannter_stand, konto.bekannt_am) == (Decimal(100), TAG - timedelta(days=1))
     assert (umsatz.gegenueber, umsatz.betrag) == ("Musterladen", Decimal("-9.95"))
 
 

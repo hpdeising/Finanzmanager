@@ -20,7 +20,7 @@ from app.kern.import_ import (
     ImportUngueltigError,
     ProfilUnbekanntError,
     lies_datei,
-    lies_schlusssaldo,
+    lies_salden,
     profil,
 )
 from app.kern.ledger import LedgerError
@@ -28,6 +28,7 @@ from app.kern.texte import TextNichtLesbarError
 from app.kern.web.abhaengigkeiten import BlickAbh
 from app.kern.zeit import heute
 from app.module.konten.api.schemas import (
+    AbweichungAusgabe,
     BankkontoAusgabe,
     BankkontoEingabe,
     BudgetEingabe,
@@ -35,11 +36,13 @@ from app.module.konten.api.schemas import (
     Dublettenentscheidung,
     GegenumsatzAusgabe,
     GemeinsameKategorie,
+    ImportvorschauAusgabe,
     KategorieAenderung,
     KategorieAusgabe,
     KategorieEingabe,
     KontoAngelegt,
     KontoimportAusgabe,
+    LagebildAusgabe,
     MonatsuebersichtAusgabe,
     OffenerVorschlag,
     QuellenzieleAusgabe,
@@ -48,6 +51,7 @@ from app.module.konten.api.schemas import (
     RegelnAngewendet,
     RegelnAnwenden,
     RegelReihenfolge,
+    TagesfrageAusgabe,
     UmbuchungEingabe,
     UmsatzAusgabe,
     UmsatzEingabe,
@@ -59,7 +63,15 @@ from app.module.konten.api.schemas import (
     ZahlungsvorschlagAusgabe,
     ZuordnungsvorschlaegeAusgabe,
 )
-from app.module.konten.einlesen import bestaetige_dubletten, importe, lies_ein, nimm_zurueck
+from app.module.konten.auszug import Auszug
+from app.module.konten.einlesen import (
+    bestaetige_dubletten,
+    importe,
+    lies_ein,
+    nimm_zurueck,
+    uebernimm_stand,
+    zeige_vorschau,
+)
 from app.module.konten.fehler import (
     EingabeUngueltigError,
     KeinRechtError,
@@ -130,7 +142,10 @@ def _fachfehler() -> Generator[None]:
     try:
         yield
     except UnbekanntError as fehler:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "Nicht gefunden. Lade die Seite neu.",
+        ) from fehler
     except KeinRechtError as fehler:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(fehler)) from fehler
     except (NichtMoeglichError, TextNichtLesbarError) as fehler:
@@ -193,6 +208,12 @@ def _ausgabe(blick: Blick, umsaetze: Sequence[Umsatzdaten]) -> list[UmsatzAusgab
     ]
 
 
+def _umsatzangaben(eingabe: UmsatzEingabe) -> Umsatzangaben:
+    angaben = dict(eingabe)
+    del angaben["im_stand_enthalten"]
+    return Umsatzangaben(**angaben)
+
+
 @router.post("/umsaetze/suche")
 def liste_umsaetze(eingabe: Umsatzsuche, blick: BlickAbh) -> UmsatzlisteAusgabe:
     """Umsätze aller sichtbaren Konten, der jüngste zuerst, ohne stornierte und Dubletten."""
@@ -234,7 +255,8 @@ def neuer_umsatz_von_hand(
                 person=blick.person,
                 bund=blick.bund,
                 konto_id=konto_id,
-                angaben=Umsatzangaben(**dict(eingabe)),
+                angaben=_umsatzangaben(eingabe),
+                im_stand_enthalten=eingabe.im_stand_enthalten,
             )
         )
 
@@ -251,7 +273,8 @@ def korrigiere_einen_umsatz(
                 person=blick.person,
                 bund=blick.bund,
                 umsatz_id=umsatz_id,
-                angaben=Umsatzangaben(**dict(eingabe)),
+                angaben=_umsatzangaben(eingabe),
+                im_stand_enthalten=eingabe.im_stand_enthalten,
             )
         )
 
@@ -533,27 +556,56 @@ def lies_monat(
 # --- Importe ----------------------------------------------------------------------------------
 
 
-@router.post("/bankkonten/{konto_id}/importe", status_code=status.HTTP_201_CREATED)
-def importiere_auszug(
-    konto_id: uuid.UUID,
+def _auszug(
     daten: Annotated[bytes, Body(media_type="application/octet-stream")],
     blick: BlickAbh,
     dateiformat: Annotated[Format, Query()],
     profil_id: Annotated[uuid.UUID | None, Query(description="Nur bei CSV")] = None,
-) -> KontoAngelegt:
-    """Kontoauszug einlesen: Alle Zeilen werden Umsätze, die Datei wird nicht aufbewahrt."""
+    im_stand_enthalten: Annotated[
+        bool | None,
+        Query(description="Antwort auf die Frage der Vorschau zum Tag des bekannten Stands"),
+    ] = None,
+    stand_uebernehmen: Annotated[
+        bool, Query(description="Schlusssaldo der Datei als bekannten Stand eintragen")
+    ] = False,
+) -> Auszug:
+    """Hochgeladene Datei lesen, nur im Speicher."""
     if len(daten) > HOECHSTGROESSE:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 10 MiB.")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            "Die Datei ist größer als 10 MiB. Teile den Zeitraum auf mehrere Dateien auf.",
+        )
     if (dateiformat is Format.CSV) != (profil_id is not None):
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Ein CSV-Profil gehört genau zu CSV."
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Wähle für eine CSV-Datei ein CSV-Profil, für CAMT.053 keins.",
         )
     gewaehlt = None
     if profil_id is not None:
         try:
             gewaehlt = profil(blick.session, blick.person.haushalt_id, profil_id)
         except ProfilUnbekanntError as fehler:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "CSV-Profil unbekannt.") from fehler
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "Das CSV-Profil gibt es nicht mehr. Wähle ein anderes.",
+            ) from fehler
+    with _fachfehler():
+        umsaetze = lies_datei(daten, dateiformat, gewaehlt)
+        return Auszug(
+            umsaetze=umsaetze,
+            dateiformat=dateiformat,
+            salden=lies_salden(daten, dateiformat, umsaetze),
+            im_stand_enthalten=im_stand_enthalten,
+            stand_uebernehmen=stand_uebernehmen,
+        )
+
+
+AuszugAbh = Annotated[Auszug, Depends(_auszug)]
+
+
+@router.post("/bankkonten/{konto_id}/importe", status_code=status.HTTP_201_CREATED)
+def importiere_auszug(konto_id: uuid.UUID, auszug: AuszugAbh, blick: BlickAbh) -> KontoAngelegt:
+    """Kontoauszug einlesen: Alle Zeilen werden Umsätze, die Datei wird nicht aufbewahrt."""
     with _fachfehler():
         return KontoAngelegt(
             id=lies_ein(
@@ -561,11 +613,37 @@ def importiere_auszug(
                 person=blick.person,
                 bund=blick.bund,
                 konto_id=konto_id,
-                umsaetze=lies_datei(daten, dateiformat, gewaehlt),
-                dateiformat=dateiformat,
-                schlusssaldo=lies_schlusssaldo(daten) if dateiformat is Format.CAMT053 else None,
+                auszug=auszug,
             )
         )
+
+
+@router.post("/bankkonten/{konto_id}/importe/vorschau")
+def zeige_importvorschau(
+    konto_id: uuid.UUID, auszug: AuszugAbh, blick: BlickAbh
+) -> ImportvorschauAusgabe:
+    """Was das Einlesen ändern würde: Zeitraum, Beginn, Anfangsbestand, Stand heute und der
+    Vergleich mit den Salden der Datei. Gespeichert wird nichts."""
+    with _fachfehler():
+        plan = zeige_vorschau(
+            blick.session, person=blick.person, bund=blick.bund, konto_id=konto_id, auszug=auszug
+        )
+    schluss = auszug.salden.schlusssaldo
+    return ImportvorschauAusgabe(
+        zeilen=len(plan.zeilen),
+        moegliche_dubletten=plan.moegliche_dubletten,
+        von=plan.von,
+        bis=plan.bis,
+        vorher=LagebildAusgabe.model_validate(plan.vorher),
+        nachher=LagebildAusgabe.model_validate(plan.nachher),
+        frage=None if plan.frage is None else TagesfrageAusgabe.model_validate(plan.frage),
+        schlusssaldo=None if schluss is None else schluss.betrag,
+        schlusssaldo_am=None if schluss is None else schluss.tag,
+        abweichung=(
+            None if plan.abweichung is None else AbweichungAusgabe.model_validate(plan.abweichung)
+        ),
+        saldo_hinweis=auszug.salden.hinweis,
+    )
 
 
 @router.get("/bankkonten/{konto_id}/importe")
@@ -595,3 +673,10 @@ def nimm_einen_import_zurueck(import_id: uuid.UUID, blick: BlickAbh) -> None:
     """Alle Umsätze eines Imports stornieren."""
     with _fachfehler():
         nimm_zurueck(blick.session, person=blick.person, import_id=import_id)
+
+
+@router.post("/importe/{import_id}/stand", status_code=status.HTTP_204_NO_CONTENT)
+def uebernimm_den_stand(import_id: uuid.UUID, blick: BlickAbh) -> None:
+    """Schlusssaldo eines Imports als bekannten Stand des Kontos eintragen (Kap. 8, E-76)."""
+    with _fachfehler():
+        uebernimm_stand(blick.session, person=blick.person, import_id=import_id)

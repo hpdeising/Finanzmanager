@@ -12,7 +12,7 @@ from typing import Final
 
 from app.kern.geld import runde_auf_cent, speicherbar
 from app.kern.stammdaten import LAENDER
-from app.kern.zeit import heute
+from app.kern.zeit import heute, zukunftsmeldung
 from app.module.forderungen.db import (
     ANRECHNUNGSREGELN,
     ANSCHRIFT_LAENGE,
@@ -46,10 +46,10 @@ MIT_GERICHT: Final = frozenset(
 def _einzeilig(wert: str | None, was: str, *, pflicht: bool = False) -> str | None:
     text = " ".join((wert or "").split()) or None
     if text is None and pflicht:
-        msg = f"{was} fehlt."
+        msg = f"{was} fehlt. Bitte ergänzen."
         raise EingabeUngueltigError(msg)
     if text is not None and len(text) > NAME_LAENGE:
-        msg = f"{was}: höchstens {NAME_LAENGE} Zeichen."
+        msg = f"{was} ist zu lang. Erlaubt sind höchstens {NAME_LAENGE} Zeichen."
         raise EingabeUngueltigError(msg)
     return text
 
@@ -57,7 +57,7 @@ def _einzeilig(wert: str | None, was: str, *, pflicht: bool = False) -> str | No
 def _mehrzeilig(wert: str | None, was: str, laenge: int) -> str | None:
     text = (wert or "").strip() or None
     if text is not None and len(text) > laenge:
-        msg = f"{was}: höchstens {laenge} Zeichen."
+        msg = f"{was} ist zu lang. Erlaubt sind höchstens {laenge} Zeichen."
         raise EingabeUngueltigError(msg)
     return text
 
@@ -67,18 +67,23 @@ def geprueft_betrag(wert: Decimal) -> Decimal:
     try:
         speicherbar(wert)
     except (TypeError, ValueError):
-        msg = "Der Betrag ist zu groß oder zu genau."
+        msg = (
+            "Der Betrag ist zu groß oder hat zu viele Nachkommastellen. Gib ihn auf den Cent "
+            "genau an."
+        )
         raise EingabeUngueltigError(msg) from None
     if wert <= 0 or runde_auf_cent(wert) != wert:
-        msg = "Ein Betrag ist größer als null und hat höchstens zwei Nachkommastellen."
+        msg = (
+            "Der Betrag ist nicht größer als null oder hat mehr als zwei Nachkommastellen. Gib "
+            "ihn auf den Cent genau an."
+        )
         raise EingabeUngueltigError(msg)
     return wert
 
 
 def nicht_in_zukunft(tag: date | None, was: str) -> None:
     if tag is not None and tag > heute():
-        msg = f"{was} liegt nicht in der Zukunft."
-        raise EingabeUngueltigError(msg)
+        raise EingabeUngueltigError(zukunftsmeldung(was))
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,7 +122,7 @@ class Forderungsangaben:
         object.__setattr__(self, "rechtsgrund", _einzeilig(self.rechtsgrund, "Der Rechtsgrund"))
         object.__setattr__(self, "notiz", _mehrzeilig(self.notiz, "Die Notiz", NOTIZ_LAENGE))
         if self.parameter.anrechnung not in ANRECHNUNGSREGELN:
-            msg = "Diese Anrechnungsregel gibt es bei eigenen Forderungen nicht."
+            msg = "Diese Anrechnungsregel gibt es bei eigenen Forderungen nicht. Wähle eine andere."
             raise EingabeUngueltigError(msg)
 
 
@@ -136,7 +141,7 @@ class Bestandteilangaben:
     def __post_init__(self) -> None:
         object.__setattr__(self, "bezeichnung", _einzeilig(self.bezeichnung, "Die Bezeichnung"))
         if self.art not in BESTANDTEILARTEN:
-            msg = "Diese Art gibt es bei eigenen Forderungen nicht."
+            msg = "Diese Art gibt es bei eigenen Forderungen nicht. Wähle eine andere."
             raise EingabeUngueltigError(msg)
         geprueft_betrag(self.betrag)
         nicht_in_zukunft(self.entstanden_am, "Der Tag der Entstehung")
@@ -158,7 +163,7 @@ class Bestandteilangaben:
 
 def pruefe_faelligkeit(entstanden_am: date | None, faellig_am: date | None) -> None:
     if entstanden_am is not None and faellig_am is not None and faellig_am < entstanden_am:
-        msg = "Die Fälligkeit liegt nicht vor dem Tag der Entstehung."
+        msg = "Die Fälligkeit liegt vor dem Tag der Entstehung. Prüfe beide Tage."
         raise EingabeUngueltigError(msg)
 
 
@@ -174,7 +179,7 @@ class Titelangaben:
         object.__setattr__(self, "stelle", _einzeilig(self.stelle, "Gericht oder Stelle"))
         object.__setattr__(self, "aktenzeichen", _einzeilig(self.aktenzeichen, "Das Aktenzeichen"))
         if self.land is not None and self.land not in LAENDER:
-            msg = "Dieses Bundesland gibt es nicht."
+            msg = "Dieses Bundesland gibt es nicht. Wähle eines aus der Liste."
             raise EingabeUngueltigError(msg)
         nicht_in_zukunft(self.erlassen_am, "Der Tag des Titels")
 
@@ -211,17 +216,19 @@ def pruefe_ereignis(ereignis: Ereignis) -> None:
     """
     zurueckgegeben = ereignis.typ is Ereignistyp.ZAHLUNG and ereignis.zurueckgegeben
     if ereignis.typ not in EREIGNISTYPEN and not zurueckgegeben:
-        msg = "Dieses Ereignis gibt es bei eigenen Forderungen nicht."
+        msg = "Dieses Ereignis gibt es bei eigenen Forderungen nicht. Wähle ein anderes."
         raise EingabeUngueltigError(msg)
     if ereignis.datum is None:
-        msg = "Der Tag fehlt."
+        msg = "Der Tag fehlt. Gib ihn an."
         raise EingabeUngueltigError(msg)
     nicht_in_zukunft(ereignis.datum, "Der Tag")
     if ereignis.typ is Ereignistyp.RATENPLAN_VEREINBART and ereignis.rate is None:
-        msg = "Beim Ratenplan fehlt die Rate."
+        msg = "Beim Ratenplan fehlt die Rate. Gib an, wie viel jeweils gezahlt wird."
         raise EingabeUngueltigError(msg)
     if ereignis.gericht_land is not None and ereignis.typ not in MIT_GERICHT:
-        msg = "Das Land des Gerichts gibt es nur bei der Zustellung eines Titels."
+        msg = (
+            "Das Land des Gerichts gibt es nur bei der Zustellung eines Titels. Lass das Feld leer."
+        )
         raise EingabeUngueltigError(msg)
     for betrag in (ereignis.rate, ereignis.betrag):
         if betrag is not None:

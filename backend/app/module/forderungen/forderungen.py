@@ -69,7 +69,10 @@ KENNUNG: Final = {
     Bestandteilart.KOSTEN_VERFAHREN: "Verfahrenskosten",
     Bestandteilart.KOSTEN_VOLLSTRECKUNG: "Vollstreckungskosten",
 }
-GESCHLOSSEN: Final = "Die Forderung ist als irrtümlich angelegt geschlossen."
+GESCHLOSSEN: Final = (
+    "Die Forderung ist als irrtümlich angelegt geschlossen und lässt sich nicht mehr ändern. "
+    "Lege sie bei Bedarf neu an."
+)
 
 
 # --- Rechte -------------------------------------------------------------------------------------
@@ -160,7 +163,10 @@ def loesche_schuldner(session: Session, *, person: Person, schuldner_id: uuid.UU
     """Raises: NichtMoeglichError, solange es eine Forderung gegen den Schuldner gibt."""
     zeile = eigener_schuldner(session, person, schuldner_id)
     if session.scalar(select(exists().where(ForderungZeile.schuldner_id == zeile.id))):
-        msg = "Zu diesem Schuldner gibt es Forderungen; deshalb bleibt der Eintrag."
+        msg = (
+            "Zu diesem Schuldner gibt es Forderungen. Er lässt sich deshalb nicht löschen und "
+            "bleibt stehen."
+        )
         raise NichtMoeglichError(msg)
     session.delete(zeile)
     session.flush()
@@ -273,7 +279,7 @@ def _bestandteil(
     if zeile is None:
         raise UnbekanntError(str(bestandteil_id))
     if zeile.storniert_am is not None:
-        msg = "Der Bestandteil ist storniert."
+        msg = "Der Bestandteil ist schon storniert. Lade die Seite neu."
         raise NichtMoeglichError(msg)
     return zeile
 
@@ -461,7 +467,7 @@ def storniere_zahlung(
     forderung = offene_forderung(session, person, forderung_id)
     zeile = _ereignis(session, forderung, ereignis_id)
     if zeile.buchung_id is None:
-        msg = "Storniert wird nur eine Zahlung."
+        msg = "Stornieren lässt sich nur eine Zahlung. Lösche dieses Ereignis stattdessen."
         raise NichtMoeglichError(msg)
     storniere(session, buchung_id=zeile.buchung_id)
     session.flush()
@@ -491,7 +497,7 @@ def erfasse_ereignis(
             )
         )
         if not set(ereignis.bestandteile) <= kennungen:
-            msg = "Diesen Bestandteil hat die Forderung nicht."
+            msg = "Diesen Bestandteil hat die Forderung nicht. Wähle einen aus der Liste."
             raise EingabeUngueltigError(msg)
     zeile = ForderungEreignis(
         forderung_id=forderung.id,
@@ -512,7 +518,7 @@ def loesche_ereignis(
     forderung = offene_forderung(session, person, forderung_id)
     zeile = _ereignis(session, forderung, ereignis_id)
     if zeile.buchung_id is not None:
-        msg = "Eine Zahlung wird nicht gelöscht, sondern storniert."
+        msg = "Eine Zahlung lässt sich nicht löschen. Storniere sie stattdessen."
         raise NichtMoeglichError(msg)
     session.delete(zeile)
     session.flush()

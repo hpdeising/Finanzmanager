@@ -7,41 +7,25 @@ Bestätigung. Die Datei liest der Server nur im Speicher.
 """
 
 import uuid
-from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Final
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.kern.import_ import Format, Richtung, Schlusssaldo, Umsatz
+from app.kern.import_ import Format
 from app.kern.ledger import saldo
 from app.kern.sicherheit import Person, Schluesselbund
-from app.kern.zeit import datum_text
+from app.kern.zeit import tag_von
+from app.module.konten.auszug import Antwort, Auszug, Plan, glieder_von, plane
 from app.module.konten.db import Bankkonto, Umsatzimport, Umsatzstand, UmsatzZeile
-from app.module.konten.dubletten import (
-    HOECHSTENS_TAGE,
-    Bekannt,
-    Glied,
-    dublettenschluessel,
-    finde_gleiche,
-    steht_in_frueherem_import,
-    ursprung,
-)
+from app.module.konten.dubletten import steht_in_frueherem_import
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.konten.kategorien import sperre_eigene_konten
 from app.module.konten.konten import eigenes_konto, sichtbares_konto
-from app.module.konten.umsaetze import (
-    Umsatzangaben,
-    neuer_umsatz,
-    pruefe_offen,
-    storniere_zeile,
-    umsatzdaten,
-)
-
-HOECHSTENS_ZEILEN: Final = 5_000
+from app.module.konten.stand import Fixpunkt, setze_fixpunkt, ziehe_anfang_nach
+from app.module.konten.umsaetze import frage_enthalten, neuer_umsatz, storniere_zeile
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,142 +58,79 @@ def lies_ein(
     person: Person,
     bund: Schluesselbund,
     konto_id: uuid.UUID,
-    umsaetze: Sequence[Umsatz],
-    dateiformat: Format,
-    schlusssaldo: Schlusssaldo | None,
+    auszug: Auszug,
 ) -> uuid.UUID:
     """Alle Zeilen einer Datei speichern und buchen, ganz oder gar nicht. Liefert die ID.
 
     Raises:
         UnbekanntError, KeinRechtError: wenn die Person das Konto nicht ändern darf.
-        NichtMoeglichError: wenn das Konto geschlossen ist.
-        EingabeUngueltigError: ohne Umsätze, bei zu vielen oder bei Umsätzen vor dem Tag des
-            Anfangsbestands.
+        NichtMoeglichError, EingabeUngueltigError: siehe ``plane``.
+        EingabeUngueltigError: auch, wenn die Antwort zum Tag des bekannten Stands fehlt.
     """
     konto = eigenes_konto(session, person, konto_id)
-    pruefe_offen(konto)
-    if not umsaetze:
-        msg = "Die Datei enthält keine Umsätze."
-        raise EingabeUngueltigError(msg)
-    if len(umsaetze) > HOECHSTENS_ZEILEN:
-        msg = (
-            f"Die Datei enthält mehr als {HOECHSTENS_ZEILEN:_} Umsätze. Teile den Zeitraum auf"
-            " mehrere Dateien auf."
-        ).replace("_", ".")
-        raise EingabeUngueltigError(msg)
-    tage = [u.buchungstag for u in umsaetze]
-    if min(tage) < konto.anfang_am:
-        msg = (
-            f"Die Datei enthält Umsätze ab dem {datum_text(min(tage))}, der Anfangsbestand des"
-            f" Kontos ist vom {datum_text(konto.anfang_am)}. Ändere den Anfangsbestand auf den"
-            " Stand vor dem ersten Umsatz, oder exportiere einen kürzeren Zeitraum."
-        )
-        raise EingabeUngueltigError(msg)
+    plan = plane(session, bund, konto, auszug)
+    if plan.frage is not None and plan.frage.antwort is Antwort.OFFEN:
+        raise EingabeUngueltigError(frage_enthalten(plan.frage.tag))
+    schluss = auszug.salden.schlusssaldo
     lauf = Umsatzimport(
         id=uuid.uuid4(),
         haushalt_id=konto.haushalt_id,
         bankkonto_id=konto.id,
-        format=dateiformat.value,
-        zeilen=len(umsaetze),
-        von=min(tage),
-        bis=max(tage),
-        schlusssaldo=None if schlusssaldo is None else schlusssaldo.betrag,
-        schlusssaldo_am=None if schlusssaldo is None else schlusssaldo.tag,
+        format=auszug.dateiformat.value,
+        zeilen=len(plan.zeilen),
+        von=plan.von,
+        bis=plan.bis,
+        schlusssaldo=None if schluss is None else schluss.betrag,
+        schlusssaldo_am=None if schluss is None else schluss.tag,
     )
     session.add(lauf)
     session.flush()
-    alle = [_angaben(umsatz, position) for position, umsatz in enumerate(umsaetze, start=1)]
-    gleiche = finde_gleiche(
-        [
-            dublettenschluessel(a.buchungstag, a.betrag, a.gegen_iban, a.verwendungszweck)
-            for a in alle
-        ],
-        _bekannte(session, bund, konto.id, min(tage), max(tage)),
-    )
+    if auszug.stand_uebernehmen:
+        setze_fixpunkt(session, konto, plan.fixpunkt)
     ids: list[uuid.UUID] = []
-    for position, (angaben, gleicht) in enumerate(zip(alle, gleiche, strict=True), start=1):
-        zeile = neuer_umsatz(
+    for position, zeile in enumerate(plan.zeilen, start=1):
+        umsatz = neuer_umsatz(
             session,
             konto=konto,
             bund=bund,
-            angaben=angaben,
-            gleicht_id=ids[gleicht] if isinstance(gleicht, int) else gleicht,
+            angaben=zeile.angaben,
+            gleicht_id=ids[zeile.gleicht] if isinstance(zeile.gleicht, int) else zeile.gleicht,
             import_id=lauf.id,
             position=position,
+            nach_stand=zeile.nach_stand,
         )
-        ids.append(zeile.id)
-    session.flush()
+        ids.append(umsatz.id)
+    ziehe_anfang_nach(session, konto)
     return lauf.id
 
 
-def _glieder(session: Session, konto_id: uuid.UUID) -> dict[uuid.UUID, Glied]:
-    """Stand und Verweis aller Umsätze eines Kontos."""
-    return {
-        umsatz_id: Glied(Umsatzstand(stand), gleicht_id, import_id)
-        for umsatz_id, stand, gleicht_id, import_id in session.execute(
-            select(
-                UmsatzZeile.id, UmsatzZeile.stand, UmsatzZeile.gleicht_id, UmsatzZeile.import_id
-            ).where(UmsatzZeile.bankkonto_id == konto_id)
-        )
-    }
+def zeige_vorschau(
+    session: Session, *, person: Person, bund: Schluesselbund, konto_id: uuid.UUID, auszug: Auszug
+) -> Plan:
+    """Was ``lies_ein`` mit dieser Datei täte; gespeichert wird nichts.
 
-
-def _bekannte(
-    session: Session, bund: Schluesselbund, konto_id: uuid.UUID, von: date, bis: date
-) -> list[Bekannt]:
-    """Umsätze des Kontos, denen eine Zeile aus dem Zeitraum gleichen kann.
-
-    Eine bestätigte Dublette gehört dazu: Sonst zählte dieselbe Zeile beim nächsten Auszug doch
-    noch neben dem Umsatz, den die Person von Hand erfasst hat.
+    Raises:
+        UnbekanntError, KeinRechtError, NichtMoeglichError, EingabeUngueltigError: siehe
+            ``lies_ein``. Eine fehlende Antwort ist hier kein Fehler, der Plan nennt die Frage.
     """
-    glieder = _glieder(session, konto_id)
-    gegenueber = {
-        g.gleicht_id
-        for g in glieder.values()
-        if g.import_id is not None and g.stand is not Umsatzstand.STORNIERT
-    }
-    rand = timedelta(days=HOECHSTENS_TAGE)
-    ergebnis: list[Bekannt] = []
-    for zeile in session.scalars(
-        select(UmsatzZeile)
-        .where(
-            UmsatzZeile.bankkonto_id == konto_id,
-            UmsatzZeile.buchungstag.between(von - rand, bis + rand),
-        )
-        .order_by(UmsatzZeile.angelegt_am, UmsatzZeile.position, UmsatzZeile.id)
-    ):
-        steht_fuer = ursprung(zeile.id, glieder)
-        if steht_fuer is None:
-            continue
-        d = umsatzdaten(bund, zeile, eigen=True)
-        ergebnis.append(
-            Bekannt(
-                id=zeile.id,
-                ursprung=steht_fuer,
-                schluessel=dublettenschluessel(
-                    d.buchungstag, d.betrag, d.gegen_iban, d.verwendungszweck
-                ),
-                gebucht=d.stand is Umsatzstand.GEBUCHT,
-                importiert=zeile.import_id is not None,
-                gegenueber=zeile.id in gegenueber,
-            )
-        )
-    return ergebnis
+    return plane(session, bund, eigenes_konto(session, person, konto_id), auszug)
 
 
-def _angaben(umsatz: Umsatz, position: int) -> Umsatzangaben:
-    try:
-        return Umsatzangaben(
-            buchungstag=umsatz.buchungstag,
-            valuta=umsatz.valuta,
-            betrag=-umsatz.betrag if umsatz.richtung is Richtung.BELASTUNG else umsatz.betrag,
-            gegenueber=umsatz.gegen_name,
-            gegen_iban=umsatz.gegen_iban,
-            verwendungszweck=umsatz.verwendungszweck,
-        )
-    except EingabeUngueltigError as fehler:
-        msg = f"Umsatz Nr. {position}: {fehler}"
-        raise EingabeUngueltigError(msg) from fehler
+def uebernimm_stand(session: Session, *, person: Person, import_id: uuid.UUID) -> None:
+    """Schlusssaldo eines Imports als bekannten Stand des Kontos eintragen (Kap. 8, E-76).
+
+    Raises:
+        UnbekanntError, KeinRechtError: wenn die Person das Konto nicht ändern darf.
+        NichtMoeglichError: wenn die Datei keinen nannte.
+    """
+    lauf = _eigener_import(session, person, import_id)
+    if lauf.schlusssaldo is None or lauf.schlusssaldo_am is None:
+        msg = "Die Datei nannte keinen Saldo. Gib den Stand am Konto selbst an."
+        raise NichtMoeglichError(msg)
+    konto = session.get_one(Bankkonto, lauf.bankkonto_id)
+    offen = lauf.schlusssaldo_am >= tag_von(lauf.angelegt_am)
+    setze_fixpunkt(session, konto, Fixpunkt(lauf.schlusssaldo_am, lauf.schlusssaldo, offen))
+    ziehe_anfang_nach(session, konto)
 
 
 def importe(session: Session, *, person: Person, konto_id: uuid.UUID) -> list[Importdaten]:
@@ -228,7 +149,7 @@ def importe(session: Session, *, person: Person, konto_id: uuid.UUID) -> list[Im
         zahlen.setdefault(import_id, {})[stand] = anzahl
     gemeinsam: dict[uuid.UUID | None, int] = {}
     if any(Umsatzstand.MOEGLICHE_DUBLETTE.value in z for z in zahlen.values()):
-        glieder = _glieder(session, konto.id)
+        glieder = glieder_von(session, konto.id)
         for umsatz_id, glied in glieder.items():
             if steht_in_frueherem_import(umsatz_id, glieder):
                 gemeinsam[glied.import_id] = gemeinsam.get(glied.import_id, 0) + 1
@@ -251,7 +172,7 @@ def _daten(
     aus_frueherem_import: int,
 ) -> Importdaten:
     tag = lauf.schlusssaldo_am
-    # Vor dem Anfangsbestand kennt das Programm keinen Stand.
+    # Vor dem Beginn kennt das Programm keinen Stand.
     vergleichbar = tag is not None and tag >= konto.anfang_am
     return Importdaten(
         id=lauf.id,
@@ -297,7 +218,7 @@ def bestaetige_dubletten(
         NichtMoeglichError: wenn es keine gibt oder inzwischen eine andere Zahl.
     """
     lauf = _eigener_import(session, person, import_id)
-    glieder = _glieder(session, lauf.bankkonto_id)
+    glieder = glieder_von(session, lauf.bankkonto_id)
     ids = [
         umsatz_id
         for umsatz_id, glied in glieder.items()
@@ -325,7 +246,7 @@ def nimm_zurueck(session: Session, *, person: Person, import_id: uuid.UUID) -> i
         UnbekanntError, KeinRechtError: wenn die Person das Konto nicht ändern darf.
         NichtMoeglichError: wenn schon alle storniert sind.
     """
-    _eigener_import(session, person, import_id)
+    lauf = _eigener_import(session, person, import_id)
     zeilen = session.scalars(
         select(UmsatzZeile)
         .where(UmsatzZeile.import_id == import_id, UmsatzZeile.stand != Umsatzstand.STORNIERT.value)
@@ -333,8 +254,9 @@ def nimm_zurueck(session: Session, *, person: Person, import_id: uuid.UUID) -> i
         .execution_options(populate_existing=True)
     ).all()
     if not zeilen:
-        msg = "Alle Umsätze dieses Imports sind schon storniert."
+        msg = "Alle Umsätze dieses Imports sind schon storniert. Lade die Seite neu."
         raise NichtMoeglichError(msg)
     for zeile in zeilen:
         storniere_zeile(session, zeile)
+    ziehe_anfang_nach(session, session.get_one(Bankkonto, lauf.bankkonto_id))
     return len(zeilen)

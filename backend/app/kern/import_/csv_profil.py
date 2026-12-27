@@ -28,6 +28,8 @@ class CsvProfil:
     spalte_valuta: str | None = None
     spalte_gegen_name: str | None = None
     spalte_gegen_iban: str | None = None
+    spalte_saldo: str | None = None
+    """Stand des Kontos nach jedem Umsatz (E-76)."""
     trennzeichen: str = ";"
     kodierung: str = "utf-8"
     datumsformat: str = "%d.%m.%Y"
@@ -47,7 +49,12 @@ class CsvProfil:
     def spalten(self) -> tuple[str, ...]:
         """Alle Spalten, die das Profil nennt; jede muss in der Datei vorkommen."""
         pflicht = (self.spalte_buchungstag, self.spalte_betrag, *self.spalten_verwendungszweck)
-        optional = (self.spalte_valuta, self.spalte_gegen_name, self.spalte_gegen_iban)
+        optional = (
+            self.spalte_valuta,
+            self.spalte_gegen_name,
+            self.spalte_gegen_iban,
+            self.spalte_saldo,
+        )
         return pflicht + tuple(s for s in optional if s)
 
 
@@ -111,6 +118,7 @@ def _umsatz(zeile: dict[str, str | None], profil: CsvProfil, nummer: int) -> Ums
         gegen_name=wert(profil.spalte_gegen_name) or None,
         gegen_iban=iban_normiert(wert(profil.spalte_gegen_iban)),
         verwendungszweck=zweck,
+        saldo=_saldo(wert(profil.spalte_saldo), profil, nummer),
     )
 
 
@@ -122,16 +130,31 @@ def _datum(text: str, profil: CsvProfil, nummer: int, feld: str) -> date:
         raise ImportUngueltigError(msg) from fehler
 
 
-def _betrag(text: str, profil: CsvProfil, nummer: int) -> Decimal:
-    """Betrag in der Schreibweise des Profils, nie null."""
+def _zahl(text: str, profil: CsvProfil) -> Decimal | None:
     try:
-        ergebnis = lies_zahl(
+        return lies_zahl(
             text,
             dezimaltrennzeichen=profil.dezimaltrennzeichen,
             tausendertrennzeichen=profil.tausendertrennzeichen,
         )
     except ValueError:
-        ergebnis = None
+        return None
+
+
+def _saldo(text: str, profil: CsvProfil, nummer: int) -> Decimal | None:
+    """Stand nach dem Umsatz; ohne Angabe keiner."""
+    if not text:
+        return None
+    ergebnis = _zahl(text, profil)
+    if ergebnis is None:
+        msg = f"Zeile {nummer}: Der Saldo passt nicht zur Schreibweise der Zahlen im Profil."
+        raise ImportUngueltigError(msg)
+    return ergebnis
+
+
+def _betrag(text: str, profil: CsvProfil, nummer: int) -> Decimal:
+    """Betrag in der Schreibweise des Profils, nie null."""
+    ergebnis = _zahl(text, profil)
     if not ergebnis:
         msg = f"Zeile {nummer}: Betrag ungültig oder null."
         raise ImportUngueltigError(msg)

@@ -86,6 +86,12 @@ export function offenerRest(gesamt: string, teile: string[]): string | null {
 /** Ob der Betrag null ist: "0.00", "-0.0000". */
 export const istNull = (text: string) => /^-?0+(?:\.0+)?$/.test(text);
 
+/** Der gleiche Betrag mit dem anderen Vorzeichen: "250" → "-250", "-12.5" → "12.5"; null bleibt. */
+export function umgekehrt(text: string): string {
+  if (istNull(text)) return ohneVorzeichen(text);
+  return text.startsWith("-") ? text.slice(1) : `-${text}`;
+}
+
 /** "-12.50" → "12.50" */
 export const ohneVorzeichen = (text: string) => text.replace(/^-/, "");
 

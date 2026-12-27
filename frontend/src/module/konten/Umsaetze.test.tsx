@@ -87,6 +87,31 @@ describe("Umsaetze", () => {
     );
   });
 
+  it("fragt am Tag des angegebenen Stands, ob der Umsatz darin enthalten war", async () => {
+    const pfad = `/api/konten/bankkonten/${GIRO.id}/umsaetze`;
+    const attrappe = bildeApiNach({
+      "/api/konten/bankkonten": [{ ...GIRO, bekannt_am: "2026-02-03", bekannt_offen: true }],
+      [SUCHE]: liste([]),
+      [pfad]: { id: EINKAUF.id },
+    });
+    const { container } = render(<Umsaetze />);
+    fireEvent.click(await screen.findByRole("button", { name: "Umsatz erfassen" }));
+    const formular = screen.getByRole("form", { name: "Umsatz erfassen" });
+    fireEvent.change(within(formular).getByLabelText("Betrag in Euro"), { target: { value: "5" } });
+    expect(within(formular).queryByRole("radio")).toBeNull();
+    fireEvent.change(within(formular).getByLabelText("Tag"), { target: { value: "2026-02-03" } });
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.submit(formular);
+    expect(await within(formular).findByText(/^Sage noch, ob der Umsatz/)).toBeTruthy();
+    fireEvent.click(within(formular).getByLabelText("Nein, er kam erst danach"));
+    fireEvent.submit(formular);
+    await waitFor(async () =>
+      expect(await koerper(attrappe, pfad)).toMatchObject([
+        { betrag: "-5", im_stand_enthalten: false },
+      ]),
+    );
+  });
+
   it("korrigiert über einen neuen Umsatz und storniert erst nach Rückfrage", async () => {
     const pfad = `/api/konten/umsaetze/${EINKAUF.id}`;
     const attrappe = bildeApiNach({

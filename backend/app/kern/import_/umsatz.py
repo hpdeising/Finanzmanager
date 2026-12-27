@@ -55,6 +55,8 @@ class Umsatz:
     gegen_iban: str | None
     verwendungszweck: str
     rueckbuchung: bool = False
+    saldo: Decimal | None = None
+    """Stand des Kontos nach diesem Umsatz laut Datei; ein Soll ist negativ (E-76)."""
 
     def __post_init__(self) -> None:
         if self.betrag <= 0:

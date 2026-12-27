@@ -24,7 +24,7 @@ from app.api import erzeuge_app
 from app.kern.audit import AuditEintrag
 from app.kern.dokumente import Ablage
 from app.kern.ledger import Buchung, Konto, Posting
-from app.kern.zeit import heute
+from app.kern.zeit import datum_text, heute
 from app.module.konten.db import UmsatzZeile
 from tests.anmeldung import ANMELDENAME, GUENSTIG, richte_ein
 from tests.api.test_liquiditaet_api import entferne_roh
@@ -33,6 +33,7 @@ from tests.api.test_schluesselwechsel_api import Umgebung, entferne, zu_dritt
 from tests.kern.import_.test_camt053 import auszug, eintrag, saldo
 
 K = "/api/konten"
+HEUTE_IST = f"Heute ist der {datum_text(heute())}."
 IBAN = "DE02120300000000202051"
 CSV_PROFIL = {
     "name": "Musterbank",
@@ -78,8 +79,8 @@ def kontoangaben(**werte: object) -> dict[str, object]:
         "name": "Haushaltskonto",
         "bank": "Musterbank",
         "iban": IBAN,
-        "anfangsbestand": "1000.00",
-        "anfang_am": "2025-01-01",
+        "bekannter_stand": "1000.00",
+        "bekannt_am": "2024-12-31",
         **werte,
     }
 
@@ -149,8 +150,11 @@ def test_konto_anlegen_und_lesen(umgebung: Umgebung, client: TestClient) -> None
             "bank": "Musterbank",
             "iban": IBAN,
             "nicht_lesbar": False,
+            "bekannter_stand": "1000.00",
+            "bekannt_am": "2024-12-31",
+            "bekannt_offen": False,
             "anfangsbestand": "1000.00",
-            "anfang_am": "2025-01-01",
+            "anfang_am": "2024-12-31",
             "sichtbar": False,
             "geschlossen_am": None,
             "eigen": True,
@@ -167,7 +171,7 @@ def test_konto_anlegen_und_lesen(umgebung: Umgebung, client: TestClient) -> None
 
 def test_kreditkarte_mit_offenem_betrag(umgebung: Umgebung, client: TestClient) -> None:
     """Kap. 4.2: Passivkonto; ein offener Betrag ist negativ."""
-    karte = neues_konto(client, art="kreditkarte", iban=None, anfangsbestand="-80.00")
+    karte = neues_konto(client, art="kreditkarte", iban=None, bekannter_stand="-80.00")
     neuer_umsatz(client, karte, "-20.00")
     assert konto(client, karte)["stand"] == "-100.00"
     with umgebung.fabrik() as session:
@@ -176,24 +180,31 @@ def test_kreditkarte_mit_offenem_betrag(umgebung: Umgebung, client: TestClient) 
 
 
 def test_anfangsbestand_null_ohne_buchung(umgebung: Umgebung, client: TestClient) -> None:
-    neues_konto(client, anfangsbestand="0.00")
+    neues_konto(client, bekannter_stand="0.00")
     assert haushaltssalden(umgebung) == {}
 
 
 @pytest.mark.parametrize(
     ("werte", "meldung"),
     [
-        ({"name": "   "}, "Ein Konto braucht einen Namen."),
+        ({"name": "   "}, "Der Name fehlt. Gib dem Konto einen."),
         ({"iban": "DE03120300000000202051"}, "Die IBAN stimmt nicht. Prüfe die Ziffern."),
         ({"iban": "12345"}, "Die IBAN stimmt nicht. Prüfe die Ziffern."),
-        ({"anfangsbestand": "1.005"}, "Ein Betrag hat höchstens zwei Nachkommastellen."),
         (
-            {"anfang_am": (heute() + timedelta(days=1)).isoformat()},
-            "Der Tag des Anfangsbestands liegt nicht in der Zukunft.",
+            {"bekannter_stand": "1.005"},
+            "Der Betrag hat mehr als zwei Nachkommastellen. Gib ihn auf den Cent genau an.",
         ),
         (
-            {"geschlossen_am": "2024-12-31"},
-            "Geschlossen wird ein Konto zwischen dem Tag des Anfangsbestands und heute.",
+            {"bekannt_am": (heute() + timedelta(days=1)).isoformat()},
+            f"Der Tag bei „Stand vom“ darf nicht in der Zukunft liegen. {HEUTE_IST}",
+        ),
+        (
+            {"geschlossen_am": (heute() + timedelta(days=1)).isoformat()},
+            f"Der Tag bei „Geschlossen am“ darf nicht in der Zukunft liegen. {HEUTE_IST}",
+        ),
+        (
+            {"bekannt_am": None},
+            "Gib zum Kontostand auch den Tag an, für den er gilt, oder lass beides leer.",
         ),
     ],
 )
@@ -205,7 +216,7 @@ def test_ungueltige_kontoangaben(
 
 
 def test_betrag_als_zahl_wird_abgelehnt(client: TestClient) -> None:
-    antwort = client.post(f"{K}/bankkonten", json=kontoangaben(anfangsbestand=1000))
+    antwort = client.post(f"{K}/bankkonten", json=kontoangaben(bekannter_stand=1000))
     assert antwort.status_code == 422
 
 
@@ -218,7 +229,7 @@ def test_anfangsbestand_aendern_storniert_und_bucht_neu(
     assert client.put(pfad, json=kontoangaben(name="Alltag")).status_code == 204
     with umgebung.fabrik() as session:
         assert session.scalar(select(func.count()).select_from(Buchung)) == 1
-    assert client.put(pfad, json=kontoangaben(anfangsbestand="900.50")).status_code == 204
+    assert client.put(pfad, json=kontoangaben(bekannter_stand="900.50")).status_code == 204
     assert konto(client, konto_id)["stand"] == "900.50"
     with umgebung.fabrik() as session:
         arten = session.scalars(select(Buchung.art)).all()
@@ -229,10 +240,6 @@ def test_konto_aendern_mit_umsaetzen(client: TestClient) -> None:
     konto_id = neues_konto(client)
     neuer_umsatz(client, konto_id, "-10.00")
     pfad = f"{K}/bankkonten/{konto_id}"
-    spaeter = client.put(pfad, json=kontoangaben(anfang_am="2025-02-04"))
-    assert spaeter.status_code == 409
-    assert "Umsatz vom 03.02.2025" in spaeter.json()["detail"]
-    assert client.put(pfad, json=kontoangaben(anfang_am="2025-02-03")).status_code == 204
     zu_frueh = client.put(pfad, json=kontoangaben(geschlossen_am="2025-02-02"))
     assert zu_frueh.status_code == 409
     karte = client.put(pfad, json=kontoangaben(art="kreditkarte"))
@@ -274,9 +281,8 @@ def test_umsaetze_buchen_einnahmen_und_ausgaben(umgebung: Umgebung, client: Test
 @pytest.mark.parametrize(
     ("werte", "teil"),
     [
-        ({"betrag": "0.00"}, "nicht null"),
-        ({"buchungstag": "2024-12-31"}, "vor dem Anfangsbestand vom 01.01.2025"),
-        ({"buchungstag": (heute() + timedelta(days=1)).isoformat()}, "nicht in der Zukunft"),
+        ({"betrag": "0.00"}, "Der Betrag ist null."),
+        ({"buchungstag": (heute() + timedelta(days=1)).isoformat()}, HEUTE_IST),
         ({"betrag": "1.234"}, "zwei Nachkommastellen"),
     ],
 )
@@ -314,7 +320,7 @@ def test_gescheiterte_korrektur_laesst_den_umsatz(client: TestClient) -> None:
     konto_id = neues_konto(client)
     alt = neuer_umsatz(client, konto_id, "-42.17")
     antwort = client.post(
-        f"{K}/umsaetze/{alt}/korrektur", json={"buchungstag": "2024-01-01", "betrag": "-1.00"}
+        f"{K}/umsaetze/{alt}/korrektur", json={"buchungstag": "2099-01-01", "betrag": "-1.00"}
     )
     assert antwort.status_code == 422
     assert [u["id"] for u in umsaetze(client)["umsaetze"]] == [alt]
@@ -447,18 +453,13 @@ def test_import_zuruecknehmen(client: TestClient) -> None:
     assert konto(client, konto_id)["moegliche_dubletten"] == 1
 
 
-def test_import_vor_dem_anfangsbestand(client: TestClient) -> None:
-    konto_id = neues_konto(client, anfang_am="2025-02-04")
-    antwort = importiere(client, konto_id, auszug(eintrag()))
-    assert antwort.status_code == 422
-    assert "Umsätze ab dem 03.02.2025" in antwort.json()["detail"]
-    assert umsaetze(client)["anzahl"] == 0
-
-
 def test_import_ohne_umsaetze_oder_mit_falscher_datei(client: TestClient) -> None:
     konto_id = neues_konto(client)
     leer = importiere(client, konto_id, auszug(saldo("5.00")))
-    assert (leer.status_code, leer.json()["detail"]) == (422, "Die Datei enthält keine Umsätze.")
+    assert (leer.status_code, leer.json()["detail"]) == (
+        422,
+        "Die Datei enthält keine Umsätze. Wähle beim Export einen längeren Zeitraum.",
+    )
     assert importiere(client, konto_id, b"kein XML").status_code == 422
     ohne_profil = importiere(client, konto_id, b"a;b", dateiformat="csv")
     assert ohne_profil.status_code == 422
@@ -599,7 +600,7 @@ def test_schluesselwechsel(umgebung: Umgebung) -> None:
 def test_vermoegen_und_schulden(client: TestClient) -> None:
     """E-72: eine Zeile je Modul; mögliche Dubletten nennt ein Hinweis."""
     konto_id = neues_konto(client)
-    neues_konto(client, art="kreditkarte", iban=None, anfangsbestand="-80.00")
+    neues_konto(client, art="kreditkarte", iban=None, bekannter_stand="-80.00")
     assert importiere(client, konto_id, auszug(eintrag(), eintrag())).status_code == 201
     assert client.get("/api/vermoegen").json()["zeilen"] == [
         {

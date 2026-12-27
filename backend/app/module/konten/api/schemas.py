@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.import_ import Format
 from app.kern.web import Betragstext
+from app.module.konten.auszug import Antwort
 from app.module.konten.db import (
     GEGENUEBER_LAENGE,
     NAME_LAENGE,
@@ -38,10 +39,14 @@ class BankkontoEingabe(BaseModel):
     name: str = Field(min_length=1, max_length=NAME_LAENGE)
     bank: str | None = Field(default=None, max_length=NAME_LAENGE)
     iban: str | None = Field(default=None, max_length=50)
-    anfangsbestand: Betragstext = Field(
-        description="Stand am Anfang des Tages ``anfang_am``; ein offener Betrag ist negativ."
+    bekannter_stand: Betragstext | None = Field(
+        default=None,
+        description=(
+            "Stand am Ende des Tages ``bekannt_am``; ein offener Betrag ist negativ. Ohne beide"
+            " beginnt das Konto mit 0,00 € vor dem ersten Umsatz."
+        ),
     )
-    anfang_am: date
+    bekannt_am: date | None = None
     sichtbar: bool = Field(
         default=False, description="Für alle im Haushalt sichtbar; ändern darf nur der Eigentümer."
     )
@@ -55,7 +60,14 @@ class BankkontoAusgabe(BaseModel):
     bank: str | None
     iban: str | None
     nicht_lesbar: bool = Field(description=_NICHT_LESBAR)
-    anfangsbestand: Betragstext
+    bekannter_stand: Betragstext | None = Field(
+        description="Stand am Ende des Tages ``bekannt_am``; null, wenn die Person keinen angab."
+    )
+    bekannt_am: date | None
+    bekannt_offen: bool = Field(
+        description="An diesem Tag konnten nach der Angabe noch Umsätze folgen."
+    )
+    anfangsbestand: Betragstext = Field(description="Berechnet, am Anfang von ``anfang_am``.")
     anfang_am: date
     sichtbar: bool
     geschlossen_am: date | None
@@ -80,6 +92,13 @@ class UmsatzEingabe(BaseModel):
     gegen_iban: str | None = Field(default=None, max_length=50)
     verwendungszweck: str | None = Field(default=None, max_length=ZWECK_LAENGE)
     notiz: str | None = Field(default=None, max_length=NOTIZ_LAENGE)
+    im_stand_enthalten: bool | None = Field(
+        default=None,
+        description=(
+            "Nur am Tag des bekannten Stands nötig, wenn an ihm noch Umsätze folgen konnten: War"
+            " dieser Umsatz im Stand schon enthalten?"
+        ),
+    )
 
 
 class UmsatzNotiz(BaseModel):
@@ -208,6 +227,53 @@ class KontoimportAusgabe(BaseModel):
     berechnet: Betragstext | None = Field(
         description="Berechneter Stand am Tag des Schlusssaldos; null, wenn es keinen gibt."
     )
+
+
+class LagebildAusgabe(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    anfang_am: date
+    anfangsbestand: Betragstext
+    stand_heute: Betragstext
+
+
+class TagesfrageAusgabe(BaseModel):
+    """Neue Umsätze am Tag des bekannten Stands (Kap. 5.8). Ohne Antwort gelten sie in der
+    Vorschau als enthalten."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    tag: date
+    umsaetze: int
+    enthalten: int
+    antwort: Antwort
+
+
+class AbweichungAusgabe(BaseModel):
+    """Erster Tag, an dem ein Saldo der Datei nicht zum berechneten Stand passt."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    tag: date
+    laut_datei: Betragstext
+    berechnet: Betragstext
+    differenz: Betragstext = Field(description="Laut Datei minus berechnet.")
+
+
+class ImportvorschauAusgabe(BaseModel):
+    """Was das Einlesen dieser Datei ändern würde; gespeichert ist nichts (Kap. 8, E-76)."""
+
+    zeilen: int
+    moegliche_dubletten: int
+    von: date
+    bis: date
+    vorher: LagebildAusgabe
+    nachher: LagebildAusgabe
+    frage: TagesfrageAusgabe | None
+    schlusssaldo: Betragstext | None
+    schlusssaldo_am: date | None
+    abweichung: AbweichungAusgabe | None
+    saldo_hinweis: str | None = Field(description="Warum Salden der Datei nicht zählen.")
 
 
 # --- Kategorien, Regeln, Monatsübersicht ------------------------------------------------------

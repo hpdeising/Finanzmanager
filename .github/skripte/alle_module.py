@@ -81,6 +81,8 @@ HEUTE = date.today()
 VORMONAT = (HEUTE.replace(day=1) - timedelta(days=1)).replace(day=15)
 ANFANG = (VORMONAT.replace(day=1) - timedelta(days=1)).isoformat()
 TAG = VORMONAT.isoformat()
+# Lange vor dem Tag, für den der Kontostand angegeben ist
+AELTER = (VORMONAT.replace(day=1) - timedelta(days=300)).isoformat()
 SPAETER = f"{TAG}T13:15:00Z,{KUERZEL},BUY - MARKET,0.25000000,EUR 12.00,EUR 3,EUR,1.0000"
 
 
@@ -190,14 +192,19 @@ def lage(person: Person) -> dict[str, str]:
     return {z["name"]: z["betrag"] for z in person.lies("/api/vermoegen")["zeilen"]}
 
 
-def kontoauszug(*umsaetze: tuple[str, str, str]) -> bytes:
-    """CAMT.053 vom Tag ``TAG``: Betrag mit Vorzeichen, Gegenüber, Zweck."""
+def kontoauszug(*umsaetze: tuple[str, str, str], tag: str = TAG, saldo: str = "") -> bytes:
+    """CAMT.053 von einem Tag: Betrag mit Vorzeichen, Gegenüber, Zweck; mit Schlusssaldo."""
     eintraege = ""
+    if saldo:
+        eintraege = (
+            "<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>"
+            f'<Amt Ccy="EUR">{saldo}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>{tag}</Dt></Dt></Bal>'
+        )
     for betrag, gegenueber, zweck in umsaetze:
         art, partei = ("DBIT", "Cdtr") if betrag.startswith("-") else ("CRDT", "Dbtr")
         eintraege += (
             f'<Ntry><Amt Ccy="EUR">{betrag.lstrip("-")}</Amt><CdtDbtInd>{art}</CdtDbtInd>'
-            f"<Sts>BOOK</Sts><BookgDt><Dt>{TAG}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties>"
+            f"<Sts>BOOK</Sts><BookgDt><Dt>{tag}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties>"
             f"<{partei}><Nm>{gegenueber}</Nm></{partei}></RltdPties>"
             f"<RmtInf><Ustrd>{zweck}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"
         )
@@ -454,8 +461,10 @@ def haushalt() -> None:
     """Beträge von Hand gerechnet, siehe die Kommentare an den Prüfungen."""
     ich = erste()
     v, k, f, d = "/api/verbindlichkeiten", "/api/konten", "/api/forderungen", "/api/depot"
-    # Schon vorhandene Akten (Job „Update vom letzten Release“) zählen in der Lage mit.
+    # Schon vorhandene Akten und Konten (Job „Update vom letzten Release“) zählen in der Lage mit.
     schulden_vorher = Decimal(lage(ich).get("Verbindlichkeiten", "0"))
+    konten_vorher = {x["id"]: x["stand"] for x in ich.lies(f"{k}/bankkonten")}
+    guthaben_vorher = Decimal(lage(ich).get("Konten", "0"))
 
     glaeubiger = ich.lege_an(f"{v}/glaeubiger", name=GLAEUBIGER, iban=IBAN_GLAEUBIGER)
     akte = ich.lege_an(f"{v}/akten", glaeubiger_id=glaeubiger, aktenzeichen_glaeubiger=AKTENZEICHEN)
@@ -478,10 +487,10 @@ def haushalt() -> None:
     )
     giro = ich.lege_an(
         f"{k}/bankkonten",
-        art="giro", name="Haushaltskonto", anfangsbestand="1000.00", anfang_am=ANFANG,
+        art="giro", name="Haushaltskonto", bekannter_stand="1000.00", bekannt_am=ANFANG,
     )  # fmt: skip
     sparen = ich.lege_an(
-        f"{k}/bankkonten", art="sparen", name=GEHEIM, anfangsbestand="0.00", anfang_am=ANFANG
+        f"{k}/bankkonten", art="sparen", name=GEHEIM, bekannter_stand="0.00", bekannt_am=ANFANG
     )
     depot = ich.lege_an(f"{d}/depots", name="Altersvorsorge Lang")
     papier = ich.lege_an(f"{d}/wertpapiere", isin=ISIN, name="Weltfonds", art="etf")
@@ -559,15 +568,16 @@ def haushalt() -> None:
         wertpapier_id=papier, betrag="25.00", rhythmus="monatlich", beginn=beginn,
     )  # fmt: skip
 
+    _liest_aeltere_umsaetze_ein(ich, giro)
     # 1000 + 2000 - 800 - 50 - 200 + 100 - 500 + 5 = 1555
     konten = {x["id"]: x["stand"] for x in ich.lies(f"{k}/bankkonten")}
-    gleich(konten, {giro: "1555.00", sparen: "200.00"}, "Kontostände")
+    gleich(konten, {**konten_vorher, giro: "1555.00", sparen: "200.00"}, "Kontostände")
     # Nur Gehalt und Miete zählen als Einnahme und Ausgabe; alles andere gehört woandershin.
     monat = ich.lies(f"{k}/monat", stichtag=TAG)
     gleich((monat["einnahmen"], monat["ausgaben"]), ("2000.00", "800.00"), "Monat")
     # 1000 - 50, 300 - 100, 10 Stück zu 52
     soll = {
-        "Konten": Decimal("1755.00"),
+        "Konten": guthaben_vorher + 1755,
         "Verbindlichkeiten": schulden_vorher - 950,
         "Eigene Forderungen": Decimal("200.00"),
         "Depot": Decimal("520.00"),
@@ -588,6 +598,28 @@ def haushalt() -> None:
     merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
                   "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
     print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")
+
+
+def _liest_aeltere_umsaetze_ein(ich: Person, giro: str) -> None:
+    """Umsätze lange vor dem angegebenen Kontostand: Nur Beginn und Anfangsbestand ändern sich."""
+    pfad = f"/api/konten/bankkonten/{giro}/importe"
+    alt = ("-120.00", "Stadtwerke Muster", "Abschlag")
+    falsch = ich.tue(
+        "POST",
+        f"{pfad}/vorschau",
+        kontoauszug(alt, tag=AELTER, saldo="990.00"),
+        dateiformat="camt053",
+    )
+    gleich(falsch["abweichung"]["differenz"], "-10.00", "Differenz zum falschen Saldo der Datei")
+    datei = kontoauszug(alt, tag=AELTER, saldo="1000.00")
+    plan = ich.tue("POST", f"{pfad}/vorschau", datei, dateiformat="camt053")
+    # 1000 + 120; der Stand heute bleibt
+    soll = {"anfang_am": AELTER, "anfangsbestand": "1120.00", "stand_heute": "1555.00"}
+    gleich((plan["nachher"], plan["abweichung"]), (soll, None), "Vorschau des älteren Auszugs")
+    ich.tue("POST", pfad, datei, dateiformat="camt053")
+    [konto] = [x for x in ich.lies("/api/konten/bankkonten") if x["id"] == giro]
+    ist = {"anfang_am": konto["anfang_am"], "anfangsbestand": konto["anfangsbestand"]}
+    gleich({**ist, "stand_heute": konto["stand"]}, soll, "Konto nach dem älteren Auszug")
 
 
 def zweite_person() -> None:
@@ -613,7 +645,7 @@ def zweite_person() -> None:
 
     # „Für alle im Haushalt sichtbar“: lesen ja, ändern nein. Das zweite Konto bleibt verborgen.
     [konto] = [x for x in ich.lies("/api/konten/bankkonten") if x["id"] == ids["giro"]]
-    felder = ("art", "name", "bank", "iban", "anfangsbestand", "anfang_am")
+    felder = ("art", "name", "bank", "iban", "bekannter_stand", "bekannt_am")
     ich.tue(
         "PUT",
         f"/api/konten/bankkonten/{ids['giro']}",
@@ -625,7 +657,7 @@ def zweite_person() -> None:
     vorher = stand(ich)
     andere.lege_an(
         "/api/konten/bankkonten",
-        art="bargeld", name=GEHEIM, anfangsbestand="70.00", anfang_am=ANFANG,
+        art="bargeld", name=GEHEIM, bekannter_stand="70.00", bekannt_am=ANFANG,
     )  # fmt: skip
     andere.lege_an(
         "/api/forderungen/forderungen",
@@ -675,7 +707,7 @@ def _liest_nur_das_sichtbare_konto(person: Person, ids: dict[str, str]) -> None:
     konten = [x for x in person.lies("/api/konten/bankkonten") if not x["eigen"]]
     gleich([(x["id"], x["stand"]) for x in konten], [(ids["giro"], "1555.00")], "Sichtbares Konto")
     umsaetze = person.tue("POST", "/api/konten/umsaetze/suche", {"konto_id": ids["giro"]})
-    gleich(umsaetze["anzahl"], 7, "Umsätze im sichtbaren Konto")
+    gleich(umsaetze["anzahl"], 8, "Umsätze im sichtbaren Konto")
     status, _ = person.anfrage("POST", f"/api/konten/umsaetze/{ids['miete']}/storno")
     if status not in (403, 404):
         fehler(f"Ein fremder Umsatz ließ sich stornieren oder antwortet {status}.")

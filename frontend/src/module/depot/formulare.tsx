@@ -65,6 +65,7 @@ export function DepotFormular({ depot, fertig }: { depot: DepotKurz | null; fert
           label="Geschlossen am"
           hinweis="Nur für ein Depot ohne Bestand."
           type="date"
+          bisHeute
           optional
           wert={geschlossen}
           setWert={setGeschlossen}
@@ -184,6 +185,7 @@ export function KursFormular({ papier, fertig }: { papier: Wertpapier; fertig: (
         label="Kurs vom"
         hinweis="Gibt es für diesen Tag schon einen Kurs, ersetzt ihn dieser."
         type="date"
+        bisHeute
         wert={tag}
         setWert={setTag}
       />

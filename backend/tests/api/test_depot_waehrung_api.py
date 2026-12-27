@@ -188,8 +188,10 @@ def test_depot_nur_in_euro_ruft_die_ezb_nie(
     stimme_zu(client)
     verkauft = mit_bestand(client, AKTIE, "Zett-Aktie", art="aktie")
     assert ordne_zu(client, verkauft, "ZETT.XX", waehrung="USD").status_code == 204
-    [*_, depot] = client.get(f"{P}/depots").json()
-    angelegt(sende(client, depot["id"], "verkauf", verkauft, stueck="2", betrag="5.00"))
+    # Beide Depots können denselben Zeitstempel haben; die Reihenfolge der Liste sagt nichts.
+    alle = [client.get(f"{P}/depots/{d['id']}").json() for d in client.get(f"{P}/depots").json()]
+    [depot] = [d["id"] for d in alle if d["vorgaenge"][0]["wertpapier_id"] == verkauft]
+    angelegt(sende(client, depot, "verkauf", verkauft, stueck="2", betrag="5.00"))
     server.antwortet(zeilen(("2025-06-10", 10)), zeilen(("2025-02-04", 9)))
     assert rufe_ab(client, "oeffnen")["neue_kurse"] == 1
     assert rufe_ab(client, "nachladen")["neue_kurse"] == 1
