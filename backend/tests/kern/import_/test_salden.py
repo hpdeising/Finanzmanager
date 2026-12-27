@@ -11,6 +11,7 @@ from app.kern.import_ import (
     Dateisalden,
     Format,
     ImportUngueltigError,
+    Kontokennung,
     Schlusssaldo,
     lies_csv,
     lies_salden,
@@ -39,7 +40,8 @@ STAENDE = (
 
 def salden(*zeilen: str) -> Dateisalden:
     daten = "\n".join(("Tag;Betrag;Zweck;Saldo", *zeilen)).encode()
-    return lies_salden(daten, Format.CSV, lies_csv(daten, PROFIL))
+    [ergebnis] = lies_salden(daten, Format.CSV, lies_csv(daten, PROFIL)).values()
+    return ergebnis
 
 
 def test_tagesstaende_in_beiden_reihenfolgen() -> None:
@@ -85,10 +87,13 @@ def test_saldo_in_falscher_schreibweise() -> None:
 def test_ohne_spalte_und_camt053() -> None:
     umsatz = b"Tag;Betrag;Zweck\n01.03.2026;5,00;Eins"
     ohne = CsvProfil("Ohne", "Tag", "Betrag", ("Zweck",))
-    assert lies_salden(umsatz, Format.CSV, lies_csv(umsatz, ohne)) == Dateisalden()
-    camt = lies_salden(auszug(saldo("550.00"), eintrag()), Format.CAMT053, ())
+    assert lies_salden(umsatz, Format.CSV, lies_csv(umsatz, ohne)) == {
+        Kontokennung(): Dateisalden()
+    }
+    [(konto, camt)] = lies_salden(auszug(saldo("550.00"), eintrag()), Format.CAMT053, ()).items()
+    assert konto == Kontokennung("EUR")
     assert (camt.staende, camt.neueste_zuerst) == (
-        (Schlusssaldo(date(2025, 2, 28), Decimal(550), "EUR"),),
+        (Schlusssaldo(date(2025, 2, 28), Decimal(550), "EUR", konto),),
         None,
     )
-    assert lies_salden(auszug(eintrag()), Format.CAMT053, ()) == Dateisalden()
+    assert lies_salden(auszug(eintrag()), Format.CAMT053, ()) == {}

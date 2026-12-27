@@ -32,6 +32,7 @@ from tests.api.test_kategorien_api import kategorien, monat, neue_kategorie, set
 from tests.api.test_konten_api import (
     CSV_PROFIL,
     K,
+    auszugsdatei,
     importiere,
     konten,
     konto,
@@ -560,43 +561,48 @@ def csv(*zeilen: str) -> bytes:
     return "\n".join(["Buchung;Betrag;Zweck;Name;IBAN;Währung", *zeilen]).encode()
 
 
-def vorschau(client: TestClient, konto_id: str, daten: bytes, **parameter: str) -> Any:
-    return client.post(
-        f"{K}/bankkonten/{konto_id}/importe/vorschau",
-        params={"dateiformat": "camt053", **parameter},
-        content=daten,
-        headers={"content-type": "application/octet-stream"},
-    )
+def vorschau(client: TestClient, konto_id: str, daten: bytes, **angaben: Any) -> Any:
+    return client.post(f"{K}/auszuege/vorschau", json=auszugsdatei(konto_id, daten, **angaben))
 
 
 def test_csv_mit_waehrung(client: TestClient) -> None:
-    csv_datei = {"dateiformat": "csv", "profil_id": mit_waehrung(client)}
+    csv_datei = {"profil_id": mit_waehrung(client)}
     dinar = fremdes(client, "KWD")
     daten = csv("03.02.2025;-1,250;Eins;Muster;;KWD", "04.02.2025;2,000;Zwei;Muster;; kwd ")
     gezeigt = vorschau(client, dinar, daten, **csv_datei)
-    assert (gezeigt.status_code, gezeigt.json()["waehrung"]) == (200, "KWD")
+    assert gezeigt.status_code == 200, gezeigt.text
+    [im_auszug] = gezeigt.json()["konten"]
+    assert (im_auszug["waehrung"], im_auszug["konto_id"]) == ("KWD", dinar)
     assert importiere(client, dinar, daten, **csv_datei).status_code == 201
     assert Decimal(konto(client, dinar)["stand"]) == Decimal("100.75")
 
 
-@pytest.mark.parametrize(
-    ("zeilen", "waehrungen", "teil"),
-    [
-        (["03.02.2025;-1,25;E;M;;USD"], ["USD"], "Die Datei ist in US-Dollar (USD)"),
-        (["03.02.2025;-1;E;M;;EUR", "03.02.2025;-1;E;M;;USD"], ["EUR", "USD"], "mehrere Währungen"),
-    ],
-    ids=["andere", "gemischt"],
-)
-def test_waehrung_der_datei_passt_nicht(
-    client: TestClient, zeilen: list[str], waehrungen: list[str], teil: str
-) -> None:
-    csv_datei = {"dateiformat": "csv", "profil_id": mit_waehrung(client)}
+def test_andere_waehrung_wird_ein_unterkonto(client: TestClient) -> None:
+    """Kap. 8 (E-78): Ein Konto hat eine Währung; was in einer anderen steht, bekommt ein eigenes
+    darunter."""
+    profil = mit_waehrung(client)
     euro = neues_konto(client)
-    antwort = vorschau(client, euro, csv(*zeilen), **csv_datei)
-    assert (antwort.status_code, antwort.json()["waehrungen"]) == (409, waehrungen)
-    assert teil in antwort.json()["detail"]
-    assert importiere(client, euro, csv(*zeilen), **csv_datei).status_code == 409
-    assert umsaetze(client)["anzahl"] == 0
+    daten = csv("03.02.2025;-1;E;M;;EUR", "03.02.2025;-2,50;E;M;;USD", "04.02.2025;4;E;M;;USD")
+    im_euro, im_dollar = vorschau(client, euro, daten, profil_id=profil).json()["konten"]
+    assert (im_euro["konto_id"], im_euro["plan"]["neu"]) == (euro, 1)
+    assert (im_dollar["wahl"], im_dollar["unter_id"], im_dollar["waehrung"]) == ("neu", euro, "USD")
+    antwort = importiere(client, euro, daten, profil_id=profil)
+    assert antwort.status_code == 201, antwort.text
+    [dollar] = [k for k in konten(client) if k["id"] != euro]
+    assert (dollar["hauptkonto_id"], dollar["waehrung"], dollar["stand"]) == (euro, "USD", "1.50")
+    assert konto(client, euro)["stand"] == "999.00"
+    # Beim nächsten Mal gilt es als bekannt.
+    naechste = csv("05.02.2025;-1;E;M;;EUR", "05.02.2025;-1,50;E;M;;USD")
+    gezeigt = vorschau(client, euro, naechste, profil_id=profil).json()["konten"]
+    assert [k["konto_id"] for k in gezeigt] == [euro, dollar["id"]]
+
+
+def test_konto_in_anderer_waehrung_laesst_sich_nicht_waehlen(client: TestClient) -> None:
+    profil, euro = mit_waehrung(client), neues_konto(client)
+    datei = auszugsdatei(euro, csv("03.02.2025;-1;E;M;;USD"), profil_id=profil)
+    datei["entscheidungen"] = [{"nummer": 1, "wahl": "vorhanden", "konto_id": euro}]
+    antwort = client.post(f"{K}/auszuege", json=datei)
+    assert (antwort.status_code, umsaetze(client)["anzahl"]) == (422, 0)
 
 
 @pytest.mark.parametrize(
@@ -605,7 +611,7 @@ def test_waehrung_der_datei_passt_nicht(
 def test_unlesbare_waehrung_nennt_zeile_und_spalte(
     client: TestClient, zelle: str, teil: str
 ) -> None:
-    csv_datei = {"dateiformat": "csv", "profil_id": mit_waehrung(client)}
+    csv_datei = {"profil_id": mit_waehrung(client)}
     daten = csv("03.02.2025;-1;E;M;;EUR", f"03.02.2025;-1;E;M;;{zelle}")
     detail = vorschau(client, neues_konto(client), daten, **csv_datei).json()["detail"]
     assert detail.startswith("Zeile 3: In der Spalte „Währung“")
@@ -615,7 +621,7 @@ def test_unlesbare_waehrung_nennt_zeile_und_spalte(
 def test_ohne_waehrungsspalte_gilt_die_des_kontos(client: TestClient) -> None:
     profil = client.post("/api/import/csv-profile", json=CSV_PROFIL).json()["id"]
     yen = fremdes(client, "JPY")
-    csv_datei = {"dateiformat": "csv", "profil_id": profil}
+    csv_datei = {"profil_id": profil}
     assert importiere(client, yen, csv("03.02.2025;-90;E;M;;"), **csv_datei).status_code == 201
     assert Decimal(konto(client, yen)["stand"]) == 10
     zu_genau = importiere(client, yen, csv("03.02.2025;-90,5;E;M;;"), **csv_datei)
@@ -628,10 +634,9 @@ def test_camt_in_fremder_waehrung(client: TestClient) -> None:
         b'Ccy="EUR"', b'Ccy="USD"'
     )
     dollar = fremdes(client, "USD")
-    gezeigt = vorschau(client, dollar, daten).json()
-    assert (gezeigt["schlusssaldo"], gezeigt["abweichung"]) == ("80.00", None)
+    [gezeigt] = vorschau(client, dollar, daten).json()["konten"]
+    assert (gezeigt["plan"]["schlusssaldo"], gezeigt["plan"]["abweichung"]) == ("80.00", None)
     assert importiere(client, dollar, daten).status_code == 201
-    assert vorschau(client, neues_konto(client), daten).json()["waehrungen"] == ["USD"]
 
 
 def test_zahlungen_auf_akten_nur_aus_dateien_in_euro(client: TestClient) -> None:

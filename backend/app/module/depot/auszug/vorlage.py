@@ -13,20 +13,15 @@ from decimal import Decimal, localcontext
 from typing import Final, Protocol
 
 from app.kern.geld import RECHENGENAUIGKEIT, multipliziere, runde_auf_cent, teile
+from app.kern.import_ import Fehlerzeile
 from app.kern.zeit import tag_von
 from app.module.depot.angaben import Vorgangsangaben
 from app.module.depot.bestand import NULL, Vorgangsart
-from app.module.depot.fehler import EingabeUngueltigError
 
 ZEILEN_HOECHSTENS: Final = 5_000
 _HALB: Final = Decimal("0.5")
 _STELLEN_MINDESTENS: Final = 2
 """Ein Auszug kann Nullen am Ende weglassen; „5“ ist so genau wie „5.00“."""
-# Anfang einer Datei .xlsx (ZIP) und einer Datei .xls (OLE).
-_EXCEL: Final = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
-AUS_EXCEL: Final = (
-    "Die Datei wurde in Excel gespeichert. Bitte lade den Auszug neu herunter und öffne ihn nicht."
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,12 +72,6 @@ class Auszugszeile:
 
 
 @dataclass(frozen=True, slots=True)
-class Fehlerzeile:
-    nummer: int
-    fehler: str
-
-
-@dataclass(frozen=True, slots=True)
 class Auszug:
     """Alles, was in der Datei steht; keine Zeile fehlt darin."""
 
@@ -101,7 +90,7 @@ class Vorlage(Protocol):
 
     def lies(self, daten: bytes) -> Auszug:
         """Raises:
-        EingabeUngueltigError: wenn die Datei kein solcher Auszug ist.
+        ImportUngueltigError: wenn die Datei kein solcher Auszug ist.
         """
         ...
 
@@ -117,14 +106,6 @@ class Zahl:
     def rundung(self) -> Decimal:
         """Eine halbe Einheit der letzten Stelle, mindestens der zweiten nach dem Komma."""
         return multipliziere(_HALB, Decimal(1).scaleb(-max(self.stellen, _STELLEN_MINDESTENS)))
-
-
-def pruefe_datei(daten: bytes) -> None:
-    """Raises:
-    EingabeUngueltigError: bei einer Excel-Datei, gleich welcher Endung.
-    """
-    if daten.startswith(_EXCEL):
-        raise EingabeUngueltigError(AUS_EXCEL)
 
 
 def in_euro(wert: Decimal, kurs: Decimal | None) -> Decimal:

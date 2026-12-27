@@ -5,7 +5,16 @@ import { useState, type FormEvent } from "react";
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Absenden, Auswahl, Textfeld } from "../../kern/formular";
 import { Meldung } from "../../kern/Meldung";
-import { NICHT_LESBAR, paare, RICHTUNG, SUCHFELD, type Kategorie } from "./texte";
+import {
+  NICHT_LESBAR,
+  paare,
+  RICHTUNG,
+  SUCHFELD,
+  UMSCHICHTUNG,
+  UMSCHICHTUNG_HINWEIS,
+  UMSCHICHTUNG_WERT,
+  type Kategorie,
+} from "./texte";
 
 type Regel = Schemas["RegelAusgabe"];
 
@@ -28,7 +37,9 @@ export function RegelFormular({
   const anfang = regel ?? vorgabe;
   const [suchtext, setSuchtext] = useState(anfang?.suchtext ?? "");
   const [suchtIn, setSuchtIn] = useState<Schemas["Suchfeld"]>(anfang?.sucht_in ?? "beides");
-  const [kategorie, setKategorie] = useState(anfang?.kategorie_id ?? "");
+  const [kategorie, setKategorie] = useState(
+    anfang ? (anfang.kategorie_id ?? UMSCHICHTUNG_WERT) : "",
+  );
   const [fehler, setFehler] = useState<string | null>(null);
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -36,7 +47,11 @@ export function RegelFormular({
       setFehler("Wähle eine Kategorie.");
       return;
     }
-    const body = { kategorie_id: kategorie, suchtext, sucht_in: suchtIn };
+    const body = {
+      kategorie_id: kategorie === UMSCHICHTUNG_WERT ? null : kategorie,
+      suchtext,
+      sucht_in: suchtIn,
+    };
     if (regel) {
       const { error } = await api.PUT("/api/konten/regeln/{regel_id}", {
         params: { path: { regel_id: regel.id } },
@@ -71,10 +86,14 @@ export function RegelFormular({
       <Auswahl
         id="r-kategorie"
         label="Kategorie"
+        hinweis={UMSCHICHTUNG_HINWEIS}
         leer="Bitte wählen"
-        werte={kategorien
-          .filter((k) => !k.ausgeblendet || k.id === regel?.kategorie_id)
-          .map((k) => [k.id, `${k.name ?? NICHT_LESBAR} (${RICHTUNG[k.richtung]})`] as const)}
+        werte={[
+          ...kategorien
+            .filter((k) => !k.ausgeblendet || k.id === regel?.kategorie_id)
+            .map((k) => [k.id, `${k.name ?? NICHT_LESBAR} (${RICHTUNG[k.richtung]})`] as const),
+          [UMSCHICHTUNG_WERT, UMSCHICHTUNG] as const,
+        ]}
         wert={kategorie}
         setWert={setKategorie}
       />

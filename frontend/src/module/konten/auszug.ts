@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Was die Person beim Einlesen eines Kontoauszugs entscheidet (Fachkonzept Kap. 8, E-78). Der
+// Server speichert davon nichts, bis sie einliest; bei jedem Schritt geht alles mit.
+import type { Schemas } from "../../kern/api/client";
+
+export type Vorschau = Schemas["KontoauszugVorschau"];
+export type KontoVorschau = Schemas["KontoVorschau"];
+export type Kontoplan = Schemas["KontoplanAusgabe"];
+export type TopfVorschau = Schemas["TopfVorschau"];
+export type Entscheidung = Omit<Schemas["EntscheidungEingabe"], "nummer">;
+/** Topf der Datei oder ein vorhandener. */
+export type Topfziel = Omit<Schemas["ZeileImTopfEingabe"], "zeile">;
+
+export interface Entscheidungen {
+  /** Je Nummer eines Kontos oder Topfs aus der Vorschau. */
+  orte: ReadonlyMap<number, Entscheidung>;
+  /** Je Zeile der Datei. */
+  zeilen: ReadonlyMap<number, Topfziel>;
+  trotzLuecken: boolean;
+  nochmal: boolean;
+}
+
+export const NICHTS_ENTSCHIEDEN: Entscheidungen = {
+  orte: new Map(),
+  zeilen: new Map(),
+  trotzLuecken: false,
+  nochmal: false,
+};
+
+export function mitEntscheidung(e: Entscheidungen, nummer: number, neu: Entscheidung) {
+  return { ...e, orte: new Map(e.orte).set(nummer, { ...e.orte.get(nummer), ...neu }) };
+}
+
+export const alsAnfrage = (e: Entscheidungen) => ({
+  entscheidungen: [...e.orte].map(([nummer, angaben]) => ({ nummer, ...angaben })),
+  zeilen: [...e.zeilen].map(([zeile, ziel]) => ({ zeile, ...ziel })),
+  trotz_luecken: e.trotzLuecken,
+  nochmal: e.nochmal,
+});
+
+/** Was beim Einlesen noch fehlt, als Satz; `null`, wenn nichts fehlt. */
+export function esFehlt(v: Vorschau, e: Entscheidungen): string | null {
+  if (v.konten.some((k) => k.weg === "offen")) return "Wähle zuerst das Konto für diese Datei.";
+  if (v.konten.some((k) => k.plan?.frage?.antwort === "offen")) {
+    return "Beantworte zuerst die Frage zum angegebenen Kontostand.";
+  }
+  if ((v.luecken.length > 0 || v.fehler.length > 0) && !e.trotzLuecken) {
+    return "Bestätige zuerst, dass die Datei trotz der genannten Zeilen eingelesen werden soll.";
+  }
+  return null;
+}

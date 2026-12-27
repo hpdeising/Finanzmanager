@@ -12,6 +12,7 @@ const FOKUSSIERBAR =
 export function Dialogknopf({
   text,
   titel = text,
+  kurz,
   Symbol,
   haupt = false,
   klein = false,
@@ -22,6 +23,8 @@ export function Dialogknopf({
   text: string;
   /** Überschrift des Dialogs; ohne Angabe die Aufschrift. */
   titel?: string;
+  /** Kürzere sichtbare Aufschrift, wo mehrere gleiche Knöpfe stehen; vorgelesen wird ``text``. */
+  kurz?: string;
   Symbol?: LucideIcon;
   /** Hauptknopf der Leiste (gefüllt); sonst ein Nebenknopf. */
   haupt?: boolean;
@@ -72,10 +75,11 @@ export function Dialogknopf({
               }`
         }
         aria-haspopup="dialog"
+        {...(kurz ? { "aria-label": text } : {})}
         onClick={() => setOffen(true)}
       >
         {Symbol && <Symbol aria-hidden="true" className="fm-symbol" />}
-        <span className={zeile ? "fm-kurz-1" : "kern-label"}>{text}</span>
+        <span className={zeile ? "fm-kurz-1" : "kern-label"}>{kurz ?? text}</span>
       </button>
       {offen && (
         <dialog

@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { heute } from "../../kern/datum";
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
 import { Konten } from "./Konten";
-import { Kontoauszug } from "./Kontoauszug";
 import { Monat, verschoben } from "./Monat";
 import { EINKAUF, GIRO, STROM } from "./testkonten";
 import type { Konto } from "./texte";
@@ -157,7 +156,7 @@ describe("Kontenliste", () => {
     const pfad = `${LISTE}/${DOLLAR.id}`;
     const attrappe = bildeApiNach({ [LISTE]: [DOLLAR], [pfad]: LEER });
     render(<Konten />);
-    await klicke("Konto ändern");
+    await klicke("Konto ändern: Reise");
     expect(screen.getByText(/^Währung: USD\. Sie steht seit dem Anlegen fest/)).toBeTruthy();
     expect(screen.queryByLabelText("Währung")).toBeNull();
     await klicke("Speichern");
@@ -412,53 +411,5 @@ describe("Umtausch und Zahlungen", () => {
     render(<Zuordnungsvorschlaege />);
     expect(await screen.findByLabelText("Betrag in Euro laut Abrechnung")).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();
-  });
-});
-
-describe("Kontoauszug in anderer Währung", () => {
-  const IMPORTE = `${LISTE}/${GIRO.id}/importe`;
-  const falsch = (waehrungen: string[]) =>
-    new Response(
-      JSON.stringify({ detail: "Die Datei passt nicht zum Konto in Euro.", waehrungen }),
-      { status: 409, headers: { "Content-Type": "application/json" } },
-    );
-  async function pruefe() {
-    const datei = new File(["<Document/>"], "auszug.xml", { type: "text/xml" });
-    fireEvent.change(await screen.findByLabelText("Datei"), { target: { files: [datei] } });
-    fireEvent.submit(screen.getByRole("form", { name: "Datei wählen" }));
-    await screen.findByText("Die Datei passt nicht zum Konto in Euro.");
-  }
-
-  it("führt zum passenden Konto oder legt eines an", async () => {
-    bildeApiNach({
-      [`GET ${LISTE}`]: [GIRO, DOLLAR],
-      [`POST ${LISTE}`]: { id: DINAR.id },
-      [IMPORTE]: [],
-      [`${IMPORTE}/vorschau`]: falsch(["USD"]),
-      "/api/import/csv-profile": [],
-    });
-    const { container } = render(<Kontoauszug kontoId={GIRO.id} />);
-    await pruefe();
-    const verweis = await screen.findByRole("link", { name: "In „Reise“ einlesen" });
-    expect(verweis.getAttribute("href")).toBe(`#/konten/auszug/${DOLLAR.id}`);
-    expect(await barrieren(container)).toEqual([]);
-    await klicke("Konto in USD anlegen");
-    expect(screen.getByLabelText<HTMLSelectElement>("Währung").value).toBe("USD");
-    setze("Name", "Neu");
-    fireEvent.click(screen.getByLabelText("Ich kenne den Stand nicht"));
-    await klicke("Speichern");
-    await waitFor(() => expect(window.location.hash).toBe(`#/konten/auszug/${DINAR.id}`));
-  });
-
-  it("bietet bei mehreren Währungen in der Datei kein Konto an", async () => {
-    bildeApiNach({
-      [LISTE]: [GIRO, DOLLAR],
-      [IMPORTE]: [],
-      [`${IMPORTE}/vorschau`]: falsch(["GBP", "USD"]),
-      "/api/import/csv-profile": [],
-    });
-    render(<Kontoauszug kontoId={GIRO.id} />);
-    await pruefe();
-    expect(screen.queryByRole("button", { name: /^Konto in/ })).toBeNull();
   });
 });

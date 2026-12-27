@@ -15,10 +15,11 @@ import { Sammelwahl } from "./Sammelwahl";
 import {
   beschreibbar,
   kategorisierbar,
-  kontoname,
+  kontotitel,
   nachMonaten,
   NICHT_LESBAR,
   RICHTUNG,
+  verschiebbar,
   ZU_WECHSELKURSEN,
   type Umsatz,
 } from "./texte";
@@ -40,6 +41,7 @@ const STAND = {
 const ART = {
   haushalt: "Einnahmen und Ausgaben",
   umbuchung: "Umbuchungen",
+  umschichtung: "Umschichtungen",
   verknuepft: "Zahlungen in anderen Bereichen",
 } as const satisfies Record<Schemas["Zugehoerigkeit"], string>;
 
@@ -167,7 +169,9 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
   ].filter((wert) => wert !== "").length;
   const gefiltert = aktive > 0 || filter.suche.trim() !== "";
   const monate = useMemo(() => nachMonaten(liste?.umsaetze ?? [], (u) => u.buchungstag), [liste]);
-  const waehlbar = (liste?.umsaetze ?? []).filter(kategorisierbar);
+  const waehlbar = (liste?.umsaetze ?? []).filter(
+    (u) => kategorisierbar(u) || verschiebbar(konten ?? [], u),
+  );
   const gewaehlte = waehlbar.filter((u) => auswahl.has(u.id));
 
   return (
@@ -229,7 +233,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                 id="f-konto"
                 label="Konto"
                 leer="Alle Konten"
-                werte={(konten ?? []).map((k) => [k.id, kontoname(k)] as const)}
+                werte={(konten ?? []).map((k) => [k.id, kontotitel(konten ?? [], k.id)] as const)}
                 wert={filter.konto}
                 setWert={(konto) => setze({ konto })}
               />
@@ -303,7 +307,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                 {waehlbar.length > 1 && (
                   <Haken
                     id="alle-waehlen"
-                    label="Alle auf dieser Seite auswählen, die eine Kategorie haben können"
+                    label="Alle auf dieser Seite auswählen, die sich einordnen lassen"
                     wert={gewaehlte.length === waehlbar.length}
                     setWert={(ja) =>
                       waehle(
@@ -336,6 +340,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                 {gewaehlte.length > 0 && (
                   <Sammelwahl
                     umsaetze={gewaehlte}
+                    konten={konten ?? []}
                     kategorien={kategorien ?? []}
                     aufheben={() => setAuswahl(new Set())}
                     verkleinere={(rest) => setAuswahl(new Set(rest.map((u) => u.id)))}

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Buchungen des Moduls Konten (Fachkonzept Kap. 4.2, 4.3; E-68).
+"""Buchungen des Moduls Konten (Fachkonzept Kap. 4.2, 4.3; E-68, E-77, E-78).
 
 Das Bankkonto steht immer mit dem Betrag des Umsatzes in der Buchung: ein Eingang im Soll, ein
 Ausgang im Haben. Buchungstexte bleiben leer, weil Gegenüber und Verwendungszweck nur
@@ -9,15 +9,16 @@ verschlüsselt gespeichert werden (Kap. 11.1). Alle Funktionen schreiben ohne Co
 import uuid
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 from typing import Final
 
 from sqlalchemy.orm import Session
 
 from app.kern.ledger import (
-    Buchung,
+    EXTERNE_MITTEL,
+    Buchungsentwurf,
     Kontoart,
     PostingEingabe,
-    buche,
     externe_mittel,
     haushaltskonto,
     lege_konto_an,
@@ -30,6 +31,7 @@ ART_AUSGABE: Final = "konten.ausgabe"
 ART_UMBUCHUNG: Final = "konten.umbuchung"
 ART_VERKNUEPFT: Final = "konten.verknuepft"
 ART_UMTAUSCH: Final = "konten.umtausch"
+ART_UMSCHICHTUNG: Final = "konten.umschichtung"
 
 # Konten je Haushalt und Währung (Kap. 4.2, E-77): Rolle, Kontoart, Bezeichnung.
 EROEFFNUNG: Final[tuple[str, Kontoart, str]] = (
@@ -41,6 +43,11 @@ EINNAHMEN: Final[tuple[str, Kontoart, str]] = ("konten.einnahmen", "ertrag", "Ei
 AUSGABEN: Final[tuple[str, Kontoart, str]] = ("konten.ausgaben", "aufwand", "Ausgaben")
 UMBUCHUNGEN: Final[tuple[str, Kontoart, str]] = ("konten.umbuchung", "aktiv", "Umbuchungen")
 UMTAUSCH: Final[tuple[str, Kontoart, str]] = ("konten.umtausch", "aktiv", "Umtausch")
+UMSCHICHTUNGEN: Final[tuple[str, Kontoart, str]] = (
+    "konten.umschichtung",
+    "eigenkapital",
+    "Umschichtungen",
+)
 
 
 def lege_ledgerkonto_an(
@@ -59,97 +66,86 @@ def lege_ledgerkonto_an(
     ).id
 
 
-def _gegenkonto(
-    session: Session, konto: Bankkonto, angaben: tuple[str, Kontoart, str]
-) -> uuid.UUID:
-    """In der Währung des Bankkontos (E-77)."""
-    rolle, kontoart, bezeichnung = angaben
-    return haushaltskonto(
-        session,
-        haushalt_id=konto.haushalt_id,
-        rolle=rolle,
-        kontoart=kontoart,
-        bezeichnung=bezeichnung,
-        waehrung=konto.waehrung,
-    ).id
+class Weise(StrEnum):
+    """Wogegen ein Umsatz gebucht wird (Kap. 4.3)."""
+
+    HAUSHALT = "haushalt"
+    UMBUCHUNG = "umbuchung"
+    UMTAUSCH = "umtausch"
+    UMSCHICHTUNG = "umschichtung"
+    VERKNUEPFT = "verknuepft"
 
 
-def buche_gegen(
-    session: Session,
-    konto: Bankkonto,
-    *,
-    art: str,
-    gegenkonto_id: uuid.UUID,
-    tag: date,
-    betrag: Decimal,
-) -> Buchung:
-    """Bankkonto mit ``betrag`` gegen ``gegenkonto_id``; Wertstellung ist ``tag``."""
-    return buche(
-        session,
-        haushalt_id=konto.haushalt_id,
-        art=art,
-        wertstellung=tag,
-        postings=[PostingEingabe(konto.konto_id, betrag), PostingEingabe(gegenkonto_id, -betrag)],
-    )
+_ZIEL: Final = {
+    Weise.UMBUCHUNG: (ART_UMBUCHUNG, UMBUCHUNGEN),
+    Weise.UMTAUSCH: (ART_UMTAUSCH, UMTAUSCH),
+    Weise.UMSCHICHTUNG: (ART_UMSCHICHTUNG, UMSCHICHTUNGEN),
+}
 
 
-def buche_anfang(session: Session, konto: Bankkonto, tag: date, betrag: Decimal) -> Buchung:
-    gegen = _gegenkonto(session, konto, EROEFFNUNG)
-    return buche_gegen(
-        session, konto, art=ART_EROEFFNUNG, gegenkonto_id=gegen, tag=tag, betrag=betrag
-    )
+class Entwerfer:
+    """Entwirft Buchungen für Umsätze. Jedes Gegenkonto schlägt er nur einmal nach, damit viele
+    Umsätze auf einmal schnell gehen."""
 
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._konten: dict[tuple[uuid.UUID, str, str], uuid.UUID] = {}
 
-def buche_haushalt(session: Session, konto: Bankkonto, tag: date, betrag: Decimal) -> Buchung:
-    """Umsatz als Einnahme oder Ausgabe, nach seiner Richtung (Kap. 4.3)."""
-    eingang = betrag > 0
-    return buche_gegen(
-        session,
-        konto,
-        art=ART_EINNAHME if eingang else ART_AUSGABE,
-        gegenkonto_id=_gegenkonto(session, konto, EINNAHMEN if eingang else AUSGABEN),
-        tag=tag,
-        betrag=betrag,
-    )
+    def _gegen(self, konto: Bankkonto, angaben: tuple[str, Kontoart, str] | None) -> uuid.UUID:
+        """In der Währung des Bankkontos (E-77); ohne ``angaben`` „Externe Mittel“."""
+        rolle = EXTERNE_MITTEL if angaben is None else angaben[0]
+        schluessel = (konto.haushalt_id, rolle, konto.waehrung)
+        if schluessel not in self._konten:
+            if angaben is None:
+                gegen = externe_mittel(self._session, konto.haushalt_id, konto.waehrung)
+            else:
+                gegen = haushaltskonto(
+                    self._session,
+                    haushalt_id=konto.haushalt_id,
+                    rolle=rolle,
+                    kontoart=angaben[1],
+                    bezeichnung=angaben[2],
+                    waehrung=konto.waehrung,
+                )
+            self._konten[schluessel] = gegen.id
+        return self._konten[schluessel]
 
+    def entwirf(
+        self,
+        konto: Bankkonto,
+        weise: Weise,
+        tag: date,
+        betrag: Decimal,
+        gebuehr: Decimal | None = None,
+    ) -> Buchungsentwurf:
+        """Bankkonto mit ``betrag`` gegen das Konto der Weise; Wertstellung ist ``tag``.
 
-def buche_umbuchung(session: Session, konto: Bankkonto, tag: date, betrag: Decimal) -> Buchung:
-    """Eine Seite einer Umbuchung; „Umbuchungen“ gleicht sich mit der anderen aus (Kap. 4.2)."""
-    gegen = _gegenkonto(session, konto, UMBUCHUNGEN)
-    return buche_gegen(
-        session, konto, art=ART_UMBUCHUNG, gegenkonto_id=gegen, tag=tag, betrag=betrag
-    )
+        Haushalt: Einnahme oder Ausgabe nach der Richtung. Umbuchung: „Umbuchungen“ gleicht sich
+        mit der anderen Seite aus. Verknüpft: Auch die Buchung des anderen Moduls geht gegen
+        „Externe Mittel“, und beide gleichen sich dort aus, in fremder Währung nicht (Kap. 5.9,
+        Nummer 16). Umtausch: eine Seite in der Währung ihres Kontos; ``gebuehr`` ist im Abgang
+        enthalten und geht auf „Ausgaben“ (Kap. 5.9, Nummern 11 und 12).
+        """
+        if weise is Weise.VERKNUEPFT:
+            art, gegen = ART_VERKNUEPFT, self._gegen(konto, None)
+        elif weise is Weise.HAUSHALT:
+            art = ART_EINNAHME if betrag > 0 else ART_AUSGABE
+            gegen = self._gegen(konto, EINNAHMEN if betrag > 0 else AUSGABEN)
+        else:
+            art, angaben = _ZIEL[weise]
+            gegen = self._gegen(konto, angaben)
+        postings = [
+            PostingEingabe(konto.konto_id, betrag),
+            PostingEingabe(gegen, -betrag - (gebuehr or Decimal(0))),
+        ]
+        if gebuehr:
+            postings.append(PostingEingabe(self._gegen(konto, AUSGABEN), gebuehr))
+        return Buchungsentwurf(art, tag, postings)
 
-
-def buche_verknuepft(session: Session, konto: Bankkonto, tag: date, betrag: Decimal) -> Buchung:
-    """Umsatz, der zu einer Buchung eines anderen Moduls gehört. Auch die geht gegen „Externe
-    Mittel“, und beide gleichen sich dort aus (Kap. 4.2), in fremder Währung nicht (Kap. 5.9,
-    Nummer 16)."""
-    gegen = externe_mittel(session, konto.haushalt_id, konto.waehrung)
-    return buche_gegen(
-        session, konto, art=ART_VERKNUEPFT, gegenkonto_id=gegen.id, tag=tag, betrag=betrag
-    )
-
-
-def buche_umtausch(
-    session: Session, konto: Bankkonto, tag: date, betrag: Decimal, gebuehr: Decimal
-) -> Buchung:
-    """Eine Seite eines Umtauschs in der Währung ihres Kontos (Kap. 5.9, Nummern 11 und 12).
-
-    ``gebuehr`` ist null oder im Abgang enthalten; sie geht auf „Ausgaben“, der Rest auf
-    „Umtausch“.
-    """
-    umtausch = _gegenkonto(session, konto, UMTAUSCH)
-    postings = [
-        PostingEingabe(konto.konto_id, betrag),
-        PostingEingabe(umtausch, -betrag - gebuehr),
-    ]
-    if gebuehr:
-        postings.append(PostingEingabe(_gegenkonto(session, konto, AUSGABEN), gebuehr))
-    return buche(
-        session,
-        haushalt_id=konto.haushalt_id,
-        art=ART_UMTAUSCH,
-        wertstellung=tag,
-        postings=postings,
-    )
+    def entwirf_anfang(self, konto: Bankkonto, tag: date, betrag: Decimal) -> Buchungsentwurf:
+        gegen = self._gegen(konto, EROEFFNUNG)
+        return Buchungsentwurf(
+            ART_EROEFFNUNG,
+            tag,
+            [PostingEingabe(konto.konto_id, betrag), PostingEingabe(gegen, -betrag)],
+        )

@@ -11,7 +11,15 @@ import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import { Kontenkopf } from "./Kontenkopf";
 import { RegelFormular } from "./RegelFormular";
-import { NICHT_LESBAR, paare, RICHTUNG, SUCHFELD, type Kategorie, type Richtung } from "./texte";
+import {
+  NICHT_LESBAR,
+  paare,
+  RICHTUNG,
+  SUCHFELD,
+  UMSCHICHTUNG,
+  type Kategorie,
+  type Richtung,
+} from "./texte";
 import { useKategorien } from "./useKategorien";
 
 type Regel = Schemas["RegelAusgabe"];
@@ -106,8 +114,8 @@ function Regeln({ kategorien }: { kategorien: Kategorie[] }) {
     setMeldung(
       data
         ? data.zugeordnet === 1
-          ? "1 Umsatz hat jetzt eine Kategorie."
-          : `${data.zugeordnet} Umsätze haben jetzt eine Kategorie.`
+          ? "1 Umsatz ist jetzt eingeordnet."
+          : `${data.zugeordnet} Umsätze sind jetzt eingeordnet.`
         : null,
     );
     danach(error);
@@ -131,7 +139,8 @@ function Regeln({ kategorien }: { kategorien: Kategorie[] }) {
         Regeln
       </h2>
       <p className="kern-body">
-        Eine Regel schlägt für passende Umsätze eine Kategorie vor. Es gilt die erste, die passt.
+        Eine Regel schlägt für passende Umsätze eine Kategorie oder „{UMSCHICHTUNG}“ vor. Es gilt die
+        erste, die passt.
         Umsätze mit Kategorie bleiben, wie sie sind.
       </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
@@ -165,7 +174,9 @@ function Regeln({ kategorien }: { kategorien: Kategorie[] }) {
                 <p className="fm-umbruch">
                   {text} →{" "}
                   <span className="fm-fett">
-                    {kategorien.find((k) => k.id === r.kategorie_id)?.name ?? NICHT_LESBAR}
+                    {r.kategorie_id === null
+                      ? UMSCHICHTUNG
+                      : (kategorien.find((k) => k.id === r.kategorie_id)?.name ?? NICHT_LESBAR)}
                   </span>
                 </p>
                 <div className="fm-aktionen" role="group" aria-label={text}>

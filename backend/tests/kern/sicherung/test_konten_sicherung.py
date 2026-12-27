@@ -12,10 +12,14 @@ from sqlalchemy import update
 
 from app.kern.sicherheit import person, schluesselbund_des_benutzers
 from app.kern.sicherung import PruefungFehlgeschlagenError, erstelle_sicherung
+from app.module.konten.auszug.einlesen import lies_ein
+from app.module.konten.auszug.plan import Auszug
+from app.module.konten.auszug.revolut import VORLAGE
 from app.module.konten.db import Kontotyp, UmsatzZeile
 from app.module.konten.konten import Kontoangaben, kontenliste, lege_bankkonto_an
 from app.module.konten.umsaetze import Umsatzangaben, Umsatzfilter, erfasse_umsatz, umsatzliste
 from tests.kern.sicherung.instanz import T0, Instanz, stelle_her
+from tests.module.konten.revolutdatei import Auszugsbau
 
 pytestmark = pytest.mark.usefixtures("pg_bin")
 
@@ -61,6 +65,32 @@ def test_konto_und_umsatz_kommen_zurueck(instanz: Instanz) -> None:
     assert (konto.name, konto.stand) == ("Haushaltskonto", Decimal("90.05"))
     assert (konto.bekannter_stand, konto.bekannt_am) == (Decimal(100), TAG - timedelta(days=1))
     assert (umsatz.gegenueber, umsatz.betrag) == ("Musterladen", Decimal("-9.95"))
+
+
+def test_unterkonten_und_merkmale_kommen_zurueck(instanz: Instanz) -> None:
+    """Danach erkennt das Programm denselben Auszug samt Konten und Töpfen wieder (E-78)."""
+    bau = Auszugsbau(Giro="100.00").sparen("20.00", "Urlaub").zeile("-5.00")
+    auszug = Auszug(VORLAGE.lies(bau.daten()))
+    with instanz.sitzung() as session:
+        wer = person(session, instanz.benutzer_id)
+        bund = schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek)
+        assert lies_ein(session, person=wer, bund=bund, auszug=auszug).neu == 3
+        vorher = kontenliste(session, person=wer, bund=bund, stichtag=date(2025, 3, 4))
+        session.commit()
+    datei = erstelle_sicherung(
+        owner_url=instanz.datenbank.owner_url,
+        ablage=instanz.ablage,
+        ziel=instanz.ziel,
+        zeitpunkt=T0,
+    ).pfad
+    stelle_her(instanz, datei)
+    with instanz.sitzung() as session:
+        wer = person(session, instanz.benutzer_id)
+        bund = schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek)
+        assert kontenliste(session, person=wer, bund=bund, stichtag=date(2025, 3, 4)) == vorher
+        noch_einmal = lies_ein(session, person=wer, bund=bund, auszug=auszug)
+        assert (noch_einmal.neu, len(noch_einmal.konten)) == (0, 2)
+        assert len(kontenliste(session, person=wer, bund=bund, stichtag=TAG)) == len(vorher) == 3
 
 
 def test_unlesbarer_umsatz_haelt_die_wiederherstellung_an(

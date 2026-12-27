@@ -17,6 +17,7 @@ from tests.api.test_kategorien_api import neue_kategorie
 from tests.api.test_konten_api import (
     K,
     importiere,
+    importiert,
     konto,
     neuer_umsatz,
     neues_konto,
@@ -43,9 +44,7 @@ def client(umgebung: Umgebung) -> TestClient:
 
 
 def lies_ein(client: TestClient, konto_id: str, *eintraege: str) -> str:
-    antwort = importiere(client, konto_id, auszug(*eintraege))
-    assert antwort.status_code == 201, antwort.text
-    return antwort.json()["id"]
+    return importiert(importiere(client, konto_id, auszug(*eintraege)))
 
 
 def lauf(client: TestClient, konto_id: str, import_id: str) -> Any:

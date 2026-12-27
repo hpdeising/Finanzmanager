@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import { alsBase64 } from "../../kern/datei";
 import { Absenden, Auswahl, Textfeld } from "../../kern/formular";
 import { Meldung } from "../../kern/Meldung";
 
@@ -32,16 +33,6 @@ const ZAHLEN = [
   [",", "1.234,56"],
   [".", "1,234.56"],
 ] as const;
-
-/** Inhalt der Datei als Base64; der Teil vor dem Komma nennt nur ihre Art. */
-export function alsBase64(datei: File): Promise<string> {
-  return new Promise((fertig, fehler) => {
-    const leser = new FileReader();
-    leser.onload = () => fertig(String(leser.result).split(",")[1] ?? "");
-    leser.onerror = () => fehler(leser.error);
-    leser.readAsDataURL(datei);
-  });
-}
 
 export function Dateifeld({ gewaehlt }: { gewaehlt: (datei: File | null) => void }) {
   return (

@@ -10,7 +10,8 @@ import { Meldung } from "../../kern/Meldung";
 import type { Kursabrufstand } from "./abruf";
 import { Auszugskuerzel } from "./Auszugskuerzel";
 import { Auszugsvorschau } from "./Auszugsvorschau";
-import { alsBase64, Dateifeld } from "./Datei";
+import { alsBase64 } from "../../kern/datei";
+import { Dateifeld } from "./Datei";
 import { AUSZUGSVORLAGE, type Wertpapier } from "./texte";
 
 type Vorschau = Schemas["AuszugVorschau"];

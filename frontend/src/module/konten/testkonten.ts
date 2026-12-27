@@ -22,6 +22,10 @@ export const GIRO: Konto = {
   umrechnung: null,
   moegliche_dubletten: 1,
   letzter_umsatz_am: "2026-02-03",
+  hauptkonto_id: null,
+  topf: false,
+  stand_mit_toepfen: null,
+  summe: null,
 };
 
 export const FREMD: Konto = {
@@ -37,6 +41,20 @@ export const FREMD: Konto = {
   moegliche_dubletten: 0,
 };
 
+/** Topf im Girokonto, wie ein Pocket oder ein Space. */
+export const TOPF: Konto = {
+  ...GIRO,
+  id: "88888888-8888-4888-8888-888888888881",
+  name: "Notgroschen",
+  iban: null,
+  bekannter_stand: null,
+  bekannt_am: null,
+  stand: "40.00",
+  moegliche_dubletten: 0,
+  hauptkonto_id: GIRO.id,
+  topf: true,
+};
+
 export const EINKAUF = {
   id: "33333333-3333-4333-8333-333333333333",
   bankkonto_id: GIRO.id,
@@ -48,6 +66,8 @@ export const EINKAUF = {
   gegenueber: "Beispielmarkt",
   gegen_iban: null,
   verwendungszweck: "Einkauf 4711",
+  begonnen_am: null,
+  gebuehr: null,
   notiz: null,
   nicht_lesbar: false,
   herkunft: "import",

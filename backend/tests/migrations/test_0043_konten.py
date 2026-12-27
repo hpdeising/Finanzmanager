@@ -133,8 +133,10 @@ def test_regeln_des_umsatzes(
     assert (sqlstate(fehler.value), constraint_name(fehler.value)) == ("23514", regel)
 
 
-def test_import_gehoert_zum_selben_konto(sitzung: Session, haushalt: uuid.UUID) -> None:
+def test_import_gehoert_zum_selben_haushalt(sitzung: Session, haushalt: uuid.UUID) -> None:
+    """Seit E-78 darf der Umsatz in einem anderen Konto stehen, weil er in einen Topf wandert."""
     eins, zwei = bankkonto(sitzung, haushalt), bankkonto(sitzung, haushalt)
+    fremd = roh_haushalt(sitzung)
     lauf = einfuegen(
         sitzung,
         "umsatz_import",
@@ -145,11 +147,14 @@ def test_import_gehoert_zum_selben_konto(sitzung: Session, haushalt: uuid.UUID) 
             "zeilen": 1,
             "von": "2026-12-02",
             "bis": "2026-12-02",
+            "datei_id": uuid.uuid4(),
         },
     )
     umsatz(sitzung, haushalt, eins, herkunft="import", import_id=lauf, position=1)
+    umsatz(sitzung, haushalt, zwei, herkunft="import", import_id=lauf, position=1)
+    anderes = bankkonto(sitzung, fremd)
     with pytest.raises(DBAPIError) as fehler:
-        umsatz(sitzung, haushalt, zwei, herkunft="import", import_id=lauf, position=1)
+        umsatz(sitzung, fremd, anderes, herkunft="import", import_id=lauf, position=1)
     assert constraint_name(fehler.value) == "fk_umsatz_import_id_umsatz_import"
 
 
@@ -158,17 +163,18 @@ def test_import_gehoert_zum_selben_konto(sitzung: Session, haushalt: uuid.UUID) 
     [
         (
             "bankkonto",
-            # Die drei Angaben zum bekannten Stand seit E-76.
+            # Die drei Angaben zum bekannten Stand seit E-76, das Hauptkonto seit E-78.
             "anfang_am anfang_buchung_id anfangsbestand art bank bekannt_am bekannt_offen"
-            " bekannter_stand geschlossen_am iban name"
+            " bekannter_stand geschlossen_am hauptkonto_id iban name"
             " schluesselversion sichtbar",
         ),
         ("umsatz_import", ""),
         (
             "umsatz",
-            # gleicht_id seit den Dubletten mit Verweis, nach_stand seit E-76.
-            "buchung_id gegen_iban gegenueber gleicht_id nach_stand notiz schluesselversion stand"
-            " verwendungszweck",
+            # gleicht_id seit den Dubletten mit Verweis, nach_stand seit E-76; Beginn, Gebühr,
+            # Merkmal und Umschichtung seit E-78.
+            "begonnen_am buchung_id gebuehr gegen_iban gegenueber gleicht_id merkmal nach_stand"
+            " notiz schluesselversion stand umgeschichtet verwendungszweck",
         ),
     ],
 )

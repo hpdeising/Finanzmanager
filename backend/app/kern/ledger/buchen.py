@@ -290,41 +290,64 @@ def storniere(
         KontoGesperrtError: wenn ein Konto bis zum Buchungsdatum gesperrt ist.
         KontoBelegtError: wenn eine andere Transaktion eines der Konten gerade sperrt.
     """
-    original = session.get(Buchung, buchung_id)
-    if original is None:
-        raise BuchungUnbekanntError(str(buchung_id))
-    if original.storno_von is not None:
-        msg = "Ein Storno wird nicht storniert; die Korrektur ist eine Neubuchung."
-        raise StornoNichtMoeglichError(msg)
-    if not original.stornierbar:
-        msg = "Die Buchung ist nicht stornierbar."
-        raise StornoNichtMoeglichError(msg)
-    if session.scalar(select(Buchung.id).where(Buchung.storno_von == buchung_id)) is not None:
-        msg = "Die Buchung ist bereits storniert."
-        raise StornoNichtMoeglichError(msg)
+    return storniere_alle(
+        session, buchung_ids=[buchung_id], text=text, buchungsdatum=buchungsdatum
+    )[0]
+
+
+def storniere_alle(
+    session: Session,
+    *,
+    buchung_ids: Sequence[uuid.UUID],
+    text: str | None = None,
+    buchungsdatum: date | None = None,
+) -> list[Buchung]:
+    """Viele Buchungen mit wenigen Anweisungen stornieren (ohne Commit). Regeln und Fehler wie bei
+    ``storniere``; liefert die Stornos in derselben Reihenfolge.
+    """
     if buchungsdatum is not None and type(buchungsdatum) is not date:
         msg = "Buchungsdatum muss ein datetime.date sein."
         raise TypeError(msg)
-    datum = original.buchungsdatum if buchungsdatum is None else buchungsdatum
-    if datum < original.buchungsdatum:
-        msg = "Das Buchungsdatum eines Stornos liegt nicht vor dem der Ursprungsbuchung."
+    originale = {
+        b.id: b for b in session.scalars(select(Buchung).where(Buchung.id.in_(buchung_ids)))
+    }
+    if fehlend := set(buchung_ids) - originale.keys():
+        raise BuchungUnbekanntError(", ".join(sorted(str(b) for b in fehlend)))
+    for original in originale.values():
+        if original.storno_von is not None:
+            msg = "Ein Storno wird nicht storniert; die Korrektur ist eine Neubuchung."
+            raise StornoNichtMoeglichError(msg)
+        if not original.stornierbar:
+            msg = "Die Buchung ist nicht stornierbar."
+            raise StornoNichtMoeglichError(msg)
+        if buchungsdatum is not None and buchungsdatum < original.buchungsdatum:
+            msg = "Das Buchungsdatum eines Stornos liegt nicht vor dem der Ursprungsbuchung."
+            raise StornoNichtMoeglichError(msg)
+    if len(originale) != len(buchung_ids) or session.scalar(
+        select(Buchung.id).where(Buchung.storno_von.in_(buchung_ids)).limit(1)
+    ):
+        msg = "Die Buchung ist bereits storniert."
         raise StornoNichtMoeglichError(msg)
-    gegenpostings = [
-        PostingEingabe(posting.konto_id, -posting.betrag)
-        for posting in session.scalars(select(Posting).where(Posting.buchung_id == buchung_id))
-    ]
-    konto_ids = {posting.konto_id for posting in gegenpostings}
-    _pruefe_sperre(sperrdaten(session, konto_ids), konto_ids, datum)
-    storno = Buchung(
-        haushalt_id=original.haushalt_id,
-        art=STORNO,
-        wertstellung=original.wertstellung,
-        buchungsdatum=datum,
-        storno_von=original.id,
-        text=text,
-        stornierbar=True,
-    )
-    return _schreibe(session, [(storno, gegenpostings)])[0]
+    gegenpostings: dict[uuid.UUID, list[PostingEingabe]] = {b: [] for b in buchung_ids}
+    for posting in session.scalars(select(Posting).where(Posting.buchung_id.in_(buchung_ids))):
+        gegenpostings[posting.buchung_id].append(PostingEingabe(posting.konto_id, -posting.betrag))
+    sperren = sperrdaten(session, {p.konto_id for liste in gegenpostings.values() for p in liste})
+    stornos: list[tuple[Buchung, Sequence[PostingEingabe]]] = []
+    for buchung_id in buchung_ids:
+        original, postings = originale[buchung_id], gegenpostings[buchung_id]
+        datum = original.buchungsdatum if buchungsdatum is None else buchungsdatum
+        _pruefe_sperre(sperren, {p.konto_id for p in postings}, datum)
+        storno = Buchung(
+            haushalt_id=original.haushalt_id,
+            art=STORNO,
+            wertstellung=original.wertstellung,
+            buchungsdatum=datum,
+            storno_von=original.id,
+            text=text,
+            stornierbar=True,
+        )
+        stornos.append((storno, postings))
+    return _schreibe(session, stornos)
 
 
 def _pruefe_sperre(

@@ -105,6 +105,7 @@ export function CsvProfile({
   const [gegenIban, setGegenIban] = useState("");
   const [saldo, setSaldo] = useState("");
   const [waehrung, setWaehrung] = useState("");
+  const [konto, setKonto] = useState("");
   const [trennzeichen, setTrennzeichen] = useState(";");
   const [kodierung, setKodierung] = useState("utf-8");
   const [kopfzeilen, setKopfzeilen] = useState("0");
@@ -133,6 +134,7 @@ export function CsvProfile({
         spalte_gegen_iban: gegenIban || null,
         spalte_saldo: saldo || null,
         spalte_waehrung: waehrung || null,
+        spalte_konto: konto || null,
         trennzeichen,
         kodierung,
         datumsformat,
@@ -237,6 +239,12 @@ export function CsvProfile({
             label="Spalte Währung"
             wert={waehrung}
             setWert={setWaehrung}
+          />
+          <Textfeld
+            id="p-konto"
+            label="Spalte eigenes Konto (IBAN oder Name)"
+            wert={konto}
+            setWert={setKonto}
           />
           <Textfeld
             id="p-trennzeichen"

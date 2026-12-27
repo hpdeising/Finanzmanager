@@ -19,8 +19,10 @@ from tests.api.test_konten_api import (
     CSV_PROFIL,
     HEUTE_IST,
     K,
+    auszugsdatei,
     haushaltssalden,
     importiere,
+    importiert,
     konto,
     kontoangaben,
     neuer_umsatz,
@@ -83,24 +85,20 @@ def camt(*zeilen: tuple[date, str, str], schluss: tuple[date, str] | None = None
     )
 
 
-def vorschau(client: TestClient, konto_id: str, daten: bytes, **parameter: str) -> Any:
-    antwort = client.post(
-        f"{K}/bankkonten/{konto_id}/importe/vorschau",
-        params={"dateiformat": "camt053", **parameter},
-        content=daten,
-        headers={"content-type": "application/octet-stream"},
-    )
+def vorschau(client: TestClient, konto_id: str, daten: bytes, **angaben: Any) -> Any:
+    antwort = client.post(f"{K}/auszuege/vorschau", json=auszugsdatei(konto_id, daten, **angaben))
     assert antwort.status_code == 200, antwort.text
-    return antwort.json()
+    [gezeigt] = antwort.json()["konten"]
+    assert gezeigt["konto_id"] == konto_id
+    return gezeigt["plan"]
 
 
-def lies_ein(client: TestClient, konto_id: str, daten: bytes, **parameter: str) -> str:
+def lies_ein(client: TestClient, konto_id: str, daten: bytes, **angaben: Any) -> str:
     """Einlesen und prüfen, dass die Vorschau genau das Ergebnis genannt hat."""
-    plan = vorschau(client, konto_id, daten, **parameter)
-    antwort = importiere(client, konto_id, daten, **parameter)
-    assert antwort.status_code == 201, antwort.text
+    plan = vorschau(client, konto_id, daten, **angaben)
+    import_id = importiert(importiere(client, konto_id, daten, **angaben))
     assert lagebild(client, konto_id) == plan["nachher"]
-    return antwort.json()["id"]
+    return import_id
 
 
 def lagebild(client: TestClient, konto_id: str) -> dict[str, str]:
@@ -153,7 +151,7 @@ def test_stand_heute_und_danach_zwoelf_monate_alte_umsaetze(
     mieten = [(vor(30 * n + 3), "-1950.00", f"Miete {n}") for n in range(12)]
     daten = camt(*monate, *mieten)
     plan = vorschau(client, konto_id, daten)
-    assert (plan["zeilen"], plan["von"], plan["bis"]) == (
+    assert (plan["neu"], plan["von"], plan["bis"]) == (
         24,
         vor(333).isoformat(),
         vor(1).isoformat(),
@@ -276,10 +274,10 @@ def test_neuerer_stand_und_schliessen(client: TestClient) -> None:
 
 @pytest.mark.parametrize(
     ("enthalten", "ergebnis"),
-    [("true", ("1025.00", "1000.00")), ("false", ("1000.00", "975.00"))],
+    [(True, ("1025.00", "1000.00")), (False, ("1000.00", "975.00"))],
 )
 def test_frage_zum_tag_des_stands_im_auszug(
-    client: TestClient, enthalten: str, ergebnis: tuple[str, str]
+    client: TestClient, enthalten: bool, ergebnis: tuple[str, str]
 ) -> None:
     konto_id = konto_mit_stand_heute(client)
     daten = camt((HEUTE, "-20.00", "a"), (HEUTE, "-5.00", "b"))
@@ -353,7 +351,7 @@ def test_saldo_je_umsatz_findet_die_stelle_im_tag(client: TestClient) -> None:
         (HEUTE, "Drei", "-5,00", "995,00"),
     ]
     for daten in (csv(*zeilen), csv(*zeilen[::-1])):
-        plan = vorschau(client, konto_id, daten, dateiformat="csv", profil_id=profil)
+        plan = vorschau(client, konto_id, daten, profil_id=profil)
         assert plan["frage"] == {
             "tag": HEUTE.isoformat(),
             "umsaetze": 3,
@@ -362,7 +360,7 @@ def test_saldo_je_umsatz_findet_die_stelle_im_tag(client: TestClient) -> None:
         }
         assert plan["nachher"] == erwartet(vor(1), "1040.00", "995.00")
         assert plan["abweichung"] is None
-    lies_ein(client, konto_id, csv(*zeilen[::-1]), dateiformat="csv", profil_id=profil)
+    lies_ein(client, konto_id, csv(*zeilen[::-1]), profil_id=profil)
 
 
 # --- Abgleich mit der Datei -------------------------------------------------------------------
@@ -376,7 +374,7 @@ def test_abweichung_nennt_den_ersten_tag_und_aendert_nichts(client: TestClient) 
         (vor(5), "Zwei", "5,00", "1.020,00"),
         (vor(2), "Drei", "-7,00", "1.013,00"),
     )
-    plan = vorschau(client, konto_id, daten, dateiformat="csv", profil_id=profil)
+    plan = vorschau(client, konto_id, daten, profil_id=profil)
     # Bis vor 5 Tagen: 1000 + 7 + 15 = 1022, laut Datei 1020.
     assert plan["abweichung"] == {
         "tag": vor(6).isoformat(),
@@ -384,7 +382,7 @@ def test_abweichung_nennt_den_ersten_tag_und_aendert_nichts(client: TestClient) 
         "berechnet": "1017.00",
         "differenz": "-2.00",
     }
-    lauf = lies_ein(client, konto_id, daten, dateiformat="csv", profil_id=profil)
+    lauf = lies_ein(client, konto_id, daten, profil_id=profil)
     k = konto(client, konto_id)
     assert (k["stand"], k["bekannter_stand"], k["bekannt_am"]) == (
         "1000.00",
@@ -408,9 +406,9 @@ def test_stand_beim_einlesen_uebernehmen(client: TestClient) -> None:
     daten = camt((vor(9), "-20.00", "a"), (vor(7), "5.00", "b"), schluss=(vor(7), "310.00"))
     ohne = vorschau(client, konto_id, daten)
     assert ohne["abweichung"]["differenz"] == "325.00"
-    mit = vorschau(client, konto_id, daten, stand_uebernehmen="true")
+    mit = vorschau(client, konto_id, daten, stand_uebernehmen=True)
     assert (mit["abweichung"], mit["frage"]) == (None, None)
-    lies_ein(client, konto_id, daten, stand_uebernehmen="true")
+    lies_ein(client, konto_id, daten, stand_uebernehmen=True)
     assert lagebild(client, konto_id) == erwartet(vor(9), "325.00", "310.00")
     assert konto(client, konto_id)["bekannt_am"] == vor(7).isoformat()
 
@@ -418,11 +416,11 @@ def test_stand_beim_einlesen_uebernehmen(client: TestClient) -> None:
 def test_ohne_brauchbaren_saldo(client: TestClient) -> None:
     konto_id, profil = konto_mit_stand_heute(client), csv_profil(client)
     daten = csv((vor(6), "Eins", "-10,00", "1.015,00"), (vor(5), "Zwei", "5,00", "77,00"))
-    plan = vorschau(client, konto_id, daten, dateiformat="csv", profil_id=profil)
+    plan = vorschau(client, konto_id, daten, profil_id=profil)
     assert (plan["schlusssaldo"], plan["abweichung"]) == (None, None)
     assert "Umsatz Nr. 2" in plan["saldo_hinweis"]
-    wahl = {"dateiformat": "csv", "profil_id": profil}
-    antwort = importiere(client, konto_id, daten, stand_uebernehmen="true", **wahl)
+    wahl = {"profil_id": profil}
+    antwort = importiere(client, konto_id, daten, stand_uebernehmen=True, **wahl)
     assert antwort.status_code == 422
     lauf = lies_ein(client, konto_id, daten, **wahl)
     assert client.post(f"{K}/importe/{lauf}/stand").status_code == 409
@@ -493,15 +491,10 @@ def test_nur_der_eigentuemer(umgebung: Umgebung, betriebsart: str) -> None:
     lauf = lies_ein(client, konto_id, daten)
     als(client, GAST)
     for pfad, inhalt in (
-        (f"{K}/bankkonten/{konto_id}/importe/vorschau", daten),
-        (f"{K}/importe/{lauf}/stand", b""),
+        ("auszuege/vorschau", auszugsdatei(konto_id, daten)),
+        (f"importe/{lauf}/stand", None),
     ):
-        antwort = client.post(
-            pfad,
-            params={"dateiformat": "camt053"},
-            headers={"content-type": "application/octet-stream"},
-            content=inhalt,
-        )
+        antwort = client.post(f"{K}/{pfad}", json=inhalt)
         assert antwort.status_code == 403, antwort.text
 
 

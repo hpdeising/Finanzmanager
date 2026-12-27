@@ -1,36 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Merkmal einer übernommenen Auszugszeile und die Reihenfolge am Tag (Fachkonzept Kap. 5.7,
+"""Reihenfolge der Vorgänge eines Tages nach dem Zeitpunkt im Merkmal (Fachkonzept Kap. 5.7,
 E-74).
 
-Das Merkmal ist ein Text am Vorgang, verschlüsselt wie die Notiz: Vorlage, Zeitpunkt, die übrigen
-Angaben der Zeile und eine laufende Nummer für Zeilen, die in allem gleich sind.
+Das Merkmal einer Auszugszeile (``kern.import_``) beginnt nach der Vorlage mit dem Zeitpunkt.
 """
 
-import json
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, cast
 
-
-def baue(vorlage: str, angaben: Iterable[str], nummer: int) -> str:
-    """``angaben`` beginnt mit dem Zeitpunkt (ISO 8601)."""
-    return json.dumps([vorlage, *angaben, nummer], ensure_ascii=False, separators=(",", ":"))
-
-
-def baue_alle(vorlage: str, zeilen: Iterable[tuple[str, ...]]) -> list[str]:
-    """Ein Merkmal je Zeile; gleiche Zeilen einer Datei werden durchgezählt."""
-    gesehen: Counter[tuple[str, ...]] = Counter()
-    ergebnis: list[str] = []
-    for angaben in zeilen:
-        gesehen[angaben] += 1
-        ergebnis.append(baue(vorlage, angaben, gesehen[angaben]))
-    return ergebnis
+from app.kern.import_ import merkmalsangabe
 
 
 def zeitpunkt(merkmal: str) -> datetime:
-    return datetime.fromisoformat(cast("list[Any]", json.loads(merkmal))[1])
+    return datetime.fromisoformat(merkmalsangabe(merkmal, 1))
 
 
 @dataclass(frozen=True, slots=True)

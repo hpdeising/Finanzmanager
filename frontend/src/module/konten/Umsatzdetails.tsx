@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 
 import { api, fehlertext } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
-import { Absenden, Knopf, Mehrzeilig } from "../../kern/formular";
+import { Absenden, Auswahl, Knopf, Mehrzeilig } from "../../kern/formular";
 import { formatiereBetrag, ohneVorzeichen } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
@@ -15,11 +15,13 @@ import {
   formatiereIban,
   istFremd,
   kategorisierbar,
-  kontoname,
+  kontotitel,
   NICHT_LESBAR,
   NOTIZ_LAENGE,
   umgerechnet,
   UMSATZSTAND,
+  UMSCHICHTUNG,
+  verschiebeziele,
   type Kategorie,
   type Konto,
   type Umsatz,
@@ -27,11 +29,12 @@ import {
 import { UmsatzFormular } from "./UmsatzFormular";
 import { Zuordnen } from "./Zuordnung";
 
-/** Zahlung in einem anderen Bereich oder Umbuchung, als Text. */
+/** Zahlung in einem anderen Bereich, Umbuchung oder Umschichtung, als Text. */
 export function zugehoerigkeit(u: Umsatz, konten: Konto[]): string | null {
   if (u.zuordnung === null) return null;
+  if (u.zuordnung.art === "umschichtung") return UMSCHICHTUNG;
   if (u.zuordnung.art === "umbuchung") {
-    return `${u.zuordnung.ist_umtausch ? "Umtausch" : "Umbuchung"}: ${kontoname(konten.find((k) => k.id === u.zuordnung?.gegenkonto_id))}`;
+    return `${u.zuordnung.ist_umtausch ? "Umtausch" : "Umbuchung"}: ${kontotitel(konten, u.zuordnung.gegenkonto_id)}`;
   }
   return u.zuordnung.verknuepft
     .map(
@@ -79,6 +82,48 @@ function Notiz({ umsatz, fertig }: { umsatz: Umsatz; fertig: () => void }) {
   );
 }
 
+/** Zwischen einem Konto und seinen Töpfen (Fachkonzept Kap. 5.10). */
+function Verschieben({
+  umsatz,
+  konten,
+  fertig,
+}: {
+  umsatz: Umsatz;
+  konten: Konto[];
+  fertig: () => void;
+}) {
+  const [ziel, setZiel] = useState("");
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  async function absenden(ereignis: FormEvent) {
+    ereignis.preventDefault();
+    if (ziel === "") return setFehler("Wähle einen Topf.");
+    setLaeuft(true);
+    const { error } = await api.POST("/api/konten/bankkonten/{konto_id}/verschiebung", {
+      params: { path: { konto_id: ziel } },
+      body: { umsatz_ids: [umsatz.id] },
+    });
+    setLaeuft(false);
+    if (error) setFehler(fehlertext(error));
+    else fertig();
+  }
+  return (
+    <form className="kern-stack" onSubmit={(e) => void absenden(e)} aria-label="Verschieben">
+      {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <Auswahl
+        id="uv-ziel"
+        label="Topf"
+        hinweis="Der Kontostand bei der Bank bleibt gleich."
+        leer="Bitte wählen"
+        werte={verschiebeziele(konten, [umsatz])}
+        wert={ziel}
+        setWert={setZiel}
+      />
+      <Absenden laeuft={laeuft}>Verschieben</Absenden>
+    </form>
+  );
+}
+
 function Angaben({ umsatz: u, konten }: { umsatz: Umsatz; konten: Konto[] }) {
   const angaben = [
     ["Betrag", formatiereBetrag(u.betrag, u.waehrung)],
@@ -93,7 +138,12 @@ function Angaben({ umsatz: u, konten }: { umsatz: Umsatz; konten: Konto[] }) {
       "Betrag laut Abrechnung",
       u.zuordnung?.euro_betrag && formatiereBetrag(u.zuordnung.euro_betrag),
     ],
-    ["Konto", kontoname(konten.find((k) => k.id === u.bankkonto_id))],
+    ["Konto", kontotitel(konten, u.bankkonto_id)],
+    [
+      "Gebühr",
+      u.gebuehr && `${formatiereBetrag(u.gebuehr, u.waehrung)}, im Betrag schon abgezogen`,
+    ],
+    ["Begonnen am", u.begonnen_am && formatiereDatum(u.begonnen_am)],
     ["Gebucht am", formatiereDatum(u.buchungstag)],
     ["Wertstellung", u.valuta && formatiereDatum(u.valuta)],
     ["Gegenüber", u.gegenueber],
@@ -136,9 +186,9 @@ export function Umsatzdetails({
   kategorien: Kategorie[];
   fertig: () => void;
 }) {
-  const [ansicht, setAnsicht] = useState<"angaben" | "kategorie" | "zuordnen" | "korrigieren">(
-    "angaben",
-  );
+  const [ansicht, setAnsicht] = useState<
+    "angaben" | "kategorie" | "zuordnen" | "korrigieren" | "verschieben"
+  >("angaben");
   const [fehler, setFehler] = useState<string | null>(null);
   const pfad = { params: { path: { umsatz_id: umsatz.id } } };
   const abschluss = (error: unknown) => (error ? setFehler(fehlertext(error)) : fertig());
@@ -154,6 +204,9 @@ export function Umsatzdetails({
   }
   if (ansicht === "kategorie") {
     return <KategorieWahl umsatz={umsatz} kategorien={kategorien} fertig={fertig} />;
+  }
+  if (ansicht === "verschieben") {
+    return <Verschieben umsatz={umsatz} konten={konten} fertig={fertig} />;
   }
   if (ansicht === "zuordnen") {
     return <Zuordnen umsatz={umsatz} konten={konten} kategorien={kategorien} fertig={fertig} />;
@@ -185,6 +238,8 @@ export function Umsatzdetails({
                   ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe, die Gebühr nicht mehr für sich."
                   : umsatz.zuordnung.art === "umbuchung"
                   ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe."
+                  : umsatz.zuordnung.art === "umschichtung"
+                  ? "Der Umsatz zählt dann wieder als Einnahme oder Ausgabe."
                   : "Der Umsatz zählt dann wieder als Einnahme oder Ausgabe. Die Zahlung bleibt dort, wo sie erfasst ist."
               }
               ja="Ja, lösen"
@@ -194,6 +249,9 @@ export function Umsatzdetails({
                 )
               }
             />
+          )}
+          {verschiebeziele(konten, [umsatz]).length > 0 && (
+            <Knopf onClick={() => setAnsicht("verschieben")}>In einen Topf verschieben</Knopf>
           )}
           <Knopf onClick={() => setAnsicht("korrigieren")}>Korrigieren</Knopf>
           <Rueckfrage

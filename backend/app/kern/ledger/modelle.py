@@ -79,7 +79,10 @@ class Buchung(Basis):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
-        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=func.gen_random_uuid(),
+        insert_sentinel=True,  # damit viele zusammen eingefügt werden, nicht einzeln
     )
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"))
     art: Mapped[str] = mapped_column(Text)

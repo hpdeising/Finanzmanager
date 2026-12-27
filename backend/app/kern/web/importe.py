@@ -62,6 +62,9 @@ class CsvProfilEingabe(BaseModel):
     spalte_waehrung: str | None = Field(
         default=None, description="Kürzel der Währung wie EUR oder USD (E-77)."
     )
+    spalte_konto: str | None = Field(
+        default=None, description="IBAN oder Nummer des eigenen Kontos (E-78)."
+    )
     trennzeichen: str = Field(default=";", min_length=1, max_length=1)
     kodierung: str = "utf-8"
     datumsformat: str = "%d.%m.%Y"
@@ -118,6 +121,7 @@ def _profil_ausgabe(profil_id: uuid.UUID, gespeichert: CsvProfil) -> CsvProfilAu
         spalte_gegen_iban=gespeichert.spalte_gegen_iban,
         spalte_saldo=gespeichert.spalte_saldo,
         spalte_waehrung=gespeichert.spalte_waehrung,
+        spalte_konto=gespeichert.spalte_konto,
         trennzeichen=gespeichert.trennzeichen,
         kodierung=gespeichert.kodierung,
         datumsformat=gespeichert.datumsformat,

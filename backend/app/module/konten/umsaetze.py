@@ -10,7 +10,7 @@ Zeitraum. Alle Funktionen schreiben ohne Commit.
 """
 
 import uuid
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -22,7 +22,6 @@ from sqlalchemy.orm import Session
 from app.kern.austausch import Blick, Teilzuordnung
 from app.kern.geld import EURO
 from app.kern.import_ import iban_normiert
-from app.kern.ledger import storniere
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
 from app.kern.wechselkurse import (
@@ -33,7 +32,6 @@ from app.kern.wechselkurse import (
     lade_kursbuch,
 )
 from app.kern.zeit import datum_text, heute, zukunftsmeldung
-from app.module.konten.buchung import buche_haushalt
 from app.module.konten.db import (
     GEGENUEBER_LAENGE,
     NOTIZ_LAENGE,
@@ -55,6 +53,7 @@ from app.module.konten.kategorien import (
     ohne_kategorie,
     ordne_zu,
     regelwerk,
+    schichte_um,
     sperre_eigene_konten,
     teile_der_umsaetze,
     uebernimm_teile,
@@ -63,13 +62,19 @@ from app.module.konten.kategorien import (
     zugeordnet,
 )
 from app.module.konten.konten import eigenes_konto, geprueft_betrag, konto_sichtbar
-from app.module.konten.stand import ziehe_anfang_nach
+from app.module.konten.stand import gruppe_von, ziehe_anfang_nach
 from app.module.konten.verknuepfung import (
     Gebuehr,
     Zugehoerigkeit,
-    loese_zeile,
+    pruefe_frei,
     verbinde,
     verknuepfe_zeile,
+)
+from app.module.konten.zeilen import (
+    Buchungsauftrag,
+    buche_zeilen,
+    loese_zeilen,
+    storniere_zeilen,
 )
 
 SEITE: Final = 100
@@ -92,6 +97,11 @@ class Umsatzangaben:
     verwendungszweck: str | None = field(default=None, repr=False)
     notiz: str | None = field(default=None, repr=False)
     valuta: date | None = None
+    begonnen_am: date | None = None
+    """Tag des Beginns laut Vorlage, wenn die Bank später gebucht hat (E-78)."""
+    gebuehr: Decimal | None = field(default=None, repr=False)
+    """Laut Vorlage; im Betrag schon enthalten."""
+    merkmal: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.betrag == 0:
@@ -115,6 +125,7 @@ class Umsatzangaben:
             "gegen_iban": iban_normiert(self.gegen_iban),
             "verwendungszweck": self.verwendungszweck,
             "notiz": self.notiz,
+            "merkmal": self.merkmal,
         }
 
 
@@ -129,7 +140,9 @@ class Umsatzteil:
 
 @dataclass(frozen=True, slots=True)
 class Kategorievorschlag:
-    kategorie_id: uuid.UUID
+    """Ohne ``kategorie_id`` ist es eine Umschichtung."""
+
+    kategorie_id: uuid.UUID | None
     name: str | None
 
 
@@ -169,6 +182,8 @@ class Umsatzdaten:
     """Kategorie nach den Regeln der Person; nur an eigenen Umsätzen ohne Kategorie."""
     gleicht: Gleicher | None = None
     """Nur an einer möglichen oder bestätigten Dublette."""
+    begonnen_am: date | None = None
+    gebuehr: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,8 +232,7 @@ class Umsatzliste:
 # --- Schreiben --------------------------------------------------------------------------------
 
 
-def neuer_umsatz(
-    session: Session,
+def neue_zeile(
     *,
     konto: Bankkonto,
     bund: Schluesselbund,
@@ -228,7 +242,8 @@ def neuer_umsatz(
     position: int | None = None,
     nach_stand: bool = False,
 ) -> UmsatzZeile:
-    """Umsatz speichern und buchen; gleicht er einem anderen, wird er nur gespeichert (Kap. 8)."""
+    """Umsatz ohne Buchung und noch nicht gespeichert; gebucht wird er mit ``buche_zeilen``. Gleicht
+    er einem anderen, bleibt er so (Kap. 8)."""
     zeile = UmsatzZeile(
         id=uuid.uuid4(),  # steht in den Zusatzdaten der Texte
         haushalt_id=konto.haushalt_id,
@@ -242,18 +257,11 @@ def neuer_umsatz(
         stand=Umsatzstand.MOEGLICHE_DUBLETTE.value,
         gleicht_id=gleicht_id,
         nach_stand=nach_stand,
+        begonnen_am=angaben.begonnen_am,
+        gebuehr=angaben.gebuehr,
     )
     setze_texte(bund, UMSATZ, zeile, angaben.texte())
-    if gleicht_id is None:
-        _buche(session, konto, zeile)
-    session.add(zeile)
     return zeile
-
-
-def _buche(session: Session, konto: Bankkonto, zeile: UmsatzZeile) -> None:
-    zeile.buchung_id = buche_haushalt(session, konto, zeile.buchungstag, zeile.betrag).id
-    zeile.stand = Umsatzstand.GEBUCHT.value
-    zeile.gleicht_id = None
 
 
 def erfasse_umsatz(
@@ -281,11 +289,15 @@ def erfasse_umsatz(
     if angaben.buchungstag > heute():
         raise EingabeUngueltigError(zukunftsmeldung("Der Buchungstag"))
     nach_stand = False
-    if konto.bekannt_offen and angaben.buchungstag == konto.bekannt_am:
+    genannt = gruppe_von(session, konto).konto  # Den Stand nennt die Bank für alle zusammen.
+    if genannt.bekannt_offen and angaben.buchungstag == genannt.bekannt_am:
         if im_stand_enthalten is None:
             raise EingabeUngueltigError(frage_enthalten(angaben.buchungstag))
         nach_stand = not im_stand_enthalten
-    zeile = neuer_umsatz(session, konto=konto, bund=bund, angaben=angaben, nach_stand=nach_stand)
+    zeile = neue_zeile(konto=konto, bund=bund, angaben=angaben, nach_stand=nach_stand)
+    buche_zeilen(session, [Buchungsauftrag(konto, zeile)])
+    session.add(zeile)
+    session.flush()
     ziehe_anfang_nach(session, konto)
     return zeile.id
 
@@ -333,31 +345,8 @@ def storniere_umsatz(session: Session, *, person: Person, umsatz_id: uuid.UUID) 
         NichtMoeglichError: wenn er schon storniert ist.
     """
     konto, zeile = _eigener(session, person, umsatz_id)
-    storniere_zeile(session, zeile)
+    storniere_zeilen(session, [zeile])
     ziehe_anfang_nach(session, konto)
-
-
-def storniere_zeile(session: Session, zeile: UmsatzZeile) -> None:
-    """Eine Verknüpfung oder Umbuchung entfällt; die Zahlung im anderen Modul bleibt, und die
-    andere Seite der Umbuchung ist wieder Einnahme oder Ausgabe.
-
-    Der Anfangsbestand ändert sich erst mit ``ziehe_anfang_nach``.
-
-    Eine bestätigte Dublette dieses Umsatzes ist wieder offen: Sonst zählte keiner von beiden,
-    und niemand sähe es.
-    """
-    if zeile.stand == Umsatzstand.STORNIERT.value:
-        msg = "Der Umsatz ist schon storniert. Lade die Seite neu."
-        raise NichtMoeglichError(msg)
-    loese_zeile(session, zeile, neu_buchen=False)
-    if zeile.buchung_id is not None:
-        storniere(session, buchung_id=zeile.buchung_id)
-        zeile.buchung_id = None
-    zeile.stand = Umsatzstand.STORNIERT.value
-    for dublette in _gleiche(session, zeile):
-        if dublette.stand == Umsatzstand.DUBLETTE.value:
-            dublette.stand = Umsatzstand.MOEGLICHE_DUBLETTE.value
-    session.flush()
 
 
 def _gleiche(session: Session, zeile: UmsatzZeile) -> Sequence[UmsatzZeile]:
@@ -393,7 +382,7 @@ def korrigiere_umsatz(
         )
         raise NichtMoeglichError(msg)
     dubletten = [(d, d.stand) for d in _gleiche(session, zeile)]
-    storniere_zeile(session, zeile)
+    storniere_zeilen(session, [zeile])
     if im_stand_enthalten is None and zeile.buchungstag == angaben.buchungstag:
         im_stand_enthalten = not zeile.nach_stand
     neu = erfasse_umsatz(
@@ -404,7 +393,13 @@ def korrigiere_umsatz(
         angaben=angaben,
         im_stand_enthalten=im_stand_enthalten,
     )
-    uebernimm_teile(session, zeile, session.get_one(UmsatzZeile, neu))
+    neue = session.get_one(UmsatzZeile, neu)
+    uebernimm_teile(session, zeile, neue)
+    merkmal = lies_texte(bund, UMSATZ, zeile)["merkmal"]
+    if isinstance(merkmal, str):  # Sonst käme die Zeile mit dem nächsten Auszug noch einmal.
+        setze_texte(bund, UMSATZ, neue, {"merkmal": merkmal})
+        neue.begonnen_am = zeile.begonnen_am
+        neue.gebuehr = zeile.gebuehr if neue.betrag == zeile.betrag else None
     for dublette, stand in dubletten:
         dublette.gleicht_id, dublette.stand = neu, stand
     session.flush()
@@ -491,7 +486,8 @@ def bilde_umbuchung(
 
 
 def loese_zuordnung(session: Session, *, person: Person, umsatz_id: uuid.UUID) -> None:
-    """Verknüpfung oder Umbuchung lösen; danach ist der Umsatz wieder Einnahme oder Ausgabe.
+    """Verknüpfung, Umbuchung oder Umschichtung lösen; danach ist der Umsatz wieder Einnahme oder
+    Ausgabe.
 
     Eine Zahlung im anderen Modul bleibt.
 
@@ -500,9 +496,27 @@ def loese_zuordnung(session: Session, *, person: Person, umsatz_id: uuid.UUID) -
         NichtMoeglichError: wenn der Umsatz nicht zugeordnet ist.
     """
     _, zeile = _eigener(session, person, umsatz_id)
-    if not loese_zeile(session, zeile, neu_buchen=True):
+    if not loese_zeilen(session, [zeile], neu_buchen=True):
         msg = "Der Umsatz ist nicht zugeordnet. Lade die Seite neu."
         raise NichtMoeglichError(msg)
+
+
+def ordne_als_umschichtung_ein(
+    session: Session, *, person: Person, umsatz_ids: Sequence[uuid.UUID]
+) -> None:
+    """Eigene Umsätze als Umschichtung einordnen, alle oder keinen (Kap. 5.10, Nummer 15). Ihre
+    Kategorien entfallen.
+
+    Raises:
+        UnbekanntError, KeinRechtError: wenn die Person ein Konto nicht ändern darf.
+        NichtMoeglichError: wenn einer nicht gebucht oder schon zugeordnet ist.
+    """
+    zeilen: list[UmsatzZeile] = []
+    for umsatz_id in dict.fromkeys(umsatz_ids):
+        _, zeile = _eigener(session, person, umsatz_id)
+        pruefe_frei(session, zeile)
+        zeilen.append(zeile)
+    schichte_um(session, zeilen)
 
 
 def entscheide_dublette(
@@ -523,7 +537,7 @@ def entscheide_dublette(
     if ist_dublette:
         zeile.stand = Umsatzstand.DUBLETTE.value
     else:
-        _buche(session, konto, zeile)
+        buche_zeilen(session, [Buchungsauftrag(konto, zeile)])
         ziehe_anfang_nach(session, konto)
     session.flush()
 
@@ -603,6 +617,7 @@ def umsatzliste(
                 Zugehoerigkeit.HAUSHALT: ~zugeordnet(),
                 Zugehoerigkeit.UMBUCHUNG: umgebucht(),
                 Zugehoerigkeit.VERKNUEPFT: verknuepft(),
+                Zugehoerigkeit.UMSCHICHTUNG: UmsatzZeile.umgeschichtet.is_(True),
             }[filter_.zugehoerigkeit]
         )
     if filter_.von is not None:
@@ -725,7 +740,8 @@ def lies_umsaetze(blick: Blick, umsatz_ids: Sequence[uuid.UUID]) -> tuple[Umsatz
 def _mit_gleichen(
     session: Session, bund: Schluesselbund, daten: Sequence[tuple[UmsatzZeile, Umsatzdaten]]
 ) -> list[Umsatzdaten]:
-    """An Dubletten ergänzen, welchem Umsatz sie gleichen; er steht am selben Konto."""
+    """An Dubletten ergänzen, welchem Umsatz sie gleichen; er steht am selben Konto oder in einem
+    seiner Töpfe."""
     gesucht = {z.gleicht_id for z, _ in daten if z.gleicht_id is not None}
     andere = {
         z.id: z for z in session.scalars(select(UmsatzZeile).where(UmsatzZeile.id.in_(gesucht)))
@@ -772,7 +788,8 @@ def _mit_kategorien(
         )
     }
     benannt = {t.kategorie_id for liste in teile.values() for t in liste}
-    name = namen(session, bund, benannt | set(vorschlaege.values()))
+    vorgeschlagen = {k for k in vorschlaege.values() if k is not None}
+    name = namen(session, bund, benannt | vorgeschlagen)
     return tuple(
         replace(
             d,
@@ -780,20 +797,24 @@ def _mit_kategorien(
                 Umsatzteil(t.kategorie_id, name.get(t.kategorie_id), t.betrag)
                 for t in teile.get(d.id, [])
             ),
-            vorschlag=(
-                Kategorievorschlag(vorschlaege[d.id], name.get(vorschlaege[d.id]))
-                if d.id in vorschlaege
-                else None
-            ),
+            vorschlag=(_als_vorschlag(vorschlaege[d.id], name) if d.id in vorschlaege else None),
         )
         for d in daten
+    )
+
+
+def _als_vorschlag(
+    kategorie_id: uuid.UUID | None, name: Mapping[uuid.UUID, str | None]
+) -> Kategorievorschlag:
+    return Kategorievorschlag(
+        kategorie_id, None if kategorie_id is None else name.get(kategorie_id)
     )
 
 
 def _trifft(bund: Schluesselbund, zeile: UmsatzZeile, suche: str) -> bool:
     ohne_leerraum = "".join(suche.split())
     for spalte, text in lies_texte(bund, UMSATZ, zeile).items():
-        if text is None or text is NICHT_LESBAR:
+        if spalte == "merkmal" or text is None or text is NICHT_LESBAR:
             continue
         if suche in " ".join(text.split()).casefold():
             return True
@@ -833,4 +854,6 @@ def umsatzdaten(
         herkunft=Herkunft(zeile.herkunft),
         stand=Umsatzstand(zeile.stand),
         eigen=eigen,
+        begonnen_am=zeile.begonnen_am,
+        gebuehr=zeile.gebuehr,
     )

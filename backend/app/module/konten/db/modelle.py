@@ -78,6 +78,10 @@ class Bankkonto(Basis):
     Der Anfangsbestand gilt am Anfang des Tages ``anfang_am`` und ist daraus berechnet (Kap. 5.8,
     E-76). ``anfang_buchung_id`` fehlt genau bei 0,00 €. Bei einer Kreditkarte ist ein offener
     Betrag negativ (Kap. 4.2).
+
+    Ein Unterkonto verweist auf sein Hauptkonto. Ist es ein ``topf``, zählt die Bank sein Geld im
+    Stand des Kontos ``hauptkonto_id`` mit; dessen bekannter Stand gilt dann für beide zusammen
+    (Kap. 5.10, E-78).
     """
 
     __tablename__ = "bankkonto"
@@ -85,7 +89,11 @@ class Bankkonto(Basis):
         ForeignKeyConstraint(
             ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
         ),
+        ForeignKeyConstraint(
+            ["hauptkonto_id", "eigentuemer_id"], ["bankkonto.id", "bankkonto.eigentuemer_id"]
+        ),
         UniqueConstraint("id", "haushalt_id"),
+        UniqueConstraint("id", "eigentuemer_id", name="uq_bankkonto_id_eigentuemer_id"),
         UniqueConstraint("konto_id"),
         UniqueConstraint("anfang_buchung_id"),
         CheckConstraint(f"art IN ({_werte(Kontotyp)})", name="art"),
@@ -96,6 +104,11 @@ class Bankkonto(Basis):
         CheckConstraint("(bekannter_stand IS NULL) = (bekannt_am IS NULL)", name="bekannt"),
         CheckConstraint("NOT bekannt_offen OR bekannt_am IS NOT NULL", name="bekannt_offen"),
         CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("hauptkonto_id <> id", name="hauptkonto"),
+        CheckConstraint(
+            "NOT topf OR (hauptkonto_id IS NOT NULL AND iban IS NULL AND art <> 'kreditkarte')",
+            name="topf",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -103,6 +116,8 @@ class Bankkonto(Basis):
     )
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
     eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    hauptkonto_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    topf: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     art: Mapped[str] = mapped_column(Text)
     name: Mapped[bytes] = mapped_column(LargeBinary)
     bank: Mapped[bytes | None] = mapped_column(LargeBinary)
@@ -126,17 +141,52 @@ class Bankkonto(Basis):
     )
 
 
+class Kontomerkmal(Basis):
+    """Woran eine Datei ein Konto erkennen lässt, und welches die Person dazu gewählt hat
+    (Kap. 8, E-78). Ohne ``bankkonto_id`` hat sie es ausgelassen."""
+
+    __tablename__ = "konto_merkmal"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        ForeignKeyConstraint(
+            ["bankkonto_id", "eigentuemer_id"], ["bankkonto.id", "bankkonto.eigentuemer_id"]
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    bankkonto_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    merkmal: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+
+
+class Auszugsformat(StrEnum):
+    """Wie eine Datei gelesen wurde: allgemeines Format oder Vorlage einer Bank."""
+
+    CSV = "csv"
+    CAMT053 = "camt053"
+    REVOLUT = "revolut"
+
+
 class Umsatzimport(Basis):
     """Ein Import in ein eigenes Konto (Kap. 8). Ohne Dateiname; die Datei wird nicht
-    aufbewahrt. Ein Schlusssaldo laut Datei ist ein Soll, wenn er negativ ist."""
+    aufbewahrt. Ein Schlusssaldo laut Datei ist ein Soll, wenn er negativ ist. Importe derselben
+    Datei in mehrere Konten haben dieselbe ``datei_id``; ihre Umsätze können auch in Töpfen des
+    Kontos stehen (E-78)."""
 
     __tablename__ = "umsatz_import"
     __table_args__ = (
         ForeignKeyConstraint(
             ["bankkonto_id", "haushalt_id"], ["bankkonto.id", "bankkonto.haushalt_id"]
         ),
-        UniqueConstraint("id", "bankkonto_id"),
-        CheckConstraint("format IN ('csv', 'camt053')", name="format"),
+        UniqueConstraint("id", "haushalt_id"),
+        CheckConstraint(f"format IN ({_werte(Auszugsformat)})", name="format"),
         CheckConstraint("zeilen >= 1", name="zeilen"),
         CheckConstraint("bis >= von", name="zeitraum"),
         CheckConstraint("(schlusssaldo IS NULL) = (schlusssaldo_am IS NULL)", name="schlusssaldo"),
@@ -147,6 +197,7 @@ class Umsatzimport(Basis):
     )
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
     bankkonto_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    datei_id: Mapped[uuid.UUID] = mapped_column(index=True)
     format: Mapped[str] = mapped_column(Text)
     zeilen: Mapped[int] = mapped_column(Integer)
     von: Mapped[date] = mapped_column(Date)
@@ -171,7 +222,7 @@ class UmsatzZeile(Basis):
             ["bankkonto_id", "haushalt_id"], ["bankkonto.id", "bankkonto.haushalt_id"]
         ),
         ForeignKeyConstraint(
-            ["import_id", "bankkonto_id"], ["umsatz_import.id", "umsatz_import.bankkonto_id"]
+            ["import_id", "haushalt_id"], ["umsatz_import.id", "umsatz_import.haushalt_id"]
         ),
         UniqueConstraint("buchung_id"),
         CheckConstraint("betrag <> 0", name="betrag"),
@@ -182,9 +233,11 @@ class UmsatzZeile(Basis):
         CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
         CheckConstraint(
             "(schluesselversion IS NULL) = (num_nonnulls(gegenueber, gegen_iban,"
-            " verwendungszweck, notiz) = 0)",
+            " verwendungszweck, notiz, merkmal) = 0)",
             name="texte_version",
         ),
+        CheckConstraint("gebuehr <> 0", name="gebuehr"),
+        CheckConstraint("NOT umgeschichtet OR stand = 'gebucht'", name="umgeschichtet"),
         CheckConstraint("(position IS NULL) = (import_id IS NULL)", name="position"),
         CheckConstraint("gleicht_id IS NULL OR stand <> 'gebucht'", name="gleicht_stand"),
         CheckConstraint("gleicht_id <> id", name="gleicht_anderem"),
@@ -192,7 +245,10 @@ class UmsatzZeile(Basis):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
-        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=func.gen_random_uuid(),
+        insert_sentinel=True,  # damit viele zusammen eingefügt werden, nicht einzeln
     )
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
     bankkonto_id: Mapped[uuid.UUID] = mapped_column()
@@ -205,6 +261,13 @@ class UmsatzZeile(Basis):
     gegen_iban: Mapped[bytes | None] = mapped_column(LargeBinary)
     verwendungszweck: Mapped[bytes | None] = mapped_column(LargeBinary)
     notiz: Mapped[bytes | None] = mapped_column(LargeBinary)
+    merkmal: Mapped[bytes | None] = mapped_column(LargeBinary)
+    """Woran eine Zeile aus einer Vorlage wiederzuerkennen ist (Kap. 8, E-78)."""
+    begonnen_am: Mapped[date | None] = mapped_column(Date)
+    gebuehr: Mapped[Decimal | None] = mapped_column(BetragTyp)
+    """Laut Auszug; im Betrag schon enthalten, positiv heißt abgezogen."""
+    umgeschichtet: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    """Geht auf ein Konto oder kommt von einem, das nicht im Programm steht (Kap. 5.10)."""
     schluesselversion: Mapped[int | None] = mapped_column(Integer)
     herkunft: Mapped[str] = mapped_column(Text)
     stand: Mapped[str] = mapped_column(Text)
@@ -212,7 +275,8 @@ class UmsatzZeile(Basis):
     """Er trägt den Tag des bekannten Stands, kam aber erst danach (Kap. 5.8, E-76)."""
     buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"))
     gleicht_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("umsatz.id"), index=True)
-    """Umsatz desselben Kontos, dem eine mögliche oder bestätigte Dublette gleicht (Kap. 8)."""
+    """Umsatz desselben Kontos oder eines seiner Töpfe, dem eine mögliche oder bestätigte Dublette
+    gleicht (Kap. 8)."""
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -264,7 +328,8 @@ class UmsatzKategorie(Basis):
 
 
 class Kategorieregel(Basis):
-    """„Gegenüber oder Zweck enthält …“; die erste passende Regel schlägt ihre Kategorie vor."""
+    """„Gegenüber oder Zweck enthält …“; die erste passende Regel schlägt ihre Kategorie vor, ohne
+    Kategorie eine Umschichtung (E-78)."""
 
     __tablename__ = "kategorie_regel"
     __table_args__ = (
@@ -280,7 +345,7 @@ class Kategorieregel(Basis):
     )
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
     eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    kategorie_id: Mapped[uuid.UUID] = mapped_column(
+    kategorie_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("kategorie.id", ondelete="CASCADE"), index=True
     )
     suchtext: Mapped[bytes] = mapped_column(LargeBinary)

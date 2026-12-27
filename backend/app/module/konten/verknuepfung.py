@@ -4,7 +4,8 @@ Kap. 4.2, 4.3, 4.5, 5.9, 8; E-68, E-72, E-77).
 
 Ohne Bestätigung ist jeder Umsatz eine Einnahme oder Ausgabe. Gehört er zu einer Buchung eines
 anderen Moduls, wird er gegen „Externe Mittel“ gebucht; ist er die eine Seite einer Umbuchung,
-gegen „Umbuchungen“. Sind die beiden Konten in verschiedenen Währungen, ist es ein Umtausch, und
+gegen „Umbuchungen“. Ging er auf ein Konto, das nicht im Programm steht, ist er eine Umschichtung
+(Kap. 5.10, E-78). Sind die beiden Konten in verschiedenen Währungen, ist es ein Umtausch, und
 jede Seite geht gegen „Umtausch“ in ihrer Währung. Ändert sich das, wird seine Buchung storniert
 und neu gebucht. Buchungen anderer Module entstehen nur über deren Schnittstelle, immer in Euro,
 und werden hier nie storniert.
@@ -21,7 +22,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
-from sqlalchemy import and_, delete, exists, or_, select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.kern.austausch import (
@@ -37,21 +38,15 @@ from app.kern.austausch import (
 )
 from app.kern.geld import EURO
 from app.kern.import_ import Richtung, Umsatz
-from app.kern.ledger import Buchung, storniere
+from app.kern.ledger import Buchung
 from app.kern.sicherheit import Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte
 from app.kern.wechselkurse import Kursbuch, aelteste_tage, lade_kursbuch
-from app.module.konten.buchung import (
-    buche_haushalt,
-    buche_umbuchung,
-    buche_umtausch,
-    buche_verknuepft,
-)
+from app.module.konten.buchung import Weise
 from app.module.konten.db import (
     UMSATZ,
     Bankkonto,
     Umbuchung,
-    UmsatzKategorie,
     Umsatzstand,
     UmsatzVerknuepfung,
     UmsatzZeile,
@@ -59,6 +54,7 @@ from app.module.konten.db import (
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.konten.kategorien import namen, ohne_kategorie, zugeordnet
 from app.module.konten.konten import geprueft_betrag, konto_sichtbar
+from app.module.konten.zeilen import Buchungsauftrag, buche_zeilen
 
 ABSTAND: Final = timedelta(days=5)
 # So viele Umsätze ohne Kategorie sieht die Liste der Vorschläge durch, die jüngsten zuerst.
@@ -74,6 +70,7 @@ class Zugehoerigkeit(StrEnum):
     HAUSHALT = "haushalt"
     UMBUCHUNG = "umbuchung"
     VERKNUEPFT = "verknuepft"
+    UMSCHICHTUNG = "umschichtung"
 
 
 @dataclass(frozen=True, slots=True)
@@ -450,7 +447,7 @@ def verknuepfe_zeile(
         raise UnbekanntError(quelle) from fehler
     except ZuordnungUngueltigError as fehler:
         raise EingabeUngueltigError(str(fehler)) from fehler
-    _buche_neu(session, zeile, buche_verknuepft(session, konto, zeile.buchungstag, zeile.betrag))
+    buche_zeilen(session, [Buchungsauftrag(konto, zeile, Weise.VERKNUEPFT)])
     session.add_all(
         UmsatzVerknuepfung(
             umsatz_id=zeile.id,
@@ -469,14 +466,6 @@ def _quelle(kennung: str) -> Zuordnungsquelle:
     if eintrag is None:
         raise UnbekanntError(kennung)
     return eintrag
-
-
-def _buche_neu(session: Session, zeile: UmsatzZeile, neu: Buchung) -> None:
-    """Bisherige Buchung des Umsatzes stornieren und durch ``neu`` ersetzen (Kap. 4.3)."""
-    if zeile.buchung_id is not None:
-        storniere(session, buchung_id=zeile.buchung_id)
-    zeile.buchung_id = neu.id
-    session.execute(delete(UmsatzKategorie).where(UmsatzKategorie.umsatz_id == zeile.id))
 
 
 def verbinde(
@@ -516,9 +505,7 @@ def verbinde(
             "mit dem gleichen Betrag in der anderen Richtung."
         )
         raise EingabeUngueltigError(msg)
-    for konto, zeile in (eins, zwei):
-        buchung = buche_umbuchung(session, konto, zeile.buchungstag, zeile.betrag)
-        _buche_neu(session, zeile, buchung)
+    buche_zeilen(session, [Buchungsauftrag(*seite, Weise.UMBUCHUNG) for seite in (eins, zwei)])
     session.add(Umbuchung(abgang_id=abgang[1].id, zugang_id=zugang[1].id))
     session.flush()
 
@@ -541,12 +528,14 @@ def _tausche(
         if not 0 < gebuehr.betrag < -abgang[1].betrag:
             msg = "Die Gebühr muss größer als null und kleiner als der Abgang sein."
             raise EingabeUngueltigError(msg)
-    for (konto, zeile), enthalten in (
-        (abgang, Decimal(0) if gebuehr is None else gebuehr.betrag),
-        (zugang, Decimal(0)),
-    ):
-        buchung = buche_umtausch(session, konto, zeile.buchungstag, zeile.betrag, enthalten)
-        _buche_neu(session, zeile, buchung)
+    enthalten = None if gebuehr is None else gebuehr.betrag
+    buche_zeilen(
+        session,
+        [
+            Buchungsauftrag(*abgang, Weise.UMTAUSCH, enthalten),
+            Buchungsauftrag(*zugang, Weise.UMTAUSCH),
+        ],
+    )
     session.add(
         Umbuchung(
             abgang_id=abgang[1].id,
@@ -558,49 +547,21 @@ def _tausche(
     session.flush()
 
 
-def loese_zeile(session: Session, zeile: UmsatzZeile, *, neu_buchen: bool) -> bool:
-    """Verknüpfung oder Umbuchung eines Umsatzes entfernen; ``False``, wenn er keine hat.
-
-    Danach ist er wieder Einnahme oder Ausgabe; ohne ``neu_buchen`` bleibt seine Buchung, weil
-    der Aufrufer sie storniert. Der andere Umsatz einer Umbuchung wird immer neu gebucht. Eine
-    Zahlung im anderen Modul bleibt, wie sie ist.
-    """
-    betroffen = [zeile] if neu_buchen else []
-    umbuchung = session.scalar(
-        select(Umbuchung).where(
-            or_(Umbuchung.abgang_id == zeile.id, Umbuchung.zugang_id == zeile.id)
-        )
-    )
-    if umbuchung is not None:
-        gegen_id = umbuchung.zugang_id if umbuchung.abgang_id == zeile.id else umbuchung.abgang_id
-        betroffen.append(session.get_one(UmsatzZeile, gegen_id))
-        session.delete(umbuchung)
-    else:
-        verknuepft = session.scalars(
-            select(UmsatzVerknuepfung).where(UmsatzVerknuepfung.umsatz_id == zeile.id)
-        ).all()
-        if not verknuepft:
-            return False
-        for eintrag in verknuepft:
-            session.delete(eintrag)
-    session.flush()
-    for z in betroffen:
-        konto = session.get_one(Bankkonto, z.bankkonto_id)
-        _buche_neu(session, z, buche_haushalt(session, konto, z.buchungstag, z.betrag))
-    session.flush()
-    return True
-
-
 # --- Lesen ------------------------------------------------------------------------------------
 
 
 def zuordnungen(
     blick: Blick, umsaetze: Collection[tuple[uuid.UUID, Decimal]]
 ) -> dict[uuid.UUID, Zuordnungsdaten]:
-    """Verknüpfungen und Umbuchungen der genannten Umsätze (ID, Betrag); wer fehlt, hat keine."""
+    """Verknüpfungen, Umbuchungen und Umschichtungen der genannten Umsätze (ID, Betrag); wer fehlt,
+    hat keine."""
     session = blick.session
     ids = [umsatz_id for umsatz_id, _ in umsaetze]
     ergebnis = _umbuchungen(blick, ids)
+    for umsatz_id in session.scalars(
+        select(UmsatzZeile.id).where(UmsatzZeile.id.in_(ids), UmsatzZeile.umgeschichtet.is_(True))
+    ):
+        ergebnis[umsatz_id] = Zuordnungsdaten(Zugehoerigkeit.UMSCHICHTUNG)
     storno = aliased(Buchung)
     zeilen = session.execute(
         select(

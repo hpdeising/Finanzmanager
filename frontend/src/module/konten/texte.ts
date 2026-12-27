@@ -32,6 +32,54 @@ export const NICHT_LESBAR = "nicht lesbar";
 
 export const kontoname = (konto: Konto | undefined) => konto?.name ?? NICHT_LESBAR;
 
+/** "Erspartes: Urlaub" für einen Topf, sonst der Name des Kontos. */
+export function kontotitel(konten: Konto[], id: string | null | undefined): string {
+  const konto = konten.find((k) => k.id === id);
+  return konto?.topf
+    ? `${kontoname(konten.find((k) => k.id === konto.hauptkonto_id))}: ${kontoname(konto)}`
+    : kontoname(konto);
+}
+
+/** Kontostand, wie ihn die Bank nennt: mit dem Geld in Töpfen. */
+export const kontostand = (konto: Konto) => konto.stand_mit_toepfen ?? konto.stand;
+
+/** Töpfe eines Kontos in der Reihenfolge der Liste. */
+export const toepfeVon = (konten: Konto[], kontoId: string) =>
+  konten.filter((k) => k.topf && k.hauptkonto_id === kontoId);
+
+export const umsatzzahl = (anzahl: number) =>
+  anzahl === 1 ? "1 Umsatz" : `${anzahl.toLocaleString("de-DE")} Umsätze`;
+
+export const NICHT_ZUGEORDNET = "Noch nicht zugeordnet";
+
+/** Einordnung ohne Kategorie (Fachkonzept Kap. 5.10): Name und Wert in einer Auswahl. */
+export const UMSCHICHTUNG = "Umschichtung";
+export const UMSCHICHTUNG_WERT = "umschichtung";
+export const UMSCHICHTUNG_HINWEIS =
+  "Eine Umschichtung ist weder Einnahme noch Ausgabe, etwa Geld für ein Konto, das hier nicht geführt wird.";
+
+/** Wohin sich diese Umsätze verschieben lassen: zwischen einem eigenen Konto und seinen Töpfen. */
+export function verschiebeziele(konten: Konto[], umsaetze: Umsatz[]): [string, string][] {
+  const gruppen = new Set(
+    umsaetze.map((u) => {
+      const konto = konten.find((k) => k.id === u.bankkonto_id);
+      return konto?.topf ? konto.hauptkonto_id : konto?.id;
+    }),
+  );
+  const [id] = gruppen;
+  if (gruppen.size !== 1 || !id) return [];
+  const toepfe = toepfeVon(konten, id);
+  if (toepfe.length === 0) return [];
+  const schonDort = new Set(umsaetze.map((u) => u.bankkonto_id));
+  return beschreibbar(konten)
+    .filter((k) => k.id === id || toepfe.includes(k))
+    .filter((k) => schonDort.size > 1 || !schonDort.has(k.id))
+    .map((k) => [k.id, k.topf ? kontoname(k) : NICHT_ZUGEORDNET]);
+}
+
+export const verschiebbar = (konten: Konto[], u: Umsatz) =>
+  u.eigen && u.stand === "gebucht" && verschiebeziele(konten, [u]).length > 0;
+
 export { paare } from "../../kern/formular";
 
 /** "1 € = 1,08 USD" */

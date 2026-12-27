@@ -11,7 +11,7 @@ Die Datei wird mit ``defusedxml`` gelesen: keine Entitäten, keine externen Verw
 """
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from xml.etree.ElementTree import Element, ParseError
@@ -21,6 +21,7 @@ from defusedxml.ElementTree import fromstring
 
 from app.kern.geld import betrag as kanonischer_betrag
 from app.kern.geld import ist_waehrung
+from app.kern.import_.konto import Kontokennung
 from app.kern.import_.umsatz import ImportUngueltigError, Richtung, Umsatz, iban_normiert
 
 
@@ -32,6 +33,8 @@ class Schlusssaldo:
     betrag: Decimal
     waehrung: str | None = None
     """``None``, wenn die Datei keine Währung nennt."""
+    konto: Kontokennung = field(default_factory=Kontokennung)
+    """Konto, dessen Stand es ist (E-78)."""
 
 
 def lies_camt053(daten: bytes) -> list[Umsatz]:
@@ -41,26 +44,25 @@ def lies_camt053(daten: bytes) -> list[Umsatz]:
         ImportUngueltigError: wenn die Datei kein lesbarer Auszug ist, Entitäten enthält oder
             einem Betrag eine bekannte Währung fehlt.
     """
-    auszuege = _auszuege(daten)
     umsaetze: list[Umsatz] = []
-    for nummer, eintrag in enumerate(
-        (e for auszug in auszuege for e in _kinder(auszug, "Ntry")), start=1
-    ):
+    eintraege = ((_konto(a), e) for a in _auszuege(daten) for e in _kinder(a, "Ntry"))
+    for nummer, (konto, eintrag) in enumerate(eintraege, start=1):
         if _status(eintrag) != "BOOK":
             continue
-        umsaetze.extend(_umsaetze(eintrag, nummer))
+        umsaetze.extend(_umsaetze(eintrag, nummer, konto))
     return umsaetze
 
 
-def lies_schlusssaldo(daten: bytes) -> Schlusssaldo | None:
-    """Schlusssaldo (``CLBD``) eines CAMT.053-Auszugs; ``None``, wenn keiner darin steht.
+def lies_schlusssalden(daten: bytes) -> list[Schlusssaldo]:
+    """Schlusssalden (``CLBD``) eines CAMT.053-Auszugs, je Konto höchstens einer (E-78).
 
-    Bei mehreren Auszügen zählt der mit dem jüngsten Tag, bei gleichem Tag der letzte.
+    Bei mehreren Auszügen desselben Kontos zählt der mit dem jüngsten Tag, bei gleichem Tag der
+    letzte.
 
     Raises:
         ImportUngueltigError: wie ``lies_camt053``, auch bei einem Saldo ohne Tag oder Richtung.
     """
-    gefunden: Schlusssaldo | None = None
+    gefunden: dict[Kontokennung, Schlusssaldo] = {}
     for auszug in _auszuege(daten):
         for nummer, stand in enumerate(_kinder(auszug, "Bal"), start=1):
             if _text(_pfad(stand, "Tp", "CdOrPrtry", "Cd")) != "CLBD":
@@ -71,9 +73,20 @@ def lies_schlusssaldo(daten: bytes) -> Schlusssaldo | None:
                 msg = "Dem Schlusssaldo fehlt der Tag oder die Angabe Soll oder Haben."
                 raise ImportUngueltigError(msg)
             betrag, waehrung = _betrag(_kind(stand, "Amt"), nummer, saldo=True)
-            if gefunden is None or tag >= gefunden.tag:
-                gefunden = Schlusssaldo(tag, betrag if richtung == "CRDT" else -betrag, waehrung)
-    return gefunden
+            konto = replace(_konto(auszug), waehrung=waehrung)
+            if konto not in gefunden or tag >= gefunden[konto].tag:
+                gefunden[konto] = Schlusssaldo(
+                    tag, betrag if richtung == "CRDT" else -betrag, waehrung, konto
+                )
+    return list(gefunden.values())
+
+
+def _konto(auszug: Element) -> Kontokennung:
+    """Konto des Auszugs, noch ohne Währung: Die steht an jedem Betrag."""
+    kennung = _pfad(auszug, "Acct", "Id")
+    iban = iban_normiert(_text(_pfad(kennung, "IBAN")))
+    nummer = " ".join(_text(_pfad(kennung, "Othr", "Id")).split()) or None
+    return Kontokennung(iban=iban, nummer=None if iban else nummer)
 
 
 def _auszuege(daten: bytes) -> list[Element]:
@@ -89,7 +102,7 @@ def _auszuege(daten: bytes) -> list[Element]:
     return auszuege
 
 
-def _umsaetze(eintrag: Element, nummer: int) -> list[Umsatz]:
+def _umsaetze(eintrag: Element, nummer: int, konto: Kontokennung) -> list[Umsatz]:
     richtung = {"DBIT": Richtung.BELASTUNG, "CRDT": Richtung.GUTSCHRIFT}.get(
         _text(_kind(eintrag, "CdtDbtInd"))
     )
@@ -124,6 +137,7 @@ def _umsaetze(eintrag: Element, nummer: int) -> list[Umsatz]:
             verwendungszweck=_zweck(tx),
             rueckbuchung=rueckbuchung,
             waehrung=waehrung,
+            konto=replace(konto, waehrung=waehrung),
         )
         for tx, betrag in details_mit_betrag
     ]

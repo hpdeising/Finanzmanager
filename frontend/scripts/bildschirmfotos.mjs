@@ -37,8 +37,10 @@
 // Posten der Vorschau, rechnet ab dem Bestand des Kontos und fotografiert Vorschau, Grundlagen,
 // Posten und „Was wäre, wenn“. Danach legt es ein Konto in Dollar an (E-77), trägt einen eigenen
 // Wechselkurs ein, damit nichts zur EZB geht, liest einen Auszug in Dollar ein, verbindet einen
-// Umtausch mit Gebühr und fotografiert Hinweis, Konten, Umtausch, Wechselkurse und die Meldung zu
-// einer Datei in falscher Währung. Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
+// Umtausch mit Gebühr und fotografiert Hinweis, Konten, Umtausch, Wechselkurse und den Vorschlag
+// zu einer Datei in anderer Währung. Danach liest es ohne gewähltes Konto zwei erfundene Auszüge von
+// Revolut mit mehreren Konten und Töpfen ein (E-78) und fotografiert Erkennung, Vorschau, Zuordnen,
+// die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
 // Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es ein Depot an,
 // liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs, Einbuchung und Sparplan ein und
 // fotografiert dessen Seiten. Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
@@ -588,10 +590,10 @@ function kontoauszug(
 }
 
 /** Datei wählen und zur Vorschau gehen (E-76). */
-async function zurVorschau(seite, inhalt) {
+async function zurVorschau(seite, inhalt, name = DATEINAME) {
   await seite.locator("#a-datei").setInputFiles({
-    name: DATEINAME,
-    mimeType: "application/xml",
+    name,
+    mimeType: name.endsWith(".csv") ? "text/csv" : "application/xml",
     buffer: inhalt,
   });
   await seite.getByRole("button", { name: "Weiter zur Vorschau" }).click();
@@ -625,7 +627,7 @@ async function kontenAblauf(browser) {
     if (angelegt) await seite.keyboard.press("Escape");
     else await dialog.getByRole("button", { name: "Speichern" }).click();
     await dialog.waitFor({ state: "detached" });
-    await seite.getByRole("link", { name: /^Kontoauszug einlesen/ }).first().click();
+    await seite.getByRole("link", { name: /^Kontoauszug einlesen für/ }).first().click();
     await zurVorschau(seite, kontoauszug(...MIT_FRAGE));
     await seite.getByText(/Das sind .* Unterschied\./).waitFor();
     await foto(seite, groesse, "konten-vorschau-frage");
@@ -717,7 +719,7 @@ async function haushaltsAblauf(browser) {
       await seite.getByRole("heading", { name: "1 Vorschlag" }).waitFor();
       await oeffne(seite, `${ADRESSE}/#/konten/kategorien`, "Konten");
       await seite.getByRole("button", { name: "Alle Regeln anwenden" }).click();
-      await seite.getByText("1 Umsatz hat jetzt eine Kategorie.").waitFor();
+      await seite.getByText("1 Umsatz ist jetzt eingeordnet.").waitFor();
     }
     await oeffne(seite, `${ADRESSE}/#/konten/zuordnen`, "Konten");
     await seite.getByRole("button", { name: "Zahlung übernehmen" }).waitFor();
@@ -867,7 +869,7 @@ const REISEKASSE = {
 
 /**
  * Konto in fremder Währung (Fachkonzept Kap. 5.9, E-77): Hinweis vor dem ersten Laden, eigener
- * Kurs, Auszug in falscher und in richtiger Währung, Umtausch mit Gebühr. Bei der EZB lädt dabei
+ * Kurs, Auszug beim falschen und beim richtigen Konto, Umtausch mit Gebühr. Bei der EZB lädt dabei
  * niemand; die Zustimmung bildet erst das letzte Foto nach, nur im Browser.
  */
 async function fremdwaehrungAblauf(browser) {
@@ -881,9 +883,7 @@ async function fremdwaehrungAblauf(browser) {
     const zumAuszug = async (name) => {
       await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
       await seite
-        .locator("li")
-        .filter({ has: seite.getByRole("link", { name, exact: true }) })
-        .getByRole("link", { name: /^Kontoauszug einlesen/ })
+        .getByRole("link", { name: `Kontoauszug einlesen für ${name}`, exact: true })
         .click();
     };
     if (!angelegt) {
@@ -918,18 +918,11 @@ async function fremdwaehrungAblauf(browser) {
     await foto(seite, groesse, "waehrung-kurse");
 
     await zumAuszug("Nebenkonto");
-    await seite.locator("#a-datei").setInputFiles({
-      name: DATEINAME,
-      mimeType: "application/xml",
-      buffer: inDollar,
-    });
-    // Der Server lehnt mit 409 ab; das meldet auch die Konsole des Browsers.
-    const vorher = konsole.length;
-    await seite.getByRole("button", { name: "Weiter zur Vorschau" }).click();
-    await seite.getByRole("button", { name: "Konto in USD anlegen" }).waitFor();
-    await foto(seite, groesse, "waehrung-falsches-konto");
-    konsole.splice(vorher);
-    await seite.getByRole("link", { name: `In „${REISEKASSE.name}“ einlesen` }).click();
+    await zurVorschau(seite, inDollar);
+    // Zuerst ein neues Unterkonto; nach dem Einlesen erkennt das Programm die Umsätze wieder.
+    await seite.getByText(angelegt ? "Vorschlag" : /wird Unterkonto von „Nebenkonto“/).waitFor();
+    await foto(seite, groesse, "waehrung-anderes-konto");
+    await zumAuszug(REISEKASSE.name);
     await seite.getByRole("heading", { name: `Kontoauszug einlesen: ${REISEKASSE.name}` }).waitFor();
     await zurVorschau(seite, inDollar);
     await foto(seite, groesse, "waehrung-vorschau");
@@ -976,6 +969,136 @@ async function fremdwaehrungAblauf(browser) {
     await foto(seite, groesse, "waehrung-konten");
     for (const text of konsole) {
       melde(`Konsole bei fremder Währung (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Umsätze eines Auszugs von Revolut: Tag, Art, Produkt, Beschreibung, Betrag, Gebühr, Währung. */
+const TOPFUMSAETZE = [
+  [-60, "Einzahlung", "Giro", "Aufladung", 80000, 0, "EUR"],
+  [-58, "Kartenbezahlung", "Giro", "Museum Beispiel", -1850, 0, "EUR"],
+  [-55, "Transfer", "Giro", "Um EUR Urlaub an der See von EUR einzustecken", -15000, 0, "EUR"],
+  [-55, "Transfer", "Erspartes", "Um EUR Urlaub an der See von EUR einzustecken", 15000, 0, "EUR"],
+  [-54, "Transfer", "Giro", "Um EUR Notgroschen von EUR einzustecken", -20000, 0, "EUR"],
+  [-54, "Transfer", "Erspartes", "Um EUR Notgroschen von EUR einzustecken", 20000, 0, "EUR"],
+  [-40, "Umtausch", "Giro", "Umgetauscht in USD", -10000, 0, "EUR"],
+  [-40, "Umtausch", "Giro", "Umgetauscht in USD", 10825, 0, "USD"],
+  [-35, "Kartenbezahlung", "Giro", "Diner Muster", -2140, 0, "USD"],
+  [-30, "Geldautomat:", "Giro", "Geldautomat: Musterbank", -5000, 200, "EUR"],
+  [-20, "Transfer", "Giro", "Auf Anlagekonto", -7500, 0, "EUR"],
+];
+const TOPFUMSAETZE_SPAETER = [
+  [-10, "Transfer", "Erspartes", "Auszahlung bei Pocket", -2500, 0, "EUR"],
+  [-10, "Transfer", "Giro", "Auszahlung bei Pocket", 2500, 0, "EUR"],
+  [-8, "Transfer", "Erspartes", "Auszahlung bei Pocket", -1000, 0, "EUR"],
+  [-8, "Transfer", "Giro", "Auszahlung bei Pocket", 1000, 0, "EUR"],
+  [-5, "Transfer", "Giro", "Um EUR Neues Rad von EUR einzustecken", -4000, 0, "EUR"],
+  [-5, "Transfer", "Erspartes", "Um EUR Neues Rad von EUR einzustecken", 4000, 0, "EUR"],
+];
+
+/** Erfundener Kontoauszug im Aufbau der Vorlage „Revolut“; Beträge stehen oben in Cent. */
+function topfauszug(umsaetze) {
+  const cent = (n) => `${n < 0 ? "-" : ""}${Math.trunc(Math.abs(n) / 100)}.${String(Math.abs(n) % 100).padStart(2, "0")}`;
+  const staende = new Map();
+  const zeilen = umsaetze.map(([tage, art, produkt, text, betrag, gebuehr, waehrung]) => {
+    const konto = `${produkt} ${waehrung}`;
+    staende.set(konto, (staende.get(konto) ?? 0) + betrag - gebuehr);
+    const zeit = `${tagAb(tage)} 09:15:00`;
+    return [art, produkt, zeit, zeit, text, cent(betrag), cent(gebuehr), waehrung, "ABGESCHLOSSEN", cent(staende.get(konto))].join(",");
+  });
+  const kopf =
+    "Art,Produkt,Datum des Beginns,Datum des Abschlusses,Beschreibung,Betrag,Gebühr,Währung,Status,Kontostand";
+  return Buffer.from([kopf, ...zeilen].join("\n"));
+}
+
+/**
+ * Konten und Töpfe aus einer Datei erkennen (Fachkonzept Kap. 5.10, E-78): Vorlage „Revolut“ ohne
+ * gewähltes Konto, ein Topf mit anderem Namen, Auszahlungen ohne Topfnamen, die gegliederte
+ * Übersicht, Stände der Töpfe und eine Umschichtung. Eingelesen wird nur im ersten Durchgang.
+ */
+async function unterkontenAblauf(browser) {
+  let angelegt = false;
+  const AUSZUG = "kontoauszug.csv";
+  const alles = [...TOPFUMSAETZE, ...TOPFUMSAETZE_SPAETER];
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    const dialog = seite.locator("dialog[open]");
+    const geschlossen = () => dialog.waitFor({ state: "detached" });
+    const einlesen = async () => {
+      await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
+      await seite.getByText(/^Der Auszug ist eingelesen/).waitFor();
+    };
+    const inAllenGroessen = async (name) => {
+      for (const g of GROESSEN) {
+        await seite.setViewportSize({ width: g.width, height: g.height });
+        await foto(seite, g, name);
+      }
+      await seite.setViewportSize({ width: groesse.width, height: groesse.height });
+    };
+    if (!angelegt) {
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await seite.getByRole("link", { name: "Kontoauszug einlesen", exact: true }).click();
+      await seite.locator("#a-datei").setInputFiles({
+        name: AUSZUG,
+        mimeType: "text/csv",
+        buffer: topfauszug(TOPFUMSAETZE),
+      });
+      await seite.getByText(/Du ordnest keine Spalten zu/).waitFor();
+      await inAllenGroessen("unterkonten-erkannt");
+      await zurVorschau(seite, topfauszug(TOPFUMSAETZE), AUSZUG);
+      await inAllenGroessen("unterkonten-vorschau");
+      await seite.getByRole("button", { name: "Ändern: Notgroschen" }).click();
+      await dialog.getByLabel("Name").fill("Eiserne Reserve");
+      await inAllenGroessen("unterkonten-topf-aendern");
+      await dialog.getByRole("button", { name: "Übernehmen" }).click();
+      await geschlossen();
+      await seite.getByRole("button", { name: "Ändern: Eiserne Reserve" }).waitFor();
+      await einlesen();
+      await inAllenGroessen("unterkonten-eingelesen");
+      await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
+      await zurVorschau(seite, topfauszug(alles), AUSZUG);
+      await seite.getByText("2 Umsätze passen zu keinem Topf eindeutig").click();
+      await seite.getByLabel(/^Auswählen: Zeile/).first().check();
+      for (const g of GROESSEN) {
+        await seite.setViewportSize({ width: g.width, height: g.height });
+        await seite.getByText("Auszahlung bei Pocket").first().scrollIntoViewIfNeeded();
+        await foto(seite, g, "unterkonten-zuordnen", { fullPage: false });
+      }
+      await seite.setViewportSize({ width: groesse.width, height: groesse.height });
+      const wahl = seite.getByRole("form", { name: /^Ausgewählte Umsätze/ });
+      await wahl.getByRole("combobox").selectOption({ label: "Eiserne Reserve" });
+      await wahl.getByRole("button", { name: "Übernehmen" }).click();
+      await seite.getByText("1 Umsatz passt zu keinem Topf eindeutig").waitFor();
+      await einlesen();
+      angelegt = true;
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    await seite.getByRole("link", { name: "Neues Rad", exact: true }).waitFor();
+    await foto(seite, groesse, "unterkonten-konten");
+    await seite.getByRole("button", { name: /^Töpfe: .*Erspartes/ }).click();
+    await dialog.getByRole("form", { name: "Stände angeben" }).waitFor();
+    await foto(seite, groesse, "unterkonten-toepfe");
+    await seite.keyboard.press("Escape");
+    await geschlossen();
+    await oeffne(seite, `${ADRESSE}/#/konten/umsaetze`, "Konten");
+    await seite.getByRole("searchbox", { name: "Suchen" }).fill("Anlagekonto");
+    await seite.getByText(/^1 Umsatz/).waitFor();
+    const zeile = seite.locator("li.fm-zeile").filter({ hasText: "Auf Anlagekonto" });
+    if (groesse === GROESSEN[0]) {
+      await zeile.getByRole("combobox").selectOption({ label: "Umschichtung" });
+      await zeile.getByRole("button", { name: /immer verwenden$/ }).click();
+      await dialog.getByLabel("Enthält").waitFor();
+      await inAllenGroessen("unterkonten-umschichtung-regel");
+      await seite.keyboard.press("Escape");
+      await geschlossen();
+    }
+    await seite.getByRole("button", { name: "Auf Anlagekonto", exact: true }).click();
+    await dialog.waitFor();
+    await foto(seite, groesse, "unterkonten-umschichtung");
+    for (const text of konsole) {
+      melde(`Konsole bei den Unterkonten (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -1513,13 +1636,11 @@ async function vieleUmsaetzeAblauf(browser) {
     const liesEin = async (name, umsaetze) => {
       await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
       await seite
-        .locator("li")
-        .filter({ has: seite.getByRole("link", { name, exact: true }) })
-        .getByRole("link", { name: /^Kontoauszug einlesen/ })
+        .getByRole("link", { name: `Kontoauszug einlesen für ${name}`, exact: true })
         .click();
       await zurVorschau(seite, kontoauszug(umsaetze, "0.00"));
       await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
-      await seite.getByText("Der Auszug ist eingelesen.").waitFor();
+      await seite.getByText(/^Der Auszug ist eingelesen/).waitFor();
       await ruhig(seite);
     };
     if (!angelegt) {
@@ -3563,6 +3684,7 @@ async function alleSeiten(browser) {
   await haushaltsAblauf(browser);
   await vorschauAblauf(browser);
   await fremdwaehrungAblauf(browser);
+  await unterkontenAblauf(browser);
   await forderungenAblauf(browser);
   await depotAblauf(browser);
   await kursabrufAblauf(browser);

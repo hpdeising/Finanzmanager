@@ -52,7 +52,7 @@ describe("Kategorien", () => {
     const zeile = (await screen.findByText(/enthält „Stadtwerke“/)).closest("li")!;
     expect(await barrieren(container)).toEqual([]);
     fireEvent.click(within(zeile).getByRole("button", { name: "Auf 2 Umsätze anwenden" }));
-    expect(await screen.findByText("2 Umsätze haben jetzt eine Kategorie.")).toBeTruthy();
+    expect(await screen.findByText("2 Umsätze sind jetzt eingeordnet.")).toBeTruthy();
     expect(await koerper(attrappe, "POST", "/api/konten/regeln/anwendung")).toEqual([
       { regel_id: REGEL.id },
     ]);
