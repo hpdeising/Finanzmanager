@@ -39,6 +39,11 @@ HEAD: Final = "0057"
 TEST_ADMIN_URL_VARIABLE: Final = "FINANZMANAGER_TEST_ADMIN_DATABASE_URL"
 PRAEFIX: Final = "fm_test_"
 MINDESTVERSION: Final = 180000
+# Rollen gelten für den ganzen Cluster: Ein neues Passwort je Datenbank sperrte alle früher
+# angelegten Testdatenbanken aus, die noch keine Verbindung offen haben. Deshalb einmal je
+# Testlauf (Prozess) gewürfelt.
+OWNER_PASSWORT: Final = secrets.token_urlsafe(24)
+APP_PASSWORT: Final = secrets.token_urlsafe(24)
 
 # --- Hypothesis-Profile für Property-Tests mit Datenbank ---------------------------
 # Die CI begrenzt die Beispielzahl, damit der Job unter etwa fünf Minuten bleibt; lokal
@@ -127,18 +132,19 @@ def migriere(url: URL, ziel: str = "head") -> None:
 def neue_testdatenbank(admin_url: URL, *, migrieren: bool = True) -> Generator[Sitzungsdatenbank]:
     """Rollen und Datenbank per Bootstrap anlegen, migrieren und am Ende löschen.
 
+    Alle Testdatenbanken eines Testlaufs teilen sich die Passwörter der Rollen. Deshalb ist
+    die Reihenfolge der Tests gleichgültig.
+
     Die Datenbank bekommt absichtlich die Zeitzone Europe/Berlin. So prüfen die Tests,
     dass die Engine Zeitstempel trotzdem in UTC liefert.
     """
     pruefe_cluster(admin_url)
     name = f"{PRAEFIX}{secrets.token_hex(6)}"
-    owner_passwort = secrets.token_urlsafe(24)
-    app_passwort = secrets.token_urlsafe(24)
     richte_datenbank_ein(
         admin_url,
         datenbank=name,
-        owner_passwort=owner_passwort,
-        app_passwort=app_passwort,
+        owner_passwort=OWNER_PASSWORT,
+        app_passwort=APP_PASSWORT,
     )
     admin = create_engine(admin_url, isolation_level="AUTOCOMMIT", hide_parameters=True)
     try:
@@ -147,8 +153,8 @@ def neue_testdatenbank(admin_url: URL, *, migrieren: bool = True) -> Generator[S
         datenbank = Sitzungsdatenbank(
             name=name,
             admin_url=admin_url.set(database=name),
-            owner_url=admin_url.set(username=OWNER_ROLE, password=owner_passwort, database=name),
-            app_url=admin_url.set(username=APP_ROLE, password=app_passwort, database=name),
+            owner_url=admin_url.set(username=OWNER_ROLE, password=OWNER_PASSWORT, database=name),
+            app_url=admin_url.set(username=APP_ROLE, password=APP_PASSWORT, database=name),
         )
         if migrieren:
             migriere(datenbank.owner_url)
