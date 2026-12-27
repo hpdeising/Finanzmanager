@@ -227,24 +227,30 @@ def uebernimm_umsatz(
             oder die genannte Zahlung nicht zu ihr gehört.
     """
     if not _ist_eingang(umsatz):
-        msg = "Nur eine Gutschrift ist eine Zahlung auf eine eigene Forderung."
+        msg = (
+            "Dieser Umsatz ist ein Ausgang. Nur ein Eingang kann eine Zahlung auf eine eigene "
+            "Forderung sein; wähle einen anderen Umsatz."
+        )
         raise ZuordnungUngueltigError(msg)
     if len({t.ziel for t in teile}) != len(teile):
-        msg = "Jede Forderung steht höchstens einmal in der Zuordnung."
+        msg = "Eine Forderung steht doppelt in der Zuordnung. Fasse ihre Beträge zusammen."
         raise ZuordnungUngueltigError(msg)
     eigene = {str(i.id): i for i in _geltende(blick)}
     buchungen: list[uuid.UUID] = []
     for teil in teile:
         inhalt = eigene.get(teil.ziel)
         if inhalt is None:
-            msg = "Diese Forderung gibt es nicht."
+            msg = "Diese Forderung gibt es nicht mehr. Lade die Seite neu."
             raise ZielUnbekanntError(msg)
         if teil.buchung_id is not None:
             if not any(
                 e.buchung_id == teil.buchung_id and not e.storniert and e.betrag == teil.betrag
                 for e in inhalt.ereignisse
             ):
-                msg = "Diese Zahlung hat die Forderung nicht, oder ihr Betrag ist ein anderer."
+                msg = (
+                    "Diese Zahlung hat die Forderung nicht, oder ihr Betrag ist ein anderer. "
+                    "Lade die Seite neu und wähle noch einmal."
+                )
                 raise ZuordnungUngueltigError(msg)
             buchungen.append(teil.buchung_id)
             continue
@@ -256,7 +262,7 @@ def uebernimm_umsatz(
                 zahlung=Zahlung(umsatz.buchungstag, teil.betrag),
             )
         except (NichtMoeglichError, UnbekanntError) as fehler:
-            msg = "Diese Forderung nimmt keine Zahlung an."
+            msg = "Diese Forderung ist geschlossen und nimmt keine Zahlung an. Wähle eine andere."
             raise ZuordnungUngueltigError(msg) from fehler
         buchungen.append(buchung_id)
     return buchungen

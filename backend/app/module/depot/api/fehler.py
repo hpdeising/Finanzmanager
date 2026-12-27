@@ -21,7 +21,10 @@ def fachfehler() -> Generator[None]:
     try:
         yield
     except UnbekanntError as fehler:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.") from fehler
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "Nicht gefunden. Lade die Seite neu.",
+        ) from fehler
     except (NichtMoeglichError, TextNichtLesbarError, LedgerError) as fehler:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
     except EingabeUngueltigError as fehler:

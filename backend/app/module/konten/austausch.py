@@ -29,21 +29,32 @@ def lage(blick: Blick, stichtag: date) -> Lage | None:
     konten = _konten(blick, stichtag)
     if not konten:
         return None
-    dubletten = sum(k.moegliche_dubletten for k in konten)
-    hinweis = None
-    if dubletten:
-        hinweis = (
+    hinweise: list[str] = []
+    if dubletten := sum(k.moegliche_dubletten for k in konten):
+        hinweise.append(
             "1 mögliche Dublette zählt nicht mit"
             if dubletten == 1
             else f"{dubletten} mögliche Dubletten zählen nicht mit"
         )
-    return Lage(sum((k.stand for k in konten), Decimal(0)), hinweis)
+    if ohne := sum(k.bekannt_am is None for k in konten):
+        hinweise.append(
+            "bei 1 Konto fehlt der Kontostand"
+            if ohne == 1
+            else f"bei {ohne} Konten fehlt der Kontostand"
+        )
+    return Lage(sum((k.stand for k in konten), Decimal(0)), ", ".join(hinweise) or None)
+
+
+def _bezeichnung(konto: Kontodaten) -> str:
+    """Ohne angegebenen Stand steht das dabei: Der Startbestand stimmt sonst unbemerkt nicht."""
+    name = konto.name or OHNE_NAMEN
+    return name if konto.bekannt_am is not None else f"{name} (Kontostand nicht angegeben)"
 
 
 def geldbestaende(blick: Blick, stichtag: date) -> tuple[Geldbestand, ...]:
     """Je offenem Konto ein Bestand, aus dem die Liquidität ihren Startbestand wählt (E-69)."""
     return tuple(
-        Geldbestand(str(k.id), k.name or OHNE_NAMEN, k.stand)
+        Geldbestand(str(k.id), _bezeichnung(k), k.stand)
         for k in _konten(blick, stichtag)
         if k.geschlossen_am is None
     )

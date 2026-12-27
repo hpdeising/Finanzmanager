@@ -361,7 +361,7 @@ def test_unbekannte_quelle(client: TestClient) -> None:
 def test_jede_aenderung_ist_storno_und_neubuchung(umgebung: Umgebung, client: TestClient) -> None:
     """CLAUDE.md, Buchungen: Bestehende Buchungen bleiben unverändert."""
     akte_id = neue_akte(client)
-    ziel = neuer_umsatz(client, neues_konto(client, anfangsbestand="0.00"), "-50.00")
+    ziel = neuer_umsatz(client, neues_konto(client, bekannter_stand="0.00"), "-50.00")
 
     def arten() -> list[str]:
         with umgebung.fabrik() as session:

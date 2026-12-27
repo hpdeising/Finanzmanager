@@ -38,7 +38,10 @@ router = APIRouter(prefix=PFAD, tags=["depot"], dependencies=[Depends(ohne_zwisc
 
 def _daten(eingabe: AuszugDatei | AuszugErkennen) -> bytes:
     if len(eingabe.datei) > DATEI_HOECHSTENS:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 5 MiB.")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            ("Die Datei ist größer als 5 MiB. Teile den Zeitraum auf mehrere Dateien auf."),
+        )
     return eingabe.datei
 
 

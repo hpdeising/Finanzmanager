@@ -216,6 +216,49 @@
         "title": "AbsenderAusgabe",
         "type": "object"
       },
+      "AbweichungAusgabe": {
+        "description": "Erster Tag, an dem ein Saldo der Datei nicht zum berechneten Stand passt.",
+        "properties": {
+          "berechnet": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Berechnet",
+            "type": "string"
+          },
+          "differenz": {
+            "description": "Laut Datei minus berechnet.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Differenz",
+            "type": "string"
+          },
+          "laut_datei": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Laut Datei",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "laut_datei",
+          "berechnet",
+          "differenz"
+        ],
+        "title": "AbweichungAusgabe",
+        "type": "object"
+      },
       "AkteEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -982,6 +1025,16 @@
           "individuell"
         ],
         "title": "Anrechnungsregel",
+        "type": "string"
+      },
+      "Antwort": {
+        "description": "Woher die Antwort kommt, ob Umsätze am Tag des bekannten Stands darin enthalten sind.",
+        "enum": [
+          "offen",
+          "person",
+          "datei"
+        ],
+        "title": "Antwort",
         "type": "string"
       },
       "AufgabeAusgabe": {
@@ -2075,6 +2128,7 @@
             "type": "string"
           },
           "anfangsbestand": {
+            "description": "Berechnet, am Anfang von ``anfang_am``.",
             "examples": [
               "125.30"
             ],
@@ -2095,6 +2149,39 @@
               }
             ],
             "title": "Bank"
+          },
+          "bekannt_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bekannt Am"
+          },
+          "bekannt_offen": {
+            "description": "An diesem Tag konnten nach der Angabe noch Umsätze folgen.",
+            "title": "Bekannt Offen",
+            "type": "boolean"
+          },
+          "bekannter_stand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stand am Ende des Tages ``bekannt_am``; null, wenn die Person keinen angab.",
+            "title": "Bekannter Stand"
           },
           "eigen": {
             "description": "Das Konto gehört der Person; nur dann darf sie es ändern.",
@@ -2183,6 +2270,9 @@
           "bank",
           "iban",
           "nicht_lesbar",
+          "bekannter_stand",
+          "bekannt_am",
+          "bekannt_offen",
           "anfangsbestand",
           "anfang_am",
           "sichtbar",
@@ -2199,20 +2289,6 @@
         "additionalProperties": false,
         "description": "Alle Angaben eines Kontos. Name, Bank und IBAN werden mit dem DEK verschlüsselt.",
         "properties": {
-          "anfang_am": {
-            "format": "date",
-            "title": "Anfang Am",
-            "type": "string"
-          },
-          "anfangsbestand": {
-            "description": "Stand am Anfang des Tages ``anfang_am``; ein offener Betrag ist negativ.",
-            "examples": [
-              "125.30"
-            ],
-            "pattern": "^-?\\d+(\\.\\d+)?$",
-            "title": "Anfangsbestand",
-            "type": "string"
-          },
           "art": {
             "$ref": "#/components/schemas/Kontotyp"
           },
@@ -2227,6 +2303,34 @@
               }
             ],
             "title": "Bank"
+          },
+          "bekannt_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bekannt Am"
+          },
+          "bekannter_stand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stand am Ende des Tages ``bekannt_am``; ein offener Betrag ist negativ. Ohne beide beginnt das Konto mit 0,00 € vor dem ersten Umsatz.",
+            "title": "Bekannter Stand"
           },
           "geschlossen_am": {
             "anyOf": [
@@ -2267,9 +2371,7 @@
         },
         "required": [
           "art",
-          "name",
-          "anfangsbestand",
-          "anfang_am"
+          "name"
         ],
         "title": "BankkontoEingabe",
         "type": "object"
@@ -3479,6 +3581,18 @@
             ],
             "title": "Spalte Gegen Name"
           },
+          "spalte_saldo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stand des Kontos nach jedem Umsatz (E-76).",
+            "title": "Spalte Saldo"
+          },
           "spalte_valuta": {
             "anyOf": [
               {
@@ -3592,6 +3706,18 @@
               }
             ],
             "title": "Spalte Gegen Name"
+          },
+          "spalte_saldo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stand des Kontos nach jedem Umsatz (E-76).",
+            "title": "Spalte Saldo"
           },
           "spalte_valuta": {
             "anyOf": [
@@ -8614,6 +8740,109 @@
         "title": "HerkunftszeileAusgabe",
         "type": "object"
       },
+      "ImportvorschauAusgabe": {
+        "description": "Was das Einlesen dieser Datei ändern würde; gespeichert ist nichts (Kap. 8, E-76).",
+        "properties": {
+          "abweichung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbweichungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bis": {
+            "format": "date",
+            "title": "Bis",
+            "type": "string"
+          },
+          "frage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TagesfrageAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "moegliche_dubletten": {
+            "title": "Moegliche Dubletten",
+            "type": "integer"
+          },
+          "nachher": {
+            "$ref": "#/components/schemas/LagebildAusgabe"
+          },
+          "saldo_hinweis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Warum Salden der Datei nicht zählen.",
+            "title": "Saldo Hinweis"
+          },
+          "schlusssaldo": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schlusssaldo"
+          },
+          "schlusssaldo_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schlusssaldo Am"
+          },
+          "von": {
+            "format": "date",
+            "title": "Von",
+            "type": "string"
+          },
+          "vorher": {
+            "$ref": "#/components/schemas/LagebildAusgabe"
+          },
+          "zeilen": {
+            "title": "Zeilen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "zeilen",
+          "moegliche_dubletten",
+          "von",
+          "bis",
+          "vorher",
+          "nachher",
+          "frage",
+          "schlusssaldo",
+          "schlusssaldo_am",
+          "abweichung",
+          "saldo_hinweis"
+        ],
+        "title": "ImportvorschauAusgabe",
+        "type": "object"
+      },
       "Info": {
         "properties": {
           "lizenz": {
@@ -10038,6 +10267,38 @@
           "kurs"
         ],
         "title": "Kurszuordnung",
+        "type": "object"
+      },
+      "LagebildAusgabe": {
+        "properties": {
+          "anfang_am": {
+            "format": "date",
+            "title": "Anfang Am",
+            "type": "string"
+          },
+          "anfangsbestand": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Anfangsbestand",
+            "type": "string"
+          },
+          "stand_heute": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stand Heute",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anfang_am",
+          "anfangsbestand",
+          "stand_heute"
+        ],
+        "title": "LagebildAusgabe",
         "type": "object"
       },
       "LagezeileAusgabe": {
@@ -13163,6 +13424,35 @@
         "title": "SummeAusgabe",
         "type": "object"
       },
+      "TagesfrageAusgabe": {
+        "description": "Neue Umsätze am Tag des bekannten Stands (Kap. 5.8). Ohne Antwort gelten sie in der\nVorschau als enthalten.",
+        "properties": {
+          "antwort": {
+            "$ref": "#/components/schemas/Antwort"
+          },
+          "enthalten": {
+            "title": "Enthalten",
+            "type": "integer"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "umsaetze": {
+            "title": "Umsaetze",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tag",
+          "umsaetze",
+          "enthalten",
+          "antwort"
+        ],
+        "title": "TagesfrageAusgabe",
+        "type": "object"
+      },
       "Tageszaehlung": {
         "description": "Aktenparameter ``tageszaehlung`` (Kap. 5.1, E-22, E-31, E-34).",
         "enum": [
@@ -13766,6 +14056,18 @@
               }
             ],
             "title": "Gegenueber"
+          },
+          "im_stand_enthalten": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur am Tag des bekannten Stands nötig, wenn an ihm noch Umsätze folgen konnten: War dieser Umsatz im Stand schon enthalten?",
+            "title": "Im Stand Enthalten"
           },
           "notiz": {
             "anyOf": [
@@ -20381,6 +20683,36 @@
               "description": "Nur bei CSV",
               "title": "Profil Id"
             }
+          },
+          {
+            "description": "Antwort auf die Frage der Vorschau zum Tag des bekannten Stands",
+            "in": "query",
+            "name": "im_stand_enthalten",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Antwort auf die Frage der Vorschau zum Tag des bekannten Stands",
+              "title": "Im Stand Enthalten"
+            }
+          },
+          {
+            "description": "Schlusssaldo der Datei als bekannten Stand eintragen",
+            "in": "query",
+            "name": "stand_uebernehmen",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Schlusssaldo der Datei als bekannten Stand eintragen",
+              "title": "Stand Uebernehmen",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -20418,6 +20750,119 @@
           }
         },
         "summary": "Importiere Auszug",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/bankkonten/{konto_id}/importe/vorschau": {
+      "post": {
+        "description": "Was das Einlesen ändern würde: Zeitraum, Beginn, Anfangsbestand, Stand heute und der\nVergleich mit den Salden der Datei. Gespeichert wird nichts.",
+        "operationId": "zeige_importvorschau_api_konten_bankkonten__konto_id__importe_vorschau_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dateiformat",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Format"
+            }
+          },
+          {
+            "description": "Nur bei CSV",
+            "in": "query",
+            "name": "profil_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Nur bei CSV",
+              "title": "Profil Id"
+            }
+          },
+          {
+            "description": "Antwort auf die Frage der Vorschau zum Tag des bekannten Stands",
+            "in": "query",
+            "name": "im_stand_enthalten",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Antwort auf die Frage der Vorschau zum Tag des bekannten Stands",
+              "title": "Im Stand Enthalten"
+            }
+          },
+          {
+            "description": "Schlusssaldo der Datei als bekannten Stand eintragen",
+            "in": "query",
+            "name": "stand_uebernehmen",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Schlusssaldo der Datei als bekannten Stand eintragen",
+              "title": "Stand Uebernehmen",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "title": "Daten",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportvorschauAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Zeige Importvorschau",
         "tags": [
           "konten"
         ]
@@ -20519,6 +20964,43 @@
           }
         },
         "summary": "Bestaetige Die Dubletten",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/importe/{import_id}/stand": {
+      "post": {
+        "description": "Schlusssaldo eines Imports als bekannten Stand des Kontos eintragen (Kap. 8, E-76).",
+        "operationId": "uebernimm_den_stand_api_konten_importe__import_id__stand_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uebernimm Den Stand",
         "tags": [
           "konten"
         ]

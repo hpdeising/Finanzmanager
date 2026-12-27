@@ -29,7 +29,9 @@ export function geprueft(
     gesamt,
     fertig.map((t) => t.betrag ?? ""),
   );
-  if (rest === null || !istNull(rest)) return "Die Teile ergeben nicht den Betrag des Umsatzes.";
+  if (rest === null || !istNull(rest)) {
+    return "Die Teile ergeben nicht den Betrag des Umsatzes. Passe sie an.";
+  }
   return fertig as { ziel: string; betrag: string }[];
 }
 

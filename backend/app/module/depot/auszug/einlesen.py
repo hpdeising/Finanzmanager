@@ -293,7 +293,10 @@ def _gewaehlte(
         if z.zeile.nummer in wahl and z.wertpapier_id is not None
     ]
     if len(ergebnis) != len(auswahl):
-        msg = "Jede gewählte Zeile gehört zur Vorschau und hat ein Wertpapier."
+        msg = (
+            "Eine gewählte Zeile hat kein Wertpapier oder steht nicht mehr in der Vorschau. Sieh "
+            "dir die Vorschau noch einmal an."
+        )
         raise EingabeUngueltigError(msg)
     return ergebnis
 

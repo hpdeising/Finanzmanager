@@ -28,7 +28,8 @@
 // Zum Chat in der Akte (E-66) fotografiert es die Seite „Zugang“ mit eingerichtetem Sprachmodell
 // und ein Gespräch; Einrichtung und Gespräch bildet es nur im Browser nach.
 // Auf der Seite Liquidität erfasst es einen Stand und fotografiert Formular, Liste und die
-// Übersicht mit dem Widget des jüngsten eigenen Stands. Auf den Kontenseiten legt es ein Konto an,
+// Übersicht mit dem Widget des jüngsten eigenen Stands. Auf den Kontenseiten legt es ein Konto mit
+// dem Stand von heute an, zeigt einen Fehler am Feld und die Vorschau vor dem Einlesen (E-76),
 // liest einen erfundenen Kontoauszug zweimal ein, damit mögliche Dubletten entstehen, und
 // fotografiert Konten, Einlesen und Umsätze. Danach entscheidet es die Dubletten, legt eine Regel
 // und ein Budget an, verbindet eine Umbuchung mit einem zweiten Konto und fotografiert Zuordnen,
@@ -530,11 +531,12 @@ async function liquiditaetAblauf(browser) {
   }
 }
 
-/** Erfundenes Konto und Kontoauszug (Fachkonzept E-68); die Tage zählen ab heute. */
+/** Erfundenes Konto und Kontoauszug (Fachkonzept E-68, E-76); die Tage zählen ab heute. */
 const KONTO = {
   name: "Alltagskonto",
   bank: "Musterbank",
-  bestand: "1.250,00",
+  // Stand heute; vor den Umsätzen waren es 1.250,00 €.
+  stand: "2.604,21",
   schlusssaldo: "2604.21",
   umsaetze: [
     [-20, "2100.00", "CRDT", "Beispiel GmbH", "Gehalt"],
@@ -545,6 +547,12 @@ const KONTO = {
     [-3, "25.00", "DBIT", "Muster Versand", "Rate GK-0001"],
   ],
 };
+
+/** Umsatz von heute und ein falscher Saldo: Die Vorschau fragt nach und nennt die Differenz. */
+const MIT_FRAGE = [
+  [...KONTO.umsaetze, [0, "35.00", "DBIT", "Kiosk Muster", "Kartenzahlung 4812"]],
+  "2500.00",
+];
 
 /** Posten der Vorschau: Bezeichnung, Richtung, Betrag, Rhythmus. */
 const POSTEN = [
@@ -572,9 +580,21 @@ function kontoauszug(umsaetze = KONTO.umsaetze, schlusssaldo = KONTO.schlusssald
   );
 }
 
+/** Datei wählen und zur Vorschau gehen (E-76). */
+async function zurVorschau(seite, inhalt) {
+  await seite.locator("#a-datei").setInputFiles({
+    name: DATEINAME,
+    mimeType: "application/xml",
+    buffer: inhalt,
+  });
+  await seite.getByRole("button", { name: "Weiter zur Vorschau" }).click();
+  await seite.getByRole("heading", { name: "Vorschau" }).waitFor();
+}
+
 /**
- * Eigene Konten (Fachkonzept E-68): Konto anlegen, denselben Auszug zweimal einlesen, Umsätze
- * mit möglichen Dubletten und ein Umsatz im Dialog.
+ * Eigene Konten (Fachkonzept E-68, E-76): Konto mit dem Stand von heute anlegen, ein Tag in der
+ * Zukunft, Vorschau vor dem Einlesen, denselben Auszug zweimal einlesen, Umsätze mit möglichen
+ * Dubletten und ein Umsatz im Dialog.
  */
 async function kontenAblauf(browser) {
   let angelegt = false;
@@ -583,30 +603,39 @@ async function kontenAblauf(browser) {
     await anmelden(seite);
     await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
     await ruhig(seite);
+    await seite.getByRole("button", { name: "Konto anlegen" }).click();
+    const dialog = seite.locator("dialog[open]");
+    await dialog.getByLabel("Name").fill(KONTO.name);
+    await dialog.getByLabel(/^Bank/).fill(KONTO.bank);
+    await dialog.getByLabel("Kontostand in Euro").fill(KONTO.stand);
+    await foto(seite, groesse, "konten-anlegen");
+    const heute = await dialog.getByLabel("Stand vom").inputValue();
+    await dialog.getByLabel("Stand vom").fill(tagAb(5));
+    await dialog.getByText(/^Der Tag darf nicht in der Zukunft liegen/).waitFor();
+    await dialog.getByLabel("Stand vom").scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "konten-anlegen-fehler");
+    await dialog.getByLabel("Stand vom").fill(heute);
+    if (angelegt) await seite.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: "Speichern" }).click();
+    await dialog.waitFor({ state: "detached" });
+    await seite.getByRole("link", { name: /^Kontoauszug einlesen/ }).first().click();
+    await zurVorschau(seite, kontoauszug(...MIT_FRAGE));
+    await seite.getByText(/Das sind .* Unterschied\./).waitFor();
+    await foto(seite, groesse, "konten-vorschau-frage");
+    await seite.getByRole("button", { name: "Andere Datei wählen" }).click();
+    await zurVorschau(seite, kontoauszug());
+    await foto(seite, groesse, "konten-vorschau");
+    await seite.getByRole("button", { name: "Andere Datei wählen" }).click();
     if (!angelegt) {
-      await seite.getByRole("button", { name: "Konto anlegen" }).click();
-      const dialog = seite.locator("dialog[open]");
-      await dialog.getByLabel("Name").fill(KONTO.name);
-      await dialog.getByLabel(/^Bank/).fill(KONTO.bank);
-      await dialog.getByLabel("Anfangsbestand in Euro").fill(KONTO.bestand);
-      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-30));
-      await foto(seite, groesse, "konten-anlegen");
-      await dialog.getByRole("button", { name: "Speichern" }).click();
-      await dialog.waitFor({ state: "detached" });
-      await seite.getByRole("link", { name: /^Kontoauszug einlesen/ }).click();
       for (const erwartet of [1, 2]) {
-        await seite.locator("#a-datei").setInputFiles({
-          name: DATEINAME,
-          mimeType: "application/xml",
-          buffer: kontoauszug(),
-        });
+        await zurVorschau(seite, kontoauszug());
         await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
         await seite.getByText(/^6 Umsätze vom/).nth(erwartet - 1).waitFor();
       }
       await foto(seite, groesse, "konten-auszug");
-      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
       angelegt = true;
     }
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
     await seite.getByText(/^6 Umsätze vielleicht doppelt/).waitFor();
     await foto(seite, groesse, "konten");
     await seite.getByRole("link", { name: KONTO.name, exact: true }).click();
@@ -644,8 +673,8 @@ async function haushaltsAblauf(browser) {
       await seite.getByRole("button", { name: "Konto anlegen" }).click();
       await dialog.getByLabel("Art").selectOption("sparen");
       await dialog.getByLabel("Name").fill("Rücklagen");
-      await dialog.getByLabel("Anfangsbestand in Euro").fill("0,00");
-      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-30));
+      await dialog.getByLabel("Kontostand in Euro").fill("0,00");
+      await dialog.getByLabel("Stand vom").fill(tagAb(-30));
       await dialog.getByRole("button", { name: "Speichern" }).click();
       await geschlossen();
       await seite.getByRole("link", { name: "Rücklagen", exact: true }).click();
@@ -739,8 +768,8 @@ async function vorschauAblauf(browser) {
       await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
       await seite.getByRole("button", { name: "Konto anlegen" }).click();
       await dialog.getByLabel("Name").fill("Nebenkonto");
-      await dialog.getByLabel("Anfangsbestand in Euro").fill("300,00");
-      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-90));
+      await dialog.getByLabel("Kontostand in Euro").fill("300,00");
+      await dialog.getByLabel("Stand vom").fill(tagAb(-90));
       await dialog.getByRole("button", { name: "Speichern" }).click();
       await geschlossen();
       await seite.getByRole("link", { name: "Nebenkonto", exact: true }).click();
@@ -1342,8 +1371,8 @@ async function vieleUmsaetzeAblauf(browser) {
       await seite.getByRole("button", { name: "Konto anlegen" }).click();
       await dialog.getByLabel("Art").selectOption(art);
       await dialog.getByLabel("Name").fill(name);
-      await dialog.getByLabel("Anfangsbestand in Euro").fill("500,00");
-      await dialog.getByLabel("Anfangsbestand vom").fill(tagAb(-130));
+      await dialog.getByLabel("Kontostand in Euro").fill("500,00");
+      await dialog.getByLabel("Stand vom").fill(tagAb(-130));
       await dialog.getByRole("button", { name: "Speichern" }).click();
       await geschlossen();
       await seite.getByRole("link", { name, exact: true }).waitFor();
@@ -1355,11 +1384,7 @@ async function vieleUmsaetzeAblauf(browser) {
         .filter({ has: seite.getByRole("link", { name, exact: true }) })
         .getByRole("link", { name: /^Kontoauszug einlesen/ })
         .click();
-      await seite.locator("#a-datei").setInputFiles({
-        name: DATEINAME,
-        mimeType: "application/xml",
-        buffer: kontoauszug(umsaetze, "0.00"),
-      });
+      await zurVorschau(seite, kontoauszug(umsaetze, "0.00"));
       await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
       await seite.getByText("Der Auszug ist eingelesen.").waitFor();
       await ruhig(seite);

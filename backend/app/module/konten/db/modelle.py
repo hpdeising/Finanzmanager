@@ -70,8 +70,11 @@ class Bankkonto(Basis):
     """Ein eigenes Konto. Es gehört dem, der es anlegt; Haushalt, Eigentümer und das Konto im
     Buchungskern ändern sich nie (Rechte der Laufzeitrolle, Migration 0043).
 
-    Der Anfangsbestand gilt am Anfang des Tages ``anfang_am``. Bei einer Kreditkarte ist ein
-    offener Betrag negativ (Kap. 4.2). ``anfang_buchung_id`` fehlt genau bei 0,00 €.
+    Fester Punkt ist der bekannte Stand am Ende des Tages ``bekannt_am``; beide fehlen, wenn die
+    Person ihn nicht kennt. ``bekannt_offen``: An diesem Tag konnten danach noch Umsätze folgen.
+    Der Anfangsbestand gilt am Anfang des Tages ``anfang_am`` und ist daraus berechnet (Kap. 5.8,
+    E-76). ``anfang_buchung_id`` fehlt genau bei 0,00 €. Bei einer Kreditkarte ist ein offener
+    Betrag negativ (Kap. 4.2).
     """
 
     __tablename__ = "bankkonto"
@@ -87,6 +90,8 @@ class Bankkonto(Basis):
             "(anfangsbestand = 0) = (anfang_buchung_id IS NULL)", name="anfang_gebucht"
         ),
         CheckConstraint("geschlossen_am >= anfang_am", name="geschlossen_am"),
+        CheckConstraint("(bekannter_stand IS NULL) = (bekannt_am IS NULL)", name="bekannt"),
+        CheckConstraint("NOT bekannt_offen OR bekannt_am IS NOT NULL", name="bekannt_offen"),
         CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
     )
 
@@ -100,6 +105,9 @@ class Bankkonto(Basis):
     bank: Mapped[bytes | None] = mapped_column(LargeBinary)
     iban: Mapped[bytes | None] = mapped_column(LargeBinary)
     schluesselversion: Mapped[int] = mapped_column(Integer)
+    bekannter_stand: Mapped[Decimal | None] = mapped_column(BetragTyp)
+    bekannt_am: Mapped[date | None] = mapped_column(Date)
+    bekannt_offen: Mapped[bool] = mapped_column(Boolean, server_default=false())
     anfangsbestand: Mapped[Decimal] = mapped_column(BetragTyp)
     anfang_am: Mapped[date] = mapped_column(Date)
     anfang_buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"))
@@ -193,6 +201,8 @@ class UmsatzZeile(Basis):
     schluesselversion: Mapped[int | None] = mapped_column(Integer)
     herkunft: Mapped[str] = mapped_column(Text)
     stand: Mapped[str] = mapped_column(Text)
+    nach_stand: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    """Er trägt den Tag des bekannten Stands, kam aber erst danach (Kap. 5.8, E-76)."""
     buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"))
     gleicht_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("umsatz.id"), index=True)
     """Umsatz desselben Kontos, dem eine mögliche oder bestätigte Dublette gleicht (Kap. 8)."""

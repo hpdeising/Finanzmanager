@@ -12,7 +12,7 @@ from typing import Final
 from app.kern.geld import betrag, ohne_nullen
 from app.kern.import_ import lies_tabelle
 from app.kern.import_.umsatz import ImportUngueltigError
-from app.kern.zeit import heute, tag_von
+from app.kern.zeit import heute, tag_von, zukunftsmeldung
 from app.module.depot.auszug.vorlage import (
     AUS_EXCEL,
     ZEILEN_HOECHSTENS,
@@ -65,7 +65,7 @@ def _fehler(spalte: str, was: str) -> EingabeUngueltigError:
 def _wert(zeile: Zeile, spalte: str) -> str:
     wert = (zeile.get(spalte) or "").strip()
     if not wert:
-        raise _fehler(spalte, "Hier fehlt etwas.")
+        raise _fehler(spalte, "Hier fehlt etwas. Lade den Auszug neu herunter.")
     return wert
 
 
@@ -79,14 +79,20 @@ def _zeitpunkt(zeile: Zeile) -> datetime:
     except (ValueError, OverflowError):
         raise _fehler(DATUM, "Das ist kein Zeitpunkt, wie Revolut ihn schreibt.") from None
     if tag > heute():
-        raise _fehler(DATUM, "Der Tag liegt in der Zukunft.")
+        raise _fehler(DATUM, zukunftsmeldung("Der Tag"))
     return zeitpunkt
 
 
 def _positiv(zeile: Zeile, spalte: str) -> Decimal:
     text = _wert(zeile, spalte)
     if _STUECK.fullmatch(text) is None:
-        raise _fehler(spalte, "Die Zahl ist nicht lesbar.")
+        raise _fehler(
+            spalte,
+            (
+                "Die Zahl ist nicht lesbar. Lade den Auszug neu herunter, ohne ihn in einem "
+                "anderen Programm zu speichern."
+            ),
+        )
     zahl = betrag(text)
     if zahl <= 0:
         raise _fehler(spalte, "Die Zahl muss größer als null sein.")
@@ -96,7 +102,13 @@ def _positiv(zeile: Zeile, spalte: str) -> Decimal:
 def _geld(zeile: Zeile, spalte: str, waehrung: str) -> Zahl:
     treffer = _GELD.fullmatch(_wert(zeile, spalte))
     if treffer is None:
-        raise _fehler(spalte, "Der Betrag ist nicht lesbar.")
+        raise _fehler(
+            spalte,
+            (
+                "Der Betrag ist nicht lesbar. Lade den Auszug neu herunter, ohne ihn in einem "
+                "anderen Programm zu speichern."
+            ),
+        )
     if treffer[1] != waehrung:
         raise _fehler(spalte, f"Die Währung ist eine andere als in der Spalte „{WAEHRUNG}“.")
     return Zahl(betrag(treffer[2]), len(treffer[2].partition(".")[2]))
@@ -182,7 +194,10 @@ class Revolut:
             erste = daten.split(b"\n", 1)[0].decode("utf-8-sig", "replace")
             if self._ist_kopf(erste, ";") or self._ist_kopf(erste, "\t"):
                 raise EingabeUngueltigError(AUS_EXCEL)
-            msg = "Die Überschriften passen nicht zu einem Auszug von Revolut."
+            msg = (
+                "Die Überschriften passen nicht zu einem Auszug von Revolut. Prüfe, ob du die "
+                "richtige Datei gewählt hast."
+            )
             raise EingabeUngueltigError(msg)
         try:
             _, tabelle = lies_tabelle(daten, kodierung="utf-8", trennzeichen=",")
@@ -190,7 +205,10 @@ class Revolut:
             msg = "Die Datei ist beschädigt. Bitte lade den Auszug neu herunter."
             raise EingabeUngueltigError(msg) from None
         if not tabelle:
-            msg = "Die Datei hat keine Zeilen unter den Überschriften."
+            msg = (
+                "Die Datei hat keine Zeilen unter den Überschriften. Wähle beim Export einen "
+                "längeren Zeitraum."
+            )
             raise EingabeUngueltigError(msg)
         if len(tabelle) > ZEILEN_HOECHSTENS:
             msg = (

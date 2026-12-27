@@ -15,7 +15,7 @@ from typing import Final
 
 from app.kern.geld import runde_auf_cent, speicherbar, stueck_speicherbar
 from app.kern.rhythmus import Rhythmus
-from app.kern.zeit import heute
+from app.kern.zeit import heute, zukunftsmeldung
 from app.module.depot.bestand import NULL, Vorgangsart, Wertpapierart
 from app.module.depot.db import NAME_LAENGE, NOTIZ_LAENGE
 from app.module.depot.fehler import EingabeUngueltigError
@@ -53,7 +53,7 @@ _BEZEICHNUNG: Final = {
 def einzeilig(wert: str | None, was: str) -> str | None:
     text = " ".join((wert or "").split()) or None
     if text is not None and len(text) > NAME_LAENGE:
-        msg = f"{was}: höchstens {NAME_LAENGE} Zeichen."
+        msg = f"{was} ist zu lang. Erlaubt sind höchstens {NAME_LAENGE} Zeichen."
         raise EingabeUngueltigError(msg)
     return text
 
@@ -61,7 +61,7 @@ def einzeilig(wert: str | None, was: str) -> str | None:
 def _pflichtname(wert: str) -> str:
     text = einzeilig(wert, "Der Name")
     if text is None:
-        msg = "Der Name fehlt."
+        msg = "Der Name fehlt. Gib einen ein."
         raise EingabeUngueltigError(msg)
     return text
 
@@ -93,7 +93,10 @@ def _geld(wert: Decimal, was: str) -> None:
     except (TypeError, ValueError):
         gerundet = None
     if gerundet is None or gerundet != wert:
-        msg = f"{was} hat höchstens zwei Nachkommastellen und 15 Stellen vor dem Komma."
+        msg = (
+            f"{was} ist zu groß oder hat zu viele Stellen. Erlaubt sind zwei Nachkommastellen und "
+            "15 Stellen vor dem Komma."
+        )
         raise EingabeUngueltigError(msg)
 
 
@@ -102,20 +105,22 @@ def _zahl(wert: Decimal, was: str) -> None:
     try:
         stueck_speicherbar(wert)
     except ValueError:
-        msg = f"{was} hat höchstens acht Nachkommastellen und elf Stellen vor dem Komma."
+        msg = (
+            f"{was} ist zu groß oder hat zu viele Stellen. Erlaubt sind acht Nachkommastellen und "
+            "elf Stellen vor dem Komma."
+        )
         raise EingabeUngueltigError(msg) from None
 
 
 def _positiv(wert: Decimal, was: str) -> None:
     if wert <= 0:
-        msg = f"{was} ist größer als null."
+        msg = f"{was} muss größer als null sein. Bitte ändern."
         raise EingabeUngueltigError(msg)
 
 
 def _bis_heute(tag: date, was: str) -> None:
     if tag > heute():
-        msg = f"{was} liegt nicht in der Zukunft."
-        raise EingabeUngueltigError(msg)
+        raise EingabeUngueltigError(zukunftsmeldung(was))
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,30 +198,30 @@ class Vorgangsangaben:
         for name, was in _BEZEICHNUNG.items():
             wert = getattr(self, name)
             if wert is None and name in pflicht:
-                msg = f"{was} fehlt."
+                msg = f"{was} fehlt. Bitte ergänzen."
                 raise EingabeUngueltigError(msg)
             if wert is not None and name not in pflicht | erlaubt:
-                msg = f"{was} gehört nicht zu diesem Vorgang."
+                msg = f"{was} gehört nicht zu diesem Vorgang. Lass das Feld leer."
                 raise EingabeUngueltigError(msg)
         if self.wertpapier_id is None and self.art not in OHNE_WERTPAPIER:
-            msg = "Das Wertpapier fehlt."
+            msg = "Das Wertpapier fehlt. Wähle eines aus."
             raise EingabeUngueltigError(msg)
 
     def _pruefe_rest(self, waehrung: str | None) -> None:
         if self.einstand is not None and self.einstand < 0:
-            msg = "Der Einstand ist nicht negativ."
+            msg = "Der Einstand darf nicht negativ sein. Gib an, was du insgesamt bezahlt hast."
             raise EingabeUngueltigError(msg)
         if self.angeschafft_am is not None and self.angeschafft_am > self.tag:
-            msg = "Der Tag der Anschaffung liegt nicht nach dem Tag der Einbuchung."
+            msg = "Der Tag der Anschaffung liegt nach dem Tag der Einbuchung. Prüfe beide Tage."
             raise EingabeUngueltigError(msg)
         if waehrung is not None and _WAEHRUNG.fullmatch(waehrung) is None:
-            msg = "Die Fremdwährung besteht aus drei Buchstaben, etwa USD."
+            msg = "Die Fremdwährung ist nicht erkennbar. Gib drei Buchstaben an, etwa USD."
             raise EingabeUngueltigError(msg)
         if self.umrechnungskurs is not None and waehrung is None:
-            msg = "Zum Umrechnungskurs fehlt die Fremdwährung."
+            msg = "Zum Umrechnungskurs fehlt die Fremdwährung. Gib sie an, etwa USD."
             raise EingabeUngueltigError(msg)
         if self.notiz is not None and len(self.notiz) > NOTIZ_LAENGE:
-            msg = f"Die Notiz hat höchstens {NOTIZ_LAENGE} Zeichen."
+            msg = f"Die Notiz ist zu lang. Kürze sie auf höchstens {NOTIZ_LAENGE} Zeichen."
             raise EingabeUngueltigError(msg)
 
 
@@ -231,7 +236,7 @@ class Kursangaben:
         _bis_heute(self.tag, "Der Tag des Kurses")
         _zahl(self.kurs, "Der Kurs")
         if self.kurs < 0:
-            msg = "Der Kurs ist nicht negativ."
+            msg = "Der Kurs darf nicht negativ sein. Prüfe das Vorzeichen."
             raise EingabeUngueltigError(msg)
 
 
@@ -247,5 +252,5 @@ class Sparplanangaben:
         _geld(self.betrag, "Der Betrag")
         _positiv(self.betrag, "Der Betrag")
         if self.ende is not None and self.ende < self.beginn:
-            msg = "Das Ende liegt nicht vor dem Beginn."
+            msg = "Das Ende liegt vor dem Beginn. Prüfe beide Tage."
             raise EingabeUngueltigError(msg)

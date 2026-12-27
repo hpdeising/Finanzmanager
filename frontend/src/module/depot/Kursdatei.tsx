@@ -64,6 +64,7 @@ function Zuordnen({
           id="c-fest"
           label="Alle Kurse sind vom"
           type="date"
+          bisHeute
           wert={fest}
           setWert={setFest}
         />

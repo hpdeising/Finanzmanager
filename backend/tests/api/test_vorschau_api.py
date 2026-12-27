@@ -116,7 +116,7 @@ def wiederhole(client: TestClient, konto_id: str, betrag: str, gegenueber: str) 
 
 
 def test_wiederkehrende_umsaetze_als_vorschlag(client: TestClient, quellen: None) -> None:
-    konto_id = neues_konto(client, anfang_am="2020-01-01")
+    konto_id = neues_konto(client, bekannt_am="2019-12-31")
     assert lies(client, "posten/vorschlaege") == []
     wiederhole(client, konto_id, "-650.00", "Hausverwaltung Muster")
     wiederhole(client, konto_id, "2100.00", "Beispiel GmbH")
@@ -142,7 +142,7 @@ def test_wiederkehrende_umsaetze_als_vorschlag(client: TestClient, quellen: None
 def test_vorschlag_nur_aus_eigenen_freien_umsaetzen(umgebung: Umgebung, quellen: None) -> None:
     client = umgebung.client
     zu_zweit(client, "haushalt_gemeinsam")
-    konto_id = neues_konto(client, anfang_am="2020-01-01", sichtbar=True)
+    konto_id = neues_konto(client, bekannt_am="2019-12-31", sichtbar=True)
     letzter = wiederhole(client, konto_id, "-650.00", "Hausverwaltung Muster")
     assert len(lies(client, "posten/vorschlaege")) == 1
     # Jonas liest das Konto mit, aber es ist nicht seins.
@@ -232,8 +232,8 @@ def test_vorschau_aus_posten_und_startbestand(client: TestClient) -> None:
 
 
 def test_startbestand_aus_konten(client: TestClient) -> None:
-    neues_konto(client, name="Giro", anfangsbestand="300")
-    neues_konto(client, name="Sparen", art="sparen", anfangsbestand="50")
+    neues_konto(client, name="Giro", bekannter_stand="300")
+    neues_konto(client, name="Sparen", art="sparen", bekannter_stand="50")
     bestaende = lies(client, "einstellung")["geldbestaende"]
     assert sorted((b["bezeichnung"], b["betrag"], b["gewaehlt"]) for b in bestaende) == [
         ("Giro", "300.00", False),

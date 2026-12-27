@@ -91,7 +91,7 @@ class Regelangaben:
     def __post_init__(self) -> None:
         suchtext = " ".join(self.suchtext.split())
         if not suchtext or len(suchtext) > NAME_LAENGE:
-            msg = f"Der Suchtext hat 1 bis {NAME_LAENGE} Zeichen."
+            msg = f"Gib einen Suchtext mit höchstens {NAME_LAENGE} Zeichen ein."
             raise EingabeUngueltigError(msg)
         object.__setattr__(self, "suchtext", suchtext)
 
@@ -148,12 +148,12 @@ def _geprueft_name(
     """
     name = " ".join(name.split())
     if not name or len(name) > NAME_LAENGE:
-        msg = f"Der Name einer Kategorie hat 1 bis {NAME_LAENGE} Zeichen."
+        msg = f"Gib der Kategorie einen Namen mit höchstens {NAME_LAENGE} Zeichen."
         raise EingabeUngueltigError(msg)
     for zeile in _eigene(session, person):
         gleich = zeile.richtung == richtung.value and zeile.id != ausser
         if gleich and _name(bund, zeile).casefold() == name.casefold():
-            msg = "Eine Kategorie mit diesem Namen gibt es schon."
+            msg = "Eine Kategorie mit diesem Namen gibt es schon. Wähle einen anderen Namen."
             raise NichtMoeglichError(msg)
     return name
 
@@ -306,25 +306,33 @@ def ordne_zu(
             steht oder nicht zur Richtung passt.
     """
     if zeile.stand != Umsatzstand.GEBUCHT.value:
-        msg = "Eine Kategorie bekommt nur ein gebuchter Umsatz."
+        msg = (
+            "Dieser Umsatz ist nicht gebucht und bekommt deshalb keine Kategorie. Ist er "
+            "vielleicht doppelt, entscheide zuerst darüber."
+        )
         raise NichtMoeglichError(msg)
     if session.scalar(select(exists().where(UmsatzZeile.id == zeile.id, zugeordnet()))):
-        msg = "Eine Zahlung oder Umbuchung ist keine Einnahme oder Ausgabe und hat keine Kategorie."
+        msg = "Eine Zahlung oder Umbuchung hat keine Kategorie. Löse zuerst die Zuordnung."
         raise NichtMoeglichError(msg)
     if len({t.kategorie_id for t in teile}) != len(teile):
-        msg = "Jede Kategorie steht höchstens einmal an einem Umsatz."
+        msg = "Eine Kategorie steht doppelt an diesem Umsatz. Fasse ihre Teile zusammen."
         raise EingabeUngueltigError(msg)
     if any(t.betrag == 0 or (t.betrag > 0) != (zeile.betrag > 0) for t in teile):
-        msg = "Jeder Teil hat das Vorzeichen des Umsatzes und ist nicht null."
+        msg = (
+            "Ein Teil ist null oder geht in die andere Richtung als der Umsatz. Gib für jeden "
+            "Teil einen Betrag größer als null an."
+        )
         raise EingabeUngueltigError(msg)
     if teile and sum((t.betrag for t in teile), Decimal(0)) != zeile.betrag:
-        msg = "Die Teile ergeben nicht den Betrag des Umsatzes."
+        msg = "Die Teile ergeben nicht den Betrag des Umsatzes. Passe sie an."
         raise EingabeUngueltigError(msg)
     for teil in teile:
         kategorie = eigene_kategorie(session, person, teil.kategorie_id)
         if kategorie.richtung != richtung_von(zeile.betrag).value:
-            msg = "Eine Einnahme bekommt eine Kategorie für Einnahmen, eine Ausgabe eine für"
-            msg += " Ausgaben."
+            msg = (
+                "Die Kategorie passt nicht zur Richtung des Umsatzes. Wähle für eine Einnahme eine "
+                "Kategorie für Einnahmen, für eine Ausgabe eine für Ausgaben."
+            )
             raise EingabeUngueltigError(msg)
     session.execute(delete(UmsatzKategorie).where(UmsatzKategorie.umsatz_id == zeile.id))
     session.add_all(

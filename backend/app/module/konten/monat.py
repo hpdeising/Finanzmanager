@@ -233,12 +233,12 @@ def setze_budget(
     """
     kategorie = eigene_kategorie(session, person, kategorie_id)
     if kategorie.richtung != Kategorierichtung.AUSGABE.value:
-        msg = "Ein Budget gibt es nur für Ausgaben."
+        msg = "Ein Budget gibt es nur für Ausgaben. Wähle eine Kategorie für Ausgaben."
         raise EingabeUngueltigError(msg)
     if monatsbetrag is not None:
         geprueft_betrag(monatsbetrag)
         if monatsbetrag <= 0:
-            msg = "Das Budget ist größer als null."
+            msg = "Das Budget muss größer als null sein. Lass das Feld leer, wenn es enden soll."
             raise EingabeUngueltigError(msg)
     werte = {"monatsbetrag": monatsbetrag}
     session.execute(

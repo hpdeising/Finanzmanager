@@ -13,6 +13,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import pairwise
+from random import Random
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -21,7 +23,9 @@ from sqlalchemy.orm import Session
 
 from app.kern.import_ import Format, Richtung, Umsatz
 from app.kern.ledger import Konto, Posting, salden
-from app.kern.sicherheit import Schluesselbund, person
+from app.kern.sicherheit import Person, Schluesselbund, person
+from app.kern.zeit import heute
+from app.module.konten.auszug import Auszug
 from app.module.konten.db import (
     Bankkonto,
     Kategorierichtung,
@@ -30,7 +34,7 @@ from app.module.konten.db import (
     Umsatzstand,
     UmsatzZeile,
 )
-from app.module.konten.einlesen import lies_ein
+from app.module.konten.einlesen import lies_ein, zeige_vorschau
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError
 from app.module.konten.kategorien import Kategorieteil, kategorienliste
 from app.module.konten.konten import Kontoangaben, aendere_bankkonto, lege_bankkonto_an
@@ -104,9 +108,7 @@ def _schritt(welt: Welt, art: str, betrag: Decimal, tag: date, nummer: int) -> N
             person=wer,
             bund=bund,
             konto_id=welt.konto_id,
-            umsaetze=[umsatz] * (nummer % 3 + 1),
-            dateiformat=Format.CAMT053,
-            schlusssaldo=None,
+            auszug=Auszug([umsatz] * (nummer % 3 + 1), Format.CAMT053),
         )
     elif art == "anfang":
         aendere_bankkonto(
@@ -257,3 +259,102 @@ def test_umbuchungen_gleichen_sich_immer_aus(
             frei = [z.betrag for z in welt.zeilen(Umsatzstand.GEBUCHT) if z.id not in umgebucht]
             assert -rollen.get("konten.einnahmen", Decimal(0)) == sum(b for b in frei if b > 0)
             assert -rollen.get("konten.ausgaben", Decimal(0)) == sum(b for b in frei if b < 0)
+
+
+@given(
+    zeilen=st.lists(
+        st.tuples(st.integers(-4, 3), betraege), min_size=1, max_size=8, unique_by=lambda z: z
+    ),
+    reihenfolge=st.randoms(use_true_random=False),
+    schnitte=st.lists(st.integers(1, 7), max_size=3),
+    bekannt=st.one_of(st.none(), betraege),
+)
+@DB_EINSTELLUNGEN
+def test_reihenfolge_des_einlesens_ist_gleichgueltig(
+    app_engine: Engine,
+    zeilen: list[tuple[int, Decimal]],
+    reihenfolge: Random,
+    schnitte: list[int],
+    bekannt: Decimal | None,
+) -> None:
+    """Kap. 5.8, 12 (E-76): Dieselben Umsätze, beliebig auf Dateien und auf die Hand verteilt,
+    ergeben denselben Beginn, Anfangsbestand und Stand an jedem Tag. Die Vorschau nennt vorher
+    dieselben Werte wie das Ergebnis."""
+    geordnet = sorted(zeilen)
+    gemischt = list(zeilen)
+    reihenfolge.shuffle(gemischt)
+    grenzen = [0, *sorted({s for s in schnitte if s < len(gemischt)}), len(gemischt)]
+    stapel = [gemischt[a:b] for a, b in pairwise(grenzen)]
+    ergebnisse = [_lies_in_stapeln(app_engine, wahl, bekannt) for wahl in ([geordnet], stapel)]
+    assert ergebnisse[0] == ergebnisse[1]
+    beginn, _, staende = ergebnisse[0]
+    tage_der_umsaetze = {ANFANG + timedelta(days=n) for n, _ in zeilen}
+    assert beginn == min(tage_der_umsaetze | (set() if bekannt is None else {ANFANG}))
+    if bekannt is not None:
+        assert staende[ANFANG] == bekannt
+
+
+def _lies_in_stapeln(
+    app_engine: Engine, stapel: list[list[tuple[int, Decimal]]], bekannt: Decimal | None
+) -> tuple[date, Decimal, dict[date, Decimal]]:
+    with sitzung_mit_rollback(app_engine) as session:
+        wer = person(session, roh_person(session, roh_haushalt(session)))
+        bund = Schluesselbund(1, secrets.token_bytes(32))
+        angaben = Kontoangaben(
+            Kontotyp.GIRO, "Muster", bekannt, None if bekannt is None else ANFANG
+        )
+        konto_id = lege_bankkonto_an(session, person=wer, bund=bund, angaben=angaben)
+        konto = session.get_one(Bankkonto, konto_id)
+        for nummer, zeilen in enumerate(stapel):
+            if nummer % 2:
+                for n, betrag in zeilen:
+                    erfasse_umsatz(
+                        session,
+                        person=wer,
+                        bund=bund,
+                        konto_id=konto_id,
+                        angaben=Umsatzangaben(ANFANG + timedelta(days=n), betrag),
+                    )
+                continue
+            auszug = Auszug(
+                [
+                    Umsatz(
+                        ANFANG + timedelta(days=n),
+                        None,
+                        abs(betrag),
+                        Richtung.GUTSCHRIFT if betrag > 0 else Richtung.BELASTUNG,
+                        None,
+                        None,
+                        f"Zweck {n}",
+                    )
+                    for n, betrag in zeilen
+                ],
+                Format.CAMT053,
+            )
+            plan = zeige_vorschau(session, person=wer, bund=bund, konto_id=konto_id, auszug=auszug)
+            lies_ein(session, person=wer, bund=bund, konto_id=konto_id, auszug=auszug)
+            session.refresh(konto)
+            assert (plan.nachher.anfang_am, plan.nachher.anfangsbestand) == (
+                konto.anfang_am,
+                konto.anfangsbestand,
+            )
+            stand = salden(session, konto_ids=[konto.konto_id], stichtag=heute())
+            assert plan.nachher.stand_heute == stand[konto.konto_id]
+            _bestaetige_als_eigene(session, wer, konto_id)
+        tage_ = [ANFANG + timedelta(days=n) for n in range(-6, 6)]
+        staende = {
+            tag: salden(session, konto_ids=[konto.konto_id], stichtag=tag)[konto.konto_id]
+            for tag in tage_
+        }
+        return konto.anfang_am, konto.anfangsbestand, staende
+
+
+def _bestaetige_als_eigene(session: Session, wer: Person, konto_id: uuid.UUID) -> None:
+    """Alle Umsätze sind verschieden; was einem von Hand erfassten ähnelt, ist keine Dublette."""
+    for umsatz_id in session.scalars(
+        select(UmsatzZeile.id).where(
+            UmsatzZeile.bankkonto_id == konto_id,
+            UmsatzZeile.stand == Umsatzstand.MOEGLICHE_DUBLETTE.value,
+        )
+    ).all():
+        entscheide_dublette(session, person=wer, umsatz_id=umsatz_id, ist_dublette=False)

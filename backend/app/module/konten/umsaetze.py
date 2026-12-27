@@ -24,7 +24,7 @@ from app.kern.import_ import iban_normiert
 from app.kern.ledger import storniere
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
-from app.kern.zeit import datum_text, heute
+from app.kern.zeit import datum_text, heute, zukunftsmeldung
 from app.module.konten.buchung import buche_haushalt
 from app.module.konten.db import (
     GEGENUEBER_LAENGE,
@@ -52,6 +52,7 @@ from app.module.konten.kategorien import (
     zugeordnet,
 )
 from app.module.konten.konten import eigenes_konto, geprueft_betrag, konto_sichtbar
+from app.module.konten.stand import ziehe_anfang_nach
 from app.module.konten.verknuepfung import (
     Zugehoerigkeit,
     loese_zeile,
@@ -81,7 +82,7 @@ class Umsatzangaben:
 
     def __post_init__(self) -> None:
         if self.betrag == 0:
-            msg = "Der Betrag eines Umsatzes ist nicht null."
+            msg = "Der Betrag ist null. Gib an, wie viel eingegangen oder abgegangen ist."
             raise EingabeUngueltigError(msg)
         geprueft_betrag(self.betrag)
         for text, name, laenge in (
@@ -91,7 +92,9 @@ class Umsatzangaben:
             (self.notiz, "Die Notiz", NOTIZ_LAENGE),
         ):
             if len(text or "") > laenge:
-                msg = f"{name} hat höchstens {laenge:_} Zeichen.".replace("_", ".")
+                msg = f"{name} ist zu lang. Erlaubt sind höchstens {laenge:_} Zeichen.".replace(
+                    "_", "."
+                )
                 raise EingabeUngueltigError(msg)
 
     def texte(self) -> dict[str, str | None]:
@@ -192,6 +195,7 @@ def neuer_umsatz(
     gleicht_id: uuid.UUID | None = None,
     import_id: uuid.UUID | None = None,
     position: int | None = None,
+    nach_stand: bool = False,
 ) -> UmsatzZeile:
     """Umsatz speichern und buchen; gleicht er einem anderen, wird er nur gespeichert (Kap. 8)."""
     zeile = UmsatzZeile(
@@ -206,6 +210,7 @@ def neuer_umsatz(
         herkunft=(Herkunft.HAND if import_id is None else Herkunft.IMPORT).value,
         stand=Umsatzstand.MOEGLICHE_DUBLETTE.value,
         gleicht_id=gleicht_id,
+        nach_stand=nach_stand,
     )
     setze_texte(bund, UMSATZ, zeile, angaben.texte())
     if gleicht_id is None:
@@ -227,28 +232,38 @@ def erfasse_umsatz(
     bund: Schluesselbund,
     konto_id: uuid.UUID,
     angaben: Umsatzangaben,
+    im_stand_enthalten: bool | None = None,
 ) -> uuid.UUID:
     """Umsatz von Hand erfassen. Liefert die ID.
+
+    ``im_stand_enthalten`` ist nur am Tag des bekannten Stands nötig, wenn an ihm noch Umsätze
+    folgen konnten (Kap. 5.8, Nummer 6).
 
     Raises:
         UnbekanntError, KeinRechtError: wenn die Person das Konto nicht ändern darf.
         NichtMoeglichError: wenn das Konto geschlossen ist.
-        EingabeUngueltigError: bei einem Tag vor dem Anfangsbestand oder in der Zukunft.
+        EingabeUngueltigError: bei einem Tag in der Zukunft oder ohne nötige Antwort.
     """
     konto = eigenes_konto(session, person, konto_id)
     pruefe_offen(konto)
-    if angaben.buchungstag < konto.anfang_am:
-        msg = (
-            f"Der Tag liegt vor dem Anfangsbestand vom {datum_text(konto.anfang_am)}. Ändere"
-            " zuerst den Anfangsbestand des Kontos."
-        )
-        raise EingabeUngueltigError(msg)
     if angaben.buchungstag > heute():
-        msg = "Ein Umsatz liegt nicht in der Zukunft."
-        raise EingabeUngueltigError(msg)
-    zeile = neuer_umsatz(session, konto=konto, bund=bund, angaben=angaben)
-    session.flush()
+        raise EingabeUngueltigError(zukunftsmeldung("Der Buchungstag"))
+    nach_stand = False
+    if konto.bekannt_offen and angaben.buchungstag == konto.bekannt_am:
+        if im_stand_enthalten is None:
+            raise EingabeUngueltigError(frage_enthalten(angaben.buchungstag))
+        nach_stand = not im_stand_enthalten
+    zeile = neuer_umsatz(session, konto=konto, bund=bund, angaben=angaben, nach_stand=nach_stand)
+    ziehe_anfang_nach(session, konto)
     return zeile.id
+
+
+def frage_enthalten(tag: date) -> str:
+    """Meldung, wenn die Antwort zum Tag des bekannten Stands fehlt."""
+    return (
+        f"Dein Kontostand gilt für den {datum_text(tag)}. Gib an, ob Umsätze dieses Tages darin"
+        " schon enthalten waren."
+    )
 
 
 def pruefe_offen(konto: Bankkonto) -> None:
@@ -285,19 +300,22 @@ def storniere_umsatz(session: Session, *, person: Person, umsatz_id: uuid.UUID) 
         UnbekanntError, KeinRechtError: wenn die Person das Konto nicht ändern darf.
         NichtMoeglichError: wenn er schon storniert ist.
     """
-    _, zeile = _eigener(session, person, umsatz_id)
+    konto, zeile = _eigener(session, person, umsatz_id)
     storniere_zeile(session, zeile)
+    ziehe_anfang_nach(session, konto)
 
 
 def storniere_zeile(session: Session, zeile: UmsatzZeile) -> None:
     """Eine Verknüpfung oder Umbuchung entfällt; die Zahlung im anderen Modul bleibt, und die
     andere Seite der Umbuchung ist wieder Einnahme oder Ausgabe.
 
+    Der Anfangsbestand ändert sich erst mit ``ziehe_anfang_nach``.
+
     Eine bestätigte Dublette dieses Umsatzes ist wieder offen: Sonst zählte keiner von beiden,
     und niemand sähe es.
     """
     if zeile.stand == Umsatzstand.STORNIERT.value:
-        msg = "Der Umsatz ist schon storniert."
+        msg = "Der Umsatz ist schon storniert. Lade die Seite neu."
         raise NichtMoeglichError(msg)
     loese_zeile(session, zeile, neu_buchen=False)
     if zeile.buchung_id is not None:
@@ -322,12 +340,14 @@ def korrigiere_umsatz(
     bund: Schluesselbund,
     umsatz_id: uuid.UUID,
     angaben: Umsatzangaben,
+    im_stand_enthalten: bool | None = None,
 ) -> uuid.UUID:
     """Einen gebuchten Umsatz stornieren und mit neuen Angaben erfassen. Liefert die neue ID.
 
     Kategorien gehen mit, soweit sie eindeutig bleiben (``uebernimm_teile``), und seine
     Dubletten gleichen jetzt dem neuen Umsatz. Eine Verknüpfung
-    oder Umbuchung entfällt, weil sie für den alten Umsatz bestätigt war.
+    oder Umbuchung entfällt, weil sie für den alten Umsatz bestätigt war. Bleibt der Tag gleich,
+    gilt ohne ``im_stand_enthalten`` die Antwort des alten Umsatzes.
 
     Raises:
         NichtMoeglichError: wenn der Umsatz nicht gebucht oder das Konto geschlossen ist.
@@ -335,11 +355,23 @@ def korrigiere_umsatz(
     """
     konto, zeile = _eigener(session, person, umsatz_id)
     if zeile.stand != Umsatzstand.GEBUCHT.value:
-        msg = "Korrigieren lässt sich nur ein gebuchter Umsatz."
+        msg = (
+            "Dieser Umsatz ist nicht gebucht und lässt sich nicht korrigieren. Erfasse "
+            "stattdessen einen neuen."
+        )
         raise NichtMoeglichError(msg)
     dubletten = [(d, d.stand) for d in _gleiche(session, zeile)]
     storniere_zeile(session, zeile)
-    neu = erfasse_umsatz(session, person=person, bund=bund, konto_id=konto.id, angaben=angaben)
+    if im_stand_enthalten is None and zeile.buchungstag == angaben.buchungstag:
+        im_stand_enthalten = not zeile.nach_stand
+    neu = erfasse_umsatz(
+        session,
+        person=person,
+        bund=bund,
+        konto_id=konto.id,
+        angaben=angaben,
+        im_stand_enthalten=im_stand_enthalten,
+    )
     uebernimm_teile(session, zeile, session.get_one(UmsatzZeile, neu))
     for dublette, stand in dubletten:
         dublette.gleicht_id, dublette.stand = neu, stand
@@ -417,7 +449,7 @@ def loese_zuordnung(session: Session, *, person: Person, umsatz_id: uuid.UUID) -
     """
     _, zeile = _eigener(session, person, umsatz_id)
     if not loese_zeile(session, zeile, neu_buchen=True):
-        msg = "Der Umsatz ist nicht zugeordnet."
+        msg = "Der Umsatz ist nicht zugeordnet. Lade die Seite neu."
         raise NichtMoeglichError(msg)
 
 
@@ -434,12 +466,13 @@ def entscheide_dublette(
     """
     konto, zeile = _eigener(session, person, umsatz_id)
     if zeile.stand not in (Umsatzstand.MOEGLICHE_DUBLETTE.value, Umsatzstand.DUBLETTE.value):
-        msg = "Über diesen Umsatz ist schon entschieden."
+        msg = "Über diesen Umsatz ist schon entschieden. Lade die Seite neu."
         raise NichtMoeglichError(msg)
     if ist_dublette:
         zeile.stand = Umsatzstand.DUBLETTE.value
     else:
         _buche(session, konto, zeile)
+        ziehe_anfang_nach(session, konto)
     session.flush()
 
 
@@ -458,7 +491,9 @@ def aendere_notiz(
         EingabeUngueltigError: wenn sie zu lang ist.
     """
     if len(notiz or "") > NOTIZ_LAENGE:
-        msg = f"Die Notiz hat höchstens {NOTIZ_LAENGE:_} Zeichen.".replace("_", ".")
+        msg = f"Die Notiz ist zu lang. Kürze sie auf höchstens {NOTIZ_LAENGE:_} Zeichen.".replace(
+            "_", "."
+        )
         raise EingabeUngueltigError(msg)
     _, zeile = _eigener(session, person, umsatz_id)
     setze_texte(bund, UMSATZ, zeile, {"notiz": notiz})

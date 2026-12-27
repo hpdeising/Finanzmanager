@@ -191,7 +191,7 @@ export function VorgangFormular({
         </p>
       )}
       <Auswahl id="v-art" label="Was?" werte={paare(VORGANGSART)} wert={art} setWert={setArt} />
-      <Textfeld id="v-tag" label="Tag" type="date" wert={tag} setWert={setTag} />
+      <Textfeld id="v-tag" label="Tag" type="date" bisHeute wert={tag} setWert={setTag} />
       <Auswahl
         id="v-papier"
         label="Wertpapier"
@@ -218,6 +218,7 @@ export function VorgangFormular({
           label="Angeschafft am"
           hinweis="Bestimmt, welche Stücke zuerst als verkauft gelten. Leer heißt: am Tag oben."
           type="date"
+          bisHeute
           optional
           wert={angeschafft}
           setWert={setAngeschafft}

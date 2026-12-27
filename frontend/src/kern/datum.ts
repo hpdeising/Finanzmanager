@@ -10,22 +10,23 @@ export function formatiereDatum(text: string | null | undefined): string {
   return jahr && monat && tag ? `${tag}.${monat}.${jahr}` : text;
 }
 
-function alsText(wann: Date): string {
-  const monat = String(wann.getMonth() + 1).padStart(2, "0");
-  const tag = String(wann.getDate()).padStart(2, "0");
-  return `${wann.getFullYear()}-${monat}-${tag}`;
-}
+// Der Tag gilt in deutscher Zeit wie im Backend; sonst wäre der vorbelegte Tag in einer anderen
+// Zeitzone dort schon „in der Zukunft“.
+const TAG = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Berlin",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 
-/** Heutiges Datum in der Zeitzone des Browsers als YYYY-MM-DD. */
-export function heute(): string {
-  return alsText(new Date());
-}
+/** Heutiges Datum in deutscher Zeit als YYYY-MM-DD. */
+export const heute = (): string => TAG.format(new Date());
 
 /** Das Datum von morgen, wie {@link heute}. */
 export function morgen(): string {
-  const wann = new Date();
-  wann.setDate(wann.getDate() + 1);
-  return alsText(wann);
+  const wann = new Date(`${heute()}T00:00:00Z`);
+  wann.setUTCDate(wann.getUTCDate() + 1);
+  return wann.toISOString().slice(0, 10);
 }
 
 const ZEITPUNKT = new Intl.DateTimeFormat("de-DE", {

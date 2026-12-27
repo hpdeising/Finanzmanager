@@ -100,6 +100,7 @@ function Formular({ e, fertig }: { e: Einstellung; fertig: () => void }) {
             label="Stand vom"
             hinweis="Die Vorschau rechnet ab heute mit diesem Betrag, auch wenn der Tag früher liegt."
             type="date"
+            bisHeute
             wert={am}
             setWert={setAm}
           />

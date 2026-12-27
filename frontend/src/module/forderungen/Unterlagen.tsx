@@ -92,6 +92,7 @@ function TitelFormular({
         label="Datum des Titels"
         optional
         type="date"
+        bisHeute
         wert={erlassen}
         setWert={setErlassen}
       />
@@ -216,6 +217,7 @@ function DokumentFormular({
         label="Versendet am"
         optional
         type="date"
+        bisHeute
         wert={versendet}
         setWert={setVersendet}
       />

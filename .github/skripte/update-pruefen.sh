@@ -6,7 +6,8 @@
 #
 #   release      Jüngstes veröffentlichtes Release laden, Archiv gegen die Prüfsumme prüfen,
 #                auspacken und mit install.sh einrichten wie ein Nutzer (Images aus ghcr.io).
-#   daten        Haushalt mit Einmalcode, Akte mit Buchungen, Dokument, eine Sicherung.
+#   daten        Haushalt mit Einmalcode, Akte mit Buchungen, Dokument, Konto mit Umsatz, eine
+#                Sicherung.
 #   testfassung  Images des aktuellen Stands bauen und als veröffentlichte Fassung verpacken.
 #   rueckweg     Absichtlich scheiterndes Update: zurück zu alten Images und Sicherung.
 #   update       Update mit update.sh auf den aktuellen Stand und Prüfungen danach.
@@ -135,8 +136,17 @@ kopf() {
     sudo tar -xOf "$1" kopf.json
 }
 
+# Etwas über die Schnittstelle anlegen: Pfad, Körper als JSON; Ausgabe ist die ID.
+lege_an() {
+    curl --fail --silent --show-error --cookie "$ARBEIT/sitzung" -X POST \
+        -H 'content-type: application/json' \
+        -H "X-CSRF-Token: $(jq -r .csrf_token "$ARBEIT/anmeldung.json")" \
+        -d "$2" "$ADRESSE$1" | jq -r .id
+}
+
 # Was ein Update nicht ändern darf: Akte (Ereignisse und Berechnung zu festem Stichtag),
-# Buchungen mit ihren Postings (aus der Datenbank, nur feste Spalten), Dokument samt Inhalt.
+# Buchungen mit ihren Postings (aus der Datenbank, nur feste Spalten), Dokument samt Inhalt,
+# Kontostände.
 schnappschuss() {
     local ziel="$ARBEIT/$1" akte dokument
     mkdir -p "$ziel"
@@ -156,6 +166,7 @@ schnappschuss() {
     lies "/api/verbindlichkeiten/akten/$akte/dokumente" \
         | jq -S '[.[] | {id, art, dateiname, groesse, angelegt_am}]' > "$ziel/dokumente.json"
     lies "/api/verbindlichkeiten/akten/$akte/dokumente/$dokument/inhalt" > "$ziel/dokument.pdf"
+    lies /api/konten/bankkonten | jq -S '[.[] | {id, art, name, stand}]' > "$ziel/konten.json"
     docker compose exec -T db psql -U postgres -d finanzmanager -tA -c "
         SELECT b.id, b.art, b.wertstellung, b.buchungsdatum, b.erfasst_am, b.storno_von,
                p.id, p.konto_id, p.betrag
@@ -165,11 +176,11 @@ schnappschuss() {
 
 vergleiche() {
     local datei
-    for datei in akten.json akte.json dokumente.json dokument.pdf buchungen.txt; do
+    for datei in akten.json akte.json dokumente.json dokument.pdf konten.json buchungen.txt; do
         cmp "$ARBEIT/vorher/$datei" "$ARBEIT/$1/$datei" \
             || { diff "$ARBEIT/vorher/$datei" "$ARBEIT/$1/$datei" || true; fehler "$datei hat sich geändert."; }
     done
-    echo "Akte, Buchungen und Dokument unverändert."
+    echo "Akte, Buchungen, Dokument und Kontostände unverändert."
 }
 
 schritt_release() {
@@ -254,6 +265,18 @@ schritt_daten() {
         -H "X-Dateiname: UTF-8''beleg.pdf" --output "$ARBEIT/dokument.json" \
         "$ADRESSE/api/verbindlichkeiten/akten/$akte/dokumente?dateiname=beleg.pdf"
     jq -r .id "$ARBEIT/dokument.json" > "$ARBEIT/dokument"
+    # Konto mit Umsatz (E-68, E-76). Vor Migration 0055 gibt die Person den Anfangsbestand an,
+    # seitdem den bekannten Stand am Ende des Vortags. Der erste Zweig entfällt, sobald das
+    # jüngste Release den bekannten Stand kennt.
+    local bestand='"bekannter_stand": "500.00", "bekannt_am": "2026-01-31"' konto umsatz
+    if [[ "$(alembic_stand)" < "0055" ]]; then
+        bestand='"anfangsbestand": "500.00", "anfang_am": "2026-02-01"'
+    fi
+    konto="$(lege_an /api/konten/bankkonten "{\"art\": \"giro\", \"name\": \"Altes Konto\", $bestand}")"
+    umsatz='{"buchungstag": "2026-02-03", "betrag": "-79.50", "gegenueber": "Stadtwerke Muster"}'
+    lege_an "/api/konten/bankkonten/$konto/umsaetze" "$umsatz" > /dev/null
+    lies /api/konten/bankkonten | jq -e '.[0].stand == "420.50"' > /dev/null \
+        || fehler "Das Konto im Release hat einen anderen Stand als 420.50."
     # Eine Sicherung mit der alten Fassung. Die Aufbewahrung behält je Tag nur die jüngste;
     # update.sh legt am selben Tag seine eigene von vor dem Update an, und über die läuft die
     # Probe nach dem Update.
@@ -530,7 +553,7 @@ schritt_windows_rueckweg() {
     curl --fail --silent --show-error "$ADRESSE/api/info" | jq -e --arg f "${neu#v}" '.version == $f'
     anmelden
     schnappschuss windows-rueckweg
-    for datei in akten.json akte.json dokumente.json dokument.pdf buchungen.txt; do
+    for datei in akten.json akte.json dokumente.json dokument.pdf konten.json buchungen.txt; do
         cmp "$ARBEIT/windows-vorher/$datei" "$ARBEIT/windows-rueckweg/$datei" \
             || fehler "$datei hat sich beim Rückweg unter Windows geändert."
     done

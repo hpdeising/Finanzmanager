@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Eigene Konten mit ihrem Stand (Fachkonzept Kap. 4.5, E-68). Ein Konto sieht nur, wer es anlegt,
+// Eigene Konten mit ihrem Stand (Fachkonzept Kap. 4.5 und 5.8, E-68, E-76). Ein Konto sieht nur, wer es anlegt,
 // außer es ist für alle im Haushalt sichtbar; ändern darf es nur, wer es angelegt hat.
 import { Landmark } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -8,29 +8,47 @@ import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, heute } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Auswahl, Haken, Textfeld } from "../../kern/formular";
-import { betragMitVorzeichen, betragZurEingabe, formatiereBetrag } from "../../kern/geld";
+import {
+  betragMitVorzeichen,
+  betragZurEingabe,
+  formatiereBetrag,
+  umgekehrt,
+} from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
 import { formatiereIban, kontoname, KONTOTYP, paare, type Konto } from "./texte";
 import { useKonten } from "./useKonten";
+
+/** Der Stand im Eingabefeld: Bei der Kreditkarte steht der offene Betrag ohne Minus. */
+function standZurEingabe(konto: Konto | null): string {
+  if (!konto || konto.bekannter_stand === null) return "";
+  const stand = konto.bekannter_stand;
+  return betragZurEingabe(konto.art === "kreditkarte" ? umgekehrt(stand) : stand);
+}
 
 function KontoFormular({ konto, fertig }: { konto: Konto | null; fertig: () => void }) {
   const [art, setArt] = useState<Schemas["Kontotyp"]>(konto?.art ?? "giro");
   const [name, setName] = useState(konto?.name ?? "");
   const [bank, setBank] = useState(konto?.bank ?? "");
   const [iban, setIban] = useState(konto?.iban ?? "");
-  const [bestand, setBestand] = useState(konto ? betragZurEingabe(konto.anfangsbestand) : "");
-  const [tag, setTag] = useState(konto?.anfang_am ?? heute());
+  const [stand, setStand] = useState(standZurEingabe(konto));
+  const [tag, setTag] = useState(konto?.bekannt_am ?? heute());
+  const [unbekannt, setUnbekannt] = useState(konto !== null && konto.bekannter_stand === null);
   const [sichtbar, setSichtbar] = useState(konto?.sichtbar ?? false);
   const [geschlossen, setGeschlossen] = useState(konto?.geschlossen_am ?? "");
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
+  const karte = art === "kreditkarte";
 
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
-    const anfangsbestand = betragMitVorzeichen(bestand);
-    if (anfangsbestand === null) {
-      setFehler("Der Anfangsbestand ist ungültig, etwa 1.250,00 oder −80,00.");
+    const betrag = unbekannt ? null : betragMitVorzeichen(stand);
+    if (!unbekannt && betrag === null) {
+      setFehler(
+        karte
+          ? "Der offene Betrag ist ungültig. Gib ihn so ein: 250,00."
+          : "Der Kontostand ist ungültig. Gib ihn so ein: 1.250,00 oder −80,00.",
+      );
       return;
     }
     const body = {
@@ -38,8 +56,8 @@ function KontoFormular({ konto, fertig }: { konto: Konto | null; fertig: () => v
       name,
       bank: bank.trim() || null,
       iban: iban.trim() || null,
-      anfangsbestand,
-      anfang_am: tag,
+      bekannter_stand: betrag !== null && karte ? umgekehrt(betrag) : betrag,
+      bekannt_am: unbekannt ? null : tag,
       sichtbar,
       geschlossen_am: geschlossen || null,
     };
@@ -68,26 +86,47 @@ function KontoFormular({ konto, fertig }: { konto: Konto | null; fertig: () => v
       <Textfeld id="k-name" label="Name" wert={name} setWert={setName} maxLength={200} />
       <Textfeld id="k-bank" label="Bank" optional wert={bank} setWert={setBank} maxLength={200} />
       <Textfeld id="k-iban" label="IBAN" optional wert={iban} setWert={setIban} maxLength={50} />
-      <Textfeld
-        id="k-bestand"
-        label="Anfangsbestand in Euro"
-        hinweis={
-          art === "kreditkarte"
-            ? "Ein offener Betrag ist negativ, etwa −250,00."
-            : "Ist das Konto überzogen, mit Minus, etwa −80,00."
-        }
-        betrag
-        wert={bestand}
-        setWert={setBestand}
+      {!unbekannt && (
+        <>
+          <Textfeld
+            id="k-stand"
+            label={karte ? "Offener Betrag in Euro" : "Kontostand in Euro"}
+            hinweis={
+              karte
+                ? "Was du der Bank noch schuldest, ohne Minus. Ein Guthaben gibst du mit Minus an."
+                : "Ist das Konto überzogen, mit Minus, etwa −80,00."
+            }
+            betrag
+            wert={stand}
+            setWert={setStand}
+          />
+          <Textfeld
+            id="k-tag"
+            label="Stand vom"
+            hinweis={
+              konto
+                ? "Gemeint ist der Stand am Ende dieses Tages. Bei einem neuen Stand gelten seine schon erfassten Umsätze als enthalten."
+                : "Gemeint ist der Stand am Ende dieses Tages. Ältere Umsätze kannst du jederzeit einlesen."
+            }
+            type="date"
+            bisHeute
+            wert={tag}
+            setWert={setTag}
+          />
+        </>
+      )}
+      <Haken
+        id="k-unbekannt"
+        label="Ich kenne den Stand nicht"
+        wert={unbekannt}
+        setWert={setUnbekannt}
       />
-      <Textfeld
-        id="k-tag"
-        label="Anfangsbestand vom"
-        hinweis="Stand am Anfang dieses Tages. Frühere Umsätze nimmt das Konto nicht an."
-        type="date"
-        wert={tag}
-        setWert={setTag}
-      />
+      {unbekannt && (
+        <Meldung art="info">
+          Das Konto beginnt mit 0,00 € vor dem ersten Umsatz. Der Kontostand stimmt erst, wenn du
+          einen Stand angibst. Das geht jederzeit.
+        </Meldung>
+      )}
       {konto && (
         <Textfeld
           id="k-geschlossen"
@@ -95,6 +134,7 @@ function KontoFormular({ konto, fertig }: { konto: Konto | null; fertig: () => v
           hinweis="Ein geschlossenes Konto bleibt erhalten, nimmt aber nichts mehr an."
           optional
           type="date"
+          bisHeute
           wert={geschlossen}
           setWert={setGeschlossen}
         />
@@ -120,6 +160,7 @@ function Kontozeile({ konto, geaendert }: { konto: Konto; geaendert: () => void 
     konto.eigen && konto.sichtbar && "Für alle sichtbar",
     konto.geschlossen_am && `Geschlossen am ${formatiereDatum(konto.geschlossen_am)}`,
   ].filter((e) => typeof e === "string");
+  const ohneStand = konto.bekannter_stand === null;
   return (
     <li className="fm-stapel-eng">
       <div className="fm-neben fm-zwischen">
@@ -129,13 +170,18 @@ function Kontozeile({ konto, geaendert }: { konto: Konto; geaendert: () => void 
         <span className="fm-fett fm-betrag">{formatiereBetrag(konto.stand)}</span>
       </div>
       <p className="fm-klein fm-leise fm-umbruch">{angaben.filter(Boolean).join(" · ")}</p>
-      {(etiketten.length > 0 || konto.moegliche_dubletten > 0) && (
+      {(etiketten.length > 0 || ohneStand || konto.moegliche_dubletten > 0) && (
         <ul className="fm-etiketten" aria-label={`Hinweise zu ${kontoname(konto)}`}>
           {etiketten.map((e) => (
             <li key={e}>
               <span className="fm-etikett">{e}</span>
             </li>
           ))}
+          {ohneStand && (
+            <li>
+              <span className="fm-etikett fm-etikett--frist">Kontostand nicht angegeben</span>
+            </li>
+          )}
           {konto.moegliche_dubletten > 0 && (
             <li>
               <span className="fm-etikett fm-etikett--frist">
@@ -184,8 +230,8 @@ export function Konten() {
         <>
           <p className="kern-body">
             {konten.length === 0
-              ? "Noch kein Konto. Lege zuerst eines an, mit dem Stand von einem Tag, den du kennst."
-              : "Der Stand ergibt sich aus dem Anfangsbestand und den gebuchten Umsätzen bis heute."}
+              ? "Noch kein Konto. Lege zuerst eines an, am einfachsten mit dem Stand von heute."
+              : "Der Stand heute ergibt sich aus dem angegebenen Kontostand und den gebuchten Umsätzen."}
           </p>
           <div className="fm-aktionsleiste">
             <Dialogknopf text="Konto anlegen" Symbol={Landmark} haupt>

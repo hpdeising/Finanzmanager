@@ -60,7 +60,7 @@ class Dateiformat:
 
     def __post_init__(self) -> None:
         if self.dezimaltrennzeichen == self.tausendertrennzeichen:
-            msg = "Dezimal- und Tausendertrennzeichen müssen sich unterscheiden."
+            msg = "Dezimal- und Tausendertrennzeichen sind gleich. Wähle zwei verschiedene."
             raise EingabeUngueltigError(msg)
 
 
@@ -147,10 +147,13 @@ def _tabelle(
             kopfzeilen_ueberspringen=dateiformat.kopfzeilen_ueberspringen,
         )
     except ImportUngueltigError as fehler:
-        msg = "Die Datei passt nicht zur gewählten Kodierung."
+        msg = "Die Datei passt nicht zur gewählten Kodierung. Wähle eine andere."
         raise EingabeUngueltigError(msg) from fehler
     if not zeilen:
-        msg = "Die Datei hat keine Zeilen unter den Überschriften."
+        msg = (
+            "Die Datei hat keine Zeilen unter den Überschriften. Wähle beim Export einen "
+            "längeren Zeitraum."
+        )
         raise EingabeUngueltigError(msg)
     if len(zeilen) > ZEILEN_HOECHSTENS:
         msg = f"Die Datei hat mehr als {ZEILEN_HOECHSTENS} Zeilen. Teile sie auf."
@@ -160,7 +163,7 @@ def _tabelle(
 
 def _pruefe_spalten(vorhanden: tuple[str, ...], gewaehlt: Collection[str | None]) -> None:
     if any(spalte is not None and spalte not in vorhanden for spalte in gewaehlt):
-        msg = "Eine gewählte Spalte steht nicht in der Datei."
+        msg = "Eine gewählte Spalte steht nicht in der Datei. Wähle die Spalten noch einmal."
         raise EingabeUngueltigError(msg)
 
 
@@ -172,7 +175,9 @@ def _tag(text: str, dateiformat: Dateiformat) -> date:
     try:
         return datetime.strptime(text, dateiformat.datumsformat).date()  # noqa: DTZ007
     except ValueError:
-        msg = "Der Tag passt nicht zum Datumsformat."
+        msg = (
+            "Der Tag passt nicht zum Datumsformat. Wähle ein anderes Format, oder prüfe die Zeile."
+        )
         raise EingabeUngueltigError(msg) from None
 
 
@@ -187,7 +192,10 @@ def _zahl(zeile: Zeile, spalte: str | None, dateiformat: Dateiformat) -> Decimal
             tausendertrennzeichen=dateiformat.tausendertrennzeichen,
         )
     except ValueError:
-        msg = f"Die Zahl in der Spalte „{spalte}“ ist nicht lesbar."
+        msg = (
+            f"Die Zahl in der Spalte „{spalte}“ ist nicht lesbar. Prüfe Dezimal- und "
+            "Tausendertrennzeichen."
+        )
         raise EingabeUngueltigError(msg) from None
 
 
@@ -429,7 +437,7 @@ def vorschau_kurse(
         try:
             kurs = _zahl(zeile, spalten.kurs, dateiformat)
             if kurs is None:
-                msg = "Der Kurs fehlt."
+                msg = "Der Kurs fehlt. Ergänze ihn in der Datei, oder lass die Zeile weg."
                 raise EingabeUngueltigError(msg)
             tag = spalten.tag_fest or _tag(_wert(zeile, spalten.tag), dateiformat)
             angaben = Kursangaben(tag, kurs)

@@ -103,6 +103,7 @@ export function CsvProfile({
   const [zweck, setZweck] = useState("Verwendungszweck");
   const [gegenName, setGegenName] = useState("");
   const [gegenIban, setGegenIban] = useState("");
+  const [saldo, setSaldo] = useState("");
   const [trennzeichen, setTrennzeichen] = useState(";");
   const [kodierung, setKodierung] = useState("utf-8");
   const [kopfzeilen, setKopfzeilen] = useState("0");
@@ -129,6 +130,7 @@ export function CsvProfile({
           .filter(Boolean),
         spalte_gegen_name: gegenName || null,
         spalte_gegen_iban: gegenIban || null,
+        spalte_saldo: saldo || null,
         trennzeichen,
         kodierung,
         datumsformat,
@@ -221,6 +223,12 @@ export function CsvProfile({
             label="Spalte IBAN des Empfängers"
             wert={gegenIban}
             setWert={setGegenIban}
+          />
+          <Textfeld
+            id="p-saldo"
+            label="Spalte Saldo nach dem Umsatz"
+            wert={saldo}
+            setWert={setSaldo}
           />
           <Textfeld
             id="p-trennzeichen"

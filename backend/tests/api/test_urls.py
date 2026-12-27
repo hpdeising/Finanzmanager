@@ -22,6 +22,8 @@ QUERY: dict[str, str] = {
     "wertstellung_aus": "enum",  # buchungstag oder valuta
     "format": "enum",  # pdf oder docx
     "ablegen": "boolean",
+    "im_stand_enthalten": "boolean",  # Antwort auf die Frage der Vorschau (E-76)
+    "stand_uebernehmen": "boolean",
 }
 
 # Parameter im Pfad, die keine UUID sind.

@@ -86,7 +86,14 @@ function GeldVerliehen({ schuldner }: { schuldner: Schuldner[] }) {
         maxLength={LAENGE.name}
       />
       <Textfeld id="g-betrag" label="Betrag in Euro" betrag wert={betrag} setWert={setBetrag} />
-      <Textfeld id="g-tag" label="Verliehen am" type="date" wert={tag} setWert={setTag} />
+      <Textfeld
+        id="g-tag"
+        label="Verliehen am"
+        type="date"
+        bisHeute
+        wert={tag}
+        setWert={setTag}
+      />
       <Textfeld
         id="g-zurueck"
         label="Zurück bis"

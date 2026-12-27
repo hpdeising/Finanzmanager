@@ -57,7 +57,10 @@ def pruefe_vorlage(eingabe: str) -> str:
         )
         raise ValueError(msg)
     if not {"isin", "kennung"} & set(namen):
-        msg = "In der Adresse fehlt {isin} oder {kennung}."
+        msg = (
+            "In der Adresse fehlt {isin} oder {kennung}. Setze eines davon an die Stelle, an der "
+            "das Wertpapier steht."
+        )
         raise ValueError(msg)
     server = _SERVER.match(vorlage)
     if server is None:
@@ -67,7 +70,7 @@ def pruefe_vorlage(eingabe: str) -> str:
         )
         raise ValueError(msg)
     if "#" in vorlage:
-        msg = "Die Adresse darf kein # enthalten."
+        msg = "Die Adresse darf kein # enthalten. Entferne es und alles dahinter."
         raise ValueError(msg)
     pruefe_adresse(server.group())
     return vorlage

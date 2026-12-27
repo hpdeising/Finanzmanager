@@ -259,7 +259,10 @@ def lies_depot(depot_id: uuid.UUID, blick: BlickAbh, stichtag: Stichtag = None) 
     tag = stichtag or heute()
     gefunden = lade(blick.session, person=blick.person, bund=blick.bund, stichtag=tag, nur=depot_id)
     if not gefunden:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden.")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "Nicht gefunden. Lade die Seite neu.",
+        )
     return _depot(gefunden[0], tag)
 
 
@@ -360,7 +363,10 @@ def loesche_einen_sparplan(sparplan_id: uuid.UUID, blick: BlickAbh) -> None:
 
 def _format(eingabe: DepotDatei) -> datei.Dateiformat:
     if len(eingabe.datei) > DATEI_HOECHSTENS:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 5 MiB.")
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            ("Die Datei ist größer als 5 MiB. Teile den Zeitraum auf mehrere Dateien auf."),
+        )
     return datei.Dateiformat(**dict(eingabe.dateiformat))
 
 

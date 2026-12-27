@@ -1526,7 +1526,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/skripte/update-pruefen.sh release
 
-      - name: Haushalt, Akte mit Buchungen, Dokument und Sicherung
+      - name: Haushalt, Akte mit Buchungen, Dokument, Konto und Sicherung
         run: .github/skripte/update-pruefen.sh daten
 
       - name: Images des aktuellen Stands als Testfassung

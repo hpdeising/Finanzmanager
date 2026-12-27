@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.kern.austausch import GELDBESTAENDE, ZAHLUNGSPLAENE, Blick, Planquelle, Zahlungsrichtung
 from app.kern.rhythmus import Rhythmus, faelligkeiten
 from app.kern.sicherheit import Person
-from app.kern.zeit import heute
+from app.kern.zeit import heute, zukunftsmeldung
 from app.module.liquiditaet.db import Liquiditaetseinstellung, Postenrichtung
 from app.module.liquiditaet.posten import (
     Postendaten,
@@ -63,8 +63,7 @@ class Einstellung:
             msg = "Zum Startbestand von Hand gehört sein Tag."
             raise PostenUngueltigError(msg)
         if self.startbestand_am is not None and self.startbestand_am > heute():
-            msg = "Der Tag des Startbestands liegt in der Zukunft."
-            raise PostenUngueltigError(msg)
+            raise PostenUngueltigError(zukunftsmeldung("Der Tag des Startbestands"))
         if self.startbestand is not None and self.geldbestaende:
             msg = "Der Startbestand kommt aus Konten oder von Hand, nicht aus beidem."
             raise PostenUngueltigError(msg)

@@ -3,6 +3,8 @@
 // einen Namen hat und sein Hinweis vorgelesen wird.
 import type { HTMLInputTypeAttribute, ReactNode } from "react";
 
+import { formatiereDatum, heute } from "./datum";
+
 function Beschriftung({ id, label, optional }: { id: string; label: string; optional: boolean }) {
   return (
     <label className="kern-label" htmlFor={id}>
@@ -20,8 +22,23 @@ function Hinweis({ id, text }: { id: string; text: string | undefined }) {
   ) : null;
 }
 
-const beschrieben = (id: string, hinweis: string | undefined) =>
-  hinweis ? { "aria-describedby": `${id}-hinweis` } : {};
+/** Fehler am betroffenen Feld; vorgelesen wird er, sobald er erscheint. */
+function Feldfehler({ id, text }: { id: string; text: string | null }) {
+  return text ? (
+    <p className="kern-error" id={`${id}-fehler`} role="alert">
+      <span className="kern-icon kern-icon--danger" aria-hidden="true" />
+      <span className="kern-body">{text}</span>
+    </p>
+  ) : null;
+}
+
+function beschrieben(id: string, hinweis: string | undefined, fehler: string | null = null) {
+  const kennungen = [hinweis && `${id}-hinweis`, fehler && `${id}-fehler`].filter(Boolean);
+  return {
+    ...(kennungen.length > 0 ? { "aria-describedby": kennungen.join(" ") } : {}),
+    ...(fehler ? { "aria-invalid": true } : {}),
+  };
+}
 
 interface Feld {
   id: string;
@@ -40,6 +57,7 @@ export function Textfeld({
   type = "text",
   betrag = false,
   filter = false,
+  bisHeute = false,
   maxLength,
 }: Feld & {
   wert: string;
@@ -49,24 +67,33 @@ export function Textfeld({
   betrag?: boolean;
   /** Feld zum Filtern einer Liste: nie verlangt, ohne den Zusatz „optional“. */
   filter?: boolean;
+  /** Datum, das nicht in der Zukunft liegen darf: Der Kalender endet heute. */
+  bisHeute?: boolean;
   maxLength?: number;
 }) {
+  const grenze = heute();
+  const fehler =
+    bisHeute && wert > grenze
+      ? `Der Tag darf nicht in der Zukunft liegen. Heute ist der ${formatiereDatum(grenze)}.`
+      : null;
   return (
-    <div className="kern-form-input">
+    <div className={`kern-form-input${fehler ? " kern-form-input--error" : ""}`}>
       <Beschriftung id={id} label={label} optional={optional} />
       <Hinweis id={id} text={hinweis} />
       <input
         id={id}
         type={type}
-        className="kern-form-input__input"
+        className={`kern-form-input__input${fehler ? " kern-form-input__input--error" : ""}`}
         autoComplete="off"
         required={!optional && !filter}
         value={wert}
         onChange={(e) => setWert(e.target.value)}
         {...(betrag ? { inputMode: "decimal" as const } : {})}
         {...(maxLength ? { maxLength } : {})}
-        {...beschrieben(id, hinweis)}
+        {...(bisHeute ? { max: grenze } : {})}
+        {...beschrieben(id, hinweis, fehler)}
       />
+      <Feldfehler id={id} text={fehler} />
     </div>
   );
 }
@@ -169,6 +196,46 @@ export function Haken({
         {label}
       </label>
     </div>
+  );
+}
+
+/** Eine Frage mit wenigen Antworten, von denen genau eine gilt. */
+export function Frage<T extends string>({
+  id,
+  frage,
+  werte,
+  wert,
+  setWert,
+}: {
+  id: string;
+  frage: string;
+  werte: readonly (readonly [T, string])[];
+  /** Leer, solange nichts gewählt ist. */
+  wert: T | "";
+  setWert: (wert: T) => void;
+}) {
+  return (
+    <fieldset className="kern-fieldset">
+      <legend className="kern-label">{frage}</legend>
+      <div className="kern-fieldset__body kern-stack">
+        {werte.map(([schluessel, text]) => (
+          <div className="kern-form-check" key={schluessel}>
+            <input
+              id={`${id}-${schluessel}`}
+              type="radio"
+              name={id}
+              required
+              className="kern-form-check__radio"
+              checked={wert === schluessel}
+              onChange={() => setWert(schluessel)}
+            />
+            <label className="kern-label" htmlFor={`${id}-${schluessel}`}>
+              {text}
+            </label>
+          </div>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

@@ -56,6 +56,9 @@ class CsvProfilEingabe(BaseModel):
     spalte_valuta: str | None = None
     spalte_gegen_name: str | None = None
     spalte_gegen_iban: str | None = None
+    spalte_saldo: str | None = Field(
+        default=None, description="Stand des Kontos nach jedem Umsatz (E-76)."
+    )
     trennzeichen: str = Field(default=";", min_length=1, max_length=1)
     kodierung: str = "utf-8"
     datumsformat: str = "%d.%m.%Y"
@@ -110,6 +113,7 @@ def _profil_ausgabe(profil_id: uuid.UUID, gespeichert: CsvProfil) -> CsvProfilAu
         spalte_valuta=gespeichert.spalte_valuta,
         spalte_gegen_name=gespeichert.spalte_gegen_name,
         spalte_gegen_iban=gespeichert.spalte_gegen_iban,
+        spalte_saldo=gespeichert.spalte_saldo,
         trennzeichen=gespeichert.trennzeichen,
         kodierung=gespeichert.kodierung,
         datumsformat=gespeichert.datumsformat,

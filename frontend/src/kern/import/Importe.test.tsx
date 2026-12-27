@@ -29,6 +29,7 @@ const PROFIL = {
   spalte_valuta: null,
   spalte_gegen_name: null,
   spalte_gegen_iban: null,
+  spalte_saldo: null,
   trennzeichen: ";",
   kodierung: "utf-8",
   datumsformat: "%d.%m.%Y",

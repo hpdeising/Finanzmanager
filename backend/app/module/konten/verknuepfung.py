@@ -272,7 +272,10 @@ def pruefe_frei(session: Session, zeile: UmsatzZeile) -> None:
     NichtMoeglichError: wenn der Umsatz nicht gebucht oder schon zugeordnet ist.
     """
     if zeile.stand != Umsatzstand.GEBUCHT.value:
-        msg = "Zuordnen lässt sich nur ein gebuchter Umsatz."
+        msg = (
+            "Dieser Umsatz ist nicht gebucht und lässt sich nicht zuordnen. Ist er vielleicht "
+            "doppelt, entscheide zuerst darüber."
+        )
         raise NichtMoeglichError(msg)
     if session.scalar(select(exists().where(UmsatzZeile.id == zeile.id, zugeordnet()))):
         msg = "Der Umsatz ist schon zugeordnet. Löse zuerst die Zuordnung."
@@ -297,7 +300,10 @@ def verknuepfe_zeile(
     pruefe_frei(session, zeile)
     eintrag = _quelle(quelle)
     if _vergebene(session, [t.buchung_id for t in teile if t.buchung_id is not None]):
-        msg = "Eine dieser Zahlungen gehört schon zu einem anderen Umsatz."
+        msg = (
+            "Eine dieser Zahlungen gehört schon zu einem anderen Umsatz. Löse zuerst dort die "
+            "Zuordnung."
+        )
         raise NichtMoeglichError(msg)
     try:
         buchungen = uebernimm(blick, eintrag, _als_kern(blick.bund, zeile), teile)
@@ -342,10 +348,16 @@ def verbinde(
     for _, zeile in (eins, zwei):
         pruefe_frei(session, zeile)
     if eins[0].id == zwei[0].id:
-        msg = "Eine Umbuchung verbindet zwei verschiedene Konten."
+        msg = (
+            "Beide Umsätze stehen auf demselben Konto. Wähle für eine Umbuchung einen Umsatz "
+            "eines anderen Kontos."
+        )
         raise EingabeUngueltigError(msg)
     if eins[1].betrag != -zwei[1].betrag:
-        msg = "Abgang und Zugang einer Umbuchung haben denselben Betrag."
+        msg = (
+            "Die beiden Umsätze gleichen sich nicht aus. Wähle für eine Umbuchung einen Umsatz "
+            "mit dem gleichen Betrag in der anderen Richtung."
+        )
         raise EingabeUngueltigError(msg)
     for konto, zeile in (eins, zwei):
         buchung = buche_umbuchung(session, konto, zeile.buchungstag, zeile.betrag)

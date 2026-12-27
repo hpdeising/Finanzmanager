@@ -83,10 +83,18 @@ def test_null_heisst_keine_gebuehr() -> None:
     ("art", "werte", "meldung"),
     [
         (Vorgangsart.KAUF, {"stueck": None}, "Die Stückzahl fehlt."),
-        (Vorgangsart.KAUF, {"stueck": Decimal("0.123456789")}, "Die Stückzahl hat höchstens acht"),
-        (Vorgangsart.KAUF, {"stueck": Decimal(0)}, "Die Stückzahl ist größer als null."),
-        (Vorgangsart.KAUF, {"betrag": Decimal("1.005")}, "Der Betrag hat höchstens zwei"),
-        (Vorgangsart.KAUF, {"gebuehr": Decimal(-1)}, "Die Gebühr ist größer als null."),
+        (
+            Vorgangsart.KAUF,
+            {"stueck": Decimal("0.123456789")},
+            "Die Stückzahl ist zu groß oder hat zu viele Stellen.",
+        ),
+        (Vorgangsart.KAUF, {"stueck": Decimal(0)}, "Die Stückzahl muss größer als null sein."),
+        (
+            Vorgangsart.KAUF,
+            {"betrag": Decimal("1.005")},
+            "Der Betrag ist zu groß oder hat zu viele Stellen.",
+        ),
+        (Vorgangsart.KAUF, {"gebuehr": Decimal(-1)}, "Die Gebühr muss größer als null sein."),
         (
             Vorgangsart.KAUF,
             {"einstand": Decimal(1)},
@@ -94,13 +102,17 @@ def test_null_heisst_keine_gebuehr() -> None:
         ),
         (Vorgangsart.GEBUEHR, {"gebuehr": Decimal(0)}, "Die Gebühr fehlt."),
         (Vorgangsart.TEILUNG, {"alt": None}, "Das Verhältnis fehlt."),
-        (Vorgangsart.EINBUCHUNG, {"einstand": Decimal(-1)}, "Der Einstand ist nicht negativ."),
+        (
+            Vorgangsart.EINBUCHUNG,
+            {"einstand": Decimal(-1)},
+            "Der Einstand darf nicht negativ sein.",
+        ),
         (
             Vorgangsart.EINBUCHUNG,
             {"angeschafft_am": TAG + timedelta(days=1)},
-            "Der Tag der Anschaffung liegt nicht nach",
+            "Der Tag der Anschaffung liegt nach dem Tag",
         ),
-        (Vorgangsart.AUSSCHUETTUNG, {"fremdwaehrung": "US"}, "Die Fremdwährung besteht"),
+        (Vorgangsart.AUSSCHUETTUNG, {"fremdwaehrung": "US"}, "Die Fremdwährung ist nicht"),
         (Vorgangsart.AUSSCHUETTUNG, {"fremdwaehrung": None}, "Zum Umrechnungskurs fehlt"),
     ],
 )

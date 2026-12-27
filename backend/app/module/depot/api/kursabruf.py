@@ -323,7 +323,10 @@ async def suche_kennung(
     wird nichts."""
     quelle = QUELLEN[kontext.zugang.quelle]
     if not quelle.kann_suchen:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Diese Quelle bietet keine Suche.")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            ("Diese Quelle bietet keine Suche. Gib die Kennung von Hand ein."),
+        )
     with fachfehler():
         begriff = einrichtung.gepruefte_kennung(eingabe.begriff)
     async with _kurze_leitung(ausgang, kontext.zugang, "Kurssuche") as leitung:

@@ -139,8 +139,8 @@ def _pruefe_schliessen(
     letzter = max((z.tag for z in zeilen), default=None)
     if letzter is not None and letzter > tag:
         msg = (
-            f"Der letzte Vorgang ist vom {datum_text(letzter)}. Das Depot lässt sich erst zu"
-            " diesem Tag schließen."
+            f"Der letzte Vorgang ist vom {datum_text(letzter)}. Schließe das Depot zu diesem "
+            "Tag oder später."
         )
         raise NichtMoeglichError(msg)
     if any(rechne_bestand(v).posten for v in _je_wertpapier(bund, zeilen).values()):
@@ -178,7 +178,7 @@ def _pruefe_isin_frei(session: Session, papier: WertpapierZeile, isin: str) -> N
         )
     )
     if doppelt is not None:
-        msg = "Ein Wertpapier mit dieser ISIN gibt es schon."
+        msg = "Ein Wertpapier mit dieser ISIN gibt es schon. Wähle es aus der Liste."
         raise NichtMoeglichError(msg)
 
 
@@ -234,7 +234,10 @@ def loesche_wertpapier(session: Session, *, person: Person, wertpapier_id: uuid.
     papier = eigenes_wertpapier(session, person, wertpapier_id)
     for modell in (DepotVorgang, SparplanZeile):
         if session.scalar(select(modell.id).where(modell.wertpapier_id == papier.id).limit(1)):
-            msg = "Zu diesem Wertpapier gibt es Vorgänge oder Sparpläne."
+            msg = (
+                "Zu diesem Wertpapier gibt es Vorgänge oder Sparpläne. Es lässt sich deshalb "
+                "nicht löschen und bleibt stehen."
+            )
             raise NichtMoeglichError(msg)
     for modell in (KursZeile, KurskennungZeile, AuszugskuerzelZeile):
         session.execute(delete(modell).where(modell.wertpapier_id == papier.id))
@@ -298,7 +301,7 @@ def _pruefe_wertpapiere(
         for papier in {p for p in papiere if p is not None}:
             eigenes_wertpapier(session, person, papier)
     except UnbekanntError:
-        msg = "Dieses Wertpapier gibt es nicht."
+        msg = "Dieses Wertpapier gibt es nicht mehr. Lade die Seite neu."
         raise EingabeUngueltigError(msg) from None
 
 
@@ -386,7 +389,7 @@ def _eigener_vorgang(
     depot = offenes_depot(session, person, depot_id)
     zeile = session.get_one(DepotVorgang, vorgang_id, populate_existing=True)
     if zeile.storniert_am is not None:
-        msg = "Der Vorgang ist schon storniert."
+        msg = "Der Vorgang ist schon storniert. Lade die Seite neu."
         raise NichtMoeglichError(msg)
     return depot, zeile
 
@@ -606,7 +609,7 @@ def _schreibe_sparplan(
     try:
         plan.wertpapier_id = eigenes_wertpapier(session, person, angaben.wertpapier_id).id
     except UnbekanntError:
-        msg = "Dieses Wertpapier gibt es nicht."
+        msg = "Dieses Wertpapier gibt es nicht mehr. Lade die Seite neu."
         raise EingabeUngueltigError(msg) from None
     plan.betrag, plan.rhythmus = angaben.betrag, angaben.rhythmus.value
     plan.beginn, plan.ende = angaben.beginn, angaben.ende

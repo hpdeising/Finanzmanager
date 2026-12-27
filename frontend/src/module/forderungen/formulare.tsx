@@ -307,6 +307,7 @@ export function BestandteilFelder({
             hinweis="Der Tag, an dem du Geld gegeben oder etwas geleistet hast."
             optional
             type="date"
+            bisHeute
             wert={wert.entstanden}
             setWert={(entstanden) => setze({ entstanden })}
           />
@@ -622,7 +623,14 @@ export function ZahlungFormular({
         Ist die Zahlung schon als Umsatz auf einem deiner Konten, ordne sie besser dort zu. Dann
         zählt sie nur einmal.
       </p>
-      <Textfeld id="fe-datum" label="Eingegangen am" type="date" wert={datum} setWert={setDatum} />
+      <Textfeld
+        id="fe-datum"
+        label="Eingegangen am"
+        type="date"
+        bisHeute
+        wert={datum}
+        setWert={setDatum}
+      />
       <Textfeld id="fe-betrag" label="Betrag in Euro" betrag wert={betrag} setWert={setBetrag} />
       <Absenden laeuft={laeuft}>Speichern</Absenden>
     </form>
@@ -693,7 +701,14 @@ export function EreignisFormular({ daten, fertig }: { daten: Forderung; fertig: 
           Betrag nicht.
         </p>
       )}
-      <Textfeld id="fe-datum" label="Tag" type="date" wert={datum} setWert={setDatum} />
+      <Textfeld
+        id="fe-datum"
+        label="Tag"
+        type="date"
+        bisHeute
+        wert={datum}
+        setWert={setDatum}
+      />
       {art === "erlass" && (
         <Auswahl
           id="fe-umfang"

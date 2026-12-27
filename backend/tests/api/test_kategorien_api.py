@@ -152,9 +152,9 @@ def test_zuordnen_aendert_keine_buchung(umgebung: Umgebung, client: TestClient) 
     ("teile", "teil_der_meldung"),
     [
         ([("Wohnen", "-29.99")], "ergeben nicht"),
-        ([("Wohnen", "-40.00"), ("Kinder", "10.00")], "Vorzeichen"),
-        ([("Wohnen", "-30.00"), ("Kinder", "0.00")], "nicht null"),
-        ([("Wohnen", "-10.00"), ("Wohnen", "-20.00")], "höchstens einmal"),
+        ([("Wohnen", "-40.00"), ("Kinder", "10.00")], "in die andere Richtung"),
+        ([("Wohnen", "-30.00"), ("Kinder", "0.00")], "Ein Teil ist null"),
+        ([("Wohnen", "-10.00"), ("Wohnen", "-20.00")], "steht doppelt"),
         ([("Erstattungen", "-30.00")], "Einnahme"),
     ],
 )
