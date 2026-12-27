@@ -11,7 +11,7 @@ FROM postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a
 # Bau: psycopg mit C-Erweiterung gegen die libpq aus Debians Hauptarchiv (E-48, schließt
 # T-02), dazu die übrigen Abhängigkeiten und das Projekt. Compiler, Header und uv bleiben in
 # dieser Stufe.
-FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS bau
+FROM python:3.12.16-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS bau
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -28,7 +28,7 @@ RUN uv sync --locked --no-dev --extra c --no-install-project
 COPY backend/ ./
 RUN uv sync --locked --no-dev --extra c && rm -rf tests
 
-FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12.16-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
