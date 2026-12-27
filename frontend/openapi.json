@@ -26,6 +26,11 @@
             "title": "Papiere",
             "type": "array"
           },
+          "unlesbar": {
+            "description": "Übersprungene Einträge ohne lesbares Datum oder Kurs.",
+            "title": "Unlesbar",
+            "type": "integer"
+          },
           "verworfen": {
             "description": "Kurse aus der Zukunft, von null oder negative.",
             "title": "Verworfen",
@@ -36,6 +41,7 @@
           "papiere",
           "neue_kurse",
           "verworfen",
+          "unlesbar",
           "meldung"
         ],
         "title": "AbrufAusgabe",
@@ -9184,6 +9190,11 @@
             "format": "date",
             "title": "Tag",
             "type": "string"
+          },
+          "vorlaeufig": {
+            "description": "Ein Kurs der Quelle, abgerufen an dem Tag, für den er gilt.",
+            "title": "Vorlaeufig",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9192,7 +9203,8 @@
           "kurs",
           "herkunft",
           "abweichend",
-          "sprung"
+          "sprung",
+          "vorlaeufig"
         ],
         "title": "KursAusgabe",
         "type": "object"
@@ -9374,7 +9386,7 @@
                 "type": "null"
               }
             ],
-            "description": "Nur bei einer eigenen Adresse, mit den Platzhaltern {isin}, {kennung} und {schluessel}.",
+            "description": "Nur bei einer eigenen Adresse, mit den Platzhaltern {isin}, {kennung}, {schluessel}, {von}, {bis}, {von_unix} und {bis_unix}.",
             "title": "Adresse"
           },
           "fundstellen": {
@@ -17438,7 +17450,7 @@
     },
     "/api/depot/kursabruf/test": {
       "post": {
-        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird nichts.",
+        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird nichts.\n\nNach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer.",
         "operationId": "teste_kurs_api_depot_kursabruf_test_post",
         "requestBody": {
           "content": {

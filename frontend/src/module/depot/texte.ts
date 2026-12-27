@@ -47,6 +47,7 @@ export const KURSHERKUNFT: Record<Schemas["Kursherkunft"], string> = {
 
 /** Was an einem Kurs auffällt (Fachkonzept Kap. 5.7, E-73). */
 export const kurshinweise = (kurs: Kurs): string[] => [
+  ...(kurs.vorlaeufig ? ["Vorläufiger Kurs: Beim Abruf lief der Tag noch."] : []),
   ...(kurs.sprung
     ? ["Auffälliger Sprung gegenüber dem Kurs davor. Prüfe, ob er stimmt oder eine Teilung fehlt."]
     : []),

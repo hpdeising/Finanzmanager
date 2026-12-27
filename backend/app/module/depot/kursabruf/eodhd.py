@@ -20,6 +20,7 @@ Der Schlüssel steht als ``api_token`` in der URL, weil der Anbieter es so verla
 verlässt diese Datei nur in den Ausgang.
 """
 
+from contextlib import suppress
 from datetime import date
 from typing import Any, Final, override
 from urllib.parse import quote, urlencode
@@ -27,6 +28,7 @@ from urllib.parse import quote, urlencode
 from app.kern.sprachmodell import Leitung
 from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError
 from app.module.depot.kursabruf.quelle import (
+    Kursantwort,
     Kursquelle,
     Papier,
     Quellenzugang,
@@ -104,7 +106,7 @@ class Eodhd(Kursquelle):
     @override
     async def kurse(
         self, leitung: Leitung, zugang: Quellenzugang, papier: Papier, von: date, bis: date
-    ) -> list[Tageskurs]:
+    ) -> Kursantwort:
         url = _url(
             zugang,
             "eod",
@@ -113,6 +115,24 @@ class Eodhd(Kursquelle):
             order="a",
             **{"from": von.isoformat(), "to": bis.isoformat()},
         )
-        zeilen = [als_objekt(z) for z in als_liste(await self._hole(leitung, url))]
-        # Die Währung ist beim Zuordnen geprüft: Nur Kennungen in Euro lassen sich speichern.
-        return [Tageskurs(als_tag(z.get("date")), als_dezimalzahl(z.get("close"))) for z in zeilen]
+        return deute(als_liste(await self._hole(leitung, url)))
+
+
+def deute(eintraege: list[Any]) -> Kursantwort:
+    """Tageskurse; ein Eintrag ohne lesbares Datum oder Kurs wird gezählt.
+
+    Ob der Anbieter Hinweise als eigenen Eintrag mitschickt, etwa zur Grenze des Tarifs, sagt
+    seine Dokumentation nicht. Ein solcher Eintrag darf die Kurse daneben nicht verwerfen.
+
+    Raises:
+        KursabrufError: wenn kein einziger Eintrag lesbar ist, obwohl es welche gibt.
+    """
+    kurse: list[Tageskurs] = []
+    for eintrag in eintraege:
+        with suppress(KursabrufError):
+            zeile = als_objekt(eintrag)
+            # Die Währung ist beim Zuordnen geprüft: Nur Kennungen in Euro lassen sich speichern.
+            kurse.append(Tageskurs(als_tag(zeile.get("date")), als_dezimalzahl(zeile.get("close"))))
+    if eintraege and not kurse:
+        raise KursabrufError(Abrufart.ANTWORT)
+    return Kursantwort(kurse, len(eintraege) - len(kurse))

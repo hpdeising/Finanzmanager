@@ -9,15 +9,18 @@ Antwort, nie über ``float``.
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final, NoReturn, Protocol, cast
 
 from app.kern.sprachmodell import Leitung
+from app.kern.zeit import tag_von
 from app.module.depot.db import Quellenart
 from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError, nur_kursabruffehler
 
 EURO: Final = "EUR"
+UNIX_AB: Final = 10**8
+UNIX_BIS: Final = 10**10
 _ZAHL: Final = re.compile(r"-?[0-9]{1,20}(\.[0-9]{1,20})?")
 
 
@@ -69,6 +72,14 @@ class Tageskurs:
     waehrung: str = EURO
 
 
+@dataclass(frozen=True, slots=True)
+class Kursantwort:
+    """Kurse einer Abfrage und wie viele Einträge ohne lesbares Datum oder Kurs fehlen."""
+
+    kurse: list[Tageskurs]
+    unlesbar: int = 0
+
+
 class Kursquelle(Protocol):
     """Was der Kursabruf von jeder Quelle braucht. Alle Methoden werfen ``KursabrufError``."""
 
@@ -93,7 +104,7 @@ class Kursquelle(Protocol):
 
     async def kurse(
         self, leitung: Leitung, zugang: Quellenzugang, papier: Papier, von: date, bis: date
-    ) -> list[Tageskurs]:
+    ) -> Kursantwort:
         """Kurse von ``von`` bis ``bis``. Die Quelle darf auch andere Tage liefern."""
         ...
 
@@ -156,14 +167,22 @@ def als_objekt(wert: object) -> dict[str, Any]:
 
 
 def als_tag(wert: object) -> date:
-    """``JJJJ-MM-TT``; eine Uhrzeit dahinter, abgetrennt mit ``T`` oder Leerzeichen, zählt nicht."""
+    """``JJJJ-MM-TT`` oder Unix-Zeit in Sekunden.
+
+    Eine Uhrzeit hinter dem Datum, abgetrennt mit ``T`` oder Leerzeichen, zählt nicht. Bei
+    Unix-Zeit gilt der Tag in der Zeitzone der Installation. Sie hat neun oder zehn Stellen;
+    kürzere Zahlen wie ``20250610`` und Millisekunden sind damit nicht zu verwechseln.
+    """
     if isinstance(wert, str) and (len(wert) == 10 or wert[10:11] in {"T", " "}):
         try:
             if wert[4] == wert[7] == "-":
                 return date.fromisoformat(wert[:10])
         except ValueError:
             pass
-    raise KursabrufError(Abrufart.ANTWORT)
+    sekunden = als_dezimalzahl(wert)
+    if not UNIX_AB <= sekunden < UNIX_BIS:
+        raise KursabrufError(Abrufart.ANTWORT)
+    return tag_von(datetime.fromtimestamp(int(sekunden), UTC))
 
 
 def als_dezimalzahl(wert: object) -> Decimal:

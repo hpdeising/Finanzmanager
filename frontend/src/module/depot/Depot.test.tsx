@@ -191,6 +191,45 @@ describe("Depot", () => {
     expect(koerper.steuer).toBeUndefined();
   });
 
+  it("zeigt 5.000 Vorgänge in Paketen und filtert nach Wertpapier, Art und Jahr", async () => {
+    const [muster] = DEPOT.vorgaenge;
+    const vorgaenge = Array.from({ length: 5000 }, (_, i) => ({
+      ...muster!,
+      id: `viele-${i}`,
+      notiz: null,
+      art: i % 10 === 0 ? "ausschuettung" : "kauf",
+      wertpapier_id: i % 2 === 0 ? PAPIER.id : ANLEIHE.id,
+      tag: `${2025 - Math.floor(i / 1000)}-03-04`,
+      storniert: i === 4999,
+    }));
+    const { container } = await zeige("vorgaenge", {
+      [`${D}/depots/${ID}`]: { ...DEPOT, vorgaenge },
+    });
+    const liste = screen.getByRole("region", { name: "Vorgänge" });
+    const zeilen = () => liste.querySelectorAll("li").length;
+    expect(zeilen()).toBe(50);
+    expect(screen.getByText("5.000 von 5.000 Vorgängen, die neuesten zuerst")).toBeTruthy();
+    await klicke("50 weitere von 4.950 anzeigen");
+    expect(zeilen()).toBe(100);
+    expect(await barrieren(container)).toEqual([]);
+
+    setze("Wertpapier", PAPIER.id);
+    expect(zeilen()).toBe(50);
+    setze("Art", "ausschuettung");
+    setze("Jahr", "2023");
+    expect(screen.getByText(/^100 von 5\.000/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filter (3)" })).toBeTruthy();
+    expect(liste.querySelector("li")!.textContent).toContain("Ausschüttung Welt-Fonds");
+    // Der einzige stornierte steht ganz hinten und ist trotzdem gleich zu finden.
+    setze("Wertpapier", "");
+    setze("Jahr", "");
+    setze("Art", "storniert");
+    expect(zeilen()).toBe(1);
+    expect(liste.querySelector("li")!.textContent).toContain("Storniert");
+    setze("Jahr", "2025");
+    expect(screen.getByText("Kein Vorgang passt zum Filter.")).toBeTruthy();
+  });
+
   it("fragt vor dem Storno nach", async () => {
     const pfad = `${D}/vorgaenge/${DEPOT.vorgaenge[0]!.id}/storno`;
     const { attrappe } = await zeige("vorgaenge", { [`POST ${pfad}`]: {} });

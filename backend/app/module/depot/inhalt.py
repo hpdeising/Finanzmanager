@@ -54,6 +54,8 @@ class Kursstand:
     """Der Kurs der Quelle, wenn sie für diesen Tag einen anderen nennt."""
     sprung: bool = False
     """Ein Kurs der Quelle weicht auffällig vom vorigen Kurs ab (Kap. 5.7, E-73)."""
+    vorlaeufig: bool = False
+    """Der Kurs stammt von der Quelle und vom selben Tag; er kann sich noch ändern."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,6 +308,7 @@ def _kursstand(k: KursZeile, voriger: KursZeile | None, teilungen: Iterable[date
         herkunft,
         k.abgerufen if k.abgerufen != k.kurs else None,
         vergleichbar and voriger is not None and ist_sprung(voriger.kurs, k.kurs),
+        herkunft is Kursherkunft.QUELLE and k.vorlaeufig,
     )
 
 

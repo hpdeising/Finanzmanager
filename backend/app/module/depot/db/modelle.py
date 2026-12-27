@@ -12,6 +12,7 @@ from enum import StrEnum
 from typing import Final
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     LargeBinary,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy import text as sql_text
@@ -206,6 +208,7 @@ class KursZeile(Basis):
 
     ``herkunft`` fehlt bei Kursen aus der Zeit vor M9j; sie stammen von Hand oder aus einer
     Datei. ``abgerufen`` ist der Kurs der Quelle für einen Tag, an dem ein anderer Vorrang hat.
+    ``vorlaeufig`` gilt immer dem Kurs der Quelle: Er wurde an dem Tag geholt, für den er gilt.
     """
 
     __tablename__ = "kurs"
@@ -217,6 +220,10 @@ class KursZeile(Basis):
             "abgerufen IS NULL OR (abgerufen > 0 AND herkunft IS DISTINCT FROM 'quelle')",
             name="abgerufen",
         ),
+        CheckConstraint(
+            "NOT vorlaeufig OR abgerufen IS NOT NULL OR herkunft IS NOT DISTINCT FROM 'quelle'",
+            name="vorlaeufig",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -227,6 +234,7 @@ class KursZeile(Basis):
     kurs: Mapped[Decimal] = mapped_column(StueckTyp)
     herkunft: Mapped[str | None] = mapped_column(Text)
     abgerufen: Mapped[Decimal | None] = mapped_column(StueckTyp)
+    vorlaeufig: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
 
 
 class KursquelleZeile(Basis):

@@ -4,13 +4,20 @@
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
-import { Absenden, Auswahl, Knopf } from "../../kern/formular";
+import { formatiereDatum } from "../../kern/datum";
+import { Absenden, Auswahl, Haken, Knopf } from "../../kern/formular";
+import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { LEERES_PAPIER, WertpapierFelder } from "./formulare";
 import { papiername, type Wertpapier, type Wertpapierart } from "./texte";
 
 export type Kuerzel = Schemas["AuszugskuerzelAusgabe"];
 type Treffer = Schemas["KurstrefferAusgabe"];
+/** Was aus „Auch für den Kursabruf verwenden“ geworden ist. */
+interface Abrufhinweis {
+  art: "success" | "warning";
+  text: string;
+}
 
 const NEU = "neu";
 const ART: [RegExp, Wertpapierart][] = [
@@ -60,6 +67,32 @@ function Trefferliste({
   );
 }
 
+/** Kurs testen wie auf der Seite „Kursabruf“ und die Kennung nur danach speichern. */
+async function richteAbrufEin(wertpapierId: string, treffer: Treffer): Promise<Abrufhinweis> {
+  const { kennung } = treffer;
+  const gescheitert = (grund: string): Abrufhinweis => ({
+    art: "warning",
+    text: `Das Kürzel ist zugeordnet. Für den Kursabruf ist nichts gespeichert: ${grund}`,
+  });
+  const { data: probe, error } = await api.POST("/api/depot/kursabruf/test", {
+    body: { wertpapier_id: wertpapierId, kennung },
+  });
+  if (!probe) return gescheitert(fehlertext(error));
+  if (probe.andere_isin) {
+    return gescheitert("Die Quelle nennt zu dieser Kennung eine andere ISIN.");
+  }
+  const { waehrung, name, boersenplatz } = probe;
+  const gespeichert = await api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
+    params: { path: { wertpapier_id: wertpapierId } },
+    body: { kennung, waehrung, name, boersenplatz },
+  });
+  if (gespeichert.error) return gescheitert(fehlertext(gespeichert.error));
+  return {
+    art: "success",
+    text: `Der Kursabruf nutzt jetzt ${kennung}. Letzter Kurs: ${formatiereBetrag(probe.kurs)} vom ${formatiereDatum(probe.tag)}.`,
+  };
+}
+
 function Zuordnung({
   eintrag,
   vorlage,
@@ -72,14 +105,27 @@ function Zuordnung({
   vorlage: Schemas["Auszugsvorlage"];
   papiere: Wertpapier[];
   kannSuchen: boolean;
-  zugeordnet: (wertpapierId: string | null) => Promise<void>;
+  zugeordnet: (wertpapierId: string | null, abruf: Abrufhinweis | null) => Promise<void>;
   abbrechen: () => void;
 }) {
   const [wahl, setWahl] = useState(eintrag.wertpapier_id ?? "");
   const [neu, setNeu] = useState(LEERES_PAPIER);
   const [treffer, setTreffer] = useState<Treffer[] | null>(null);
+  const [uebernommen, setUebernommen] = useState<Treffer | null>(null);
+  const [fuerAbruf, setFuerAbruf] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState<"suche" | "speichern" | null>(null);
+
+  // Anbieten nur, solange der Treffer zum gewählten Wertpapier passt.
+  const ziel = wahl === NEU ? neu : papiere.find((p) => p.id === wahl);
+  const passend =
+    uebernommen !== null &&
+    ziel !== undefined &&
+    ziel.art !== "anleihe" &&
+    (uebernommen.isin === null || uebernommen.isin === ziel.isin.trim().toUpperCase())
+      ? uebernommen
+      : null;
+  const inEuro = passend?.waehrung?.toUpperCase() === "EUR";
 
   async function suche() {
     setLaeuft("suche");
@@ -100,6 +146,8 @@ function Zuordnung({
       art: ART.find(([muster]) => muster.test(t.art ?? ""))?.[1] ?? "sonstiges",
     });
     setTreffer(null);
+    setUebernommen(t);
+    setFuerAbruf(false);
   }
 
   async function speichere(ereignis: FormEvent) {
@@ -112,9 +160,15 @@ function Zuordnung({
         ...(wahl === NEU ? { neu } : { wertpapier_id: wahl || null }),
       },
     });
-    if (data) await zugeordnet(data.wertpapier_id);
+    if (data) {
+      const id = data.wertpapier_id;
+      const abruf =
+        id !== null && passend && inEuro && fuerAbruf ? await richteAbrufEin(id, passend) : null;
+      await zugeordnet(id, abruf);
+      return; // Das Formular ist zu.
+    }
     setLaeuft(null);
-    setFehler(data ? null : fehlertext(error));
+    setFehler(fehlertext(error));
   }
 
   return (
@@ -148,6 +202,25 @@ function Zuordnung({
         setWert={setWahl}
       />
       {wahl === NEU && <WertpapierFelder wert={neu} setWert={setNeu} />}
+      {passend && inEuro && (
+        <div className="fm-stapel-eng">
+          <Haken
+            id="z-abruf"
+            label="Auch für den Kursabruf verwenden"
+            wert={fuerAbruf}
+            setWert={setFuerAbruf}
+          />
+          <p className="fm-klein fm-leise">
+            Das Programm testet dabei den Kurs von {passend.kennung}; das zählt als Abfrage. Eine
+            bisherige Kennung des Wertpapiers wird ersetzt.
+          </p>
+        </div>
+      )}
+      {passend && !inEuro && (
+        <p className="fm-klein fm-leise">
+          Für den Kursabruf passt {passend.kennung} nicht: Dort gehen nur Kurse in Euro.
+        </p>
+      )}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <Absenden laeuft={laeuft !== null}>Zuordnung speichern</Absenden>
       <div>
@@ -176,6 +249,7 @@ export function Auszugskuerzel({
   laeuft: boolean;
 }) {
   const [offen, setOffen] = useState<string | null>(null);
+  const [abrufe, setAbrufe] = useState<Record<string, Abrufhinweis | null>>({});
   const fehlend = kuerzel.filter((k) => k.wertpapier_id === null);
   const zeilen = fehlend.reduce((summe, k) => summe + k.zeilen, 0);
   return (
@@ -190,6 +264,7 @@ export function Auszugskuerzel({
       <ul className="fm-eintraege">
         {kuerzel.map((k) => {
           const papier = papiere.find((p) => p.id === k.wertpapier_id);
+          const abruf = abrufe[k.kuerzel];
           return (
             <li key={k.kuerzel} className="kern-stack">
               <div className="fm-stapel-eng">
@@ -201,14 +276,16 @@ export function Auszugskuerzel({
                   ].join(" · ")}
                 </p>
               </div>
+              {abruf && <Meldung art={abruf.art}>{abruf.text}</Meldung>}
               {offen === k.kuerzel ? (
                 <Zuordnung
                   eintrag={k}
                   vorlage={vorlage}
                   papiere={papiere}
                   kannSuchen={kannSuchen}
-                  zugeordnet={async (id) => {
+                  zugeordnet={async (id, neu) => {
                     await geaendert(k.kuerzel, id);
+                    setAbrufe((alt) => ({ ...alt, [k.kuerzel]: neu }));
                     setOffen(null);
                   }}
                   abbrechen={() => setOffen(null)}

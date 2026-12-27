@@ -206,7 +206,7 @@ def kontoauszug(*umsaetze: tuple[str, str, str]) -> bytes:
 
 
 @contextmanager
-def kursanbieter(kurse: dict[str, str]) -> Iterator[str]:
+def kursanbieter(kurse: dict[str, str | None]) -> Iterator[str]:
     """Nachgestellter Anbieter auf diesem Rechner; liefert seine Adresse aus Sicht des Backends.
 
     Er lauscht nur an der Adresse, die Docker den Containern als ``host.docker.internal`` nennt,
@@ -257,16 +257,30 @@ def schalte_kursabruf_ein(person: Person, adresse: str) -> None:
 
 
 def _rufe_kurse_ab(person: Person, papier: str) -> None:
-    """Der Kurs von Hand bleibt, ein neuer Tag kommt dazu, einer aus der Zukunft nicht (E-73)."""
-    morgen = (HEUTE + timedelta(days=1)).isoformat()
-    with kursanbieter({TAG: "53.00", HEUTE.isoformat(): "52.00", morgen: "99.00"}) as adresse:
+    """Der Kurs von Hand bleibt, ein neuer Tag kommt dazu, einer aus der Zukunft und einer ohne
+    Wert nicht. Der Kurs von heute ist vorläufig; der nächste Abruf ersetzt ihn (E-73)."""
+    gestern, morgen = ((HEUTE + timedelta(days=n)).isoformat() for n in (-1, 1))
+    kurse: dict[str, str | None] = {
+        TAG: "53.00",
+        gestern: None,
+        HEUTE.isoformat(): "51.00",
+        morgen: "99.00",
+    }
+    with kursanbieter(kurse) as adresse:
         schalte_kursabruf_ein(person, adresse)
         abruf = person.tue("POST", "/api/depot/kursabruf", {"anlass": "nachladen"})
-    gleich((abruf["neue_kurse"], abruf["verworfen"], abruf["meldung"]), (1, 1, None), "Kursabruf")
-    kurse = person.lies(f"/api/depot/wertpapiere/{papier}/kurse")
+        ergebnis = (abruf["neue_kurse"], abruf["verworfen"], abruf["meldung"])
+        gleich(ergebnis, (1, 1, None), "Kursabruf")
+        kurse[HEUTE.isoformat()] = "52.00"
+        abruf = person.tue("POST", "/api/depot/kursabruf", {"anlass": "knopf"})
+        gleich(abruf["neue_kurse"], 1, "Ersetzter vorläufiger Kurs")
+    gespeichert = person.lies(f"/api/depot/wertpapiere/{papier}/kurse")
     gleich(
-        [(k["tag"], k["kurs"], k["herkunft"], k["abweichend"]) for k in kurse],
-        [(HEUTE.isoformat(), "52", "quelle", None), (TAG, "52", "hand", "53")],
+        [
+            (k["tag"], k["kurs"], k["herkunft"], k["abweichend"], k["vorlaeufig"])
+            for k in gespeichert
+        ],
+        [(HEUTE.isoformat(), "52", "quelle", None, True), (TAG, "52", "hand", "53", False)],
         "Kurse",
     )
 

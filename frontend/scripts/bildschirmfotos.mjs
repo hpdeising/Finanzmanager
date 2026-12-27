@@ -1019,6 +1019,7 @@ async function kursabrufAblauf(browser) {
       papiere: [zeile(fonds, "neu"), zeile(aktie, "neu"), zeile(anleihe, "anleihe")],
       neue_kurse: 4,
       verworfen: 0,
+      unlesbar: 0,
       meldung: null,
     };
     await seite.getByRole("button", { name: "Kurse jetzt abrufen" }).click();
@@ -1029,6 +1030,7 @@ async function kursabrufAblauf(browser) {
       papiere: [zeile(fonds, "neu"), zeile(aktie, "offen"), zeile(anleihe, "anleihe")],
       neue_kurse: 1,
       verworfen: 0,
+      unlesbar: 0,
       meldung: KURSABRUF.grenze,
     };
     await seite.getByRole("button", { name: "Kurse jetzt abrufen" }).click();
@@ -1090,6 +1092,12 @@ async function auszugAblauf(browser) {
     await kontext.route("**/api/depot/kursabruf/suche", (route) =>
       route.fulfill({ json: KURSABRUF.treffer }),
     );
+    await kontext.route("**/api/depot/kursabruf/test", (route) =>
+      route.fulfill({ json: KURSABRUF.probe }),
+    );
+    await kontext.route("**/api/depot/kursabruf/kennungen/*", (route) =>
+      route.fulfill({ status: 204 }),
+    );
     await oeffne(seite, `${adresse}/einlesen`, "Einzelaktien");
     await seite.getByLabel("CSV-Datei").setInputFiles({
       name: "auszug.csv",
@@ -1111,8 +1119,11 @@ async function auszugAblauf(browser) {
     await seite.getByRole("region", { name: "Treffer" }).waitFor();
     await foto(seite, groesse, "auszug-zuordnung-treffer");
     await seite.getByRole("button", { name: "BSPW.XX übernehmen" }).click();
+    await seite.getByLabel("Auch für den Kursabruf verwenden").check();
     await foto(seite, groesse, "auszug-zuordnung");
     await speichere(kuerzel[0]);
+    await seite.getByText(/^Der Kursabruf nutzt jetzt BSPW\.XX/).waitFor();
+    await foto(seite, groesse, "auszug-zuordnung-kursabruf");
     await seite.getByRole("button", { name: `${kuerzel[1]} zuordnen` }).click();
     await seite.getByLabel("Wertpapier", { exact: true }).selectOption({
       label: "Muster Maschinenbau AG (ZZ00TESTAKT8)",
@@ -1127,6 +1138,12 @@ async function auszugAblauf(browser) {
     await oeffne(seite, `${adresse}/vorgaenge`, "Einzelaktien");
     await ruhig(seite);
     await foto(seite, groesse, "auszug-vorgaenge");
+    const filter = seite.getByRole("button", { name: /^Filter/ });
+    if (await filter.isVisible()) {
+      await filter.click();
+      await seite.getByLabel("Art", { exact: true }).selectOption({ label: "Kauf" });
+      await foto(seite, groesse, "auszug-vorgaenge-filter");
+    }
     for (const text of konsole) {
       melde(`Konsole beim Auszug (${groesse.name}): ${text}`);
     }

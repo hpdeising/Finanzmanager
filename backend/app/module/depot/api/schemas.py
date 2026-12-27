@@ -59,6 +59,9 @@ class KursAusgabe(BaseModel):
     sprung: bool = Field(
         description="Ein Kurs der Quelle weicht auffällig vom vorigen Kurs des Wertpapiers ab."
     )
+    vorlaeufig: bool = Field(
+        description="Ein Kurs der Quelle, abgerufen an dem Tag, für den er gilt."
+    )
 
 
 class WertpapierAusgabe(BaseModel):

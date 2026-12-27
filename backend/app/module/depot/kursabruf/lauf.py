@@ -19,7 +19,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.audit import handle_als
@@ -43,7 +43,13 @@ from app.module.depot.inhalt import Depot, Wertpapier, lade
 from app.module.depot.kursabruf import QUELLEN
 from app.module.depot.kursabruf.einrichtung import kennungen, zugang_der_person
 from app.module.depot.kursabruf.fehler import ANHALTEN, Abrufart, KursabrufError
-from app.module.depot.kursabruf.quelle import EURO, Papier, Quellenzugang, Tageskurs
+from app.module.depot.kursabruf.quelle import (
+    EURO,
+    Papier,
+    Quellenzugang,
+    Tageskurs,
+    Treffer,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -92,6 +98,7 @@ class Abruf:
     papiere: tuple[Papierergebnis, ...] = ()
     neue_kurse: int = 0
     verworfen: int = 0
+    unlesbar: int = 0
     meldung: str | None = None
 
 
@@ -161,14 +168,29 @@ def mit_bestand(depots: Iterable[Depot]) -> list[Wertpapier]:
     return sorted(papiere.values(), key=lambda w: (w.anzeige.casefold(), w.isin))
 
 
+@dataclass(frozen=True, slots=True)
+class _Vorhanden:
+    """Tage, für die die Quelle schon einen Kurs genannt hat."""
+
+    aeltester: date
+    juengster: date
+    vorlaeufig_ab: date | None
+    """Der älteste vorläufige Kurs, dessen Tag noch einmal abgefragt wird."""
+
+
 def _tage_der_quelle(
-    session: Session, wertpapier_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, tuple[date, date]]:
-    """Ältester und jüngster Tag, für den die Quelle schon einen Kurs genannt hat."""
+    session: Session, wertpapier_ids: list[uuid.UUID], tag: date
+) -> dict[uuid.UUID, _Vorhanden]:
+    vorlaeufig = and_(KursZeile.vorlaeufig, KursZeile.tag >= tag - ERSTE_TAGE)
     return {
-        papier: (aeltester, juengster)
-        for papier, aeltester, juengster in session.execute(
-            select(KursZeile.wertpapier_id, func.min(KursZeile.tag), func.max(KursZeile.tag))
+        papier: _Vorhanden(*tage)
+        for papier, *tage in session.execute(
+            select(
+                KursZeile.wertpapier_id,
+                func.min(KursZeile.tag),
+                func.max(KursZeile.tag),
+                func.min(KursZeile.tag).filter(vorlaeufig),
+            )
             .where(
                 KursZeile.wertpapier_id.in_(wertpapier_ids),
                 or_(
@@ -182,18 +204,20 @@ def _tage_der_quelle(
 
 
 def _zeitraum(
-    anlass: Anlass, tag: date, vorhanden: tuple[date, date] | None, erster_vorgang: date
+    anlass: Anlass, tag: date, vorhanden: _Vorhanden | None, erster_vorgang: date
 ) -> tuple[date, date] | None:
     """Welche Tage fehlen (Kap. 5.7); ``None``, wenn eine Abfrage nichts Neues brächte."""
     if anlass is Anlass.NACHLADEN:
-        bis = tag if vorhanden is None else vorhanden[0] - timedelta(days=1)
+        bis = tag if vorhanden is None else vorhanden.aeltester - timedelta(days=1)
         return (erster_vorgang, bis) if erster_vorgang <= bis else None
     if vorhanden is None:
         return tag - ERSTE_TAGE, tag
+    if vorhanden.vorlaeufig_ab is not None:
+        return vorhanden.vorlaeufig_ab, tag
     stand = tag if anlass is Anlass.KNOPF else tag - timedelta(days=1)
-    if vorhanden[1] >= letzter_werktag(stand):
+    if vorhanden.juengster >= letzter_werktag(stand):
         return None
-    return vorhanden[1] + timedelta(days=1), tag
+    return vorhanden.juengster + timedelta(days=1), tag
 
 
 def plane(
@@ -210,7 +234,7 @@ def plane(
     papiere = mit_bestand(depots)
     ids = [p.id for p in papiere]
     zugeordnet = kennungen(session, bund=bund, quelle=zugang.quelle, wertpapier_ids=ids)
-    vorhanden = _tage_der_quelle(session, ids)
+    vorhanden = _tage_der_quelle(session, ids, tag)
     beginn: dict[uuid.UUID, date] = {}
     for depot in depots:
         for v in depot.vorgaenge:
@@ -237,7 +261,7 @@ def plane(
                 papier.anzeige,
                 Papier(papier.isin, kennung),
                 *zeitraum,
-                zuletzt=None if bekannt is None else bekannt[1],
+                zuletzt=None if bekannt is None else bekannt.juengster,
             )
         )
     return plan
@@ -329,10 +353,13 @@ class _Lauf:
     papiere: list[Papierergebnis] = field(default_factory=list[Papierergebnis], repr=False)
     neue_kurse: int = 0
     verworfen: int = 0
+    unlesbar: int = 0
     meldung: str | None = None
 
     def abruf(self) -> Abruf:
-        return Abruf(tuple(self.papiere), self.neue_kurse, self.verworfen, self.meldung)
+        return Abruf(
+            tuple(self.papiere), self.neue_kurse, self.verworfen, self.unlesbar, self.meldung
+        )
 
     async def laufe(self, ausgang: Ausgang) -> None:
         plan = await self.kontext.tue(self._beginne)
@@ -381,10 +408,11 @@ class _Lauf:
         await self.kontext.tue(lambda _session, _wer, _bund: None)
         zugang = self.kontext.zugang
         try:
+            antwort = await QUELLEN[zugang.quelle].kurse(
+                leitung, zugang, auftrag.papier, auftrag.von, auftrag.bis
+            )
             gut, verworfen = pruefe_kurse(
-                await QUELLEN[zugang.quelle].kurse(
-                    leitung, zugang, auftrag.papier, auftrag.von, auftrag.bis
-                ),
+                antwort.kurse,
                 von=auftrag.von,
                 bis=auftrag.bis,
                 tag=self.tag,
@@ -397,10 +425,11 @@ class _Lauf:
                 self._vermerke(auftrag, Abrufstand.FEHLER, str(fehler))
             return
         self.verworfen += verworfen
+        self.unlesbar += antwort.unlesbar
         neu = 0
         if gut:
             neu = await self.kontext.tue(
-                lambda session, wer, _: _speichere(session, wer, auftrag, gut)
+                lambda session, wer, _: _speichere(session, wer, auftrag, gut, self.tag)
             )
         self.neue_kurse += neu
         self._vermerke(auftrag, self._stand(auftrag, neu, bool(gut)))
@@ -414,10 +443,12 @@ class _Lauf:
         return Abrufstand.AKTUELL
 
 
-def _speichere(session: Session, wer: Person, auftrag: Auftrag, kurse: dict[date, Decimal]) -> int:
+def _speichere(
+    session: Session, wer: Person, auftrag: Auftrag, kurse: dict[date, Decimal], tag: date
+) -> int:
     try:
         return speichere_abgerufene(
-            session, person=wer, wertpapier_id=auftrag.wertpapier_id, kurse=kurse
+            session, person=wer, wertpapier_id=auftrag.wertpapier_id, kurse=kurse, heute=tag
         )
     except UnbekanntError:  # inzwischen gelöscht
         return 0
@@ -453,20 +484,22 @@ def papier_zum_testen(
     return Papier(zeile.isin, kennung)
 
 
-async def teste(leitung: Leitung, zugang: Quellenzugang, papier: Papier) -> Probe:
-    """Name, Börsenplatz und letzter Kurs zur Kennung; gespeichert wird nichts.
+async def teste(
+    leitung: Leitung, zugang: Quellenzugang, papier: Papier, bekannt: Treffer | None
+) -> Probe:
+    """Name, Börsenplatz und letzter Kurs zur Kennung; gespeichert wird nichts. ``bekannt`` ist
+    der gemerkte Treffer einer Suche und spart die Abfrage nach der Währung.
 
     Raises:
         KursabrufError: auch bei einer anderen Währung als Euro und ohne aktuellen Kurs.
     """
     quelle, tag = QUELLEN[zugang.quelle], heute()
-    treffer = await quelle.beschreibe(leitung, zugang, papier)
+    treffer = bekannt or await quelle.beschreibe(leitung, zugang, papier)
     if treffer is not None and (treffer.waehrung or "").upper() != EURO:
         raise KursabrufError(Abrufart.WAEHRUNG, treffer.waehrung)
     von = tag - ERSTE_TAGE
-    gut, _ = pruefe_kurse(
-        await quelle.kurse(leitung, zugang, papier, von, tag), von=von, bis=tag, tag=tag
-    )
+    antwort = await quelle.kurse(leitung, zugang, papier, von, tag)
+    gut, _ = pruefe_kurse(antwort.kurse, von=von, bis=tag, tag=tag)
     if not gut:
         raise KursabrufError(Abrufart.KEIN_KURS)
     letzter = max(gut)

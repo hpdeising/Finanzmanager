@@ -4,7 +4,8 @@ E-73).
 
 ``quelle`` beschreibt die gemeinsame Schnittstelle, ``eodhd`` und ``eigene`` setzen sie um;
 ``QUELLEN`` nennt alle. ``einrichtung`` speichert Zugang und Kennungen einer Person, ``lauf``
-holt die Kurse. Verbindungen nach außen gehen über den Ausgang des Kerns (E-66).
+holt die Kurse, ``gemerkt`` hält die letzten Treffer kurz im Speicher. Verbindungen nach außen
+gehen über den Ausgang des Kerns (E-66).
 """
 
 from typing import Final

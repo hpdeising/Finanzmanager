@@ -61,7 +61,7 @@ const PROBE = {
   kurs: "11.25",
   andere_isin: false,
 };
-const LEER = { papiere: [], neue_kurse: 0, verworfen: 0, meldung: null };
+const LEER = { papiere: [], neue_kurse: 0, verworfen: 0, unlesbar: 0, meldung: null };
 
 const klicke = async (name: string) =>
   fireEvent.click((await screen.findAllByRole("button", { name }))[0]!);
@@ -89,7 +89,7 @@ describe("Einrichtung", () => {
     const hinweis = screen.getByRole("note", { name: "Welche Daten wohin gehen" }).textContent;
     for (const teil of [
       "https://eodhd.example/api",
-      "die Kennung oder die ISIN deiner Wertpapiere und deine IP-Adresse",
+      "die Kennung oder die ISIN deiner Wertpapiere, den abgefragten Zeitraum und deine IP-Adresse",
       "Stückzahlen, Beträge und Namen werden nicht gesendet",
       "Es gelten die Bedingungen des Anbieters",
     ]) {
@@ -188,13 +188,20 @@ describe("Abruf", () => {
         ],
         neue_kurse: 1,
         verworfen: 2,
+        unlesbar: 1,
         meldung,
       },
     });
     const { container } = render(<Kursabruf />);
     await klicke("Kurse jetzt abrufen");
     const ergebnis = await screen.findByRole("region", { name: "Ergebnis des Abrufs" });
-    for (const teil of [meldung, "Ein neuer Kurs.", "Für ein Wertpapier fehlen", "2 Kurse"]) {
+    for (const teil of [
+      meldung,
+      "Ein neuer Kurs.",
+      "Für ein Wertpapier fehlen",
+      "2 Kurse",
+      "Übersprungen: ein Eintrag ohne lesbares Datum oder Kurs.",
+    ]) {
       expect(ergebnis.textContent).toContain(teil);
     }
     expect(screen.getByText("Zett-Aktie").closest("li")!.textContent).toContain("Fehlt noch");
@@ -241,8 +248,8 @@ describe("Abruf", () => {
 });
 
 describe("Kurse", () => {
-  it("zeigen Herkunft, Abweichung und Sprung", async () => {
-    const abgerufen = { ...PAPIER.kurs, herkunft: "quelle", sprung: true };
+  it("zeigen Herkunft, Abweichung, Sprung und ob sie vorläufig sind", async () => {
+    const abgerufen = { ...PAPIER.kurs, herkunft: "quelle", sprung: true, vorlaeufig: true };
     const vonHand = { ...PAPIER.kurs, herkunft: "hand", abweichend: "12.4" };
     bildeApiNach({
       "/api/depot/wertpapiere": [
@@ -254,8 +261,10 @@ describe("Kurse", () => {
     const erstes = (await screen.findByText("Welt-Fonds")).closest("li")!.textContent;
     expect(erstes).toContain("abgerufen");
     expect(erstes).toContain("Auffälliger Sprung");
+    expect(erstes).toContain("Vorläufiger Kurs");
     const zweites = screen.getByText("Zwei").closest("li")!.textContent;
     expect(zweites).toContain("von Hand");
+    expect(zweites).not.toContain("Vorläufiger Kurs");
     expect(zweites).toContain("Deine Quelle nennt für diesen Tag 12,40\u00a0€.");
   });
 });
