@@ -124,7 +124,7 @@ def stueck_speicherbar(wert: Decimal) -> Decimal:
     if wert.copy_abs() >= STUECK_GRENZE:
         msg = "Die Zahl ist zu groß (höchstens elf Stellen vor dem Komma)."
         raise ValueError(msg)
-    if _nachkommastellen(wert) > STUECK_NACHKOMMASTELLEN:
+    if nachkommastellen(wert) > STUECK_NACHKOMMASTELLEN:
         msg = "Die Zahl hat mehr als acht Nachkommastellen."
         raise ValueError(msg)
     return wert
@@ -170,7 +170,7 @@ def als_euro_text(wert: Decimal) -> str:
     Nullen) ist ein Fehler, damit ein Schreiben keinen anderen Betrag nennt als erfasst.
     """
     _pruefe_endlich(wert)
-    if _nachkommastellen(wert) > 2:
+    if nachkommastellen(wert) > 2:
         msg = "Betrag hat mehr als zwei Nachkommastellen."
         raise ValueError(msg)
     text = als_text(ohne_nullen(wert))
@@ -238,13 +238,13 @@ def speicherbar(wert: object) -> Decimal:
     if isinstance(exponent, int) and exponent < -NUMERIC_STELLEN_NACH_KOMMA:
         msg = "Betrag hat mehr Nachkommastellen, als PostgreSQL liest (16383, auch Nullen)."
         raise ValueError(msg)
-    if _nachkommastellen(ergebnis) > SPEICHER_NACHKOMMASTELLEN:
+    if nachkommastellen(ergebnis) > SPEICHER_NACHKOMMASTELLEN:
         msg = "Betrag hat mehr als vier Nachkommastellen; NUMERIC(19,4) würde ihn runden."
         raise ValueError(msg)
     return ergebnis
 
 
-def _nachkommastellen(wert: Decimal) -> int:
+def nachkommastellen(wert: Decimal) -> int:
     """Zahl der Nachkommastellen ohne abschließende Nullen: ``1.2300`` hat zwei, ``0E-9`` keine."""
     _, ziffern, exponent = wert.as_tuple()
     if not isinstance(exponent, int):  # nur bei nicht endlichen Werten, die betrag() ablehnt

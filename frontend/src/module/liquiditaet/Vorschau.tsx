@@ -106,6 +106,14 @@ function Hinweise({ v }: { v: Ergebnis }) {
           Ein gewähltes Konto gibt es nicht mehr. Es fehlt im Startbestand. Prüfe die Grundlagen.
         </Meldung>
       )}
+      {v.bestaende_ohne_kurs > 0 && (
+        <Meldung art="warning">
+          {v.bestaende_ohne_kurs === 1
+            ? "Für ein gewähltes Konto in fremder Währung fehlt der Wechselkurs. Es fehlt"
+            : `Für ${v.bestaende_ohne_kurs} gewählte Konten in fremder Währung fehlt der Wechselkurs. Sie fehlen`}{" "}
+          im Startbestand. Unter „Konten“ kannst du einen Kurs eintragen.
+        </Meldung>
+      )}
       {v.doppelungen.length > 0 && (
         <Meldung art="info">
           Vielleicht zählt eine Zahlung doppelt, die Beträge sind gleich:{" "}

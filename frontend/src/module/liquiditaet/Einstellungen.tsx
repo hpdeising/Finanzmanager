@@ -73,15 +73,23 @@ function Formular({ e, fertig }: { e: Einstellung; fertig: () => void }) {
         <fieldset className="kern-fieldset">
           <legend className="kern-label">Konten</legend>
           <div className="kern-fieldset__body">
-            {e.geldbestaende.map((b) => (
-              <Haken
-                key={b.kennung}
-                id={`g-${b.kennung}`}
-                label={`${b.bezeichnung}, heute ${formatiereBetrag(b.betrag)}`}
-                wert={bestaende.includes(b.kennung)}
-                setWert={(x) => setBestaende(mit(bestaende, b.kennung, x))}
-              />
-            ))}
+            {e.geldbestaende.map((b) =>
+              // Ohne Wechselkurs lässt sich ein Konto nur noch abwählen (Fachkonzept Kap. 5.9).
+              b.betrag === null && !bestaende.includes(b.kennung) ? (
+                <p key={b.kennung} className="fm-klein fm-leise">
+                  {b.bezeichnung}: nicht wählbar, weil ein Wechselkurs fehlt. Unter „Konten“ kannst
+                  du einen eintragen.
+                </p>
+              ) : (
+                <Haken
+                  key={b.kennung}
+                  id={`g-${b.kennung}`}
+                  label={`${b.bezeichnung}, ${b.betrag === null ? "Wechselkurs fehlt" : `heute ${formatiereBetrag(b.betrag)}`}`}
+                  wert={bestaende.includes(b.kennung)}
+                  setWert={(x) => setBestaende(mit(bestaende, b.kennung, x))}
+                />
+              ),
+            )}
           </div>
         </fieldset>
       )}

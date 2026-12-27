@@ -94,11 +94,11 @@ function Saldovergleich({ v, ohneStand }: { v: Vorschau; ohneStand: boolean }) {
     return <p className="kern-body">Der Saldo der Datei passt zum berechneten Stand.</p>;
   }
   const { tag, laut_datei, berechnet, differenz } = v.abweichung;
+  const betrag = (text: string) => formatiereBetrag(text, v.waehrung);
   return (
     <Meldung art="warning">
-      Am {formatiereDatum(tag)} nennt die Datei {formatiereBetrag(laut_datei)}, berechnet sind{" "}
-      {formatiereBetrag(berechnet)}. Das sind {formatiereBetrag(ohneVorzeichen(differenz))}{" "}
-      Unterschied.{" "}
+      Am {formatiereDatum(tag)} nennt die Datei {betrag(laut_datei)}, berechnet sind{" "}
+      {betrag(berechnet)}. Das sind {betrag(ohneVorzeichen(differenz))} Unterschied.{" "}
       {ohneStand
         ? "Für dieses Konto ist noch kein Kontostand angegeben. Du kannst den aus der Datei übernehmen."
         : "Prüfe den angegebenen Kontostand und ob ein Auszug fehlt, oder übernimm den Stand aus der Datei."}
@@ -118,6 +118,7 @@ export function Importvorschau({
   setWahl: (wahl: Wahl) => void;
 }) {
   const { vorher, nachher } = v;
+  const betrag = (text: string) => formatiereBetrag(text, v.waehrung);
   const dubletten = v.moegliche_dubletten;
   const ohneStand = konto.bekannter_stand === null;
   const anbieten =
@@ -145,13 +146,13 @@ export function Importvorschau({
         />
         <Zeile
           name="Berechneter Anfangsbestand"
-          wert={formatiereBetrag(nachher.anfangsbestand)}
-          vorher={formatiereBetrag(vorher.anfangsbestand)}
+          wert={betrag(nachher.anfangsbestand)}
+          vorher={betrag(vorher.anfangsbestand)}
         />
         <Zeile
           name="Stand heute"
-          wert={formatiereBetrag(nachher.stand_heute)}
-          vorher={formatiereBetrag(vorher.stand_heute)}
+          wert={betrag(nachher.stand_heute)}
+          vorher={betrag(vorher.stand_heute)}
         />
       </dl>
       {v.frage && <Tagesfrage frage={v.frage} wahl={wahl} setWahl={setWahl} />}
@@ -159,7 +160,7 @@ export function Importvorschau({
       {anbieten && (
         <Haken
           id="v-stand"
-          label={`Stand aus der Datei übernehmen: ${formatiereBetrag(v.schlusssaldo ?? "")} am ${formatiereDatum(v.schlusssaldo_am)}`}
+          label={`Stand aus der Datei übernehmen: ${betrag(v.schlusssaldo ?? "")} am ${formatiereDatum(v.schlusssaldo_am)}`}
           wert={wahl.standUebernehmen}
           setWert={(standUebernehmen) => setWahl({ ...wahl, standUebernehmen })}
         />

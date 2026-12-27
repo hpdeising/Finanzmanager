@@ -32,6 +32,7 @@ const VORSCHAU = {
   startbestand: "500.00",
   ohne_startbestand: false,
   fehlende_bestaende: 0,
+  bestaende_ohne_kurs: 0,
   puffer: "100.00",
   frei_je_monat: "120.83",
   niedrigster: { betrag: "-230.00", tag: "2027-02-01" },

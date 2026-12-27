@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Einnahmen und Ausgaben eines Monats je Kategorie, mit Vormonat und Budget (Fachkonzept E-68).
-// Was zu einem anderen Modul gehört, steht je Herkunft für sich und zählt nirgends doppelt.
+// Was zu einem anderen Modul gehört, steht je Herkunft für sich und zählt nirgends doppelt. Alles
+// steht in Euro, fremde Währungen umgerechnet zum Kurs des Buchungstags (Kap. 5.9, E-77).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -10,7 +11,7 @@ import { Absenden, Knopf, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe, formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
-import { monatsname, NICHT_LESBAR, RICHTUNG, type Richtung } from "./texte";
+import { monatsname, NICHT_LESBAR, RICHTUNG, ZU_WECHSELKURSEN, type Richtung } from "./texte";
 
 type Uebersicht = Schemas["MonatsuebersichtAusgabe"];
 type Zeile = Schemas["MonatszeileAusgabe"];
@@ -24,6 +25,19 @@ export function verschoben(tag: string, monate: number): string {
 
 const zeilenname = (z: Zeile) =>
   z.kategorie_id === null ? "Ohne Kategorie" : (z.name ?? NICHT_LESBAR);
+
+/** Was an den Beträgen einer Zeile besonders ist; `null`, wenn alles in Euro kam. */
+function waehrungshinweis(z: Zeile): string | null {
+  const fehlt = z.ohne_kurs.map((o) => formatiereBetrag(o.betrag, o.waehrung)).join(" und ");
+  const teile = [
+    z.umgerechnet && "teils umgerechnet",
+    fehlt && `ohne Wechselkurs fehlen ${fehlt}`,
+    z.vormonat_unvollstaendig && "im Vormonat fehlt ein Betrag ohne Wechselkurs",
+  ].filter(Boolean);
+  if (teile.length === 0) return null;
+  const text = teile.join("; ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 function Budget({ zeile, monat, fertig }: { zeile: Zeile; monat: string; fertig: () => void }) {
   const [betrag, setBetrag] = useState(zeile.budget ? betragZurEingabe(zeile.budget.betrag) : "");
@@ -122,6 +136,9 @@ function Tabelle({
                 <tr key={z.kategorie_id ?? "ohne"}>
                   <th scope="row" className="kern-table__cell">
                     {zeilenname(z)}
+                    {waehrungshinweis(z) && (
+                      <div className="fm-nebenangabe">{waehrungshinweis(z)}</div>
+                    )}
                   </th>
                   <td className={zahl}>{formatiereBetrag(z.betrag)}</td>
                   <td className={zahl}>{formatiereBetrag(z.vormonat)}</td>
@@ -264,6 +281,15 @@ export function Monat() {
         </p>
       ) : (
         <>
+          {(u.unvollstaendig || u.vormonat_unvollstaendig) && (
+            <Meldung art="warning">
+              Für einige Beträge in fremder Währung gibt es keinen Wechselkurs. Sie fehlen in den
+              Summen.{" "}
+              <a className="kern-link" href={ZU_WECHSELKURSEN}>
+                Kurs eintragen
+              </a>
+            </Meldung>
+          )}
           <Tabelle richtung="ausgabe" u={u} geaendert={geaendert} />
           <Tabelle richtung="einnahme" u={u} geaendert={geaendert} />
           <Verknuepft u={u} />

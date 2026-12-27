@@ -228,7 +228,7 @@ describe("Zuordnung der Kürzel", () => {
         ezb_adresse: "https://ezb.example/kurse/",
         ezb_zugestimmt: false,
       },
-      [`PUT ${D}/kursabruf/wechselkurse`]: {},
+      "PUT /api/wechselkurse/zustimmung": {},
       [`${D}/auszuege/kuerzel`]: { wertpapier_id: PAPIER.id },
       [`${D}/kursabruf/test`]: PROBE,
       [`${D}/kursabruf/kennungen/${PAPIER.id}`]: {},

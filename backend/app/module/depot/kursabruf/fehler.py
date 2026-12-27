@@ -13,6 +13,7 @@ from enum import StrEnum
 from typing import Final
 
 from app.kern.sprachmodell import AnbieterError, Fehlerart
+from app.kern.wechselkurse import NICHT_ABRUFBAR
 
 _WAEHRUNG: Final = re.compile(r"[A-Za-z]{3}")
 
@@ -64,10 +65,7 @@ MELDUNGEN: Final[dict[Abrufart, str]] = {
         "Die Europäische Zentralbank (EZB) nennt keinen Referenzkurs für {waehrung}. Der Kurs lässt"
         " sich nicht umrechnen, und geschätzt wird nicht."
     ),
-    Abrufart.WECHSELKURS: (
-        "Die Wechselkurse der Europäischen Zentralbank (EZB) sind gerade nicht abrufbar. Versuche"
-        " es später noch einmal."
-    ),
+    Abrufart.WECHSELKURS: NICHT_ABRUFBAR,
     Abrufart.KEIN_KURS: "Die Quelle nennt für dieses Wertpapier keinen aktuellen Kurs.",
     Abrufart.ANTWORT: "Die Antwort der Quelle war nicht lesbar.",
     Abrufart.GESTOERT: "Die Quelle ist gerade gestört. Versuche es später noch einmal.",

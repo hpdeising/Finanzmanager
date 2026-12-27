@@ -90,6 +90,7 @@ describe("Kategorien", () => {
 });
 
 describe("Monat", () => {
+  const IN_EURO = { umgerechnet: false, ohne_kurs: [], vormonat_unvollstaendig: false };
   const UEBERSICHT = {
     monat: verschoben(heute(), 0),
     zeilen: [
@@ -99,6 +100,7 @@ describe("Monat", () => {
         richtung: "ausgabe",
         betrag: "80.00",
         vormonat: "75.00",
+        ...IN_EURO,
         budget: { betrag: "70.00", rest: "-10.00", gilt_ab: "2026-01-01" },
       },
       {
@@ -107,6 +109,7 @@ describe("Monat", () => {
         richtung: "ausgabe",
         betrag: "5.00",
         vormonat: "0.00",
+        ...IN_EURO,
         budget: null,
       },
     ],
@@ -114,6 +117,9 @@ describe("Monat", () => {
     ausgaben: "85.00",
     einnahmen_vormonat: "0.00",
     ausgaben_vormonat: "75.00",
+    umgerechnet: false,
+    unvollstaendig: false,
+    vormonat_unvollstaendig: false,
     verknuepft: [
       {
         quelle: "verbindlichkeiten.akte",

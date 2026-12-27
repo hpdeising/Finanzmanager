@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Euro-Referenzkurse der Europäischen Zentralbank laden und speichern (Fachkonzept Kap. 5.7,
-11.1; E-75).
+5.9, 11.1; E-75, E-77).
 
 Belegt aus den Seiten der EZB, Stand 27.12.2026:
 
@@ -34,9 +34,9 @@ from sqlalchemy.orm import Session
 
 from app.kern.geld import betrag, stueck_speicherbar
 from app.kern.sprachmodell import Ausgang, Grenzen
-from app.module.depot.db import WechselkursStandZeile, WechselkursZeile
-from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError, nur_kursabruffehler
-from app.module.depot.kursabruf.umrechnung import FRIST, Referenzkurse
+from app.kern.wechselkurse.fehler import WechselkursError, nur_wechselkursfehler
+from app.kern.wechselkurse.modelle import WechselkursStandZeile, WechselkursZeile
+from app.kern.wechselkurse.referenz import FRIST, Referenzkurse
 
 ADRESSE: Final = "https://www.ecb.europa.eu/stats/eurofxref/"
 LETZTE_90_TAGE: Final = "eurofxref-hist-90d.xml"
@@ -44,7 +44,7 @@ ALLE: Final = "eurofxref-hist.xml"
 REICHT_ZURUECK: Final = timedelta(days=80)
 """Bis dahin genügt sicher die kleine Datei; ihr ältester Tag kann nach Feiertagen später liegen."""
 
-# Zusammen mit den Grenzen des Kursabrufs kürzer als die Wartezeit von nginx (120 s).
+# Zusammen mit den Grenzen des Kursabrufs im Depot kürzer als die Wartezeit von nginx (120 s).
 GRENZEN: Final = Grenzen(ohne_daten=20, gesamt=25, bytes_hoechstens=32 * 1024 * 1024)
 ZEILEN_JE_BEFEHL: Final = 5_000
 
@@ -60,7 +60,7 @@ def lies(daten: bytes) -> Tage:
     """Referenzkurse je Tag. Eine Datei in anderer Form wird ganz verworfen.
 
     Raises:
-        KursabrufError: auch bei einem Dokumenttyp, Entitäten und doppelten Angaben.
+        WechselkursError: auch bei einem Dokumenttyp, Entitäten und doppelten Angaben.
     """
     try:
         wurzel = fromstring(daten, forbid_dtd=True, forbid_entities=True, forbid_external=True)
@@ -81,7 +81,7 @@ def lies(daten: bytes) -> Tage:
                 raise ValueError
             tage[tag] = kurse
     except (ParseError, DefusedXmlException, KeyError, ValueError):
-        raise KursabrufError(Abrufart.WECHSELKURS) from None
+        raise WechselkursError from None
     return tage
 
 
@@ -91,10 +91,10 @@ async def lade(ausgang: Ausgang, ab: date, heute: date) -> tuple[date, Tage]:
     Aus der vollständigen Datei bleiben nur die Jahre ab ``ab``.
 
     Raises:
-        KursabrufError: wenn die EZB nicht erreichbar oder ihre Antwort nicht lesbar ist.
+        WechselkursError: wenn die EZB nicht erreichbar oder ihre Antwort nicht lesbar ist.
     """
     alle = ab < heute - REICHT_ZURUECK
-    with nur_kursabruffehler():
+    with nur_wechselkursfehler():
         async with (
             ausgang.verbinde(GRENZEN) as leitung,
             leitung.sende(
@@ -102,11 +102,11 @@ async def lade(ausgang: Ausgang, ab: date, heute: date) -> tuple[date, Tage]:
             ) as (status, stuecke),
         ):
             if status != 200:
-                raise KursabrufError(Abrufart.WECHSELKURS)
+                raise WechselkursError
             daten = b"".join([stueck async for stueck in stuecke])
     tage = await asyncio.to_thread(lies, daten)  # die ganze Datei braucht gut eine Sekunde
     if max(tage) > heute:
-        raise KursabrufError(Abrufart.WECHSELKURS)
+        raise WechselkursError
     if not alle:
         return min(tage), tage
     von = date(ab.year, 1, 1)

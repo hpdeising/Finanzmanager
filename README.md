@@ -18,7 +18,7 @@ Der Finanzmanager besteht aus einem gemeinsamen Kern und Fachmodulen. Das erste 
 
 Dazu kommen vier weitere Module:
 
-- **Konten:** heutiger Kontostand genügt, Umsätze aus CSV und CAMT.053 oder von Hand, auch nachträglich ältere, Kategorien, Monatsbudgets
+- **Konten:** heutiger Kontostand genügt, Umsätze aus CSV und CAMT.053 oder von Hand, auch nachträglich ältere, Kategorien, Monatsbudgets; jedes Konto in seiner Währung, Summen in Euro
 - **Liquidität:** frei verfügbar je Monat, Vorschau über zwölf Monate, „Was wäre, wenn“
 - **Eigene Forderungen:** offener Betrag mit Zinsen, Zahlungen, Verjährung, zwei Schreiben
 - **Depot:** Bestand, Einstand, Kurse und Ausschüttungen; auf Wunsch holt es Tagesschlusskurse von einer Quelle deiner Wahl. Auszüge von Revolut liest es ohne Zuordnung der Spalten
@@ -332,6 +332,17 @@ sudo ufw allow from 172.16.0.0/12 to 172.17.0.1 port 11434 proto tcp
 
 Für ein Modell auf einem anderen Rechner im Heimnetz trägst du dessen private IP-Adresse oder Namen ein. HTTP ohne Verschlüsselung nimmt der Finanzmanager nur bei privaten Adressen an, sonst ist HTTPS Pflicht.
 
+## Konten in fremder Währung
+
+Beim Anlegen eines Kontos wählst du seine Währung; danach steht sie fest. Am Konto und an seinen Umsätzen gilt diese Währung. Summen über mehrere Konten, Monatsübersicht, Budgets, Liquidität und „Vermögen und Schulden“ stehen in Euro.
+
+- **Umrechnen:** Ein Kontostand zählt zum letzten Kurs, ein Umsatz zum Kurs seines Tages. Kurs und Tag stehen am Konto und am Umsatz, umgerechnete Summen sind gekennzeichnet. Ändert sich nur der Wechselkurs, ist das keine Einnahme und keine Ausgabe.
+- **Umtausch:** Tauschst du zwischen zwei eigenen Konten, verbindest du beide Umsätze unter „Zuordnen“. Gebucht werden genau die Beträge deiner Bank. Steckt eine Gebühr darin, gibst du sie mit einer Kategorie an.
+- **Zahlungen auf Akten, eigene Forderungen und Vorgänge im Depot:** Sie bleiben in Euro. Du gibst den Betrag laut Abrechnung an; das Programm schlägt einen vor.
+- **Einlesen:** CAMT.053 geht in jeder Währung. Ein CSV-Profil kann eine Spalte für die Währung nennen. Passt die Datei nicht zum Konto, sagt es das Programm und führt dich zu einem passenden.
+
+**Wechselkurse** lädt das Programm von der Europäischen Zentralbank (EZB), sobald du ein Konto oder Wertpapier in fremder Währung hast und einmal zugestimmt hast. Die EZB erfährt nur deine IP-Adresse. Nennt sie für eine Währung keinen Kurs, trägst du unter „Konten“, „Wechselkurse ansehen und eintragen“ einen eigenen ein. Ohne Kurs steht der Betrag in seiner Währung da, und neben der Summe steht, was fehlt.
+
 ## Kurse automatisch abrufen
 
 Im Depot kannst du Tagesschlusskurse von einer Quelle deiner Wahl holen lassen. Der Abruf ist aus, bis du ihn unter „Depot“, „Kursabruf“ mit deinem Passwort einschaltest; jede Person nur für sich und mit eigenem Zugang. Kurse von Hand und aus CSV-Dateien gehen weiterhin ohne ihn und werden nie überschrieben.
@@ -340,7 +351,7 @@ Im Depot kannst du Tagesschlusskurse von einer Quelle deiner Wahl holen lassen. 
 
 **Was gesendet wird:** Der Anbieter erfährt die Kennung oder die ISIN deiner Wertpapiere, den abgefragten Zeitraum und deine IP-Adresse. Stückzahlen, Beträge und Namen sendet der Finanzmanager nicht.
 
-**Kurse in fremder Währung** rechnet das Programm in Euro um und zeigt beide Beträge. Dafür lädt es die [Euro-Referenzkurse der Europäischen Zentralbank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) (EZB). Die EZB erfährt nur deine IP-Adresse, keine Wertpapiere und keine Währung. Vor dem ersten Mal fragt dich das Programm; hast du nur Wertpapiere mit Kursen in Euro, geht nichts dorthin. Es gilt der Referenzkurs des Kurstags oder der letzte davor. Der umgerechnete Kurs kann leicht von der App deiner Bank abweichen. Währungen ohne Referenzkurs der EZB lassen sich nicht umrechnen.
+**Kurse in fremder Währung** rechnet das Programm in Euro um und zeigt beide Beträge. Dafür lädt es die [Euro-Referenzkurse der Europäischen Zentralbank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) (EZB). Die EZB erfährt nur deine IP-Adresse, keine Wertpapiere und keine Währung. Vor dem ersten Mal fragt dich das Programm, einmal für Depot und Konten zusammen; hast du nur Wertpapiere und Konten in Euro, geht nichts dorthin. Es gilt der Referenzkurs des Kurstags oder der letzte davor. Der umgerechnete Kurs kann leicht von der App deiner Bank abweichen. Währungen ohne Referenzkurs der EZB lassen sich nicht umrechnen.
 
 **Wann:** beim ersten Öffnen des Depots an einem Tag und mit „Kurse jetzt abrufen“, nur für Wertpapiere mit Bestand. Ein Kurs vom Tag des Abrufs ist vorläufig, weil der Handel noch laufen kann; der nächste Abruf ersetzt ihn. Anleihen sind vorerst ausgenommen, weil dort Kurse in Prozent gelten.
 

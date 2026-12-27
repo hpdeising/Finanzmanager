@@ -29,6 +29,7 @@ from app.kern.web.schluesselwechsel import router as schluesselwechsel_router
 from app.kern.web.sicherung import router as sicherung_router
 from app.kern.web.typen import Betragstext, Dezimaltext
 from app.kern.web.vermoegen import router as vermoegen_router
+from app.kern.web.wechselkurse import router as wechselkurse_router
 from app.kern.web.zugang import router as zugang_router
 
 __all__ = [
@@ -60,5 +61,6 @@ __all__ = [
     "schluesselwechsel_router",
     "sicherung_router",
     "vermoegen_router",
+    "wechselkurse_router",
     "zugang_router",
 ]

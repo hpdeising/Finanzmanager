@@ -44,6 +44,7 @@ TRIGGER = {
     ("buchung", "buchung_unveraenderlich"),
     ("posting", "posting_pruefen"),
     ("posting", "posting_vor_insert"),
+    ("posting", "posting_waehrung"),  # Migration 0056
     ("posting", "posting_unveraenderlich"),
     ("konto", "konto_vor_update"),
     ("konto_sperre", "konto_sperre_vor_insert"),
@@ -53,6 +54,7 @@ TRIGGER = {
 
 FUNKTIONEN = {
     "ledger_pruefe_buchung",
+    "ledger_pruefe_waehrung",  # Migration 0056
     "ledger_buchung_vor_insert",
     "ledger_buchung_erfasst_von",  # Migration 0006
     "ledger_posting_vor_insert",
@@ -72,7 +74,7 @@ CONSTRAINTS = {
     "fk_konto_haushalt_id_haushalt",
     "ck_konto_kontoart",
     "ck_konto_rolle_format",
-    "ck_konto_nur_eur",
+    "ck_konto_waehrung",
     "pk_buchung",
     "fk_buchung_haushalt_id_haushalt",
     "fk_buchung_storno_von_buchung",

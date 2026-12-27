@@ -30,7 +30,8 @@ from app.module.konten.dubletten import (
     finde_gleiche,
     ursprung,
 )
-from app.module.konten.fehler import EingabeUngueltigError
+from app.module.konten.fehler import EingabeUngueltigError, WaehrungPasstNichtError
+from app.module.konten.konten import geprueft_betrag
 from app.module.konten.stand import (
     Anfang,
     Fixpunkt,
@@ -109,6 +110,7 @@ class Planzeile:
 
 @dataclass(frozen=True, slots=True)
 class Plan:
+    waehrung: str
     zeilen: tuple[Planzeile, ...]
     fixpunkt: Fixpunkt | None
     """Bekannter Stand nach dem Einlesen."""
@@ -133,10 +135,12 @@ class Plan:
 def plane(session: Session, bund: Schluesselbund, konto: Bankkonto, auszug: Auszug) -> Plan:
     """Raises:
     NichtMoeglichError: wenn das Konto geschlossen ist.
+    WaehrungPasstNichtError: wenn die Datei eine andere Währung oder mehrere nennt.
     EingabeUngueltigError: ohne Umsätze, bei zu vielen, oder wenn der Stand aus der Datei
         gelten soll und sie keinen nennt.
     """
     pruefe_offen(konto)
+    _pruefe_waehrung(konto, auszug)
     zeilen = _zeilen(session, bund, konto, auszug.umsaetze)
     vorhanden = tagesbetraege(session, konto.id)
     fixpunkt = fixpunkt_von(konto)
@@ -162,6 +166,7 @@ def plane(session: Session, bund: Schluesselbund, konto: Bankkonto, auszug: Ausz
         ).all()
         zeilen, frage = _beantworte(rechnung, fixpunkt.tag, zeilen, auszug, nach_stand)
     return Plan(
+        waehrung=konto.waehrung,
         zeilen=zeilen,
         fixpunkt=rechnung.fixpunkt,
         vorher=vorher,
@@ -169,6 +174,14 @@ def plane(session: Session, bund: Schluesselbund, konto: Bankkonto, auszug: Ausz
         frage=frage,
         abweichung=rechnung.vergleiche(zeilen, auszug.salden),
     )
+
+
+def _pruefe_waehrung(konto: Bankkonto, auszug: Auszug) -> None:
+    """Nennt die Datei keine Währung, gilt die des Kontos (Kap. 8, E-77)."""
+    genannt = {u.waehrung for u in auszug.umsaetze} | {s.waehrung for s in auszug.salden.staende}
+    waehrungen = sorted(w for w in genannt if w is not None)
+    if set(waehrungen) - {konto.waehrung}:
+        raise WaehrungPasstNichtError(konto.waehrung, waehrungen)
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,14 +298,17 @@ def _zeilen(
             " mehrere Dateien auf."
         ).replace("_", ".")
         raise EingabeUngueltigError(msg)
-    alle = [_angaben(umsatz, position) for position, umsatz in enumerate(umsaetze, start=1)]
+    alle = [
+        _angaben(umsatz, position, konto.waehrung)
+        for position, umsatz in enumerate(umsaetze, start=1)
+    ]
     tage = [a.buchungstag for a in alle]
     gleiche = finde_gleiche(
         [
             dublettenschluessel(a.buchungstag, a.betrag, a.gegen_iban, a.verwendungszweck)
             for a in alle
         ],
-        _bekannte(session, bund, konto.id, min(tage), max(tage)),
+        _bekannte(session, bund, konto, min(tage), max(tage)),
     )
     return tuple(Planzeile(a, g) for a, g in zip(alle, gleiche, strict=True))
 
@@ -310,14 +326,14 @@ def glieder_von(session: Session, konto_id: uuid.UUID) -> dict[uuid.UUID, Glied]
 
 
 def _bekannte(
-    session: Session, bund: Schluesselbund, konto_id: uuid.UUID, von: date, bis: date
+    session: Session, bund: Schluesselbund, konto: Bankkonto, von: date, bis: date
 ) -> list[Bekannt]:
     """Umsätze des Kontos, denen eine Zeile aus dem Zeitraum gleichen kann.
 
     Eine bestätigte Dublette gehört dazu: Sonst zählte dieselbe Zeile beim nächsten Auszug doch
     noch neben dem Umsatz, den die Person von Hand erfasst hat.
     """
-    glieder = glieder_von(session, konto_id)
+    glieder = glieder_von(session, konto.id)
     gegenueber = {
         g.gleicht_id
         for g in glieder.values()
@@ -328,7 +344,7 @@ def _bekannte(
     for zeile in session.scalars(
         select(UmsatzZeile)
         .where(
-            UmsatzZeile.bankkonto_id == konto_id,
+            UmsatzZeile.bankkonto_id == konto.id,
             UmsatzZeile.buchungstag.between(von - rand, bis + rand),
         )
         .order_by(UmsatzZeile.angelegt_am, UmsatzZeile.position, UmsatzZeile.id)
@@ -336,7 +352,7 @@ def _bekannte(
         steht_fuer = ursprung(zeile.id, glieder)
         if steht_fuer is None:
             continue
-        d = umsatzdaten(bund, zeile, eigen=True)
+        d = umsatzdaten(bund, zeile, eigen=True, waehrung=konto.waehrung)
         ergebnis.append(
             Bekannt(
                 id=zeile.id,
@@ -352,8 +368,9 @@ def _bekannte(
     return ergebnis
 
 
-def _angaben(umsatz: Umsatz, position: int) -> Umsatzangaben:
+def _angaben(umsatz: Umsatz, position: int, waehrung: str) -> Umsatzangaben:
     try:
+        geprueft_betrag(umsatz.betrag, waehrung)
         return Umsatzangaben(
             buchungstag=umsatz.buchungstag,
             valuta=umsatz.valuta,

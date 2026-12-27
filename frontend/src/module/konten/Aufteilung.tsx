@@ -9,6 +9,7 @@ import {
   istNull,
   offenerRest,
 } from "../../kern/geld";
+import { EURO, inWaehrung } from "../../kern/waehrungen";
 
 export interface Teil {
   ziel: string;
@@ -40,6 +41,7 @@ export function Aufteilung({
   label,
   werte,
   gesamt,
+  waehrung = EURO,
   teile,
   setTeile,
 }: {
@@ -48,6 +50,7 @@ export function Aufteilung({
   werte: readonly (readonly [string, string])[];
   /** Betrag des Umsatzes ohne Vorzeichen. */
   gesamt: string;
+  waehrung?: string;
   teile: Teil[];
   setTeile: (teile: Teil[]) => void;
 }) {
@@ -74,7 +77,7 @@ export function Aufteilung({
             <>
               <Textfeld
                 id={`${id}-${i}-betrag`}
-                label={`Betrag ${i + 1} in Euro`}
+                label={`Betrag ${i + 1} in ${inWaehrung(waehrung)}`}
                 betrag
                 wert={teil.betrag}
                 setWert={(betrag) => setze(i, { betrag })}
@@ -91,8 +94,8 @@ export function Aufteilung({
       {geteilt && rest !== null && !istNull(rest) && (
         <p className="kern-body" role="status">
           {rest.startsWith("-")
-            ? `Die Teile sind zusammen um ${formatiereBetrag(rest.slice(1))} zu hoch.`
-            : `Noch nicht verteilt: ${formatiereBetrag(rest)}`}
+            ? `Die Teile sind zusammen um ${formatiereBetrag(rest.slice(1), waehrung)} zu hoch.`
+            : `Noch nicht verteilt: ${formatiereBetrag(rest, waehrung)}`}
         </p>
       )}
       <div>
@@ -104,7 +107,10 @@ export function Aufteilung({
               return;
             }
             const offen = rest !== null && !rest.startsWith("-") && !istNull(rest) ? rest : null;
-            setTeile([...teile, { ziel: "", betrag: offen ? betragZurEingabe(offen) : "" }]);
+            setTeile([
+              ...teile,
+              { ziel: "", betrag: offen ? betragZurEingabe(offen, waehrung) : "" },
+            ]);
           }}
         >
           Betrag aufteilen

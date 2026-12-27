@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """CAMT.053 (ISO 20022, Kontoauszug), Fachkonzept Kap. 8.
 
-Gelesen werden gebuchte Einträge (``Sts`` ``BOOK``) in Euro, unabhängig von der Version
-(``camt.053.001.02`` bis ``.08``) über die lokalen Namen der Elemente. Eine Sammelbuchung mit
-mehreren ``TxDtls`` mit eigenem Betrag ergibt je Teil einen Umsatz. Der Leser liefert
-Buchungstag und Valuta; welches die Wertstellung wird, entscheidet die Einstellung nach E-39.
+Gelesen werden gebuchte Einträge (``Sts`` ``BOOK``) in jeder Währung (E-77), unabhängig von der
+Version (``camt.053.001.02`` bis ``.08``) über die lokalen Namen der Elemente. Eine Sammelbuchung
+mit mehreren ``TxDtls`` mit eigenem Betrag in der Währung des Eintrags ergibt je Teil einen
+Umsatz. Der Leser liefert Buchungstag und Valuta; welches die Wertstellung wird, entscheidet die
+Einstellung nach E-39.
 
 Die Datei wird mit ``defusedxml`` gelesen: keine Entitäten, keine externen Verweise.
 """
@@ -19,9 +20,8 @@ from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
 from app.kern.geld import betrag as kanonischer_betrag
+from app.kern.geld import ist_waehrung
 from app.kern.import_.umsatz import ImportUngueltigError, Richtung, Umsatz, iban_normiert
-
-WAEHRUNG = "EUR"
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +30,8 @@ class Schlusssaldo:
 
     tag: date
     betrag: Decimal
+    waehrung: str | None = None
+    """``None``, wenn die Datei keine Währung nennt."""
 
 
 def lies_camt053(daten: bytes) -> list[Umsatz]:
@@ -37,7 +39,7 @@ def lies_camt053(daten: bytes) -> list[Umsatz]:
 
     Raises:
         ImportUngueltigError: wenn die Datei kein lesbarer Auszug ist, Entitäten enthält oder
-            ein Betrag nicht in Euro steht.
+            einem Betrag eine bekannte Währung fehlt.
     """
     auszuege = _auszuege(daten)
     umsaetze: list[Umsatz] = []
@@ -68,9 +70,9 @@ def lies_schlusssaldo(daten: bytes) -> Schlusssaldo | None:
             if tag is None or richtung not in {"CRDT", "DBIT"}:
                 msg = "Dem Schlusssaldo fehlt der Tag oder die Angabe Soll oder Haben."
                 raise ImportUngueltigError(msg)
-            betrag = _betrag(_kind(stand, "Amt"), nummer, saldo=True)
+            betrag, waehrung = _betrag(_kind(stand, "Amt"), nummer, saldo=True)
             if gefunden is None or tag >= gefunden.tag:
-                gefunden = Schlusssaldo(tag, betrag if richtung == "CRDT" else -betrag)
+                gefunden = Schlusssaldo(tag, betrag if richtung == "CRDT" else -betrag, waehrung)
     return gefunden
 
 
@@ -101,13 +103,15 @@ def _umsaetze(eintrag: Element, nummer: int) -> list[Umsatz]:
     valuta = _datum(_kind(eintrag, "ValDt"), nummer, "ValDt")
     rueckbuchung = _text(_kind(eintrag, "RvslInd")).lower() == "true"
     details = [tx for d in _kinder(eintrag, "NtryDtls") for tx in _kinder(d, "TxDtls")]
-    gesamt = _betrag(_kind(eintrag, "Amt"), nummer)
-    if not details:
-        details_mit_betrag: list[tuple[Element | None, Decimal]] = [(None, gesamt)]
-    elif len(details) == 1 or any(_kind(tx, "Amt") is None for tx in details):
-        details_mit_betrag = [(details[0], gesamt)]
-    else:
-        details_mit_betrag = [(tx, _betrag(_kind(tx, "Amt"), nummer)) for tx in details]
+    gesamt, waehrung = _betrag(_kind(eintrag, "Amt"), nummer)
+    details_mit_betrag: list[tuple[Element | None, Decimal]] = [
+        (details[0] if details else None, gesamt)
+    ]
+    if len(details) > 1 and all(_kind(tx, "Amt") is not None for tx in details):
+        teile = [(tx, *_betrag(_kind(tx, "Amt"), nummer)) for tx in details]
+        # Teile in einer anderen Währung als der Eintrag bucht die Bank nicht einzeln.
+        if all(w == waehrung for _, _, w in teile):
+            details_mit_betrag = [(tx, betrag) for tx, betrag, _ in teile]
     seite = "Cdtr" if richtung is Richtung.BELASTUNG else "Dbtr"
     return [
         Umsatz(
@@ -119,6 +123,7 @@ def _umsaetze(eintrag: Element, nummer: int) -> list[Umsatz]:
             gegen_iban=_gegen_iban(tx, seite),
             verwendungszweck=_zweck(tx),
             rueckbuchung=rueckbuchung,
+            waehrung=waehrung,
         )
         for tx, betrag in details_mit_betrag
     ]
@@ -132,12 +137,14 @@ def _status(eintrag: Element) -> str:
     return _text(code if code is not None else status)
 
 
-def _betrag(element: Element | None, nummer: int, *, saldo: bool = False) -> Decimal:
+def _betrag(element: Element | None, nummer: int, *, saldo: bool = False) -> tuple[Decimal, str]:
+    """Betrag und Währung."""
     if element is None:
         msg = f"Eintrag {nummer}: Amt fehlt."
         raise ImportUngueltigError(msg)
-    if element.get("Ccy") != WAEHRUNG:
-        msg = f"Eintrag {nummer}: Betrag nicht in {WAEHRUNG}; Release 1 kennt nur Euro."
+    waehrung = element.get("Ccy", "")
+    if not ist_waehrung(waehrung):
+        msg = f"Eintrag {nummer}: Die Währung fehlt oder ist unbekannt."
         raise ImportUngueltigError(msg)
     try:
         ergebnis = kanonischer_betrag(_text(element))
@@ -147,7 +154,7 @@ def _betrag(element: Element | None, nummer: int, *, saldo: bool = False) -> Dec
     if ergebnis < 0 or (ergebnis == 0 and not saldo):
         msg = f"Eintrag {nummer}: Amt muss positiv sein."
         raise ImportUngueltigError(msg)
-    return ergebnis
+    return ergebnis, waehrung
 
 
 def _datum(element: Element | None, nummer: int, feld: str) -> date | None:

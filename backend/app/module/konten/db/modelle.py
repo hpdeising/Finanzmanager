@@ -21,10 +21,12 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    select,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from app.kern.db import Basis, BetragTyp
+from app.kern.ledger import Konto
 
 NAME_LAENGE: Final = 200
 GEGENUEBER_LAENGE: Final = 1_000
@@ -68,7 +70,8 @@ class Suchfeld(StrEnum):
 
 class Bankkonto(Basis):
     """Ein eigenes Konto. Es gehört dem, der es anlegt; Haushalt, Eigentümer und das Konto im
-    Buchungskern ändern sich nie (Rechte der Laufzeitrolle, Migration 0043).
+    Buchungskern ändern sich nie (Rechte der Laufzeitrolle, Migration 0043). Seine Währung steht
+    am Konto im Buchungskern (E-77).
 
     Fester Punkt ist der bekannte Stand am Ende des Tages ``bekannt_am``; beide fehlen, wenn die
     Person ihn nicht kennt. ``bekannt_offen``: An diesem Tag konnten danach noch Umsätze folgen.
@@ -114,6 +117,10 @@ class Bankkonto(Basis):
     sichtbar: Mapped[bool] = mapped_column(Boolean, server_default=false())
     geschlossen_am: Mapped[date | None] = mapped_column(Date)
     konto_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("konto.id"))
+    waehrung: Mapped[str] = column_property(
+        select(Konto.waehrung).where(Konto.id == konto_id).scalar_subquery()
+    )
+    """Währung des Kontos im Buchungskern; nur zum Lesen."""
     angelegt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -308,22 +315,43 @@ class UmsatzVerknuepfung(Basis):
 
     ``quelle`` ist die Kennung der Zuordnungsquelle im Kern, ``ziel`` die Kennung, die dieses
     Modul vergibt; daraus liest die Oberfläche die Bezeichnung nach den Rechten der Person.
+    ``euro_betrag`` steht nur an einem Umsatz in fremder Währung: der Teil in Euro, den das andere
+    Modul gebucht hat (E-77).
     """
 
     __tablename__ = "umsatz_verknuepfung"
-    __table_args__ = (UniqueConstraint("buchung_id"),)
+    __table_args__ = (
+        UniqueConstraint("buchung_id"),
+        CheckConstraint("euro_betrag > 0", name="euro_betrag"),
+    )
 
     umsatz_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), primary_key=True)
     buchung_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("buchung.id"), primary_key=True)
     quelle: Mapped[str] = mapped_column(Text)
     ziel: Mapped[str] = mapped_column(Text)
+    euro_betrag: Mapped[Decimal | None] = mapped_column(BetragTyp)
 
 
 class Umbuchung(Basis):
-    """Abgang auf einem und Zugang auf einem anderen eigenen Konto (E-68)."""
+    """Abgang auf einem und Zugang auf einem anderen eigenen Konto (E-68).
+
+    Haben die Konten verschiedene Währungen, ist es ein Umtausch (E-77). Dann kann im Abgang eine
+    Gebühr in seiner Währung enthalten sein; sie ist eine Ausgabe in der genannten Kategorie.
+    """
 
     __tablename__ = "umbuchung"
-    __table_args__ = (UniqueConstraint("zugang_id"),)
+    __table_args__ = (
+        UniqueConstraint("zugang_id"),
+        CheckConstraint(
+            "(gebuehr IS NULL) = (gebuehr_kategorie_id IS NULL)"
+            " AND (gebuehr IS NULL OR gebuehr > 0)",
+            name="gebuehr",
+        ),
+    )
 
     abgang_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), primary_key=True)
     zugang_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"))
+    gebuehr: Mapped[Decimal | None] = mapped_column(BetragTyp)
+    gebuehr_kategorie_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("kategorie.id"), index=True
+    )

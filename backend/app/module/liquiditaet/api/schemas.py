@@ -150,7 +150,9 @@ class GeldbestandAusgabe(BaseModel):
     kennung: str
     quelle_name: str
     bezeichnung: str
-    betrag: Betragstext
+    betrag: Betragstext | None = Field(
+        description="In Euro. Ohne Wechselkurs null; der Bestand ist dann nicht wählbar."
+    )
     gewaehlt: bool
 
 
@@ -210,6 +212,9 @@ class VorschauAusgabe(BaseModel):
     startbestand: Betragstext
     ohne_startbestand: bool = Field(description="Kein Startbestand gewählt; gerechnet ab null.")
     fehlende_bestaende: int = Field(description="Gewählte Konten, die es nicht mehr gibt.")
+    bestaende_ohne_kurs: int = Field(
+        description="Gewählte Konten, die ohne Wechselkurs nicht mitzählen."
+    )
     puffer: Betragstext
     frei_je_monat: Betragstext = Field(
         description="Einnahmen minus Ausgaben der zwölf vollen Monate, geteilt durch zwölf."

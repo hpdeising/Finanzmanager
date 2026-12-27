@@ -39,13 +39,13 @@ def haushalt(v: Connection) -> uuid.UUID:
     ).scalar_one()
 
 
-def konto(v: Connection, haushalt_id: uuid.UUID) -> uuid.UUID:
+def konto(v: Connection, haushalt_id: uuid.UUID, waehrung: str = "EUR") -> uuid.UUID:
     return v.execute(
         text(
-            "INSERT INTO konto (haushalt_id, kontoart, rolle, bezeichnung)"
-            " VALUES (:h, 'passiv', 'test.konto', 'Testkonto') RETURNING id"
+            "INSERT INTO konto (haushalt_id, kontoart, rolle, waehrung, bezeichnung)"
+            " VALUES (:h, 'passiv', 'test.konto', :w, 'Testkonto') RETURNING id"
         ),
-        {"h": haushalt_id},
+        {"h": haushalt_id, "w": waehrung},
     ).scalar_one()
 
 
@@ -101,6 +101,11 @@ def fremder_haushalt(v: Connection) -> uuid.UUID:
     return buchung(v, h, [(konto(v, h), "10.00"), (konto(v, anderer), "-10.00")])
 
 
+def zwei_waehrungen(v: Connection) -> uuid.UUID:
+    h = haushalt(v)
+    return buchung(v, h, [(konto(v, h), "10.00"), (konto(v, h, "USD"), "-10.00")])
+
+
 def storno_nicht_spiegelbildlich(v: Connection) -> uuid.UUID:
     h = haushalt(v)
     a, b = konto(v, h), konto(v, h)
@@ -137,6 +142,7 @@ def in_gesperrtem_zeitraum(v: Connection) -> uuid.UUID:
         (ein_posting, "buchung_postings_konten_summe"),
         (ein_konto, "buchung_postings_konten_summe"),
         (fremder_haushalt, "buchung_ein_haushalt"),
+        (zwei_waehrungen, "buchung_eine_waehrung"),
         (storno_nicht_spiegelbildlich, "storno_spiegelbildlich"),
         (storno_andere_wertstellung, "storno_original"),
         (in_gesperrtem_zeitraum, "posting_konto_gesperrt"),

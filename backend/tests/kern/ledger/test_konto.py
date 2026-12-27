@@ -111,7 +111,7 @@ UNGUELTIGE_ROLLEN = [
             ({"kontoart": "passiv", "rolle": rolle, "waehrung": "EUR"}, "ck_konto_rolle_format")
             for rolle in UNGUELTIGE_ROLLEN
         ],
-        ({"kontoart": "passiv", "rolle": "test.konto", "waehrung": "USD"}, "ck_konto_nur_eur"),
+        ({"kontoart": "passiv", "rolle": "test.konto", "waehrung": "usd"}, "ck_konto_waehrung"),
     ],
 )
 def test_checks_auf_konto(session: Session, spalten: dict[str, str], constraint: str) -> None:

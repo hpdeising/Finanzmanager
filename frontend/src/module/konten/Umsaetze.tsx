@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Umsätze aller Konten, die die Person sieht, mit Suche und Filter (Fachkonzept Kap. 4.5, E-68).
+// Summen stehen bei einem gewählten Konto in dessen Währung, sonst in Euro (Kap. 5.9, E-77).
 // Der Suchtext geht im Körper der Anfrage zum Server und steht nie in der Adresse.
 import { Plus, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -7,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Auswahl, Haken, Knopf, Textfeld } from "../../kern/formular";
-import { formatiereBetrag } from "../../kern/geld";
+import { formatiereBetrag, istNull } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
 import { Sammelwahl } from "./Sammelwahl";
@@ -18,6 +19,7 @@ import {
   nachMonaten,
   NICHT_LESBAR,
   RICHTUNG,
+  ZU_WECHSELKURSEN,
   type Umsatz,
 } from "./texte";
 import { UmsatzFormular } from "./UmsatzFormular";
@@ -40,6 +42,23 @@ const ART = {
   umbuchung: "Umbuchungen",
   verknuepft: "Zahlungen in anderen Bereichen",
 } as const satisfies Record<Schemas["Zugehoerigkeit"], string>;
+
+/** Was in den Summen fehlt, weil es keinen Wechselkurs gibt. */
+function OhneKurs({ liste }: { liste: Liste }) {
+  if (liste.ohne_kurs.length === 0) return null;
+  const fehlt = liste.ohne_kurs.flatMap((o) => [
+    !istNull(o.eingaenge) && `Eingänge ${formatiereBetrag(o.eingaenge, o.waehrung)}`,
+    !istNull(o.ausgaenge) && `Ausgänge ${formatiereBetrag(o.ausgaenge, o.waehrung)}`,
+  ]);
+  return (
+    <Meldung art="warning">
+      In den Summen fehlen Beträge ohne Wechselkurs: {fehlt.filter(Boolean).join(" · ")}.{" "}
+      <a className="kern-link" href={ZU_WECHSELKURSEN}>
+        Kurs eintragen
+      </a>
+    </Meldung>
+  );
+}
 
 /** Wert der Auswahl für Umsätze ohne Kategorie. */
 const OHNE = "ohne";
@@ -276,8 +295,11 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
               <>
                 <p className="kern-body" role="status">
                   {liste.anzahl === 1 ? "1 Umsatz" : `${liste.anzahl} Umsätze`} · Eingänge{" "}
-                  {formatiereBetrag(liste.eingaenge)} · Ausgänge {formatiereBetrag(liste.ausgaenge)}
+                  {formatiereBetrag(liste.eingaenge, liste.waehrung)} · Ausgänge{" "}
+                  {formatiereBetrag(liste.ausgaenge, liste.waehrung)}
+                  {liste.umgerechnet && " · teils umgerechnet"}
                 </p>
+                <OhneKurs liste={liste} />
                 {waehlbar.length > 1 && (
                   <Haken
                     id="alle-waehlen"

@@ -16,8 +16,6 @@ from app.module.depot.db.modelle import (
     KursZeile,
     Quellenart,
     SparplanZeile,
-    WechselkursStandZeile,
-    WechselkursZeile,
     WertpapierZeile,
 )
 from app.module.depot.db.texte import (
@@ -49,8 +47,6 @@ __all__ = [
     "KursquelleZeile",
     "Quellenart",
     "SparplanZeile",
-    "WechselkursStandZeile",
-    "WechselkursZeile",
     "WertpapierZeile",
     "protokoll",
 ]

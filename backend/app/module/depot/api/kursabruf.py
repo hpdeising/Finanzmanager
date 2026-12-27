@@ -19,6 +19,7 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
+from app.kern.geld import EURO
 from app.kern.sicherheit import jetzt, pruefe_passwort, schluesselbund_des_benutzers
 from app.kern.sprachmodell import Leitung
 from app.kern.web.abhaengigkeiten import (
@@ -30,6 +31,8 @@ from app.kern.web.abhaengigkeiten import (
 )
 from app.kern.web.chat import AusgangAbh
 from app.kern.web.zugang import falsches_passwort
+from app.kern.wechselkurse import ADRESSE as EZB_ADRESSE
+from app.kern.wechselkurse import hat_zugestimmt
 from app.kern.zeit import heute
 from app.module.depot.api.fehler import fachfehler, ohne_zwischenspeicher
 from app.module.depot.api.kursabruf_schemas import (
@@ -59,11 +62,9 @@ from app.module.depot.kursabruf import (
     eodhd,
     gemerkt,
     lauf,
-    wechselkurse,
 )
 from app.module.depot.kursabruf.fehler import MELDUNGEN, Abrufart, KursabrufError
 from app.module.depot.kursabruf.quelle import Fundstellen, Quellenzugang
-from app.module.depot.kursabruf.umrechnung import EURO
 
 PFAD: Final = "/api/depot/kursabruf"
 KENNUNG_FEHLT: Final = "Bitte eine Kennung angeben."
@@ -123,7 +124,7 @@ def _stand(blick: BlickAbh) -> KursabrufAusgabe:
         return KursabrufAusgabe(
             eingeschaltet=False,
             feste_adressen=feste,
-            ezb_adresse=wechselkurse.ADRESSE,
+            ezb_adresse=EZB_ADRESSE,
             papiere=[],
         )
     quelle = Quellenart(zeile.quelle)
@@ -135,7 +136,7 @@ def _stand(blick: BlickAbh) -> KursabrufAusgabe:
     return KursabrufAusgabe(
         eingeschaltet=True,
         feste_adressen=feste,
-        ezb_adresse=wechselkurse.ADRESSE,
+        ezb_adresse=EZB_ADRESSE,
         quelle=quelle,
         adresse=zugang.adresse if zugang and quelle is Quellenart.EIGENE else None,
         nicht_lesbar=zugang is None,
@@ -146,7 +147,7 @@ def _stand(blick: BlickAbh) -> KursabrufAusgabe:
         seit=zeile.angelegt_am,
         faellig=zugang is not None and zeile.abruf_tag != heute(),
         letzter=_letzter(zeile),
-        ezb_zugestimmt=zeile.ezb_seit is not None,
+        ezb_zugestimmt=hat_zugestimmt(blick.session, blick.person.benutzer_id),
         papiere=_papiere(blick, quelle),
     )
 
@@ -200,16 +201,6 @@ def aendere_fundstellen(eingabe: KursFundstellen, blick: BlickAbh) -> KursabrufA
             benutzer_id=blick.person.benutzer_id,
             fundstellen=Fundstellen(**eingabe.model_dump()),
             zeitpunkt=jetzt(),
-        )
-    return _stand(blick)
-
-
-@router.put("/wechselkurse")
-def stimme_wechselkursen_zu(blick: BlickAbh) -> KursabrufAusgabe:
-    """Dem Laden der Wechselkurse bei der EZB zustimmen, nach dem Hinweis, was sie erfährt."""
-    with fachfehler():
-        einrichtung.stimme_wechselkursen_zu(
-            blick.session, benutzer_id=blick.person.benutzer_id, zeitpunkt=jetzt()
         )
     return _stand(blick)
 

@@ -57,6 +57,8 @@ class Umsatz:
     rueckbuchung: bool = False
     saldo: Decimal | None = None
     """Stand des Kontos nach diesem Umsatz laut Datei; ein Soll ist negativ (E-76)."""
+    waehrung: str | None = None
+    """Kürzel nach ISO 4217; ``None``, wenn die Datei keine Währung nennt (E-77)."""
 
     def __post_init__(self) -> None:
         if self.betrag <= 0:

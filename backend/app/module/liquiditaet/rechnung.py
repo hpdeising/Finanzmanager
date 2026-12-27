@@ -98,12 +98,17 @@ def setze_einstellung(blick: Blick, einstellung: Einstellung) -> None:
     """Die Einstellung der Person ersetzen.
 
     Raises:
-        PostenUngueltigError: bei einem Bestand oder einer Quelle, die es für sie nicht gibt.
+        PostenUngueltigError: bei einem Bestand oder einer Quelle, die es für sie nicht gibt, und
+            bei einem neu gewählten Bestand ohne Wechselkurs.
     """
-    bekannt = {b.kennung for b in geldbestaende(blick, heute())}
+    bestaende = {b.kennung: b.betrag for b in geldbestaende(blick, heute())}
     quellen = {q.kennung for q in ZAHLUNGSPLAENE.alle()}
-    if not set(einstellung.geldbestaende) <= bekannt:
+    if not set(einstellung.geldbestaende) <= bestaende.keys():
         msg = "Eines der gewählten Konten gibt es nicht mehr. Lade die Seite neu."
+        raise PostenUngueltigError(msg)
+    bisher = lies_einstellung(blick.session, blick.person).geldbestaende
+    if any(bestaende[k] is None for k in set(einstellung.geldbestaende).difference(bisher)):
+        msg = "Für eines der gewählten Konten fehlt der Wechselkurs. Trage ihn bei den Konten ein."
         raise PostenUngueltigError(msg)
     if not {*einstellung.quellen_ein, *einstellung.quellen_aus} <= quellen:
         msg = "Eine der gewählten Quellen gibt es nicht."
@@ -135,7 +140,8 @@ class Bestand:
     kennung: str
     quelle_name: str
     bezeichnung: str
-    betrag: Decimal
+    betrag: Decimal | None
+    """In Euro; ``None`` ohne Wechselkurs."""
 
 
 def geldbestaende(blick: Blick, stichtag: date) -> list[Bestand]:
@@ -188,6 +194,8 @@ class Ergebnis:
     """Weder Konten noch ein Betrag gewählt; gerechnet ist dann ab null."""
     fehlende_bestaende: int
     """Gewählte Konten, die es für die Person nicht mehr gibt."""
+    bestaende_ohne_kurs: int
+    """Gewählte Konten, deren Wechselkurs fehlt; sie zählen nicht mit."""
     doppelungen: tuple[Doppelung, ...]
     leer: bool
     """Keine Zahlung und kein Startbestand: Es gibt noch nichts zu zeigen."""
@@ -209,7 +217,7 @@ def berechne(blick: Blick, *, zusatz: Zusatz | None = None) -> Ergebnis:
         hinweis = BIS_HEUTE
     von, bis = zeitraum(stichtag)
     einstellung = lies_einstellung(blick.session, blick.person)
-    startbestand, fehlend = _startbestand(blick, einstellung, stichtag)
+    startbestand, fehlend, ohne_kurs = _startbestand(blick, einstellung, stichtag)
     eigene = posten(blick.session, person=blick.person, bund=blick.bund)
     zahlungen = [
         Zahlung(tag, p.betrag, p.richtung, p.bezeichnung or UNLESBAR)
@@ -240,20 +248,27 @@ def berechne(blick: Blick, *, zusatz: Zusatz | None = None) -> Ergebnis:
         puffer=einstellung.puffer,
         ohne_startbestand=ohne,
         fehlende_bestaende=fehlend,
+        bestaende_ohne_kurs=ohne_kurs,
         doppelungen=_doppelungen(eigene, geplante, von, bis),
         leer=leer,
         hinweis=hinweis,
     )
 
 
-def _startbestand(blick: Blick, e: Einstellung, stichtag: date) -> tuple[Decimal, int]:
+def _startbestand(blick: Blick, e: Einstellung, stichtag: date) -> tuple[Decimal, int, int]:
+    """Startbestand, dazu wie viele gewählte Konten es nicht mehr gibt und wie viele ohne
+    Wechselkurs nicht mitzählen."""
     if e.startbestand is not None:
-        return e.startbestand, 0
+        return e.startbestand, 0, 0
     if not e.geldbestaende:
-        return Decimal(0), 0
+        return Decimal(0), 0, 0
     nach_kennung = {b.kennung: b.betrag for b in geldbestaende(blick, stichtag)}
     vorhanden = [nach_kennung[k] for k in e.geldbestaende if k in nach_kennung]
-    return sum(vorhanden, Decimal(0)), len(e.geldbestaende) - len(vorhanden)
+    return (
+        sum((b for b in vorhanden if b is not None), Decimal(0)),
+        len(e.geldbestaende) - len(vorhanden),
+        vorhanden.count(None),
+    )
 
 
 def _doppelungen(

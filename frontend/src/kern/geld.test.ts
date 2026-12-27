@@ -24,6 +24,16 @@ describe("formatiereBetrag", () => {
     expect(formatiereBetrag(text)).toBe(erwartet.replace(" €", "\u00a0€"));
   });
 
+  it.each([
+    ["1234.5", "USD", "1.234,50 USD"],
+    ["1500.00", "JPY", "1.500 JPY"],
+    ["-0.500", "KWD", "−0,500 KWD"],
+    ["12.3400", "EUR", "12,34 €"],
+    ["7", "ZZZ", "7,00 ZZZ"],
+  ])("%s in %s → %s", (text, waehrung, erwartet) => {
+    expect(formatiereBetrag(text, waehrung)).toBe(erwartet.replace(" ", "\u00a0"));
+  });
+
   it("trennt Betrag und Währung nur durch ein geschütztes Leerzeichen", () => {
     expect(formatiereBetrag("9.32")).toBe("9,32\u00a0€");
     expect(formatiereBetrag("-1234.5")).not.toMatch(/ /);
@@ -55,6 +65,13 @@ describe("Beträge mit Vorzeichen", () => {
     ["", null],
   ])("liest %s als %s", (eingabe, erwartet) => {
     expect(betragMitVorzeichen(eingabe)).toBe(erwartet);
+  });
+
+  it.each([
+    ["1500.00", "JPY", "1500"],
+    ["-1.5", "KWD", "−1,500"],
+  ])("schreibt %s in %s als %s ins Feld", (text, waehrung, erwartet) => {
+    expect(betragZurEingabe(text, waehrung)).toBe(erwartet);
   });
 
   it("schreibt einen Betrag so ins Feld, dass er sich wieder lesen lässt", () => {

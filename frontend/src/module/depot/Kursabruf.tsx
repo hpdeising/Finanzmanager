@@ -14,6 +14,7 @@ import { formatiereBetrag, formatiereZahl } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import { useSenden } from "../../kern/senden";
+import { Wechselkurshinweis } from "../../kern/Wechselkurshinweis";
 import { abruffehler, ohneZustimmung, type Kursabrufstand } from "./abruf";
 import { Depotkopf } from "./Kopf";
 import {
@@ -23,7 +24,6 @@ import {
   VORLAEUFIG_UMGERECHNET,
   waehrungstext,
 } from "./texte";
-import { Wechselkurshinweis } from "./Wechselkurse";
 
 type Quelle = Schemas["Quellenart"];
 type Fundstellen = Schemas["KursFundstellen"];

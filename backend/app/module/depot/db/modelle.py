@@ -287,47 +287,6 @@ class KursOffenZeile(Basis):
     vorlaeufig: Mapped[bool] = mapped_column(Boolean)
 
 
-class WechselkursZeile(Basis):
-    """Euro-Referenzkurs der EZB: Einheiten der Währung je Euro (Kap. 5.7, E-75).
-
-    Öffentlich und gemeinsam für die Installation. Gespeichert werden immer alle Währungen eines
-    Tages, damit die Tabelle nicht verrät, welche gebraucht werden.
-    """
-
-    __tablename__ = "wechselkurs"
-    __table_args__ = (
-        CheckConstraint("kurs > 0", name="kurs"),
-        CheckConstraint(_FREMD, name="waehrung"),
-    )
-
-    tag: Mapped[date] = mapped_column(Date, primary_key=True)
-    waehrung: Mapped[str] = mapped_column(Text, primary_key=True)
-    kurs: Mapped[Decimal] = mapped_column(StueckTyp)
-
-
-class WechselkursStandZeile(Basis):
-    """Höchstens eine Zeile: Von ``von`` bis ``bis`` liegen die Referenzkurse lückenlos vor.
-
-    ``versuch_tag`` ist der Tag des letzten Versuchs von selbst, ``geladen_tag`` der des letzten
-    erfolgreichen Ladens.
-    """
-
-    __tablename__ = "wechselkurs_stand"
-    __table_args__ = (
-        CheckConstraint("id = 1", name="id"),
-        CheckConstraint(
-            "num_nulls(von, bis, geladen_tag) IN (0, 3) AND (von IS NULL OR von <= bis)",
-            name="zeitraum",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    von: Mapped[date | None] = mapped_column(Date)
-    bis: Mapped[date | None] = mapped_column(Date)
-    versuch_tag: Mapped[date | None] = mapped_column(Date)
-    geladen_tag: Mapped[date | None] = mapped_column(Date)
-
-
 class KursquelleZeile(Basis):
     """Der eingeschaltete Kursabruf einer Person (Kap. 11.1, E-73).
 
@@ -368,8 +327,6 @@ class KursquelleZeile(Basis):
     abruf_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     abruf_ergebnis: Mapped[str | None] = mapped_column(Text)
     abruf_offen: Mapped[int] = mapped_column(Integer, default=0, server_default=sql_text("0"))
-    ezb_seit: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    """Zustimmung, Wechselkurse bei der EZB zu laden (E-75)."""
     angelegt_am: Mapped[datetime] = _angelegt_am()
     geaendert_am: Mapped[datetime] = _angelegt_am()
 

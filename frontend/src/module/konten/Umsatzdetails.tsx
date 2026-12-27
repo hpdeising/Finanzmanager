@@ -7,16 +7,18 @@ import { useState, type FormEvent } from "react";
 import { api, fehlertext } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
 import { Absenden, Knopf, Mehrzeilig } from "../../kern/formular";
-import { formatiereBetrag } from "../../kern/geld";
+import { formatiereBetrag, ohneVorzeichen } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import { KategorieWahl } from "./KategorieWahl";
 import {
   formatiereIban,
+  istFremd,
   kategorisierbar,
   kontoname,
   NICHT_LESBAR,
   NOTIZ_LAENGE,
+  umgerechnet,
   UMSATZSTAND,
   type Kategorie,
   type Konto,
@@ -29,7 +31,7 @@ import { Zuordnen } from "./Zuordnung";
 export function zugehoerigkeit(u: Umsatz, konten: Konto[]): string | null {
   if (u.zuordnung === null) return null;
   if (u.zuordnung.art === "umbuchung") {
-    return `Umbuchung: ${kontoname(konten.find((k) => k.id === u.zuordnung?.gegenkonto_id))}`;
+    return `${u.zuordnung.ist_umtausch ? "Umtausch" : "Umbuchung"}: ${kontoname(konten.find((k) => k.id === u.zuordnung?.gegenkonto_id))}`;
   }
   return u.zuordnung.verknuepft
     .map(
@@ -37,6 +39,16 @@ export function zugehoerigkeit(u: Umsatz, konten: Konto[]): string | null {
         `${v.quelle_name}${v.ziel ? `: ${v.ziel}` : ""}${v.storniert ? " (dort storniert)" : ""}`,
     )
     .join(", ");
+}
+
+/** "−100,00 € in 108,00 USD, darin 1,00 € Gebühr (Bankgebühren)" */
+function umtauschtext(u: Umsatz): string | null {
+  const t = u.zuordnung?.umtausch;
+  if (!t) return null;
+  const gebuehr =
+    t.gebuehr !== null &&
+    `, darin ${formatiereBetrag(t.gebuehr, t.abgang_waehrung)} Gebühr (${t.gebuehr_kategorie ?? NICHT_LESBAR})`;
+  return `${formatiereBetrag(ohneVorzeichen(t.abgang), t.abgang_waehrung)} in ${formatiereBetrag(t.zugang, t.zugang_waehrung)}${gebuehr || ""}`;
 }
 
 function Notiz({ umsatz, fertig }: { umsatz: Umsatz; fertig: () => void }) {
@@ -69,7 +81,18 @@ function Notiz({ umsatz, fertig }: { umsatz: Umsatz; fertig: () => void }) {
 
 function Angaben({ umsatz: u, konten }: { umsatz: Umsatz; konten: Konto[] }) {
   const angaben = [
-    ["Betrag", formatiereBetrag(u.betrag)],
+    ["Betrag", formatiereBetrag(u.betrag, u.waehrung)],
+    [
+      "Umgerechnet",
+      istFremd(u) &&
+        (u.umrechnung
+          ? umgerechnet(u.umrechnung, u.waehrung)
+          : "Kein Wechselkurs; der Betrag fehlt in Summen in Euro."),
+    ],
+    [
+      "Betrag laut Abrechnung",
+      u.zuordnung?.euro_betrag && formatiereBetrag(u.zuordnung.euro_betrag),
+    ],
     ["Konto", kontoname(konten.find((k) => k.id === u.bankkonto_id))],
     ["Gebucht am", formatiereDatum(u.buchungstag)],
     ["Wertstellung", u.valuta && formatiereDatum(u.valuta)],
@@ -81,10 +104,11 @@ function Angaben({ umsatz: u, konten }: { umsatz: Umsatz; konten: Konto[] }) {
     [
       "Kategorie",
       u.kategorien
-        .map((k) => `${k.name ?? NICHT_LESBAR}: ${formatiereBetrag(k.betrag)}`)
+        .map((k) => `${k.name ?? NICHT_LESBAR}: ${formatiereBetrag(k.betrag, u.waehrung)}`)
         .join(", "),
     ],
     ["Gehört zu", zugehoerigkeit(u, konten)],
+    ["Umtausch", umtauschtext(u)],
   ] as const;
   return (
     <dl className="kern-description-list">
@@ -132,7 +156,7 @@ export function Umsatzdetails({
     return <KategorieWahl umsatz={umsatz} kategorien={kategorien} fertig={fertig} />;
   }
   if (ansicht === "zuordnen") {
-    return <Zuordnen umsatz={umsatz} konten={konten} fertig={fertig} />;
+    return <Zuordnen umsatz={umsatz} konten={konten} kategorien={kategorien} fertig={fertig} />;
   }
   return (
     <div className="kern-stack">
@@ -157,7 +181,9 @@ export function Umsatzdetails({
             <Rueckfrage
               text="Zuordnung lösen"
               frage={
-                umsatz.zuordnung.art === "umbuchung"
+                umsatz.zuordnung.umtausch?.gebuehr
+                  ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe, die Gebühr nicht mehr für sich."
+                  : umsatz.zuordnung.art === "umbuchung"
                   ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe."
                   : "Der Umsatz zählt dann wieder als Einnahme oder Ausgabe. Die Zahlung bleibt dort, wo sie erfasst ist."
               }

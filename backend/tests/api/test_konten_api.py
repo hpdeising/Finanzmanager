@@ -146,6 +146,7 @@ def test_konto_anlegen_und_lesen(umgebung: Umgebung, client: TestClient) -> None
         {
             "id": konto_id,
             "art": "giro",
+            "waehrung": "EUR",
             "name": "Haushaltskonto",
             "bank": "Musterbank",
             "iban": IBAN,
@@ -159,6 +160,7 @@ def test_konto_anlegen_und_lesen(umgebung: Umgebung, client: TestClient) -> None
             "geschlossen_am": None,
             "eigen": True,
             "stand": "1000.00",
+            "umrechnung": None,
             "moegliche_dubletten": 0,
             "letzter_umsatz_am": None,
         }

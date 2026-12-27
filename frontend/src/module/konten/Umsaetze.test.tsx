@@ -19,6 +19,9 @@ const liste = (umsaetze: unknown[], anzahl = umsaetze.length) => ({
   je_seite: 50,
   eingaenge: "0.00",
   ausgaenge: "-12.50",
+  waehrung: "EUR",
+  umgerechnet: false,
+  ohne_kurs: [],
 });
 const LEER = () => new Response(null, { status: 204 });
 

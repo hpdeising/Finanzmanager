@@ -39,6 +39,7 @@ const KARTE = {
 };
 const VORSCHAU = {
   zeilen: 3,
+  waehrung: "EUR",
   moegliche_dubletten: 1,
   von: "2025-02-01",
   bis: "2026-02-03",
