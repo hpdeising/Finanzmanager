@@ -49,6 +49,7 @@ from app.kern.sicherheit.zugang import (
     dek_mit_privatem_schluessel,
     privater_schluessel_mit_passwort,
 )
+from app.kern.sicherheit.zugangsdaten import REGISTER as ZUGANGSDATEN
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,8 +166,10 @@ def oeffne_zugang(session: Session, zugangstoken: str) -> ZugangDesSprachmodells
 
 
 def schalte_alle_ab(verbindung: Connection) -> None:
-    """Alle Zugänge von Sprachmodellen und alle Einrichtungen des Chats beenden, etwa nach einer
-    Wiederherstellung: Eine ältere Sicherung bringt so weder einen widerrufenen Zugang noch einen
-    entfernten API-Schlüssel zurück (Fachkonzept 11.1; E-64, E-66)."""
+    """Alle Zugänge von Sprachmodellen, Einrichtungen des Chats und Zugangsdaten der Module
+    beenden, etwa nach einer Wiederherstellung: Eine ältere Sicherung bringt so weder einen
+    widerrufenen Zugang noch einen entfernten API-Schlüssel zurück (Fachkonzept 11.1; E-64, E-66,
+    E-73)."""
     verbindung.execute(delete(ChatEinrichtung))
+    ZUGANGSDATEN.loesche_alle(verbindung)
     verbindung.execute(delete(SchluesselUmschlag).where(SchluesselUmschlag.art == "sprachmodell"))

@@ -7,7 +7,14 @@ export const PAPIER = {
   name: "Welt-Fonds",
   art: "etf",
   nicht_lesbar: false,
-  kurs: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", tag: "2025-06-02", kurs: "12.345" },
+  kurs: {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    tag: "2025-06-02",
+    kurs: "12.345",
+    herkunft: null,
+    abweichend: null,
+    sprung: false,
+  },
 };
 export const ANLEIHE = {
   ...PAPIER,

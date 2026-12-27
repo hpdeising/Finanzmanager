@@ -14,8 +14,8 @@
 // Stände, #/forderungen die eigenen Forderungen, #/forderungen/schuldner die Schuldner,
 // #/forderungen/<id> eine Forderung (dahinter optional /rechenweg, /unterlagen, /schreiben),
 // #/depot die eigenen Depots, #/depot/wertpapiere Wertpapiere und Kurse, #/depot/kurse das
-// Einlesen von Kursen, #/depot/<id> ein Depot (dahinter optional /vorgaenge, /ergebnis,
-// /sparplaene, /einlesen),
+// Einlesen von Kursen, #/depot/kursabruf den Abruf bei einer Quelle, #/depot/<id> ein Depot
+// (dahinter optional /vorgaenge, /ergebnis, /sparplaene, /einlesen),
 // #/zugang Passwort und Wiederherstellungsschlüssel,
 // #/haushalt Betriebsart, Personen und Einladungen, #/lizenzen die Lizenzen (auch vor der
 // Einrichtung und ohne Anmeldung erreichbar), #/passwort-vergessen das Zurücksetzen mit dem
@@ -63,6 +63,7 @@ import { ZurueckgekehrtWarnung } from "./kern/Zurueckgekehrt";
 import { Depot } from "./module/depot/Depot";
 import { Depots } from "./module/depot/Depots";
 import { istDepotreiter } from "./module/depot/Kopf";
+import { Kursabruf } from "./module/depot/Kursabruf";
 import { Kursdatei } from "./module/depot/Kursdatei";
 import { Wertpapiere } from "./module/depot/Wertpapiere";
 import { Forderung } from "./module/forderungen/Forderung";
@@ -325,6 +326,8 @@ export function App() {
     seite = <Depots />;
   } else if (hash === "#/depot/wertpapiere") {
     seite = <Wertpapiere />;
+  } else if (hash === "#/depot/kursabruf") {
+    seite = <Kursabruf />;
   } else if (hash === "#/depot/kurse") {
     seite = <Kursdatei />;
   } else if (depot?.[1] && istDepotreiter(depotreiter)) {

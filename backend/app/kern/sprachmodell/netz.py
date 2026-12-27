@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Ausgehende Verbindungen des Chats (Fachkonzept 11.1, E-66).
+"""Ausgehende Verbindungen (Fachkonzept 11.1; E-66, E-73).
 
-Nur der Chat baut Verbindungen nach außen auf, und nur zur eingestellten Adresse:
+Nur der Chat, das Auslesen eines Schreibens und der Kursabruf im Depot bauen Verbindungen nach
+außen auf, alle über diesen Weg und nur zur eingestellten Adresse:
 
 - Der Name wird genau einmal aufgelöst. Jede gelieferte Adresse wird geprüft; ist eine davon
   gesperrt, gibt es keine Verbindung. Verbunden wird mit der geprüften Adresse selbst, der Name

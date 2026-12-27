@@ -94,7 +94,7 @@ def erzeuge_app(
     Außer Version, Lizenzen, Einrichtung und Anmeldung braucht jede Route eine Sitzung
     (Fachkonzept 11.1). Passwörter hasht ``STANDARD_HASHER``; ``passwort_hasher`` ist nur für
     Tests, die nicht für jede Anmeldung 64 MiB und drei Durchläufe aufwenden wollen. ``ausgang``
-    baut die Verbindungen des Chats auf; Tests übergeben einen, der ihren nachgestellten Server
+    baut die Verbindungen nach außen auf; Tests übergeben einen, der ihren nachgestellten Server
     auf dem eigenen Rechner erreicht.
 
     Zuerst lädt sie die Module über ``lade_module()``; ohne installiertes Modul startet sie nicht
@@ -120,7 +120,7 @@ def erzeuge_app(
     app.state.dokumente = dokumente or ablage_aus_umgebung()
     # Schlüssel für den HMAC der Adressen (Sperre je Gerät, Fachkonzept 11.1); nur im Speicher.
     app.state.geraetekennung = geraetekennung or Geraetekennung()
-    # Der einzige Weg nach außen, nur für den Chat in der Akte (E-66).
+    # Der einzige Weg nach außen: Chat, Auslesen und Kursabruf (E-66, E-67, E-73).
     app.state.ausgang = ausgang or Ausgang()
     app.include_router(kern_router)
     app.include_router(anmeldung_router)

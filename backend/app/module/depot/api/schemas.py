@@ -14,7 +14,7 @@ from app.kern.rhythmus import Rhythmus
 from app.kern.web import Betragstext, Dezimaltext
 from app.module.depot.bestand import Vorgangsart, Wertpapierart
 from app.module.depot.csv_import import ZEILEN_HOECHSTENS, Zeilenstand
-from app.module.depot.db import NAME_LAENGE, NOTIZ_LAENGE
+from app.module.depot.db import NAME_LAENGE, NOTIZ_LAENGE, Kursherkunft
 
 _NICHT_LESBAR = "Ein Text lässt sich nicht öffnen; er ist dann null."
 _KURS = "In Euro je Stück, bei einer Anleihe in Prozent des Nennwerts."
@@ -50,6 +50,15 @@ class KursAusgabe(BaseModel):
     id: uuid.UUID
     tag: date
     kurs: Dezimaltext = Field(description=_KURS)
+    herkunft: Kursherkunft | None = Field(
+        description="Fehlt bei älteren Kursen; sie stammen von Hand oder aus einer Datei."
+    )
+    abweichend: Dezimaltext | None = Field(
+        description="Der Kurs der Quelle, wenn sie für diesen Tag einen anderen nennt."
+    )
+    sprung: bool = Field(
+        description="Ein Kurs der Quelle weicht auffällig vom vorigen Kurs des Wertpapiers ab."
+    )
 
 
 class WertpapierAusgabe(BaseModel):

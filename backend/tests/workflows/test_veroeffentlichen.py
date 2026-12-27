@@ -498,7 +498,8 @@ def test_text_der_zehnten_vorabversion() -> None:
     assert "Docker Engine 25 und Docker Compose 2.24" in update
     assert "`update.sh`" in update
     versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
-    neue = sorted(v.name[:4] for v in versionen if v.name[:4] > "0041")
+    # 0050 ist die letzte Migration dieser Fassung; spätere gehören in den Text der nächsten.
+    neue = sorted(v.name[:4] for v in versionen if "0041" < v.name[:4] <= "0050")
     assert re.findall(r"(?m)^- (\d{4}): ", update) == neue
     assert "finanzmanager-v0.1.0a10.tar.gz" in text
     assert "0.1.0a9.tar.gz" not in text

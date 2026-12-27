@@ -7,6 +7,7 @@ const BEREICHE = [
   ["#/depot", "Depots"],
   ["#/depot/wertpapiere", "Wertpapiere und Kurse"],
   ["#/depot/kurse", "Kurse einlesen"],
+  ["#/depot/kursabruf", "Kursabruf"],
 ] as const;
 
 export function Depotkopf({ aktiv }: { aktiv: (typeof BEREICHE)[number][0] }) {

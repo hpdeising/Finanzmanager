@@ -37,7 +37,8 @@
 // Posten und „Was wäre, wenn“. Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
 // Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es ein Depot an,
 // liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs, Einbuchung und Sparplan ein und
-// fotografiert dessen Seiten. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
+// fotografiert dessen Seiten. Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
+// und Fehler; die Antworten der Quelle bildet es nur im Browser nach. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
 // fotografiert die gelbe Ampel ihrer Verjährung zu einem Stichtag zehn Tage vor dem Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
@@ -903,6 +904,140 @@ async function depotAblauf(browser) {
     await foto(seite, groesse, "depot-kurse");
     for (const text of konsole) {
       melde(`Konsole beim Depot (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Erfundener Stand des Kursabrufs und erfundene Antworten der Quelle (Fachkonzept E-73). */
+const KURSABRUF = {
+  stand: {
+    eingeschaltet: true,
+    feste_adressen: [{ quelle: "eodhd", adresse: "https://eodhd.com/api" }],
+    quelle: "eodhd",
+    adresse: null,
+    nicht_lesbar: false,
+    schluessel_gespeichert: true,
+    fundstellen: null,
+    kann_suchen: true,
+    braucht_kennung: true,
+    seit: "2025-06-30T08:00:00Z",
+    faellig: false,
+    letzter: null,
+  },
+  papiere: [
+    ["1", "ZZ00TESTWLT0", "Beispielfonds Welt", null],
+    ["2", "ZZ00TESTAKT8", "Muster Maschinenbau AG", "MUMA.XX"],
+    ["3", "ZZ00TESTANL9", "Musteranleihe 2030", null],
+  ].map(([nummer, isin, name, kennung]) => ({
+    wertpapier_id: `${nummer}1111111-2222-4333-8444-666666666666`,
+    isin,
+    name,
+    anleihe: isin === "ZZ00TESTANL9",
+    kennung,
+    kennung_name: kennung && "Muster Maschinenbau",
+    boersenplatz: kennung && "XX",
+  })),
+  treffer: [
+    ["BSPW.XX", "XX", "EUR"],
+    ["BSPW.YY", "YY", "USD"],
+  ].map(([kennung, boersenplatz, waehrung]) => ({
+    kennung,
+    name: "Beispielfonds Welt",
+    boersenplatz,
+    waehrung,
+    isin: "ZZ00TESTWLT0",
+    art: "ETF",
+  })),
+  probe: {
+    name: "Beispielfonds Welt",
+    boersenplatz: "XX",
+    waehrung: "EUR",
+    tag: "2025-06-30",
+    kurs: "118.42",
+    andere_isin: false,
+  },
+  grenze:
+    "Die Grenze deines Tarifs beim Anbieter ist erreicht. Versuche es später noch einmal, bei" +
+    " einer Tagesgrenze morgen.",
+};
+
+/**
+ * Kursabruf (Fachkonzept E-73): Einrichtung aus dem Testbetrieb, danach Zuordnung, Erfolg und
+ * Fehler mit Antworten, die das Skript nur im Browser nachbildet. Nichts geht an einen Anbieter.
+ */
+async function kursabrufAblauf(browser) {
+  const [fonds, aktie, anleihe] = KURSABRUF.papiere;
+  const zeile = (papier, stand) => ({ ...papier, stand, meldung: null });
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, `${ADRESSE}/#/depot/kursabruf`, "Depot");
+    await seite.getByLabel("Quelle").selectOption("eodhd");
+    await foto(seite, groesse, "kursabruf-einrichtung");
+    await seite.getByLabel("Quelle").selectOption("eigene");
+    await foto(seite, groesse, "kursabruf-eigene-adresse");
+
+    let stand = { ...KURSABRUF.stand, papiere: KURSABRUF.papiere };
+    let abruf = null;
+    await kontext.route("**/api/depot/kursabruf", (route) =>
+      route.fulfill({ json: route.request().method() === "POST" ? abruf : stand }),
+    );
+    await kontext.route("**/api/depot/kursabruf/suche", (route) =>
+      route.fulfill({ json: KURSABRUF.treffer }),
+    );
+    await kontext.route("**/api/depot/kursabruf/test", (route) =>
+      route.fulfill({ json: KURSABRUF.probe }),
+    );
+    await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
+    await oeffne(seite, `${ADRESSE}/#/depot/kursabruf`, "Depot");
+    await seite.getByRole("heading", { name: "Deine Wertpapiere" }).waitFor();
+    await foto(seite, groesse, "kursabruf-wertpapiere");
+    await seite.getByRole("button", { name: "Zuordnen", exact: true }).click();
+    const dialog = seite.locator("dialog[open]");
+    await dialog.getByRole("button", { name: "Über die ISIN suchen" }).click();
+    await dialog.getByRole("button", { name: "BSPW.XX wählen" }).click();
+    await dialog.getByRole("button", { name: "Kurs testen" }).click();
+    await dialog.getByRole("status", { name: "Ergebnis des Tests" }).waitFor();
+    await foto(seite, groesse, "kursabruf-zuordnung");
+    await dialog.getByRole("button", { name: "Zuordnung speichern" }).scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "kursabruf-zuordnung-ergebnis", { fullPage: false });
+    await kontext.route("**/api/depot/kursabruf/kennungen/*", (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    const zugeordnet = { ...fonds, kennung: "BSPW.XX", kennung_name: fonds.name, boersenplatz: "XX" };
+    stand = { ...stand, papiere: [zugeordnet, aktie, anleihe] };
+    await dialog.getByRole("button", { name: "Zuordnung speichern" }).click();
+    await dialog.waitFor({ state: "detached" });
+    await seite.getByText("Kennung BSPW.XX").waitFor();
+
+    const am = "2025-06-30T08:05:00Z";
+    stand = { ...stand, letzter: { am, offen: 0, meldung: null } };
+    abruf = {
+      papiere: [zeile(fonds, "neu"), zeile(aktie, "neu"), zeile(anleihe, "anleihe")],
+      neue_kurse: 4,
+      verworfen: 0,
+      meldung: null,
+    };
+    await seite.getByRole("button", { name: "Kurse jetzt abrufen" }).click();
+    await seite.getByText("4 neue Kurse.").waitFor();
+    await foto(seite, groesse, "kursabruf-erfolg");
+    stand = { ...stand, letzter: { am, offen: 1, meldung: KURSABRUF.grenze } };
+    abruf = {
+      papiere: [zeile(fonds, "neu"), zeile(aktie, "offen"), zeile(anleihe, "anleihe")],
+      neue_kurse: 1,
+      verworfen: 0,
+      meldung: KURSABRUF.grenze,
+    };
+    await seite.getByRole("button", { name: "Kurse jetzt abrufen" }).click();
+    await seite.getByText("Fehlt noch").waitFor();
+    await foto(seite, groesse, "kursabruf-fehler");
+
+    await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
+    await seite.getByText(KURSABRUF.grenze).waitFor();
+    await foto(seite, groesse, "depot-kursabruf-fehler");
+    for (const text of konsole) {
+      melde(`Konsole beim Kursabruf (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -3098,6 +3233,7 @@ async function alleSeiten(browser) {
   await vorschauAblauf(browser);
   await forderungenAblauf(browser);
   await depotAblauf(browser);
+  await kursabrufAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.

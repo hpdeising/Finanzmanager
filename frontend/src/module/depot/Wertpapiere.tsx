@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Die eigenen Wertpapiere mit ihrem letzten Kurs und allen erfassten Kursen (Fachkonzept E-71).
-// Kurse kommen von Hand oder aus einer CSV-Datei, nie aus dem Netz.
+// Kurse kommen von Hand, aus einer CSV-Datei oder aus dem Kursabruf (E-73).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -10,7 +10,14 @@ import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import { KursFormular, WertpapierFormular } from "./formulare";
 import { Depotkopf } from "./Kopf";
-import { kurstext, papiername, WERTPAPIERART, type Wertpapier } from "./texte";
+import {
+  KURSHERKUNFT,
+  kurshinweise,
+  kurstext,
+  papiername,
+  WERTPAPIERART,
+  type Wertpapier,
+} from "./texte";
 
 function Kursliste({ papier, geaendert }: { papier: Wertpapier; geaendert: () => void }) {
   const [kurse, setKurse] = useState<Schemas["KursAusgabe"][] | null>(null);
@@ -31,13 +38,27 @@ function Kursliste({ papier, geaendert }: { papier: Wertpapier; geaendert: () =>
         {kurse?.map((k) => (
           <li key={k.id} className="fm-stapel-eng">
             <div className="fm-neben fm-zwischen">
-              <span>{formatiereDatum(k.tag)}</span>
+              <span>
+                {formatiereDatum(k.tag)}
+                {k.herkunft && (
+                  <span className="fm-klein fm-leise"> · {KURSHERKUNFT[k.herkunft]}</span>
+                )}
+              </span>
               <span className="fm-fett fm-betrag">{kurstext(k.kurs, papier.art)}</span>
             </div>
+            {kurshinweise(k).map((h) => (
+              <p key={h} className="kern-body">
+                {h}
+              </p>
+            ))}
             <div className="fm-aktionen">
               <Rueckfrage
                 text="Kurs löschen"
-                frage={`Der Kurs vom ${formatiereDatum(k.tag)} ist danach weg.`}
+                frage={
+                  k.abweichend === null
+                    ? `Der Kurs vom ${formatiereDatum(k.tag)} ist danach weg.`
+                    : `Für den ${formatiereDatum(k.tag)} gilt danach der Kurs der Quelle.`
+                }
                 ja="Ja, löschen"
                 tue={async () => {
                   const { error } = await api.DELETE("/api/depot/kurse/{kurs_id}", {
@@ -84,7 +105,7 @@ export function Wertpapiere() {
           <p className="kern-body">
             {liste.length === 0
               ? "Noch kein Wertpapier. Du kannst es hier anlegen oder gleich mit dem ersten Kauf."
-              : "Das Programm ruft keine Kurse ab. Trage sie von Hand ein oder lies sie aus einer CSV-Datei ein."}
+              : "Trage Kurse von Hand ein, lies sie aus einer CSV-Datei ein oder schalte unter „Kursabruf“ den Abruf bei einer Quelle deiner Wahl ein."}
           </p>
           <div className="fm-aktionsleiste">
             <Dialogknopf text="Wertpapier anlegen" haupt>
@@ -107,10 +128,17 @@ export function Wertpapiere() {
                         WERTPAPIERART[p.art],
                         p.isin,
                         p.kurs && `Kurs vom ${formatiereDatum(p.kurs.tag)}`,
+                        p.kurs?.herkunft && KURSHERKUNFT[p.kurs.herkunft],
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {p.kurs &&
+                      kurshinweise(p.kurs).map((h) => (
+                        <p key={h} className="kern-body">
+                          {h}
+                        </p>
+                      ))}
                     <div className="fm-aktionen">
                       <Dialogknopf text="Kurs eintragen" titel={`Kurs: ${papiername(p)}`} klein>
                         {(schliessen) => (

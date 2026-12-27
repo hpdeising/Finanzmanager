@@ -181,13 +181,37 @@ class DepotVorgang(Basis):
     angelegt_am: Mapped[datetime] = _angelegt_am()
 
 
+class Kursherkunft(StrEnum):
+    """Woher ein Kurs stammt (Kap. 5.7, E-73)."""
+
+    HAND = "hand"
+    DATEI = "datei"
+    QUELLE = "quelle"
+
+
+class Quellenart(StrEnum):
+    """Womit eine Person Kurse abruft (E-73)."""
+
+    EODHD = "eodhd"
+    EIGENE = "eigene"
+
+
 class KursZeile(Basis):
-    """Kurs in Euro je Stück, bei einer Anleihe in Prozent des Nennwerts; je Tag einer."""
+    """Kurs in Euro je Stück, bei einer Anleihe in Prozent des Nennwerts; je Tag einer.
+
+    ``herkunft`` fehlt bei Kursen aus der Zeit vor M9j; sie stammen von Hand oder aus einer
+    Datei. ``abgerufen`` ist der Kurs der Quelle für einen Tag, an dem ein anderer Vorrang hat.
+    """
 
     __tablename__ = "kurs"
     __table_args__ = (
         UniqueConstraint("wertpapier_id", "tag"),
         CheckConstraint("kurs >= 0", name="kurs"),
+        CheckConstraint(f"herkunft IN ({_werte(Kursherkunft)})", name="herkunft"),
+        CheckConstraint(
+            "abgerufen IS NULL OR (abgerufen > 0 AND herkunft IS DISTINCT FROM 'quelle')",
+            name="abgerufen",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -196,6 +220,74 @@ class KursZeile(Basis):
     )
     tag: Mapped[date] = mapped_column(Date)
     kurs: Mapped[Decimal] = mapped_column(StueckTyp)
+    herkunft: Mapped[str | None] = mapped_column(Text)
+    abgerufen: Mapped[Decimal | None] = mapped_column(StueckTyp)
+
+
+class KursquelleZeile(Basis):
+    """Der eingeschaltete Kursabruf einer Person (Kap. 11.1, E-73).
+
+    Höchstens eine je Benutzer; es gibt sie nur, solange der Abruf eingeschaltet ist. Schlüssel
+    und Adresse sind mit dem DEK verschlüsselt. Die Fundstellen sagen bei einer eigenen Adresse,
+    wo Tag, Kurs und Währung in der Antwort stehen.
+    """
+
+    __tablename__ = "kursquelle"
+    __table_args__ = (
+        CheckConstraint(f"quelle IN ({_werte(Quellenart)})", name="quelle"),
+        CheckConstraint("(quelle = 'eigene') = (adresse IS NOT NULL)", name="adresse"),
+        CheckConstraint("quelle = 'eigene' OR schluessel IS NOT NULL", name="schluessel"),
+        CheckConstraint(
+            "(quelle = 'eigene') = (pfad_tag IS NOT NULL)"
+            " AND (pfad_tag IS NULL) = (pfad_kurs IS NULL)"
+            " AND (pfad_tag IS NULL) = (pfad_waehrung IS NULL)",
+            name="pfade",
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("abruf_offen >= 0", name="abruf_offen"),
+        CheckConstraint(
+            "(abruf_am IS NULL) = (abruf_ergebnis IS NULL)"
+            " AND (abruf_am IS NULL OR abruf_tag IS NOT NULL)",
+            name="abruf",
+        ),
+    )
+
+    benutzer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benutzer.id"), primary_key=True)
+    quelle: Mapped[str] = mapped_column(Text)
+    adresse: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluessel: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    pfad_tag: Mapped[str | None] = mapped_column(Text)
+    pfad_kurs: Mapped[str | None] = mapped_column(Text)
+    pfad_waehrung: Mapped[str | None] = mapped_column(Text)
+    abruf_tag: Mapped[date | None] = mapped_column(Date)
+    abruf_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    abruf_ergebnis: Mapped[str | None] = mapped_column(Text)
+    abruf_offen: Mapped[int] = mapped_column(Integer, default=0, server_default=sql_text("0"))
+    angelegt_am: Mapped[datetime] = _angelegt_am()
+    geaendert_am: Mapped[datetime] = _angelegt_am()
+
+
+class KurskennungZeile(Basis):
+    """Kennung eines Wertpapiers bei einer Quelle (Kap. 5.7, E-73)."""
+
+    __tablename__ = "kurs_kennung"
+    __table_args__ = (
+        UniqueConstraint("wertpapier_id", "quelle"),
+        CheckConstraint(f"quelle IN ({_werte(Quellenart)})", name="quelle"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    wertpapier_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("wertpapier.id", ondelete="CASCADE")
+    )
+    quelle: Mapped[str] = mapped_column(Text)
+    kennung: Mapped[bytes] = mapped_column(LargeBinary)
+    name: Mapped[bytes | None] = mapped_column(LargeBinary)
+    boersenplatz: Mapped[bytes | None] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    angelegt_am: Mapped[datetime] = _angelegt_am()
 
 
 class SparplanZeile(Basis):

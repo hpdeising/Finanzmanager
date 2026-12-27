@@ -21,7 +21,7 @@ Dazu kommen vier weitere Module:
 - **Konten:** Umsätze aus CSV und CAMT.053 oder von Hand, Kategorien, Monatsbudgets
 - **Liquidität:** frei verfügbar je Monat, Vorschau über zwölf Monate, „Was wäre, wenn“
 - **Eigene Forderungen:** offener Betrag mit Zinsen, Zahlungen, Verjährung, zwei Schreiben
-- **Depot:** Bestand, Einstand, Kurse und Ausschüttungen
+- **Depot:** Bestand, Einstand, Kurse und Ausschüttungen; auf Wunsch holt es Tagesschlusskurse von einer Quelle deiner Wahl
 
 Ein Modul für Sachwerte ist noch offen.
 
@@ -331,6 +331,18 @@ sudo ufw allow from 172.16.0.0/12 to 172.17.0.1 port 11434 proto tcp
 `OLLAMA_CONTEXT_LENGTH` vergrößert, was sich das Modell merken kann; mit der kleinen Vorgabe fallen ihm schon die Daten einer Akte wieder heraus. Ein größerer Wert braucht mehr Speicher. Das Modell muss außerdem Werkzeuge unterstützen („Tools“ in der Modellliste von Ollama), sonst kann es die Akte nicht lesen.
 
 Für ein Modell auf einem anderen Rechner im Heimnetz trägst du dessen private IP-Adresse oder Namen ein. HTTP ohne Verschlüsselung nimmt der Finanzmanager nur bei privaten Adressen an, sonst ist HTTPS Pflicht.
+
+## Kurse automatisch abrufen
+
+Im Depot kannst du Tagesschlusskurse von einer Quelle deiner Wahl holen lassen. Der Abruf ist aus, bis du ihn unter „Depot“, „Kursabruf“ mit deinem Passwort einschaltest; jede Person nur für sich und mit eigenem Zugang. Kurse von Hand und aus CSV-Dateien gehen weiterhin ohne ihn und werden nie überschrieben.
+
+**Quellen:** Zur Wahl stehen EODHD mit eigenem API-Schlüssel und „Eigene Adresse“ für jeden Dienst, der Kurse als JSON liefert. Bei der eigenen Adresse gibst du eine URL mit `{isin}` oder `{kennung}` an und sagst, wo Datum, Kurs und Währung in der Antwort stehen, zum Beispiel `kurse.*.datum`. Es gelten die Bedingungen des Anbieters.
+
+**Was gesendet wird:** Der Anbieter erfährt die Kennung oder die ISIN deiner Wertpapiere und deine IP-Adresse. Stückzahlen, Beträge und Namen sendet der Finanzmanager nicht.
+
+**Wann:** beim ersten Öffnen des Depots an einem Tag und mit „Kurse jetzt abrufen“, nur für Wertpapiere mit Bestand. Übernommen werden nur Kurse in Euro. Anleihen sind vorerst ausgenommen, weil dort Kurse in Prozent gelten.
+
+Läuft die Quelle auf demselben Rechner, erreichst du sie wie ein lokales Modell unter `host.docker.internal`, siehe [Modell auf demselben Rechner](#modell-auf-demselben-rechner).
 
 ## Fehlersuche
 

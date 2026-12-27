@@ -9,6 +9,7 @@ import { formatiereDatum } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Kursstatus } from "./abruf";
 import { DepotFormular } from "./formulare";
 import { Depotkopf } from "./Kopf";
 import { NICHT_LESBAR, type DepotKurz } from "./texte";
@@ -61,6 +62,7 @@ export function Depots() {
     <article className="kern-stack fm-reiterinhalt">
       <Depotkopf aktiv="#/depot" />
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      <Kursstatus geaendert={lade} />
       {liste === null ? (
         !fehler && <p className="kern-body">Lädt …</p>
       ) : (

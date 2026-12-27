@@ -86,8 +86,9 @@ services:
       - default
       - pdf
     # Chat in der Akte (Fachkonzept 11.1, E-66): Ein Sprachmodell auf diesem Rechner ist unter
-    # host.docker.internal erreichbar, auch unter Linux. Kein Port, kein Dienst; Verbindungen
-    # entstehen nur, wenn eine Person diese Adresse für ihren Chat einstellt.
+    # host.docker.internal erreichbar, auch unter Linux, ebenso eine eigene Quelle des Kursabrufs
+    # (E-73). Kein Port, kein Dienst; Verbindungen entstehen nur, wenn eine Person diese Adresse
+    # für sich einstellt.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

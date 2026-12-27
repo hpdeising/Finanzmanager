@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Schemas des Kursabrufs (Fachkonzept Kap. 4.5, 5.7, 11.1; E-73).
+
+Den API-Schlüssel gibt es nur in der Eingabe; keine Antwort enthält ihn, auch nicht gekürzt.
+"""
+
+import uuid
+from datetime import date, datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.kern.web import Dezimaltext
+from app.module.depot.db import Quellenart
+from app.module.depot.kursabruf.einrichtung import (
+    HOECHSTLAENGE_KENNUNG,
+    HOECHSTLAENGE_NAME,
+    HOECHSTLAENGE_SCHLUESSEL,
+)
+from app.module.depot.kursabruf.lauf import Abrufstand, Anlass
+
+
+class _Eingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class KursFundstellen(_Eingabe):
+    """Pfade in der JSON-Antwort einer eigenen Adresse, etwa ``kurse.*.datum``."""
+
+    tag: str = Field(max_length=300)
+    kurs: str = Field(max_length=300)
+    waehrung: str = Field(max_length=300)
+
+
+class KursabrufEingabe(_Eingabe):
+    passwort: str
+    quelle: Quellenart
+    adresse: str | None = Field(
+        default=None,
+        max_length=2_000,
+        description="Nur bei einer eigenen Adresse, mit den Platzhaltern {isin}, {kennung} und"
+        " {schluessel}.",
+    )
+    schluessel: str | None = Field(default=None, max_length=HOECHSTLAENGE_SCHLUESSEL + 100)
+    fundstellen: KursFundstellen | None = None
+
+
+class KursquelleAdresse(BaseModel):
+    """Feste Adresse einer Quelle, für den Hinweis vor dem Einschalten."""
+
+    quelle: Quellenart
+    adresse: str
+
+
+class LetzterAbruf(BaseModel):
+    am: datetime
+    offen: int = Field(description="Wertpapiere, für die Kurse fehlen.")
+    meldung: str | None = Field(description="Fehlt, wenn der Abruf vollständig war.")
+
+
+class KursabrufPapier(BaseModel):
+    """Ein Wertpapier mit Bestand und seine Zuordnung zur eingeschalteten Quelle."""
+
+    wertpapier_id: uuid.UUID
+    isin: str
+    name: str | None
+    anleihe: bool = Field(description="Für Anleihen gibt es keinen Kursabruf.")
+    kennung: str | None
+    kennung_name: str | None
+    boersenplatz: str | None
+
+
+class KursabrufAusgabe(BaseModel):
+    """Stand des eigenen Kursabrufs. Vom Schlüssel nur, ob einer gespeichert ist."""
+
+    eingeschaltet: bool
+    feste_adressen: list[KursquelleAdresse]
+    papiere: list[KursabrufPapier] = Field(description="Leer, solange der Abruf aus ist.")
+    quelle: Quellenart | None = None
+    adresse: str | None = Field(default=None, description="Nur bei einer eigenen Adresse.")
+    nicht_lesbar: bool = False
+    schluessel_gespeichert: bool = False
+    fundstellen: KursFundstellen | None = None
+    kann_suchen: bool = False
+    braucht_kennung: bool = False
+    seit: datetime | None = None
+    faellig: bool = Field(
+        default=False, description="Heute wurde noch nicht abgerufen; beim Öffnen ist es dran."
+    )
+    letzter: LetzterAbruf | None = None
+
+
+class KurssucheEingabe(_Eingabe):
+    begriff: str = Field(
+        min_length=1, max_length=HOECHSTLAENGE_KENNUNG, description="ISIN oder Börsenkürzel."
+    )
+
+
+class KurstrefferAusgabe(BaseModel):
+    kennung: str
+    name: str | None
+    boersenplatz: str | None
+    waehrung: str | None
+    isin: str | None
+    art: str | None
+
+
+class KurstestEingabe(_Eingabe):
+    wertpapier_id: uuid.UUID
+    kennung: str | None = Field(default=None, max_length=HOECHSTLAENGE_KENNUNG)
+
+
+class KurstestAusgabe(BaseModel):
+    """Was die Quelle nennt; gespeichert ist noch nichts."""
+
+    name: str | None
+    boersenplatz: str | None
+    waehrung: str
+    tag: date
+    kurs: Dezimaltext
+    andere_isin: bool = Field(description="Die Quelle nennt zur Kennung eine andere ISIN.")
+
+
+class KurskennungEingabe(_Eingabe):
+    """Zuordnung, wie „Kurs testen“ sie gezeigt hat."""
+
+    kennung: str = Field(min_length=1, max_length=HOECHSTLAENGE_KENNUNG)
+    waehrung: str = Field(max_length=10)
+    name: str | None = Field(default=None, max_length=HOECHSTLAENGE_NAME)
+    boersenplatz: str | None = Field(default=None, max_length=HOECHSTLAENGE_NAME)
+
+
+class KursabrufStart(_Eingabe):
+    anlass: Anlass
+
+
+class AbrufPapierAusgabe(BaseModel):
+    wertpapier_id: uuid.UUID
+    name: str
+    stand: Abrufstand
+    meldung: str | None
+
+
+class AbrufAusgabe(BaseModel):
+    papiere: list[AbrufPapierAusgabe]
+    neue_kurse: int
+    verworfen: int = Field(description="Kurse aus der Zukunft, von null oder negative.")
+    meldung: str | None = Field(description="Warum der Abruf angehalten hat.")

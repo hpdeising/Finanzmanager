@@ -18,6 +18,9 @@ from app.kern.geld import multipliziere, runde_auf_cent, runde_stueck, teile
 
 NULL: Final = Decimal(0)
 HUNDERT: Final = Decimal(100)
+SPRUNG_PROZENT: Final = Decimal(25)
+"""Ab dieser Abweichung vom vorigen Kurs gilt ein abgerufener als auffällig; eine
+Produkteinstellung (Kap. 5.7, E-73)."""
 
 
 class Wertpapierart(StrEnum):
@@ -230,3 +233,11 @@ def kurswert(art: Wertpapierart, stueck: Decimal, kurs: Decimal) -> Decimal:
     if art is Wertpapierart.ANLEIHE:
         return runde_auf_cent(teile(multipliziere(stueck, kurs), HUNDERT))
     return runde_auf_cent(multipliziere(stueck, kurs))
+
+
+def ist_sprung(voriger: Decimal, kurs: Decimal) -> bool:
+    """Ob ein Kurs um mindestens ``SPRUNG_PROZENT`` vom vorigen abweicht (Kap. 5.7, E-73)."""
+    if voriger <= 0:
+        return False
+    abweichung = (kurs - voriger).copy_abs()
+    return multipliziere(abweichung, HUNDERT) >= multipliziere(voriger, SPRUNG_PROZENT)

@@ -15,17 +15,25 @@ das Register nicht zu; ein neues Werkzeug läuft so ohne weiteres Zutun durch di
 Damit die Werkzeuge der Akten Beispiele haben, besitzt die Person die Beispielakte des Moduls
 Verbindlichkeiten, und damit das Werkzeug ``liquiditaet`` einen Stand mit Notiz liest, einen
 Liquiditätsstand (erfundene Daten).
+
+Dazu liest kein Werkzeug eine Tabelle der Module Konten, Forderungen und Depot oder der
+Liquiditätsrechnung (Kap. 11.1); der Chat nutzt dieselben Werkzeuge. Geprüft wird jede
+Datenbankabfrage während eines Aufrufs.
 """
 
+import re
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 from typing import Final
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import Engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.audit import handle_als
+from app.kern.db import Basis
 from app.kern.mcp import REGISTER
 from app.kern.module import lade_module
 from app.kern.sicherheit import schluesselbund_des_benutzers
@@ -35,6 +43,10 @@ from app.module.verbindlichkeiten.beispiel import lege_beispielakte_an
 from tests.kern.mcp.conftest import Freigeschaltet, oeffne, rufe, text_von
 
 ERLAUBT: Final = frozenset({"audit_log", "vorschlag"})
+
+OHNE_ZUGRIFF: Final = ("konten", "forderungen", "depot", "liquiditaet")
+LESBAR: Final = frozenset({"liquiditaetsstand"})
+"""Die Stände bleiben für den MCP-Server lesbar (Kap. 11.1)."""
 
 Zaehler = dict[str, tuple[int, int, int]]
 
@@ -140,6 +152,61 @@ def test_kein_werkzeug_aendert_eine_fachliche_tabelle(
             _, upd_nachher, del_nachher = zaehler_nachher[tabelle]
             assert (upd_nachher, del_nachher) == (upd_vorher, del_vorher), name
         assert inhalte_nachher == inhalte_vorher, name
+
+
+def _gesperrte_tabellen() -> frozenset[str]:
+    """Tabellen aller Modelle dieser Module; neue kommen von selbst dazu."""
+    anfaenge = tuple(f"app.module.{name}." for name in OHNE_ZUGRIFF)
+    return frozenset(
+        str(mapper.local_table.description)
+        for mapper in Basis.registry.mappers
+        if mapper.class_.__module__.startswith(anfaenge)
+    )
+
+
+@contextmanager
+def _abfragen() -> Generator[list[str]]:
+    """Jede Anweisung an die Datenbank, solange der Block läuft."""
+    gesammelt: list[str] = []
+
+    def merke(_verbindung: object, _cursor: object, anweisung: str, *_: object) -> None:
+        gesammelt.append(anweisung)
+
+    event.listen(Engine, "before_cursor_execute", merke)
+    try:
+        yield gesammelt
+    finally:
+        event.remove(Engine, "before_cursor_execute", merke)
+
+
+def _genannt(abfragen: list[str], tabellen: frozenset[str]) -> set[str]:
+    """Tabellen nach FROM, JOIN, INTO oder UPDATE oder vor einem Spaltennamen."""
+    muster = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE)\s+(\w+)|\b(\w+)\.\w", re.IGNORECASE)
+    return {name for a in abfragen for m in muster.findall(a) for name in m if name in tabellen}
+
+
+def test_kein_werkzeug_liest_konten_liquiditaetsrechnung_forderungen_oder_depot(
+    fabrik: sessionmaker[Session], mit_akte: Freigeschaltet
+) -> None:
+    gesperrt = _gesperrte_tabellen() - LESBAR
+    assert {"umsatz", "forderung", "liquiditaet_posten"} <= gesperrt
+    assert {"depot", "kurs", "kursquelle", "kurs_kennung"} <= gesperrt
+    verbindung = oeffne(fabrik, mit_akte.token)
+    with fabrik() as session:
+        eigene = person(session, mit_akte.benutzer_id)
+        aufrufe = [
+            (w.name, dict(b)) for w in REGISTER.werkzeuge() for b in w.beispiele(session, eigene)
+        ]
+
+    gelesen: list[str] = []
+    for name, argumente in aufrufe:
+        with _abfragen() as abfragen:
+            ergebnis = rufe(verbindung, name, argumente)
+        assert not ergebnis.is_error, name
+        assert _genannt(abfragen, gesperrt) == set(), name
+        gelesen += abfragen
+    # Gegenprobe: Der Test sieht die Abfragen der Werkzeuge.
+    assert _genannt(gelesen, frozenset({"akte", *LESBAR})) == {"akte", *LESBAR}
 
 
 def test_der_test_erkennt_eine_aenderung(
