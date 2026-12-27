@@ -154,7 +154,10 @@ class DepotVorgang(Basis):
             name="fremdwaehrung",
         ),
         CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
-        CheckConstraint("(schluesselversion IS NULL) = (notiz IS NULL)", name="texte_version"),
+        CheckConstraint(
+            "(schluesselversion IS NULL) = (notiz IS NULL AND merkmal IS NULL)",
+            name="texte_version",
+        ),
         CheckConstraint("storniert_am IS NULL OR buchung_id IS NULL", name="geltende_buchung"),
     )
 
@@ -175,6 +178,8 @@ class DepotVorgang(Basis):
     fremdwaehrung: Mapped[str | None] = mapped_column(Text)
     umrechnungskurs: Mapped[Decimal | None] = mapped_column(StueckTyp)
     notiz: Mapped[bytes | None] = mapped_column(LargeBinary)
+    merkmal: Mapped[bytes | None] = mapped_column(LargeBinary)
+    """Nur bei Vorgängen aus einem Auszug mit Vorlage (E-74)."""
     schluesselversion: Mapped[int | None] = mapped_column(Integer)
     buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"), unique=True)
     storniert_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -307,4 +312,33 @@ class SparplanZeile(Basis):
     rhythmus: Mapped[str] = mapped_column(Text)
     beginn: Mapped[date] = mapped_column(Date)
     ende: Mapped[date | None] = mapped_column(Date)
+    angelegt_am: Mapped[datetime] = _angelegt_am()
+
+
+class Auszugsvorlage(StrEnum):
+    """Bank, deren Auszug das Programm ohne Zuordnung der Spalten liest (E-74)."""
+
+    REVOLUT = "revolut"
+
+
+class AuszugskuerzelZeile(Basis):
+    """Börsenkürzel eines Wertpapiers in den Auszügen einer Vorlage (E-74).
+
+    Dass eine Person ein Kürzel je Vorlage nur einmal vergibt, prüft das Programm; die Datenbank
+    sieht nur verschlüsselten Text.
+    """
+
+    __tablename__ = "auszug_kuerzel"
+    __table_args__ = (
+        CheckConstraint(f"vorlage IN ({_werte(Auszugsvorlage)})", name="vorlage"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    wertpapier_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("wertpapier.id", ondelete="CASCADE"), index=True
+    )
+    vorlage: Mapped[str] = mapped_column(Text)
+    kuerzel: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
     angelegt_am: Mapped[datetime] = _angelegt_am()

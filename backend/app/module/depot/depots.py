@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
+from itertools import repeat
 from typing import Final
 
 from sqlalchemy import case, delete, func, select
@@ -27,12 +28,18 @@ from app.module.depot.angaben import (
     Vorgangsangaben,
     Wertpapierangaben,
 )
-from app.module.depot.bestand import NULL, BestandUeberschrittenError, rechne_bestand
-from app.module.depot.buchung import buche_vorgang, lege_wertpapierkonto_an
+from app.module.depot.bestand import (
+    NULL,
+    BestandUeberschrittenError,
+    Vorgang,
+    rechne_bestand,
+)
+from app.module.depot.buchung import buche_vorgaenge, lege_wertpapierkonto_an
 from app.module.depot.db import (
     DEPOT,
     VORGANG,
     WERTPAPIER,
+    AuszugskuerzelZeile,
     DepotVorgang,
     DepotZeile,
     Kursherkunft,
@@ -42,7 +49,7 @@ from app.module.depot.db import (
     WertpapierZeile,
 )
 from app.module.depot.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
-from app.module.depot.inhalt import als_vorgang
+from app.module.depot.inhalt import als_vorgaenge, merkmal_von
 
 # Felder, aus denen die Buchung eines Vorgangs entsteht (Kap. 4.3).
 _BUCHUNGSFELDER: Final = ("art", "tag", "betrag", "gebuehr", "steuer", "einstand")
@@ -118,13 +125,15 @@ def aendere_depot(
     """
     depot = eigenes_depot(session, person, depot_id)
     if angaben.geschlossen_am is not None and angaben.geschlossen_am != depot.geschlossen_am:
-        _pruefe_schliessen(session, depot, angaben.geschlossen_am)
+        _pruefe_schliessen(session, bund, depot, angaben.geschlossen_am)
     depot.geschlossen_am = angaben.geschlossen_am
     setze_texte(bund, DEPOT, depot, {"name": angaben.name, "bank": angaben.bank})
     session.flush()
 
 
-def _pruefe_schliessen(session: Session, depot: DepotZeile, tag: date) -> None:
+def _pruefe_schliessen(
+    session: Session, bund: Schluesselbund, depot: DepotZeile, tag: date
+) -> None:
     zeilen = _geltende(session, depot.id)
     letzter = max((z.tag for z in zeilen), default=None)
     if letzter is not None and letzter > tag:
@@ -133,11 +142,7 @@ def _pruefe_schliessen(session: Session, depot: DepotZeile, tag: date) -> None:
             " diesem Tag schließen."
         )
         raise NichtMoeglichError(msg)
-    papiere = {z.wertpapier_id for z in zeilen}
-    if any(
-        rechne_bestand(als_vorgang(z) for z in zeilen if z.wertpapier_id == papier).posten
-        for papier in papiere
-    ):
+    if any(rechne_bestand(v).posten for v in _je_wertpapier(bund, zeilen).values()):
         msg = "Im Depot sind noch Wertpapiere. Erfasse zuerst ihren Verkauf oder ihre Ausbuchung."
         raise NichtMoeglichError(msg)
 
@@ -219,7 +224,7 @@ def aendere_wertpapier(
 
 
 def loesche_wertpapier(session: Session, *, person: Person, wertpapier_id: uuid.UUID) -> None:
-    """Mit seinen Kursen und Kennungen löschen.
+    """Mit seinen Kursen, Kennungen und Kürzeln löschen.
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
@@ -230,7 +235,7 @@ def loesche_wertpapier(session: Session, *, person: Person, wertpapier_id: uuid.
         if session.scalar(select(modell.id).where(modell.wertpapier_id == papier.id).limit(1)):
             msg = "Zu diesem Wertpapier gibt es Vorgänge oder Sparpläne."
             raise NichtMoeglichError(msg)
-    for modell in (KursZeile, KurskennungZeile):
+    for modell in (KursZeile, KurskennungZeile, AuszugskuerzelZeile):
         session.execute(delete(modell).where(modell.wertpapier_id == papier.id))
     session.delete(papier)
     session.flush()
@@ -249,18 +254,27 @@ def _geltende(session: Session, depot_id: uuid.UUID) -> list[DepotVorgang]:
     )
 
 
+def _je_wertpapier(
+    bund: Schluesselbund, zeilen: list[DepotVorgang]
+) -> dict[uuid.UUID | None, list[Vorgang]]:
+    ergebnis: dict[uuid.UUID | None, list[Vorgang]] = {}
+    for zeile, vorgang in zip(zeilen, als_vorgaenge(bund, zeilen), strict=True):
+        ergebnis.setdefault(zeile.wertpapier_id, []).append(vorgang)
+    return ergebnis
+
+
 def pruefe_bestand(
-    session: Session, depot: DepotZeile, papiere: Iterable[uuid.UUID | None]
+    session: Session, bund: Schluesselbund, depot: DepotZeile, papiere: Iterable[uuid.UUID | None]
 ) -> None:
     """Nach jeder Änderung: Nie geht mehr hinaus, als im Depot ist (Kap. 5.7 Nr. 6).
 
     Raises:
         NichtMoeglichError: sonst; die Meldung nennt den Tag.
     """
-    zeilen = _geltende(session, depot.id)
+    vorgaenge = _je_wertpapier(bund, _geltende(session, depot.id))
     for papier in set(papiere) - {None}:
         try:
-            rechne_bestand(als_vorgang(z) for z in zeilen if z.wertpapier_id == papier)
+            rechne_bestand(vorgaenge.get(papier, ()))
         except BestandUeberschrittenError as fehler:
             msg = (
                 f"Am {datum_text(fehler.tag)} ginge mehr hinaus, als im Depot ist. Prüfe Tag und"
@@ -276,22 +290,26 @@ def _naechste_laufnummer(session: Session, depot: DepotZeile) -> int:
     return (hoechste or 0) + 1
 
 
+def _pruefe_wertpapiere(
+    session: Session, person: Person, papiere: Iterable[uuid.UUID | None]
+) -> None:
+    try:
+        for papier in {p for p in papiere if p is not None}:
+            eigenes_wertpapier(session, person, papier)
+    except UnbekanntError:
+        msg = "Dieses Wertpapier gibt es nicht."
+        raise EingabeUngueltigError(msg) from None
+
+
 def _neue_zeile(
-    session: Session,
     *,
-    person: Person,
     bund: Schluesselbund,
     depot: DepotZeile,
     angaben: Vorgangsangaben,
     laufnummer: int,
+    merkmal: str | None = None,
 ) -> DepotVorgang:
-    """Zeile ohne Buchung; der Bestand ist noch nicht geprüft."""
-    if angaben.wertpapier_id is not None:
-        try:
-            eigenes_wertpapier(session, person, angaben.wertpapier_id)
-        except UnbekanntError:
-            msg = "Dieses Wertpapier gibt es nicht."
-            raise EingabeUngueltigError(msg) from None
+    """Zeile ohne Buchung; Wertpapier und Bestand prüft der Aufrufer."""
     zeile = DepotVorgang(
         id=uuid.uuid4(),
         depot_id=depot.id,
@@ -310,7 +328,7 @@ def _neue_zeile(
         fremdwaehrung=angaben.fremdwaehrung,
         umrechnungskurs=angaben.umrechnungskurs,
     )
-    setze_texte(bund, VORGANG, zeile, {"notiz": angaben.notiz})
+    setze_texte(bund, VORGANG, zeile, {"notiz": angaben.notiz, "merkmal": merkmal})
     return zeile
 
 
@@ -321,10 +339,12 @@ def erfasse_vorgaenge(
     bund: Schluesselbund,
     depot_id: uuid.UUID,
     angaben: Iterable[Vorgangsangaben],
+    merkmale: Iterable[str] | None = None,
 ) -> list[uuid.UUID]:
     """Vorgänge in der gegebenen Reihenfolge erfassen und buchen; liefert ihre IDs.
 
-    Der Bestand wird erst am Ende geprüft, damit die Reihenfolge der Zeilen keine Rolle spielt.
+    ``merkmale`` nennt bei einem Auszug mit Vorlage das Merkmal je Vorgang (E-74). Der Bestand
+    wird erst am Ende geprüft, damit die Reihenfolge der Zeilen keine Rolle spielt.
 
     Raises:
         UnbekanntError: siehe ``eigenes_depot``.
@@ -334,20 +354,24 @@ def erfasse_vorgaenge(
     depot = offenes_depot(session, person, depot_id)
     nummer = _naechste_laufnummer(session, depot)
     zeilen: list[DepotVorgang] = []
-    for eintrag in angaben:
+    paare = zip(
+        angaben, repeat(None) if merkmale is None else merkmale, strict=merkmale is not None
+    )
+    for eintrag, merkmal in paare:
         zeile = _neue_zeile(
-            session,
-            person=person,
             bund=bund,
             depot=depot,
             angaben=eintrag,
             laufnummer=nummer + len(zeilen),
+            merkmal=merkmal,
         )
-        zeile.buchung_id = buche_vorgang(session, depot, zeile)
-        session.add(zeile)
         zeilen.append(zeile)
+    _pruefe_wertpapiere(session, person, (z.wertpapier_id for z in zeilen))
+    for zeile, buchung_id in zip(zeilen, buche_vorgaenge(session, depot, zeilen), strict=True):
+        zeile.buchung_id = buchung_id
+    session.add_all(zeilen)
     session.flush()
-    pruefe_bestand(session, depot, (z.wertpapier_id for z in zeilen))
+    pruefe_bestand(session, bund, depot, (z.wertpapier_id for z in zeilen))
     return [z.id for z in zeilen]
 
 
@@ -366,8 +390,10 @@ def _eigener_vorgang(
     return depot, zeile
 
 
-def storniere_vorgang(session: Session, *, person: Person, vorgang_id: uuid.UUID) -> None:
-    """Vorgang mit seiner Buchung stornieren; er bleibt gespeichert.
+def storniere_vorgang(
+    session: Session, *, person: Person, bund: Schluesselbund, vorgang_id: uuid.UUID
+) -> None:
+    """Vorgang mit seiner Buchung stornieren; er bleibt gespeichert, auch sein Merkmal (E-74).
 
     Raises:
         UnbekanntError: siehe ``eigenes_depot``.
@@ -377,7 +403,7 @@ def storniere_vorgang(session: Session, *, person: Person, vorgang_id: uuid.UUID
     depot, zeile = _eigener_vorgang(session, person, vorgang_id)
     _storniere_zeile(session, zeile)
     session.flush()
-    pruefe_bestand(session, depot, [zeile.wertpapier_id])
+    pruefe_bestand(session, bund, depot, [zeile.wertpapier_id])
 
 
 def _storniere_zeile(session: Session, zeile: DepotVorgang) -> None:
@@ -397,23 +423,24 @@ def korrigiere_vorgang(
 ) -> uuid.UUID:
     """Vorgang stornieren und mit neuen Angaben erfassen; liefert die neue ID.
 
-    Bleibt der Tag, behält er seinen Platz an diesem Tag. Ändert sich nichts, woraus die Buchung
-    entsteht, geht sie auf die neue Zeile über, damit eine Verknüpfung mit einem Umsatz bleibt.
+    Bleibt der Tag, behält er seinen Platz an diesem Tag und sein Merkmal (E-74). Ändert sich
+    nichts, woraus die Buchung entsteht, geht sie auf die neue Zeile über, damit eine Verknüpfung
+    mit einem Umsatz bleibt.
 
     Raises:
         UnbekanntError, NichtMoeglichError, EingabeUngueltigError: siehe ``storniere_vorgang``
             und ``erfasse_vorgaenge``.
     """
     depot, alt = _eigener_vorgang(session, person, vorgang_id)
+    _pruefe_wertpapiere(session, person, [angaben.wertpapier_id])
     neu = _neue_zeile(
-        session,
-        person=person,
         bund=bund,
         depot=depot,
         angaben=angaben,
         laufnummer=(
             alt.laufnummer if alt.tag == angaben.tag else _naechste_laufnummer(session, depot)
         ),
+        merkmal=merkmal_von(bund, alt) if alt.tag == angaben.tag else None,
     )
     if all(getattr(alt, f) == getattr(neu, f) for f in _BUCHUNGSFELDER):
         uebernommen, alt.buchung_id = alt.buchung_id, None
@@ -423,10 +450,10 @@ def korrigiere_vorgang(
     else:
         _storniere_zeile(session, alt)
         session.flush()
-        neu.buchung_id = buche_vorgang(session, depot, neu)
+        [neu.buchung_id] = buche_vorgaenge(session, depot, [neu])
     session.add(neu)
     session.flush()
-    pruefe_bestand(session, depot, [alt.wertpapier_id, neu.wertpapier_id])
+    pruefe_bestand(session, bund, depot, [alt.wertpapier_id, neu.wertpapier_id])
     return neu.id
 
 

@@ -38,7 +38,9 @@
 // Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es ein Depot an,
 // liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs, Einbuchung und Sparplan ein und
 // fotografiert dessen Seiten. Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
-// und Fehler; die Antworten der Quelle bildet es nur im Browser nach. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
+// und Fehler; die Antworten der Quelle bildet es nur im Browser nach. Danach liest es in ein zweites Depot je
+// Größe einen erfundenen Auszug mit der Vorlage „Revolut“ ein (E-74) und fotografiert Vorschlag,
+// Zuordnung, Vorschau und Ergebnis. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
 // fotografiert die gelbe Ampel ihrer Verjährung zu einem Stichtag zehn Tage vor dem Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
@@ -1038,6 +1040,95 @@ async function kursabrufAblauf(browser) {
     await foto(seite, groesse, "depot-kursabruf-fehler");
     for (const text of konsole) {
       melde(`Konsole beim Kursabruf (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/** Erfundene Kürzel, je Größe andere: So ist jede Zuordnung und jede Zeile neu. */
+const AUSZUGSKUERZEL = [
+  ["BSPW", "MMAG"],
+  ["BSPV", "MMAH"],
+  ["BSPU", "MMAI"],
+];
+
+const auszugsdatei = ([welt, aktie]) =>
+  `Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate
+2025-03-03T08:00:00Z,,CASH TOP-UP,,,EUR 500,EUR,1.0000
+2025-03-03T09:15:00.123456Z,${welt},BUY - MARKET,2.00000000,EUR 100.00,EUR 201,EUR,1.0000
+2025-03-04T09:15:00.123Z,${aktie},BUY - MARKET,1.50000000,USD 88.00,USD 132,USD,1.1000
+2025-04-15T10:00:00Z,${aktie},DIVIDEND,,,USD 1.32,USD,1.1000
+2025-05-02T14:30:00.500Z,${welt},BUY - MARKET,1.00000000,EUR 101.00,EUR 101,EUR,1.0000
+2025-05-05T07:45:00Z,${welt},SELL - MARKET,0.50000000,EUR 104.00,EUR 51,EUR,1.0000
+2025-05-20T09:00:00Z,${aktie},STOCK SPLIT,1.50000000,,EUR 0,EUR,1.0000
+2025-05-21T09:00:00Z,${aktie},BUY - MARKET,1.00000000,USD 90.00,USD 90,USD,
+2025-06-02T09:00:00Z,,CASH WITHDRAWAL,,,EUR -20,EUR,1.0000
+`;
+
+/** Auszug mit Vorlage: Vorschlag, Zuordnung der Kürzel, Vorschau, Ergebnis (Fachkonzept E-74). */
+async function auszugAblauf(browser) {
+  let adresse = null;
+  for (const [i, groesse] of GROESSEN.entries()) {
+    const kuerzel = AUSZUGSKUERZEL[i % AUSZUGSKUERZEL.length];
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    if (adresse === null) {
+      await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
+      await seite.getByRole("button", { name: "Depot anlegen" }).click();
+      const dialog = seite.locator("dialog[open]");
+      await dialog.getByLabel("Name", { exact: true }).fill("Einzelaktien");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await seite.getByRole("link", { name: "Einzelaktien" }).click();
+      await seite.getByRole("heading", { name: "Einzelaktien", level: 1 }).waitFor();
+      adresse = seite.url();
+    }
+    // Eine Kursquelle, die suchen kann; ihre Treffer gibt es nur im Browser.
+    await kontext.route("**/api/depot/kursabruf", (route) =>
+      route.fulfill({ json: { ...KURSABRUF.stand, papiere: [], kann_suchen: true } }),
+    );
+    await kontext.route("**/api/depot/kursabruf/suche", (route) =>
+      route.fulfill({ json: KURSABRUF.treffer }),
+    );
+    await oeffne(seite, `${adresse}/einlesen`, "Einzelaktien");
+    await seite.getByLabel("CSV-Datei").setInputFiles({
+      name: "auszug.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(auszugsdatei(kuerzel)),
+    });
+    const vorschlag = seite.getByRole("button", { name: "Mit der Vorlage „Revolut“ einlesen" });
+    await vorschlag.waitFor();
+    await foto(seite, groesse, "auszug-vorschlag");
+    await vorschlag.click();
+    await seite.getByRole("heading", { name: "Welches Wertpapier ist gemeint?" }).waitFor();
+    await foto(seite, groesse, "auszug-kuerzel");
+    const speichere = async (name) => {
+      await seite.getByRole("button", { name: "Zuordnung speichern" }).click();
+      await seite.getByRole("button", { name: `${name} anders zuordnen` }).waitFor();
+    };
+    await seite.getByRole("button", { name: `${kuerzel[0]} zuordnen` }).click();
+    await seite.getByRole("button", { name: `Nach ${kuerzel[0]} suchen` }).click();
+    await seite.getByRole("region", { name: "Treffer" }).waitFor();
+    await foto(seite, groesse, "auszug-zuordnung-treffer");
+    await seite.getByRole("button", { name: "BSPW.XX übernehmen" }).click();
+    await foto(seite, groesse, "auszug-zuordnung");
+    await speichere(kuerzel[0]);
+    await seite.getByRole("button", { name: `${kuerzel[1]} zuordnen` }).click();
+    await seite.getByLabel("Wertpapier", { exact: true }).selectOption({
+      label: "Muster Maschinenbau AG (ZZ00TESTAKT8)",
+    });
+    await speichere(kuerzel[1]);
+    await seite.getByRole("button", { name: "Weiter zur Vorschau" }).click();
+    await seite.getByRole("heading", { name: "Was im Auszug steht" }).waitFor();
+    await foto(seite, groesse, "auszug-vorschau");
+    await seite.getByRole("button", { name: "5 Vorgänge übernehmen" }).click();
+    await seite.getByText("5 Vorgänge sind im Depot.").waitFor();
+    await foto(seite, groesse, "auszug-ergebnis");
+    await oeffne(seite, `${adresse}/vorgaenge`, "Einzelaktien");
+    await ruhig(seite);
+    await foto(seite, groesse, "auszug-vorgaenge");
+    for (const text of konsole) {
+      melde(`Konsole beim Auszug (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -3234,6 +3325,7 @@ async function alleSeiten(browser) {
   await forderungenAblauf(browser);
   await depotAblauf(browser);
   await kursabrufAblauf(browser);
+  await auszugAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.

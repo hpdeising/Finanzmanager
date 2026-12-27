@@ -1609,6 +1609,443 @@
         "title": "AusschuettungenAusgabe",
         "type": "object"
       },
+      "AuszugAuswahl": {
+        "additionalProperties": false,
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt des Auszugs.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          },
+          "vorlage": {
+            "$ref": "#/components/schemas/Auszugsvorlage"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Auszugswahl"
+            },
+            "maxItems": 5000,
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "datei",
+          "vorlage",
+          "zeilen"
+        ],
+        "title": "AuszugAuswahl",
+        "type": "object"
+      },
+      "AuszugDatei": {
+        "additionalProperties": false,
+        "description": "Der Server liest die Datei nur im Speicher; sie geht bei jedem Schritt mit.",
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt des Auszugs.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          },
+          "vorlage": {
+            "$ref": "#/components/schemas/Auszugsvorlage"
+          }
+        },
+        "required": [
+          "datei",
+          "vorlage"
+        ],
+        "title": "AuszugDatei",
+        "type": "object"
+      },
+      "AuszugErkannt": {
+        "properties": {
+          "vorlage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Auszugsvorlage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn keine passt."
+          }
+        },
+        "required": [
+          "vorlage"
+        ],
+        "title": "AuszugErkannt",
+        "type": "object"
+      },
+      "AuszugErkennen": {
+        "additionalProperties": false,
+        "properties": {
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt der Datei.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datei"
+        ],
+        "title": "AuszugErkennen",
+        "type": "object"
+      },
+      "AuszugVorschau": {
+        "properties": {
+          "bestand": {
+            "description": "Mit allen neuen Zeilen.",
+            "items": {
+              "$ref": "#/components/schemas/AuszugsbestandAusgabe"
+            },
+            "title": "Bestand",
+            "type": "array"
+          },
+          "ein_auszahlungen": {
+            "description": "Sind keine Vorgänge im Depot.",
+            "title": "Ein Auszahlungen",
+            "type": "integer"
+          },
+          "fehler": {
+            "items": {
+              "$ref": "#/components/schemas/AuszugsfehlerAusgabe"
+            },
+            "title": "Fehler",
+            "type": "array"
+          },
+          "kuerzel": {
+            "items": {
+              "$ref": "#/components/schemas/AuszugskuerzelAusgabe"
+            },
+            "title": "Kuerzel",
+            "type": "array"
+          },
+          "unbekannt": {
+            "items": {
+              "$ref": "#/components/schemas/UnbekannteArtAusgabe"
+            },
+            "title": "Unbekannt",
+            "type": "array"
+          },
+          "zeilen": {
+            "description": "Nach Zeitpunkt, die ältesten zuerst.",
+            "items": {
+              "$ref": "#/components/schemas/AuszugszeileAusgabe"
+            },
+            "title": "Zeilen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "fehler",
+          "ein_auszahlungen",
+          "unbekannt",
+          "kuerzel",
+          "bestand"
+        ],
+        "title": "AuszugVorschau",
+        "type": "object"
+      },
+      "AuszugsbestandAusgabe": {
+        "description": "Stückzahl eines Wertpapiers vor und nach dem Import.",
+        "properties": {
+          "nachher": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn an einem Tag mehr hinausginge, als da ist.",
+            "title": "Nachher"
+          },
+          "ueberschritten_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dieser Tag.",
+            "title": "Ueberschritten Am"
+          },
+          "vorher": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Vorher",
+            "type": "string"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wertpapier_id",
+          "vorher",
+          "nachher",
+          "ueberschritten_am"
+        ],
+        "title": "AuszugsbestandAusgabe",
+        "type": "object"
+      },
+      "AuszugsfehlerAusgabe": {
+        "properties": {
+          "fehler": {
+            "title": "Fehler",
+            "type": "string"
+          },
+          "nummer": {
+            "description": "Nummer der Zeile in der Datei.",
+            "title": "Nummer",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nummer",
+          "fehler"
+        ],
+        "title": "AuszugsfehlerAusgabe",
+        "type": "object"
+      },
+      "AuszugskuerzelAusgabe": {
+        "properties": {
+          "kuerzel": {
+            "title": "Kuerzel",
+            "type": "string"
+          },
+          "wertpapier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, solange nichts zugeordnet ist.",
+            "title": "Wertpapier Id"
+          },
+          "zeilen": {
+            "title": "Zeilen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kuerzel",
+          "wertpapier_id",
+          "zeilen"
+        ],
+        "title": "AuszugskuerzelAusgabe",
+        "type": "object"
+      },
+      "Auszugsstand": {
+        "enum": [
+          "neu",
+          "moegliche_dublette",
+          "vorhanden",
+          "ohne_wertpapier"
+        ],
+        "title": "Auszugsstand",
+        "type": "string"
+      },
+      "Auszugsvorlage": {
+        "description": "Bank, deren Auszug das Programm ohne Zuordnung der Spalten liest (E-74).",
+        "enum": [
+          "revolut"
+        ],
+        "title": "Auszugsvorlage",
+        "type": "string"
+      },
+      "Auszugswahl": {
+        "additionalProperties": false,
+        "properties": {
+          "nochmal": {
+            "default": false,
+            "description": "Bewusst übernehmen, obwohl die Zeile schon übernommen ist.",
+            "title": "Nochmal",
+            "type": "boolean"
+          },
+          "nummer": {
+            "title": "Nummer",
+            "type": "integer"
+          },
+          "ohne_gebuehr": {
+            "default": false,
+            "description": "Ohne die vermutete Gebühr.",
+            "title": "Ohne Gebuehr",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nummer"
+        ],
+        "title": "Auszugswahl",
+        "type": "object"
+      },
+      "AuszugszeileAusgabe": {
+        "description": "Eine Zeile, aus der ein Vorgang werden kann.",
+        "properties": {
+          "abweichung": {
+            "description": "Stück mal Preis passt nicht zum Gesamtbetrag, und eine Gebühr erklärt es nicht.",
+            "title": "Abweichung",
+            "type": "boolean"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Vorgangsart"
+          },
+          "betrag": {
+            "description": "Betrag neben der vermuteten Gebühr. In Euro.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "fremdwaehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fremdwaehrung"
+          },
+          "gebuehr": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vermutete Gebühr, aus der Differenz berechnet. In Euro.",
+            "title": "Gebuehr"
+          },
+          "gesamt": {
+            "description": "Gesamtbetrag der Zeile. In Euro.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Gesamt",
+            "type": "string"
+          },
+          "kuerzel": {
+            "title": "Kuerzel",
+            "type": "string"
+          },
+          "nummer": {
+            "description": "Nummer der Zeile in der Datei.",
+            "title": "Nummer",
+            "type": "integer"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Auszugsstand"
+          },
+          "stueck": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stueck"
+          },
+          "tag": {
+            "description": "Tag des Zeitpunkts in der Zeitzone der Installation.",
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "umrechnungskurs": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Einheiten der Währung je Euro.",
+            "title": "Umrechnungskurs"
+          },
+          "wertpapier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wertpapier Id"
+          },
+          "zeitpunkt": {
+            "format": "date-time",
+            "title": "Zeitpunkt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nummer",
+          "stand",
+          "zeitpunkt",
+          "tag",
+          "kuerzel",
+          "wertpapier_id",
+          "art",
+          "stueck",
+          "gesamt",
+          "betrag",
+          "gebuehr",
+          "fremdwaehrung",
+          "umrechnungskurs",
+          "abweichung"
+        ],
+        "title": "AuszugszeileAusgabe",
+        "type": "object"
+      },
       "BankkontoAusgabe": {
         "properties": {
           "anfang_am": {
@@ -8630,6 +9067,71 @@
         "title": "KopfWiedervorlagen",
         "type": "object"
       },
+      "KuerzelEingabe": {
+        "additionalProperties": false,
+        "description": "Ohne Wertpapier entfernt die Anfrage die Zuordnung.",
+        "properties": {
+          "kuerzel": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Kuerzel",
+            "type": "string"
+          },
+          "neu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WertpapierEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legt das Wertpapier an."
+          },
+          "vorlage": {
+            "$ref": "#/components/schemas/Auszugsvorlage"
+          },
+          "wertpapier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wertpapier Id"
+          }
+        },
+        "required": [
+          "vorlage",
+          "kuerzel"
+        ],
+        "title": "KuerzelEingabe",
+        "type": "object"
+      },
+      "KuerzelZugeordnet": {
+        "properties": {
+          "wertpapier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wertpapier Id"
+          }
+        },
+        "required": [
+          "wertpapier_id"
+        ],
+        "title": "KuerzelZugeordnet",
+        "type": "object"
+      },
       "KursAusgabe": {
         "properties": {
           "abweichend": {
@@ -13411,6 +13913,25 @@
         "title": "UmsatzteilEingabe",
         "type": "object"
       },
+      "UnbekannteArtAusgabe": {
+        "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          },
+          "art": {
+            "description": "Wie sie in der Datei steht.",
+            "title": "Art",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "anzahl"
+        ],
+        "title": "UnbekannteArtAusgabe",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -15921,6 +16442,90 @@
         ]
       }
     },
+    "/api/depot/auszuege/erkennen": {
+      "post": {
+        "description": "Welche Vorlage zur Datei passt; nichts wird gespeichert.",
+        "operationId": "erkenne_einen_auszug_api_depot_auszuege_erkennen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuszugErkennen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuszugErkannt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Erkenne Einen Auszug",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/auszuege/kuerzel": {
+      "put": {
+        "description": "Kürzel im Auszug einem eigenen Wertpapier zuordnen; gilt auch für spätere Auszüge.",
+        "operationId": "ordne_ein_kuerzel_zu_api_depot_auszuege_kuerzel_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KuerzelEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KuerzelZugeordnet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ordne Ein Kuerzel Zu",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
     "/api/depot/csv/spalten": {
       "post": {
         "description": "Überschriften einer CSV-Datei zum Zuordnen; nichts wird gespeichert.",
@@ -16162,6 +16767,172 @@
           }
         },
         "summary": "Aendere Ein Depot",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/auszug": {
+      "post": {
+        "description": "Die gewählten Zeilen übernehmen, alle oder keine.",
+        "operationId": "uebernimm_einen_auszug_api_depot_depots__depot_id__auszug_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuszugAuswahl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotUebernommen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uebernimm Einen Auszug",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/auszug/bestand": {
+      "post": {
+        "description": "Bestand je Wertpapier, wenn genau die gewählten Zeilen dazukämen.",
+        "operationId": "bestand_nach_einem_auszug_api_depot_depots__depot_id__auszug_bestand_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuszugAuswahl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuszugsbestandAusgabe"
+                  },
+                  "title": "Response Bestand Nach Einem Auszug Api Depot Depots  Depot Id  Auszug Bestand Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bestand Nach Einem Auszug",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/auszug/vorschau": {
+      "post": {
+        "description": "Was aus den Zeilen würde; nichts wird gespeichert.",
+        "operationId": "vorschau_eines_auszugs_api_depot_depots__depot_id__auszug_vorschau_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuszugDatei"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuszugVorschau"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vorschau Eines Auszugs",
         "tags": [
           "depot"
         ]

@@ -34,7 +34,7 @@ const ZAHLEN = [
 ] as const;
 
 /** Inhalt der Datei als Base64; der Teil vor dem Komma nennt nur ihre Art. */
-function alsBase64(datei: File): Promise<string> {
+export function alsBase64(datei: File): Promise<string> {
   return new Promise((fertig, fehler) => {
     const leser = new FileReader();
     leser.onload = () => fertig(String(leser.result).split(",")[1] ?? "");
@@ -43,7 +43,35 @@ function alsBase64(datei: File): Promise<string> {
   });
 }
 
-export function Dateiwahl({ gelesen }: { gelesen: (ergebnis: Gelesen) => void }) {
+export function Dateifeld({ gewaehlt }: { gewaehlt: (datei: File | null) => void }) {
+  return (
+    <div className="kern-form-input fm-feld-datei">
+      <label className="kern-label" htmlFor="c-datei">
+        CSV-Datei
+      </label>
+      <div className="kern-hint" id="c-datei-hinweis">
+        Höchstens 5 MB. Die Datei selbst wird nicht aufbewahrt.
+      </div>
+      <input
+        id="c-datei"
+        type="file"
+        className="kern-form-input__input"
+        accept=".csv,.txt"
+        aria-describedby="c-datei-hinweis"
+        onChange={(e) => gewaehlt(e.target.files?.[0] ?? null)}
+      />
+    </div>
+  );
+}
+
+export function Dateiwahl({
+  gelesen,
+  gewaehlt,
+}: {
+  gelesen: (ergebnis: Gelesen) => void;
+  /** Schon beim Wählen, bevor etwas gelesen ist. */
+  gewaehlt?: ((datei: File | null) => void) | undefined;
+}) {
   const [datei, setDatei] = useState<File | null>(null);
   const [trennzeichen, setTrennzeichen] = useState<string>(";");
   const [kodierung, setKodierung] = useState<string>("utf-8");
@@ -79,22 +107,12 @@ export function Dateiwahl({ gelesen }: { gelesen: (ergebnis: Gelesen) => void })
   return (
     <form className="kern-stack" onSubmit={(e) => void absenden(e)} aria-label="Datei wählen">
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
-      <div className="kern-form-input fm-feld-datei">
-        <label className="kern-label" htmlFor="c-datei">
-          CSV-Datei
-        </label>
-        <div className="kern-hint" id="c-datei-hinweis">
-          Höchstens 5 MB. Die Datei selbst wird nicht aufbewahrt.
-        </div>
-        <input
-          id="c-datei"
-          type="file"
-          className="kern-form-input__input"
-          accept=".csv,.txt"
-          aria-describedby="c-datei-hinweis"
-          onChange={(e) => setDatei(e.target.files?.[0] ?? null)}
-        />
-      </div>
+      <Dateifeld
+        gewaehlt={(neu) => {
+          setDatei(neu);
+          gewaehlt?.(neu);
+        }}
+      />
       <details className="fm-aufklapper">
         <summary>Aufbau der Datei</summary>
         <div className="kern-stack">

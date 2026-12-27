@@ -5,6 +5,8 @@ from app.module.depot.db import protokoll
 from app.module.depot.db.modelle import (
     NAME_LAENGE,
     NOTIZ_LAENGE,
+    AuszugskuerzelZeile,
+    Auszugsvorlage,
     DepotVorgang,
     DepotZeile,
     Kursherkunft,
@@ -15,9 +17,17 @@ from app.module.depot.db.modelle import (
     SparplanZeile,
     WertpapierZeile,
 )
-from app.module.depot.db.texte import DEPOT, KURSKENNUNG, KURSQUELLE, VORGANG, WERTPAPIER
+from app.module.depot.db.texte import (
+    AUSZUGSKUERZEL,
+    DEPOT,
+    KURSKENNUNG,
+    KURSQUELLE,
+    VORGANG,
+    WERTPAPIER,
+)
 
 __all__ = [
+    "AUSZUGSKUERZEL",
     "DEPOT",
     "KURSKENNUNG",
     "KURSQUELLE",
@@ -25,6 +35,8 @@ __all__ = [
     "NOTIZ_LAENGE",
     "VORGANG",
     "WERTPAPIER",
+    "AuszugskuerzelZeile",
+    "Auszugsvorlage",
     "DepotVorgang",
     "DepotZeile",
     "KursZeile",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Ein Depot (Fachkonzept Kap. 5.7, E-71): Bestand mit Kurswert, Vorgänge, realisierte Gewinne und
-// Ausschüttungen, Sparpläne und das Einlesen einer CSV-Datei. Gerechnet wird im Backend.
+// Ausschüttungen, Sparpläne und das Einlesen einer Datei. Gerechnet wird im Backend.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -12,6 +12,7 @@ import { Meldung } from "../../kern/Meldung";
 import { RHYTHMUS } from "../../kern/rhythmus";
 import { Rueckfrage } from "../../kern/Rueckfrage";
 import { Kursstatus } from "./abruf";
+import { Einlesen } from "./Einlesen";
 import { DepotFormular, KursFormular, SparplanFormular } from "./formulare";
 import { KopfDesDepots, type Reiter } from "./Kopf";
 import {
@@ -26,7 +27,6 @@ import {
   type Wertpapier,
 } from "./texte";
 import { VorgangFormular } from "./VorgangFormular";
-import { Vorgangsdatei } from "./Vorgangsdatei";
 
 type Papiere = Map<string, Wertpapier>;
 type Position = Schemas["DepotpositionAusgabe"];
@@ -534,7 +534,7 @@ export function Depot({ id, reiter }: { id: string; reiter: Reiter }) {
           {reiter === "vorgaenge" && <Vorgaenge {...seite} />}
           {reiter === "ergebnis" && <Ergebnis {...seite} />}
           {reiter === "sparplaene" && <Sparplaene {...seite} />}
-          {reiter === "einlesen" && <Vorgangsdatei depotId={id} uebernommen={() => void lade()} />}
+          {reiter === "einlesen" && <Einlesen depotId={id} uebernommen={() => void lade()} />}
         </>
       )}
     </article>
