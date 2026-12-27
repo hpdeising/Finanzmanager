@@ -12,7 +12,7 @@ der Ursprungsbuchung. Liegt das in einem gesperrten Zeitraum, lehnt der Kern ab.
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -54,6 +54,22 @@ class PostingEingabe:
 
     konto_id: uuid.UUID
     betrag: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class Buchungsentwurf:
+    """Was ``buche`` für eine Buchung braucht; ohne ``buchungsdatum`` gilt die Wertstellung."""
+
+    art: str
+    wertstellung: date
+    postings: Sequence[PostingEingabe]
+    text: str | None = None
+    buchungsdatum: date | None = None
+    stornierbar: bool = True
+
+    @property
+    def datum(self) -> date:
+        return self.wertstellung if self.buchungsdatum is None else self.buchungsdatum
 
 
 def _ist_name(wert: str) -> bool:
@@ -180,14 +196,27 @@ def buche(
         KontoGesperrtError: wenn ein Konto bis zum Buchungsdatum gesperrt ist.
         KontoBelegtError: wenn eine andere Transaktion eines der Konten gerade sperrt.
     """
-    pruefe_buchungsentwurf(art, wertstellung, postings, buchungsdatum)
-    if type(stornierbar) is not bool:
-        msg = "stornierbar muss ein bool sein."
-        raise TypeError(msg)
-    datum = wertstellung if buchungsdatum is None else buchungsdatum
+    entwurf = Buchungsentwurf(art, wertstellung, postings, text, buchungsdatum, stornierbar)
+    return buche_alle(session, haushalt_id=haushalt_id, entwuerfe=[entwurf])[0]
+
+
+def buche_alle(
+    session: Session, *, haushalt_id: uuid.UUID, entwuerfe: Sequence[Buchungsentwurf]
+) -> list[Buchung]:
+    """Viele Buchungen eines Haushalts mit wenigen Anweisungen schreiben (ohne Commit), etwa für
+    einen Import. Regeln und Fehler wie bei ``buche``; liefert die Buchungen in derselben
+    Reihenfolge.
+    """
+    for entwurf in entwuerfe:
+        pruefe_buchungsentwurf(
+            entwurf.art, entwurf.wertstellung, entwurf.postings, entwurf.buchungsdatum
+        )
+        if type(entwurf.stornierbar) is not bool:
+            msg = "stornierbar muss ein bool sein."
+            raise TypeError(msg)
     if session.get(Haushalt, haushalt_id) is None:
         raise HaushaltUnbekanntError(str(haushalt_id))
-    konto_ids = {posting.konto_id for posting in postings}
+    konto_ids = {posting.konto_id for entwurf in entwuerfe for posting in entwurf.postings}
     haushalte = dict(
         session.execute(select(Konto.id, Konto.haushalt_id).where(Konto.id.in_(konto_ids))).all()
     )
@@ -196,9 +225,25 @@ def buche(
     if any(konto_haushalt != haushalt_id for konto_haushalt in haushalte.values()):
         msg = "Alle Konten einer Buchung gehören zum Haushalt der Buchung."
         raise BuchungUngueltigError(msg)
-    _pruefe_sperre(session, konto_ids, datum)
+    gesperrt = sperrdaten(session, konto_ids)
+    for entwurf in entwuerfe:
+        _pruefe_sperre(gesperrt, {p.konto_id for p in entwurf.postings}, entwurf.datum)
     return _schreibe(
-        session, haushalt_id, art, wertstellung, datum, postings, None, text, stornierbar
+        session,
+        [
+            (
+                Buchung(
+                    haushalt_id=haushalt_id,
+                    art=entwurf.art,
+                    wertstellung=entwurf.wertstellung,
+                    buchungsdatum=entwurf.datum,
+                    text=entwurf.text,
+                    stornierbar=entwurf.stornierbar,
+                ),
+                entwurf.postings,
+            )
+            for entwurf in entwuerfe
+        ],
     )
 
 
@@ -246,23 +291,29 @@ def storniere(
         PostingEingabe(posting.konto_id, -posting.betrag)
         for posting in session.scalars(select(Posting).where(Posting.buchung_id == buchung_id))
     ]
-    _pruefe_sperre(session, {posting.konto_id for posting in gegenpostings}, datum)
-    return _schreibe(
-        session,
-        original.haushalt_id,
-        STORNO,
-        original.wertstellung,
-        datum,
-        gegenpostings,
-        original.id,
-        text,
-        True,
+    konto_ids = {posting.konto_id for posting in gegenpostings}
+    _pruefe_sperre(sperrdaten(session, konto_ids), konto_ids, datum)
+    storno = Buchung(
+        haushalt_id=original.haushalt_id,
+        art=STORNO,
+        wertstellung=original.wertstellung,
+        buchungsdatum=datum,
+        storno_von=original.id,
+        text=text,
+        stornierbar=True,
     )
+    return _schreibe(session, [(storno, gegenpostings)])[0]
 
 
-def _pruefe_sperre(session: Session, konto_ids: set[uuid.UUID], buchungsdatum: date) -> None:
+def _pruefe_sperre(
+    sperren: Mapping[uuid.UUID, date], konto_ids: set[uuid.UUID], buchungsdatum: date
+) -> None:
     """Vorab: Kein Konto ist bis zum Buchungsdatum gesperrt (E-27)."""
-    gesperrt = [bis for bis in sperrdaten(session, konto_ids).values() if buchungsdatum <= bis]
+    gesperrt = [
+        sperren[konto_id]
+        for konto_id in konto_ids
+        if konto_id in sperren and buchungsdatum <= sperren[konto_id]
+    ]
     if gesperrt:
         msg = (
             f"Ein Konto der Buchung ist bis {datum_text(max(gesperrt))} gesperrt;"
@@ -272,31 +323,15 @@ def _pruefe_sperre(session: Session, konto_ids: set[uuid.UUID], buchungsdatum: d
 
 
 def _schreibe(
-    session: Session,
-    haushalt_id: uuid.UUID,
-    art: str,
-    wertstellung: date,
-    buchungsdatum: date,
-    postings: Sequence[PostingEingabe],
-    storno_von: uuid.UUID | None,
-    text: str | None,
-    stornierbar: bool,
-) -> Buchung:
-    buchung = Buchung(
-        haushalt_id=haushalt_id,
-        art=art,
-        wertstellung=wertstellung,
-        buchungsdatum=buchungsdatum,
-        storno_von=storno_von,
-        text=text,
-        stornierbar=stornierbar,
-    )
+    session: Session, buchungen: Sequence[tuple[Buchung, Sequence[PostingEingabe]]]
+) -> list[Buchung]:
     with uebersetze_sperrfehler():
-        session.add(buchung)
+        session.add_all(buchung for buchung, _ in buchungen)
         session.flush()
         session.add_all(
             Posting(buchung_id=buchung.id, konto_id=posting.konto_id, betrag=posting.betrag)
+            for buchung, postings in buchungen
             for posting in postings
         )
         session.flush()
-    return buchung
+    return [buchung for buchung, _ in buchungen]

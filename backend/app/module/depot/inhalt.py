@@ -39,6 +39,7 @@ from app.module.depot.db import (
     SparplanZeile,
     WertpapierZeile,
 )
+from app.module.depot.merkmal import Platz, ordne, zeitpunkt
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,12 +210,34 @@ class Depot:
         return tuple(sorted(alle, key=lambda paar: paar[1].tag, reverse=True))
 
 
-def als_vorgang(zeile: DepotVorgang) -> Vorgang:
+def merkmal_von(bund: Schluesselbund, zeile: DepotVorgang) -> str | None:
+    """Merkmal der Auszugszeile, aus der der Vorgang stammt (E-74); ``None``, wenn es keines gibt
+    oder es sich nicht öffnen lässt."""
+    if zeile.merkmal is None:
+        return None
+    text = lies_texte(bund, VORGANG, zeile)["merkmal"]
+    return None if text is NICHT_LESBAR else text
+
+
+def _platz(bund: Schluesselbund, zeile: DepotVorgang) -> Platz:
+    merkmal = merkmal_von(bund, zeile)
+    return Platz(zeile.tag, zeile.laufnummer, None if merkmal is None else zeitpunkt(merkmal))
+
+
+def als_vorgaenge(bund: Schluesselbund, zeilen: Iterable[DepotVorgang]) -> list[Vorgang]:
+    """Geltende Vorgänge eines Depots mit ihrer Reihenfolge am Tag (Kap. 5.7, E-74)."""
+    geltend = list(zeilen)
+    nummern = ordne(_platz(bund, z) for z in geltend)
+    return [als_vorgang(z, nummern[z.laufnummer]) for z in geltend]
+
+
+def als_vorgang(zeile: DepotVorgang, laufnummer: int) -> Vorgang:
+    """``laufnummer`` ist der Platz, der am Tag gilt."""
     return Vorgang(
         id=zeile.id,
         art=Vorgangsart(zeile.art),
         tag=zeile.tag,
-        laufnummer=zeile.laufnummer,
+        laufnummer=laufnummer,
         stueck=zeile.stueck or NULL,
         betrag=zeile.betrag or NULL,
         gebuehr=zeile.gebuehr,
@@ -391,14 +414,17 @@ def _depot(
     name, bank = (None if t is NICHT_LESBAR else t for t in (texte["name"], texte["bank"]))
     geltend = [z for z in zeilen if z.storniert_am is None]
     bis_dahin = [z for z in geltend if z.tag <= stichtag]
+    vorgaenge = als_vorgaenge(bund, geltend)
+    nummern = {v.id: v.laufnummer for v in vorgaenge}
+    je_papier: defaultdict[uuid.UUID | None, list[Vorgang]] = defaultdict(list)
+    for zeile, vorgang in zip(geltend, vorgaenge, strict=True):
+        je_papier[zeile.wertpapier_id].append(vorgang)
     positionen = tuple(
-        Position(
-            papier,
-            rechne_bestand((als_vorgang(z) for z in geltend if z.wertpapier_id == i), stichtag),
-        )
+        Position(papier, rechne_bestand(je_papier[i], stichtag))
         for i, papier in papiere.items()
-        if any(z.wertpapier_id == i for z in geltend)
+        if i in je_papier
     )
+    daten = [_vorgangsdaten(bund, z, nummern.get(z.id, z.laufnummer)) for z in zeilen]
     return Depot(
         id=depot.id,
         name=name,
@@ -406,20 +432,20 @@ def _depot(
         nicht_lesbar=NICHT_LESBAR in texte.values(),
         geschlossen_am=depot.geschlossen_am,
         positionen=positionen,
-        vorgaenge=tuple(_vorgangsdaten(bund, z) for z in zeilen),
+        vorgaenge=tuple(sorted(daten, key=lambda v: (v.tag, v.laufnummer), reverse=True)),
         ausschuettungen=_summiere(bis_dahin, lambda tag: tag.replace(day=1)),
         ausschuettungen_je_jahr=_summiere(bis_dahin, lambda tag: tag.replace(month=1, day=1)),
         sparplaene=sparplaene,
     )
 
 
-def _vorgangsdaten(bund: Schluesselbund, zeile: DepotVorgang) -> Vorgangsdaten:
+def _vorgangsdaten(bund: Schluesselbund, zeile: DepotVorgang, laufnummer: int) -> Vorgangsdaten:
     notiz = lies_texte(bund, VORGANG, zeile)["notiz"]
     return Vorgangsdaten(
         id=zeile.id,
         art=Vorgangsart(zeile.art),
         tag=zeile.tag,
-        laufnummer=zeile.laufnummer,
+        laufnummer=laufnummer,
         wertpapier_id=zeile.wertpapier_id,
         stueck=zeile.stueck,
         betrag=zeile.betrag,

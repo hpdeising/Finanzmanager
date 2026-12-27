@@ -34,7 +34,7 @@ from tests.migrations.test_0043_konten import TEXT, einfuegen
 TABELLEN = {
     "depot": (False, "bank geschlossen_am name schluesselversion"),
     "wertpapier": (True, "art isin name schluesselversion"),
-    "depot_vorgang": (False, "buchung_id notiz schluesselversion storniert_am"),
+    "depot_vorgang": (False, "buchung_id merkmal notiz schluesselversion storniert_am"),
     "kurs": (True, "abgerufen herkunft kurs"),  # ab Migration 0051
     "sparplan": (True, "beginn betrag ende rhythmus wertpapier_id"),
 }
@@ -94,6 +94,8 @@ def anlage(owner_engine: Engine) -> Iterator[Anlage]:
         ({"wertpapier_id": None}, "wertpapier"),
         ({"umrechnungskurs": 1}, "fremdwaehrung"),
         ({"notiz": TEXT}, "texte_version"),
+        ({"merkmal": TEXT}, "texte_version"),
+        ({"schluesselversion": 1}, "texte_version"),
     ],
 )
 def test_regeln_des_vorgangs(anlage: Anlage, werte: dict[str, object], constraint: str) -> None:

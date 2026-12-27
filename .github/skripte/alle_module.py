@@ -10,7 +10,8 @@ und Nutzer sie aufrufen. Jeder Schritt ist ein Aufruf und baut auf dem vorigen a
   haushalt          Akte, Forderung, zwei Konten, Depot, Posten; ein Kontoauszug mit allem, was in
                     einem Monat geschieht. Jeder Umsatz wird zugeordnet, und jeder Betrag zählt in
                     jedem Modul genau einmal. Kurse kommen von Hand und über den Kursabruf von
-                    einem nachgestellten Anbieter auf diesem Rechner (E-73).
+                    einem nachgestellten Anbieter auf diesem Rechner (E-73). Ein Auszug mit der
+                    Vorlage „Revolut“ kommt zweimal, beim zweiten Mal zählt nur das Neue (E-74).
   zweite-person     Einladung in „haushalt_gemeinsam“: Akten sehen beide, Konten, Forderungen,
                     Depot und Liquidität nur, wer sie anlegt. Ein Konto wird sichtbar geschaltet.
   getrennt          Wechsel zu „haushalt_getrennt“: Auch die Akte ist jetzt unsichtbar, das
@@ -25,6 +26,7 @@ dafür gibt es FM_ANMELDENAME, FM_PASSWORT und FM_ARBEIT. Nur Standardbibliothek
 erfunden, die erwarteten Beträge sind von Hand gerechnet.
 """
 
+import base64
 import json
 import os
 import subprocess
@@ -60,12 +62,15 @@ IBAN_GLAEUBIGER = "DE02120300000000202051"
 ISIN = "ZZ00TESTWLT0"
 GEHEIM = "Sparstrumpf Geheimfach"
 KURSSCHLUESSEL = "erfundener-kursschluessel-5T"
+KUERZEL = "QXKTZW"
+AUSZUGS_ISIN = "ZZ00TESTAKT8"
 # Was in keinem Protokoll und keiner Sicherung im Klartext stehen darf.
 PERSOENLICH = (
     ERSTE, ZWEITE, ERSTES_PASSWORT, ZWEITES_PASSWORT, GLAEUBIGER, "Westwind", AKTENZEICHEN,
     SCHULDNER, "Beispielmann", ARBEITGEBER, "Beispielwerke", VERMIETER, "Lindenhof",
     IBAN_GLAEUBIGER, ISIN, GEHEIM, "Sparstrumpf", "Haushaltskonto", "Altersvorsorge Lang",
-    "Weltfonds", "Depotbank", "Umzug", KURSSCHLUESSEL,
+    "Weltfonds", "Depotbank", "Umzug", KURSSCHLUESSEL, KUERZEL, AUSZUGS_ISIN, "Maschinenbau",
+    "Auszugsdepot",
 )  # fmt: skip
 
 HEUTE = date.today()
@@ -73,6 +78,7 @@ HEUTE = date.today()
 VORMONAT = (HEUTE.replace(day=1) - timedelta(days=1)).replace(day=15)
 ANFANG = (VORMONAT.replace(day=1) - timedelta(days=1)).isoformat()
 TAG = VORMONAT.isoformat()
+SPAETER = f"{TAG}T13:15:00Z,{KUERZEL},BUY - MARKET,0.25000000,EUR 12.00,EUR 3,EUR,1.0000"
 
 
 def fehler(text: str) -> None:
@@ -265,6 +271,67 @@ def _rufe_kurse_ab(person: Person, papier: str) -> None:
     )
 
 
+def auszug(*weitere: str) -> dict[str, str]:
+    """Ein erfundener Auszug im Aufbau der Vorlage „Revolut“ (E-74)."""
+    zeilen = [
+        "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate",
+        f"{TAG}T08:00:00Z,,CASH TOP-UP,,,EUR 100,EUR,1.0000",
+        f"{TAG}T09:15:00.123456Z,{KUERZEL},BUY - MARKET,2.00000000,EUR 10.00,EUR 21,EUR,1.0000",
+        f"{TAG}T10:15:00.123Z,{KUERZEL},SELL - MARKET,0.50000000,USD 22.00,USD 11,USD,1.1000",
+        f"{TAG}T11:15:00Z,{KUERZEL},DIVIDEND,,,USD 1.10,USD,1.1000",
+        f"{TAG}T12:15:00Z,{KUERZEL},STOCK SPLIT,1.00000000,,EUR 0,EUR,1.0000",
+        *weitere,
+    ]
+    return {
+        "vorlage": "revolut",
+        "datei": base64.b64encode("\n".join(zeilen).encode()).decode(),
+    }
+
+
+def _uebernimm_auszug(person: Person, depot: str, daten: dict[str, str], soll: list[str]) -> None:
+    """Vorschau mit den erwarteten Ständen der Zeilen, danach alle neuen übernehmen."""
+    pfad = f"/api/depot/depots/{depot}/auszug"
+    vorschau = person.tue("POST", f"{pfad}/vorschau", daten)
+    gleich([z["stand"] for z in vorschau["zeilen"]], soll, "Zeilen des Auszugs")
+    gleich(vorschau["ein_auszahlungen"], 1, "Ein- und Auszahlungen im Auszug")
+    gleich(vorschau["unbekannt"], [{"art": "STOCK SPLIT", "anzahl": 1}], "Unbekannte Arten")
+    neu = [{"nummer": z["nummer"]} for z in vorschau["zeilen"] if z["stand"] == "neu"]
+    antwort = person.tue("POST", pfad, {**daten, "zeilen": neu})
+    gleich(antwort["anzahl"], len(neu), "Übernommene Zeilen")
+
+
+def _lies_auszug_ein(person: Person) -> dict[str, str]:
+    """Zweimal eingelesen, einmal gezählt; auch ein stornierter Vorgang kommt nicht zurück."""
+    d = "/api/depot"
+    depot = person.lege_an(f"{d}/depots", name="Auszugsdepot")
+    daten = auszug()
+    erkannt = person.tue("POST", f"{d}/auszuege/erkennen", {"datei": daten["datei"]})
+    gleich(erkannt, {"vorlage": "revolut"}, "Erkannte Vorlage")
+    papier = person.tue(
+        "PUT",
+        f"{d}/auszuege/kuerzel",
+        {
+            "vorlage": "revolut",
+            "kuerzel": KUERZEL,
+            "neu": {"isin": AUSZUGS_ISIN, "name": "Muster Maschinenbau", "art": "aktie"},
+        },
+    )["wertpapier_id"]
+    _uebernimm_auszug(person, depot, daten, ["neu"] * 3)
+    vorgaenge = person.lies(f"{d}/depots/{depot}")["vorgaenge"]
+    # Kauf 20 und Gebühr 1; Verkauf 11 USD und Ausschüttung 1,10 USD, je durch 1,1.
+    gleich(
+        {v["art"]: v["geldfluss"] for v in vorgaenge},
+        {"kauf": "-21.00", "verkauf": "10.00", "ausschuettung": "1.00"},
+        "Vorgänge aus dem Auszug",
+    )
+    [ertrag] = [v["id"] for v in vorgaenge if v["art"] == "ausschuettung"]
+    person.tue("POST", f"{d}/vorgaenge/{ertrag}/storno")
+    _uebernimm_auszug(person, depot, auszug(SPAETER), ["vorhanden"] * 3 + ["neu"])
+    [position] = person.lies(f"{d}/depots/{depot}")["positionen"]
+    gleich(position["stueck"], "1.75", "Bestand aus dem Auszug")
+    return {"auszugsdepot": depot, "auszugspapier": papier}
+
+
 def stand(person: Person) -> dict[str, Any]:
     """Alles, was die Person in den Modulen sieht; zum Vergleich vor und nach einem Schritt."""
     v, f, d = "/api/verbindlichkeiten", "/api/forderungen/forderungen", "/api/depot/depots"
@@ -278,6 +345,11 @@ def stand(person: Person) -> dict[str, Any]:
         "monat": person.lies("/api/konten/monat", stichtag=TAG),
         "forderungen": [person.lies(f"{f}/{x['id']}") for x in person.lies(f)],
         "depots": [person.lies(f"{d}/{x['id']}") for x in person.lies(d)],
+        # Zeigt, welche Zeilen das Programm wiedererkennt und welches Kürzel es kennt (E-74).
+        "auszuege": [
+            person.tue("POST", f"{d}/{x['id']}/auszug/vorschau", auszug(SPAETER))
+            for x in person.lies(d)
+        ],
         "wertpapiere": papiere,
         "kurse": [person.lies(f"/api/depot/wertpapiere/{p['id']}/kurse") for p in papiere],
         "posten": person.lies("/api/liquiditaet/posten"),
@@ -450,8 +522,9 @@ def haushalt() -> None:
     voll = [m for m in ich.lies("/api/liquiditaet/vorschau")["monate"] if m["voll"]]
     gleich({m["ueberschuss"] for m in voll[1:3]}, {"1175.00"}, "Vorschau")
     gleich(ich.lies(f"{k}/vorschlaege"), [], "Offene Vorschläge")
-    merke("ids", {"giro": giro, "sparen": sparen, "akte": akte, "forderung": forderung,
-                  "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
+    aus_auszug = _lies_auszug_ein(ich)
+    merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
+                  "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
     print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")
 
 
@@ -498,7 +571,9 @@ def zweite_person() -> None:
         bezeichnung="Fahrrad",
         bestandteile=[{"art": "hauptforderung", "betrag": "80.00", "faellig_am": ANFANG}],
     )
-    andere.lege_an("/api/depot/depots", name="Altersvorsorge Lang")
+    eigenes = andere.lege_an("/api/depot/depots", name="Altersvorsorge Lang")
+    fremd = andere.tue("POST", f"/api/depot/depots/{eigenes}/auszug/vorschau", auszug())
+    gleich([k["wertpapier_id"] for k in fremd["kuerzel"]], [None], "Fremde Zuordnung")
     merke("erste", vorher)
     unveraendert("erste", ich)
     print("Zwei Personen, gemeinsamer Haushalt: Jede sieht nur, was sie sehen darf.")
@@ -523,6 +598,15 @@ def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
         f"/api/konten/umsaetze/{ids['miete']}/vorschlaege",
     ):
         gleich(person.anfrage("GET", pfad)[0], 404, f"{pfad} für {person.name}")
+    fremd = f"/api/depot/depots/{ids['auszugsdepot']}/auszug"
+    zuordnung = {"vorlage": "revolut", "kuerzel": KUERZEL, "wertpapier_id": ids["auszugspapier"]}
+    for methode, pfad, koerper in (
+        ("POST", f"{fremd}/vorschau", auszug()),
+        ("POST", f"{fremd}/bestand", {**auszug(), "zeilen": [{"nummer": 3}]}),
+        ("POST", fremd, {**auszug(), "zeilen": [{"nummer": 3}]}),
+        ("PUT", "/api/depot/auszuege/kuerzel", zuordnung),
+    ):
+        gleich(person.anfrage(methode, pfad, koerper)[0], 404, f"{pfad} für {person.name}")
 
 
 def _liest_nur_das_sichtbare_konto(person: Person, ids: dict[str, str]) -> None:
@@ -585,6 +669,10 @@ def wiederherstellen() -> None:
     )
     unveraendert("erste", erste())
     unveraendert("zweite", zweite())
+    # Was schon im Depot war, erkennt das Programm auch nach der Wiederherstellung.
+    pfad = f"/api/depot/depots/{ids['auszugsdepot']}/auszug/vorschau"
+    zeilen = erste().tue("POST", pfad, auszug(SPAETER))["zeilen"]
+    gleich({z["stand"] for z in zeilen}, {"vorhanden"}, "Auszug nach der Wiederherstellung")
     # Zugangsdaten bringt eine Sicherung nicht zurück; die Kurse sind da.
     gleich(erste().lies("/api/depot/kursabruf")["eingeschaltet"], False, "Kursabruf danach")
     print("Nach der Wiederherstellung sehen beide genau den gesicherten Stand.")

@@ -314,7 +314,9 @@ def korrigiere_einen_vorgang(
 @router.post("/vorgaenge/{vorgang_id}/storno", status_code=status.HTTP_204_NO_CONTENT)
 def storniere_einen_vorgang(vorgang_id: uuid.UUID, blick: BlickAbh) -> None:
     with fachfehler():
-        fach.storniere_vorgang(blick.session, person=blick.person, vorgang_id=vorgang_id)
+        fach.storniere_vorgang(
+            blick.session, person=blick.person, bund=blick.bund, vorgang_id=vorgang_id
+        )
 
 
 # --- Sparpläne ----------------------------------------------------------------------------------

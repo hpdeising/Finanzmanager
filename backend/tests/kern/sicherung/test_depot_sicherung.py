@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Depots in Sicherung und Wiederherstellung (Fachkonzept 11.1, E-44, E-62, E-71).
+"""Depots in Sicherung und Wiederherstellung (Fachkonzept 11.1, E-44, E-62, E-71, E-74).
 
 Alle Daten sind erfunden.
 """
@@ -20,8 +20,10 @@ from app.module.depot.angaben import (
     Vorgangsangaben,
     Wertpapierangaben,
 )
+from app.module.depot.auszug.einlesen import Auswahl, Auszugsstand, uebernimm, vorschau
+from app.module.depot.auszug.kuerzel import ordne_zu
 from app.module.depot.bestand import Vorgangsart, Wertpapierart
-from app.module.depot.db import WertpapierZeile
+from app.module.depot.db import Auszugsvorlage, WertpapierZeile
 from app.module.depot.depots import (
     erfasse_vorgaenge,
     lege_depot_an,
@@ -31,8 +33,12 @@ from app.module.depot.depots import (
 )
 from app.module.depot.inhalt import lade
 from tests.kern.sicherung.instanz import T0, Instanz, stelle_her
+from tests.module.depot.test_auszug_revolut import KAUF_EURO, KOPF
 
 pytestmark = pytest.mark.usefixtures("pg_bin")
+
+REVOLUT = Auszugsvorlage.REVOLUT
+AUSZUG = f"{KOPF}\n{KAUF_EURO}\n".replace("2025-03-03", "2025-02-01").encode()
 
 
 def test_depot_kommt_mit_zurueck_und_ist_in_der_stichprobe(instanz: Instanz) -> None:
@@ -56,6 +62,16 @@ def test_depot_kommt_mit_zurueck_und_ist_in_der_stichprobe(instanz: Instanz) -> 
             notiz="gespart",
         )
         erfasse_vorgaenge(session, person=wer, bund=bund, depot_id=depot_id, angaben=[kauf])
+        ordne_zu(session, person=wer, bund=bund, vorlage=REVOLUT, kuerzel="ABCD", papier=papier)
+        uebernimm(
+            session,
+            person=wer,
+            bund=bund,
+            depot_id=depot_id,
+            daten=AUSZUG,
+            vorlage=REVOLUT,
+            auswahl=[Auswahl(2)],
+        )
         setze_kurs(session, person=wer, wertpapier_id=papier, angaben=Kursangaben(tag, Decimal(44)))
         plan = Sparplanangaben(papier, Decimal(25), Rhythmus.MONATLICH, tag)
         lege_sparplan_an(session, person=wer, depot_id=depot_id, angaben=plan)
@@ -74,8 +90,17 @@ def test_depot_kommt_mit_zurueck_und_ist_in_der_stichprobe(instanz: Instanz) -> 
             bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
             stichtag=tag,
         )
-        assert (depot.id, depot.name, depot.kurswert) == (depot_id, "Vorsorge", Decimal(110))
-        assert depot.vorgaenge[0].notiz == "gespart"
+        assert (depot.id, depot.name, depot.kurswert) == (depot_id, "Vorsorge", Decimal(132))
+        assert [v.notiz for v in depot.vorgaenge] == [None, "gespart"]
+        [zeile] = vorschau(
+            session,
+            person=person(session, instanz.benutzer_id),
+            bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
+            depot_id=depot_id,
+            daten=AUSZUG,
+            vorlage=REVOLUT,
+        ).zeilen
+        assert (zeile.stand, zeile.wertpapier_id) == (Auszugsstand.VORHANDEN, papier)
         assert depot.sparplaene[0].wertpapier.name == "Welt-Fonds"
         session.execute(update(WertpapierZeile).values(name=b"\x00" * 40))
         session.commit()

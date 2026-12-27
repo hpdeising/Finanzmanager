@@ -21,7 +21,7 @@ Dazu kommen vier weitere Module:
 - **Konten:** Umsätze aus CSV und CAMT.053 oder von Hand, Kategorien, Monatsbudgets
 - **Liquidität:** frei verfügbar je Monat, Vorschau über zwölf Monate, „Was wäre, wenn“
 - **Eigene Forderungen:** offener Betrag mit Zinsen, Zahlungen, Verjährung, zwei Schreiben
-- **Depot:** Bestand, Einstand, Kurse und Ausschüttungen; auf Wunsch holt es Tagesschlusskurse von einer Quelle deiner Wahl
+- **Depot:** Bestand, Einstand, Kurse und Ausschüttungen; auf Wunsch holt es Tagesschlusskurse von einer Quelle deiner Wahl. Auszüge von Revolut liest es ohne Zuordnung der Spalten
 
 Ein Modul für Sachwerte ist noch offen.
 
@@ -343,6 +343,18 @@ Im Depot kannst du Tagesschlusskurse von einer Quelle deiner Wahl holen lassen. 
 **Wann:** beim ersten Öffnen des Depots an einem Tag und mit „Kurse jetzt abrufen“, nur für Wertpapiere mit Bestand. Übernommen werden nur Kurse in Euro. Anleihen sind vorerst ausgenommen, weil dort Kurse in Prozent gelten.
 
 Läuft die Quelle auf demselben Rechner, erreichst du sie wie ein lokales Modell unter `host.docker.internal`, siehe [Modell auf demselben Rechner](#modell-auf-demselben-rechner).
+
+## Auszug von Revolut einlesen
+
+Lade den Auszug deines Depots bei Revolut als CSV-Datei herunter und wähle ihn im Depot unter „CSV einlesen“ mit der Vorlage „Revolut“. Öffne die Datei vorher nicht in Excel, das verändert die Zahlen. Eine Verbindung zu deiner Bank baut der Finanzmanager nicht auf.
+
+- **Kürzel:** Der Auszug nennt nur Börsenkürzel, keine ISIN. Du ordnest jedes Kürzel einmal einem Wertpapier zu; beim nächsten Auszug ist das bekannt.
+- **Überschneidungen:** Du kannst jeden Monat den Auszug „seit Beginn“ einlesen. Schon übernommene Zeilen erkennt das Programm, auch wenn du den Vorgang inzwischen storniert hast.
+- **Gebühren:** Der Auszug hat dafür keine Spalte. Weicht der Gesamtbetrag deutlich von Stück mal Preis ab, vermutet das Programm eine Gebühr; du kannst sie abwählen.
+- **Steuern:** Bei Ausschüttungen steht der gutgeschriebene Betrag. Ob Steuer abgezogen wurde, sagt der Auszug nicht.
+- **Unbekanntes:** Arten, die das Programm noch nicht kennt, etwa eine Teilung, nennt die Vorschau mit ihrer Anzahl. Erfasse sie von Hand.
+
+Dateien anderer Banken liest du mit „Andere Datei“ und ordnest die Spalten selbst zu.
 
 ## Fehlersuche
 

@@ -199,9 +199,11 @@ function Vorschauzeile({
 export function Vorgangsdatei({
   depotId,
   uebernommen,
+  gewaehlt,
 }: {
   depotId: string;
   uebernommen: () => void;
+  gewaehlt?: ((datei: File | null) => void) | undefined;
 }) {
   const [gelesen, setGelesen] = useState<Gelesen | null>(null);
   const [zuordnung, setZuordnung] = useState<Zuordnung | null>(null);
@@ -297,7 +299,7 @@ export function Vorgangsdatei({
               {anzahl === 1 ? "Ein Vorgang ist" : `${anzahl} Vorgänge sind`} im Depot.
             </Meldung>
           )}
-          <Dateiwahl gelesen={setGelesen} />
+          <Dateiwahl gelesen={setGelesen} gewaehlt={gewaehlt} />
           {gelesen && <Zuordnen key={gelesen.datei} gelesen={gelesen} zugeordnet={ansehen} />}
         </div>
       </div>

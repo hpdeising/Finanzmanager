@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Auszug einer Bank mit Vorlage einlesen (Fachkonzept Kap. 5.7, E-74). Alle Werte sind erfunden.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
+import { Einlesen } from "./Einlesen";
+import { ANLEIHE, ID, PAPIER } from "./testdepot";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const D = "/api/depot";
+const PFAD = `${D}/depots/${ID}/auszug`;
+const ZEILE = {
+  nummer: 2,
+  stand: "neu",
+  zeitpunkt: "2025-03-03T09:15:00.123456Z",
+  tag: "2025-03-03",
+  kuerzel: "ABCD",
+  wertpapier_id: PAPIER.id,
+  art: "kauf",
+  stueck: "0.5",
+  gesamt: "6.00",
+  betrag: "5.00",
+  gebuehr: "1.00",
+  fremdwaehrung: null,
+  umrechnungskurs: null,
+  abweichung: false,
+};
+const VORSCHAU = {
+  zeilen: [
+    ZEILE,
+    {
+      ...ZEILE,
+      nummer: 3,
+      stand: "vorhanden",
+      gesamt: "5.55",
+      betrag: "5.55",
+      gebuehr: null,
+      fremdwaehrung: "USD",
+      umrechnungskurs: "1.1",
+    },
+    {
+      ...ZEILE,
+      nummer: 4,
+      art: "ausschuettung",
+      stueck: null,
+      gesamt: "0.40",
+      betrag: "0.40",
+      gebuehr: null,
+    },
+    { ...ZEILE, nummer: 5, stand: "ohne_wertpapier", kuerzel: "WXYZ", wertpapier_id: null },
+  ],
+  fehler: [{ nummer: 9, fehler: "In der Spalte „FX Rate“ fehlt der Umrechnungskurs." }],
+  ein_auszahlungen: 3,
+  unbekannt: [{ art: "STOCK SPLIT", anzahl: 2 }],
+  kuerzel: [
+    { kuerzel: "ABCD", wertpapier_id: PAPIER.id, zeilen: 3 },
+    { kuerzel: "WXYZ", wertpapier_id: null, zeilen: 1 },
+  ],
+  bestand: [
+    { wertpapier_id: PAPIER.id, vorher: "7.5", nachher: "8", ueberschritten_am: null },
+  ],
+};
+const FERTIG = {
+  ...VORSCHAU,
+  zeilen: VORSCHAU.zeilen.slice(0, 3),
+  kuerzel: VORSCHAU.kuerzel.slice(0, 1),
+};
+const GRUND = {
+  [`${D}/wertpapiere`]: [PAPIER, ANLEIHE],
+  [`${D}/kursabruf`]: { kann_suchen: false },
+  [`${PFAD}/vorschau`]: VORSCHAU,
+};
+
+const gesendet = async (attrappe: ReturnType<typeof bildeApiNach>, ende: string, letzte = 1) => {
+  const treffer = await waitFor(() => {
+    const alle = anfragen(attrappe).filter(
+      (a) => a.method !== "GET" && new URL(a.url).pathname.endsWith(ende),
+    );
+    expect(alle.length).toBeGreaterThanOrEqual(letzte);
+    return alle.at(-1)!;
+  });
+  return (await treffer.clone().json()) as Record<string, unknown>;
+};
+const klicke = async (name: string | RegExp) =>
+  fireEvent.click(await screen.findByRole("button", { name }));
+const setze = (feld: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(feld), { target: { value } });
+const wert = (name: string) => screen.getByText(name, { selector: "dt" }).nextSibling!.textContent;
+
+async function oeffne(mehr: Record<string, unknown> = {}) {
+  const attrappe = bildeApiNach({ ...GRUND, ...mehr });
+  const uebernommen = vi.fn();
+  const { container } = render(<Einlesen depotId={ID} uebernommen={uebernommen} />);
+  setze("Woher kommt die Datei?", "revolut");
+  const datei = new File(["x"], "auszug.csv", { type: "text/csv" });
+  fireEvent.change(screen.getByLabelText("CSV-Datei"), { target: { files: [datei] } });
+  await klicke("Auszug ansehen");
+  expect(await gesendet(attrappe, "/auszug/vorschau")).toEqual({
+    datei: "eA==",
+    vorlage: "revolut",
+  });
+  return { attrappe, container, uebernommen };
+}
+
+describe("Auswahl der Vorlage", () => {
+  const waehle = () => {
+    const datei = new File(["x"], "auszug.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByLabelText("CSV-Datei"), { target: { files: [datei] } });
+  };
+
+  it("schlägt bei passendem Kopf Revolut vor und liest dieselbe Datei gleich ein", async () => {
+    const attrappe = bildeApiNach({
+      ...GRUND,
+      [`${D}/auszuege/erkennen`]: { vorlage: "revolut" },
+    });
+    const { container } = render(<Einlesen depotId={ID} uebernommen={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Spalten lesen" })).toBeTruthy();
+    waehle();
+    expect(await screen.findByText(/^Das sieht nach einem Auszug von Revolut aus/)).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+    expect(anfragen(attrappe).some((a) => a.url.endsWith("/vorschau"))).toBe(false);
+    await klicke("Mit der Vorlage „Revolut“ einlesen");
+    expect(await gesendet(attrappe, "/auszug/vorschau")).toEqual({
+      datei: "eA==",
+      vorlage: "revolut",
+    });
+  });
+
+  it("lässt eine fremde Datei beim freien Import und sagt, wenn Excel sie verändert hat", async () => {
+    const pfad = `${D}/auszuege/erkennen`;
+    const attrappe = bildeApiNach({ [pfad]: { vorlage: null } });
+    render(<Einlesen depotId={ID} uebernommen={vi.fn()} />);
+    waehle();
+    await gesendet(attrappe, "/erkennen");
+    expect(screen.queryByText(/^Das sieht nach/)).toBeNull();
+    const detail = "Die Datei wurde in Excel gespeichert.";
+    bildeApiNach({ [pfad]: new Response(JSON.stringify({ detail }), { status: 422 }) });
+    waehle();
+    expect(await screen.findByText(detail)).toBeTruthy();
+  });
+});
+
+describe("Zuordnung der Kürzel", () => {
+  it("ordnet ein vorhandenes Wertpapier zu und nennt, was sonst fehlt", async () => {
+    const { attrappe, container } = await oeffne({
+      [`${D}/auszuege/kuerzel`]: { wertpapier_id: ANLEIHE.id },
+    });
+    await screen.findByRole("heading", { name: "Welches Wertpapier ist gemeint?" });
+    expect(screen.getByText(/^Ein Kürzel ist noch offen/).textContent).toContain("fehlt 1 Zeile");
+    await klicke("WXYZ zuordnen");
+    expect(screen.queryByRole("button", { name: /suchen$/ })).toBeNull();
+    expect(await barrieren(container)).toEqual([]);
+    setze("Wertpapier", ANLEIHE.id);
+    await klicke("Zuordnung speichern");
+    expect(await gesendet(attrappe, "/auszuege/kuerzel")).toEqual({
+      vorlage: "revolut",
+      kuerzel: "WXYZ",
+      wertpapier_id: ANLEIHE.id,
+    });
+    expect(await screen.findByRole("button", { name: "WXYZ anders zuordnen" })).toBeTruthy();
+    expect(screen.queryByText(/noch offen/)).toBeNull();
+    await klicke("Weiter zur Vorschau");
+    await gesendet(attrappe, "/auszug/vorschau", 2);
+    expect(await screen.findByRole("heading", { name: "Was im Auszug steht" })).toBeTruthy();
+  });
+
+  it("schlägt Treffer nur auf Knopfdruck vor und speichert erst nach Bestätigung", async () => {
+    const { attrappe } = await oeffne({
+      [`${D}/kursabruf`]: { kann_suchen: true },
+      [`${D}/kursabruf/suche`]: [
+        {
+          kennung: "WXYZ.XY",
+          name: "Beispiel AG",
+          boersenplatz: "XY",
+          waehrung: "EUR",
+          isin: "ZZ00TESTAKT3",
+          art: "Common Stock",
+        },
+      ],
+      [`${D}/auszuege/kuerzel`]: { wertpapier_id: ANLEIHE.id },
+    });
+    await klicke("WXYZ zuordnen");
+    expect(anfragen(attrappe).some((a) => a.url.endsWith("/suche"))).toBe(false);
+    await klicke("Nach WXYZ suchen");
+    expect(await gesendet(attrappe, "/kursabruf/suche")).toEqual({ begriff: "WXYZ" });
+    await klicke("WXYZ.XY übernehmen");
+    expect(anfragen(attrappe).some((a) => a.method === "PUT")).toBe(false);
+    await klicke("Zuordnung speichern");
+    expect(await gesendet(attrappe, "/auszuege/kuerzel")).toEqual({
+      vorlage: "revolut",
+      kuerzel: "WXYZ",
+      neu: { isin: "ZZ00TESTAKT3", name: "Beispiel AG", art: "aktie" },
+    });
+  });
+});
+
+describe("Vorschau", () => {
+  it("fasst zusammen, nennt Unbekanntes und den Bestand nach dem Import", async () => {
+    const { container } = await oeffne();
+    await klicke("Weiter zur Vorschau");
+    await screen.findByRole("heading", { name: "Was im Auszug steht" });
+    expect(wert("Neu")).toBe("2");
+    expect(wert("Schon vorhanden")).toBe("1");
+    expect(wert("Nicht übernommen")).toBe("4 (3 Ein- und Auszahlungen, 1 ohne Wertpapier)");
+    expect(wert("Unbekannt")).toBe("2");
+    expect(wert("Mit Fehler")).toBe("1");
+    expect(screen.getByText(/kennt das Programm noch nicht/).textContent).toContain(
+      "STOCK SPLIT (2 Zeilen)",
+    );
+    expect(screen.getByText(/ihr Kürzel kein Wertpapier hat/).textContent).toContain(
+      "WXYZ (1 Zeile)",
+    );
+    expect(screen.getByText(/^Zeile 9:/)).toBeTruthy();
+    expect(screen.getByText(/das Programm berechnet keine/)).toBeTruthy();
+    const bestand = screen.getByRole("region", { name: "Bestand nach dem Import" });
+    expect(within(bestand).getByText("8 Stück")).toBeTruthy();
+    expect(within(bestand).getByText("Bisher 7,5 Stück")).toBeTruthy();
+    expect(screen.getByText(/umgerechnet aus USD zum Kurs 1,1/)).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("übernimmt die Auswahl, ohne vermutete Gebühr und mit bewusst Wiederholtem", async () => {
+    const { attrappe, uebernommen } = await oeffne({
+      [`${PFAD}/vorschau`]: FERTIG,
+      [`${PFAD}/bestand`]: [
+        { wertpapier_id: PAPIER.id, vorher: "7.5", nachher: null, ueberschritten_am: "2025-03-04" },
+      ],
+      [PFAD]: { anzahl: 2 },
+    });
+    // Alle Kürzel sind bekannt: gleich zur Vorschau.
+    const dritte = await screen.findByLabelText<HTMLInputElement>("Kauf Welt-Fonds, Zeile 3");
+    expect(dritte.checked).toBe(false);
+    fireEvent.click(dritte);
+    fireEvent.click(screen.getByLabelText("Ausschüttung Welt-Fonds, Zeile 4"));
+    expect(await screen.findByText("Geht nicht auf")).toBeTruthy();
+    expect(await gesendet(attrappe, "/auszug/bestand")).toMatchObject({
+      zeilen: [{ nummer: 2 }, { nummer: 3 }],
+    });
+    fireEvent.click(screen.getByLabelText(/^Gebühr 1,00.*aus der Differenz berechnet$/));
+    expect(screen.getByText(/Betrag 6,00/)).toBeTruthy();
+    await klicke("2 Vorgänge übernehmen");
+    expect(await gesendet(attrappe, "/auszug")).toEqual({
+      datei: "eA==",
+      vorlage: "revolut",
+      zeilen: [
+        { nummer: 2, ohne_gebuehr: true, nochmal: false },
+        { nummer: 3, ohne_gebuehr: false, nochmal: true },
+      ],
+    });
+    expect(await screen.findByText(/^2 Vorgänge sind im Depot/)).toBeTruthy();
+    expect(uebernommen).toHaveBeenCalledOnce();
+  });
+
+  it("zeigt 5.000 Zeilen in Paketen und übernimmt trotzdem alle", async () => {
+    const zeilen = Array.from({ length: 5000 }, (_, i) => ({ ...ZEILE, nummer: i + 2 }));
+    const { attrappe } = await oeffne({
+      [`${PFAD}/vorschau`]: { ...FERTIG, zeilen },
+      [PFAD]: { anzahl: 5000 },
+    });
+    await screen.findByRole("heading", { name: "Was im Auszug steht" });
+    const gezeigt = () => screen.getAllByLabelText(/^Kauf Welt-Fonds, Zeile/).length;
+    expect(gezeigt()).toBe(50);
+    await klicke("50 weitere von 4950 anzeigen");
+    expect(gezeigt()).toBe(100);
+    fireEvent.click(screen.getByLabelText("Vermutete Gebühren übernehmen (5000 Zeilen)"));
+    await klicke("5000 Vorgänge übernehmen");
+    const { zeilen: gesandt } = await gesendet(attrappe, "/auszug");
+    expect(gesandt).toHaveLength(5000);
+    expect((gesandt as { ohne_gebuehr: boolean }[]).every((z) => z.ohne_gebuehr)).toBe(true);
+  });
+});

@@ -32,6 +32,11 @@ export const VORGANGSART: Record<Vorgangsart, string> = {
   teilung: "Teilung",
 };
 
+/** Banken, deren Auszug das Programm ohne Zuordnung der Spalten liest (Fachkonzept E-74). */
+export const AUSZUGSVORLAGE: Record<Schemas["Auszugsvorlage"], string> = {
+  revolut: "Revolut",
+};
+
 type Kurs = Schemas["KursAusgabe"];
 
 export const KURSHERKUNFT: Record<Schemas["Kursherkunft"], string> = {

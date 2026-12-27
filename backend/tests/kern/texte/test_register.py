@@ -174,7 +174,7 @@ def test_befehle_des_kerns_laden_die_module() -> None:
     ).stdout.splitlines()
     assert ausgabe == [
         "('kern.chat_einrichtung',)",
-        "('depot.depot', 'depot.depot_vorgang', "
+        "('depot.auszug_kuerzel', 'depot.depot', 'depot.depot_vorgang', "
         "'depot.kurs_kennung', 'depot.kursquelle', 'depot.wertpapier', "
         "'forderungen.bestandteil', 'forderungen.dokument', "
         "'forderungen.forderung', 'forderungen.schuldner', 'forderungen.titel', "

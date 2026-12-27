@@ -12,6 +12,7 @@ from sqlalchemy import ColumnElement, select
 from app.kern.sicherheit import Benutzer
 from app.kern.texte import REGISTER, Texttabelle
 from app.module.depot.db.modelle import (
+    AuszugskuerzelZeile,
     DepotVorgang,
     DepotZeile,
     KurskennungZeile,
@@ -46,6 +47,12 @@ def _kennung_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
     )
 
 
+def _kuerzel_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return AuszugskuerzelZeile.wertpapier_id.in_(
+        select(WertpapierZeile.id).where(WertpapierZeile.haushalt_id == haushalt_id)
+    )
+
+
 DEPOT: Final = Texttabelle(
     kennung="depot.depot",
     modell=DepotZeile,
@@ -61,7 +68,7 @@ WERTPAPIER: Final = Texttabelle(
 VORGANG: Final = Texttabelle(
     kennung="depot.depot_vorgang",
     modell=DepotVorgang,
-    spalten=("notiz",),
+    spalten=("notiz", "merkmal"),
     haushalt=_vorgang_im_haushalt,
 )
 # Der Primärschlüssel ist die Person; er steht in den Zusatzdaten, und der API-Schlüssel öffnet
@@ -78,5 +85,11 @@ KURSKENNUNG: Final = Texttabelle(
     spalten=("kennung", "name", "boersenplatz"),
     haushalt=_kennung_im_haushalt,
 )
-for _eintrag in (DEPOT, WERTPAPIER, VORGANG, KURSQUELLE, KURSKENNUNG):
+AUSZUGSKUERZEL: Final = Texttabelle(
+    kennung="depot.auszug_kuerzel",
+    modell=AuszugskuerzelZeile,
+    spalten=("kuerzel",),
+    haushalt=_kuerzel_im_haushalt,
+)
+for _eintrag in (DEPOT, WERTPAPIER, VORGANG, KURSQUELLE, KURSKENNUNG, AUSZUGSKUERZEL):
     REGISTER.melde_an(_eintrag)

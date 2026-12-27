@@ -7,15 +7,18 @@ verschlüsselt gespeichert werden. Alle Funktionen schreiben ohne Commit.
 """
 
 import uuid
+from collections.abc import Iterable
 from decimal import Decimal
 from typing import Final
 
 from sqlalchemy.orm import Session
 
 from app.kern.ledger import (
+    EXTERNE_MITTEL,
+    Buchungsentwurf,
     Kontoart,
     PostingEingabe,
-    buche,
+    buche_alle,
     externe_mittel,
     haushaltskonto,
     lege_konto_an,
@@ -70,54 +73,78 @@ def geldfluss(art: Vorgangsart, betrag: Decimal, gebuehr: Decimal, steuer: Decim
     return betrag - gebuehr - steuer
 
 
-def buche_vorgang(session: Session, depot: DepotZeile, vorgang: DepotVorgang) -> uuid.UUID | None:
-    """Buchung eines neuen Vorgangs nach Kap. 4.3; ``None``, wenn er kein Geld bewegt.
+def buche_vorgaenge(
+    session: Session, depot: DepotZeile, vorgaenge: Iterable[DepotVorgang]
+) -> list[uuid.UUID | None]:
+    """Buchungen neuer Vorgänge nach Kap. 4.3; ``None``, wenn einer kein Geld bewegt.
 
     Eine Teilung, eine Ausbuchung und eine Einbuchung ohne Einstand haben keine Buchung.
     """
+    konten = _Konten(session, depot)
+    entwuerfe = [_entwurf(konten, vorgang) for vorgang in vorgaenge]
+    buchungen = iter(
+        buche_alle(
+            session,
+            haushalt_id=depot.haushalt_id,
+            entwuerfe=[entwurf for entwurf in entwuerfe if entwurf is not None],
+        )
+    )
+    return [None if entwurf is None else next(buchungen).id for entwurf in entwuerfe]
+
+
+class _Konten:
+    """Konten des Haushalts für das Depot; jedes wird höchstens einmal gesucht."""
+
+    def __init__(self, session: Session, depot: DepotZeile) -> None:
+        self._session = session
+        self._haushalt_id = depot.haushalt_id
+        self.wertpapiere = depot.konto_id
+        self._gefunden: dict[str, uuid.UUID] = {}
+
+    def konto(self, angaben: tuple[str, Kontoart, str]) -> uuid.UUID:
+        rolle, kontoart, bezeichnung = angaben
+        if rolle not in self._gefunden:
+            self._gefunden[rolle] = haushaltskonto(
+                self._session,
+                haushalt_id=self._haushalt_id,
+                rolle=rolle,
+                kontoart=kontoart,
+                bezeichnung=bezeichnung,
+            ).id
+        return self._gefunden[rolle]
+
+    def extern(self) -> uuid.UUID:
+        if EXTERNE_MITTEL not in self._gefunden:
+            self._gefunden[EXTERNE_MITTEL] = externe_mittel(self._session, self._haushalt_id).id
+        return self._gefunden[EXTERNE_MITTEL]
+
+
+def _entwurf(konten: _Konten, vorgang: DepotVorgang) -> Buchungsentwurf | None:
     art = Vorgangsart(vorgang.art)
     buchungsart = BUCHUNGSART.get(art)
     if buchungsart is None:
         return None
-    haushalt_id = depot.haushalt_id
-
-    def konto(angaben: tuple[str, Kontoart, str]) -> uuid.UUID:
-        rolle, kontoart, bezeichnung = angaben
-        return haushaltskonto(
-            session,
-            haushalt_id=haushalt_id,
-            rolle=rolle,
-            kontoart=kontoart,
-            bezeichnung=bezeichnung,
-        ).id
-
     postings: list[tuple[uuid.UUID, Decimal]] = []
     if art is Vorgangsart.EINBUCHUNG:
         if not vorgang.einstand:
             return None
         postings = [
-            (depot.konto_id, vorgang.einstand),
-            (konto(EROEFFNUNG), -vorgang.einstand),
+            (konten.wertpapiere, vorgang.einstand),
+            (konten.konto(EROEFFNUNG), -vorgang.einstand),
         ]
     else:
         betrag = vorgang.betrag or NULL
         fluss = geldfluss(art, betrag, vorgang.gebuehr, vorgang.steuer)
         if fluss:
-            postings.append((externe_mittel(session, haushalt_id).id, fluss))
+            postings.append((konten.extern(), fluss))
         if vorgang.gebuehr:
-            postings.append((konto(GEBUEHREN), vorgang.gebuehr))
+            postings.append((konten.konto(GEBUEHREN), vorgang.gebuehr))
         if vorgang.steuer:
-            postings.append((konto(STEUERN), vorgang.steuer))
+            postings.append((konten.konto(STEUERN), vorgang.steuer))
         if art is Vorgangsart.KAUF:
-            postings.append((depot.konto_id, betrag))
+            postings.append((konten.wertpapiere, betrag))
         elif art is Vorgangsart.VERKAUF:
-            postings.append((depot.konto_id, -betrag))
+            postings.append((konten.wertpapiere, -betrag))
         elif art is Vorgangsart.AUSSCHUETTUNG:
-            postings.append((konto(AUSSCHUETTUNGEN), -betrag))
-    return buche(
-        session,
-        haushalt_id=haushalt_id,
-        art=buchungsart,
-        wertstellung=vorgang.tag,
-        postings=[PostingEingabe(k, b) for k, b in postings],
-    ).id
+            postings.append((konten.konto(AUSSCHUETTUNGEN), -betrag))
+    return Buchungsentwurf(buchungsart, vorgang.tag, [PostingEingabe(k, b) for k, b in postings])

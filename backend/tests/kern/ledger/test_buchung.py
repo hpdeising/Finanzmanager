@@ -14,12 +14,14 @@ from app.kern.db import BetragNichtSpeicherbarError
 from app.kern.haushalt import lege_haushalt_an
 from app.kern.ledger import (
     Buchung,
+    Buchungsentwurf,
     BuchungUngueltigError,
     HaushaltUnbekanntError,
     KontoUnbekanntError,
     Posting,
     PostingEingabe,
     buche,
+    buche_alle,
     lege_konto_an,
     saldo,
     storniere,
@@ -255,3 +257,42 @@ def test_fehlermeldung_enthaelt_keine_gebundenen_werte(app_engine: Engine) -> No
     with Session(app_engine) as sitzung, pytest.raises(IntegrityError) as fehler:
         roh_postings(sitzung, buchung_id, [(konto_a, "4711.0815")])
     assert "4711" not in str(fehler.value)
+
+
+def _entwurf(konten: Konten, betrag: str, tag: date = TAG) -> Buchungsentwurf:
+    wert = Decimal(betrag)
+    postings = [
+        PostingEingabe(konten.eroeffnung, wert),
+        PostingEingabe(konten.hauptforderung, -wert),
+    ]
+    return Buchungsentwurf("test.entstehung", tag, postings)
+
+
+def test_viele_buchungen_auf_einmal(session: Session, konten: Konten) -> None:
+    """Dieselbe Reihenfolge, je Buchung ihre eigenen Postings."""
+    spaeter = TAG + timedelta(days=1)
+    entwuerfe = [_entwurf(konten, "3.00"), _entwurf(konten, "5.00", spaeter)]
+    buchungen = buche_alle(session, haushalt_id=konten.haushalt_id, entwuerfe=entwuerfe)
+    pruefe_aufgeschobene(session)
+    assert [(b.wertstellung, b.buchungsdatum) for b in buchungen] == [
+        (TAG, TAG),
+        (spaeter, spaeter),
+    ]
+    for buchung, betrag in zip(buchungen, ("3.00", "5.00"), strict=True):
+        postings = session.scalars(select(Posting).where(Posting.buchung_id == buchung.id)).all()
+        assert sorted(p.betrag for p in postings) == [-Decimal(betrag), Decimal(betrag)]
+    assert saldo(session, konto_id=konten.eroeffnung, stichtag=TAG) == Decimal("3.00")
+    assert buche_alle(session, haushalt_id=konten.haushalt_id, entwuerfe=[]) == []
+
+
+def test_viele_buchungen_alle_oder_keine(session: Session, konten: Konten) -> None:
+    """Ein ungültiger Entwurf, und keine Buchung entsteht."""
+    schief = Buchungsentwurf("test.entstehung", TAG, _entwurf(konten, "3.00").postings[:1])
+    with pytest.raises(BuchungUngueltigError):
+        buche_alle(
+            session,
+            haushalt_id=konten.haushalt_id,
+            entwuerfe=[_entwurf(konten, "3.00"), schief],
+        )
+    vorhanden = select(func.count()).where(Buchung.haushalt_id == konten.haushalt_id)
+    assert session.scalar(vorhanden) == 0
