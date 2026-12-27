@@ -8,6 +8,7 @@ import { formatiereDatum } from "../../kern/datum";
 import { Absenden, Auswahl, Haken, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Wechselkurshinweis } from "../../kern/Wechselkurshinweis";
 import type { Kursabrufstand } from "./abruf";
 import { LEERES_PAPIER, WertpapierFelder } from "./formulare";
 import {
@@ -17,7 +18,6 @@ import {
   type Wertpapier,
   type Wertpapierart,
 } from "./texte";
-import { Wechselkurshinweis } from "./Wechselkurse";
 
 export type Kuerzel = Schemas["AuszugskuerzelAusgabe"];
 type Treffer = Schemas["KurstrefferAusgabe"];

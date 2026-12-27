@@ -13,6 +13,7 @@ from datetime import date
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 
 from app.kern.austausch import Blick, Teilzuordnung
 from app.kern.import_ import (
@@ -45,6 +46,7 @@ from app.module.konten.api.schemas import (
     LagebildAusgabe,
     MonatsuebersichtAusgabe,
     OffenerVorschlag,
+    OhneKursAusgabe,
     QuellenzieleAusgabe,
     RegelAusgabe,
     RegelEingabe,
@@ -60,6 +62,8 @@ from app.module.konten.api.schemas import (
     UmsatzNotiz,
     Umsatzsuche,
     VerknuepfungEingabe,
+    Vorschlagssuche,
+    WaehrungPasstNicht,
     ZahlungsvorschlagAusgabe,
     ZuordnungsvorschlaegeAusgabe,
 )
@@ -77,6 +81,7 @@ from app.module.konten.fehler import (
     KeinRechtError,
     NichtMoeglichError,
     UnbekanntError,
+    WaehrungPasstNichtError,
 )
 from app.module.konten.kategorien import (
     Kategorieteil,
@@ -118,8 +123,10 @@ from app.module.konten.umsaetze import (
     verknuepfe_umsatz,
 )
 from app.module.konten.verknuepfung import (
+    Gebuehr,
     Gegenumsatz,
     Quellenvorschlag,
+    Vorschlaege,
     offene_vorschlaege,
     vorschlaege_fuer,
     zuordnungen,
@@ -238,8 +245,11 @@ def liste_umsaetze(eingabe: Umsatzsuche, blick: BlickAbh) -> UmsatzlisteAusgabe:
         umsaetze=_ausgabe(blick, liste.umsaetze),
         anzahl=liste.anzahl,
         je_seite=SEITE,
+        waehrung=liste.waehrung,
         eingaenge=liste.eingaenge,
         ausgaenge=liste.ausgaenge,
+        umgerechnet=liste.umgerechnet,
+        ohne_kurs=[OhneKursAusgabe(**asdict(o)) for o in liste.ohne_kurs],
     )
 
 
@@ -376,7 +386,20 @@ def liste_vorschlaege(blick: BlickAbh) -> list[OffenerVorschlag]:
 def lies_vorschlaege(umsatz_id: uuid.UUID, blick: BlickAbh) -> ZuordnungsvorschlaegeAusgabe:
     """Wozu ein eigener Umsatz gehören könnte, und alles, was von Hand wählbar ist."""
     with _fachfehler():
-        v = vorschlaege_fuer(blick, umsatz_id)
+        return _vorschlaege(vorschlaege_fuer(blick, umsatz_id))
+
+
+@router.post("/umsaetze/{umsatz_id}/vorschlaege")
+def lies_vorschlaege_mit_euro_betrag(
+    umsatz_id: uuid.UUID, eingabe: Vorschlagssuche, blick: BlickAbh
+) -> ZuordnungsvorschlaegeAusgabe:
+    """Vorschläge zu einem Umsatz in fremder Währung mit dem Betrag laut Abrechnung. Er steht im
+    Körper, weil Beträge nicht in Protokolle gehören."""
+    with _fachfehler():
+        return _vorschlaege(vorschlaege_fuer(blick, umsatz_id, eingabe.euro_betrag))
+
+
+def _vorschlaege(v: Vorschlaege) -> ZuordnungsvorschlaegeAusgabe:
     return ZuordnungsvorschlaegeAusgabe(
         umbuchungen=[_gegenumsatz(g) for g in v.umbuchungen],
         zahlungen=[_zahlungsvorschlag(z) for z in v.zahlungen],
@@ -395,18 +418,22 @@ def verknuepfe_einen_umsatz(
             umsatz_id=umsatz_id,
             quelle=eingabe.quelle,
             teile=[Teilzuordnung(t.ziel, t.betrag, t.buchung_id) for t in eingabe.teile],
+            euro_betrag=eingabe.euro_betrag,
         )
 
 
 @router.post("/umsaetze/{umsatz_id}/umbuchung", status_code=status.HTTP_204_NO_CONTENT)
 def bilde_eine_umbuchung(umsatz_id: uuid.UUID, eingabe: UmbuchungEingabe, blick: BlickAbh) -> None:
-    """Zwei eigene Umsätze bestätigt als Umbuchung verknüpfen."""
+    """Zwei eigene Umsätze bestätigt als Umbuchung verknüpfen, bei verschiedenen Währungen als
+    Umtausch."""
+    gebuehr = eingabe.gebuehr
     with _fachfehler():
         bilde_umbuchung(
             blick.session,
             person=blick.person,
             umsatz_id=umsatz_id,
             gegenumsatz_id=eingabe.gegenumsatz_id,
+            gebuehr=None if gebuehr is None else Gebuehr(gebuehr.betrag, gebuehr.kategorie_id),
         )
 
 
@@ -618,18 +645,41 @@ def importiere_auszug(konto_id: uuid.UUID, auszug: AuszugAbh, blick: BlickAbh) -
         )
 
 
-@router.post("/bankkonten/{konto_id}/importe/vorschau")
+@router.post(
+    "/bankkonten/{konto_id}/importe/vorschau",
+    response_model=ImportvorschauAusgabe,
+    responses={status.HTTP_409_CONFLICT: {"model": WaehrungPasstNicht}},
+)
 def zeige_importvorschau(
     konto_id: uuid.UUID, auszug: AuszugAbh, blick: BlickAbh
-) -> ImportvorschauAusgabe:
+) -> ImportvorschauAusgabe | JSONResponse:
     """Was das Einlesen ändern würde: Zeitraum, Beginn, Anfangsbestand, Stand heute und der
-    Vergleich mit den Salden der Datei. Gespeichert wird nichts."""
-    with _fachfehler():
-        plan = zeige_vorschau(
-            blick.session, person=blick.person, bund=blick.bund, konto_id=konto_id, auszug=auszug
+    Vergleich mit den Salden der Datei. Gespeichert wird nichts.
+
+    Passt die Währung der Datei nicht, nennt die Antwort sie, damit die Oberfläche ein Konto in
+    dieser Währung anbieten kann.
+    """
+    try:
+        with _fachfehler():
+            plan = zeige_vorschau(
+                blick.session,
+                person=blick.person,
+                bund=blick.bund,
+                konto_id=konto_id,
+                auszug=auszug,
+            )
+    except HTTPException as fehler:
+        if not isinstance(fehler.__cause__, WaehrungPasstNichtError):
+            raise
+        antwort = WaehrungPasstNicht(
+            detail=str(fehler.__cause__), waehrungen=list(fehler.__cause__.waehrungen)
+        )
+        return JSONResponse(
+            antwort.model_dump(), status.HTTP_409_CONFLICT, {"Cache-Control": "no-store"}
         )
     schluss = auszug.salden.schlusssaldo
     return ImportvorschauAusgabe(
+        waehrung=plan.waehrung,
         zeilen=len(plan.zeilen),
         moegliche_dubletten=plan.moegliche_dubletten,
         von=plan.von,

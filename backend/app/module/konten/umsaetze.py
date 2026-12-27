@@ -10,20 +10,28 @@ Zeitraum. Alle Funktionen schreiben ohne Commit.
 """
 
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.kern.austausch import Blick, Teilzuordnung
+from app.kern.geld import EURO
 from app.kern.import_ import iban_normiert
 from app.kern.ledger import storniere
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
+from app.kern.wechselkurse import (
+    Eurosumme,
+    Kursbuch,
+    Umrechnung,
+    aelteste_tage,
+    lade_kursbuch,
+)
 from app.kern.zeit import datum_text, heute, zukunftsmeldung
 from app.module.konten.buchung import buche_haushalt
 from app.module.konten.db import (
@@ -33,6 +41,7 @@ from app.module.konten.db import (
     ZWECK_LAENGE,
     Bankkonto,
     Herkunft,
+    Kategorierichtung,
     UmsatzKategorie,
     Umsatzstand,
     UmsatzZeile,
@@ -40,6 +49,8 @@ from app.module.konten.db import (
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.konten.kategorien import (
     Kategorieteil,
+    eigene_kategorie,
+    mit_gebuehr_in,
     namen,
     ohne_kategorie,
     ordne_zu,
@@ -54,6 +65,7 @@ from app.module.konten.kategorien import (
 from app.module.konten.konten import eigenes_konto, geprueft_betrag, konto_sichtbar
 from app.module.konten.stand import ziehe_anfang_nach
 from app.module.konten.verknuepfung import (
+    Gebuehr,
     Zugehoerigkeit,
     loese_zeile,
     verbinde,
@@ -66,7 +78,8 @@ ZAEHLT: Final = (Umsatzstand.GEBUCHT, Umsatzstand.MOEGLICHE_DUBLETTE)
 
 @dataclass(frozen=True, slots=True)
 class Umsatzangaben:
-    """Ein Umsatz, wie er auf dem Konto steht; Eingänge positiv, Ausgänge negativ.
+    """Ein Umsatz, wie er auf dem Konto steht; Eingänge positiv, Ausgänge negativ. Ob der Betrag
+    zur Währung passt, prüft ``geprueft_betrag``, sobald das Konto feststeht.
 
     Raises:
         EingabeUngueltigError: bei einer ungültigen Angabe.
@@ -84,7 +97,6 @@ class Umsatzangaben:
         if self.betrag == 0:
             msg = "Der Betrag ist null. Gib an, wie viel eingegangen oder abgegangen ist."
             raise EingabeUngueltigError(msg)
-        geprueft_betrag(self.betrag)
         for text, name, laenge in (
             (self.gegenueber, "Das Gegenüber", GEGENUEBER_LAENGE),
             (self.gegen_iban, "Die Gegen-IBAN", GEGENUEBER_LAENGE),
@@ -141,6 +153,7 @@ class Umsatzdaten:
     buchungstag: date
     valuta: date | None
     betrag: Decimal
+    waehrung: str
     gegenueber: str | None
     gegen_iban: str | None
     verwendungszweck: str | None
@@ -149,6 +162,8 @@ class Umsatzdaten:
     herkunft: Herkunft
     stand: Umsatzstand
     eigen: bool
+    umrechnung: Umrechnung | None = None
+    """Betrag in Euro zum Kurs des Buchungstags; ``None`` bei einem Konto in Euro und ohne Kurs."""
     kategorien: tuple[Umsatzteil, ...] = ()
     vorschlag: Kategorievorschlag | None = None
     """Kategorie nach den Regeln der Person; nur an eigenen Umsätzen ohne Kategorie."""
@@ -173,14 +188,30 @@ class Umsatzfilter:
 
 
 @dataclass(frozen=True, slots=True)
+class OhneKurs:
+    """Was in einer Währung ohne Wechselkurs in den Summen der Liste fehlt."""
+
+    waehrung: str
+    eingaenge: Decimal
+    ausgaenge: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class Umsatzliste:
     """Eine Seite der Umsätze; ``eingaenge`` und ``ausgaenge`` summieren alle gebuchten der
-    Auswahl, nicht nur die der Seite."""
+    Auswahl, nicht nur die der Seite.
+
+    Die Summen stehen in ``waehrung``: der des Kontos, wenn nur eines gewählt ist, sonst in Euro
+    zum Kurs des Buchungstags (Kap. 5.9).
+    """
 
     umsaetze: tuple[Umsatzdaten, ...]
     anzahl: int
+    waehrung: str
     eingaenge: Decimal
     ausgaenge: Decimal
+    umgerechnet: bool
+    ohne_kurs: tuple[OhneKurs, ...]
 
 
 # --- Schreiben --------------------------------------------------------------------------------
@@ -246,6 +277,7 @@ def erfasse_umsatz(
     """
     konto = eigenes_konto(session, person, konto_id)
     pruefe_offen(konto)
+    geprueft_betrag(angaben.betrag, konto.waehrung)
     if angaben.buchungstag > heute():
         raise EingabeUngueltigError(zukunftsmeldung("Der Buchungstag"))
     nach_stand = False
@@ -388,7 +420,9 @@ def setze_kategorien(
         UnbekanntError, KeinRechtError: wenn die Person Konto oder Kategorie nicht ändern darf.
         NichtMoeglichError, EingabeUngueltigError: siehe ``ordne_zu``.
     """
-    _, zeile = _eigener(session, person, umsatz_id)
+    konto, zeile = _eigener(session, person, umsatz_id)
+    for teil in teile:
+        geprueft_betrag(teil.betrag, konto.waehrung)
     ordne_zu(session, person=person, zeile=zeile, teile=teile)
 
 
@@ -413,29 +447,47 @@ def setze_kategorie_fuer(
 
 
 def verknuepfe_umsatz(
-    blick: Blick, *, umsatz_id: uuid.UUID, quelle: str, teile: Sequence[Teilzuordnung]
+    blick: Blick,
+    *,
+    umsatz_id: uuid.UUID,
+    quelle: str,
+    teile: Sequence[Teilzuordnung],
+    euro_betrag: Decimal | None = None,
 ) -> None:
     """Eigenen Umsatz Zahlungen eines anderen Moduls zuordnen, nach Bestätigung (E-68, E-72).
+
+    ``euro_betrag`` ist bei einem Konto in fremder Währung der Betrag laut Abrechnung (E-77).
 
     Raises:
         UnbekanntError, KeinRechtError: wenn die Person Konto oder Ziel nicht ändern darf.
         NichtMoeglichError, EingabeUngueltigError: siehe ``verknuepfe_zeile``.
     """
     konto, zeile = _eigener(blick.session, blick.person, umsatz_id)
-    verknuepfe_zeile(blick, konto, zeile, quelle, teile)
+    verknuepfe_zeile(blick, konto, zeile, quelle, teile, euro_betrag)
 
 
 def bilde_umbuchung(
-    session: Session, *, person: Person, umsatz_id: uuid.UUID, gegenumsatz_id: uuid.UUID
+    session: Session,
+    *,
+    person: Person,
+    umsatz_id: uuid.UUID,
+    gegenumsatz_id: uuid.UUID,
+    gebuehr: Gebuehr | None = None,
 ) -> None:
-    """Zwei eigene Umsätze als Umbuchung verknüpfen, nach Bestätigung (E-68).
+    """Zwei eigene Umsätze als Umbuchung verknüpfen, nach Bestätigung (E-68); bei verschiedenen
+    Währungen als Umtausch, auf Wunsch mit Gebühr (E-77).
 
     Raises:
         UnbekanntError, KeinRechtError: wenn die Person eines der Konten nicht ändern darf.
         NichtMoeglichError, EingabeUngueltigError: siehe ``verbinde``.
     """
     eins = _eigener(session, person, umsatz_id)
-    verbinde(session, eins, _eigener(session, person, gegenumsatz_id))
+    if gebuehr is not None:
+        kategorie = eigene_kategorie(session, person, gebuehr.kategorie_id)
+        if kategorie.richtung != Kategorierichtung.AUSGABE.value:
+            msg = "Eine Gebühr ist eine Ausgabe. Wähle eine Kategorie für Ausgaben."
+            raise EingabeUngueltigError(msg)
+    verbinde(session, eins, _eigener(session, person, gegenumsatz_id), gebuehr)
 
 
 def loese_zuordnung(session: Session, *, person: Person, umsatz_id: uuid.UUID) -> None:
@@ -517,7 +569,7 @@ def umsatzliste(
     oben.
     """
     auswahl = (
-        select(UmsatzZeile, Bankkonto.eigentuemer_id)
+        select(UmsatzZeile, Bankkonto.eigentuemer_id, Bankkonto.waehrung)
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
         .where(konto_sichtbar(person), UmsatzZeile.stand.in_([s.value for s in filter_.staende]))
         .order_by(
@@ -535,9 +587,12 @@ def umsatzliste(
             auswahl = auswahl.where(spalte == wert)
     if filter_.kategorie_id is not None:
         auswahl = auswahl.where(
-            exists().where(
-                UmsatzKategorie.umsatz_id == UmsatzZeile.id,
-                UmsatzKategorie.kategorie_id == filter_.kategorie_id,
+            or_(
+                exists().where(
+                    UmsatzKategorie.umsatz_id == UmsatzZeile.id,
+                    UmsatzKategorie.kategorie_id == filter_.kategorie_id,
+                ),
+                mit_gebuehr_in(filter_.kategorie_id),
             )
         )
     if filter_.ohne_kategorie:
@@ -554,10 +609,21 @@ def umsatzliste(
         auswahl = auswahl.where(UmsatzZeile.buchungstag >= filter_.von)
     if filter_.bis is not None:
         auswahl = auswahl.where(UmsatzZeile.buchungstag <= filter_.bis)
-    zeilen = [(zeile, eigentuemer) for zeile, eigentuemer in session.execute(auswahl)]
+    zeilen = list(session.execute(auswahl))
     if suche := " ".join((filter_.suche or "").split()).casefold():
-        zeilen = [(z, e) for z, e in zeilen if _trifft(bund, z, suche)]
-    betraege = [z.betrag for z, _ in zeilen if z.stand == Umsatzstand.GEBUCHT.value]
+        zeilen = [zeile for zeile in zeilen if _trifft(bund, zeile[0], suche)]
+    kursbuch = _kursbuch(session, person, ((z, w) for z, _, w in zeilen))
+    summen = _summen(
+        kursbuch,
+        [(z, w) for z, _, w in zeilen if z.stand == Umsatzstand.GEBUCHT.value],
+        None
+        if filter_.konto_id is None
+        else session.scalar(
+            select(Bankkonto.waehrung).where(
+                Bankkonto.id == filter_.konto_id, konto_sichtbar(person)
+            )
+        ),
+    )
     ausschnitt = zeilen[(seite - 1) * SEITE : seite * SEITE]
     return Umsatzliste(
         umsaetze=_mit_kategorien(
@@ -568,23 +634,79 @@ def umsatzliste(
                 session,
                 bund,
                 [
-                    (zeile, umsatzdaten(bund, zeile, eigen=eigentuemer == person.benutzer_id))
-                    for zeile, eigentuemer in ausschnitt
+                    (
+                        zeile,
+                        umsatzdaten(
+                            bund,
+                            zeile,
+                            eigen=eigentuemer == person.benutzer_id,
+                            waehrung=waehrung,
+                            kursbuch=kursbuch,
+                        ),
+                    )
+                    for zeile, eigentuemer, waehrung in ausschnitt
                 ],
             ),
         ),
         anzahl=len(zeilen),
-        eingaenge=sum((b for b in betraege if b > 0), Decimal(0)),
-        ausgaenge=sum((b for b in betraege if b < 0), Decimal(0)),
+        waehrung=summen.waehrung,
+        eingaenge=summen.eingaenge,
+        ausgaenge=summen.ausgaenge,
+        umgerechnet=summen.umgerechnet,
+        ohne_kurs=summen.ohne_kurs,
+    )
+
+
+def _kursbuch(
+    session: Session, person: Person, zeilen: Iterable[tuple[UmsatzZeile, str]]
+) -> Kursbuch:
+    return lade_kursbuch(
+        session, person.benutzer_id, aelteste_tage((w, z.buchungstag) for z, w in zeilen)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Summen:
+    waehrung: str
+    eingaenge: Decimal
+    ausgaenge: Decimal
+    umgerechnet: bool = False
+    ohne_kurs: tuple[OhneKurs, ...] = ()
+
+
+def _summen(
+    kursbuch: Kursbuch, zeilen: Sequence[tuple[UmsatzZeile, str]], des_kontos: str | None
+) -> _Summen:
+    """Eingänge und Ausgänge in der Währung des Kontos, wenn nur eines gewählt ist, sonst in
+    Euro."""
+    if des_kontos is not None:
+        betraege = [z.betrag for z, _ in zeilen]
+        return _Summen(
+            des_kontos,
+            sum((b for b in betraege if b > 0), Decimal(0)),
+            sum((b for b in betraege if b < 0), Decimal(0)),
+        )
+    ein, aus = Eurosumme(kursbuch), Eurosumme(kursbuch)
+    for zeile, waehrung in zeilen:
+        (ein if zeile.betrag > 0 else aus).nimm(zeile.betrag, waehrung, zeile.buchungstag)
+    return _Summen(
+        EURO,
+        ein.betrag,
+        aus.betrag,
+        ein.umgerechnet or aus.umgerechnet,
+        tuple(
+            OhneKurs(w, ein.ohne_kurs.get(w, Decimal(0)), aus.ohne_kurs.get(w, Decimal(0)))
+            for w in sorted(ein.ohne_kurs.keys() | aus.ohne_kurs.keys())
+        ),
     )
 
 
 def lies_umsaetze(blick: Blick, umsatz_ids: Sequence[uuid.UUID]) -> tuple[Umsatzdaten, ...]:
     """Umsätze eigener Konten in der genannten Reihenfolge."""
     zeilen = {
-        z.id: z
-        for z in blick.session.scalars(
-            select(UmsatzZeile)
+        z.id: (z, w)
+        for z, w in blick.session.execute(
+            select(UmsatzZeile, Bankkonto.waehrung)
             .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
             .where(
                 UmsatzZeile.id.in_(umsatz_ids),
@@ -592,7 +714,11 @@ def lies_umsaetze(blick: Blick, umsatz_ids: Sequence[uuid.UUID]) -> tuple[Umsatz
             )
         )
     }
-    daten = [umsatzdaten(blick.bund, zeilen[i], eigen=True) for i in umsatz_ids]
+    kursbuch = _kursbuch(blick.session, blick.person, zeilen.values())
+    daten = [
+        umsatzdaten(blick.bund, z, eigen=True, waehrung=w, kursbuch=kursbuch)
+        for z, w in (zeilen[i] for i in umsatz_ids)
+    ]
     return _mit_kategorien(blick.session, blick.person, blick.bund, daten)
 
 
@@ -610,7 +736,7 @@ def _mit_gleichen(
             ergebnis.append(d)
             continue
         anderer = andere[zeile.gleicht_id]
-        a = umsatzdaten(bund, anderer, eigen=d.eigen)
+        a = umsatzdaten(bund, anderer, eigen=d.eigen, waehrung=d.waehrung)
         gleicher = Gleicher(
             id=a.id,
             buchungstag=a.buchungstag,
@@ -676,7 +802,15 @@ def _trifft(bund: Schluesselbund, zeile: UmsatzZeile, suche: str) -> bool:
     return False
 
 
-def umsatzdaten(bund: Schluesselbund, zeile: UmsatzZeile, *, eigen: bool) -> Umsatzdaten:
+def umsatzdaten(
+    bund: Schluesselbund,
+    zeile: UmsatzZeile,
+    *,
+    eigen: bool,
+    waehrung: str,
+    kursbuch: Kursbuch | None = None,
+) -> Umsatzdaten:
+    """``waehrung`` ist die des Kontos; ohne ``kursbuch`` fehlt der Betrag in Euro."""
     texte = lies_texte(bund, UMSATZ, zeile)
     lesbar = {s: None if t is NICHT_LESBAR else t for s, t in texte.items()}
     return Umsatzdaten(
@@ -685,6 +819,12 @@ def umsatzdaten(bund: Schluesselbund, zeile: UmsatzZeile, *, eigen: bool) -> Ums
         buchungstag=zeile.buchungstag,
         valuta=zeile.valuta,
         betrag=zeile.betrag,
+        waehrung=waehrung,
+        umrechnung=(
+            None
+            if kursbuch is None
+            else kursbuch.rechne_um(zeile.betrag, waehrung, zeile.buchungstag)
+        ),
         gegenueber=lesbar["gegenueber"],
         gegen_iban=lesbar["gegen_iban"],
         verwendungszweck=lesbar["verwendungszweck"],

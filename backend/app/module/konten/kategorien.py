@@ -225,7 +225,14 @@ def loesche_kategorie(session: Session, *, person: Person, kategorie_id: uuid.UU
         NichtMoeglichError: wenn sie an einem Umsatz steht, auch an einem stornierten.
     """
     zeile = eigene_kategorie(session, person, kategorie_id)
-    if session.scalar(select(exists().where(UmsatzKategorie.kategorie_id == zeile.id))):
+    if session.scalar(
+        select(
+            or_(
+                exists().where(UmsatzKategorie.kategorie_id == zeile.id),
+                exists().where(Umbuchung.gebuehr_kategorie_id == zeile.id),
+            )
+        )
+    ):
         msg = "Diese Kategorie steht an Umsätzen. Blende sie aus, statt sie zu löschen."
         raise NichtMoeglichError(msg)
     session.delete(zeile)
@@ -237,13 +244,13 @@ def kategorienliste(
 ) -> list[Kategoriedaten]:
     """Eigene Kategorien, Einnahmen zuerst, dann nach Name."""
     zeilen = _eigene(session, person)
-    benutzt = set(
-        session.scalars(
-            select(UmsatzKategorie.kategorie_id)
-            .where(UmsatzKategorie.kategorie_id.in_([z.id for z in zeilen]))
-            .distinct()
+    benutzt = {
+        kategorie_id
+        for spalte in (UmsatzKategorie.kategorie_id, Umbuchung.gebuehr_kategorie_id)
+        for kategorie_id in session.scalars(
+            select(spalte).where(spalte.in_([z.id for z in zeilen])).distinct()
         )
-    )
+    }
     ergebnis = [
         Kategoriedaten(
             id=z.id,
@@ -448,6 +455,13 @@ def umgebucht() -> ColumnElement[bool]:
     """Bedingung für ``UmsatzZeile``: eine Seite einer Umbuchung."""
     return exists().where(
         or_(Umbuchung.abgang_id == UmsatzZeile.id, Umbuchung.zugang_id == UmsatzZeile.id)
+    )
+
+
+def mit_gebuehr_in(kategorie_id: uuid.UUID) -> ColumnElement[bool]:
+    """Bedingung für ``UmsatzZeile``: Abgang eines Umtauschs mit einer Gebühr in der Kategorie."""
+    return exists().where(
+        Umbuchung.abgang_id == UmsatzZeile.id, Umbuchung.gebuehr_kategorie_id == kategorie_id
     )
 
 

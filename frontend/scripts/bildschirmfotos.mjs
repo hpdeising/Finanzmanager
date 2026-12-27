@@ -35,7 +35,10 @@
 // und ein Budget an, verbindet eine Umbuchung mit einem zweiten Konto und fotografiert Zuordnen,
 // Aufteilen, Monat und Kategorien; der Vorschlag zur Beispielakte bleibt offen. Danach erfasst es
 // Posten der Vorschau, rechnet ab dem Bestand des Kontos und fotografiert Vorschau, Grundlagen,
-// Posten und „Was wäre, wenn“. Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
+// Posten und „Was wäre, wenn“. Danach legt es ein Konto in Dollar an (E-77), trägt einen eigenen
+// Wechselkurs ein, damit nichts zur EZB geht, liest einen Auszug in Dollar ein, verbindet einen
+// Umtausch mit Gebühr und fotografiert Hinweis, Konten, Umtausch, Wechselkurse und die Meldung zu
+// einer Datei in falscher Währung. Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
 // Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es ein Depot an,
 // liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs, Einbuchung und Sparplan ein und
 // fotografiert dessen Seiten. Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
@@ -561,11 +564,15 @@ const POSTEN = [
   ["Kfz-Versicherung", "ausgabe", "412,60", "halbjaehrlich"],
 ];
 
-function kontoauszug(umsaetze = KONTO.umsaetze, schlusssaldo = KONTO.schlusssaldo) {
+function kontoauszug(
+  umsaetze = KONTO.umsaetze,
+  schlusssaldo = KONTO.schlusssaldo,
+  waehrung = "EUR",
+) {
   const eintraege = umsaetze.map(([tage, betrag, art, name, zweck]) => {
     const partei = art === "DBIT" ? "Cdtr" : "Dbtr";
     return (
-      `<Ntry><Amt Ccy="EUR">${betrag}</Amt><CdtDbtInd>${art}</CdtDbtInd><Sts>BOOK</Sts>` +
+      `<Ntry><Amt Ccy="${waehrung}">${betrag}</Amt><CdtDbtInd>${art}</CdtDbtInd><Sts>BOOK</Sts>` +
       `<BookgDt><Dt>${tagAb(tage)}</Dt></BookgDt><NtryDtls><TxDtls>` +
       `<RltdPties><${partei}><Nm>${name}</Nm></${partei}></RltdPties>` +
       `<RmtInf><Ustrd>${zweck}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>`
@@ -574,7 +581,7 @@ function kontoauszug(umsaetze = KONTO.umsaetze, schlusssaldo = KONTO.schlusssald
   return Buffer.from(
     '<?xml version="1.0" encoding="UTF-8"?>' +
       '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>' +
-      `<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${schlusssaldo}</Amt>` +
+      `<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="${waehrung}">${schlusssaldo}</Amt>` +
       `<CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${tagAb(-3)}</Dt></Dt></Bal>` +
       `${eintraege.join("")}</Stmt></BkToCstmrStmt></Document>`,
   );
@@ -848,6 +855,132 @@ const DEPOTDATEI = `Datum;Vorgang;ISIN;Bezeichnung;Anzahl;Kurswert;Entgelt;Steue
 10.01.2025;Zinsen;;;;1,00;;
 `;
 
+/** Erfundener Auszug in Dollar: Der Zugang gehört zum Umtausch vom Nebenkonto. */
+const REISEKASSE = {
+  name: "Reisekasse",
+  umsaetze: [
+    [-6, "106.80", "CRDT", "Erika Muster", "Umtausch"],
+    [-4, "18.50", "DBIT", "Museum Beispiel", "Eintritt"],
+  ],
+  schlusssaldo: "88.30",
+};
+
+/**
+ * Konto in fremder Währung (Fachkonzept Kap. 5.9, E-77): Hinweis vor dem ersten Laden, eigener
+ * Kurs, Auszug in falscher und in richtiger Währung, Umtausch mit Gebühr. Bei der EZB lädt dabei
+ * niemand; die Zustimmung bildet erst das letzte Foto nach, nur im Browser.
+ */
+async function fremdwaehrungAblauf(browser) {
+  let angelegt = false;
+  const inDollar = kontoauszug(REISEKASSE.umsaetze, REISEKASSE.schlusssaldo, "USD");
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    const dialog = seite.locator("dialog[open]");
+    const geschlossen = () => dialog.waitFor({ state: "detached" });
+    const zumAuszug = async (name) => {
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await seite
+        .locator("li")
+        .filter({ has: seite.getByRole("link", { name, exact: true }) })
+        .getByRole("link", { name: /^Kontoauszug einlesen/ })
+        .click();
+    };
+    if (!angelegt) {
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      await dialog.getByLabel("Währung").selectOption("USD");
+      await dialog.getByLabel("Name").fill(REISEKASSE.name);
+      await dialog.getByLabel("Ich kenne den Stand nicht").check();
+      await foto(seite, groesse, "waehrung-konto-anlegen");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      await seite.getByRole("link", { name: "Nebenkonto", exact: true }).click();
+      await seite.getByRole("button", { name: "Umsatz erfassen" }).click();
+      await dialog.getByLabel("Betrag in Euro").fill("100,00");
+      await dialog.getByLabel("Tag").fill(tagAb(-6));
+      await dialog.getByLabel(/^Gegenüber/).fill("Umtausch in Dollar");
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await geschlossen();
+      await seite.getByRole("button", { name: "Umtausch in Dollar" }).waitFor();
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    await seite.getByRole("button", { name: "Einverstanden" }).waitFor();
+    await foto(seite, groesse, "waehrung-hinweis");
+    await seite.getByRole("link", { name: "Wechselkurse ansehen und eintragen" }).click();
+    await seite.getByRole("button", { name: "Kurs eintragen" }).click();
+    await dialog.getByLabel("Tag").fill(tagAb(-10));
+    await dialog.getByLabel("So viel USD bekommst du für 1 €").fill("1,0825");
+    await foto(seite, groesse, "waehrung-kurs-eintragen");
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await geschlossen();
+    await seite.getByText(/1,0825/).waitFor();
+    await foto(seite, groesse, "waehrung-kurse");
+
+    await zumAuszug("Nebenkonto");
+    await seite.locator("#a-datei").setInputFiles({
+      name: DATEINAME,
+      mimeType: "application/xml",
+      buffer: inDollar,
+    });
+    // Der Server lehnt mit 409 ab; das meldet auch die Konsole des Browsers.
+    const vorher = konsole.length;
+    await seite.getByRole("button", { name: "Weiter zur Vorschau" }).click();
+    await seite.getByRole("button", { name: "Konto in USD anlegen" }).waitFor();
+    await foto(seite, groesse, "waehrung-falsches-konto");
+    konsole.splice(vorher);
+    await seite.getByRole("link", { name: `In „${REISEKASSE.name}“ einlesen` }).click();
+    await seite.getByRole("heading", { name: `Kontoauszug einlesen: ${REISEKASSE.name}` }).waitFor();
+    await zurVorschau(seite, inDollar);
+    await foto(seite, groesse, "waehrung-vorschau");
+    if (!angelegt) {
+      await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
+      await seite.getByText(/^2 Umsätze vom/).waitFor();
+      await oeffne(seite, `${ADRESSE}/#/konten/umsaetze`, "Konten");
+      await seite.getByRole("button", { name: "Umtausch in Dollar" }).click();
+      await dialog.getByRole("button", { name: "Zuordnen" }).click();
+      await dialog.getByText(/^Umtausch auf/).waitFor();
+      await dialog.getByText("Im Betrag steckt eine Gebühr").first().click();
+      await dialog.getByLabel("Gebühr in Euro").first().fill("0,50");
+      await dialog.getByLabel("Kategorie der Gebühr").first().selectOption({ index: 1 });
+      for (const g of GROESSEN) {
+        await seite.setViewportSize({ width: g.width, height: g.height });
+        await foto(seite, g, "waehrung-umtausch");
+      }
+      await seite.setViewportSize({ width: groesse.width, height: groesse.height });
+      await dialog.getByRole("button", { name: "Mit Gebühr verbinden" }).first().click();
+      await geschlossen();
+      angelegt = true;
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten/umsaetze`, "Konten");
+    await seite.getByText(/teils umgerechnet/).waitFor();
+    await seite.getByRole("button", { name: "Umtausch in Dollar" }).click();
+    await dialog.getByText(/darin 0,50/).waitFor();
+    await foto(seite, groesse, "waehrung-umtausch-verbunden");
+    await seite.keyboard.press("Escape");
+    await geschlossen();
+    await foto(seite, groesse, "waehrung-umsaetze");
+    await oeffne(seite, `${ADRESSE}/#/konten/monat`, "Konten");
+    await seite.getByRole("heading", { name: "Ausgaben" }).waitFor();
+    await foto(seite, groesse, "waehrung-monat");
+    await kontext.route("**/api/wechselkurse", (route) =>
+      route.fulfill({
+        json: { adresse: "", zugestimmt: true, bis: tagAb(-1), eigene: [] },
+      }),
+    );
+    await kontext.route("**/api/konten/wechselkurse/abruf", (route) =>
+      route.fulfill({ json: { neu: false, meldung: null } }),
+    );
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    await seite.getByText(/^Umgerechnet/).waitFor();
+    await foto(seite, groesse, "waehrung-konten");
+    for (const text of konsole) {
+      melde(`Konsole bei fremder Währung (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Depot anlegen, Vorgänge aus einer Datei, Kurs, Einbuchung und Sparplan (Fachkonzept E-71). */
 async function depotAblauf(browser) {
   let adresse = null;
@@ -1041,9 +1174,9 @@ async function kursabrufAblauf(browser) {
     await kontext.route("**/api/depot/kursabruf/test", (route) =>
       route.fulfill({ json: stand.ezb_zugestimmt ? dollar : { ...dollar, ...ohne } }),
     );
-    await kontext.route("**/api/depot/kursabruf/wechselkurse", (route) => {
+    await kontext.route("**/api/wechselkurse/zustimmung", (route) => {
       stand = { ...stand, ezb_zugestimmt: true };
-      return route.fulfill({ json: stand });
+      return route.fulfill({ json: {} });
     });
     await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
     await oeffne(seite, `${ADRESSE}/#/depot/kursabruf`, "Depot");
@@ -3429,6 +3562,7 @@ async function alleSeiten(browser) {
   await kontenAblauf(browser);
   await haushaltsAblauf(browser);
   await vorschauAblauf(browser);
+  await fremdwaehrungAblauf(browser);
   await forderungenAblauf(browser);
   await depotAblauf(browser);
   await kursabrufAblauf(browser);

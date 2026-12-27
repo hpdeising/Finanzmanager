@@ -13,7 +13,9 @@ und Nutzer sie aufrufen. Jeder Schritt ist ein Aufruf und baut auf dem vorigen a
                     einem nachgestellten Anbieter auf diesem Rechner (E-73). Ein Auszug mit der
                     Vorlage „Revolut“ kommt zweimal, beim zweiten Mal zählt nur das Neue (E-74).
                     Ein Papier in Dollar rechnet das Programm um; die Wechselkurse sind erfunden
-                    und liegen schon in der Datenbank, damit nichts zur EZB geht (E-75).
+                    und liegen schon in der Datenbank, damit nichts zur EZB geht (E-75). Dazu ein
+                    Konto in Dollar: Umtausch mit Gebühr, ein Auszug und eine Zahlung auf die Akte
+                    (E-77).
   zweite-person     Einladung in „haushalt_gemeinsam“: Akten sehen beide, Konten, Forderungen,
                     Depot und Liquidität nur, wer sie anlegt. Ein Konto wird sichtbar geschaltet.
   getrennt          Wechsel zu „haushalt_getrennt“: Auch die Akte ist jetzt unsichtbar, das
@@ -73,7 +75,7 @@ PERSOENLICH = (
     SCHULDNER, "Beispielmann", ARBEITGEBER, "Beispielwerke", VERMIETER, "Lindenhof",
     IBAN_GLAEUBIGER, ISIN, GEHEIM, "Sparstrumpf", "Haushaltskonto", "Altersvorsorge Lang",
     "Weltfonds", "Depotbank", "Umzug", KURSSCHLUESSEL, KUERZEL, AUSZUGS_ISIN, "Maschinenbau",
-    "Auszugsdepot",
+    "Auszugsdepot", "Reisekasse", "Straßencafé",
 )  # fmt: skip
 
 HEUTE = date.today()
@@ -192,18 +194,20 @@ def lage(person: Person) -> dict[str, str]:
     return {z["name"]: z["betrag"] for z in person.lies("/api/vermoegen")["zeilen"]}
 
 
-def kontoauszug(*umsaetze: tuple[str, str, str], tag: str = TAG, saldo: str = "") -> bytes:
+def kontoauszug(
+    *umsaetze: tuple[str, str, str], tag: str = TAG, saldo: str = "", waehrung: str = "EUR"
+) -> bytes:
     """CAMT.053 von einem Tag: Betrag mit Vorzeichen, Gegenüber, Zweck; mit Schlusssaldo."""
     eintraege = ""
     if saldo:
         eintraege = (
             "<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>"
-            f'<Amt Ccy="EUR">{saldo}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>{tag}</Dt></Dt></Bal>'
+            f'<Amt Ccy="{waehrung}">{saldo}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>{tag}</Dt></Dt></Bal>'
         )
     for betrag, gegenueber, zweck in umsaetze:
         art, partei = ("DBIT", "Cdtr") if betrag.startswith("-") else ("CRDT", "Dbtr")
         eintraege += (
-            f'<Ntry><Amt Ccy="EUR">{betrag.lstrip("-")}</Amt><CdtDbtInd>{art}</CdtDbtInd>'
+            f'<Ntry><Amt Ccy="{waehrung}">{betrag.lstrip("-")}</Amt><CdtDbtInd>{art}</CdtDbtInd>'
             f"<Sts>BOOK</Sts><BookgDt><Dt>{tag}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties>"
             f"<{partei}><Nm>{gegenueber}</Nm></{partei}></RltdPties>"
             f"<RmtInf><Ustrd>{zweck}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"
@@ -310,12 +314,13 @@ def _rufe_dollarkurs_ab(person: Person, papier: str) -> None:
     """22 USD zum erfundenen Referenzkurs 1,1 sind 20 Euro. Weil Wechselkurse bis heute vorliegen,
     fragt das Backend die EZB nicht."""
     psql(
-        f"INSERT INTO wechselkurs (tag, waehrung, kurs) VALUES ('{TAG}', 'USD', 1.1);"
+        "INSERT INTO wechselkurs (tag, waehrung, kurs)"
+        f" VALUES ('{TAG}', 'USD', 1.1), ('{HEUTE}', 'USD', 1.2);"
         " INSERT INTO wechselkurs_stand (id, von, bis, geladen_tag)"
         f" VALUES (1, date '{TAG}' - 30, '{HEUTE}', '{HEUTE}')"
     )
     pfad = "/api/depot/kursabruf"
-    person.tue("PUT", f"{pfad}/wechselkurse")
+    person.tue("PUT", "/api/wechselkurse/zustimmung")
     person.tue("PUT", f"{pfad}/kennungen/{papier}", {"kennung": None, "waehrung": "USD"})
     with kursanbieter({TAG: "22.00"}, AUSZUGS_ISIN, "USD") as adresse:
         schalte_kursabruf_ein(person, adresse)
@@ -400,6 +405,61 @@ def _lies_auszug_ein(person: Person) -> dict[str, str]:
     return {"auszugsdepot": depot, "auszugspapier": papier}
 
 
+def _nutzt_dollarkonto(ich: Person, sparen: str, akte: str) -> None:
+    """Umtausch mit Gebühr, Einkauf und Zahlung auf die Akte in Dollar (E-77). Gebucht wird nur,
+    was die Bank nennt; umgerechnet wird mit 1,1 am Tag der Umsätze und mit 1,2 heute."""
+    k = "/api/konten"
+    dollar = ich.lege_an(f"{k}/bankkonten", art="giro", name="Reisekasse", waehrung="USD")
+    datei = kontoauszug(
+        ("108.90", ERSTE, "Umtausch"),
+        ("-11.00", "Straßencafé Muster", "Kaffee"),
+        ("-22.00", GLAEUBIGER, f"Rate {AKTENZEICHEN}"),
+        saldo="75.90",
+        waehrung="USD",
+    )
+    # In ein Konto in Euro geht die Datei nicht; die Antwort nennt ihre Währung.
+    status, antwort = ich.anfrage(
+        "POST", f"{k}/bankkonten/{sparen}/importe/vorschau", datei, dateiformat="camt053"
+    )
+    gleich((status, antwort.get("waehrungen")), (409, ["USD"]), "Auszug in falscher Währung")
+    ich.tue("POST", f"{k}/bankkonten/{dollar}/importe", datei, dateiformat="camt053")
+    umsatz = {
+        u["betrag"]: u["id"]
+        for u in ich.tue("POST", f"{k}/umsaetze/suche", {"konto_id": dollar})["umsaetze"]
+    }
+    abgang = ich.lege_an(f"{k}/bankkonten/{sparen}/umsaetze", buchungstag=TAG, betrag="-100.00")
+    # 108,90 USD sind 99 Euro, also höchstens 5 % neben den 100 Euro: der einzige Vorschlag.
+    [gegen] = ich.lies(f"{k}/umsaetze/{abgang}/vorschlaege")["umbuchungen"]
+    gleich((gegen["umsatz_id"], gegen["empfohlen"]), (umsatz["108.90"], True), "Umtausch")
+    kategorie = next(x["id"] for x in ich.lies(f"{k}/kategorien") if x["name"] == "Wohnen")
+    ich.tue(
+        "POST",
+        f"{k}/umsaetze/{abgang}/umbuchung",
+        {
+            "gegenumsatz_id": umsatz["108.90"],
+            "gebuehr": {"betrag": "1.00", "kategorie_id": kategorie},
+        },
+    )
+    # Laut Abrechnung 20,15 Euro, zum EZB-Kurs wären es 20.
+    rate = f"{k}/umsaetze/{umsatz['-22.00']}"
+    [vorschlag] = ich.tue("POST", f"{rate}/vorschlaege", {"euro_betrag": "20.15"})["zahlungen"]
+    teil = {"ziel": vorschlag["ziel"], "betrag": "20.15", "buchung_id": None}
+    gleich(vorschlag["ziel"], akte, "Akte zur Zahlung in Dollar")
+    ich.tue(
+        "POST",
+        f"{rate}/verknuepfung",
+        {"quelle": vorschlag["quelle"], "euro_betrag": "20.15", "teile": [teil]},
+    )
+    [konto] = [x for x in ich.lies(f"{k}/bankkonten") if x["id"] == dollar]
+    # 108,90 - 11 - 22 = 75,90 USD, durch 1,2 = 63,25 Euro
+    gleich((konto["stand"], konto["umrechnung"]["betrag"]), ("75.90", "63.25"), "Dollarkonto")
+    # 800 Miete + 1 Gebühr + 11 / 1,1; der Umtausch selbst zählt nicht.
+    monat = ich.lies(f"{k}/monat", stichtag=TAG)
+    gleich((monat["einnahmen"], monat["ausgaben"]), ("2000.00", "811.00"), "Monat mit Dollar")
+    # Für Währungen ohne Kurs der EZB trägt die Person einen ein; nur sie sieht ihn.
+    ich.tue("POST", "/api/wechselkurse/eigene", {"waehrung": "KWD", "tag": TAG, "kurs": "0.3215"})
+
+
 def stand(person: Person) -> dict[str, Any]:
     """Alles, was die Person in den Modulen sieht; zum Vergleich vor und nach einem Schritt."""
     v, f, d = "/api/verbindlichkeiten", "/api/forderungen/forderungen", "/api/depot/depots"
@@ -410,6 +470,7 @@ def stand(person: Person) -> dict[str, Any]:
         "konten": person.lies("/api/konten/bankkonten"),
         "umsaetze": person.tue("POST", "/api/konten/umsaetze/suche", {}),
         "kategorien": person.lies("/api/konten/kategorien"),
+        "wechselkurse": person.lies("/api/wechselkurse"),
         "monat": person.lies("/api/konten/monat", stichtag=TAG),
         "forderungen": [person.lies(f"{f}/{x['id']}") for x in person.lies(f)],
         "depots": [person.lies(f"{d}/{x['id']}") for x in person.lies(d)],
@@ -595,6 +656,14 @@ def haushalt() -> None:
     gleich(ich.lies(f"{k}/vorschlaege"), [], "Offene Vorschläge")
     aus_auszug = _lies_auszug_ein(ich)
     _rufe_dollarkurs_ab(ich, aus_auszug["auszugspapier"])
+    _nutzt_dollarkonto(ich, sparen, akte)
+    # Wie oben, dazu 100 Euro weniger gespart, 63,25 Euro in Dollar und 20,15 auf die Akte gezahlt
+    neu = lage(ich)
+    gleich(
+        (Decimal(neu["Konten"]), Decimal(neu["Verbindlichkeiten"])),
+        (soll["Konten"] - 100 + Decimal("63.25"), soll["Verbindlichkeiten"] + Decimal("20.15")),
+        "Vermögen und Schulden mit Dollar",
+    )
     merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
                   "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
     print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")
@@ -641,7 +710,8 @@ def zweite_person() -> None:
     _sieht_nichts_neues(andere, ids)
     # Liquiditätsstände folgen weiter E-61: außerhalb des getrennten Haushalts sehen sie alle.
     gleich([x["eigen"] for x in andere.lies("/api/liquiditaet/staende")], [False], "Stände")
-    gleich(lage(andere), {"Verbindlichkeiten": "-950.00"}, "Vermögen der zweiten Person")
+    # 1000 - 50 - 20,15
+    gleich(lage(andere), {"Verbindlichkeiten": "-929.85"}, "Vermögen der zweiten Person")
 
     # „Für alle im Haushalt sichtbar“: lesen ja, ändern nein. Das zweite Konto bleibt verborgen.
     [konto] = [x for x in ich.lies("/api/konten/bankkonten") if x["id"] == ids["giro"]]
@@ -684,6 +754,8 @@ def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
     ):
         gleich(person.lies(pfad), [], f"{pfad} für {person.name}")
     gleich(person.lies("/api/depot/kursabruf")["eingeschaltet"], False, "Fremder Kursabruf")
+    kurse = person.lies("/api/wechselkurse")
+    gleich((kurse["zugestimmt"], kurse["eigene"]), (False, []), "Fremde Wechselkurse")
     gleich(person.tue("POST", "/api/konten/umsaetze/suche", {})["anzahl"], 0, "Fremde Umsätze")
     for pfad in (
         f"/api/forderungen/forderungen/{ids['forderung']}",

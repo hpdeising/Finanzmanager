@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Invarianten des Buchungskerns über den ganzen Bestand prüfen (Fachkonzept 4.4, E-44).
 
-Beim Einfügen setzen Trigger diese Regeln durch (Migrationen 0001, 0002). Eine
+Beim Einfügen setzen Trigger diese Regeln durch (Migrationen 0001, 0002, 0056). Eine
 Wiederherstellung spielt die Daten aber vor den Triggern ein (``pg_restore`` legt sie danach
 an), also prüft der Prüflauf sie hier noch einmal mengenweise:
 
 - jede Buchung hat mindestens zwei Postings auf mindestens zwei Konten, die Summe ist null,
-  alle Konten gehören zum Haushalt der Buchung;
+  alle Konten gehören zum Haushalt der Buchung und haben dieselbe Währung (E-77);
 - ein Storno negiert seine Buchung genau, die selbst kein Storno ist, im selben Haushalt,
   mit derselben Wertstellung, stornierbar, und sein Buchungsdatum liegt nicht davor (E-28);
 - keine Buchung liegt in einem Zeitraum, der beim Erfassen schon gesperrt war (E-27).
@@ -33,6 +33,12 @@ _PRUEFUNGEN: Final = {
           JOIN public.posting AS p ON p.buchung_id = b.id
           JOIN public.konto AS k ON k.id = p.konto_id
          WHERE k.haushalt_id <> b.haushalt_id
+    """,
+    "buchung_eine_waehrung": """
+        SELECT p.buchung_id FROM public.posting AS p
+          JOIN public.konto AS k ON k.id = p.konto_id
+         GROUP BY p.buchung_id
+        HAVING count(DISTINCT k.waehrung) > 1
     """,
     "storno_original": """
         SELECT s.id FROM public.buchung AS s

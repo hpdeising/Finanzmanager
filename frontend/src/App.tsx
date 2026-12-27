@@ -9,8 +9,8 @@
 // Import, #/importe/<id> ein Importlauf, #/konten die eigenen Konten, #/konten/umsaetze ihre
 // Umsätze (dahinter optional /<id> für ein Konto), #/konten/auszug/<id> das Einlesen eines
 // Kontoauszugs, #/konten/zuordnen die Vorschläge zum Zuordnen, #/konten/monat die
-// Monatsübersicht, #/konten/kategorien Kategorien und Regeln, #/liquiditaet die Vorschau
-// der Liquidität, #/liquiditaet/posten Einnahmen und Ausgaben, #/liquiditaet/staende die
+// Monatsübersicht, #/konten/kategorien Kategorien und Regeln, #/konten/wechselkurse die
+// Wechselkurse, #/liquiditaet die Vorschau der Liquidität, #/liquiditaet/posten Einnahmen und Ausgaben, #/liquiditaet/staende die
 // Stände, #/forderungen die eigenen Forderungen, #/forderungen/schuldner die Schuldner,
 // #/forderungen/<id> eine Forderung (dahinter optional /rechenweg, /unterlagen, /schreiben),
 // #/depot die eigenen Depots, #/depot/wertpapiere Wertpapiere und Kurse, #/depot/kurse das
@@ -74,6 +74,7 @@ import { Kontoauszug } from "./module/konten/Kontoauszug";
 import { Konten } from "./module/konten/Konten";
 import { Monat } from "./module/konten/Monat";
 import { Umsaetze } from "./module/konten/Umsaetze";
+import { Wechselkurse } from "./module/konten/Wechselkurse";
 import { Zuordnungsvorschlaege } from "./module/konten/Zuordnungsvorschlaege";
 import { Liquiditaet } from "./module/liquiditaet/Liquiditaet";
 import { Postenliste } from "./module/liquiditaet/Postenliste";
@@ -312,6 +313,8 @@ export function App() {
     seite = <Monat />;
   } else if (hash === "#/konten/kategorien") {
     seite = <Kategorien />;
+  } else if (hash === "#/konten/wechselkurse") {
+    seite = <Wechselkurse />;
   } else if (umsaetze) {
     seite = <Umsaetze key={umsaetze[1] ?? "alle"} kontoId={umsaetze[1]} />;
   } else if (auszug?.[1]) {

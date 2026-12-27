@@ -34,7 +34,7 @@ export function KategorieWahl({
     umsatz.kategorien.length > 0
       ? umsatz.kategorien.map((k) => ({
           ziel: k.kategorie_id,
-          betrag: betragZurEingabe(ohneVorzeichen(k.betrag)),
+          betrag: betragZurEingabe(ohneVorzeichen(k.betrag), umsatz.waehrung),
         }))
       : [{ ziel: umsatz.vorschlag?.kategorie_id ?? "", betrag: "" }],
   );
@@ -61,6 +61,7 @@ export function KategorieWahl({
         label="Kategorie"
         werte={werte}
         gesamt={gesamt}
+        waehrung={umsatz.waehrung}
         teile={teile}
         setTeile={setTeile}
       />

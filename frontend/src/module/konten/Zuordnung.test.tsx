@@ -21,6 +21,9 @@ const liste = (umsatz: unknown) => ({
   je_seite: 50,
   eingaenge: "0.00",
   ausgaenge: "-12.50",
+  waehrung: "EUR",
+  umgerechnet: false,
+  ohne_kurs: [],
 });
 const ZAHLUNG = {
   quelle: "verbindlichkeiten.akte",
@@ -35,6 +38,8 @@ const GEGEN = {
   umsatz_id: "88888888-8888-4888-8888-888888888888",
   bankkonto_id: FREMD.id,
   buchungstag: "2026-02-04",
+  betrag: "12.50",
+  waehrung: "EUR",
   empfohlen: true,
 };
 
@@ -139,6 +144,9 @@ describe("Zuordnen", () => {
           verknuepft: [],
           gegenumsatz_id: GEGEN.umsatz_id,
           gegenkonto_id: FREMD.id,
+          euro_betrag: null,
+          ist_umtausch: false,
+          umtausch: null,
         },
       },
       { [`${PFAD}/zuordnung`]: LEER },

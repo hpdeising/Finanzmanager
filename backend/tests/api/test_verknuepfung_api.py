@@ -119,6 +119,9 @@ def test_neue_zahlung_auf_eine_akte(umgebung: Umgebung, client: TestClient) -> N
                 "storniert": False,
             }
         ],
+        "euro_betrag": None,
+        "ist_umtausch": False,
+        "umtausch": None,
         "gegenumsatz_id": None,
         "gegenkonto_id": None,
     }
@@ -249,6 +252,9 @@ def test_umbuchung_ist_weder_einnahme_noch_ausgabe(umgebung: Umgebung, client: T
     assert umsatz(client, ab)["zuordnung"] == {
         "art": "umbuchung",
         "verknuepft": [],
+        "euro_betrag": None,
+        "ist_umtausch": False,
+        "umtausch": None,
         "gegenumsatz_id": zu,
         "gegenkonto_id": sparen,
     }

@@ -20,7 +20,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.kern.geld import speicherbar
+from app.kern.geld import EURO, ist_waehrung, speicherbar
 from app.kern.haushalt import Haushalt
 from app.kern.ledger.fehler import (
     BuchungUnbekanntError,
@@ -160,13 +160,29 @@ def pruefe_buchungsentwurf(
 
 
 def lege_konto_an(
-    session: Session, *, haushalt_id: uuid.UUID, kontoart: Kontoart, rolle: str, bezeichnung: str
+    session: Session,
+    *,
+    haushalt_id: uuid.UUID,
+    kontoart: Kontoart,
+    rolle: str,
+    bezeichnung: str,
+    waehrung: str = EURO,
 ) -> Konto:
-    """Konto anlegen und in die Datenbank schreiben (ohne Commit)."""
+    """Konto anlegen und in die Datenbank schreiben (ohne Commit). Seine Währung steht damit fest
+    (E-77)."""
     pruefe_konto(kontoart, rolle)
+    if not ist_waehrung(waehrung):
+        msg = "Unbekannte Währung; zulässig sind die Kürzel aus kern/geld."
+        raise KontoUngueltigError(msg)
     if session.get(Haushalt, haushalt_id) is None:
         raise HaushaltUnbekanntError(str(haushalt_id))
-    konto = Konto(haushalt_id=haushalt_id, kontoart=kontoart, rolle=rolle, bezeichnung=bezeichnung)
+    konto = Konto(
+        haushalt_id=haushalt_id,
+        kontoart=kontoart,
+        rolle=rolle,
+        waehrung=waehrung,
+        bezeichnung=bezeichnung,
+    )
     session.add(konto)
     session.flush()
     return konto
@@ -217,13 +233,19 @@ def buche_alle(
     if session.get(Haushalt, haushalt_id) is None:
         raise HaushaltUnbekanntError(str(haushalt_id))
     konto_ids = {posting.konto_id for entwurf in entwuerfe for posting in entwurf.postings}
-    haushalte = dict(
-        session.execute(select(Konto.id, Konto.haushalt_id).where(Konto.id.in_(konto_ids))).all()
-    )
-    if fehlend := konto_ids - haushalte.keys():
+    konten = {
+        konto_id: (konto_haushalt, waehrung)
+        for konto_id, konto_haushalt, waehrung in session.execute(
+            select(Konto.id, Konto.haushalt_id, Konto.waehrung).where(Konto.id.in_(konto_ids))
+        )
+    }
+    if fehlend := konto_ids - konten.keys():
         raise KontoUnbekanntError(", ".join(sorted(str(konto_id) for konto_id in fehlend)))
-    if any(konto_haushalt != haushalt_id for konto_haushalt in haushalte.values()):
+    if any(konto_haushalt != haushalt_id for konto_haushalt, _ in konten.values()):
         msg = "Alle Konten einer Buchung gehören zum Haushalt der Buchung."
+        raise BuchungUngueltigError(msg)
+    if any(len({konten[p.konto_id][1] for p in entwurf.postings}) > 1 for entwurf in entwuerfe):
+        msg = "Alle Konten einer Buchung haben dieselbe Währung."
         raise BuchungUngueltigError(msg)
     gesperrt = sperrdaten(session, konto_ids)
     for entwurf in entwuerfe:

@@ -2,28 +2,36 @@
 // Beträge kommen und gehen als Text (CLAUDE.md, Geld). Hier wird nur Text umgeformt; kein Betrag
 // wird zur JavaScript-Zahl. Einzige Rechnung ist `offenerRest` für die Anzeige beim Aufteilen,
 // mit ganzen Zahlen (BigInt) in Zehntausendsteln, also exakt; geprüft wird im Backend.
+import { EURO, nachkommastellen } from "./waehrungen";
 
 const BETRAG = /^(-?)(\d+)(?:\.(\d+))?$/;
 
 /** Geschütztes Leerzeichen: Betrag und Währung bleiben beim Umbruch einer Zeile zusammen. */
 const GESCHUETZT = "\u00a0";
 
-/** "1234.5" → "1.234,50 €"; mehr als zwei Nachkommastellen bleiben erhalten. */
-export const formatiereBetrag = (text: string) => mitEinheit(text, "€");
+/**
+ * "1234.5" → "1.234,50 €"; "1234.00" in Yen → "1.234 JPY". Jede Währung hat ihre Nachkommastellen;
+ * weitere bleiben erhalten, wenn sie nicht null sind.
+ */
+export const formatiereBetrag = (text: string, waehrung: string = EURO) =>
+  mitEinheit(text, waehrung === EURO ? "€" : waehrung, nachkommastellen(waehrung));
 
-/** "1234.5", "USD" → "1.234,50 USD" */
-export const formatiereFremdbetrag = (text: string, waehrung: string) =>
-  mitEinheit(text, waehrung);
+/** Wie `formatiereBetrag`, mit eigenem Text für die Währung: "141,00 GBX (Pence)". */
+export const formatiereFremdbetrag = (text: string, einheit: string) =>
+  mitEinheit(text, einheit, nachkommastellen(einheit));
 
-function mitEinheit(text: string, einheit: string): string {
+const aufStellen = (nachkomma: string, stellen: number) =>
+  nachkomma.replace(/0+$/, "").padEnd(stellen, "0");
+
+function mitEinheit(text: string, einheit: string, stellen: number): string {
   const treffer = BETRAG.exec(text);
   if (treffer === null) {
     return text;
   }
   const [, vorzeichen = "", ganz = "0", nachkomma = ""] = treffer;
   const gruppen = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  const stellen = nachkomma.padEnd(2, "0");
-  return `${vorzeichen === "-" ? "−" : ""}${gruppen},${stellen}${GESCHUETZT}${einheit}`;
+  const rest = aufStellen(nachkomma, stellen);
+  return `${vorzeichen === "-" ? "−" : ""}${gruppen}${rest && `,${rest}`}${GESCHUETZT}${einheit}`;
 }
 
 const EINGABE = /^\d{1,15}(?:,\d{1,4})?$/;
@@ -52,13 +60,14 @@ export function betragMitVorzeichen(eingabe: string): string | null {
 }
 
 /** Betrag der Schnittstelle ins Eingabefeld: "-1234.5" → "−1234,50". */
-export function betragZurEingabe(text: string): string {
+export function betragZurEingabe(text: string, waehrung: string = EURO): string {
   const treffer = BETRAG.exec(text);
   if (treffer === null) {
     return text;
   }
   const [, vorzeichen = "", ganz = "0", nachkomma = ""] = treffer;
-  return `${vorzeichen === "-" ? "−" : ""}${ganz},${nachkomma.padEnd(2, "0")}`;
+  const rest = aufStellen(nachkomma, nachkommastellen(waehrung));
+  return `${vorzeichen === "-" ? "−" : ""}${ganz}${rest && `,${rest}`}`;
 }
 
 /** Zehntausendstel eines Betrags; null, wenn der Text kein Betrag ist. */

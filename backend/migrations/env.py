@@ -35,6 +35,12 @@ from app.kern.sicherung.modelle import (
     Sicherungsschluessel,
     SicherungsstandZeile,
 )
+from app.kern.wechselkurse import (
+    EigenerWechselkurs,
+    WechselkursStandZeile,
+    WechselkursZeile,
+    WechselkursZustimmung,
+)
 from app.module.depot.db import (
     DepotVorgang,
     DepotZeile,
@@ -107,6 +113,10 @@ MODELLE = (
     Sicherungsauftrag,
     Sicherungsschluessel,
     SicherungsstandZeile,
+    WechselkursZeile,
+    WechselkursStandZeile,
+    WechselkursZustimmung,
+    EigenerWechselkurs,
     Glaeubiger,
     Akte,
     AkteKonto,

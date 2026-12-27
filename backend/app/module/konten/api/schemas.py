@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Schemas der Schnittstelle des Moduls Konten (Fachkonzept Kap. 4.5, 8; E-68).
 
-Beträge stehen als Text, nie als JSON-Zahl (CLAUDE.md, Geld); Daten als ``YYYY-MM-DD``.
+Beträge stehen als Text, nie als JSON-Zahl (CLAUDE.md, Geld); Daten als ``YYYY-MM-DD``. Beträge
+eines Kontos stehen in seiner Währung (E-77).
 """
 
 import uuid
@@ -9,8 +10,10 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.kern.geld import EURO
 from app.kern.import_ import Format
 from app.kern.web import Betragstext
+from app.kern.web.typen import Dezimaltext
 from app.module.konten.auszug import Antwort
 from app.module.konten.db import (
     GEGENUEBER_LAENGE,
@@ -30,12 +33,31 @@ _NICHT_LESBAR = "Ein Text lässt sich nicht öffnen; er ist dann null."
 _BETRAG = "Eingang positiv, Ausgang negativ."
 
 
+class EurobetragAusgabe(BaseModel):
+    """Umgerechneter Betrag mit dem Kurs dahinter (Kap. 5.9)."""
+
+    betrag: Betragstext
+    kurs: Dezimaltext = Field(description="Einheiten der Währung je Euro.")
+    tag: date = Field(description="Tag des Kurses; er kann vor dem Stichtag liegen.")
+    eigener: bool = Field(description="Von der Person eingetragen, nicht von der EZB.")
+
+
+class FremdbetragAusgabe(BaseModel):
+    """Was in einer Summe in Euro fehlt, weil es keinen Wechselkurs gibt."""
+
+    waehrung: str
+    betrag: Betragstext
+
+
 class BankkontoEingabe(BaseModel):
     """Alle Angaben eines Kontos. Name, Bank und IBAN werden mit dem DEK verschlüsselt."""
 
     model_config = ConfigDict(extra="forbid")
 
     art: Kontotyp
+    waehrung: str = Field(
+        default=EURO, max_length=10, description="Nach ISO 4217. Nach dem Anlegen steht sie fest."
+    )
     name: str = Field(min_length=1, max_length=NAME_LAENGE)
     bank: str | None = Field(default=None, max_length=NAME_LAENGE)
     iban: str | None = Field(default=None, max_length=50)
@@ -43,7 +65,7 @@ class BankkontoEingabe(BaseModel):
         default=None,
         description=(
             "Stand am Ende des Tages ``bekannt_am``; ein offener Betrag ist negativ. Ohne beide"
-            " beginnt das Konto mit 0,00 € vor dem ersten Umsatz."
+            " beginnt das Konto mit null vor dem ersten Umsatz."
         ),
     )
     bekannt_am: date | None = None
@@ -56,6 +78,7 @@ class BankkontoEingabe(BaseModel):
 class BankkontoAusgabe(BaseModel):
     id: uuid.UUID
     art: Kontotyp
+    waehrung: str
     name: str | None
     bank: str | None
     iban: str | None
@@ -73,6 +96,9 @@ class BankkontoAusgabe(BaseModel):
     geschlossen_am: date | None
     eigen: bool = Field(description="Das Konto gehört der Person; nur dann darf sie es ändern.")
     stand: Betragstext = Field(description="Stand heute; ein offener Betrag ist negativ.")
+    umrechnung: EurobetragAusgabe | None = Field(
+        description="Stand in Euro; null bei einem Konto in Euro und ohne Wechselkurs."
+    )
     moegliche_dubletten: int = Field(description="Umsätze, die noch nicht mitzählen.")
     letzter_umsatz_am: date | None
 
@@ -154,11 +180,27 @@ class VerknuepftAusgabe(BaseModel):
     storniert: bool = Field(description="Im anderen Modul gibt es die Buchung nicht mehr.")
 
 
+class UmtauschAusgabe(BaseModel):
+    abgang: Betragstext = Field(description="Negativ, samt Gebühr.")
+    abgang_waehrung: str
+    zugang: Betragstext
+    zugang_waehrung: str
+    gebuehr: Betragstext | None = Field(description="Positiv, in der Währung des Abgangs.")
+    gebuehr_kategorie: str | None
+
+
 class ZuordnungAusgabe(BaseModel):
     art: Zugehoerigkeit
     verknuepft: list[VerknuepftAusgabe]
+    euro_betrag: Betragstext | None = Field(
+        description="Betrag laut Abrechnung, positiv; nur an einem Umsatz in fremder Währung."
+    )
     gegenumsatz_id: uuid.UUID | None
     gegenkonto_id: uuid.UUID | None
+    ist_umtausch: bool = Field(description="Umbuchung zwischen zwei Währungen.")
+    umtausch: UmtauschAusgabe | None = Field(
+        description="Beide Seiten; nur, wenn die Person beide Konten sieht."
+    )
 
 
 class GleicherUmsatz(BaseModel):
@@ -179,6 +221,10 @@ class UmsatzAusgabe(BaseModel):
     buchungstag: date
     valuta: date | None
     betrag: Betragstext = Field(description=_BETRAG)
+    waehrung: str
+    umrechnung: EurobetragAusgabe | None = Field(
+        description="Zum Kurs des Buchungstags; null bei einem Konto in Euro und ohne Kurs."
+    )
     gegenueber: str | None
     gegen_iban: str | None
     verwendungszweck: str | None
@@ -197,14 +243,24 @@ class UmsatzAusgabe(BaseModel):
     gleicht: GleicherUmsatz | None = Field(description="Nur an Dubletten.")
 
 
+class OhneKursAusgabe(BaseModel):
+    waehrung: str
+    eingaenge: Betragstext
+    ausgaenge: Betragstext = Field(description="Negativ.")
+
+
 class UmsatzlisteAusgabe(BaseModel):
-    """Eine Seite der Umsätze. Die Summen gelten für alle gebuchten Umsätze der Auswahl."""
+    """Eine Seite der Umsätze. Die Summen gelten für alle gebuchten Umsätze der Auswahl, bei einem
+    gewählten Konto in dessen Währung, sonst in Euro."""
 
     umsaetze: list[UmsatzAusgabe]
     anzahl: int
     je_seite: int
+    waehrung: str = Field(description="Währung der Summen.")
     eingaenge: Betragstext
     ausgaenge: Betragstext = Field(description="Negativ.")
+    umgerechnet: bool = Field(description="In den Summen stecken umgerechnete Beträge.")
+    ohne_kurs: list[OhneKursAusgabe] = Field(description="Was in den Summen fehlt.")
 
 
 class KontoimportAusgabe(BaseModel):
@@ -249,6 +305,13 @@ class TagesfrageAusgabe(BaseModel):
     antwort: Antwort
 
 
+class WaehrungPasstNicht(BaseModel):
+    """Die Datei nennt eine andere Währung als die des Kontos oder mehrere (Kap. 8, E-77)."""
+
+    detail: str
+    waehrungen: list[str] = Field(description="Währungen der Datei.")
+
+
 class AbweichungAusgabe(BaseModel):
     """Erster Tag, an dem ein Saldo der Datei nicht zum berechneten Stand passt."""
 
@@ -262,6 +325,8 @@ class AbweichungAusgabe(BaseModel):
 
 class ImportvorschauAusgabe(BaseModel):
     """Was das Einlesen dieser Datei ändern würde; gespeichert ist nichts (Kap. 8, E-76)."""
+
+    waehrung: str = Field(description="Währung des Kontos und aller Beträge hier.")
 
     zeilen: int
     moegliche_dubletten: int
@@ -384,6 +449,9 @@ class MonatszeileAusgabe(BaseModel):
     betrag: Betragstext = Field(description="Positiv, auch bei Ausgaben.")
     vormonat: Betragstext
     budget: BudgetstandAusgabe | None
+    umgerechnet: bool
+    ohne_kurs: list[FremdbetragAusgabe] = Field(description="Was im Betrag fehlt, positiv.")
+    vormonat_unvollstaendig: bool
 
 
 class HerkunftszeileAusgabe(BaseModel):
@@ -397,7 +465,7 @@ class HerkunftszeileAusgabe(BaseModel):
 
 
 class MonatsuebersichtAusgabe(BaseModel):
-    """``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``verknuepft``."""
+    """``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``verknuepft``, alles in Euro."""
 
     monat: date
     zeilen: list[MonatszeileAusgabe]
@@ -405,6 +473,9 @@ class MonatsuebersichtAusgabe(BaseModel):
     ausgaben: Betragstext
     einnahmen_vormonat: Betragstext
     ausgaben_vormonat: Betragstext
+    umgerechnet: bool
+    unvollstaendig: bool = Field(description="In einer Zeile fehlt ein Betrag ohne Wechselkurs.")
+    vormonat_unvollstaendig: bool
     verknuepft: list[HerkunftszeileAusgabe]
 
 
@@ -415,6 +486,8 @@ class GegenumsatzAusgabe(BaseModel):
     umsatz_id: uuid.UUID
     bankkonto_id: uuid.UUID
     buchungstag: date
+    betrag: Betragstext = Field(description=_BETRAG)
+    waehrung: str
     empfohlen: bool
 
 
@@ -453,11 +526,19 @@ class ZuordnungsvorschlaegeAusgabe(BaseModel):
     ziele: list[QuellenzieleAusgabe] = Field(description="Alles, was von Hand wählbar ist.")
 
 
+class Vorschlagssuche(BaseModel):
+    """Bei einem Umsatz in fremder Währung der Betrag laut Abrechnung."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    euro_betrag: Betragstext = Field(description="Positiv.")
+
+
 class VerknuepfungsteilEingabe(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ziel: str = Field(min_length=1, max_length=100)
-    betrag: Betragstext = Field(description="Positiv; zusammen der Betrag des Umsatzes.")
+    betrag: Betragstext = Field(description="In Euro, positiv; zusammen der Betrag des Umsatzes.")
     buchung_id: uuid.UUID | None = None
 
 
@@ -467,10 +548,40 @@ class VerknuepfungEingabe(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     quelle: str = Field(min_length=1, max_length=100)
+    euro_betrag: Betragstext | None = Field(
+        default=None,
+        description="Betrag laut Abrechnung, positiv; bei einem Umsatz in fremder Währung Pflicht.",
+    )
     teile: list[VerknuepfungsteilEingabe] = Field(min_length=1, max_length=50)
+
+
+class GebuehrEingabe(BaseModel):
+    """Gebühr eines Umtauschs in der Währung des Abgangs, in dessen Betrag sie enthalten ist."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    betrag: Betragstext = Field(description="Positiv.")
+    kategorie_id: uuid.UUID = Field(description="Eigene Kategorie für Ausgaben.")
 
 
 class UmbuchungEingabe(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     gegenumsatz_id: uuid.UUID
+    gebuehr: GebuehrEingabe | None = Field(default=None, description="Nur bei einem Umtausch.")
+
+
+# --- Wechselkurse -----------------------------------------------------------------------------
+
+
+class WechselkursabrufEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    von_selbst: bool = Field(
+        description="Beim Öffnen: höchstens einmal am Tag je Installation. Sonst auf Knopfdruck."
+    )
+
+
+class WechselkursabrufAusgabe(BaseModel):
+    neu: bool = Field(description="Es sind Kurse dazugekommen; Beträge in Euro neu lesen.")
+    meldung: str | None = Field(description="Warum das Laden nicht gelang.")

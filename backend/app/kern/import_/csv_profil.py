@@ -13,6 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from app.kern.geld import betrag as kanonischer_betrag
+from app.kern.geld import ist_waehrung
 from app.kern.import_.umsatz import ImportUngueltigError, Richtung, Umsatz, iban_normiert
 
 
@@ -30,6 +31,8 @@ class CsvProfil:
     spalte_gegen_iban: str | None = None
     spalte_saldo: str | None = None
     """Stand des Kontos nach jedem Umsatz (E-76)."""
+    spalte_waehrung: str | None = None
+    """Kürzel der Währung nach ISO 4217 in jeder Zeile (E-77)."""
     trennzeichen: str = ";"
     kodierung: str = "utf-8"
     datumsformat: str = "%d.%m.%Y"
@@ -54,6 +57,7 @@ class CsvProfil:
             self.spalte_gegen_name,
             self.spalte_gegen_iban,
             self.spalte_saldo,
+            self.spalte_waehrung,
         )
         return pflicht + tuple(s for s in optional if s)
 
@@ -119,7 +123,27 @@ def _umsatz(zeile: dict[str, str | None], profil: CsvProfil, nummer: int) -> Ums
         gegen_iban=iban_normiert(wert(profil.spalte_gegen_iban)),
         verwendungszweck=zweck,
         saldo=_saldo(wert(profil.spalte_saldo), profil, nummer),
+        waehrung=(
+            _waehrung(wert(profil.spalte_waehrung), profil.spalte_waehrung, nummer)
+            if profil.spalte_waehrung
+            else None
+        ),
     )
+
+
+def _waehrung(text: str, spalte: str, nummer: int) -> str:
+    """Kürzel aus der Zelle, auch klein geschrieben."""
+    kuerzel = text.upper()
+    if not text:
+        msg = f"Zeile {nummer}: In der Spalte „{spalte}“ fehlt die Währung."
+        raise ImportUngueltigError(msg)
+    if not ist_waehrung(kuerzel):
+        msg = (
+            f"Zeile {nummer}: In der Spalte „{spalte}“ steht kein Kürzel einer Währung wie EUR"
+            " oder USD."
+        )
+        raise ImportUngueltigError(msg)
+    return kuerzel
 
 
 def _datum(text: str, profil: CsvProfil, nummer: int, feld: str) -> date:

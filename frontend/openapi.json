@@ -2261,11 +2261,27 @@
             "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Stand",
             "type": "string"
+          },
+          "umrechnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EurobetragAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stand in Euro; null bei einem Konto in Euro und ohne Wechselkurs."
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "art",
+          "waehrung",
           "name",
           "bank",
           "iban",
@@ -2279,6 +2295,7 @@
           "geschlossen_am",
           "eigen",
           "stand",
+          "umrechnung",
           "moegliche_dubletten",
           "letzter_umsatz_am"
         ],
@@ -2329,7 +2346,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stand am Ende des Tages ``bekannt_am``; ein offener Betrag ist negativ. Ohne beide beginnt das Konto mit 0,00 € vor dem ersten Umsatz.",
+            "description": "Stand am Ende des Tages ``bekannt_am``; ein offener Betrag ist negativ. Ohne beide beginnt das Konto mit null vor dem ersten Umsatz.",
             "title": "Bekannter Stand"
           },
           "geschlossen_am": {
@@ -2367,6 +2384,13 @@
             "description": "Für alle im Haushalt sichtbar; ändern darf nur der Eigentümer.",
             "title": "Sichtbar",
             "type": "boolean"
+          },
+          "waehrung": {
+            "default": "EUR",
+            "description": "Nach ISO 4217. Nach dem Anlegen steht sie fest.",
+            "maxLength": 10,
+            "title": "Waehrung",
+            "type": "string"
           }
         },
         "required": [
@@ -3604,6 +3628,18 @@
             ],
             "title": "Spalte Valuta"
           },
+          "spalte_waehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kürzel der Währung wie EUR oder USD (E-77).",
+            "title": "Spalte Waehrung"
+          },
           "spalten_verwendungszweck": {
             "items": {
               "type": "string"
@@ -3729,6 +3765,18 @@
               }
             ],
             "title": "Spalte Valuta"
+          },
+          "spalte_waehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kürzel der Währung wie EUR oder USD (E-77).",
+            "title": "Spalte Waehrung"
           },
           "spalten_verwendungszweck": {
             "items": {
@@ -5067,6 +5115,72 @@
         "title": "Dublettenentscheidung",
         "type": "object"
       },
+      "EigenerKursAusgabe": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kurs": {
+            "description": "Einheiten der Währung je Euro.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurs",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "waehrung",
+          "tag",
+          "kurs"
+        ],
+        "title": "EigenerKursAusgabe",
+        "type": "object"
+      },
+      "EigenerKursEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "kurs": {
+            "description": "Einheiten der Währung je Euro.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurs",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          },
+          "waehrung": {
+            "maxLength": 10,
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "waehrung",
+          "tag",
+          "kurs"
+        ],
+        "title": "EigenerKursEingabe",
+        "type": "object"
+      },
       "EinladungAusgabe": {
         "properties": {
           "angelegt_am": {
@@ -5878,6 +5992,47 @@
         ],
         "title": "Erledigung",
         "type": "string"
+      },
+      "EurobetragAusgabe": {
+        "description": "Umgerechneter Betrag mit dem Kurs dahinter (Kap. 5.9).",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "eigener": {
+            "description": "Von der Person eingetragen, nicht von der EZB.",
+            "title": "Eigener",
+            "type": "boolean"
+          },
+          "kurs": {
+            "description": "Einheiten der Währung je Euro.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurs",
+            "type": "string"
+          },
+          "tag": {
+            "description": "Tag des Kurses; er kann vor dem Stichtag liegen.",
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "betrag",
+          "kurs",
+          "tag",
+          "eigener"
+        ],
+        "title": "EurobetragAusgabe",
+        "type": "object"
       },
       "Fehlangabe": {
         "description": "Eine Angabe, die einer übernommenen Akte fehlt (E-65).",
@@ -7922,6 +8077,29 @@
         "title": "FreigabeEingabe",
         "type": "object"
       },
+      "FremdbetragAusgabe": {
+        "description": "Was in einer Summe in Euro fehlt, weil es keinen Wechselkurs gibt.",
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "waehrung",
+          "betrag"
+        ],
+        "title": "FremdbetragAusgabe",
+        "type": "object"
+      },
       "FristAusgabe": {
         "properties": {
           "art": {
@@ -8052,11 +8230,47 @@
         "title": "Fristart",
         "type": "string"
       },
+      "GebuehrEingabe": {
+        "additionalProperties": false,
+        "description": "Gebühr eines Umtauschs in der Währung des Abgangs, in dessen Betrag sie enthalten ist.",
+        "properties": {
+          "betrag": {
+            "description": "Positiv.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "kategorie_id": {
+            "description": "Eigene Kategorie für Ausgaben.",
+            "format": "uuid",
+            "title": "Kategorie Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "betrag",
+          "kategorie_id"
+        ],
+        "title": "GebuehrEingabe",
+        "type": "object"
+      },
       "GegenumsatzAusgabe": {
         "properties": {
           "bankkonto_id": {
             "format": "uuid",
             "title": "Bankkonto Id",
+            "type": "string"
+          },
+          "betrag": {
+            "description": "Eingang positiv, Ausgang negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
             "type": "string"
           },
           "buchungstag": {
@@ -8072,12 +8286,18 @@
             "format": "uuid",
             "title": "Umsatz Id",
             "type": "string"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
           }
         },
         "required": [
           "umsatz_id",
           "bankkonto_id",
           "buchungstag",
+          "betrag",
+          "waehrung",
           "empfohlen"
         ],
         "title": "GegenumsatzAusgabe",
@@ -8086,12 +8306,20 @@
       "GeldbestandAusgabe": {
         "properties": {
           "betrag": {
-            "examples": [
-              "125.30"
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "pattern": "^-?\\d+(\\.\\d+)?$",
-            "title": "Betrag",
-            "type": "string"
+            "description": "In Euro. Ohne Wechselkurs null; der Bestand ist dann nicht wählbar.",
+            "title": "Betrag"
           },
           "bezeichnung": {
             "title": "Bezeichnung",
@@ -8822,12 +9050,18 @@
           "vorher": {
             "$ref": "#/components/schemas/LagebildAusgabe"
           },
+          "waehrung": {
+            "description": "Währung des Kontos und aller Beträge hier.",
+            "title": "Waehrung",
+            "type": "string"
+          },
           "zeilen": {
             "title": "Zeilen",
             "type": "integer"
           }
         },
         "required": [
+          "waehrung",
           "zeilen",
           "moegliche_dubletten",
           "von",
@@ -10765,7 +10999,7 @@
         "type": "object"
       },
       "MonatsuebersichtAusgabe": {
-        "description": "``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``verknuepft``.",
+        "description": "``einnahmen`` und ``ausgaben`` ohne Umbuchungen und ohne ``verknuepft``, alles in Euro.",
         "properties": {
           "ausgaben": {
             "examples": [
@@ -10804,12 +11038,25 @@
             "title": "Monat",
             "type": "string"
           },
+          "umgerechnet": {
+            "title": "Umgerechnet",
+            "type": "boolean"
+          },
+          "unvollstaendig": {
+            "description": "In einer Zeile fehlt ein Betrag ohne Wechselkurs.",
+            "title": "Unvollstaendig",
+            "type": "boolean"
+          },
           "verknuepft": {
             "items": {
               "$ref": "#/components/schemas/HerkunftszeileAusgabe"
             },
             "title": "Verknuepft",
             "type": "array"
+          },
+          "vormonat_unvollstaendig": {
+            "title": "Vormonat Unvollstaendig",
+            "type": "boolean"
           },
           "zeilen": {
             "items": {
@@ -10826,6 +11073,9 @@
           "ausgaben",
           "einnahmen_vormonat",
           "ausgaben_vormonat",
+          "umgerechnet",
+          "unvollstaendig",
+          "vormonat_unvollstaendig",
           "verknuepft"
         ],
         "title": "MonatsuebersichtAusgabe",
@@ -10876,8 +11126,20 @@
             ],
             "title": "Name"
           },
+          "ohne_kurs": {
+            "description": "Was im Betrag fehlt, positiv.",
+            "items": {
+              "$ref": "#/components/schemas/FremdbetragAusgabe"
+            },
+            "title": "Ohne Kurs",
+            "type": "array"
+          },
           "richtung": {
             "$ref": "#/components/schemas/Kategorierichtung"
+          },
+          "umgerechnet": {
+            "title": "Umgerechnet",
+            "type": "boolean"
           },
           "vormonat": {
             "examples": [
@@ -10886,6 +11148,10 @@
             "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Vormonat",
             "type": "string"
+          },
+          "vormonat_unvollstaendig": {
+            "title": "Vormonat Unvollstaendig",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10894,7 +11160,10 @@
           "richtung",
           "betrag",
           "vormonat",
-          "budget"
+          "budget",
+          "umgerechnet",
+          "ohne_kurs",
+          "vormonat_unvollstaendig"
         ],
         "title": "MonatszeileAusgabe",
         "type": "object"
@@ -11262,6 +11531,38 @@
           "inhalt"
         ],
         "title": "OffenerVorschlagAusgabe",
+        "type": "object"
+      },
+      "OhneKursAusgabe": {
+        "properties": {
+          "ausgaenge": {
+            "description": "Negativ.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ausgaenge",
+            "type": "string"
+          },
+          "eingaenge": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Eingaenge",
+            "type": "string"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "waehrung",
+          "eingaenge",
+          "ausgaenge"
+        ],
+        "title": "OhneKursAusgabe",
         "type": "object"
       },
       "Parameter": {
@@ -13795,6 +14096,17 @@
       "UmbuchungEingabe": {
         "additionalProperties": false,
         "properties": {
+          "gebuehr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GebuehrEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei einem Umtausch."
+          },
           "gegenumsatz_id": {
             "format": "uuid",
             "title": "Gegenumsatz Id",
@@ -13947,6 +14259,17 @@
           "stand": {
             "$ref": "#/components/schemas/Umsatzstand"
           },
+          "umrechnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EurobetragAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zum Kurs des Buchungstags; null bei einem Konto in Euro und ohne Kurs."
+          },
           "valuta": {
             "anyOf": [
               {
@@ -13981,6 +14304,10 @@
             ],
             "description": "Kategorie nach den Regeln der Person; nur ohne eigene Kategorie."
           },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          },
           "zuordnung": {
             "anyOf": [
               {
@@ -13999,6 +14326,8 @@
           "buchungstag",
           "valuta",
           "betrag",
+          "waehrung",
+          "umrechnung",
           "gegenueber",
           "gegen_iban",
           "verwendungszweck",
@@ -14143,7 +14472,7 @@
         "type": "object"
       },
       "UmsatzlisteAusgabe": {
-        "description": "Eine Seite der Umsätze. Die Summen gelten für alle gebuchten Umsätze der Auswahl.",
+        "description": "Eine Seite der Umsätze. Die Summen gelten für alle gebuchten Umsätze der Auswahl, bei einem\ngewählten Konto in dessen Währung, sonst in Euro.",
         "properties": {
           "anzahl": {
             "title": "Anzahl",
@@ -14170,20 +14499,41 @@
             "title": "Je Seite",
             "type": "integer"
           },
+          "ohne_kurs": {
+            "description": "Was in den Summen fehlt.",
+            "items": {
+              "$ref": "#/components/schemas/OhneKursAusgabe"
+            },
+            "title": "Ohne Kurs",
+            "type": "array"
+          },
+          "umgerechnet": {
+            "description": "In den Summen stecken umgerechnete Beträge.",
+            "title": "Umgerechnet",
+            "type": "boolean"
+          },
           "umsaetze": {
             "items": {
               "$ref": "#/components/schemas/UmsatzAusgabe"
             },
             "title": "Umsaetze",
             "type": "array"
+          },
+          "waehrung": {
+            "description": "Währung der Summen.",
+            "title": "Waehrung",
+            "type": "string"
           }
         },
         "required": [
           "umsaetze",
           "anzahl",
           "je_seite",
+          "waehrung",
           "eingaenge",
-          "ausgaenge"
+          "ausgaenge",
+          "umgerechnet",
+          "ohne_kurs"
         ],
         "title": "UmsatzlisteAusgabe",
         "type": "object"
@@ -14370,6 +14720,72 @@
           "betrag"
         ],
         "title": "UmsatzteilEingabe",
+        "type": "object"
+      },
+      "UmtauschAusgabe": {
+        "properties": {
+          "abgang": {
+            "description": "Negativ, samt Gebühr.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Abgang",
+            "type": "string"
+          },
+          "abgang_waehrung": {
+            "title": "Abgang Waehrung",
+            "type": "string"
+          },
+          "gebuehr": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Positiv, in der Währung des Abgangs.",
+            "title": "Gebuehr"
+          },
+          "gebuehr_kategorie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gebuehr Kategorie"
+          },
+          "zugang": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Zugang",
+            "type": "string"
+          },
+          "zugang_waehrung": {
+            "title": "Zugang Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "abgang",
+          "abgang_waehrung",
+          "zugang",
+          "zugang_waehrung",
+          "gebuehr",
+          "gebuehr_kategorie"
+        ],
+        "title": "UmtauschAusgabe",
         "type": "object"
       },
       "UnbekannteArtAusgabe": {
@@ -14712,6 +15128,22 @@
         "additionalProperties": false,
         "description": "Umsatz Zahlungen eines anderen Moduls zuordnen; ohne ``buchung_id`` entsteht sie dort.",
         "properties": {
+          "euro_betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Betrag laut Abrechnung, positiv; bei einem Umsatz in fremder Währung Pflicht.",
+            "title": "Euro Betrag"
+          },
           "quelle": {
             "maxLength": 100,
             "minLength": 1,
@@ -14739,7 +15171,7 @@
         "additionalProperties": false,
         "properties": {
           "betrag": {
-            "description": "Positiv; zusammen der Betrag des Umsatzes.",
+            "description": "In Euro, positiv; zusammen der Betrag des Umsatzes.",
             "examples": [
               "125.30"
             ],
@@ -15486,6 +15918,11 @@
       "VorschauAusgabe": {
         "description": "Die Vorschau über den Rest des Monats und zwölf volle Monate mit ihrem Rechenweg.",
         "properties": {
+          "bestaende_ohne_kurs": {
+            "description": "Gewählte Konten, die ohne Wechselkurs nicht mitzählen.",
+            "title": "Bestaende Ohne Kurs",
+            "type": "integer"
+          },
           "doppelungen": {
             "items": {
               "$ref": "#/components/schemas/DoppelungAusgabe"
@@ -15583,6 +16020,7 @@
           "startbestand",
           "ohne_startbestand",
           "fehlende_bestaende",
+          "bestaende_ohne_kurs",
           "puffer",
           "frei_je_monat",
           "niedrigster",
@@ -15629,6 +16067,133 @@
           "treffer"
         ],
         "title": "VorschlagAusgabe",
+        "type": "object"
+      },
+      "Vorschlagssuche": {
+        "additionalProperties": false,
+        "description": "Bei einem Umsatz in fremder Währung der Betrag laut Abrechnung.",
+        "properties": {
+          "euro_betrag": {
+            "description": "Positiv.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Euro Betrag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "euro_betrag"
+        ],
+        "title": "Vorschlagssuche",
+        "type": "object"
+      },
+      "WaehrungPasstNicht": {
+        "description": "Die Datei nennt eine andere Währung als die des Kontos oder mehrere (Kap. 8, E-77).",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "waehrungen": {
+            "description": "Währungen der Datei.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Waehrungen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "detail",
+          "waehrungen"
+        ],
+        "title": "WaehrungPasstNicht",
+        "type": "object"
+      },
+      "WechselkursabrufAusgabe": {
+        "properties": {
+          "meldung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Warum das Laden nicht gelang.",
+            "title": "Meldung"
+          },
+          "neu": {
+            "description": "Es sind Kurse dazugekommen; Beträge in Euro neu lesen.",
+            "title": "Neu",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "neu",
+          "meldung"
+        ],
+        "title": "WechselkursabrufAusgabe",
+        "type": "object"
+      },
+      "WechselkursabrufEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "von_selbst": {
+            "description": "Beim Öffnen: höchstens einmal am Tag je Installation. Sonst auf Knopfdruck.",
+            "title": "Von Selbst",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "von_selbst"
+        ],
+        "title": "WechselkursabrufEingabe",
+        "type": "object"
+      },
+      "WechselkurseAusgabe": {
+        "properties": {
+          "adresse": {
+            "description": "Woher die Referenzkurse kommen.",
+            "title": "Adresse",
+            "type": "string"
+          },
+          "bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Letzter geladener Tag; fehlt vor dem ersten Laden.",
+            "title": "Bis"
+          },
+          "eigene": {
+            "items": {
+              "$ref": "#/components/schemas/EigenerKursAusgabe"
+            },
+            "title": "Eigene",
+            "type": "array"
+          },
+          "zugestimmt": {
+            "description": "Ob das Programm für dich dort laden darf.",
+            "title": "Zugestimmt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "adresse",
+          "zugestimmt",
+          "bis",
+          "eigene"
+        ],
+        "title": "WechselkurseAusgabe",
         "type": "object"
       },
       "Werktagswahl": {
@@ -16491,6 +17056,22 @@
           "art": {
             "$ref": "#/components/schemas/Zugehoerigkeit"
           },
+          "euro_betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Betrag laut Abrechnung, positiv; nur an einem Umsatz in fremder Währung.",
+            "title": "Euro Betrag"
+          },
           "gegenkonto_id": {
             "anyOf": [
               {
@@ -16515,6 +17096,22 @@
             ],
             "title": "Gegenumsatz Id"
           },
+          "ist_umtausch": {
+            "description": "Umbuchung zwischen zwei Währungen.",
+            "title": "Ist Umtausch",
+            "type": "boolean"
+          },
+          "umtausch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UmtauschAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Beide Seiten; nur, wenn die Person beide Konten sieht."
+          },
           "verknuepft": {
             "items": {
               "$ref": "#/components/schemas/VerknuepftAusgabe"
@@ -16526,8 +17123,11 @@
         "required": [
           "art",
           "verknuepft",
+          "euro_betrag",
           "gegenumsatz_id",
-          "gegenkonto_id"
+          "gegenkonto_id",
+          "ist_umtausch",
+          "umtausch"
         ],
         "title": "ZuordnungAusgabe",
         "type": "object"
@@ -17932,28 +18532,6 @@
           }
         },
         "summary": "Teste Kurs",
-        "tags": [
-          "depot"
-        ]
-      }
-    },
-    "/api/depot/kursabruf/wechselkurse": {
-      "put": {
-        "description": "Dem Laden der Wechselkurse bei der EZB zustimmen, nach dem Hinweis, was sie erfährt.",
-        "operationId": "stimme_wechselkursen_zu_api_depot_kursabruf_wechselkurse_put",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KursabrufAusgabe"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Stimme Wechselkursen Zu",
         "tags": [
           "depot"
         ]
@@ -20757,7 +21335,7 @@
     },
     "/api/konten/bankkonten/{konto_id}/importe/vorschau": {
       "post": {
-        "description": "Was das Einlesen ändern würde: Zeitraum, Beginn, Anfangsbestand, Stand heute und der\nVergleich mit den Salden der Datei. Gespeichert wird nichts.",
+        "description": "Was das Einlesen ändern würde: Zeitraum, Beginn, Anfangsbestand, Stand heute und der\nVergleich mit den Salden der Datei. Gespeichert wird nichts.\n\nPasst die Währung der Datei nicht, nennt die Antwort sie, damit die Oberfläche ein Konto in\ndieser Währung anbieten kann.",
         "operationId": "zeige_importvorschau_api_konten_bankkonten__konto_id__importe_vorschau_post",
         "parameters": [
           {
@@ -20850,6 +21428,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaehrungPasstNicht"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -21819,7 +22407,7 @@
     },
     "/api/konten/umsaetze/{umsatz_id}/umbuchung": {
       "post": {
-        "description": "Zwei eigene Umsätze bestätigt als Umbuchung verknüpfen.",
+        "description": "Zwei eigene Umsätze bestätigt als Umbuchung verknüpfen, bei verschiedenen Währungen als\nUmtausch.",
         "operationId": "bilde_eine_umbuchung_api_konten_umsaetze__umsatz_id__umbuchung_post",
         "parameters": [
           {
@@ -21953,6 +22541,58 @@
         "tags": [
           "konten"
         ]
+      },
+      "post": {
+        "description": "Vorschläge zu einem Umsatz in fremder Währung mit dem Betrag laut Abrechnung. Er steht im\nKörper, weil Beträge nicht in Protokolle gehören.",
+        "operationId": "lies_vorschlaege_mit_euro_betrag_api_konten_umsaetze__umsatz_id__vorschlaege_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "umsatz_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Umsatz Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Vorschlagssuche"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZuordnungsvorschlaegeAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Vorschlaege Mit Euro Betrag",
+        "tags": [
+          "konten"
+        ]
       }
     },
     "/api/konten/umsaetze/{umsatz_id}/zuordnung": {
@@ -22013,6 +22653,48 @@
           }
         },
         "summary": "Liste Vorschlaege",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/wechselkurse/abruf": {
+      "post": {
+        "description": "Fehlende Kurse vom ältesten Umsatz in fremder Währung bis heute laden.",
+        "operationId": "lade_wechselkurse_api_konten_wechselkurse_abruf_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechselkursabrufEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WechselkursabrufAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lade Wechselkurse",
         "tags": [
           "konten"
         ]
@@ -27505,6 +28187,155 @@
         "summary": "Lies Vermoegen",
         "tags": [
           "dashboard"
+        ]
+      }
+    },
+    "/api/wechselkurse": {
+      "get": {
+        "description": "Eigene Zustimmung, eigene Kurse und wie weit die Kurse der EZB reichen.",
+        "operationId": "lies_wechselkurse_api_wechselkurse_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WechselkurseAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Wechselkurse",
+        "tags": [
+          "wechselkurse"
+        ]
+      }
+    },
+    "/api/wechselkurse/eigene": {
+      "post": {
+        "description": "Eigener Kurs für einen Tag ohne Kurs der EZB; ein Kurs vom selben Tag wird ersetzt.",
+        "operationId": "trage_kurs_ein_api_wechselkurse_eigene_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EigenerKursEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WechselkurseAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trage Kurs Ein",
+        "tags": [
+          "wechselkurse"
+        ]
+      }
+    },
+    "/api/wechselkurse/eigene/{kurs_id}": {
+      "delete": {
+        "operationId": "loesche_kurs_api_wechselkurse_eigene__kurs_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kurs_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Kurs Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WechselkurseAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Kurs",
+        "tags": [
+          "wechselkurse"
+        ]
+      }
+    },
+    "/api/wechselkurse/zustimmung": {
+      "delete": {
+        "description": "Ab sofort nichts mehr bei der EZB laden; vorhandene Kurse gelten weiter.",
+        "operationId": "nimm_zustimmung_zurueck_api_wechselkurse_zustimmung_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WechselkurseAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Nimm Zustimmung Zurueck",
+        "tags": [
+          "wechselkurse"
+        ]
+      },
+      "put": {
+        "description": "Dem Laden bei der EZB zustimmen, nach dem Hinweis, was sie erfährt; gilt für alle Module.",
+        "operationId": "stimme_wechselkursen_zu_api_wechselkurse_zustimmung_put",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WechselkurseAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stimme Wechselkursen Zu",
+        "tags": [
+          "wechselkurse"
         ]
       }
     },

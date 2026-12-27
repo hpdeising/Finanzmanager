@@ -211,7 +211,7 @@ describe("Fremde Währung", () => {
     const antworten: Record<string, unknown> = {
       [K]: AN,
       [`${K}/test`]: { ...IN_DOLLAR, ...ohne },
-      [`PUT ${K}/wechselkurse`]: { ...AN, ezb_zugestimmt: true },
+      "PUT /api/wechselkurse/zustimmung": {},
       [pfad]: {},
     };
     const attrappe = bildeApiNach(antworten);
@@ -219,9 +219,9 @@ describe("Fremde Währung", () => {
     await klicke("Zuordnen");
     setze("Kennung bei der Quelle", "TESTW.YY");
     await klicke("Kurs testen");
-    const hinweis = await screen.findByRole("note", { name: "Kurse in fremder Währung umrechnen" });
+    const hinweis = await screen.findByRole("note", { name: "Fremde Währungen in Euro umrechnen" });
     expect(hinweis.textContent).toContain("https://ezb.example/kurse/");
-    expect(hinweis.textContent).toContain("nur deine IP-Adresse, keine Wertpapiere");
+    expect(hinweis.textContent).toContain("nur deine IP-Adresse, keine Konten, keine Wertpapiere");
     const speichern = () =>
       screen.getByRole<HTMLButtonElement>("button", { name: "Zuordnung speichern" });
     expect(speichern().disabled).toBe(true);
@@ -234,7 +234,7 @@ describe("Fremde Währung", () => {
     );
     expect(screen.getByText("1 € = 1,25 USD")).toBeTruthy();
     expect(screen.getByText(/leicht von der App deiner Bank abweichen/)).toBeTruthy();
-    expect(screen.queryByRole("note", { name: "Kurse in fremder Währung umrechnen" })).toBeNull();
+    expect(screen.queryByRole("note", { name: "Fremde Währungen in Euro umrechnen" })).toBeNull();
     fireEvent.click(speichern());
     expect(await gesendet(attrappe, "PUT", pfad)).toMatchObject({
       kennung: "TESTW.YY",

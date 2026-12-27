@@ -106,9 +106,28 @@ def test_ohne_valuta() -> None:
     assert umsatz.valuta is None
 
 
-def test_nur_euro() -> None:
-    with pytest.raises(ImportUngueltigError, match="EUR"):
-        lies_camt053(auszug(eintrag()).replace(b'Ccy="EUR"', b'Ccy="USD"'))
+@pytest.mark.parametrize(
+    ("kuerzel", "betrag"), [("USD", "1.50"), ("JPY", "1500"), ("KWD", "1.250")]
+)
+def test_jede_waehrung(kuerzel: str, betrag: str) -> None:
+    datei = auszug(eintrag(betrag=betrag)).replace(b'Ccy="EUR"', f'Ccy="{kuerzel}"'.encode())
+    (umsatz,) = lies_camt053(datei)
+    assert (umsatz.waehrung, umsatz.betrag) == (kuerzel, Decimal(betrag))
+
+
+@pytest.mark.parametrize("statt", ['Ccy="XQZ"', 'Ccy="usd"', ""])
+def test_unbekannte_waehrung(statt: str) -> None:
+    """Die Meldung nennt den Eintrag, nicht den Wert."""
+    with pytest.raises(ImportUngueltigError, match=r"^Eintrag 1: Die Währung") as fehler:
+        lies_camt053(auszug(eintrag()).replace(b'Ccy="EUR"', statt.encode()))
+    assert "XQZ" not in str(fehler.value)
+
+
+def test_teile_in_anderer_waehrung_zaehlen_als_ein_umsatz() -> None:
+    """Gebucht hat die Bank den Betrag des Eintrags; die Teile stehen nur zur Auskunft da."""
+    teile = "".join(f'<TxDtls><Amt Ccy="USD">{b}</Amt></TxDtls>' for b in ("40.00", "60.00"))
+    (umsatz,) = lies_camt053(auszug(eintrag(betrag="92.10", details=teile)))
+    assert (umsatz.waehrung, umsatz.betrag) == ("EUR", Decimal("92.10"))
 
 
 @pytest.mark.parametrize(

@@ -27,7 +27,7 @@ from sqlalchemy import and_, func, or_, select, true, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.kern.audit import handle_als
-from app.kern.geld import runde_stueck
+from app.kern.geld import EURO, runde_stueck
 from app.kern.sicherheit import (
     Person,
     Schluesselbund,
@@ -38,13 +38,14 @@ from app.kern.sicherheit import (
     schluesselbund_des_benutzers,
 )
 from app.kern.sprachmodell import Ausgang, Grenzen, Leitung
+from app.kern.wechselkurse import Referenzkurse, hole
 from app.kern.zeit import heute
 from app.module.depot.bestand import NULL, AbgerufenerKurs, Umrechnung, Wertpapierart
 from app.module.depot.db import Kursherkunft, KursOffenZeile, KursquelleZeile, KursZeile
 from app.module.depot.depots import eigenes_wertpapier, speichere_abgerufene
 from app.module.depot.fehler import NichtMoeglichError, UnbekanntError
 from app.module.depot.inhalt import Depot, Wertpapier, lade
-from app.module.depot.kursabruf import QUELLEN, gemerkt, offen, wechselkurse
+from app.module.depot.kursabruf import QUELLEN, gemerkt, offen
 from app.module.depot.kursabruf.einrichtung import kennungen, zugang_der_person
 from app.module.depot.kursabruf.fehler import (
     ANHALTEN,
@@ -54,8 +55,6 @@ from app.module.depot.kursabruf.fehler import (
 )
 from app.module.depot.kursabruf.quelle import Papier, Quellenzugang, Tageskurs
 from app.module.depot.kursabruf.umrechnung import (
-    EURO,
-    Referenzkurse,
     gepruefte_waehrung,
     in_euro,
     rechne_um,
@@ -162,6 +161,10 @@ class Kontext:
                 return ergebnis
 
         return await asyncio.to_thread(lauf)
+
+    async def tue_mit_sitzung[T](self, arbeit: Callable[[Session], T]) -> T:
+        """Wie ``tue`` für Arbeit, die Person und Schlüssel nicht braucht."""
+        return await self.tue(lambda session, _wer, _bund: arbeit(session))
 
 
 # --- Planen -------------------------------------------------------------------------------------
@@ -403,41 +406,15 @@ async def _referenzkurse(
     tag: date,
     von_selbst: bool,
 ) -> tuple[Referenzkurse, bool]:
-    """Referenzkurse für Kurse dieser Tage und Währungen, und ob das Laden gescheitert ist.
-
-    Geladen wird nur, wenn die vorhandenen nicht reichen; von selbst höchstens einmal am Tag.
-    """
-    waehrungen = {referenzwaehrung(w) for gefragt in bedarf.values() for w in gefragt}
-
-    def lies(session: Session, _wer: Person, _bund: Schluesselbund) -> Referenzkurse:
-        return wechselkurse.vorhandene(session, bedarf, waehrungen, tag)
-
-    referenz = await kontext.tue(lies)
-    fehlend = [t for t in bedarf if not referenz.genuegt(t)]
-    if not fehlend:
-        return referenz, False
-    if von_selbst and not await kontext.tue(
-        lambda session, _wer, _bund: wechselkurse.belege_versuch(session, tag)
-    ):
-        return referenz, False
-    beginn = time.monotonic_ns()
-    ergebnis = "abgebrochen"
-    try:
-        von, tage = await wechselkurse.lade(ausgang, min(fehlend) - wechselkurse.FRIST, tag)
-        await kontext.tue(
-            lambda session, _wer, _bund: wechselkurse.speichere(session, von, tage, tag)
-        )
-        ergebnis = "ok"
-    except KursabrufError as fehler:
-        ergebnis = fehler.art.value
-        return referenz, True
-    finally:
-        _logger.info(
-            "Wechselkurse: Dauer %d ms, Ergebnis %s",
-            (time.monotonic_ns() - beginn) // 1_000_000,
-            ergebnis,
-        )
-    return await kontext.tue(lies), False
+    """Referenzkurse für Kurse dieser Tage und Währungen, und ob das Laden gescheitert ist."""
+    return await hole(
+        kontext.tue_mit_sitzung,
+        ausgang,
+        tage=bedarf,
+        waehrungen={referenzwaehrung(w) for gefragt in bedarf.values() for w in gefragt},
+        heute=tag,
+        von_selbst=von_selbst,
+    )
 
 
 def _in_euro(umrechnung: Umrechnung, *, vorlaeufig: bool) -> AbgerufenerKurs | None:

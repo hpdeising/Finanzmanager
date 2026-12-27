@@ -16,6 +16,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.kern.austausch.register import Blick, Register
+from app.kern.geld import EURO
 from app.kern.import_ import Richtung, Umsatz
 from app.kern.ledger import EXTERNE_MITTEL, STORNO, Buchung, Konto, Posting
 
@@ -134,8 +135,9 @@ def pruefe_verknuepfung(
     """Buchungen eines Moduls passen zu einem Umsatz (Kap. 4.6), sinngemäß wie beim Import.
 
     Sie liegen im Haushalt, sind weder Storno noch storniert und bewegen zusammen genau den
-    Betrag über „Externe Mittel“: bei einer Belastung hinaus, bei einer Gutschrift hinein. Die
-    Wertstellung darf abweichen, weil eine von Hand erfasste Zahlung einen anderen Tag tragen kann.
+    Betrag über „Externe Mittel“ in Euro: bei einer Belastung hinaus, bei einer Gutschrift hinein.
+    Die Wertstellung darf abweichen, weil eine von Hand erfasste Zahlung einen anderen Tag tragen
+    kann.
 
     Raises:
         ZuordnungUngueltigError: wenn eine Regel verletzt ist.
@@ -156,7 +158,11 @@ def pruefe_verknuepfung(
     bewegt = session.scalar(
         select(func.coalesce(func.sum(Posting.betrag), Decimal(0)))
         .join(Konto, Konto.id == Posting.konto_id)
-        .where(Posting.buchung_id.in_(buchung_ids), Konto.rolle == EXTERNE_MITTEL)
+        .where(
+            Posting.buchung_id.in_(buchung_ids),
+            Konto.rolle == EXTERNE_MITTEL,
+            Konto.waehrung == EURO,
+        )
     )
     if bewegt != (-betrag if richtung is Richtung.BELASTUNG else betrag):
         msg = "Die Buchungen bewegen nicht genau den Betrag des Umsatzes."

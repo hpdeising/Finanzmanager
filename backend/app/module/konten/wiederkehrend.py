@@ -2,12 +2,12 @@
 """Wiederkehrende Umsätze erkennen (Fachkonzept Kap. 8; E-68).
 
 Maßgeblich sind Gegenüber, Richtung, Abstand und Betrag. Gespeichert wird nichts; was erkannt ist,
-geht über den Kern als Vorschlag an die Liquidität (Kap. 4.6).
+geht über den Kern als Vorschlag an die Liquidität (Kap. 4.6), Beträge dann in Euro (E-77).
 """
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from itertools import pairwise
@@ -16,8 +16,10 @@ from typing import Final
 from sqlalchemy import select
 
 from app.kern.austausch import REGELZAHLUNGEN, Blick, Regelquelle, Regelzahlung, Zahlungsrichtung
+from app.kern.geld import EURO
 from app.kern.rhythmus import Rhythmus
 from app.kern.texte import NICHT_LESBAR, lies_texte
+from app.kern.wechselkurse import lade_kursbuch
 from app.kern.zeit import monate_spaeter
 from app.module.konten.db import Bankkonto, Umsatzstand, UmsatzZeile
 from app.module.konten.db.texte import UMSATZ
@@ -78,7 +80,11 @@ def erkenne(umsaetze: Iterable[Eintrag], stichtag: date) -> tuple[Regelzahlung, 
             gleiche = _reihe([u for u in gruppe if u.betrag == betrag], stichtag)
             if gleiche is not None:
                 gefunden.append(gleiche)
-    return tuple(sorted(gefunden, key=lambda r: (-r.betrag, r.bezeichnung)))
+    return tuple(sorted(gefunden, key=_groesste_zuerst))
+
+
+def _groesste_zuerst(zahlung: Regelzahlung) -> tuple[Decimal, str]:
+    return -zahlung.betrag, zahlung.bezeichnung
 
 
 def _reihe(umsaetze: Sequence[Eintrag], stichtag: date) -> Regelzahlung | None:
@@ -110,9 +116,12 @@ def _reihe(umsaetze: Sequence[Eintrag], stichtag: date) -> Regelzahlung | None:
 
 
 def regelzahlungen(blick: Blick, stichtag: date) -> tuple[Regelzahlung, ...]:
-    """Aus den eigenen Konten; ohne Umbuchungen und ohne, was zu einem anderen Modul gehört."""
-    zeilen = blick.session.scalars(
-        select(UmsatzZeile)
+    """Aus den eigenen Konten; ohne Umbuchungen und ohne, was zu einem anderen Modul gehört.
+
+    Verglichen wird je Währung. In Euro schwankt ein Betrag in fremder Währung immer.
+    """
+    zeilen = blick.session.execute(
+        select(UmsatzZeile, Bankkonto.waehrung)
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
         .where(
             Bankkonto.eigentuemer_id == blick.person.benutzer_id,
@@ -122,12 +131,22 @@ def regelzahlungen(blick: Blick, stichtag: date) -> tuple[Regelzahlung, ...]:
             ~zugeordnet(),
         )
     )
-    eintraege: list[Eintrag] = []
-    for zeile in zeilen:
+    eintraege: dict[str, list[Eintrag]] = defaultdict(list)
+    for zeile, waehrung in zeilen:
         name = lies_texte(blick.bund, UMSATZ, zeile)["gegenueber"]
         if name is not None and name is not NICHT_LESBAR:
-            eintraege.append(Eintrag(zeile.buchungstag, zeile.betrag, name))
-    return erkenne(eintraege, stichtag)
+            eintraege[waehrung].append(Eintrag(zeile.buchungstag, zeile.betrag, name))
+    kursbuch = lade_kursbuch(
+        blick.session, blick.person.benutzer_id, dict.fromkeys(eintraege, stichtag)
+    )
+    gefunden: list[Regelzahlung] = []
+    for waehrung, umsaetze in eintraege.items():
+        for zahlung in erkenne(umsaetze, stichtag):
+            if waehrung == EURO:
+                gefunden.append(zahlung)
+            elif euro := kursbuch.in_euro(zahlung.betrag, waehrung, stichtag):
+                gefunden.append(replace(zahlung, betrag=euro, schwankt=True))
+    return tuple(sorted(gefunden, key=_groesste_zuerst))
 
 
 REGELZAHLUNGEN.melde_an(Regelquelle("konten.umsaetze", "Konten", 10, regelzahlungen))

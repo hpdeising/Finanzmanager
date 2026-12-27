@@ -2,16 +2,19 @@
 // Kontoauszug in ein eigenes Konto einlesen (Fachkonzept Kap. 8, E-68, E-76): Zuerst zeigt die
 // Vorschau, was sich ändert, dann werden alle Zeilen Umsätze. Die Datei wird nicht aufbewahrt.
 // Mögliche Dubletten zählen erst nach einer Entscheidung, und der Schlusssaldo der Datei steht neben
-// dem berechneten Stand.
+// dem berechneten Stand. Passt die Währung der Datei nicht, führt der Weg zu einem passenden Konto
+// (E-77).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, formatiereZeitpunkt } from "../../kern/datum";
+import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Auswahl, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { FORMAT } from "../../kern/import/texte";
 import { Meldung } from "../../kern/Meldung";
 import { Rueckfrage } from "../../kern/Rueckfrage";
+import { inWaehrung } from "../../kern/waehrungen";
 import {
   antwortFehlt,
   Importvorschau,
@@ -20,24 +23,64 @@ import {
   type Wahl,
 } from "./Importvorschau";
 import { Kontenkopf } from "./Kontenkopf";
-import { kontoname, paare } from "./texte";
+import { KontoFormular } from "./KontoFormular";
+import { beschreibbar, kontoname, paare, type Konto } from "./texte";
 import { useKonten } from "./useKonten";
 
 type Import = Schemas["KontoimportAusgabe"];
 
 const umsaetze = (anzahl: number) => (anzahl === 1 ? "1 Umsatz" : `${anzahl} Umsätze`);
 
-function Saldo({ i }: { i: Import }) {
+const zumAuszug = (id: string) => `#/konten/auszug/${id}`;
+
+/** Wohin mit einer Datei in einer anderen Währung: zu einem Konto, das schon da ist, oder neu. */
+function PassendesKonto({ waehrung, konten }: { waehrung: string; konten: Konto[] }) {
+  const passende = beschreibbar(konten).filter((k) => k.waehrung === waehrung);
+  return (
+    <div className="kern-stack" role="group" aria-label={`Konto in ${waehrung}`}>
+      {passende.length > 0 && (
+        <ul className="kern-list">
+          {passende.map((k) => (
+            <li key={k.id}>
+              <a className="kern-link" href={zumAuszug(k.id)}>
+                In „{kontoname(k)}“ einlesen
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="fm-aktionen">
+        <Dialogknopf text={`Konto in ${inWaehrung(waehrung)} anlegen`}>
+          {(schliessen) => (
+            <KontoFormular
+              konto={null}
+              vorgabe={waehrung}
+              fertig={(id) => {
+                schliessen();
+                window.location.hash = zumAuszug(id);
+              }}
+            />
+          )}
+        </Dialogknopf>
+      </div>
+      <p className="fm-klein fm-leise">
+        Dort wählst du die Datei noch einmal; hier wurde nichts gespeichert.
+      </p>
+    </div>
+  );
+}
+
+function Saldo({ i, waehrung }: { i: Import; waehrung: string }) {
   if (i.schlusssaldo === null) {
     return <p className="fm-klein fm-leise">Die Datei nennt keinen Schlusssaldo.</p>;
   }
-  const laut = `Schlusssaldo der Datei am ${formatiereDatum(i.schlusssaldo_am)}: ${formatiereBetrag(i.schlusssaldo)}.`;
+  const laut = `Schlusssaldo der Datei am ${formatiereDatum(i.schlusssaldo_am)}: ${formatiereBetrag(i.schlusssaldo, waehrung)}.`;
   if (i.berechnet === null) return <p className="fm-klein">{laut}</p>;
   return i.berechnet === i.schlusssaldo ? (
     <p className="fm-klein">{laut} Der berechnete Stand stimmt damit überein.</p>
   ) : (
     <Meldung art="warning">
-      {laut} Berechnet sind {formatiereBetrag(i.berechnet)}. Prüfe den angegebenen
+      {laut} Berechnet sind {formatiereBetrag(i.berechnet, waehrung)}. Prüfe den angegebenen
       Kontostand, mögliche Dubletten und ob ein Auszug dazwischen fehlt.
     </Meldung>
   );
@@ -45,11 +88,11 @@ function Saldo({ i }: { i: Import }) {
 
 function Importzeile({
   i,
-  kontoId,
+  konto,
   geaendert,
 }: {
   i: Import;
-  kontoId: string;
+  konto: Konto;
   geaendert: () => void;
 }) {
   const [fehler, setFehler] = useState<string | null>(null);
@@ -90,12 +133,12 @@ function Importzeile({
       <p className="fm-klein fm-leise">
         Eingelesen am {formatiereZeitpunkt(i.angelegt_am)} · {stand.join(" · ")}
       </p>
-      <Saldo i={i} />
+      <Saldo i={i} waehrung={konto.waehrung} />
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {weichtAb && i.storniert < i.zeilen && (
         <Rueckfrage
           text="Stand aus der Datei übernehmen"
-          frage={`Der Kontostand vom ${formatiereDatum(i.schlusssaldo_am)} ist dann ${formatiereBetrag(i.schlusssaldo ?? "")}. Der Anfangsbestand und alle Tagesstände werden daraus neu berechnet.`}
+          frage={`Der Kontostand vom ${formatiereDatum(i.schlusssaldo_am)} ist dann ${formatiereBetrag(i.schlusssaldo ?? "", konto.waehrung)}. Der Anfangsbestand und alle Tagesstände werden daraus neu berechnet.`}
           ja="Ja, übernehmen"
           tue={uebernimmStand}
         />
@@ -118,7 +161,7 @@ function Importzeile({
             ? "Über einen Umsatz"
             : `Über ${i.moegliche_dubletten - alle} Umsätze`}{" "}
           entscheidest du{" "}
-          <a className="kern-link" href={`#/konten/umsaetze/${kontoId}`}>
+          <a className="kern-link" href={`#/konten/umsaetze/${konto.id}`}>
             einzeln
           </a>
           .
@@ -146,6 +189,8 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
   const [fehler, setFehler] = useState<string | null>(null);
   const [vorschau, setVorschau] = useState<Vorschau | null>(null);
   const [wahl, setWahl] = useState<Wahl>(OHNE_WAHL);
+  /** Währung der Datei, wenn sie nicht zum Konto passt. */
+  const [andere, setAndere] = useState<string | null>(null);
   const [fertig, setFertig] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   const konto = konten?.find((k) => k.id === kontoId && k.eigen);
@@ -181,13 +226,18 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
   /** Vorschau holen; schlägt es fehl, bleiben Vorschau und Wahl, wie sie waren. */
   async function zeige(neu: Wahl) {
     setFehler(null);
+    setAndere(null);
     setLaeuft(true);
     const { data, error } = await api.POST(
       "/api/konten/bankkonten/{konto_id}/importe/vorschau",
       anfrage(neu),
     );
     setLaeuft(false);
-    if (error) return setFehler(fehlertext(error));
+    if (error) {
+      setFehler(fehlertext(error));
+      const waehrungen = "waehrungen" in error ? error.waehrungen : [];
+      return setAndere(waehrungen.length === 1 ? waehrungen[0]! : null);
+    }
     setVorschau(data);
     setWahl(neu);
   }
@@ -237,6 +287,7 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
         selbst wird nicht aufbewahrt.
       </p>
       {(fehler ?? ladefehler) && <Meldung art="danger">{fehler ?? ladefehler}</Meldung>}
+      {andere && konto && <PassendesKonto waehrung={andere} konten={konten ?? []} />}
       {konten !== null && !konto && (
         <Meldung art="danger">Dieses Konto gibt es nicht, oder es gehört dir nicht.</Meldung>
       )}
@@ -327,7 +378,7 @@ export function Kontoauszug({ kontoId }: { kontoId: string }) {
                 <Importzeile
                   key={i.id}
                   i={i}
-                  kontoId={kontoId}
+                  konto={konto}
                   geaendert={() => {
                     ladeKonten();
                     void lade();

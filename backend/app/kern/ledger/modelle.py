@@ -2,7 +2,7 @@
 """Konto, Buchung, Posting, Kontosperre (Fachkonzept 4.4).
 
 Die Tabellen sind modulneutral (E-17): Sie verweisen auf keine Tabelle eines Moduls. Die
-Invarianten erzwingt PostgreSQL mit den Triggern aus den Migrationen 0001 und 0002; die
+Invarianten erzwingt PostgreSQL mit den Triggern aus den Migrationen 0001, 0002 und 0056; die
 Modelle tragen nur die deklarativen CHECKs, mit denselben Namen.
 """
 
@@ -51,7 +51,7 @@ class Konto(Basis):
             name="kontoart",
         ),
         CheckConstraint(f"rolle ~ '{NAMENSMUSTER}'", name="rolle_format"),
-        CheckConstraint("waehrung = 'EUR'", name="nur_eur"),
+        CheckConstraint("waehrung ~ '^[A-Z]{3}$'", name="waehrung"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -60,6 +60,7 @@ class Konto(Basis):
     haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
     kontoart: Mapped[Kontoart] = mapped_column(Text)
     rolle: Mapped[str] = mapped_column(Text)
+    # Kürzel nach ISO 4217; steht mit dem Anlegen fest (E-77).
     waehrung: Mapped[str] = mapped_column(CHAR(3), server_default=sql_text("'EUR'"))
     bezeichnung: Mapped[str] = mapped_column(Text)
 

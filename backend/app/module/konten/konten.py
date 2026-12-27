@@ -19,12 +19,14 @@ from typing import Final
 
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
-from app.kern.geld import runde_auf_cent, speicherbar
+from app.kern.geld import EURO, betrag_in, ist_waehrung, speicherbar
 from app.kern.import_ import iban_normiert
 from app.kern.ledger import salden
 from app.kern.sicherheit import Benutzer, Person, Schluesselbund
 from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
+from app.kern.wechselkurse import Umrechnung, lade_kursbuch
 from app.kern.zeit import datum_text, heute, zukunftsmeldung
 from app.module.konten.buchung import lege_ledgerkonto_an
 from app.module.konten.db import (
@@ -47,8 +49,8 @@ from app.module.konten.stand import Fixpunkt, schliesse_am, setze_fixpunkt
 _IBAN: Final = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")
 
 
-def geprueft_betrag(wert: Decimal) -> Decimal:
-    """Betrag mit höchstens zwei Nachkommastellen, wie ihn ein Konto kennt.
+def geprueft_betrag(wert: Decimal, waehrung: str = EURO) -> Decimal:
+    """Betrag mit den Nachkommastellen seiner Währung (Kap. 5.9, Nummer 1); nie gerundet.
 
     Raises:
         EingabeUngueltigError: sonst; die Meldung nennt den Wert nicht.
@@ -56,15 +58,19 @@ def geprueft_betrag(wert: Decimal) -> Decimal:
     try:
         speicherbar(wert)
     except (TypeError, ValueError):
+        msg = "Der Betrag ist zu groß oder hat zu viele Nachkommastellen."
+        if waehrung == EURO:
+            msg += " Gib ihn auf den Cent genau an."
+        raise EingabeUngueltigError(msg) from None
+    try:
+        return betrag_in(wert, waehrung)
+    except ValueError as fehler:
         msg = (
-            "Der Betrag ist zu groß oder hat zu viele Nachkommastellen. Gib ihn auf den Cent "
-            "genau an."
+            "Der Betrag hat mehr als zwei Nachkommastellen. Gib ihn auf den Cent genau an."
+            if waehrung == EURO
+            else str(fehler)
         )
         raise EingabeUngueltigError(msg) from None
-    if runde_auf_cent(wert) != wert:
-        msg = "Der Betrag hat mehr als zwei Nachkommastellen. Gib ihn auf den Cent genau an."
-        raise EingabeUngueltigError(msg)
-    return wert
 
 
 def gepruefte_iban(iban: str | None) -> str | None:
@@ -89,7 +95,8 @@ class Kontoangaben:
     """Was die Person an einem Konto angibt (E-68).
 
     ``bekannter_stand`` gilt am Ende des Tages ``bekannt_am``; ohne beide kennt die Person ihn
-    nicht (E-76). Bei einer Kreditkarte ist ein offener Betrag negativ.
+    nicht (E-76). Bei einer Kreditkarte ist ein offener Betrag negativ. ``waehrung`` wählt sie beim
+    Anlegen, ohne Angabe Euro; danach steht sie fest (E-77).
 
     Raises:
         EingabeUngueltigError: bei einer ungültigen Angabe.
@@ -103,6 +110,7 @@ class Kontoangaben:
     iban: str | None = field(default=None, repr=False)
     sichtbar: bool = False
     geschlossen_am: date | None = None
+    waehrung: str | None = None
 
     def __post_init__(self) -> None:
         name = " ".join(self.name.split())
@@ -119,8 +127,9 @@ class Kontoangaben:
         if (self.bekannter_stand is None) != (self.bekannt_am is None):
             msg = "Gib zum Kontostand auch den Tag an, für den er gilt, oder lass beides leer."
             raise EingabeUngueltigError(msg)
-        if self.bekannter_stand is not None:
-            geprueft_betrag(self.bekannter_stand)
+        if self.waehrung is not None and not ist_waehrung(self.waehrung):
+            msg = "Diese Währung kennt das Programm nicht. Wähle eine aus der Liste."
+            raise EingabeUngueltigError(msg)
         for tag, name in ((self.bekannt_am, "Stand vom"), (self.geschlossen_am, "Geschlossen am")):
             if tag is not None and tag > heute():
                 raise EingabeUngueltigError(zukunftsmeldung(f"Der Tag bei „{name}“"))
@@ -132,6 +141,7 @@ class Kontodaten:
 
     id: uuid.UUID
     art: Kontotyp
+    waehrung: str
     name: str | None
     bank: str | None
     iban: str | None
@@ -146,8 +156,17 @@ class Kontodaten:
     geschlossen_am: date | None
     eigen: bool
     stand: Decimal
+    umrechnung: Umrechnung | None
+    """Stand in Euro; ``None`` bei einem Konto in Euro und ohne Wechselkurs (Kap. 5.9)."""
     moegliche_dubletten: int
     letzter_umsatz_am: date | None
+
+    @property
+    def stand_in_euro(self) -> Decimal | None:
+        """``None``, wenn der Wechselkurs fehlt."""
+        if self.waehrung == EURO or not self.stand:
+            return self.stand
+        return None if self.umrechnung is None else self.umrechnung.betrag
 
 
 def konto_sichtbar(person: Person) -> ColumnElement[bool]:
@@ -178,6 +197,26 @@ def sichtbares_konto(session: Session, person: Person, konto_id: uuid.UUID) -> B
     return konto
 
 
+def fremde_waehrungen(session: Session, person: Person, stichtag: date) -> dict[str, date]:
+    """Je fremder Währung der sichtbaren Konten der Tag des ältesten Umsatzes, sonst der
+    Stichtag."""
+    return {
+        waehrung: tag or stichtag
+        for waehrung, tag in session.execute(
+            select(Bankkonto.waehrung, func.min(UmsatzZeile.buchungstag))
+            .outerjoin(
+                UmsatzZeile,
+                and_(
+                    UmsatzZeile.bankkonto_id == Bankkonto.id,
+                    UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
+                ),
+            )
+            .where(konto_sichtbar(person), Bankkonto.waehrung != EURO)
+            .group_by(Bankkonto.waehrung)
+        )
+    }
+
+
 def eigenes_konto(session: Session, person: Person, konto_id: uuid.UUID) -> Bankkonto:
     """Eigenes Konto zum Ändern, bis zum Ende der Transaktion gesperrt.
 
@@ -202,14 +241,16 @@ def lege_bankkonto_an(
 
     Mit dem ersten Konto bekommt sie die Grundausstattung an Kategorien.
     """
+    waehrung = angaben.waehrung or EURO
     konto = Bankkonto(
         id=uuid.uuid4(),  # steht in den Zusatzdaten der Texte, deshalb vor dem Speichern
         haushalt_id=person.haushalt_id,
         eigentuemer_id=person.benutzer_id,
-        konto_id=lege_ledgerkonto_an(session, person.haushalt_id, angaben.art),
+        konto_id=lege_ledgerkonto_an(session, person.haushalt_id, angaben.art, waehrung),
         anfangsbestand=Decimal(0),
         anfang_am=heute(),
     )
+    set_committed_value(konto, "waehrung", waehrung)  # sonst erst nach dem Speichern gelesen
     _setze_angaben(konto, bund, angaben)
     _setze_stand(session, konto, angaben)
     session.add(konto)
@@ -232,9 +273,12 @@ def aendere_bankkonto(
     Raises:
         UnbekanntError, KeinRechtError: siehe ``eigenes_konto``.
         NichtMoeglichError: wenn aus einer Kreditkarte ein anderes Konto würde oder umgekehrt,
-            oder wenn schon Umsätze nach dem Schließen liegen.
+            bei einer anderen Währung oder wenn schon Umsätze nach dem Schließen liegen.
     """
     konto = eigenes_konto(session, person, konto_id)
+    if angaben.waehrung not in (None, konto.waehrung):
+        msg = "Die Währung eines Kontos steht fest. Lege für eine andere Währung ein neues an."
+        raise NichtMoeglichError(msg)
     if (konto.art == Kontotyp.KREDITKARTE) != (angaben.art is Kontotyp.KREDITKARTE):
         msg = "Eine Kreditkarte bleibt eine Kreditkarte. Lege für ein anderes Konto ein neues an."
         raise NichtMoeglichError(msg)
@@ -267,6 +311,8 @@ def _setze_angaben(konto: Bankkonto, bund: Schluesselbund, angaben: Kontoangaben
 
 
 def _setze_stand(session: Session, konto: Bankkonto, angaben: Kontoangaben) -> None:
+    if angaben.bekannter_stand is not None:
+        geprueft_betrag(angaben.bekannter_stand, konto.waehrung)
     if (konto.bekannter_stand, konto.bekannt_am) != (angaben.bekannter_stand, angaben.bekannt_am):
         neu = None
         if angaben.bekannt_am is not None and angaben.bekannter_stand is not None:
@@ -318,6 +364,7 @@ def _daten(
             .group_by(UmsatzZeile.bankkonto_id)
         )
     }
+    kursbuch = lade_kursbuch(session, person.benutzer_id, {k.waehrung: stichtag for k in zeilen})
     ergebnis: list[Kontodaten] = []
     for konto in zeilen:
         texte = lies_texte(bund, BANKKONTO, konto)
@@ -327,6 +374,7 @@ def _daten(
             Kontodaten(
                 id=konto.id,
                 art=Kontotyp(konto.art),
+                waehrung=konto.waehrung,
                 name=lesbar["name"],
                 bank=lesbar["bank"],
                 iban=lesbar["iban"],
@@ -340,6 +388,7 @@ def _daten(
                 geschlossen_am=konto.geschlossen_am,
                 eigen=konto.eigentuemer_id == person.benutzer_id,
                 stand=staende[konto.konto_id],
+                umrechnung=kursbuch.rechne_um(staende[konto.konto_id], konto.waehrung, stichtag),
                 moegliche_dubletten=dubletten,
                 letzter_umsatz_am=letzter,
             )

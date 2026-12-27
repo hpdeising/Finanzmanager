@@ -16,7 +16,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from app.module.depot.kursabruf import eodhd, wechselkurse
+from app.kern.wechselkurse import ezb as kern_ezb
+from app.module.depot.kursabruf import eodhd
 from tests.anmeldung import ANMELDENAME, PASSWORT
 from tests.api.test_depot_api import AKTIE, WELT, P, angelegt, sende, setze_kurs
 from tests.api.test_depot_kursabruf_api import (
@@ -44,7 +45,7 @@ from tests.kern.sprachmodell.anbieter import (
     ausgang,
     nachgestellter_anbieter,
 )
-from tests.module.depot.ezb import antwort as ezb_antwort
+from tests.kern.wechselkurse.ezb import antwort as ezb_antwort
 
 Tage = dict[str, dict[str, str]]
 
@@ -78,7 +79,7 @@ def server(umgebung: Umgebung, monkeypatch: pytest.MonkeyPatch) -> Iterator[Serv
 @pytest.fixture
 def ezb(monkeypatch: pytest.MonkeyPatch) -> Iterator[Server]:
     with nachgestellter_anbieter() as server:
-        monkeypatch.setattr(wechselkurse, "ADRESSE", f"http://ezb.test:{server.port}/")
+        monkeypatch.setattr(kern_ezb, "ADRESSE", f"http://ezb.test:{server.port}/")
         yield server
 
 
@@ -89,7 +90,7 @@ def client(umgebung: Umgebung) -> TestClient:
 
 
 def stimme_zu(client: TestClient) -> Any:
-    antwort = client.put(f"{K}/wechselkurse")
+    antwort = client.put("/api/wechselkurse/zustimmung")
     assert antwort.status_code == 200, antwort.text
     return antwort.json()
 
@@ -130,7 +131,8 @@ def test_vor_der_zustimmung_geht_nichts_zur_ezb(
     assert ordne_zu(client, papier, waehrung="USD").status_code == 409
     assert (len(server.anfragen), ezb.anfragen) == (1, [])
 
-    assert stimme_zu(client)["ezb_zugestimmt"] is True
+    assert stimme_zu(client)["zugestimmt"] is True
+    assert client.get(K).json()["ezb_zugestimmt"] is True
     server.antwortet(zeilen(("2025-06-10", 141)))
     ezb.antwortet(ezb_antwort(KURSTAFEL))
     zweite = client.post(f"{K}/test", json=probe).json()
@@ -172,12 +174,9 @@ def test_anfrage_an_die_ezb_verraet_nichts(
     assert not {"cookie", "referer", "authorization"} & anfrage.kopf.keys()
     for geheim in (WELT, "TESTW", "USD", "77.31", "51.54", SCHLUESSEL):
         assert geheim not in caplog.text, geheim
-    meldungen = [r.getMessage() for r in caplog.records if r.name.startswith("app.module.depot")]
+    orte = ("app.module.depot", "app.kern.wechselkurse")
+    meldungen = [r.getMessage() for r in caplog.records if r.name.startswith(orte)]
     assert [m.split(":")[0] for m in meldungen] == ["Wechselkurse", "Kursabruf"]
-
-
-def test_zustimmung_nur_mit_eingeschaltetem_abruf(client: TestClient) -> None:
-    assert client.put(f"{K}/wechselkurse").status_code == 409
 
 
 def test_depot_nur_in_euro_ruft_die_ezb_nie(
@@ -199,12 +198,10 @@ def test_depot_nur_in_euro_ruft_die_ezb_nie(
 
 
 def test_alte_zuordnung_ohne_zustimmung_fragt_auch_den_anbieter_nicht(
-    client: TestClient, server: Server, ezb: Server, umgebung: Umgebung
+    client: TestClient, server: Server, ezb: Server
 ) -> None:
     mit_dollar(client)
-    with umgebung.fabrik() as session:
-        session.execute(text("UPDATE kursquelle SET ezb_seit = NULL"))
-        session.commit()
+    assert client.delete("/api/wechselkurse/zustimmung").json()["zugestimmt"] is False
     ergebnis = rufe_ab(client)
     assert [p["stand"] for p in ergebnis["papiere"]] == ["ohne_zustimmung"]
     assert (server.anfragen, ezb.anfragen) == ([], [])

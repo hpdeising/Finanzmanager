@@ -2,6 +2,9 @@
 // Anzeigenamen des Moduls Konten (Fachkonzept Kap. 4.5, E-68). Die Typen erzwingen einen Namen je
 // Wert.
 import type { Schemas } from "../../kern/api/client";
+import { formatiereDatum } from "../../kern/datum";
+import { formatiereBetrag, formatiereZahl } from "../../kern/geld";
+import { EURO } from "../../kern/waehrungen";
 
 export type Konto = Schemas["BankkontoAusgabe"];
 export type Umsatz = Schemas["UmsatzAusgabe"];
@@ -30,6 +33,19 @@ export const NICHT_LESBAR = "nicht lesbar";
 export const kontoname = (konto: Konto | undefined) => konto?.name ?? NICHT_LESBAR;
 
 export { paare } from "../../kern/formular";
+
+/** "1 € = 1,08 USD" */
+export const kurstext = (kurs: string, waehrung: string) =>
+  `1\u00a0€\u00a0=\u00a0${formatiereZahl(kurs)}\u00a0${waehrung}`;
+
+/** "92,59 € zum EZB-Kurs vom 23.12.2026 (1 € = 1,08 USD)" (Fachkonzept Kap. 5.9) */
+export const umgerechnet = (u: Schemas["EurobetragAusgabe"], waehrung: string) =>
+  `${formatiereBetrag(u.betrag)} ${u.eigener ? "zu deinem Kurs" : "zum EZB-Kurs"} vom ${formatiereDatum(u.tag)} (${kurstext(u.kurs, waehrung)})`;
+
+export const istFremd = ({ waehrung }: { waehrung: string }) => waehrung !== EURO;
+
+/** Adresse der Seite mit Kursen der EZB und eigenen Kursen. */
+export const ZU_WECHSELKURSEN = "#/konten/wechselkurse";
 
 /** Eigene, offene Konten: Nur dort lässt sich etwas erfassen. */
 export const beschreibbar = (konten: Konto[]) =>

@@ -78,6 +78,7 @@ def test_csv_profile(client: TestClient) -> None:
             "tausendertrennzeichen": ".",
             "kopfzeilen_ueberspringen": 0,
             "spalte_saldo": None,
+            "spalte_waehrung": None,
         }
     ]
     assert client.post(f"{IMPORT}/csv-profile", json=PROFIL).status_code == 409

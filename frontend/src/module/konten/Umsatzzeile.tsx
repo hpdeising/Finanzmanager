@@ -103,7 +103,7 @@ export function Umsatzzeile({
   const [neu, setNeu] = useState<string | null>(null);
   const titel = umsatztitel(u);
   const tag = formatiereDatum(u.buchungstag);
-  const name = `${titel}, ${tag}, ${formatiereBetrag(u.betrag)}`;
+  const name = `${titel}, ${tag}, ${formatiereBetrag(u.betrag, u.waehrung)}`;
   const frei = kategorisierbar(u);
   const offen = u.eigen && u.stand === "moegliche_dublette";
   const doppelt = u.eigen && u.stand === "dublette";
@@ -206,7 +206,7 @@ export function Umsatzzeile({
         <span
           className={`fm-zeile__betrag fm-betrag fm-fett${u.stand === "gebucht" ? "" : " fm-leise"}`}
         >
-          {formatiereBetrag(u.betrag)}
+          {formatiereBetrag(u.betrag, u.waehrung)}
         </span>
       </div>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}

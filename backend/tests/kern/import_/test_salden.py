@@ -88,7 +88,7 @@ def test_ohne_spalte_und_camt053() -> None:
     assert lies_salden(umsatz, Format.CSV, lies_csv(umsatz, ohne)) == Dateisalden()
     camt = lies_salden(auszug(saldo("550.00"), eintrag()), Format.CAMT053, ())
     assert (camt.staende, camt.neueste_zuerst) == (
-        (Schlusssaldo(date(2025, 2, 28), Decimal(550)),),
+        (Schlusssaldo(date(2025, 2, 28), Decimal(550), "EUR"),),
         None,
     )
     assert lies_salden(auszug(eintrag()), Format.CAMT053, ()) == Dateisalden()

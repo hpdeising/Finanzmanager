@@ -26,6 +26,7 @@ from typing import Final
 from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.orm import Session, aliased
 
+from app.kern.geld import EURO
 from app.kern.import_.camt053 import lies_camt053
 from app.kern.import_.csv_profil import CsvProfil, lies_csv
 from app.kern.import_.modelle import (
@@ -115,6 +116,7 @@ def speichere_profil(session: Session, *, haushalt_id: uuid.UUID, profil: CsvPro
         spalte_gegen_name=profil.spalte_gegen_name,
         spalte_gegen_iban=profil.spalte_gegen_iban,
         spalte_saldo=profil.spalte_saldo,
+        spalte_waehrung=profil.spalte_waehrung,
         trennzeichen=profil.trennzeichen,
         kodierung=profil.kodierung,
         datumsformat=profil.datumsformat,
@@ -192,6 +194,7 @@ def _als_profil(zeile: CsvProfilZeile) -> CsvProfil:
         spalte_gegen_name=zeile.spalte_gegen_name,
         spalte_gegen_iban=zeile.spalte_gegen_iban,
         spalte_saldo=zeile.spalte_saldo,
+        spalte_waehrung=zeile.spalte_waehrung,
         trennzeichen=zeile.trennzeichen,
         kodierung=zeile.kodierung,
         datumsformat=zeile.datumsformat,
@@ -238,11 +241,17 @@ def importiere(
     Einstellung; Voreinstellung ist der Buchungstag (E-39).
 
     Raises:
-        ImportUngueltigError: wenn bei einem Kandidaten das gewählte Datum fehlt. Dann wird
-            nichts gespeichert; es wird nicht geschätzt (E-39).
+        ImportUngueltigError: wenn bei einem Kandidaten das gewählte Datum fehlt oder ein Umsatz
+            nicht in Euro ist (E-77). Dann wird nichts gespeichert und nichts geschätzt (E-39).
     """
     if (dateiformat is Format.CSV) != (profil_name is not None):
         msg = "Den Namen eines Profils hat genau ein CSV-Import."
+        raise ImportUngueltigError(msg)
+    if any(umsatz.waehrung not in (None, EURO) for umsatz in umsaetze):
+        msg = (
+            "Die Datei enthält Umsätze in fremder Währung. Zahlungen auf Akten gibt es nur in"
+            " Euro. Lies die Datei in ein eigenes Konto ein."
+        )
         raise ImportUngueltigError(msg)
     kandidaten = [umsatz for umsatz in umsaetze if umsatz.ist_kandidat]
     daten: list[date] = []

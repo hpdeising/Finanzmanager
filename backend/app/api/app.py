@@ -53,6 +53,7 @@ from app.kern.web import (
     schluesselwechsel_router,
     sicherung_router,
     vermoegen_router,
+    wechselkurse_router,
     zugang_router,
 )
 from app.kern.web import router as kern_router
@@ -135,6 +136,7 @@ def erzeuge_app(
         schluesselwechsel_router,
         sicherung_router,
         vermoegen_router,
+        wechselkurse_router,
         absender_router,
         import_router,
         *(eintrag.router for eintrag in MODULROUTER.router()),

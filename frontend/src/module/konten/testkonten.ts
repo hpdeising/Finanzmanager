@@ -18,6 +18,8 @@ export const GIRO: Konto = {
   sichtbar: false,
   geschlossen_am: null,
   stand: "-12.50",
+  waehrung: "EUR",
+  umrechnung: null,
   moegliche_dubletten: 1,
   letzter_umsatz_am: "2026-02-03",
 };
@@ -41,6 +43,8 @@ export const EINKAUF = {
   buchungstag: "2026-02-03",
   valuta: null,
   betrag: "-12.50",
+  waehrung: "EUR",
+  umrechnung: null,
   gegenueber: "Beispielmarkt",
   gegen_iban: null,
   verwendungszweck: "Einkauf 4711",

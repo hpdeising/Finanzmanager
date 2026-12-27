@@ -227,6 +227,7 @@ def _ausgabe(e: Ergebnis) -> VorschauAusgabe:
         startbestand=v.startbestand,
         ohne_startbestand=e.ohne_startbestand,
         fehlende_bestaende=e.fehlende_bestaende,
+        bestaende_ohne_kurs=e.bestaende_ohne_kurs,
         puffer=e.puffer,
         frei_je_monat=v.frei_je_monat,
         niedrigster=Tiefpunkt(betrag=v.niedrigster, tag=v.niedrigster_am),

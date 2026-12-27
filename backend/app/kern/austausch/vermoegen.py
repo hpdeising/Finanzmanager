@@ -46,7 +46,8 @@ class Geldbestand:
 
     kennung: str
     bezeichnung: str
-    betrag: Decimal
+    betrag: Decimal | None
+    """In Euro; ``None``, wenn der Wechselkurs fehlt. Wählbar ist er dann nicht (E-77)."""
 
 
 @dataclass(frozen=True, slots=True)

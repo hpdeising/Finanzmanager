@@ -9,26 +9,30 @@ import { Haken, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kontenkopf } from "./Kontenkopf";
-import { kontoname, nachMonaten, umsatztitel, type Konto } from "./texte";
+import { kontoname, nachMonaten, umsatztitel, type Kategorie, type Konto } from "./texte";
+import { useKategorien } from "./useKategorien";
 import { useKonten } from "./useKonten";
-import { einziger, Vorschlagsliste } from "./Zuordnung";
+import { einziger, Eurofeld, useEurobetrag, Vorschlagsliste } from "./Zuordnung";
 
 type Offen = Schemas["OffenerVorschlag"];
 
 function Vorschlagszeile({
   offen,
   konten,
+  kategorien,
   ausgewaehlt,
   waehle,
   fertig,
 }: {
   offen: Offen;
   konten: Konto[];
+  kategorien: Kategorie[];
   ausgewaehlt: boolean;
   waehle: (ausgewaehlt: boolean) => void;
   fertig: () => void;
 }) {
   const u = offen.umsatz;
+  const euro = useEurobetrag(u);
   const titel = umsatztitel(u);
   const tag = formatiereDatum(u.buchungstag);
   const neben = [
@@ -43,7 +47,7 @@ function Vorschlagszeile({
             <input
               type="checkbox"
               className="kern-form-check__checkbox"
-              aria-label={`Auswählen: ${titel}, ${tag}, ${formatiereBetrag(u.betrag)}`}
+              aria-label={`Auswählen: ${titel}, ${tag}, ${formatiereBetrag(u.betrag, u.waehrung)}`}
               checked={ausgewaehlt}
               onChange={(e) => waehle(e.target.checked)}
             />
@@ -52,11 +56,16 @@ function Vorschlagszeile({
         <span className="fm-zeile__tag fm-klein">{tag}</span>
         <span className="fm-zeile__titel fm-fett fm-kurz-1">{titel}</span>
         <span className="fm-zeile__neben fm-klein fm-leise fm-kurz-1">{neben.join(" · ")}</span>
-        <span className="fm-zeile__betrag fm-betrag fm-fett">{formatiereBetrag(u.betrag)}</span>
+        <span className="fm-zeile__betrag fm-betrag fm-fett">
+          {formatiereBetrag(u.betrag, u.waehrung)}
+        </span>
         <div className="fm-zeile__kategorie">
+          {offen.zahlungen.length > 0 && <Eurofeld umsatz={u} euro={euro} />}
           <Vorschlagsliste
             umsatz={u}
             konten={konten}
+            kategorien={kategorien}
+            euro={euro.betrag}
             zahlungen={offen.zahlungen}
             umbuchungen={offen.umbuchungen}
             fertig={fertig}
@@ -69,6 +78,7 @@ function Vorschlagszeile({
 
 export function Zuordnungsvorschlaege() {
   const { konten } = useKonten();
+  const { kategorien } = useKategorien();
   const [offene, setOffene] = useState<Offen[] | null>(null);
   const [auswahl, setAuswahl] = useState<ReadonlySet<string>>(new Set());
   const [fehler, setFehler] = useState<string | null>(null);
@@ -146,6 +156,7 @@ export function Zuordnungsvorschlaege() {
                     key={o.umsatz.id}
                     offen={o}
                     konten={konten ?? []}
+                    kategorien={kategorien ?? []}
                     ausgewaehlt={auswahl.has(o.umsatz.id)}
                     waehle={(ja) => waehle(o.umsatz.id, ja)}
                     fertig={danach}

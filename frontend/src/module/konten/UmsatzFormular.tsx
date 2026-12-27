@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Einen Umsatz von Hand erfassen oder korrigieren (Fachkonzept Kap. 4.3 und 5.8, E-68, E-76). Eine Korrektur
-// storniert den alten Umsatz und legt einen neuen an.
+// Einen Umsatz von Hand erfassen oder korrigieren (Fachkonzept Kap. 4.3, 5.8 und 5.9, E-68, E-76,
+// E-77), in der Währung des Kontos. Eine Korrektur storniert den alten Umsatz und legt einen neuen
+// an.
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext } from "../../kern/api/client";
@@ -8,6 +9,7 @@ import { formatiereDatum, heute } from "../../kern/datum";
 import { Absenden, Auswahl, Frage, Mehrzeilig, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { EURO, inWaehrung } from "../../kern/waehrungen";
 import { kontoname, NOTIZ_LAENGE, type Konto, type Umsatz } from "./texte";
 
 const RICHTUNG = [
@@ -37,7 +39,7 @@ export function UmsatzFormular({
     umsatz && !umsatz.betrag.startsWith("-") ? "einnahme" : "ausgabe",
   );
   const [betrag, setBetrag] = useState(
-    umsatz ? betragZurEingabe(umsatz.betrag.replace("-", "")) : "",
+    umsatz ? betragZurEingabe(umsatz.betrag.replace("-", ""), umsatz.waehrung) : "",
   );
   const [tag, setTag] = useState(umsatz?.buchungstag ?? heute());
   const [gegenueber, setGegenueber] = useState(umsatz?.gegenueber ?? "");
@@ -50,6 +52,7 @@ export function UmsatzFormular({
   // An dem Tag, für den der Kontostand angegeben ist, konnten danach noch Umsätze folgen. Eine
   // Korrektur am selben Tag übernimmt die Antwort des bisherigen Umsatzes.
   const gewaehlt = konten.find((k) => k.id === konto);
+  const waehrung = umsatz?.waehrung ?? gewaehlt?.waehrung ?? EURO;
   const fragt =
     gewaehlt?.bekannt_offen === true &&
     tag === gewaehlt.bekannt_am &&
@@ -63,7 +66,9 @@ export function UmsatzFormular({
     }
     const text = betragAusEingabe(betrag);
     if (text === null) {
-      setFehler("Der Betrag ist ungültig, etwa 12,50. Ob er abgeht, sagt die Richtung.");
+      setFehler(
+        `Der Betrag ist ungültig, etwa ${betragZurEingabe("12", waehrung)}. Ob er abgeht, sagt die Richtung.`,
+      );
       return;
     }
     const body = {
@@ -117,7 +122,13 @@ export function UmsatzFormular({
         wert={richtung}
         setWert={setRichtung}
       />
-      <Textfeld id="u-betrag" label="Betrag in Euro" betrag wert={betrag} setWert={setBetrag} />
+      <Textfeld
+        id="u-betrag"
+        label={`Betrag in ${inWaehrung(waehrung)}`}
+        betrag
+        wert={betrag}
+        setWert={setBetrag}
+      />
       <Textfeld id="u-tag" label="Tag" type="date" bisHeute wert={tag} setWert={setTag} />
       {fragt && (
         <Frage

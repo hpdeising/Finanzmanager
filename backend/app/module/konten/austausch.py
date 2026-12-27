@@ -15,6 +15,8 @@ from app.kern.austausch import (
     Lage,
     Lagequelle,
 )
+from app.kern.geld import EURO
+from app.kern.zeit import datum_text
 from app.module.konten.konten import Kontodaten, kontenliste
 
 OHNE_NAMEN = "Konto, Name nicht lesbar"
@@ -25,7 +27,8 @@ def _konten(blick: Blick, stichtag: date) -> list[Kontodaten]:
 
 
 def lage(blick: Blick, stichtag: date) -> Lage | None:
-    """Summe aller Stände; ohne Konto ``None``. Ein offener Betrag einer Karte ist negativ."""
+    """Summe aller Stände in Euro; ohne Konto ``None``. Ein offener Betrag einer Karte ist
+    negativ."""
     konten = _konten(blick, stichtag)
     if not konten:
         return None
@@ -42,19 +45,37 @@ def lage(blick: Blick, stichtag: date) -> Lage | None:
             if ohne == 1
             else f"bei {ohne} Konten fehlt der Kontostand"
         )
-    return Lage(sum((k.stand for k in konten), Decimal(0)), ", ".join(hinweise) or None)
+    betraege = [k.stand_in_euro for k in konten]
+    if ohne_kurs := betraege.count(None):
+        hinweise.append(
+            "bei 1 Konto fehlt der Wechselkurs"
+            if ohne_kurs == 1
+            else f"bei {ohne_kurs} Konten fehlt der Wechselkurs"
+        )
+    if tage := {k.umrechnung.tag for k in konten if k.umrechnung is not None and k.stand}:
+        von, bis = datum_text(min(tage)), datum_text(max(tage))
+        hinweise.append(
+            f"umgerechnet zum Kurs vom {von}"
+            if von == bis
+            else f"umgerechnet zu Kursen vom {von} bis {bis}"
+        )
+    return Lage(
+        sum((b for b in betraege if b is not None), Decimal(0)), ", ".join(hinweise) or None
+    )
 
 
 def _bezeichnung(konto: Kontodaten) -> str:
     """Ohne angegebenen Stand steht das dabei: Der Startbestand stimmt sonst unbemerkt nicht."""
     name = konto.name or OHNE_NAMEN
+    if konto.waehrung != EURO:
+        name = f"{name} ({konto.waehrung})"
     return name if konto.bekannt_am is not None else f"{name} (Kontostand nicht angegeben)"
 
 
 def geldbestaende(blick: Blick, stichtag: date) -> tuple[Geldbestand, ...]:
     """Je offenem Konto ein Bestand, aus dem die Liquidität ihren Startbestand wählt (E-69)."""
     return tuple(
-        Geldbestand(str(k.id), _bezeichnung(k), k.stand)
+        Geldbestand(str(k.id), _bezeichnung(k), k.stand_in_euro)
         for k in _konten(blick, stichtag)
         if k.geschlossen_am is None
     )

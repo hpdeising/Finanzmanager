@@ -3,27 +3,32 @@
 
 Gerechnet wird über die eigenen Konten der Person, nach dem Buchungstag der Umsätze. Konten, die
 sie nur mitliest, gehören nicht dazu: Deren Kategorien und Budgets sind die einer anderen Person.
-Beträge sind hier positiv; ob Einnahme oder Ausgabe, sagt die Richtung.
+Beträge sind hier positiv und in Euro; ob Einnahme oder Ausgabe, sagt die Richtung. Teile in
+fremder Währung zählen zum Wechselkurs ihres Buchungstags (Kap. 5.9; E-77).
 """
 
 import uuid
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, Select, case, func, null, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.kern.austausch import ZUORDNUNGEN
+from app.kern.geld import EURO
 from app.kern.sicherheit import Person, Schluesselbund
+from app.kern.wechselkurse import Eurosumme, Fremdbetrag, Kursbuch, aelteste_tage, lade_kursbuch
 from app.kern.zeit import monate_spaeter
 from app.module.konten.db import (
     Bankkonto,
     Budget,
     Kategorie,
     Kategorierichtung,
+    Umbuchung,
     UmsatzKategorie,
     Umsatzstand,
     UmsatzVerknuepfung,
@@ -41,7 +46,8 @@ from app.module.konten.konten import geprueft_betrag
 
 @dataclass(frozen=True, slots=True)
 class Budgetstand:
-    """``rest`` ist negativ, wenn mehr ausgegeben ist als vorgesehen."""
+    """``rest`` ist negativ, wenn mehr ausgegeben ist als vorgesehen; was ohne Wechselkurs fehlt,
+    ist nicht abgezogen."""
 
     betrag: Decimal
     rest: Decimal
@@ -58,6 +64,10 @@ class Monatszeile:
     betrag: Decimal
     vormonat: Decimal
     budget: Budgetstand | None
+    umgerechnet: bool
+    ohne_kurs: tuple[Fremdbetrag, ...]
+    """Was im Monat ohne Wechselkurs fehlt; für den Vormonat genügt ``vormonat_unvollstaendig``."""
+    vormonat_unvollstaendig: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,10 +92,15 @@ class Monatsuebersicht:
     ausgaben: Decimal
     einnahmen_vormonat: Decimal
     ausgaben_vormonat: Decimal
+    umgerechnet: bool
+    unvollstaendig: bool
+    """In mindestens einer Zeile fehlt ein Betrag ohne Wechselkurs."""
+    vormonat_unvollstaendig: bool
     verknuepft: tuple[Herkunftszeile, ...]
 
 
 Schluessel = tuple[uuid.UUID | None, Kategorierichtung]
+Teil = tuple[uuid.UUID | None, str, date, Decimal]
 
 
 def _im_monat(person: Person, monat: date) -> tuple[ColumnElement[bool], ...]:
@@ -100,10 +115,19 @@ def _nach_herkunft(
     session: Session, person: Person, monat: date
 ) -> dict[tuple[str, Kategorierichtung], Decimal]:
     """Summe je Quelle und Richtung. Ein Umsatz gehört ganz zu einer Quelle, auch wenn er sich
-    dort auf mehrere Buchungen verteilt."""
-    quelle = select(UmsatzVerknuepfung.umsatz_id, UmsatzVerknuepfung.quelle).distinct().subquery()
+    dort auf mehrere Buchungen verteilt. In fremder Währung zählt der Betrag laut Abrechnung."""
+    quelle = (
+        select(
+            UmsatzVerknuepfung.umsatz_id,
+            UmsatzVerknuepfung.quelle,
+            func.sum(UmsatzVerknuepfung.euro_betrag).label("euro"),
+        )
+        .group_by(UmsatzVerknuepfung.umsatz_id, UmsatzVerknuepfung.quelle)
+        .subquery()
+    )
+    betrag = func.coalesce(quelle.c.euro * func.sign(UmsatzZeile.betrag), UmsatzZeile.betrag)
     summen = session.execute(
-        select(quelle.c.quelle, func.sum(UmsatzZeile.betrag))
+        select(quelle.c.quelle, func.sum(betrag))
         .join(quelle, quelle.c.umsatz_id == UmsatzZeile.id)
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
         .where(*_im_monat(person, monat))
@@ -129,28 +153,59 @@ def _herkunftszeilen(session: Session, person: Person, monat: date) -> tuple[Her
     )
 
 
-def _summen(session: Session, person: Person, monat: date) -> dict[Schluessel, Decimal]:
-    """Summe je Kategorie und Richtung im Monat, mit positivem Betrag."""
+def _teile(person: Person, monat: date) -> Select[uuid.UUID | None, str, date, Decimal]:
+    """Kategorie, Währung, Buchungstag und Betrag von allem, was im Monat zählt: Teile mit
+    Kategorie, Umsätze ohne und Gebühren von Umtauschen. In Euro ist schon je Kategorie und
+    Richtung summiert, in fremder Währung bleibt jeder Teil einzeln."""
     im_monat = _im_monat(person, monat)
-    eingang = UmsatzZeile.betrag > 0
-    summen: dict[Schluessel, Decimal] = defaultdict(Decimal)
-    mit = session.execute(
-        select(UmsatzKategorie.kategorie_id, eingang, func.sum(UmsatzKategorie.betrag))
+    teile = union_all(
+        select(
+            UmsatzZeile.id.label("umsatz"),
+            UmsatzKategorie.kategorie_id,
+            Bankkonto.waehrung,
+            UmsatzZeile.buchungstag,
+            UmsatzKategorie.betrag,
+        )
         .join(UmsatzZeile, UmsatzZeile.id == UmsatzKategorie.umsatz_id)
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
-        .where(*im_monat)
-        .group_by(UmsatzKategorie.kategorie_id, eingang)
-    )
-    for kategorie_id, _, summe in mit:
-        summen[kategorie_id, richtung_von(summe)] = abs(summe)
-    ohne = session.scalars(
-        select(func.sum(UmsatzZeile.betrag))
+        .where(*im_monat),
+        select(
+            UmsatzZeile.id,
+            null(),
+            Bankkonto.waehrung,
+            UmsatzZeile.buchungstag,
+            UmsatzZeile.betrag,
+        )
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
-        .where(*im_monat, ohne_kategorie())
-        .group_by(eingang)
-    )
-    for summe in ohne:
-        summen[None, richtung_von(summe)] = abs(summe)
+        .where(*im_monat, ohne_kategorie()),
+        select(
+            UmsatzZeile.id,
+            Umbuchung.gebuehr_kategorie_id,
+            Bankkonto.waehrung,
+            UmsatzZeile.buchungstag,
+            -Umbuchung.gebuehr,
+        )
+        .join(UmsatzZeile, UmsatzZeile.id == Umbuchung.abgang_id)
+        .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
+        .where(*im_monat, Umbuchung.gebuehr.is_not(None)),
+    ).subquery()
+    einzeln = case((teile.c.waehrung != EURO, teile.c.umsatz))
+    return select(
+        teile.c.kategorie_id,
+        teile.c.waehrung,
+        func.min(teile.c.buchungstag),
+        func.sum(teile.c.betrag),
+    ).group_by(teile.c.kategorie_id, teile.c.waehrung, teile.c.betrag > 0, einzeln)
+
+
+Summen = dict[Schluessel, Eurosumme]
+
+
+def _summen(kursbuch: Kursbuch, teile: Sequence[Teil]) -> Summen:
+    """Summe je Kategorie und Richtung, mit positivem Betrag."""
+    summen: Summen = defaultdict(lambda: Eurosumme(kursbuch))
+    for kategorie_id, waehrung, tag, betrag in teile:
+        summen[kategorie_id, richtung_von(betrag)].nimm(abs(betrag), waehrung, tag)
     return summen
 
 
@@ -174,8 +229,15 @@ def monatsuebersicht(
     Budget, dazu je Richtung eine für Umsätze ohne Kategorie.
     """
     monat = monat.replace(day=1)
-    jetzt = _summen(session, person, monat)
-    vorher = _summen(session, person, monate_spaeter(monat, -1))
+    teile_jetzt, teile_vorher = (
+        session.execute(_teile(person, m)).all() for m in (monat, monate_spaeter(monat, -1))
+    )
+    kursbuch = lade_kursbuch(
+        session,
+        person.benutzer_id,
+        aelteste_tage((waehrung, tag) for _, waehrung, tag, _ in (*teile_jetzt, *teile_vorher)),
+    )
+    jetzt, vorher = _summen(kursbuch, teile_jetzt), _summen(kursbuch, teile_vorher)
     budgets = _budgets(session, person, monat)
     zeilen: list[Monatszeile] = []
 
@@ -185,13 +247,26 @@ def monatsuebersicht(
         richtung: Kategorierichtung,
         budget: Budget | None,
     ) -> None:
-        betrag = jetzt.get((kategorie_id, richtung), Decimal(0))
-        vormonat = vorher.get((kategorie_id, richtung), Decimal(0))
+        summe = jetzt.get((kategorie_id, richtung), Eurosumme(kursbuch))
+        davor = vorher.get((kategorie_id, richtung), Eurosumme(kursbuch))
+        betrag = summe.betrag
         stand = None
         if budget is not None and budget.monatsbetrag is not None:
             stand = Budgetstand(budget.monatsbetrag, budget.monatsbetrag - betrag, budget.gilt_ab)
-        if betrag or vormonat or stand:
-            zeilen.append(Monatszeile(kategorie_id, name, richtung, betrag, vormonat, stand))
+        if betrag or davor.betrag or summe.fehlt or davor.fehlt or stand:
+            zeilen.append(
+                Monatszeile(
+                    kategorie_id,
+                    name,
+                    richtung,
+                    betrag,
+                    davor.betrag,
+                    stand,
+                    umgerechnet=summe.umgerechnet,
+                    ohne_kurs=summe.fehlt,
+                    vormonat_unvollstaendig=bool(davor.fehlt),
+                )
+            )
 
     kategorien = kategorienliste(session, person=person, bund=bund)
     for richtung in Kategorierichtung:
@@ -200,16 +275,19 @@ def monatsuebersicht(
                 zeile(k.id, k.name, richtung, budgets.get(k.id))
         zeile(None, None, richtung, None)
 
-    def summe(werte: dict[Schluessel, Decimal], richtung: Kategorierichtung) -> Decimal:
-        return sum((b for (_, r), b in werte.items() if r is richtung), Decimal(0))
+    def gesamt(werte: Summen, richtung: Kategorierichtung) -> Decimal:
+        return sum((s.betrag for (_, r), s in werte.items() if r is richtung), Decimal(0))
 
     return Monatsuebersicht(
         monat=monat,
         zeilen=tuple(zeilen),
-        einnahmen=summe(jetzt, Kategorierichtung.EINNAHME),
-        ausgaben=summe(jetzt, Kategorierichtung.AUSGABE),
-        einnahmen_vormonat=summe(vorher, Kategorierichtung.EINNAHME),
-        ausgaben_vormonat=summe(vorher, Kategorierichtung.AUSGABE),
+        einnahmen=gesamt(jetzt, Kategorierichtung.EINNAHME),
+        ausgaben=gesamt(jetzt, Kategorierichtung.AUSGABE),
+        einnahmen_vormonat=gesamt(vorher, Kategorierichtung.EINNAHME),
+        ausgaben_vormonat=gesamt(vorher, Kategorierichtung.AUSGABE),
+        umgerechnet=any(z.umgerechnet for z in zeilen),
+        unvollstaendig=any(z.ohne_kurs for z in zeilen),
+        vormonat_unvollstaendig=any(z.vormonat_unvollstaendig for z in zeilen),
         verknuepft=_herkunftszeilen(session, person, monat),
     )
 

@@ -35,7 +35,7 @@ from app.kern.db.bootstrap import APP_ROLE, OWNER_ROLE, richte_datenbank_ein
 
 BACKEND: Final = Path(__file__).resolve().parent.parent
 # Neueste Migration; die Katalogtests prüfen den Stand nach ``alembic upgrade head``.
-HEAD: Final = "0055"
+HEAD: Final = "0056"
 TEST_ADMIN_URL_VARIABLE: Final = "FINANZMANAGER_TEST_ADMIN_DATABASE_URL"
 PRAEFIX: Final = "fm_test_"
 MINDESTVERSION: Final = 180000
@@ -208,13 +208,15 @@ def roh_haushalt(sitzung: Session) -> uuid.UUID:
     ).scalar_one()
 
 
-def roh_konto(sitzung: Session, haushalt_id: uuid.UUID, rolle: str = "test.konto") -> uuid.UUID:
+def roh_konto(
+    sitzung: Session, haushalt_id: uuid.UUID, rolle: str = "test.konto", waehrung: str = "EUR"
+) -> uuid.UUID:
     return sitzung.execute(
         text(
-            "INSERT INTO konto (haushalt_id, kontoart, rolle, bezeichnung)"
-            " VALUES (:haushalt_id, 'passiv', :rolle, 'Testkonto') RETURNING id"
+            "INSERT INTO konto (haushalt_id, kontoart, rolle, waehrung, bezeichnung)"
+            " VALUES (:haushalt_id, 'passiv', :rolle, :waehrung, 'Testkonto') RETURNING id"
         ),
-        {"haushalt_id": haushalt_id, "rolle": rolle},
+        {"haushalt_id": haushalt_id, "rolle": rolle, "waehrung": waehrung},
     ).scalar_one()
 
 
