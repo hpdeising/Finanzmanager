@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Die eigenen Wertpapiere mit ihrem letzten Kurs und allen erfassten Kursen (Fachkonzept E-71).
-// Kurse kommen von Hand, aus einer CSV-Datei oder aus dem Kursabruf (E-73).
+// Kurse kommen von Hand, aus einer CSV- oder Excel-Datei oder aus dem Kursabruf (E-73).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -113,7 +113,7 @@ export function Wertpapiere() {
           <p className="kern-body">
             {liste.length === 0
               ? "Noch kein Wertpapier. Du kannst es hier anlegen oder gleich mit dem ersten Kauf."
-              : "Trage Kurse von Hand ein, lies sie aus einer CSV-Datei ein oder schalte unter „Kursabruf“ den Abruf bei einer Quelle deiner Wahl ein."}
+              : "Trage Kurse von Hand ein, lies sie aus einer CSV- oder Excel-Datei ein oder schalte unter „Kursabruf“ den Abruf bei einer Quelle deiner Wahl ein."}
           </p>
           <div className="fm-aktionsleiste">
             <Dialogknopf text="Wertpapier anlegen" haupt>

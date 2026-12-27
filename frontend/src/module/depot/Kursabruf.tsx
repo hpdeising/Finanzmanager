@@ -42,7 +42,7 @@ const NAME = Object.fromEntries(QUELLEN) as Record<Quelle, string>;
 const LEERE_FUNDSTELLEN: Fundstellen = { tag: "", kurs: "", waehrung: "" };
 
 const ANLEIHEN =
-  "Anleihen sind vorerst ausgenommen, weil dort Kurse in Prozent gelten. Trage sie von Hand ein oder lies sie aus einer CSV-Datei ein.";
+  "Anleihen sind vorerst ausgenommen, weil dort Kurse in Prozent gelten. Trage sie von Hand ein oder lies sie aus einer CSV- oder Excel-Datei ein.";
 
 const STAND: Record<Schemas["Abrufstand"], string> = {
   neu: "Neue Kurse",
@@ -747,7 +747,7 @@ export function Kursabruf() {
               <p className="kern-body">
                 Der Kursabruf ist aus. Du kannst ihn für dich einschalten und Tagesschlusskurse bei
                 einer Quelle deiner Wahl holen, über deinen eigenen Zugang. Kurse von Hand und aus
-                einer CSV-Datei gehen weiterhin ohne ihn.
+                einer CSV- oder Excel-Datei gehen weiterhin ohne ihn.
               </p>
               <p className="kern-body">{ANLEIHEN}</p>
             </>

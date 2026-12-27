@@ -7,6 +7,7 @@ type Abfrage = {
   dateiformat: Schemas["Format"];
   wertstellung_aus: Schemas["WertstellungAus"];
   profil_id?: string;
+  blatt?: number;
 };
 
 export function ladeHoch(datei: Blob, abfrage: Abfrage) {

@@ -345,7 +345,7 @@ Beim Anlegen eines Kontos wählst du seine Währung; danach steht sie fest. Am K
 
 ## Kurse automatisch abrufen
 
-Im Depot kannst du Tagesschlusskurse von einer Quelle deiner Wahl holen lassen. Der Abruf ist aus, bis du ihn unter „Depot“, „Kursabruf“ mit deinem Passwort einschaltest; jede Person nur für sich und mit eigenem Zugang. Kurse von Hand und aus CSV-Dateien gehen weiterhin ohne ihn und werden nie überschrieben.
+Im Depot kannst du Tagesschlusskurse von einer Quelle deiner Wahl holen lassen. Der Abruf ist aus, bis du ihn unter „Depot“, „Kursabruf“ mit deinem Passwort einschaltest; jede Person nur für sich und mit eigenem Zugang. Kurse von Hand und aus CSV- und Excel-Dateien gehen weiterhin ohne ihn und werden nie überschrieben.
 
 **Quellen:** Zur Wahl stehen EODHD mit eigenem API-Schlüssel und „Eigene Adresse“ für jeden Dienst, der Kurse als JSON liefert. Bei der eigenen Adresse gibst du eine URL mit `{isin}` oder `{kennung}` an und sagst, wo Datum, Kurs und Währung in der Antwort stehen, zum Beispiel `kurse.*.datum`. Verlangt der Dienst einen Zeitraum, setzt das Programm ihn auf Wunsch ein: `{von}` und `{bis}` als `JJJJ-MM-TT`, `{von_unix}` und `{bis_unix}` als Unix-Zeit in Sekunden. Auch das Datum in der Antwort darf Unix-Zeit sein. Es gelten die Bedingungen des Anbieters.
 
@@ -359,7 +359,7 @@ Läuft die Quelle auf demselben Rechner, erreichst du sie wie ein lokales Modell
 
 ## Kontoauszug einlesen
 
-Wähle unter „Konten“ den Knopf „Kontoauszug einlesen“ und deine Datei. CAMT.053 und Kontoauszüge von Revolut (CSV mit deutschen Überschriften) erkennt das Programm selbst; für andere CSV-Dateien legst du unter „Import“ einmal ein CSV-Profil an. Eine Datei darf mehrere Konten und bis zu 25.000 Umsätze enthalten.
+Wähle unter „Konten“ den Knopf „Kontoauszug einlesen“ und deine Datei. CAMT.053 und Kontoauszüge von Revolut (CSV oder Excel mit deutschen Überschriften) erkennt das Programm selbst; für andere CSV- und Excel-Dateien legst du unter „Import“ einmal ein CSV-Profil an. Eine Datei darf mehrere Konten und bis zu 25.000 Umsätze enthalten.
 
 - **Vorschau:** Zuerst siehst du, welche Konten und Töpfe die Datei enthält und welche davon neu sind. Du kannst sie umbenennen, einem vorhandenen Konto zuordnen oder auslassen. Beim nächsten Auszug sind sie bekannt. Gespeichert wird erst mit „Einlesen“.
 - **Unterkonten und Töpfe:** Ein Unterkonto hat einen eigenen Kontostand, etwa ein Konto derselben Bank in Dollar. Ein Topf ist Geld, das die Bank im Stand eines Kontos mitzählt, etwa ein Pocket, ein Space oder ein Sparziel.
@@ -369,9 +369,13 @@ Wähle unter „Konten“ den Knopf „Kontoauszug einlesen“ und deine Datei. 
 
 Ein vorhandenes Konto teilst du unter „Töpfe“ nachträglich auf, ohne etwas neu einzulesen.
 
+### Excel statt CSV
+
+Überall, wo das Programm CSV liest, geht auch Excel (`.xlsx`), zum Beispiel wenn dein Handy den Auszug beim Öffnen so gespeichert hat. Hat Excel einen Wert umgewandelt, und der ursprüngliche ist nicht eindeutig, nennt das Programm Zeile und Spalte und rät nicht. Lade den Auszug dann neu herunter und wähle ihn, ohne ihn vorher zu öffnen. Das alte Format `.xls`, Dateien mit Passwort und Dateien mit Makros liest es nicht.
+
 ## Depotauszug von Revolut einlesen
 
-Lade den Auszug deines Depots bei Revolut als CSV-Datei herunter und wähle ihn im Depot unter „CSV einlesen“ mit der Vorlage „Revolut“. Öffne die Datei vorher nicht in Excel, das verändert die Zahlen. Eine Verbindung zu deiner Bank baut der Finanzmanager nicht auf.
+Lade den Auszug deines Depots bei Revolut herunter und wähle ihn im Depot unter „Datei einlesen“ mit der Vorlage „Revolut“. CSV und Excel (`.xlsx`) gehen beide. Eine Verbindung zu deiner Bank baut der Finanzmanager nicht auf.
 
 - **Kürzel:** Der Auszug nennt nur Börsenkürzel, keine ISIN. Du ordnest jedes Kürzel einmal einem Wertpapier zu; beim nächsten Auszug ist das bekannt. Hast du einen Kursabruf mit Suche eingerichtet, kannst du einen Treffer gleich auch dafür verwenden.
 - **Überschneidungen:** Du kannst jeden Monat den Auszug „seit Beginn“ einlesen. Schon übernommene Zeilen erkennt das Programm, auch wenn du den Vorgang inzwischen storniert hast.

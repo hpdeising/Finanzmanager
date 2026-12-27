@@ -11,6 +11,7 @@ from typing import Final
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.kern.import_ import Importdatei, oeffne
 from app.kern.web.abhaengigkeiten import BlickAbh
 from app.module.depot.angaben import Wertpapierangaben
 from app.module.depot.api.auszuege_schemas import (
@@ -36,13 +37,16 @@ PFAD: Final = "/api/depot"
 router = APIRouter(prefix=PFAD, tags=["depot"], dependencies=[Depends(ohne_zwischenspeicher)])
 
 
-def _daten(eingabe: AuszugDatei | AuszugErkennen) -> bytes:
+def _daten(eingabe: AuszugDatei | AuszugErkennen) -> Importdatei:
+    """Raises:
+    ImportUngueltigError: bei einer Excel-Datei, die sich nicht lesen lässt.
+    """
     if len(eingabe.datei) > DATEI_HOECHSTENS:
         raise HTTPException(
             status.HTTP_413_CONTENT_TOO_LARGE,
             ("Die Datei ist größer als 5 MiB. Teile den Zeitraum auf mehrere Dateien auf."),
         )
-    return eingabe.datei
+    return oeffne(eingabe.datei, eingabe.blatt)
 
 
 def _auswahl(eingabe: AuszugAuswahl) -> list[einlesen.Auswahl]:

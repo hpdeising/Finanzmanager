@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""CSV-Import mit Profilen je Bank (Fachkonzept Kap. 8).
+"""Import mit CSV-Profilen je Bank, auch aus Excel (Fachkonzept Kap. 8, E-79).
 
 Ein Profil beschreibt Trennzeichen, Kodierung, Datumsformat, Schreibweise der Beträge und
 welche Spalte was enthält. Negative Beträge sind Belastungen, positive Gutschriften.
 """
 
-import csv
-import io
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
+from app.kern.geld import SPEICHER_NACHKOMMASTELLEN, ist_waehrung
 from app.kern.geld import betrag as kanonischer_betrag
-from app.kern.geld import ist_waehrung
 from app.kern.import_.konto import Kontokennung
+from app.kern.import_.tabelle import (
+    Dateiinhalt,
+    Tabellenzeile,
+    lies_tabelle,
+    pruefe_schreibweise,
+)
 from app.kern.import_.umsatz import ImportUngueltigError, Richtung, Umsatz, iban_normiert
 
 
@@ -66,31 +70,8 @@ class CsvProfil:
         return pflicht + tuple(s for s in optional if s)
 
 
-def lies_tabelle(
-    daten: bytes, *, kodierung: str, trennzeichen: str, kopfzeilen_ueberspringen: int = 0
-) -> tuple[tuple[str, ...], list[tuple[int, dict[str, str | None]]]]:
-    """Überschriften und Zeilen mit ihrer Nummer in der Datei; leere Zeilen fallen weg.
-
-    Raises:
-        ImportUngueltigError: bei falscher Kodierung.
-    """
-    try:
-        text = daten.decode(kodierung)
-    except (UnicodeDecodeError, LookupError) as fehler:
-        msg = f"Die Datei passt nicht zur Kodierung des Profils ({kodierung})."
-        raise ImportUngueltigError(msg) from fehler
-    zeilen = text.removeprefix("\ufeff").splitlines()[kopfzeilen_ueberspringen:]
-    leser = csv.DictReader(io.StringIO("\n".join(zeilen)), delimiter=trennzeichen)
-    spalten = tuple(leser.fieldnames or ())
-    return spalten, [
-        (nummer, zeile)
-        for nummer, zeile in enumerate(leser, start=kopfzeilen_ueberspringen + 2)
-        if any((wert or "").strip() for wert in zeile.values() if isinstance(wert, str))
-    ]
-
-
-def lies_csv(daten: bytes, profil: CsvProfil) -> list[Umsatz]:
-    """Umsätze einer CSV-Datei nach ``profil``; leere Zeilen werden übersprungen.
+def lies_csv(daten: Dateiinhalt, profil: CsvProfil) -> list[Umsatz]:
+    """Umsätze einer CSV- oder Excel-Datei nach ``profil``; leere Zeilen werden übersprungen.
 
     Raises:
         ImportUngueltigError: bei falscher Kodierung, fehlenden Spalten oder ungültigen Werten.
@@ -101,25 +82,74 @@ def lies_csv(daten: bytes, profil: CsvProfil) -> list[Umsatz]:
         kodierung=profil.kodierung,
         trennzeichen=profil.trennzeichen,
         kopfzeilen_ueberspringen=profil.kopfzeilen_ueberspringen,
+        erwartet=profil.spalten,
     )
     for spalte in profil.spalten:
         if spalte not in spalten:
             msg = f"Spalte fehlt: {spalte}"
             raise ImportUngueltigError(msg)
-    return [_umsatz(zeile, profil, nummer) for nummer, zeile in zeilen]
+    zeilen = pruefe_schreibweise(
+        zeilen, (profil.spalte_betrag, profil.spalte_saldo), profil.dezimaltrennzeichen
+    )
+    return [_umsatz(zeile, profil) for zeile in zeilen]
 
 
-def _umsatz(zeile: dict[str, str | None], profil: CsvProfil, nummer: int) -> Umsatz:
-    def wert(spalte: str | None) -> str:
-        return (zeile.get(spalte) or "").strip() if spalte else ""
+@dataclass(frozen=True, slots=True)
+class _Felder:
+    """Texte der Zeile, wie sie das Profil erwartet; ohne Spalte leer."""
 
-    buchungstag = _datum(wert(profil.spalte_buchungstag), profil, nummer, "Buchungstag")
-    valuta_text = wert(profil.spalte_valuta)
-    valuta = _datum(valuta_text, profil, nummer, "Valuta") if valuta_text else None
-    betrag = _betrag(wert(profil.spalte_betrag), profil, nummer)
-    zweck = " ".join(teil for teil in (wert(s) for s in profil.spalten_verwendungszweck) if teil)
+    buchungstag: str
+    valuta: str
+    betrag: str
+    zweck: tuple[str, ...]
+    gegen_name: str
+    gegen_iban: str
+    saldo: str
+    waehrung: str
+    konto: str
+
+
+def _felder(zeile: Tabellenzeile, profil: CsvProfil) -> _Felder:
+    def text(spalte: str | None) -> str:
+        return zeile.text(spalte) if spalte else ""
+
+    def datum(spalte: str | None) -> str:
+        return zeile.datum(spalte, profil.datumsformat) if spalte else ""
+
+    def zahl(spalte: str | None) -> str:
+        if not spalte:
+            return ""
+        return zeile.zahl(
+            spalte,
+            stellen=SPEICHER_NACHKOMMASTELLEN,
+            dezimaltrennzeichen=profil.dezimaltrennzeichen,
+        )
+
+    return _Felder(
+        buchungstag=datum(profil.spalte_buchungstag),
+        valuta=datum(profil.spalte_valuta),
+        betrag=zahl(profil.spalte_betrag),
+        zweck=tuple(text(s) for s in profil.spalten_verwendungszweck),
+        gegen_name=text(profil.spalte_gegen_name),
+        gegen_iban=text(profil.spalte_gegen_iban),
+        saldo=zahl(profil.spalte_saldo),
+        waehrung=text(profil.spalte_waehrung),
+        konto=text(profil.spalte_konto),
+    )
+
+
+def _umsatz(zeile: Tabellenzeile, profil: CsvProfil) -> Umsatz:
+    nummer = zeile.nummer
+    try:
+        felder = _felder(zeile, profil)
+    except ImportUngueltigError as fehler:
+        msg = f"Zeile {nummer}: {fehler}"
+        raise ImportUngueltigError(msg) from None
+    buchungstag = _datum(felder.buchungstag, profil, nummer, "Buchungstag")
+    valuta = _datum(felder.valuta, profil, nummer, "Valuta") if felder.valuta else None
+    betrag = _betrag(felder.betrag, profil, nummer)
     waehrung = (
-        _waehrung(wert(profil.spalte_waehrung), profil.spalte_waehrung, nummer)
+        _waehrung(felder.waehrung, profil.spalte_waehrung, nummer)
         if profil.spalte_waehrung
         else None
     )
@@ -128,13 +158,13 @@ def _umsatz(zeile: dict[str, str | None], profil: CsvProfil, nummer: int) -> Ums
         valuta=valuta,
         betrag=abs(betrag),
         richtung=Richtung.BELASTUNG if betrag < 0 else Richtung.GUTSCHRIFT,
-        gegen_name=wert(profil.spalte_gegen_name) or None,
-        gegen_iban=iban_normiert(wert(profil.spalte_gegen_iban)),
-        verwendungszweck=zweck,
-        saldo=_saldo(wert(profil.spalte_saldo), profil, nummer),
+        gegen_name=felder.gegen_name or None,
+        gegen_iban=iban_normiert(felder.gegen_iban),
+        verwendungszweck=" ".join(teil for teil in felder.zweck if teil),
+        saldo=_saldo(felder.saldo, profil, nummer),
         waehrung=waehrung,
         konto=(
-            _konto(wert(profil.spalte_konto), profil.spalte_konto, nummer, waehrung)
+            _konto(felder.konto, profil.spalte_konto, nummer, waehrung)
             if profil.spalte_konto
             else Kontokennung(waehrung)
         ),

@@ -40,7 +40,9 @@
 // Umtausch mit Gebühr und fotografiert Hinweis, Konten, Umtausch, Wechselkurse und den Vorschlag
 // zu einer Datei in anderer Währung. Danach liest es ohne gewähltes Konto zwei erfundene Auszüge von
 // Revolut mit mehreren Konten und Töpfen ein (E-78) und fotografiert Erkennung, Vorschau, Zuordnen,
-// die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
+// die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Eine Excel-Datei mit
+// zwei Blättern (E-79) sieht es nur an: Wahl des Blatts und eine Zeile, die Excel verändert hat.
+// Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
 // Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es ein Depot an,
 // liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs, Einbuchung und Sparplan ein und
 // fotografiert dessen Seiten. Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
@@ -108,6 +110,7 @@
 // spätestens vor dem nächsten Foto. Jeder andere Fehler in der Konsole bleibt ein Befund.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { crc32 } from "node:zlib";
 
 import { chromium } from "playwright";
 
@@ -1013,6 +1016,106 @@ function topfauszug(umsaetze) {
 }
 
 /**
+ * Excel-Datei (.xlsx) aus Blättern mit Namen und Zeilen; eine Zahl wird eine Zelle mit einer Zahl.
+ * Das Archiv ist nicht komprimiert.
+ */
+function excelmappe(blaetter) {
+  const OFFEN = "http://schemas.openxmlformats.org";
+  const verweise = (eintraege) =>
+    `<Relationships xmlns="${OFFEN}/package/2006/relationships">${eintraege
+      .map(
+        ([art, ziel], i) =>
+          `<Relationship Id="r${i + 1}" Type="${OFFEN}/officeDocument/2006/relationships/${art}" Target="${ziel}"/>`,
+      )
+      .join("")}</Relationships>`;
+  const zelle = (wert) =>
+    typeof wert === "number"
+      ? `<c><v>${wert}</v></c>`
+      : `<c t="inlineStr"><is><t>${wert.replaceAll("&", "&amp;")}</t></is></c>`;
+  const teile = {
+    "[Content_Types].xml": `<Types xmlns="${OFFEN}/package/2006/content-types"/>`,
+    "_rels/.rels": verweise([["officeDocument", "xl/workbook.xml"]]),
+    "xl/workbook.xml": `<workbook xmlns="${OFFEN}/spreadsheetml/2006/main" xmlns:r="${OFFEN}/officeDocument/2006/relationships"><sheets>${blaetter
+      .map(([name], i) => `<sheet name="${name}" sheetId="${i + 1}" r:id="r${i + 1}"/>`)
+      .join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": verweise(blaetter.map((_, i) => ["worksheet", `blatt${i + 1}.xml`])),
+  };
+  blaetter.forEach(([, zeilen], i) => {
+    const inhalt = zeilen.map((z) => `<row>${z.map(zelle).join("")}</row>`).join("");
+    teile[`xl/blatt${i + 1}.xml`] =
+      `<worksheet xmlns="${OFFEN}/spreadsheetml/2006/main"><sheetData>${inhalt}</sheetData></worksheet>`;
+  });
+  const vorne = [];
+  const verzeichnis = [];
+  let ort = 0;
+  for (const [name, inhalt] of Object.entries(teile)) {
+    const pfad = Buffer.from(name);
+    const daten = Buffer.from(inhalt);
+    const angaben = Buffer.alloc(26); // Version, Schalter, Verfahren, Zeit, Tag, Prüfsumme, Längen
+    angaben.writeUInt16LE(20, 0);
+    angaben.writeUInt32LE(crc32(daten), 10);
+    angaben.writeUInt32LE(daten.length, 14);
+    angaben.writeUInt32LE(daten.length, 18);
+    angaben.writeUInt16LE(pfad.length, 22);
+    const eintrag = Buffer.alloc(14);
+    eintrag.writeUInt32LE(ort, 10);
+    vorne.push(Buffer.from("PK\x03\x04"), angaben, pfad, daten);
+    verzeichnis.push(Buffer.from("PK\x01\x02\x14\x00"), angaben, eintrag, pfad);
+    ort += 30 + pfad.length + daten.length;
+  }
+  const liste = Buffer.concat(verzeichnis);
+  const ende = Buffer.alloc(22);
+  ende.write("PK\x05\x06", "latin1");
+  ende.writeUInt16LE(Object.keys(teile).length, 8);
+  ende.writeUInt16LE(Object.keys(teile).length, 10);
+  ende.writeUInt32LE(liste.length, 12);
+  ende.writeUInt32LE(ort, 16);
+  return Buffer.concat([...vorne, liste, ende]);
+}
+
+/**
+ * Kontoauszug als Excel-Datei mit der Endung .csv (Fachkonzept Kap. 8, E-79): Zwei Blätter passen,
+ * also fragt das Programm; in einem hat Excel einen Text in eine Zahl umgewandelt. Eingelesen wird
+ * nichts.
+ */
+async function excelAblauf(browser) {
+  const auszug = (umsaetze) =>
+    topfauszug(umsaetze)
+      .toString()
+      .split("\n")
+      .map((zeile) => zeile.split(","));
+  const februar = auszug(TOPFUMSAETZE);
+  februar[2][4] = 4711;
+  const datei = {
+    name: "kontoauszug.csv",
+    mimeType: "text/csv",
+    buffer: excelmappe([
+      ["Januar", auszug(TOPFUMSAETZE)],
+      ["Februar", februar],
+    ]),
+  };
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
+    await seite.locator("#a-datei").setInputFiles(datei);
+    await seite.getByText(/Du ordnest keine Spalten zu/).waitFor();
+    await seite.getByLabel("Blatt", { exact: true }).waitFor();
+    await foto(seite, groesse, "excel-blatt");
+    await seite.getByLabel("Blatt", { exact: true }).selectOption({ label: "Februar" });
+    await seite.getByText(/Du ordnest keine Spalten zu/).waitFor();
+    await seite.getByRole("button", { name: "Weiter zur Vorschau" }).click();
+    await seite.getByRole("heading", { name: "Vorschau" }).waitFor();
+    await seite.getByText(/Zeile 3: Spalte „Beschreibung“/).waitFor();
+    await foto(seite, groesse, "excel-vorschau");
+    for (const text of konsole) {
+      melde(`Konsole bei Excel (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/**
  * Konten und Töpfe aus einer Datei erkennen (Fachkonzept Kap. 5.10, E-78): Vorlage „Revolut“ ohne
  * gewähltes Konto, ein Topf mit anderem Namen, Auszahlungen ohne Topfnamen, die gegliederte
  * Übersicht, Stände der Töpfe und eine Umschichtung. Eingelesen wird nur im ersten Durchgang.
@@ -1127,7 +1230,7 @@ async function depotAblauf(browser) {
       await seite.getByRole("heading", { name: "Altersvorsorge", level: 1 }).waitFor();
       adresse = seite.url();
       await oeffne(seite, `${adresse}/einlesen`, "Altersvorsorge");
-      await seite.getByLabel("CSV-Datei").setInputFiles({
+      await seite.getByLabel("Datei", { exact: true }).setInputFiles({
         name: "depot.csv",
         mimeType: "text/csv",
         buffer: Buffer.from(DEPOTDATEI),
@@ -1449,7 +1552,7 @@ async function auszugAblauf(browser) {
       route.fulfill({ status: 204 }),
     );
     await oeffne(seite, `${adresse}/einlesen`, "Einzelaktien");
-    await seite.getByLabel("CSV-Datei").setInputFiles({
+    await seite.getByLabel("Datei", { exact: true }).setInputFiles({
       name: "auszug.csv",
       mimeType: "text/csv",
       buffer: Buffer.from(auszugsdatei(kuerzel)),
@@ -3685,6 +3788,7 @@ async function alleSeiten(browser) {
   await vorschauAblauf(browser);
   await fremdwaehrungAblauf(browser);
   await unterkontenAblauf(browser);
+  await excelAblauf(browser);
   await forderungenAblauf(browser);
   await depotAblauf(browser);
   await kursabrufAblauf(browser);

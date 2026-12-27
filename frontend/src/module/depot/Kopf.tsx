@@ -19,7 +19,7 @@ export const REITER = {
   vorgaenge: "Vorgänge",
   ergebnis: "Gewinne und Ausschüttungen",
   sparplaene: "Sparpläne",
-  einlesen: "CSV einlesen",
+  einlesen: "Datei einlesen",
 } as const;
 export type Reiter = keyof typeof REITER;
 

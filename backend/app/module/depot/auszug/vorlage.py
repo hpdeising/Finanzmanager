@@ -13,15 +13,20 @@ from decimal import Decimal, localcontext
 from typing import Final, Protocol
 
 from app.kern.geld import RECHENGENAUIGKEIT, multipliziere, runde_auf_cent, teile
-from app.kern.import_ import Fehlerzeile
+from app.kern.import_ import Dateiinhalt, Fehlerzeile
 from app.kern.zeit import tag_von
 from app.module.depot.angaben import Vorgangsangaben
 from app.module.depot.bestand import NULL, Vorgangsart
 
 ZEILEN_HOECHSTENS: Final = 5_000
+_STELLEN_STUECK: Final = 8
 _HALB: Final = Decimal("0.5")
 _STELLEN_MINDESTENS: Final = 2
 """Ein Auszug kann Nullen am Ende weglassen; „5“ ist so genau wie „5.00“."""
+_ZEHNERPOTENZEN: Final = tuple(
+    Decimal(1).scaleb(n) for n in range(-_STELLEN_STUECK, _STELLEN_STUECK + 1) if n
+)
+_NAHE: Final = Decimal("0.1")
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,11 +89,11 @@ class Auszug:
 
 
 class Vorlage(Protocol):
-    def passt(self, daten: bytes) -> bool:
+    def passt(self, daten: Dateiinhalt) -> bool:
         """Ob die Kopfzeile zu dieser Vorlage gehört."""
         ...
 
-    def lies(self, daten: bytes) -> Auszug:
+    def lies(self, daten: Dateiinhalt) -> Auszug:
         """Raises:
         ImportUngueltigError: wenn die Datei kein solcher Auszug ist.
         """
@@ -111,6 +116,17 @@ class Zahl:
 def in_euro(wert: Decimal, kurs: Decimal | None) -> Decimal:
     """Einmal am Ende auf Cent gerundet; ``kurs`` nennt die Einheiten der Währung je Euro."""
     return runde_auf_cent(wert if kurs is None else teile(wert, kurs))
+
+
+def trennzeichen_verrutscht(stueck: Decimal, preis: Decimal, gesamt: Decimal) -> bool:
+    """Ob der Gesamtbetrag etwa das Zehn-, Hundert- oder Tausendfache von Stück mal Preis ist oder
+    ein solcher Bruchteil davon (E-79)."""
+    erwartet = multipliziere(stueck, preis)
+    return any(
+        abs(gesamt - multipliziere(erwartet, zehner)) <= multipliziere(erwartet, zehner, _NAHE)
+        for zehner in _ZEHNERPOTENZEN
+        if erwartet
+    )
 
 
 def vermutete_gebuehr(

@@ -4,7 +4,7 @@ import type { Schemas } from "../api/client";
 
 export const FORMAT: Record<Schemas["Format"], string> = {
   camt053: "CAMT.053 (Kontoauszug der Bank)",
-  csv: "CSV mit Profil",
+  csv: "CSV oder Excel (.xlsx) mit Profil",
 };
 
 export const WERTSTELLUNG_AUS: Record<Schemas["WertstellungAus"], string> = {

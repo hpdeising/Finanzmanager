@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../api/client";
 import { Meldung } from "../Meldung";
+import { Blattwahl } from "./Blattwahl";
 import { CsvProfile } from "./CsvProfile";
 import { ladeHoch } from "./hochladen";
 import { FORMAT, WERTSTELLUNG_AUS, formatiereZeitpunkt } from "./texte";
@@ -13,6 +14,7 @@ export function Importe() {
   const [laeufe, setLaeufe] = useState<Schemas["LaufKopf"][] | null>(null);
   const [profile, setProfile] = useState<Schemas["CsvProfilAusgabe"][]>([]);
   const [datei, setDatei] = useState<File | null>(null);
+  const [blatt, setBlatt] = useState<number | null>(null);
   const [format, setFormat] = useState<Schemas["Format"]>("camt053");
   const [profilId, setProfilId] = useState("");
   const [wertstellung, setWertstellung] = useState<Schemas["WertstellungAus"]>("buchungstag");
@@ -44,6 +46,7 @@ export function Importe() {
       dateiformat: format,
       wertstellung_aus: wertstellung,
       ...(format === "csv" ? { profil_id: profilId } : {}),
+      ...(blatt === null ? {} : { blatt }),
     });
     if (error || !data) {
       setFehler(fehlertext(error));
@@ -72,10 +75,14 @@ export function Importe() {
               type="file"
               className="kern-form-input__input"
               required
-              accept=".xml,.csv,.txt"
-              onChange={(e) => setDatei(e.target.files?.[0] ?? null)}
+              accept=".xml,.csv,.xlsx,.txt"
+              onChange={(e) => {
+                setDatei(e.target.files?.[0] ?? null);
+                setBlatt(null);
+              }}
             />
           </div>
+          <Blattwahl id="i-blatt" datei={datei} blatt={blatt} setBlatt={setBlatt} />
           <div className="kern-form-input">
             <label className="kern-label" htmlFor="i-format">
               Format
@@ -178,7 +185,7 @@ export function Importe() {
                       </a>
                     </td>
                     <td className="kern-table__cell">
-                      {lauf.profil_name ? `CSV (${lauf.profil_name})` : "CAMT.053"}
+                      {lauf.profil_name ? `CSV oder Excel (${lauf.profil_name})` : "CAMT.053"}
                     </td>
                     <td className="kern-table__cell kern-table__cell--numeric">
                       {lauf.umsaetze_gelesen}

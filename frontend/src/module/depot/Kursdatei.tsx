@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Kurse aus einer CSV-Datei einlesen (Fachkonzept E-71). Jeder Kurs hat ein Datum: aus einer
-// Spalte oder eines für alle Zeilen.
+// Kurse aus einer CSV- oder Excel-Datei einlesen (Fachkonzept E-71, E-79). Jeder Kurs hat ein
+// Datum: aus einer Spalte oder eines für alle Zeilen.
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -85,7 +85,7 @@ export function Kursdatei() {
   async function ansehen(neu: Zuordnung): Promise<string | null> {
     if (!gelesen) return null;
     const { data, error } = await api.POST("/api/depot/kurse/csv/vorschau", {
-      body: { datei: gelesen.datei, dateiformat: gelesen.dateiformat, spalten: neu },
+      body: { ...gelesen.datei, dateiformat: gelesen.dateiformat, spalten: neu },
     });
     if (!data) return fehlertext(error);
     setZuordnung(neu);
@@ -97,7 +97,7 @@ export function Kursdatei() {
     if (!gelesen || !zuordnung) return;
     setLaeuft(true);
     const { data, error } = await api.POST("/api/depot/kurse/csv", {
-      body: { datei: gelesen.datei, dateiformat: gelesen.dateiformat, spalten: zuordnung },
+      body: { ...gelesen.datei, dateiformat: gelesen.dateiformat, spalten: zuordnung },
     });
     setLaeuft(false);
     if (!data) return setFehler(fehlertext(error));
@@ -170,7 +170,7 @@ export function Kursdatei() {
             </Meldung>
           )}
           <Dateiwahl gelesen={setGelesen} />
-          {gelesen && <Zuordnen key={gelesen.datei} gelesen={gelesen} zugeordnet={ansehen} />}
+          {gelesen && <Zuordnen key={`${gelesen.datei.blatt} ${gelesen.datei.datei}`} gelesen={gelesen} zugeordnet={ansehen} />}
         </div>
       </div>
     </article>

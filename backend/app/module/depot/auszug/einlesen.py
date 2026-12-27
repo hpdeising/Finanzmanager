@@ -16,7 +16,7 @@ from enum import StrEnum
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.kern.import_ import Fehlerzeile, baue_merkmale, pruefe_kein_excel
+from app.kern.import_ import Dateiinhalt, Fehlerzeile, baue_merkmale
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.zeit import heute
 from app.module.depot.auszug import VORLAGEN
@@ -101,13 +101,8 @@ class _Lage:
     papiere: tuple[Wertpapier, ...]
 
 
-def erkenne(daten: bytes) -> Auszugsvorlage | None:
-    """Vorlage, deren Kopfzeile die Datei hat.
-
-    Raises:
-        ImportUngueltigError: bei einer Excel-Datei.
-    """
-    pruefe_kein_excel(daten)
+def erkenne(daten: Dateiinhalt) -> Auszugsvorlage | None:
+    """Vorlage, deren Kopfzeile die Datei hat."""
     return next((name for name, vorlage in VORLAGEN.items() if vorlage.passt(daten)), None)
 
 
@@ -140,7 +135,7 @@ def _lies(
     person: Person,
     bund: Schluesselbund,
     depot_id: uuid.UUID,
-    daten: bytes,
+    daten: Dateiinhalt,
     vorlage: Auszugsvorlage,
 ) -> _Lage:
     depot = offenes_depot(session, person, depot_id)
@@ -264,7 +259,7 @@ def vorschau(
     person: Person,
     bund: Schluesselbund,
     depot_id: uuid.UUID,
-    daten: bytes,
+    daten: Dateiinhalt,
     vorlage: Auszugsvorlage,
 ) -> Vorschau:
     """Was aus jeder Zeile würde; nichts wird gespeichert.
@@ -308,7 +303,7 @@ def bestand_danach(
     person: Person,
     bund: Schluesselbund,
     depot_id: uuid.UUID,
-    daten: bytes,
+    daten: Dateiinhalt,
     vorlage: Auszugsvorlage,
     auswahl: Sequence[Auswahl],
 ) -> tuple[Bestandsvergleich, ...]:
@@ -328,7 +323,7 @@ def uebernimm(
     person: Person,
     bund: Schluesselbund,
     depot_id: uuid.UUID,
-    daten: bytes,
+    daten: Dateiinhalt,
     vorlage: Auszugsvorlage,
     auswahl: Sequence[Auswahl],
 ) -> int:

@@ -13,6 +13,7 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.kern.import_ import Importdatei, oeffne
 from app.kern.web.abhaengigkeiten import BlickAbh
 from app.kern.zeit import heute
 from app.module.depot import csv_import as datei
@@ -361,21 +362,28 @@ def loesche_einen_sparplan(sparplan_id: uuid.UUID, blick: BlickAbh) -> None:
 # --- CSV ----------------------------------------------------------------------------------------
 
 
-def _format(eingabe: DepotDatei) -> datei.Dateiformat:
+def _geoeffnet(eingabe: DepotDatei) -> Importdatei:
+    """Raises:
+    ImportUngueltigError: bei einer Excel-Datei, die sich nicht lesen lässt.
+    """
     if len(eingabe.datei) > DATEI_HOECHSTENS:
         raise HTTPException(
             status.HTTP_413_CONTENT_TOO_LARGE,
             ("Die Datei ist größer als 5 MiB. Teile den Zeitraum auf mehrere Dateien auf."),
         )
+    return oeffne(eingabe.datei, eingabe.blatt)
+
+
+def _format(eingabe: DepotDatei) -> datei.Dateiformat:
     return datei.Dateiformat(**dict(eingabe.dateiformat))
 
 
 @router.post("/csv/spalten")
 def lies_spalten_einer_datei(eingabe: DepotDatei, blick: BlickAbh) -> DepotDateispalten:
-    """Überschriften einer CSV-Datei zum Zuordnen; nichts wird gespeichert."""
+    """Überschriften einer Datei zum Zuordnen; nichts wird gespeichert."""
     del blick  # nur für Angemeldete
     with fachfehler():
-        spalten, werte, zeilen = datei.lies_spalten(eingabe.datei, _format(eingabe))
+        spalten, werte, zeilen = datei.lies_spalten(_geoeffnet(eingabe), _format(eingabe))
     return DepotDateispalten(
         spalten=[
             DepotDateispalte(name=s, werte=list(werte[s]) if s in werte else None)
@@ -396,7 +404,7 @@ def vorschau_einer_vorgangsdatei(
             person=blick.person,
             bund=blick.bund,
             depot_id=depot_id,
-            daten=eingabe.datei,
+            daten=_geoeffnet(eingabe),
             dateiformat=_format(eingabe),
             spalten=datei.Vorgangsspalten(**dict(eingabe.spalten)),
         )
@@ -434,7 +442,7 @@ def uebernimm_eine_vorgangsdatei(
                 person=blick.person,
                 bund=blick.bund,
                 depot_id=depot_id,
-                daten=eingabe.datei,
+                daten=_geoeffnet(eingabe),
                 dateiformat=_format(eingabe),
                 spalten=datei.Vorgangsspalten(**dict(eingabe.spalten)),
                 nummern=eingabe.zeilen,
@@ -450,7 +458,7 @@ def vorschau_einer_kursdatei(eingabe: Kursdatei, blick: BlickAbh) -> KursdateiAu
             blick.session,
             person=blick.person,
             bund=blick.bund,
-            daten=eingabe.datei,
+            daten=_geoeffnet(eingabe),
             dateiformat=_format(eingabe),
             spalten=datei.Kursspalten(**dict(eingabe.spalten)),
         )
@@ -480,7 +488,7 @@ def uebernimm_eine_kursdatei(eingabe: Kursdatei, blick: BlickAbh) -> DepotUebern
                 blick.session,
                 person=blick.person,
                 bund=blick.bund,
-                daten=eingabe.datei,
+                daten=_geoeffnet(eingabe),
                 dateiformat=_format(eingabe),
                 spalten=datei.Kursspalten(**dict(eingabe.spalten)),
             )

@@ -47,7 +47,7 @@ async function zeige(reiter: Reiter, mehr: Record<string, unknown> = {}) {
 
 async function waehleDatei(attrappe: ReturnType<typeof bildeApiNach>) {
   const datei = new File(["x"], "auszug.csv", { type: "text/csv" });
-  fireEvent.change(await screen.findByLabelText("CSV-Datei"), { target: { files: [datei] } });
+  fireEvent.change(await screen.findByLabelText("Datei"), { target: { files: [datei] } });
   await klicke("Spalten lesen");
   expect((await gesendet(attrappe, "POST", "/csv/spalten")).datei).toBe("eA==");
   await screen.findByRole("heading", { name: "Welche Spalte enthält was?" });

@@ -11,7 +11,7 @@ from datetime import date
 from pydantic import Base64Bytes, BaseModel, ConfigDict, Field
 
 from app.kern.rhythmus import Rhythmus
-from app.kern.web import Betragstext, Dezimaltext
+from app.kern.web import Betragstext, Blattnummer, Dezimaltext
 from app.module.depot.bestand import Vorgangsart, Wertpapierart
 from app.module.depot.csv_import import ZEILEN_HOECHSTENS, Zeilenstand
 from app.module.depot.db import NAME_LAENGE, NOTIZ_LAENGE, Kursherkunft
@@ -264,7 +264,8 @@ class DepotDateiformat(_Eingabe):
 class DepotDatei(_Eingabe):
     """Die Datei wird gelesen und nicht gespeichert."""
 
-    datei: Base64Bytes = Field(description="Inhalt der CSV-Datei.")
+    datei: Base64Bytes = Field(description="Inhalt der CSV- oder Excel-Datei.")
+    blatt: Blattnummer = None
     dateiformat: DepotDateiformat = DepotDateiformat()
 
 

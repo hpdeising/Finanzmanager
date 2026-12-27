@@ -28,8 +28,10 @@ from app.kern.import_ import (
     Zeilenstatus,
     importiere,
     kandidaten,
+    lies_blaetter,
     lies_datei,
     loesche_profil,
+    oeffne,
     profil,
     profile,
     schliesse_ab,
@@ -38,7 +40,7 @@ from app.kern.import_ import (
     speichere_profil,
 )
 from app.kern.web.abhaengigkeiten import AngemeldetAbh, HaushaltId, PersonAbh, Sitzung
-from app.kern.web.typen import Betragstext
+from app.kern.web.typen import Betragstext, Blattnummer
 
 # Obergrenze einer Importdatei. Monatsauszüge liegen weit darunter.
 HOECHSTGROESSE: Final = 10 * 1024 * 1024
@@ -93,6 +95,11 @@ class ZeileAusgabe(BaseModel):
     verwendungszweck: str
     status: Zeilenstatus
     duplikat: bool
+
+
+class BlattAusgabe(BaseModel):
+    nummer: int
+    name: str
 
 
 class LaufKopf(BaseModel):
@@ -197,6 +204,28 @@ def entferne_profil(profil_id: uuid.UUID, session: Sitzung, haushalt_id: Haushal
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+# --- Dateien ----------------------------------------------------------------------------------
+
+
+def _pruefe_groesse(daten: bytes) -> None:
+    if len(daten) > HOECHSTGROESSE:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 10 MiB.")
+
+
+@router.post("/blaetter")
+def liste_blaetter(
+    daten: Annotated[bytes, Body(media_type="application/octet-stream")], anmeldung: AngemeldetAbh
+) -> list[BlattAusgabe]:
+    """Blätter einer Excel-Datei zur Auswahl, ohne leere und ausgeblendete; bei anderen Dateien
+    keine. Gespeichert wird nichts."""
+    del anmeldung  # nur für Angemeldete
+    _pruefe_groesse(daten)
+    try:
+        return [BlattAusgabe(nummer=b.nummer, name=b.name) for b in lies_blaetter(oeffne(daten))]
+    except ImportUngueltigError as fehler:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+
+
 # --- Läufe ------------------------------------------------------------------------------------
 
 
@@ -209,14 +238,14 @@ def lade_hoch(
     wertstellung_aus: Annotated[
         WertstellungAus, Query(description="Wertstellung aus Buchungstag oder Valuta (E-39)")
     ] = WERTSTELLUNG_VORGABE,
-    profil_id: Annotated[uuid.UUID | None, Query(description="Nur bei CSV")] = None,
+    profil_id: Annotated[uuid.UUID | None, Query(description="Nur bei CSV und Excel")] = None,
+    blatt: Annotated[Blattnummer, Query()] = None,
 ) -> LaufAusgabe:
     """Datei hochladen: Zahlungskandidaten und Duplikate erkennen (Kap. 8, Schritte 1 bis 3).
 
     Gespeichert werden nur Belastungen, die keine Rückbuchung sind; die Datei selbst nicht.
     """
-    if len(daten) > HOECHSTGROESSE:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Die Datei ist größer als 10 MiB.")
+    _pruefe_groesse(daten)
     if (dateiformat is Format.CSV) != (profil_id is not None):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Ein CSV-Profil gehört genau zu CSV."
@@ -233,7 +262,7 @@ def lade_hoch(
             session,
             haushalt_id=haushalt_id,
             benutzer_id=anmeldung.benutzer_id,
-            umsaetze=lies_datei(daten, dateiformat, gewaehlt),
+            umsaetze=lies_datei(oeffne(daten, blatt), dateiformat, gewaehlt),
             dateiformat=dateiformat,
             profil_name=None if gewaehlt is None else gewaehlt.name,
             wertstellung_aus=wertstellung_aus,

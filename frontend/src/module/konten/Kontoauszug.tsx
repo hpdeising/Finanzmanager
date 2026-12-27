@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Kontoauszug einlesen (Fachkonzept Kap. 8, E-68, E-76, E-78): Datei wählen, erkannte Konten und
+// Kontoauszug einlesen (Fachkonzept Kap. 8, E-68, E-76, E-78, E-79): Datei wählen, erkannte Konten und
 // Änderungen ansehen, einlesen. Eine Datei kann mehrere Konten enthalten; geöffnet wird die Seite
 // von einem Konto aus oder ohne. Die Datei bleibt im Browser, geht bei jedem Schritt mit und wird
 // nicht aufbewahrt.
@@ -7,8 +7,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { Arbeitsstand } from "../../kern/Arbeitsstand";
-import { alsBase64 } from "../../kern/datei";
+import { alsInhalt, type Dateiauswahl, type Dateiinhalt } from "../../kern/datei";
 import { Absenden, Auswahl } from "../../kern/formular";
+import { Blattwahl } from "../../kern/import/Blattwahl";
 import { Meldung } from "../../kern/Meldung";
 import { alsAnfrage, NICHTS_ENTSCHIEDEN, type Entscheidungen, type Vorschau } from "./auszug";
 import { Auszugsvorschau } from "./Auszugsvorschau";
@@ -25,7 +26,7 @@ const ERKANNT: Record<Exclude<Auszugsformat, "csv">, string> = {
 };
 
 interface Gewaehlt {
-  inhalt: string;
+  inhalt: Dateiinhalt;
   format: Auszugsformat;
 }
 
@@ -55,7 +56,8 @@ export function Kontoauszug({ kontoId = null }: { kontoId?: string | null }) {
   const [ergebnis, setErgebnis] = useState<Schemas["KontoauszugEingelesen"] | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [arbeit, setArbeit] = useState<string | null>(null);
-  const zuletzt = useRef<File | null>(null);
+  const [wahl, setWahl] = useState<Dateiauswahl | null>(null);
+  const zuletzt = useRef<Dateiauswahl | null>(null);
   const konto = konten?.find((k) => k.id === kontoId);
   const passt = kontoId === null || (konto?.eigen === true && !konto.topf);
 
@@ -63,16 +65,17 @@ export function Kontoauszug({ kontoId = null }: { kontoId?: string | null }) {
     void api.GET("/api/import/csv-profile").then(({ data }) => setProfile(data ?? []));
   }, []);
 
-  async function waehle(neu: File | null) {
+  async function waehle(neu: Dateiauswahl | null) {
     zuletzt.current = neu;
+    setWahl(neu);
     setDatei(null);
     setErgebnis(null);
     setFehler(null);
     setArbeit(neu && "Die Datei wird gelesen.");
     if (neu === null) return;
-    const inhalt = await alsBase64(neu).catch(() => "");
+    const inhalt = await alsInhalt(neu);
     const { data, error } = await api.POST("/api/konten/auszuege/erkennen", {
-      body: { datei: inhalt },
+      body: inhalt,
     });
     if (zuletzt.current !== neu) return; // Inzwischen steht eine andere Datei da.
     setArbeit(null);
@@ -82,7 +85,7 @@ export function Kontoauszug({ kontoId = null }: { kontoId?: string | null }) {
 
   const anfrage = (gewaehlt: Gewaehlt, e: Entscheidungen) => ({
     body: {
-      datei: gewaehlt.inhalt,
+      ...gewaehlt.inhalt,
       profil_id: gewaehlt.format === "csv" ? profilId : null,
       konto_id: kontoId,
       ...alsAnfrage(e),
@@ -113,6 +116,7 @@ export function Kontoauszug({ kontoId = null }: { kontoId?: string | null }) {
 
   function schliesse() {
     zuletzt.current = null;
+    setWahl(null);
     setDatei(null);
     setVorschau(null);
     setEntschieden(NICHTS_ENTSCHIEDEN);
@@ -175,18 +179,26 @@ export function Kontoauszug({ kontoId = null }: { kontoId?: string | null }) {
                 Datei
               </label>
               <div className="kern-hint" id="a-datei-hinweis">
-                CAMT.053 oder CSV, höchstens 10 MB und 25.000 Umsätze. Öffne die Datei vorher nicht
-                in Excel, das verändert die Zahlen.
+                CAMT.053, CSV oder Excel (.xlsx), höchstens 10 MB und 25.000 Umsätze.
               </div>
               <input
                 id="a-datei"
                 type="file"
                 className="kern-form-input__input"
-                accept=".xml,.csv,.txt"
+                accept=".xml,.csv,.xlsx,.txt"
                 aria-describedby="a-datei-hinweis"
-                onChange={(e) => void waehle(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  const neu = e.target.files?.[0];
+                  void waehle(neu ? { datei: neu, blatt: null } : null);
+                }}
               />
             </div>
+            <Blattwahl
+              id="a-blatt"
+              datei={wahl?.datei ?? null}
+              blatt={wahl?.blatt ?? null}
+              setBlatt={(blatt) => wahl && void waehle({ ...wahl, blatt })}
+            />
             {datei !== null && datei.format !== "csv" && (
               <Meldung art="info">{ERKANNT[datei.format]}</Meldung>
             )}

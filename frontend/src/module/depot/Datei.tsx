@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// CSV-Datei wählen und ihre Spalten lesen (Fachkonzept E-71). Das Programm speichert die Datei
+// CSV- oder Excel-Datei wählen und ihre Spalten lesen (Fachkonzept E-71, E-79). Das Programm speichert die Datei
 // nicht; sie bleibt im Browser, bis alles übernommen ist, und geht bei jedem Schritt mit.
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
-import { alsBase64 } from "../../kern/datei";
+import { alsInhalt, type Dateiauswahl, type Dateiinhalt } from "../../kern/datei";
 import { Absenden, Auswahl, Textfeld } from "../../kern/formular";
+import { Blattwahl } from "../../kern/import/Blattwahl";
 import { Meldung } from "../../kern/Meldung";
 
 type Spalten = Schemas["DepotDateispalten"];
 export interface Gelesen {
-  datei: string;
+  datei: Dateiinhalt;
   dateiformat: Schemas["DepotDateiformat"];
   spalten: Spalten["spalten"];
 }
@@ -34,24 +35,41 @@ const ZAHLEN = [
   [".", "1,234.56"],
 ] as const;
 
-export function Dateifeld({ gewaehlt }: { gewaehlt: (datei: File | null) => void }) {
+export function Dateifeld({
+  wahl,
+  setWahl,
+}: {
+  wahl: Dateiauswahl | null;
+  setWahl: (wahl: Dateiauswahl | null) => void;
+}) {
   return (
-    <div className="kern-form-input fm-feld-datei">
-      <label className="kern-label" htmlFor="c-datei">
-        CSV-Datei
-      </label>
-      <div className="kern-hint" id="c-datei-hinweis">
-        Höchstens 5 MB. Die Datei selbst wird nicht aufbewahrt.
+    <>
+      <div className="kern-form-input fm-feld-datei">
+        <label className="kern-label" htmlFor="c-datei">
+          Datei
+        </label>
+        <div className="kern-hint" id="c-datei-hinweis">
+          CSV oder Excel (.xlsx), höchstens 5 MB. Die Datei selbst wird nicht aufbewahrt.
+        </div>
+        <input
+          id="c-datei"
+          type="file"
+          className="kern-form-input__input"
+          accept=".csv,.xlsx,.txt"
+          aria-describedby="c-datei-hinweis"
+          onChange={(e) => {
+            const datei = e.target.files?.[0];
+            setWahl(datei ? { datei, blatt: null } : null);
+          }}
+        />
       </div>
-      <input
-        id="c-datei"
-        type="file"
-        className="kern-form-input__input"
-        accept=".csv,.txt"
-        aria-describedby="c-datei-hinweis"
-        onChange={(e) => gewaehlt(e.target.files?.[0] ?? null)}
+      <Blattwahl
+        id="c-blatt"
+        datei={wahl?.datei ?? null}
+        blatt={wahl?.blatt ?? null}
+        setBlatt={(blatt) => wahl && setWahl({ ...wahl, blatt })}
       />
-    </div>
+    </>
   );
 }
 
@@ -61,9 +79,9 @@ export function Dateiwahl({
 }: {
   gelesen: (ergebnis: Gelesen) => void;
   /** Schon beim Wählen, bevor etwas gelesen ist. */
-  gewaehlt?: ((datei: File | null) => void) | undefined;
+  gewaehlt?: ((wahl: Dateiauswahl | null) => void) | undefined;
 }) {
-  const [datei, setDatei] = useState<File | null>(null);
+  const [wahl, setWahl] = useState<Dateiauswahl | null>(null);
   const [trennzeichen, setTrennzeichen] = useState<string>(";");
   const [kodierung, setKodierung] = useState<string>("utf-8");
   const [datumsformat, setDatumsformat] = useState<string>("%d.%m.%Y");
@@ -74,7 +92,7 @@ export function Dateiwahl({
 
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
-    if (datei === null) return setFehler("Wähle eine Datei.");
+    if (wahl === null) return setFehler("Wähle eine Datei.");
     if (!/^\d{1,3}$/.test(kopfzeilen)) return setFehler("Zeilen vor den Überschriften: eine Zahl.");
     setLaeuft(true);
     const format = {
@@ -85,22 +103,23 @@ export function Dateiwahl({
       tausendertrennzeichen: zahlen === "," ? "." : ",",
       kopfzeilen_ueberspringen: Number(kopfzeilen),
     };
-    const inhalt = await alsBase64(datei).catch(() => "");
+    const datei = await alsInhalt(wahl);
     const { data, error } = await api.POST("/api/depot/csv/spalten", {
-      body: { datei: inhalt, dateiformat: format },
+      body: { ...datei, dateiformat: format },
     });
     setLaeuft(false);
     if (!data) return setFehler(fehlertext(error));
     setFehler(null);
-    gelesen({ datei: inhalt, dateiformat: format, spalten: data.spalten });
+    gelesen({ datei, dateiformat: format, spalten: data.spalten });
   }
 
   return (
     <form className="kern-stack" onSubmit={(e) => void absenden(e)} aria-label="Datei wählen">
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <Dateifeld
-        gewaehlt={(neu) => {
-          setDatei(neu);
+        wahl={wahl}
+        setWahl={(neu) => {
+          setWahl(neu);
           gewaehlt?.(neu);
         }}
       />

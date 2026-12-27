@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import type { Dateiinhalt } from "../../kern/datei";
 import { formatiereDatum, formatiereZeitpunkt } from "../../kern/datum";
 import { Haken, Knopf } from "../../kern/formular";
 import { formatiereBetrag, formatiereZahl } from "../../kern/geld";
@@ -246,7 +247,7 @@ export function Auszugsvorschau({
 }: {
   depotId: string;
   vorlage: Schemas["Auszugsvorlage"];
-  datei: string;
+  datei: Dateiinhalt;
   vorschau: Vorschau;
   papiere: Wertpapier[];
   zuordnen: () => void;
@@ -278,7 +279,7 @@ export function Auszugsvorschau({
       void api
         .POST("/api/depot/depots/{depot_id}/auszug/bestand", {
           params: { path: { depot_id: depotId } },
-          body: { datei, vorlage, zeilen: [...wahl].map((nummer) => ({ nummer })) },
+          body: { ...datei, vorlage, zeilen: [...wahl].map((nummer) => ({ nummer })) },
         })
         .then(({ data, error }) => {
           if (!aktuell) return;
@@ -307,7 +308,7 @@ export function Auszugsvorschau({
     const { data, error } = await api.POST("/api/depot/depots/{depot_id}/auszug", {
       ...pfad,
       body: {
-        datei,
+        ...datei,
         vorlage,
         zeilen: vorschau.zeilen
           .filter((z) => wahl.has(z.nummer))

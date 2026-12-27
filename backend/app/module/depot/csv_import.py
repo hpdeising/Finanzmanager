@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Vorgänge und Kurse aus CSV-Dateien mit frei zuordenbaren Spalten (Fachkonzept Kap. 8, E-71).
+"""Vorgänge und Kurse aus CSV- und Excel-Dateien mit frei zuordenbaren Spalten (Fachkonzept
+Kap. 8; E-71, E-79).
 
 Die Datei wird nicht gespeichert. Erst eine Vorschau zeigt je Zeile, was daraus würde; übernommen
 wird nur, was die Person auswählt. Meldungen nennen Zeile und Spalte, nie den Wert.
@@ -17,8 +18,16 @@ from typing import Final
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.kern.import_ import lies_tabelle, lies_zahl
-from app.kern.import_.umsatz import ImportUngueltigError
+from app.kern.geld import SPEICHER_NACHKOMMASTELLEN, STUECK_NACHKOMMASTELLEN
+from app.kern.import_ import (
+    Dateiinhalt,
+    ImportUngueltigError,
+    KodierungError,
+    Tabellenzeile,
+    lies_tabelle,
+    lies_zahl,
+    pruefe_schreibweise,
+)
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.zeit import heute
 from app.module.depot.angaben import (
@@ -36,7 +45,7 @@ from app.module.depot.depots import (
     setze_kurs,
 )
 from app.module.depot.fehler import EingabeUngueltigError
-from app.module.depot.inhalt import wertpapiere
+from app.module.depot.inhalt import Wertpapier, wertpapiere
 
 ZEILEN_HOECHSTENS: Final = 5_000
 WERTE_HOECHSTENS: Final = 50
@@ -115,40 +124,55 @@ class Kurszeile:
     angaben: Kursangaben | None = None
 
 
-Zeile = dict[str, str | None]
-
-
 def lies_spalten(
-    daten: bytes, dateiformat: Dateiformat
+    daten: Dateiinhalt, dateiformat: Dateiformat
 ) -> tuple[tuple[str, ...], dict[str, tuple[str, ...]], int]:
     """Überschriften, verschiedene Werte je Spalte und Zahl der Zeilen.
 
     Werte nennt die Antwort nur für Spalten mit höchstens ``WERTE_HOECHSTENS`` verschiedenen;
-    aus ihnen wählt die Person die Arten der Vorgänge.
+    aus ihnen wählt die Person die Arten der Vorgänge. Was Excel umgewandelt hat, steht nicht
+    darunter.
     """
     spalten, zeilen = _tabelle(daten, dateiformat)
     werte: dict[str, tuple[str, ...]] = {}
     for spalte in spalten:
-        gefunden = dict.fromkeys(_wert(z, spalte) for _, z in zeilen)
+        gefunden = dict.fromkeys(_text_oder_leer(z, spalte) for z in zeilen)
         gefunden.pop("", None)
         if len(gefunden) <= WERTE_HOECHSTENS:
             werte[spalte] = tuple(gefunden)
     return spalten, werte, len(zeilen)
 
 
+def _text_oder_leer(zeile: Tabellenzeile, spalte: str) -> str:
+    try:
+        return zeile.text(spalte)
+    except ImportUngueltigError:
+        return ""
+
+
 def _tabelle(
-    daten: bytes, dateiformat: Dateiformat
-) -> tuple[tuple[str, ...], list[tuple[int, Zeile]]]:
+    daten: Dateiinhalt,
+    dateiformat: Dateiformat,
+    erwartet: Collection[str | None] = (),
+    zahlen: Collection[str | None] = (),
+) -> tuple[tuple[str, ...], list[Tabellenzeile]]:
+    """Raises:
+    EingabeUngueltigError: wenn sich die Datei so nicht lesen lässt oder eine Spalte fehlt.
+    """
+    namen = tuple(spalte for spalte in (*erwartet, *zahlen) if spalte is not None)
     try:
         spalten, zeilen = lies_tabelle(
             daten,
             kodierung=dateiformat.kodierung,
             trennzeichen=dateiformat.trennzeichen,
             kopfzeilen_ueberspringen=dateiformat.kopfzeilen_ueberspringen,
+            erwartet=namen,
         )
-    except ImportUngueltigError as fehler:
+    except KodierungError as fehler:
         msg = "Die Datei passt nicht zur gewählten Kodierung. Wähle eine andere."
         raise EingabeUngueltigError(msg) from fehler
+    except ImportUngueltigError as fehler:
+        raise EingabeUngueltigError(str(fehler)) from fehler
     if not zeilen:
         msg = (
             "Die Datei hat keine Zeilen unter den Überschriften. Wähle beim Export einen "
@@ -158,20 +182,18 @@ def _tabelle(
     if len(zeilen) > ZEILEN_HOECHSTENS:
         msg = f"Die Datei hat mehr als {ZEILEN_HOECHSTENS} Zeilen. Teile sie auf."
         raise EingabeUngueltigError(msg)
-    return spalten, zeilen
-
-
-def _pruefe_spalten(vorhanden: tuple[str, ...], gewaehlt: Collection[str | None]) -> None:
-    if any(spalte is not None and spalte not in vorhanden for spalte in gewaehlt):
+    if not set(namen) <= set(spalten):
         msg = "Eine gewählte Spalte steht nicht in der Datei. Wähle die Spalten noch einmal."
         raise EingabeUngueltigError(msg)
+    return spalten, pruefe_schreibweise(zeilen, zahlen, dateiformat.dezimaltrennzeichen)
 
 
-def _wert(zeile: Zeile, spalte: str | None) -> str:
-    return (zeile.get(spalte) or "").strip() if spalte else ""
+def _wert(zeile: Tabellenzeile, spalte: str | None) -> str:
+    return zeile.text(spalte) if spalte else ""
 
 
-def _tag(text: str, dateiformat: Dateiformat) -> date:
+def _tag(zeile: Tabellenzeile, spalte: str | None, dateiformat: Dateiformat) -> date:
+    text = zeile.datum(spalte, dateiformat.datumsformat) if spalte else ""
     try:
         return datetime.strptime(text, dateiformat.datumsformat).date()  # noqa: DTZ007
     except ValueError:
@@ -181,8 +203,15 @@ def _tag(text: str, dateiformat: Dateiformat) -> date:
         raise EingabeUngueltigError(msg) from None
 
 
-def _zahl(zeile: Zeile, spalte: str | None, dateiformat: Dateiformat) -> Decimal | None:
-    text = _wert(zeile, spalte)
+def _zahl(
+    zeile: Tabellenzeile,
+    spalte: str | None,
+    dateiformat: Dateiformat,
+    stellen: int = SPEICHER_NACHKOMMASTELLEN,
+) -> Decimal | None:
+    if spalte is None:
+        return None
+    text = zeile.zahl(spalte, stellen=stellen, dezimaltrennzeichen=dateiformat.dezimaltrennzeichen)
     if not text:
         return None
     try:
@@ -208,7 +237,7 @@ def _ohne_vorzeichen(wert: Decimal | None) -> Decimal | None:
 
 
 def _angaben(
-    zeile: Zeile,
+    zeile: Tabellenzeile,
     art: Vorgangsart,
     papier: uuid.UUID,
     spalten: Vorgangsspalten,
@@ -216,10 +245,10 @@ def _angaben(
 ) -> Vorgangsangaben:
     """Aus einer Zeile nur, was zur Art gehört (Kap. 5.7)."""
 
-    def zahl(spalte: str | None) -> Decimal | None:
-        return _ohne_vorzeichen(_zahl(zeile, spalte, dateiformat))
+    def zahl(spalte: str | None, stellen: int = SPEICHER_NACHKOMMASTELLEN) -> Decimal | None:
+        return _ohne_vorzeichen(_zahl(zeile, spalte, dateiformat, stellen))
 
-    tag = _tag(_wert(zeile, spalten.tag), dateiformat)
+    tag = _tag(zeile, spalten.tag, dateiformat)
     bewegt_stueck = art in (
         Vorgangsart.KAUF,
         Vorgangsart.VERKAUF,
@@ -239,7 +268,7 @@ def _angaben(
         art,
         tag,
         papier,
-        stueck=zahl(spalten.stueck) if bewegt_stueck else None,
+        stueck=zahl(spalten.stueck, STUECK_NACHKOMMASTELLEN) if bewegt_stueck else None,
         betrag=betrag if mit_betrag else None,
         gebuehr=gebuehr if mit_betrag or art is Vorgangsart.GEBUEHR else None,
         steuer=steuer if mit_betrag or art is Vorgangsart.STEUER else None,
@@ -269,7 +298,7 @@ def vorschau_vorgaenge(
     person: Person,
     bund: Schluesselbund,
     depot_id: uuid.UUID,
-    daten: bytes,
+    daten: Dateiinhalt,
     dateiformat: Dateiformat,
     spalten: Vorgangsspalten,
 ) -> tuple[list[Vorgangszeile], int]:
@@ -283,14 +312,11 @@ def vorschau_vorgaenge(
         EingabeUngueltigError: wenn Datei und Zuordnung nicht zusammenpassen.
     """
     depot = offenes_depot(session, person, depot_id)
-    vorhanden, zeilen = _tabelle(daten, dateiformat)
-    _pruefe_spalten(
-        vorhanden,
+    _, zeilen = _tabelle(
+        daten,
+        dateiformat,
+        [spalten.tag, spalten.isin, spalten.art, spalten.name],
         [
-            spalten.tag,
-            spalten.isin,
-            spalten.art,
-            spalten.name,
             spalten.stueck,
             spalten.betrag,
             spalten.gebuehr,
@@ -312,22 +338,24 @@ def vorschau_vorgaenge(
     )
     ergebnis: list[Vorgangszeile] = []
     uebergangen = 0
-    for nummer, zeile in zeilen:
-        art = spalten.art_fest or spalten.arten.get(_wert(zeile, spalten.art))
-        if art is None:
-            uebergangen += 1
-            continue
+    for zeile in zeilen:
+        nummer = zeile.nummer
         isin: str | None = None
         try:
+            art = spalten.art_fest or spalten.arten.get(_wert(zeile, spalten.art))
+            if art is None:
+                uebergangen += 1
+                continue
             if art is Vorgangsart.TEILUNG:
                 msg = "Eine Teilung erfasst du von Hand."
                 raise EingabeUngueltigError(msg)
             isin = gepruefte_isin(_wert(zeile, spalten.isin))
             papier = papiere.get(isin)
+            name = papier.anzeige if papier else _wert(zeile, spalten.name)[:300] or isin
             angaben = _angaben(
                 zeile, art, papier.id if papier else uuid.UUID(int=0), spalten, dateiformat
             )
-        except EingabeUngueltigError as fehler:
+        except (EingabeUngueltigError, ImportUngueltigError) as fehler:
             ergebnis.append(Vorgangszeile(nummer, Zeilenstand.FEHLER, str(fehler), isin))
             continue
         schluessel = _schluessel(papier.id if papier else None, angaben)
@@ -339,7 +367,7 @@ def vorschau_vorgaenge(
                 nummer,
                 Zeilenstand.MOEGLICHE_DUBLETTE if gleicht else Zeilenstand.NEU,
                 isin=isin,
-                name=papier.anzeige if papier else _wert(zeile, spalten.name)[:300] or isin,
+                name=name,
                 neues_wertpapier=papier is None,
                 angaben=angaben,
             )
@@ -353,7 +381,7 @@ def uebernimm_vorgaenge(
     person: Person,
     bund: Schluesselbund,
     depot_id: uuid.UUID,
-    daten: bytes,
+    daten: Dateiinhalt,
     dateiformat: Dateiformat,
     spalten: Vorgangsspalten,
     nummern: Collection[int],
@@ -412,7 +440,7 @@ def vorschau_kurse(
     *,
     person: Person,
     bund: Schluesselbund,
-    daten: bytes,
+    daten: Dateiinhalt,
     dateiformat: Dateiformat,
     spalten: Kursspalten,
 ) -> tuple[list[Kurszeile], int]:
@@ -421,29 +449,36 @@ def vorschau_kurse(
     Raises:
         EingabeUngueltigError: wenn Datei und Zuordnung nicht zusammenpassen.
     """
-    vorhanden, zeilen = _tabelle(daten, dateiformat)
-    _pruefe_spalten(vorhanden, [spalten.isin, spalten.kurs, spalten.tag])
+    _, zeilen = _tabelle(daten, dateiformat, [spalten.isin, spalten.tag], [spalten.kurs])
     if (spalten.tag is None) == (spalten.tag_fest is None):
         msg = "Wähle eine Spalte für den Tag oder einen Tag für alle Kurse."
         raise EingabeUngueltigError(msg)
     papiere = {w.isin: w for w in wertpapiere(session, person=person, bund=bund, stichtag=heute())}
     ergebnis: list[Kurszeile] = []
     uebergangen = 0
-    for nummer, zeile in zeilen:
-        papier = papiere.get("".join(_wert(zeile, spalten.isin).split()).upper())
-        if papier is None:
-            uebergangen += 1
-            continue
+    for zeile in zeilen:
+        nummer = zeile.nummer
+        papier: Wertpapier | None = None
         try:
-            kurs = _zahl(zeile, spalten.kurs, dateiformat)
+            papier = papiere.get("".join(_wert(zeile, spalten.isin).split()).upper())
+            if papier is None:
+                uebergangen += 1
+                continue
+            kurs = _zahl(zeile, spalten.kurs, dateiformat, STUECK_NACHKOMMASTELLEN)
             if kurs is None:
                 msg = "Der Kurs fehlt. Ergänze ihn in der Datei, oder lass die Zeile weg."
                 raise EingabeUngueltigError(msg)
-            tag = spalten.tag_fest or _tag(_wert(zeile, spalten.tag), dateiformat)
+            tag = spalten.tag_fest or _tag(zeile, spalten.tag, dateiformat)
             angaben = Kursangaben(tag, kurs)
-        except EingabeUngueltigError as fehler:
+        except (EingabeUngueltigError, ImportUngueltigError) as fehler:
             ergebnis.append(
-                Kurszeile(nummer, Zeilenstand.FEHLER, str(fehler), papier.isin, papier.anzeige)
+                Kurszeile(
+                    nummer,
+                    Zeilenstand.FEHLER,
+                    str(fehler),
+                    isin=papier.isin if papier else None,
+                    name=papier.anzeige if papier else None,
+                )
             )
             continue
         ergebnis.append(
@@ -464,7 +499,7 @@ def uebernimm_kurse(
     *,
     person: Person,
     bund: Schluesselbund,
-    daten: bytes,
+    daten: Dateiinhalt,
     dateiformat: Dateiformat,
     spalten: Kursspalten,
 ) -> int:

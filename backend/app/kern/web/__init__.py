@@ -27,7 +27,7 @@ from app.kern.web.importe import router as import_router
 from app.kern.web.router import geschuetzt, router
 from app.kern.web.schluesselwechsel import router as schluesselwechsel_router
 from app.kern.web.sicherung import router as sicherung_router
-from app.kern.web.typen import Betragstext, Dezimaltext
+from app.kern.web.typen import Betragstext, Blattnummer, Dezimaltext
 from app.kern.web.vermoegen import router as vermoegen_router
 from app.kern.web.wechselkurse import router as wechselkurse_router
 from app.kern.web.zugang import router as zugang_router
@@ -35,6 +35,7 @@ from app.kern.web.zugang import router as zugang_router
 __all__ = [
     "AngemeldetAbh",
     "Betragstext",
+    "Blattnummer",
     "BlickAbh",
     "DateinameAbh",
     "Dezimaltext",

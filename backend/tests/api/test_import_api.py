@@ -16,6 +16,7 @@ from sqlalchemy.orm import sessionmaker
 from app.api import erzeuge_app
 from app.kern.web.importe import HOECHSTGROESSE
 from tests.anmeldung import GUENSTIG, richte_ein
+from tests.exceldatei import ALT, Blatt, Roh, Zelle, aufgeteilt, mappe, nicht_aufgeteilt
 from tests.kern.import_.test_camt053 import auszug, eintrag
 
 IMPORT = "/api/import"
@@ -214,3 +215,65 @@ def test_unbekannter_lauf(client: TestClient) -> None:
     unbekannt = "00000000-0000-0000-0000-000000000000"
     assert client.get(f"{IMPORT}/laeufe/{unbekannt}").status_code == 404
     assert client.post(f"{IMPORT}/laeufe/{unbekannt}/abschluss").status_code == 404
+
+
+# --- Aus Excel (E-79) ---------------------------------------------------------------------------
+
+
+def umgewandelt(daten: bytes) -> bytes:
+    tage = {"03": "45691", "04": "45692", "05": "45693"}
+
+    def wandle(spalte: str, text: str) -> Zelle:
+        if spalte in ("Buchungstag", "Valuta"):
+            return Roh(tage[text[:2]], "dd/mm/yyyy")
+        if spalte == "Betrag":
+            return Roh(text.replace(".", "").replace(",", "."), "#,##0.00")
+        return text
+
+    return aufgeteilt(daten, trennzeichen=";", wandle=wandle)
+
+
+@pytest.mark.parametrize("datei", [nicht_aufgeteilt(CSV, trennzeichen="|"), umgewandelt(CSV)])
+def test_excel_ergibt_dieselben_zahlungen_wie_csv(client: TestClient, datei: bytes) -> None:
+    profil = profil_id(client)
+    laeufe = [
+        hochladen(client, daten, dateiformat="csv", profil_id=profil).json()
+        for daten in (CSV, datei)
+    ]
+    assert laeufe[0]["umsaetze_gelesen"] == laeufe[1]["umsaetze_gelesen"] == 3
+    ohne = [[z | {"id": None} for z in lauf["zeilen"]] for lauf in laeufe]
+    assert ohne[0] == ohne[1]
+
+
+def test_blaetter_einer_datei(client: TestClient) -> None:
+    def blaetter(daten: bytes) -> Any:
+        return client.post(f"{IMPORT}/blaetter", content=daten, headers=OKTETT)
+
+    zeilen = [z.split(";") for z in CSV.decode().splitlines()]
+    datei = mappe(Blatt(zeilen, "Eins"), Blatt(zeilen, "Aus", "hidden"), Blatt(zeilen, "Drei"))
+    assert blaetter(CSV).json() == []
+    assert blaetter(datei).json() == [{"nummer": 1, "name": "Eins"}, {"nummer": 3, "name": "Drei"}]
+    antwort = blaetter(ALT + b"\x00" * 100)
+    assert (antwort.status_code, ".xlsx" in antwort.json()["detail"]) == (422, True)
+    assert blaetter(b"x" * (HOECHSTGROESSE + 1)).status_code == 413
+
+    profil = profil_id(client)
+    assert hochladen(client, datei, dateiformat="csv", profil_id=profil).status_code == 422
+    antwort = hochladen(client, datei, dateiformat="csv", profil_id=profil, blatt="3")
+    assert antwort.status_code == 201
+    assert "Excel" in hochladen(client, datei, dateiformat="camt053").json()["detail"]
+    client.cookies.clear()
+    assert blaetter(CSV).status_code == 401
+
+
+def test_fehler_in_excel_nennt_zeile_und_spalte(client: TestClient) -> None:
+    datei = aufgeteilt(
+        CSV,
+        trennzeichen=";",
+        wandle=lambda spalte, text: Roh("1234", "#,##0") if spalte == "Betrag" else text,
+    )
+    antwort = hochladen(client, datei, dateiformat="csv", profil_id=profil_id(client))
+    assert antwort.status_code == 422
+    assert antwort.json()["detail"].startswith("Zeile 2: Spalte „Betrag“: ")
+    assert "1234" not in antwort.text
+    assert client.get(f"{IMPORT}/laeufe").json() == []

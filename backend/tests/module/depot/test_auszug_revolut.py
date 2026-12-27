@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Auszugsvorlage „Revolut“ (Fachkonzept Kap. 5.7, E-74). Alle Zeilen sind erfunden."""
 
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 
 import pytest
 
-from app.kern.import_ import ImportUngueltigError, pruefe_kein_excel
+from app.kern.import_ import ImportUngueltigError
 from app.kern.zeit import datum_text, heute
 from app.module.depot.auszug import revolut
 from app.module.depot.auszug.vorlage import Auszug, Auszugszeile
 from app.module.depot.bestand import Vorgangsart
+from tests.exceldatei import Roh, Zelle, aufgeteilt, englisches_excel, nicht_aufgeteilt
 
 KOPF = "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate"
 KAUF_EURO = "2025-03-03T09:15:00.123456Z,ABCD,BUY - MARKET,0.50000000,EUR 10.00,EUR 5,EUR,1.0000"
@@ -241,14 +243,8 @@ def test_gleiche_zeile_in_anderer_schreibweise_hat_dasselbe_merkmal() -> None:
 # --- Datei --------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("anfang", [b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"])
-def test_excel_datei_wird_am_inhalt_erkannt(anfang: bytes) -> None:
-    with pytest.raises(ImportUngueltigError, match="in Excel gespeichert"):
-        pruefe_kein_excel(anfang + b"\x00" * 100)
-
-
-def test_von_excel_umgeschriebene_csv_wird_erkannt() -> None:
-    with pytest.raises(ImportUngueltigError, match="in Excel gespeichert"):
+def test_neu_gespeicherte_csv_wird_erkannt() -> None:
+    with pytest.raises(ImportUngueltigError, match="anderen Trennzeichen neu gespeichert"):
         revolut.VORLAGE.lies((KOPF + "\n" + KAUF_EURO).replace(",", ";").encode())
 
 
@@ -271,3 +267,64 @@ def test_datei_ohne_zeilen_und_mit_zu_vielen() -> None:
         lies()
     with pytest.raises(ImportUngueltigError, match=r"mehr als 5\.000"):
         lies(*[KAUF_EURO] * 5_001)
+
+
+# --- Aus Excel (E-79) ---------------------------------------------------------------------------
+
+
+UMGEWANDELT = englisches_excel({"Quantity", "FX Rate"})
+
+
+def aus_excel(*zeilen: str, wandle: Callable[[str, str], Zelle] = UMGEWANDELT) -> Auszug:
+    return revolut.VORLAGE.lies(aufgeteilt("\n".join((KOPF, *zeilen, "")).encode(), wandle=wandle))
+
+
+def test_excel_ergibt_dieselben_zeilen_und_merkmale() -> None:
+    zeilen = (
+        KAUF_EURO,
+        KAUF_DOLLAR,
+        zeile(stueck="0.00000001", preis="EUR 99999999.00", gesamt="EUR 1"),
+    )
+    csv = "\n".join((KOPF, *zeilen, "")).encode()
+    erwartet = revolut.VORLAGE.lies(csv)
+    assert (len(erwartet.zeilen), erwartet.fehler) == (3, ())
+    assert revolut.VORLAGE.lies(nicht_aufgeteilt(csv)) == erwartet
+    assert aus_excel(*zeilen) == erwartet
+
+
+@pytest.mark.parametrize("stueck", ["20", "200", "2000", "0.2", "0.02", "19", "21.5"])
+def test_verrutschtes_trennzeichen_in_excel_ist_ein_fehler(stueck: str) -> None:
+    """Zwei Stück zu 10 Euro kosten 20 Euro, nicht das Zehnfache."""
+    [gelesen] = aus_excel(zeile(stueck=stueck)).fehler
+    assert (gelesen.nummer, gelesen.fehler.startswith("Spalte „Quantity“: ")) == (2, True)
+
+
+@pytest.mark.parametrize("stueck", ["2", "1.5", "2.5", "0.5", "8"])
+def test_andere_abweichungen_sind_keine_verrutschten_trennzeichen(stueck: str) -> None:
+    assert aus_excel(zeile(stueck=stueck)).fehler == ()
+
+
+def test_in_der_csv_gilt_die_zahl_wie_sie_dasteht() -> None:
+    assert lies(zeile(stueck="20")).fehler == ()
+    assert aus_excel(zeile(stueck="20"), wandle=lambda _, text: text).fehler == ()
+
+
+def test_wechselkurs_ohne_nachkommastellen() -> None:
+    """Aus „1.084“ macht deutsches Excel 1084."""
+    grund = zeile(preis="USD 10.00", gesamt="USD 20.00", waehrung="USD", kurs="1084")
+    [gelesen] = aus_excel(grund).fehler
+    assert gelesen.fehler.startswith("Spalte „FX Rate“: ")
+    assert aus_excel(grund.replace("1084", "1084.5")).fehler == ()
+    assert lies(grund).fehler == ()
+
+
+def test_umgewandelter_betrag_oder_zeitpunkt() -> None:
+    for spalte in ("Date", "Ticker", "Price per share", "Total Amount"):
+
+        def wandle(s: str, text: str, umgewandelt: str = spalte) -> Zelle:
+            return Roh("5") if s == umgewandelt else text
+
+        auszug = aus_excel(KAUF_EURO, wandle=wandle)
+        [gelesen] = auszug.fehler
+        assert gelesen.fehler.startswith(f"Spalte „{spalte}“: ")
+        assert not any(z.isdigit() for z in gelesen.fehler)

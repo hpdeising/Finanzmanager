@@ -531,6 +531,7 @@ def test_text_der_elften_vorabversion() -> None:
         ],
         "Vorlage „Revolut“": ["CSV einlesen", "Revolut", "Auch für den Kursabruf verwenden"],
     }
+    seitdem_umbenannt = {"CSV einlesen": "Datei einlesen"}  # E-79
     dateien = (REPO / "frontend" / "src" / "module" / "depot").glob("*.ts*")
     quelle = "".join(d.read_text(encoding="utf-8") for d in dateien if ".test." not in d.name)
     abschnitte = {a.split("\n", 1)[0]: a for a in neues.split("\n### ")[1:]}
@@ -541,7 +542,7 @@ def test_text_der_elften_vorabversion() -> None:
             assert f"- **{angabe}:** " in abschnitte[name], (name, angabe)
         for beschriftung in texte:
             assert f"„{beschriftung}“" in abschnitte[name], beschriftung
-            assert beschriftung in quelle, beschriftung
+            assert seitdem_umbenannt.get(beschriftung, beschriftung) in quelle, beschriftung
     weitergabe, rest = rest.split("## Update von v0.1.0a10", 1)
     for hinweis in (
         "die ISIN deiner Wertpapiere, den abgefragten Zeitraum und deine IP-Adresse",

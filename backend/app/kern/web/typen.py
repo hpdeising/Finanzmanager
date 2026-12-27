@@ -13,7 +13,7 @@ Gerundet wird nichts.
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 
-from pydantic import BeforeValidator, PlainSerializer, WithJsonSchema
+from pydantic import BeforeValidator, Field, PlainSerializer, WithJsonSchema
 
 from app.kern.geld import als_text, betrag, ohne_nullen
 
@@ -56,3 +56,12 @@ Dezimaltext = Annotated[
     WithJsonSchema(_SCHEMA),
 ]
 """Dezimalzahl als Text, z. B. ein Zinssatz ``"5.0"``; ausgegeben ohne Festkomma-Auffüllung."""
+
+Blattnummer = Annotated[
+    int | None,
+    Field(
+        ge=1,
+        description="Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+    ),
+]
+"""Nummer statt Name, damit der Name in keinem Protokoll steht (Fachkonzept Kap. 8, E-79)."""

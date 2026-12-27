@@ -30,6 +30,11 @@ SPEICHER_GRENZE = Decimal("1E15")
 STUECK_NACHKOMMASTELLEN = 8
 STUECK_EINHEIT = Decimal("1E-8")
 STUECK_GRENZE = Decimal("1E11")
+# So viele geltende Stellen trägt eine Gleitkommazahl mit 64 Bit sicher; mehr speichert auch
+# Excel nicht (Fachkonzept Kap. 8, E-79).
+GLEITKOMMA_STELLEN = 15
+# Größter relativer Abstand, den das Speichern als Gleitkommazahl erzeugt.
+_GLEITKOMMA_ABSTAND = Decimal(2) ** -52
 # PostgreSQL liest für numeric höchstens 16383 Stellen nach dem Komma, auch wenn es nur Nullen
 # sind (PostgreSQL-Doku, Kapitel 8.1, Tabelle 8.2); darüber hinaus 22003.
 NUMERIC_STELLEN_NACH_KOMMA = 16383
@@ -37,6 +42,7 @@ NUMERIC_STELLEN_NACH_KOMMA = 16383
 # Kanonische Textform: optionales Minus, Ziffern, optional Punkt und Ziffern. Nur ASCII-Ziffern;
 # \d passte auch auf andere Schriften, und Decimal() läse sie.
 _KANONISCH = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+_ROHWERT = re.compile(r"-?[0-9]{1,30}(?:\.[0-9]{1,30})?(?:[eE][+-]?[0-9]{1,3})?")
 
 
 def betrag(wert: object) -> Decimal:
@@ -75,6 +81,34 @@ def runde_auf_cent(wert: Decimal) -> Decimal:
     _pruefe_endlich(wert)
     gerundet = wert.quantize(CENT, rounding=ROUND_HALF_UP)
     return gerundet.copy_abs() if gerundet.is_zero() else gerundet
+
+
+def aus_gleitkomma(rohwert: str, stellen: int) -> Decimal:
+    """Zahl, die ein anderes Programm als Gleitkommazahl gespeichert und als Text geschrieben hat
+    (Fachkonzept Kap. 8, E-79); gelesen wird der Text.
+
+    Auf die geltenden Stellen gerundet, fällt nur weg, was die binäre Speicherung hinzugefügt hat:
+    ``0.30000000000000004`` war ``0.3``. ``stellen`` nennt die möglichen Nachkommastellen.
+
+    Raises:
+        ValueError: wenn der ursprüngliche Wert nicht eindeutig ist, weil die geltenden Stellen
+            nicht bis zur letzten möglichen Nachkommastelle reichen oder dahinter noch etwas steht.
+    """
+    if _ROHWERT.fullmatch(rohwert):
+        with localcontext(prec=GLEITKOMMA_STELLEN, rounding=ROUND_HALF_EVEN) as kontext:
+            wert = kontext.create_decimal(rohwert)
+        if wert.is_zero():
+            return Decimal(0)
+        with localcontext(prec=RECHENGENAUIGKEIT):
+            nur_gespeichert = abs(Decimal(rohwert) / wert - 1) <= _GLEITKOMMA_ABSTAND
+        if (
+            nur_gespeichert
+            and wert.adjusted() + 1 + stellen <= GLEITKOMMA_STELLEN
+            and nachkommastellen(wert) <= stellen
+        ):
+            return ohne_nullen(wert)
+    msg = "Der ursprüngliche Wert der Zahl ist nicht eindeutig."
+    raise ValueError(msg)
 
 
 def teile(zaehler: Decimal, nenner: Decimal) -> Decimal:

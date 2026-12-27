@@ -18,6 +18,7 @@ QUERY: dict[str, str] = {
     "auch_irrtuemliche": "boolean",
     "ereignis_id": "uuid",
     "profil_id": "uuid",
+    "blatt": "integer",  # Nummer des Blatts einer Excel-Datei, nie ihr Name (E-79)
     "dateiformat": "enum",  # csv oder camt053
     "wertstellung_aus": "enum",  # buchungstag oder valuta
     "format": "enum",  # pdf oder docx

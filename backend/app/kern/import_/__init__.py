@@ -2,7 +2,7 @@
 """Import von Zahlungen aus CSV und CAMT.053 (Fachkonzept Kap. 8)."""
 
 from app.kern.import_.camt053 import Schlusssaldo, lies_camt053, lies_schlusssalden
-from app.kern.import_.csv_profil import CsvProfil, lies_csv, lies_tabelle, lies_zahl
+from app.kern.import_.csv_profil import CsvProfil, lies_csv, lies_zahl
 from app.kern.import_.konto import Kontokennung
 from app.kern.import_.lauf import (
     ABSCHLUSS_NACH,
@@ -39,6 +39,17 @@ from app.kern.import_.modelle import (
     Zeilenstatus,
 )
 from app.kern.import_.salden import Dateisalden, lies_salden, salden_aus_umsaetzen
+from app.kern.import_.tabelle import (
+    Dateiinhalt,
+    Importdatei,
+    KodierungError,
+    Tabellenzeile,
+    hat_ueberschriften,
+    lies_blaetter,
+    lies_tabelle,
+    oeffne,
+    pruefe_schreibweise,
+)
 from app.kern.import_.umsatz import (
     WERTSTELLUNG_VORGABE,
     ImportUngueltigError,
@@ -50,24 +61,20 @@ from app.kern.import_.umsatz import (
     wertstellung,
 )
 from app.kern.import_.vorlage import (
-    AUS_EXCEL,
     Fehlerzeile,
-    Tabellenzeile,
     baue_merkmal,
     baue_merkmale,
-    hat_kopf,
     lies_vorlagentabelle,
     merkmalsangabe,
-    pruefe_kein_excel,
     pruefe_spaltenzahl,
 )
 
 __all__ = [
     "ABSCHLUSS_NACH",
-    "AUS_EXCEL",
     "WERTSTELLUNG_VORGABE",
     "CsvProfil",
     "CsvProfilZeile",
+    "Dateiinhalt",
     "Dateisalden",
     "Fehlerzeile",
     "Format",
@@ -75,7 +82,9 @@ __all__ = [
     "ImportUngueltigError",
     "ImportZeile",
     "ImportZeileBuchung",
+    "Importdatei",
     "Kandidat",
+    "KodierungError",
     "Kontokennung",
     "LaufAbgeschlossenError",
     "LaufUnbekanntError",
@@ -93,12 +102,13 @@ __all__ = [
     "baue_merkmal",
     "baue_merkmale",
     "duplikat_schluessel",
-    "hat_kopf",
+    "hat_ueberschriften",
     "iban_normiert",
     "importiere",
     "kandidaten",
     "laeufe",
     "lauf",
+    "lies_blaetter",
     "lies_camt053",
     "lies_csv",
     "lies_datei",
@@ -110,9 +120,10 @@ __all__ = [
     "loesche_profil",
     "markiere_gebucht",
     "merkmalsangabe",
+    "oeffne",
     "profil",
     "profile",
-    "pruefe_kein_excel",
+    "pruefe_schreibweise",
     "pruefe_spaltenzahl",
     "salden_aus_umsaetzen",
     "schliesse_ab",

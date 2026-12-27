@@ -32,6 +32,7 @@ from tests.api.test_konten_api import (
 )
 from tests.api.test_rechte_api import GAST, als, zu_zweit
 from tests.api.test_schluesselwechsel_api import Umgebung, entferne, zu_dritt
+from tests.exceldatei import Roh, Zelle, tabelle
 
 P = "/api/depot"
 WELT = "ZZ00TESTWLT0"
@@ -407,6 +408,103 @@ def test_csv_passt_nicht(client: TestClient, aenderung: dict[str, object], statu
     assert client.post(f"{P}/kurse/csv/vorschau", json=eingabe).status_code == 200
     antwort = client.post(f"{P}/kurse/csv/vorschau", json=eingabe | aenderung)
     assert antwort.status_code == status
+
+
+def test_vorgaenge_aus_excel(client: TestClient) -> None:
+    """Deutsches Excel hat Tage, Zahlen und eine Art umgewandelt."""
+    depot = neues_depot(client)
+    kopf = DATEI.splitlines()[1].split(";")
+    tag = Roh("45719", "dd/mm/yyyy")
+    zeilen: list[list[Zelle]] = [
+        ["Umsätze Depot"],
+        [*kopf],
+        [tag, "Verkauf", WELT, "Fonds", Roh("-2.5"), Roh("300", "#,##0.00"), Roh("-1"), Roh("-4")],
+        [
+            Roh("45691", "dd/mm/yyyy"),
+            "Wertpapierkauf",
+            WELT,
+            "Welt-Fonds",
+            Roh("10"),
+            Roh("-1000"),
+            Roh("-1.5"),
+        ],
+        [tag, "Wertpapierkauf", WELT, "Welt-Fonds", Roh("1234", "#,##0"), Roh("10")],
+        [tag, Roh("5"), WELT, "Welt-Fonds", Roh("1"), Roh("10")],
+        [tag, "Zinsen", None, None, None, Roh("1", formel="A1")],
+    ]
+    eingabe: dict[str, Any] = {
+        "datei": base64.b64encode(tabelle(*zeilen)).decode(),
+        "dateiformat": {"kopfzeilen_ueberspringen": 1},
+    }
+    spalten = client.post(f"{P}/csv/spalten", json=eingabe).json()
+    assert ([s["name"] for s in spalten["spalten"]], spalten["zeilen"]) == (kopf, 5)
+    assert spalten["spalten"][1]["werte"] == ["Verkauf", "Wertpapierkauf", "Zinsen"]
+    eingabe |= {"spalten": SPALTEN}
+    vorschau = client.post(f"{P}/depots/{depot}/csv/vorschau", json=eingabe).json()
+    assert (vorschau["uebergangen"], [(z["nummer"], z["stand"]) for z in vorschau["zeilen"]]) == (
+        1,
+        [(3, "neu"), (4, "neu"), (5, "fehler"), (6, "fehler")],
+    )
+    assert [z["fehler"].split(":")[0] for z in vorschau["zeilen"][2:]] == [
+        "Spalte „Anzahl“",
+        "Spalte „Vorgang“",
+    ]
+    antwort = client.post(f"{P}/depots/{depot}/csv", json=eingabe | {"zeilen": [3, 4]})
+    assert (antwort.status_code, antwort.json()) == (201, {"anzahl": 2})
+    assert lies(client, depot)["positionen"][0]["stueck"] == "7.5"
+    # Dieselben Vorgänge als CSV sind mögliche Dubletten.
+    nochmal = client.post(
+        f"{P}/depots/{depot}/csv/vorschau", json=datei(DATEI) | {"spalten": SPALTEN}
+    ).json()
+    assert [z["stand"] for z in nochmal["zeilen"]] == [
+        "moegliche_dublette",
+        "moegliche_dublette",
+        "fehler",
+    ]
+
+
+def test_englisches_excel_macht_aus_tausend_kein_eins(client: TestClient) -> None:
+    """Aus „1.500“ Stück wird 1,5; „15.000,00“ bleibt Text und verrät es."""
+    depot = neues_depot(client)
+    zeilen: list[list[Zelle]] = [
+        ["Umsätze Depot"],
+        [*DATEI.splitlines()[1].split(";")],
+        ["03.03.2025", "Wertpapierkauf", WELT, "Fonds", Roh("1.5"), "15.000,00"],
+        ["04.03.2025", "Wertpapierkauf", WELT, "Fonds", Roh("2"), "20.000,00"],
+        ["05.03.2025", "Wertpapierkauf", WELT, "Fonds", Roh("1500"), "15.000,00"],
+        ["06.03.2025", "Wertpapierkauf", WELT, "Fonds", "1,5", "15,00"],
+    ]
+    eingabe = {
+        "datei": base64.b64encode(tabelle(*zeilen)).decode(),
+        "dateiformat": {"kopfzeilen_ueberspringen": 1},
+        "spalten": SPALTEN,
+    }
+    vorschau = client.post(f"{P}/depots/{depot}/csv/vorschau", json=eingabe).json()
+    assert [z["stand"] for z in vorschau["zeilen"]] == ["fehler", "fehler", "neu", "neu"]
+    assert vorschau["zeilen"][0]["fehler"].startswith("Spalte „Anzahl“: ")
+
+
+def test_kurse_aus_excel(client: TestClient) -> None:
+    papier = neues_papier(client)
+    zeilen: list[list[Zelle]] = [
+        ["ISIN", "Kurs", "Tag"],
+        [WELT, Roh("12.123456780000001"), Roh("45717", "yyyy-mm-dd")],
+        [WELT, Roh("12.123456789"), Roh("45718", "yyyy-mm-dd")],
+        [Roh("7"), Roh("1"), Roh("45718", "yyyy-mm-dd")],
+    ]
+    eingabe = {
+        "datei": base64.b64encode(tabelle(*zeilen)).decode(),
+        "spalten": {"isin": "ISIN", "kurs": "Kurs", "tag": "Tag"},
+    }
+    vorschau = client.post(f"{P}/kurse/csv/vorschau", json=eingabe).json()
+    assert [(z["nummer"], z["stand"]) for z in vorschau["zeilen"]] == [
+        (2, "neu"),
+        (3, "fehler"),
+        (4, "fehler"),
+    ]
+    assert client.post(f"{P}/kurse/csv", json=eingabe).json() == {"anzahl": 1}
+    [kurs] = client.get(f"{P}/wertpapiere/{papier}/kurse").json()
+    assert (kurs["tag"], kurs["kurs"]) == ("2025-03-01", "12.12345678")
 
 
 # --- Austausch (E-72) -------------------------------------------------------------------------

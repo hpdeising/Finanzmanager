@@ -7,7 +7,7 @@ from typing import Self
 
 from pydantic import Base64Bytes, BaseModel, ConfigDict, Field, model_validator
 
-from app.kern.web import Betragstext, Dezimaltext
+from app.kern.web import Betragstext, Blattnummer, Dezimaltext
 from app.module.depot.api.schemas import WertpapierEingabe
 from app.module.depot.auszug.einlesen import Auszugsstand
 from app.module.depot.auszug.revolut import KUERZEL_LAENGE
@@ -24,6 +24,7 @@ class _Eingabe(BaseModel):
 
 class AuszugErkennen(_Eingabe):
     datei: Base64Bytes = Field(description="Inhalt der Datei.")
+    blatt: Blattnummer = None
 
 
 class AuszugErkannt(BaseModel):
@@ -34,6 +35,7 @@ class AuszugDatei(_Eingabe):
     """Der Server liest die Datei nur im Speicher; sie geht bei jedem Schritt mit."""
 
     datei: Base64Bytes = Field(description="Inhalt des Auszugs.")
+    blatt: Blattnummer = None
     vorlage: Auszugsvorlage
 
 

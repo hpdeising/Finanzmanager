@@ -6,7 +6,7 @@ from datetime import date
 
 from pydantic import Base64Bytes, BaseModel, ConfigDict, Field
 
-from app.kern.web import Betragstext
+from app.kern.web import Betragstext, Blattnummer
 from app.module.konten.api.schemas import AbweichungAusgabe, LagebildAusgabe, TagesfrageAusgabe
 from app.module.konten.auszug.datei import HOECHSTENS_ZEILEN, Auslassungsgrund
 from app.module.konten.auszug.erkennung import Wahl, Weg
@@ -27,10 +27,13 @@ class _Eingabe(BaseModel):
 
 class KontoauszugErkennen(_Eingabe):
     datei: Base64Bytes = Field(description="Inhalt der Datei.")
+    blatt: Blattnummer = None
 
 
 class KontoauszugErkannt(BaseModel):
-    format: Auszugsformat = Field(description="Bei ``csv`` ist ein CSV-Profil nötig.")
+    format: Auszugsformat = Field(
+        description="Bei ``csv``, auch aus Excel, ist ein CSV-Profil nötig."
+    )
 
 
 class EntscheidungEingabe(_Eingabe):
@@ -63,7 +66,9 @@ class ZeileImTopfEingabe(_Eingabe):
 class KontoauszugEingabe(KontoauszugErkennen):
     """Der Server liest die Datei nur im Speicher; sie geht bei jedem Schritt mit."""
 
-    profil_id: uuid.UUID | None = Field(default=None, description="Nur bei CSV ohne Vorlage.")
+    profil_id: uuid.UUID | None = Field(
+        default=None, description="Nur bei CSV oder Excel ohne Vorlage."
+    )
     konto_id: uuid.UUID | None = Field(
         default=None, description="Konto, von dem aus die Person einliest."
     )

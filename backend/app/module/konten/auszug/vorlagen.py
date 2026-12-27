@@ -8,7 +8,7 @@ einen Eintrag in ``VORLAGEN``.
 from collections.abc import Mapping
 from typing import Final
 
-from app.kern.import_ import CsvProfil, Format, pruefe_kein_excel
+from app.kern.import_ import CsvProfil, Dateiinhalt, Format, oeffne
 from app.module.konten.auszug import revolut
 from app.module.konten.auszug.datei import Auszugsdatei, Kontovorlage, lies_ohne_vorlage
 from app.module.konten.db import Auszugsformat
@@ -17,36 +17,37 @@ from app.module.konten.fehler import EingabeUngueltigError
 VORLAGEN: Final[Mapping[Auszugsformat, Kontovorlage]] = {Auszugsformat.REVOLUT: revolut.VORLAGE}
 
 
-def erkenne_format(daten: bytes) -> Auszugsformat:
-    """Vorlage an der Kopfzeile, CAMT.053 am ersten Zeichen, sonst CSV.
+def erkenne_format(daten: Dateiinhalt) -> Auszugsformat:
+    """Vorlage an der Kopfzeile, CAMT.053 am ersten Zeichen, sonst CSV, auch bei Excel.
 
     Raises:
-        ImportUngueltigError: bei einer Excel-Datei.
+        ImportUngueltigError: bei einer Excel-Datei, die sich nicht lesen lässt.
     """
-    pruefe_kein_excel(daten)
+    datei = oeffne(daten)
     for name, vorlage in VORLAGEN.items():
-        if vorlage.passt(daten):
+        if vorlage.passt(datei):
             return name
-    anfang = daten[:1000].removeprefix(b"\xef\xbb\xbf").lstrip()
+    anfang = datei.daten[:1000].removeprefix(b"\xef\xbb\xbf").lstrip()
     return Auszugsformat.CAMT053 if anfang.startswith(b"<") else Auszugsformat.CSV
 
 
-def lies_auszug(daten: bytes, profil: CsvProfil | None) -> Auszugsdatei:
+def lies_auszug(daten: Dateiinhalt, profil: CsvProfil | None) -> Auszugsdatei:
     """Datei lesen, nur im Speicher; ein CSV-Profil zählt nur bei CSV ohne Vorlage.
 
     Raises:
         ImportUngueltigError: wenn sich die Datei nicht lesen lässt.
         EingabeUngueltigError: wenn sie ein CSV-Profil braucht und keins gewählt ist.
     """
-    dateiformat = erkenne_format(daten)
+    datei = oeffne(daten)
+    dateiformat = erkenne_format(datei)
     if dateiformat in VORLAGEN:
-        return VORLAGEN[dateiformat].lies(daten)
+        return VORLAGEN[dateiformat].lies(datei)
     if dateiformat is Auszugsformat.CAMT053:
-        return lies_ohne_vorlage(daten, Format.CAMT053, None)
+        return lies_ohne_vorlage(datei, Format.CAMT053, None)
     if profil is None:
-        msg = "Für diese CSV-Datei gibt es keine Vorlage. Wähle ein CSV-Profil."
+        msg = "Für diese Datei gibt es keine Vorlage. Wähle ein CSV-Profil."
         raise EingabeUngueltigError(msg)
-    return lies_ohne_vorlage(daten, Format.CSV, profil)
+    return lies_ohne_vorlage(datei, Format.CSV, profil)
 
 
 def topfname(texte: tuple[str | None, ...]) -> str | None:

@@ -7,7 +7,7 @@ Alle Kürzel, Wertpapiere und Beträge sind erfunden; das Länderkürzel ZZ ist 
 import base64
 import logging
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -34,6 +34,15 @@ from tests.api.test_depot_api import (
 from tests.api.test_konten_api import offene_umgebung
 from tests.api.test_rechte_api import GAST, als, zu_zweit
 from tests.api.test_schluesselwechsel_api import Umgebung, entferne, zu_dritt
+from tests.exceldatei import (
+    MIT_PASSWORT,
+    Blatt,
+    Roh,
+    Zelle,
+    aufgeteilt,
+    mappe,
+    nicht_aufgeteilt,
+)
 from tests.module.depot.test_auszug_revolut import KOPF
 
 ZEILE = "{zeit},{kuerzel},{art},{stueck},EUR {preis},EUR {gesamt},EUR,1.0000"
@@ -114,7 +123,7 @@ def eingerichtet(client: TestClient) -> tuple[str, str, str]:
 # --- Erkennen und zuordnen ----------------------------------------------------------------------
 
 
-def test_vorlage_wird_erkannt_und_excel_abgelehnt(client: TestClient) -> None:
+def test_vorlage_wird_erkannt(client: TestClient) -> None:
     def erkenne(inhalt: bytes) -> Any:
         return client.post(
             f"{P}/auszuege/erkennen", json={"datei": base64.b64encode(inhalt).decode()}
@@ -122,9 +131,8 @@ def test_vorlage_wird_erkannt_und_excel_abgelehnt(client: TestClient) -> None:
 
     assert erkenne(f"{KOPF}\n".encode()).json() == {"vorlage": "revolut"}
     assert erkenne(b"Datum;ISIN\n").json() == {"vorlage": None}
-    antwort = erkenne(b"PK\x03\x04" + b"\x00" * 50)
-    assert antwort.status_code == 422
-    assert "in Excel gespeichert" in antwort.json()["detail"]
+    for unlesbar in (b"PK\x03\x04" + b"\x00" * 50, MIT_PASSWORT):
+        assert erkenne(unlesbar).status_code == 422
     assert erkenne(b"x" * (5 * 1024 * 1024 + 1)).status_code == 413
 
 
@@ -486,3 +494,86 @@ def test_fuenftausend_zeilen(client: TestClient, eingerichtet: tuple[str, str, s
     assert zeiten[0] < 15
     assert zeiten[1] < 45
     assert zeiten[2] < 15
+
+
+# --- Aus Excel (E-79) ---------------------------------------------------------------------------
+
+
+def als_csv(zeilen: Sequence[str]) -> bytes:
+    return "\n".join((KOPF, *zeilen, "")).encode()
+
+
+def umgewandelt(zeilen: Sequence[str]) -> bytes:
+    def wandle(spalte: str, text: str) -> Zelle:
+        return Roh(repr(float(text))) if spalte in ("Quantity", "FX Rate") else text
+
+    return aufgeteilt(als_csv(zeilen), wandle=wandle)
+
+
+@pytest.mark.parametrize("fall", [nicht_aufgeteilt, None])
+@pytest.mark.parametrize("excel_zuerst", [False, True])
+def test_derselbe_auszug_als_csv_und_aus_excel(
+    client: TestClient,
+    eingerichtet: tuple[str, str, str],
+    fall: Callable[[bytes], bytes] | None,
+    *,
+    excel_zuerst: bool,
+) -> None:
+    depot, *_ = eingerichtet
+    dateien = [als_csv(ALLE), fall(als_csv(ALLE)) if fall else umgewandelt(ALLE)]
+    if excel_zuerst:
+        dateien.reverse()
+
+    def sende_datei(pfad: str, inhalt: bytes, **mehr: Any) -> Any:
+        eingabe = {"vorlage": "revolut", "datei": base64.b64encode(inhalt).decode()} | mehr
+        antwort = client.post(f"{P}/{pfad}", json=eingabe)
+        assert antwort.status_code < 300, antwort.text
+        return antwort.json()
+
+    erste, zweite = (sende_datei(f"depots/{depot}/auszug/vorschau", d) for d in dateien)
+    assert erste == zweite
+    zeilen = [{"nummer": n} for n in neue(erste)]
+    assert sende_datei(f"depots/{depot}/auszug", dateien[0], zeilen=zeilen) == {"anzahl": 5}
+    danach = sende_datei(f"depots/{depot}/auszug/vorschau", dateien[1])
+    assert set(staende(danach).values()) == {"vorhanden"}
+
+
+def test_blatt_waehlen(client: TestClient, eingerichtet: tuple[str, str, str]) -> None:
+    depot, *_ = eingerichtet
+    zeilen = [z.split(",") for z in als_csv([KAUF_1]).decode().splitlines()]
+    inhalt = base64.b64encode(mappe(Blatt(zeilen, "Eins"), Blatt(zeilen, "Zwei"))).decode()
+    eingabe: dict[str, Any] = {"vorlage": "revolut", "datei": inhalt}
+    pfad = f"{P}/depots/{depot}/auszug/vorschau"
+    antwort = client.post(pfad, json=eingabe)
+    assert (antwort.status_code, "Wähle das Blatt" in antwort.json()["detail"]) == (422, True)
+    assert neue(client.post(pfad, json=eingabe | {"blatt": 2}).json()) == [2]
+    assert client.post(pfad, json=eingabe | {"blatt": 3}).status_code == 422
+    erkannt = client.post(f"{P}/auszuege/erkennen", json={"datei": inhalt, "blatt": 1})
+    assert erkannt.json() == {"vorlage": "revolut"}
+
+
+def test_fuenftausend_zeilen_aus_excel(
+    client: TestClient, eingerichtet: tuple[str, str, str]
+) -> None:
+    depot, *_ = eingerichtet
+    beginn = datetime(2020, 1, 1, 8)  # noqa: DTZ001 - nur zum Schreiben der Zeilen
+    zeilen = [
+        ZEILE.format(
+            zeit=f"{(beginn + timedelta(hours=7 * i)).isoformat()}Z",
+            kuerzel="ABCD",
+            art="BUY - MARKET",
+            stueck="0.50000000",
+            preis="10.00",
+            gesamt="5.00",
+        )
+        for i in range(5_000)
+    ]
+    inhalt = base64.b64encode(umgewandelt(zeilen)).decode()
+    start = time.monotonic()
+    antwort = client.post(
+        f"{P}/depots/{depot}/auszug/vorschau", json={"vorlage": "revolut", "datei": inhalt}
+    )
+    dauer = time.monotonic() - start
+    logging.getLogger(__name__).info("Vorschau aus Excel: %.1f s", dauer)
+    assert len(neue(antwort.json())) == 5_000
+    assert dauer < 20

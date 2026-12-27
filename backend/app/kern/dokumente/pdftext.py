@@ -8,13 +8,13 @@ nennen keinen Inhalt.
 """
 
 import json
-import subprocess
-import sys
 import threading
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final, cast
+
+from app.kern.leseprozess import Abbruch, LeseprozessError, lies_im_prozess
 
 _SKRIPT: Final = Path(__file__).with_name("pdfprozess.py")
 
@@ -50,6 +50,11 @@ MELDUNGEN: Final[dict[Lesefehler, str]] = {
     Lesefehler.ZEIT: "Das Lesen des PDF hat zu lange gedauert und wurde abgebrochen.",
     Lesefehler.SPEICHER: "Das PDF ist zu aufwendig zum Auslesen und wurde abgebrochen.",
     Lesefehler.UNLESBAR: "Das PDF ist beschädigt oder lässt sich nicht lesen.",
+}
+_ABBRUCH: Final = {
+    Abbruch.ZEIT: Lesefehler.ZEIT,
+    Abbruch.SPEICHER: Lesefehler.SPEICHER,
+    Abbruch.AUSGABE: Lesefehler.ZEICHEN,
 }
 
 
@@ -109,50 +114,14 @@ def _ohne_steuerzeichen(text: str) -> str:
 
 
 def _lies_im_prozess(daten: bytes, grenzen: Lesegrenzen) -> bytes:
-    """Prozess starten, füttern und seine Ausgabe lesen, höchstens so viel wie erlaubter Text."""
-    werte = (grenzen.speicher, grenzen.sekunden, grenzen.seiten, grenzen.zeichen)
-    # -I: Der Prozess beachtet weder PYTHON*-Variablen noch das Arbeitsverzeichnis.
-    prozess = subprocess.Popen(  # noqa: S603 - fester Aufruf, keine Eingabe der Person
-        [sys.executable, "-I", str(_SKRIPT), *map(str, werte)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        env={},
-        cwd="/",
-        close_fds=True,
-    )
-    abgelaufen = threading.Event()
-
-    def brich_ab() -> None:
-        abgelaufen.set()
-        prozess.kill()
-
-    wecker = threading.Timer(grenzen.sekunden, brich_ab)
-    wecker.start()
-    assert prozess.stdin is not None  # noqa: S101 - PIPE
-    assert prozess.stdout is not None  # noqa: S101 - PIPE
-    # JSON schreibt ein Zeichen mit höchstens zwölf Byte.
-    hoechstens = grenzen.zeichen * 12 + grenzen.seiten * 8 + 100
     try:
-        # Der Prozess liest erst alles und schreibt dann; beides blockiert sich nicht.
-        try:
-            prozess.stdin.write(daten)
-            prozess.stdin.close()
-        except BrokenPipeError:
-            pass
-        ausgabe = prozess.stdout.read(hoechstens + 1)
-        if len(ausgabe) > hoechstens:
-            raise PdfNichtLesbarError(Lesefehler.ZEICHEN)
-        code = prozess.wait()
-    finally:
-        wecker.cancel()
-        prozess.kill()
-        prozess.wait()
-        prozess.stdout.close()
-    if abgelaufen.is_set():
-        raise PdfNichtLesbarError(Lesefehler.ZEIT)
-    if code != 0:
-        # SIGXCPU: Rechenzeit aufgebraucht; sonst meist Speicher, den Python nicht mehr melden kann.
-        art = Lesefehler.ZEIT if code in {-24, -9} else Lesefehler.SPEICHER
-        raise PdfNichtLesbarError(art)
-    return ausgabe
+        return lies_im_prozess(
+            _SKRIPT,
+            daten,
+            argumente=(grenzen.speicher, grenzen.sekunden, grenzen.seiten, grenzen.zeichen),
+            sekunden=grenzen.sekunden,
+            # JSON schreibt ein Zeichen mit höchstens zwölf Byte.
+            ausgabe_hoechstens=grenzen.zeichen * 12 + grenzen.seiten * 8 + 100,
+        )
+    except LeseprozessError as fehler:
+        raise PdfNichtLesbarError(_ABBRUCH[fehler.abbruch]) from None
