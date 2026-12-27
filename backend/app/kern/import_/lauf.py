@@ -37,6 +37,7 @@ from app.kern.import_.modelle import (
     ImportZeileBuchung,
     Zeilenstatus,
 )
+from app.kern.import_.tabelle import Dateiinhalt, oeffne
 from app.kern.import_.umsatz import (
     WERTSTELLUNG_VORGABE,
     ImportUngueltigError,
@@ -209,8 +210,8 @@ def _als_profil(zeile: CsvProfilZeile) -> CsvProfil:
 # --- Läufe ------------------------------------------------------------------------------------
 
 
-def lies_datei(daten: bytes, dateiformat: Format, profil: CsvProfil | None) -> list[Umsatz]:
-    """Umsätze einer Datei; ein CSV braucht ein Profil, CAMT.053 keins.
+def lies_datei(daten: Dateiinhalt, dateiformat: Format, profil: CsvProfil | None) -> list[Umsatz]:
+    """Umsätze einer Datei; CSV und Excel brauchen ein Profil, CAMT.053 keins.
 
     Raises:
         ImportUngueltigError: wenn sich die Datei nicht lesen lässt oder das Profil nicht passt.
@@ -220,10 +221,14 @@ def lies_datei(daten: bytes, dateiformat: Format, profil: CsvProfil | None) -> l
             msg = "Ein CSV-Import braucht ein Profil."
             raise ImportUngueltigError(msg)
         return lies_csv(daten, profil)
+    datei = oeffne(daten)
+    if datei.mappe is not None:
+        msg = "Das ist eine Excel-Datei. Wähle als Format „CSV oder Excel“ und ein CSV-Profil."
+        raise ImportUngueltigError(msg)
     if profil is not None:
         msg = "Ein CAMT.053-Import nutzt kein CSV-Profil."
         raise ImportUngueltigError(msg)
-    return lies_camt053(daten)
+    return lies_camt053(datei.daten)
 
 
 def importiere(

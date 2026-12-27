@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Auszugsvorlage „Revolut“ für Kontoauszüge: CSV in UTF-8 mit Komma und Dezimalpunkt
-(Fachkonzept Kap. 8, E-78).
+"""Auszugsvorlage „Revolut“ für Kontoauszüge: CSV in UTF-8 mit Komma und Dezimalpunkt oder
+dieselbe Tabelle aus Excel (Fachkonzept Kap. 8; E-78, E-79).
 
 Je Produkt und Währung ist jeder Kontostand der vorige plus Betrag minus Gebühr. Daran zeigen sich
 die Reihenfolge der Zeilen und ob welche fehlen.
@@ -15,8 +15,9 @@ from decimal import Decimal
 from itertools import groupby, pairwise
 from typing import Final
 
-from app.kern.geld import als_text, betrag, ist_waehrung, ohne_nullen
+from app.kern.geld import SPEICHER_NACHKOMMASTELLEN, als_text, betrag, ist_waehrung, ohne_nullen
 from app.kern.import_ import (
+    Dateiinhalt,
     Dateisalden,
     Fehlerzeile,
     ImportUngueltigError,
@@ -24,7 +25,7 @@ from app.kern.import_ import (
     Schlusssaldo,
     Tabellenzeile,
     baue_merkmale,
-    hat_kopf,
+    hat_ueberschriften,
     lies_vorlagentabelle,
     pruefe_spaltenzahl,
 )
@@ -65,6 +66,7 @@ NICHT_ABGESCHLOSSEN: Final = {
 UNBEKANNT_LAENGE: Final = 60
 
 _ZEITPUNKT: Final = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")
+_SCHREIBWEISE: Final = "%Y-%m-%d %H:%M:%S"
 _ZAHL: Final = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,8})?")
 # „von“ kann auch im Namen stehen; gemeint ist das letzte.
 _TOPF: Final = re.compile(r"Um [A-Z]{3} (.*\S) von [A-Z]{3} einzustecken")
@@ -108,16 +110,19 @@ def _fehler(spalte: str, was: str) -> ImportUngueltigError:
     return ImportUngueltigError(f"Spalte „{spalte}“: {was}")
 
 
-def _wert(zeile: Tabellenzeile, spalte: str) -> str:
-    wert = (zeile.get(spalte) or "").strip()
+def _vorhanden(spalte: str, wert: str) -> str:
     if not wert:
         raise _fehler(spalte, "Hier fehlt etwas. Lade den Auszug neu herunter.")
     return wert
 
 
+def _wert(zeile: Tabellenzeile, spalte: str) -> str:
+    return _vorhanden(spalte, zeile.text(spalte))
+
+
 def _zeitpunkt(zeile: Tabellenzeile, spalte: str) -> datetime:
     """Ohne Zeitzone, wie es da steht: Maßgeblich ist der genannte Tag."""
-    text = _wert(zeile, spalte)
+    text = _vorhanden(spalte, zeile.datum(spalte, _SCHREIBWEISE))
     try:
         if _ZEITPUNKT.fullmatch(text) is None:
             raise ValueError
@@ -130,7 +135,7 @@ def _zeitpunkt(zeile: Tabellenzeile, spalte: str) -> datetime:
 
 
 def _zahl(zeile: Tabellenzeile, spalte: str, waehrung: str) -> Decimal:
-    text = _wert(zeile, spalte)
+    text = _vorhanden(spalte, zeile.zahl(spalte, stellen=SPEICHER_NACHKOMMASTELLEN))
     if _ZAHL.fullmatch(text) is None:
         raise _fehler(
             spalte,
@@ -143,14 +148,14 @@ def _zahl(zeile: Tabellenzeile, spalte: str, waehrung: str) -> Decimal:
         raise _fehler(spalte, str(grund)) from None
 
 
-def _lies_zeile(nummer: int, zeile: Tabellenzeile) -> _Zeile:
+def _lies_zeile(zeile: Tabellenzeile) -> _Zeile:
     waehrung = _wert(zeile, WAEHRUNG)
     if not ist_waehrung(waehrung):
         raise _fehler(WAEHRUNG, "Diese Währung kennt das Programm nicht.")
     produkt = _wert(zeile, PRODUKT)
     beschreibung = " ".join(_wert(zeile, BESCHREIBUNG).split())
     return _Zeile(
-        nummer=nummer,
+        nummer=zeile.nummer,
         konto=Kontokennung(
             waehrung=waehrung,
             vorlage=NAME,
@@ -175,8 +180,8 @@ def _topfname(text: str) -> str | None:
 class Revolut:
     """Umsetzung von ``Kontovorlage``."""
 
-    def passt(self, daten: bytes) -> bool:
-        return hat_kopf(daten, KOPF)
+    def passt(self, daten: Dateiinhalt) -> bool:
+        return hat_ueberschriften(daten, KOPF)
 
     @property
     def bank(self) -> str:
@@ -188,7 +193,7 @@ class Revolut:
     def topfname(self, text: str) -> str | None:
         return _topfname(text)
 
-    def lies(self, daten: bytes) -> Auszugsdatei:
+    def lies(self, daten: Dateiinhalt) -> Auszugsdatei:
         """Raises:
         ImportUngueltigError: wenn die Datei kein Auszug von Revolut ist.
         """
@@ -198,15 +203,15 @@ class Revolut:
         je_konto: dict[Kontokennung, list[_Zeile]] = defaultdict(list)
         fehler: list[Fehlerzeile] = []
         uebergangen: Counter[tuple[Auslassungsgrund, str | None]] = Counter()
-        for nummer, zeile in tabelle:
+        for zeile in tabelle:
             try:
-                pruefe_spaltenzahl(zeile, KOPF)
+                pruefe_spaltenzahl(zeile)
                 if (grund := _uebergehe(zeile)) is not None:
                     uebergangen[grund] += 1
                     continue
-                gelesen = _lies_zeile(nummer, zeile)
+                gelesen = _lies_zeile(zeile)
             except ImportUngueltigError as grund:
-                fehler.append(Fehlerzeile(nummer, str(grund)))
+                fehler.append(Fehlerzeile(zeile.nummer, str(grund)))
                 continue
             je_konto[gelesen.konto.ohne_topf].append(gelesen)
         return _baue(je_konto, fehler, uebergangen)

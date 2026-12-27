@@ -12,6 +12,14 @@ from app.module.konten.auszug.datei import Auslassungsgrund, Auszugsdatei
 from app.module.konten.auszug.revolut import KOPF, VORLAGE
 from app.module.konten.auszug.vorlagen import erkenne_format, topfname
 from app.module.konten.db import Auszugsformat, Kontotyp
+from tests.exceldatei import (
+    Roh,
+    Zelle,
+    aufgeteilt,
+    englisches_excel,
+    falsch_gelesen,
+    nicht_aufgeteilt,
+)
 from tests.module.konten.revolutdatei import AUS_TOPF, ERSPARTES, Auszugsbau, als_datei, in_topf
 
 GIRO_EUR = Kontokennung(waehrung="EUR", vorlage="revolut", produkt="Giro")
@@ -233,3 +241,40 @@ def test_unlesbare_zeile_nennt_zeile_und_spalte_aber_nie_den_wert(
 def test_falscher_kopf() -> None:
     with pytest.raises(ImportUngueltigError):
         lies(b"a,b\n1,2\n")
+
+
+# --- Aus Excel (E-79) ---------------------------------------------------------------------------
+
+
+IN_EXCEL = englisches_excel(
+    {"Betrag", "Gebühr", "Kontostand"},
+    {
+        "Datum des Beginns": "%Y-%m-%d %H:%M:%S",
+        "Datum des Abschlusses": "%Y-%m-%d %H:%M:%S",
+    },
+)
+
+
+def test_excel_ergibt_dieselben_umsaetze_und_merkmale() -> None:
+    erwartet = lies(BEISPIEL)
+    assert lies(nicht_aufgeteilt(BEISPIEL)) == erwartet
+    assert lies(aufgeteilt(BEISPIEL, wandle=IN_EXCEL)) == erwartet
+    assert erkenne_format(aufgeteilt(BEISPIEL)) is Auszugsformat.REVOLUT
+
+
+def test_falsch_gelesene_ueberschriften_werden_erkannt() -> None:
+    falsch = falsch_gelesen(BEISPIEL.decode()).encode()
+    for datei in (nicht_aufgeteilt(falsch), aufgeteilt(falsch, wandle=None)):
+        assert erkenne_format(datei) is Auszugsformat.REVOLUT
+        assert lies(datei) == lies(BEISPIEL)
+
+
+def test_betrag_als_datum_reisst_die_kette() -> None:
+    """„-5.00“ bleibt Text, „5.00“ wird in deutschem Excel ein Datum."""
+
+    def wandle(spalte: str, text: str) -> Zelle:
+        return Roh("45717", "mmm-yy") if (spalte, text) == ("Betrag", "5.00") else text
+
+    datei = lies(aufgeteilt(BEISPIEL, wandle=wandle))
+    [fehler] = datei.fehler
+    assert (fehler.nummer, fehler.fehler.startswith("Spalte „Betrag“: ")) == (5, True)

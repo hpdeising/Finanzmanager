@@ -13,7 +13,7 @@ from typing import Final
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.kern.austausch import Blick
-from app.kern.import_ import ProfilUnbekanntError, profil
+from app.kern.import_ import Importdatei, ProfilUnbekanntError, oeffne, profil
 from app.kern.web.abhaengigkeiten import BlickAbh
 from app.module.konten.api.auszuege_schemas import (
     OFFENE_HOECHSTENS,
@@ -72,13 +72,16 @@ router = APIRouter(prefix=PFAD, tags=["konten"], dependencies=[Depends(ohne_zwis
 # --- Einlesen -----------------------------------------------------------------------------------
 
 
-def _daten(eingabe: KontoauszugErkennen) -> bytes:
+def _daten(eingabe: KontoauszugErkennen) -> Importdatei:
+    """Raises:
+    ImportUngueltigError: bei einer Excel-Datei, die sich nicht lesen lässt.
+    """
     if len(eingabe.datei) > HOECHSTGROESSE:
         raise HTTPException(
             status.HTTP_413_CONTENT_TOO_LARGE,
             "Die Datei ist größer als 10 MiB. Teile den Zeitraum auf mehrere Dateien auf.",
         )
-    return eingabe.datei
+    return oeffne(eingabe.datei, eingabe.blatt)
 
 
 def _auszug(blick: Blick, eingabe: KontoauszugEingabe) -> Auszug:

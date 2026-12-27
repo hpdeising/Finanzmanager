@@ -13,7 +13,9 @@ und Nutzer sie aufrufen. Jeder Schritt ist ein Aufruf und baut auf dem vorigen a
                     einem nachgestellten Anbieter auf diesem Rechner (E-73). Ein Auszug mit der
                     Vorlage „Revolut“ kommt zweimal, beim zweiten Mal zählt nur das Neue (E-74).
                     Ein Papier in Dollar rechnet das Programm um; die Wechselkurse sind erfunden
-                    und liegen schon in der Datenbank, damit nichts zur EZB geht (E-75). Dazu ein
+                    und liegen schon in der Datenbank, damit nichts zur EZB geht (E-75). Auszüge
+                    für Akten, Konten und Depot kommen als CSV und danach als Excel-Datei; dabei
+                    ist nichts neu (E-79). Dazu ein
                     Konto in Dollar: Umtausch mit Gebühr, ein Auszug und eine Zahlung auf die Akte
                     (E-77). Zuletzt eine Datei mit zwei Konten und mehreren Töpfen, danach die
                     nächste, die sich mit ihr überschneidet (E-78).
@@ -32,6 +34,8 @@ Daten sind erfunden, die erwarteten Beträge sind von Hand gerechnet.
 """
 
 import base64
+import csv
+import io
 import json
 import os
 import subprocess
@@ -40,6 +44,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, timedelta
@@ -49,6 +54,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
+from xml.sax.saxutils import escape
 
 QUELLE = Path(__file__).resolve().parents[2]
 ADRESSE = os.environ.get("FM_ADRESSE", "http://127.0.0.1:8080")
@@ -193,6 +199,39 @@ def gemerkt(name: str) -> Any:
 
 def lage(person: Person) -> dict[str, str]:
     return {z["name"]: z["betrag"] for z in person.lies("/api/vermoegen")["zeilen"]}
+
+
+def als_excel(daten: bytes, *zahlen: str) -> bytes:
+    """Dieselbe Tabelle, wie Excel sie speichert (E-79): mit den Spalten ``zahlen`` als Zahlen, ohne
+    Angabe jede Zeile als ein Text in Spalte A."""
+    text = daten.decode()
+    zeilen = list(csv.reader(io.StringIO(text))) if zahlen else [[z] for z in text.splitlines()]
+    blatt = ""
+    for nummer, zeile in enumerate(zeilen, 1):
+        blatt += f'<row r="{nummer}">'
+        for spalte, (name, wert) in enumerate(zip(zeilen[0], zeile, strict=True)):
+            ort = f'r="{chr(ord("A") + spalte)}{nummer}"'
+            if nummer > 1 and wert and name in zahlen:
+                blatt += f"<c {ort}><v>{Decimal(wert).normalize():f}</v></c>"
+            elif wert:
+                blatt += f'<c {ort} t="inlineStr"><is><t>{escape(wert)}</t></is></c>'
+        blatt += "</row>"
+    offen = "http://schemas.openxmlformats.org"
+    verweise = f'<Relationships xmlns="{offen}/package/2006/relationships"><Relationship Id="r1" Type="{offen}/officeDocument/2006/relationships/'
+    haupt = f'xmlns="{offen}/spreadsheetml/2006/main"'
+    ziel = io.BytesIO()
+    with zipfile.ZipFile(ziel, "w", zipfile.ZIP_DEFLATED) as archiv:
+        for pfad, inhalt in {
+            "[Content_Types].xml": f'<Types xmlns="{offen}/package/2006/content-types"/>',
+            "_rels/.rels": f'{verweise}officeDocument" Target="xl/workbook.xml"/></Relationships>',
+            "xl/workbook.xml": f'<workbook {haupt} xmlns:r="{offen}/officeDocument/2006/relationships">'
+            '<sheets><sheet name="Tabelle1" sheetId="1" r:id="r1"/></sheets></workbook>',
+            "xl/_rels/workbook.xml.rels": f'{verweise}worksheet" Target="worksheets/sheet1.xml"/>'
+            "</Relationships>",
+            "xl/worksheets/sheet1.xml": f"<worksheet {haupt}><sheetData>{blatt}</sheetData></worksheet>",
+        }.items():
+            archiv.writestr(pfad, inhalt)
+    return ziel.getvalue()
 
 
 def kontoauszug(
@@ -442,6 +481,13 @@ def _lies_auszug_ein(person: Person) -> dict[str, str]:
         },
     )["wertpapier_id"]
     _uebernimm_auszug(person, depot, daten, ["neu"] * 3)
+    excel = als_excel(base64.b64decode(daten["datei"]), "Quantity", "FX Rate")
+    nochmal = person.tue(
+        "POST",
+        f"{d}/depots/{depot}/auszug/vorschau",
+        {**daten, "datei": base64.b64encode(excel).decode()},
+    )
+    gleich([z["stand"] for z in nochmal["zeilen"]], ["vorhanden"] * 3, "Auszug aus Excel")
     vorgaenge = person.lies(f"{d}/depots/{depot}")["vorgaenge"]
     # Kauf 20 und Gebühr 1; Verkauf 11 USD und Ausschüttung 1,10 USD, je durch 1,1.
     gleich(
@@ -527,6 +573,8 @@ def _liest_toepfe_ein(ich: Person) -> None:
     )
     gleich((plan["umbuchungen"], plan["luecken"]), (3, []), "Umbuchungen in einer Datei")
     lies_ein(ich, datei)
+    for excel in (als_excel(datei), als_excel(datei, "Betrag", "Gebühr", "Kontostand")):
+        gleich(lies_ein(ich, excel)["neu"], 0, "Neue Umsätze aus Excel")
     alles = topfauszug(*TOPFUMSAETZE, *TOPFUMSAETZE_SPAETER)
     plan = lies_ein(ich, alles, vorschau=True)
     gleich(
@@ -554,6 +602,30 @@ def _liest_toepfe_ein(ich: Person) -> None:
         ("-5.00", "430.50", "485.50"),
         "Konto mit Töpfen",
     )
+
+
+def _importiert_fuer_akten(ich: Person) -> None:
+    """Dieselben Zahlungen als CSV und als Excel-Datei (E-79)."""
+    i = "/api/import"
+    profil = ich.lege_an(
+        f"{i}/csv-profile",
+        name="Musterbank", spalte_buchungstag="Tag", spalte_betrag="Betrag",
+        spalten_verwendungszweck=["Zweck"], spalte_gegen_name="Name", trennzeichen=",",
+        datumsformat="%Y-%m-%d", dezimaltrennzeichen=".", tausendertrennzeichen=None,
+    )  # fmt: skip
+    datei = f"Tag,Betrag,Name,Zweck\n{TAG},-12.50,{VERMIETER},Müll\n{TAG},-3.40,Laden,Brot\n"
+    zahlungen = [
+        [
+            (z["position"], z["datum"], z["betrag"], z["gegen_name"], z["verwendungszweck"])
+            for z in lauf["zeilen"]
+        ]
+        for lauf in (
+            ich.tue("POST", f"{i}/laeufe", inhalt, dateiformat="csv", profil_id=profil)
+            for inhalt in (datei.encode(), als_excel(datei.encode(), "Betrag"))
+        )
+    ]
+    gleich(len(zahlungen[0]), 2, "Zahlungen aus der CSV-Datei")
+    gleich(zahlungen[1], zahlungen[0], "Zahlungen aus Excel")
 
 
 def stand(person: Person) -> dict[str, Any]:
@@ -765,6 +837,7 @@ def haushalt() -> None:
         Decimal(neu["Konten"]) + Decimal("485.50"),
         "Vermögen mit Töpfen",
     )
+    _importiert_fuer_akten(ich)
     merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
                   "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
     print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")

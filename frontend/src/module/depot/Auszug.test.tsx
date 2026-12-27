@@ -98,7 +98,7 @@ async function oeffne(mehr: Record<string, unknown> = {}) {
   const { container } = render(<Einlesen depotId={ID} uebernommen={uebernommen} />);
   setze("Woher kommt die Datei?", "revolut");
   const datei = new File(["x"], "auszug.csv", { type: "text/csv" });
-  fireEvent.change(screen.getByLabelText("CSV-Datei"), { target: { files: [datei] } });
+  fireEvent.change(screen.getByLabelText("Datei"), { target: { files: [datei] } });
   await klicke("Auszug ansehen");
   expect(await gesendet(attrappe, "/auszug/vorschau")).toEqual({
     datei: "eA==",
@@ -110,7 +110,7 @@ async function oeffne(mehr: Record<string, unknown> = {}) {
 describe("Auswahl der Vorlage", () => {
   const waehle = () => {
     const datei = new File(["x"], "auszug.csv", { type: "text/csv" });
-    fireEvent.change(screen.getByLabelText("CSV-Datei"), { target: { files: [datei] } });
+    fireEvent.change(screen.getByLabelText("Datei"), { target: { files: [datei] } });
   };
 
   it("schlägt bei passendem Kopf Revolut vor und liest dieselbe Datei gleich ein", async () => {
@@ -131,14 +131,14 @@ describe("Auswahl der Vorlage", () => {
     });
   });
 
-  it("lässt eine fremde Datei beim freien Import und sagt, wenn Excel sie verändert hat", async () => {
+  it("lässt eine fremde Datei beim freien Import und sagt, warum sie nicht lesbar ist", async () => {
     const pfad = `${D}/auszuege/erkennen`;
     const attrappe = bildeApiNach({ [pfad]: { vorlage: null } });
     render(<Einlesen depotId={ID} uebernommen={vi.fn()} />);
     waehle();
     await gesendet(attrappe, "/erkennen");
     expect(screen.queryByText(/^Das sieht nach/)).toBeNull();
-    const detail = "Die Datei wurde in Excel gespeichert.";
+    const detail = "Die Excel-Datei ist mit einem Passwort geschützt.";
     bildeApiNach({ [pfad]: new Response(JSON.stringify({ detail }), { status: 422 }) });
     waehle();
     expect(await screen.findByText(detail)).toBeTruthy();

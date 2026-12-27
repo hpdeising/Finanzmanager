@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Auszug einer Bank mit fester Vorlage einlesen: Datei wählen, Kürzel zuordnen, ansehen,
-// übernehmen (Fachkonzept Kap. 5.7, E-74). Die Datei bleibt im Browser, bis alles übernommen ist,
+// übernehmen (Fachkonzept Kap. 5.7; E-74, E-79). Die Datei bleibt im Browser, bis alles übernommen ist,
 // und geht bei jedem Schritt mit; der Server speichert sie nicht.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -10,7 +10,7 @@ import { Meldung } from "../../kern/Meldung";
 import type { Kursabrufstand } from "./abruf";
 import { Auszugskuerzel } from "./Auszugskuerzel";
 import { Auszugsvorschau } from "./Auszugsvorschau";
-import { alsBase64 } from "../../kern/datei";
+import { alsInhalt, type Dateiauswahl, type Dateiinhalt } from "../../kern/datei";
 import { Dateifeld } from "./Datei";
 import { AUSZUGSVORLAGE, type Wertpapier } from "./texte";
 
@@ -18,6 +18,7 @@ type Vorschau = Schemas["AuszugVorschau"];
 type Vorlage = Schemas["Auszugsvorlage"];
 
 const NOCH_KEINE_WERTPAPIERE: Wertpapier[] = [];
+const NICHTS_GELESEN: Dateiinhalt = { datei: "" };
 
 export function Auszug({
   depotId,
@@ -28,11 +29,11 @@ export function Auszug({
   depotId: string;
   vorlage: Vorlage;
   /** Schon gewählte Datei; sie wird gleich gelesen. */
-  vorgabe: File | null;
+  vorgabe: Dateiauswahl | null;
   uebernommen: () => void;
 }) {
-  const [datei, setDatei] = useState<File | null>(vorgabe);
-  const [inhalt, setInhalt] = useState("");
+  const [wahl, setWahl] = useState(vorgabe);
+  const [inhalt, setInhalt] = useState(NICHTS_GELESEN);
   const [vorschau, setVorschau] = useState<Vorschau | null>(null);
   const [papiere, setPapiere] = useState(NOCH_KEINE_WERTPAPIERE);
   const [kursabruf, setKursabruf] = useState<Kursabrufstand | null>(null);
@@ -48,12 +49,12 @@ export function Auszug({
   }, []);
 
   const lies = useCallback(
-    async (roh: string): Promise<Vorschau | null> => {
+    async (roh: Dateiinhalt): Promise<Vorschau | null> => {
       setLaeuft(true);
       const [{ data, error }] = await Promise.all([
         api.POST("/api/depot/depots/{depot_id}/auszug/vorschau", {
           params: { path: { depot_id: depotId } },
-          body: { datei: roh, vorlage },
+          body: { ...roh, vorlage },
         }),
         ladePapiere(),
       ]);
@@ -67,9 +68,9 @@ export function Auszug({
   );
 
   const oeffne = useCallback(
-    async (gewaehlt: File) => {
+    async (gewaehlt: Dateiauswahl) => {
       setAnzahl(null);
-      const roh = await alsBase64(gewaehlt).catch(() => "");
+      const roh = await alsInhalt(gewaehlt);
       setInhalt(roh);
       const [neu, abruf] = await Promise.all([lies(roh), api.GET("/api/depot/kursabruf")]);
       setKursabruf(abruf.data ?? null);
@@ -87,14 +88,14 @@ export function Auszug({
 
   function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
-    if (datei === null) return setFehler("Wähle eine Datei.");
-    void oeffne(datei);
+    if (wahl === null) return setFehler("Wähle eine Datei.");
+    void oeffne(wahl);
   }
 
   function schliesse() {
     setVorschau(null);
-    setInhalt("");
-    setDatei(null);
+    setInhalt(NICHTS_GELESEN);
+    setWahl(null);
     setFehler(null);
   }
 
@@ -109,12 +110,11 @@ export function Auszug({
         )}
         {fehler && <Meldung art="danger">{fehler}</Meldung>}
         <p className="kern-body">
-          Lade den Auszug bei {AUSZUGSVORLAGE[vorlage]} als CSV-Datei herunter und wähle ihn hier.
-          Öffne ihn vorher nicht in Excel, das verändert die Zahlen.
+          Lade den Auszug bei {AUSZUGSVORLAGE[vorlage]} herunter und wähle ihn hier.
         </p>
-        <Dateifeld gewaehlt={setDatei} />
-        {vorgabe !== null && datei === vorgabe && (
-          <p className="fm-klein fm-leise fm-umbruch">Gewählt: {vorgabe.name}</p>
+        <Dateifeld wahl={wahl} setWahl={setWahl} />
+        {vorgabe !== null && wahl?.datei === vorgabe.datei && (
+          <p className="fm-klein fm-leise fm-umbruch">Gewählt: {vorgabe.datei.name}</p>
         )}
         <Absenden laeuft={laeuft}>{laeuft ? "Wird gelesen …" : "Auszug ansehen"}</Absenden>
       </form>

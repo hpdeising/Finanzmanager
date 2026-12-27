@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Vorgänge aus einer CSV-Datei: Spalten zuordnen, ansehen, übernehmen (Fachkonzept E-71).
+// Vorgänge aus einer CSV- oder Excel-Datei: Spalten zuordnen, ansehen, übernehmen (Fachkonzept E-71,
+// E-79).
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
+import type { Dateiauswahl } from "../../kern/datei";
 import { formatiereDatum } from "../../kern/datum";
 import { Absenden, Auswahl, Haken, Knopf, paare } from "../../kern/formular";
 import { formatiereBetrag, istNull } from "../../kern/geld";
@@ -203,7 +205,7 @@ export function Vorgangsdatei({
 }: {
   depotId: string;
   uebernommen: () => void;
-  gewaehlt?: ((datei: File | null) => void) | undefined;
+  gewaehlt?: ((wahl: Dateiauswahl | null) => void) | undefined;
 }) {
   const [gelesen, setGelesen] = useState<Gelesen | null>(null);
   const [zuordnung, setZuordnung] = useState<Zuordnung | null>(null);
@@ -218,7 +220,7 @@ export function Vorgangsdatei({
     if (!gelesen) return null;
     const { data, error } = await api.POST("/api/depot/depots/{depot_id}/csv/vorschau", {
       ...pfad,
-      body: { datei: gelesen.datei, dateiformat: gelesen.dateiformat, spalten: neu },
+      body: { ...gelesen.datei, dateiformat: gelesen.dateiformat, spalten: neu },
     });
     if (!data) return fehlertext(error);
     setZuordnung(neu);
@@ -233,7 +235,7 @@ export function Vorgangsdatei({
     const { data, error } = await api.POST("/api/depot/depots/{depot_id}/csv", {
       ...pfad,
       body: {
-        datei: gelesen.datei,
+        ...gelesen.datei,
         dateiformat: gelesen.dateiformat,
         spalten: zuordnung,
         zeilen: [...wahl],
@@ -300,7 +302,7 @@ export function Vorgangsdatei({
             </Meldung>
           )}
           <Dateiwahl gelesen={setGelesen} gewaehlt={gewaehlt} />
-          {gelesen && <Zuordnen key={gelesen.datei} gelesen={gelesen} zugeordnet={ansehen} />}
+          {gelesen && <Zuordnen key={`${gelesen.datei.blatt} ${gelesen.datei.datei}`} gelesen={gelesen} zugeordnet={ansehen} />}
         </div>
       </div>
     </>

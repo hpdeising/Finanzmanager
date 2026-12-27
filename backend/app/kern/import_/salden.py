@@ -13,6 +13,7 @@ from itertools import pairwise
 from app.kern.import_.camt053 import Schlusssaldo, lies_schlusssalden
 from app.kern.import_.konto import Kontokennung
 from app.kern.import_.modelle import Format
+from app.kern.import_.tabelle import Dateiinhalt, oeffne
 from app.kern.import_.umsatz import Richtung, Umsatz
 
 
@@ -32,7 +33,7 @@ class Dateisalden:
 
 
 def lies_salden(
-    daten: bytes, dateiformat: Format, umsaetze: Sequence[Umsatz]
+    daten: Dateiinhalt, dateiformat: Format, umsaetze: Sequence[Umsatz]
 ) -> Mapping[Kontokennung, Dateisalden]:
     """Salden einer Datei, deren Umsätze schon gelesen sind, je Konto der Datei (E-78).
 
@@ -44,7 +45,7 @@ def lies_salden(
         for umsatz in umsaetze:
             je_konto.setdefault(umsatz.konto, []).append(umsatz)
         return {konto: salden_aus_umsaetzen(liste) for konto, liste in je_konto.items()}
-    return {s.konto: Dateisalden((s,)) for s in lies_schlusssalden(daten)}
+    return {s.konto: Dateisalden((s,)) for s in lies_schlusssalden(oeffne(daten).daten)}
 
 
 def salden_aus_umsaetzen(umsaetze: Sequence[Umsatz]) -> Dateisalden:

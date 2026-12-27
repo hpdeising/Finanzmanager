@@ -1698,6 +1698,19 @@
       "AuszugAuswahl": {
         "additionalProperties": false,
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
             "description": "Inhalt des Auszugs.",
@@ -1729,6 +1742,19 @@
         "additionalProperties": false,
         "description": "Der Server liest die Datei nur im Speicher; sie geht bei jedem Schritt mit.",
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
             "description": "Inhalt des Auszugs.",
@@ -1770,6 +1796,19 @@
       "AuszugErkennen": {
         "additionalProperties": false,
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
             "description": "Inhalt der Datei.",
@@ -3050,6 +3089,24 @@
         "title": "BetriebsartEingabe",
         "type": "object"
       },
+      "BlattAusgabe": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nummer": {
+            "title": "Nummer",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nummer",
+          "name"
+        ],
+        "title": "BlattAusgabe",
+        "type": "object"
+      },
       "BudgetEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -4166,9 +4223,22 @@
         "additionalProperties": false,
         "description": "Die Datei wird gelesen und nicht gespeichert.",
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
-            "description": "Inhalt der CSV-Datei.",
+            "description": "Inhalt der CSV- oder Excel-Datei.",
             "format": "base64",
             "title": "Datei",
             "type": "string"
@@ -9581,6 +9651,19 @@
         "additionalProperties": false,
         "description": "Der Server liest die Datei nur im Speicher; sie geht bei jedem Schritt mit.",
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
             "description": "Inhalt der Datei.",
@@ -9626,7 +9709,7 @@
                 "type": "null"
               }
             ],
-            "description": "Nur bei CSV ohne Vorlage.",
+            "description": "Nur bei CSV oder Excel ohne Vorlage.",
             "title": "Profil Id"
           },
           "trotz_luecken": {
@@ -9681,7 +9764,7 @@
         "properties": {
           "format": {
             "$ref": "#/components/schemas/Auszugsformat",
-            "description": "Bei ``csv`` ist ein CSV-Profil nötig."
+            "description": "Bei ``csv``, auch aus Excel, ist ein CSV-Profil nötig."
           }
         },
         "required": [
@@ -9693,6 +9776,19 @@
       "KontoauszugErkennen": {
         "additionalProperties": false,
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
             "description": "Inhalt der Datei.",
@@ -10703,9 +10799,22 @@
       "Kursdatei": {
         "additionalProperties": false,
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
-            "description": "Inhalt der CSV-Datei.",
+            "description": "Inhalt der CSV- oder Excel-Datei.",
             "format": "base64",
             "title": "Datei",
             "type": "string"
@@ -16750,9 +16859,22 @@
       "VorgangsdateiUebernahme": {
         "additionalProperties": false,
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
-            "description": "Inhalt der CSV-Datei.",
+            "description": "Inhalt der CSV- oder Excel-Datei.",
             "format": "base64",
             "title": "Datei",
             "type": "string"
@@ -16793,9 +16915,22 @@
       "VorgangsdateiVorschau": {
         "additionalProperties": false,
         "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
           "datei": {
             "contentMediaType": "application/octet-stream",
-            "description": "Inhalt der CSV-Datei.",
+            "description": "Inhalt der CSV- oder Excel-Datei.",
             "format": "base64",
             "title": "Datei",
             "type": "string"
@@ -18800,7 +18935,7 @@
     },
     "/api/depot/csv/spalten": {
       "post": {
-        "description": "Überschriften einer CSV-Datei zum Zuordnen; nichts wird gespeichert.",
+        "description": "Überschriften einer Datei zum Zuordnen; nichts wird gespeichert.",
         "operationId": "lies_spalten_einer_datei_api_depot_csv_spalten_post",
         "requestBody": {
           "content": {
@@ -21957,6 +22092,54 @@
         ]
       }
     },
+    "/api/import/blaetter": {
+      "post": {
+        "description": "Blätter einer Excel-Datei zur Auswahl, ohne leere und ausgeblendete; bei anderen Dateien\nkeine. Gespeichert wird nichts.",
+        "operationId": "liste_blaetter_api_import_blaetter_post",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "title": "Daten",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BlattAusgabe"
+                  },
+                  "title": "Response Liste Blaetter Api Import Blaetter Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Liste Blaetter",
+        "tags": [
+          "import"
+        ]
+      }
+    },
     "/api/import/csv-profile": {
       "get": {
         "operationId": "liste_profile_api_import_csv_profile_get",
@@ -22106,7 +22289,7 @@
             }
           },
           {
-            "description": "Nur bei CSV",
+            "description": "Nur bei CSV und Excel",
             "in": "query",
             "name": "profil_id",
             "required": false,
@@ -22120,8 +22303,27 @@
                   "type": "null"
                 }
               ],
-              "description": "Nur bei CSV",
+              "description": "Nur bei CSV und Excel",
               "title": "Profil Id"
+            }
+          },
+          {
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "in": "query",
+            "name": "blatt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+              "title": "Blatt"
             }
           }
         ],

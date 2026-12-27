@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Auszugsvorlage „Revolut“: CSV in UTF-8 mit Komma und Dezimalpunkt (Fachkonzept Kap. 5.7,
-E-74)."""
+"""Auszugsvorlage „Revolut“: CSV in UTF-8 mit Komma und Dezimalpunkt oder dieselbe Tabelle aus
+Excel (Fachkonzept Kap. 5.7, 8; E-74, E-79)."""
 
 import re
 from collections import Counter
@@ -8,12 +8,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Final
 
-from app.kern.geld import betrag, ohne_nullen
+from app.kern.geld import STUECK_NACHKOMMASTELLEN, betrag, ohne_nullen
 from app.kern.import_ import (
+    Dateiinhalt,
     Fehlerzeile,
     ImportUngueltigError,
     Tabellenzeile,
-    hat_kopf,
+    hat_ueberschriften,
     lies_vorlagentabelle,
     pruefe_spaltenzahl,
 )
@@ -24,6 +25,7 @@ from app.module.depot.auszug.vorlage import (
     Auszugszeile,
     Zahl,
     in_euro,
+    trennzeichen_verrutscht,
     vermutete_gebuehr,
 )
 from app.module.depot.bestand import NULL, Vorgangsart
@@ -56,17 +58,26 @@ _ZEITPUNKT: Final = re.compile(
 _STUECK: Final = re.compile(r"-?[0-9]{1,11}(\.[0-9]{1,8})?")
 _GELD: Final = re.compile(r"([A-Z]{3}) (-?[0-9]{1,15}(?:\.[0-9]{1,8})?)")
 _WAEHRUNG: Final = re.compile(r"[A-Z]{3}")
+_KURS_UNKLAR: Final = Decimal(1000)
+"""Ohne Nachkommastellen kann ab hier aus „1.084“ in Excel 1084 geworden sein (E-79)."""
+VERRUTSCHT: Final = (
+    "Excel hat hier wahrscheinlich ein Trennzeichen falsch gelesen; die Zahl passt nicht. Lade den"
+    " Auszug neu herunter und wähle ihn, ohne ihn vorher zu öffnen."
+)
 
 
 def _fehler(spalte: str, was: str) -> EingabeUngueltigError:
     return EingabeUngueltigError(f"Spalte „{spalte}“: {was}")
 
 
-def _wert(zeile: Tabellenzeile, spalte: str) -> str:
-    wert = (zeile.get(spalte) or "").strip()
+def _vorhanden(spalte: str, wert: str) -> str:
     if not wert:
         raise _fehler(spalte, "Hier fehlt etwas. Lade den Auszug neu herunter.")
     return wert
+
+
+def _wert(zeile: Tabellenzeile, spalte: str) -> str:
+    return _vorhanden(spalte, zeile.text(spalte))
 
 
 def _zeitpunkt(zeile: Tabellenzeile) -> datetime:
@@ -84,7 +95,7 @@ def _zeitpunkt(zeile: Tabellenzeile) -> datetime:
 
 
 def _positiv(zeile: Tabellenzeile, spalte: str) -> Decimal:
-    text = _wert(zeile, spalte)
+    text = _vorhanden(spalte, zeile.zahl(spalte, stellen=STUECK_NACHKOMMASTELLEN))
     if _STUECK.fullmatch(text) is None:
         raise _fehler(
             spalte,
@@ -117,13 +128,16 @@ def _geld(zeile: Tabellenzeile, spalte: str, waehrung: str) -> Zahl:
 def _kurs(zeile: Tabellenzeile, waehrung: str) -> Decimal | None:
     """Einheiten der Währung je Euro; ``None`` bei Euro."""
     if waehrung != EURO:
-        return _positiv(zeile, KURS)
-    if (zeile.get(KURS) or "").strip() and _positiv(zeile, KURS) != 1:
+        kurs = _positiv(zeile, KURS)
+        if zeile.umgewandelt(KURS) and kurs >= _KURS_UNKLAR and kurs == int(kurs):
+            raise _fehler(KURS, VERRUTSCHT)
+        return kurs
+    if zeile.zahl(KURS, stellen=STUECK_NACHKOMMASTELLEN) and _positiv(zeile, KURS) != 1:
         raise _fehler(KURS, "Bei Euro muss der Kurs eins sein.")
     return None
 
 
-def _lies_zeile(nummer: int, zeile: Tabellenzeile, art: Vorgangsart) -> Auszugszeile:
+def _lies_zeile(zeile: Tabellenzeile, art: Vorgangsart) -> Auszugszeile:
     zeitpunkt = _zeitpunkt(zeile)
     kuerzel = _wert(zeile, KUERZEL)
     if len(kuerzel) > KUERZEL_LAENGE:
@@ -146,9 +160,13 @@ def _lies_zeile(nummer: int, zeile: Tabellenzeile, art: Vorgangsart) -> Auszugsz
         preis = _geld(zeile, PREIS, waehrung)
         if preis.wert < 0:
             raise _fehler(PREIS, "Der Preis ist negativ.")
+        if any(map(zeile.umgewandelt, KOPF)) and trennzeichen_verrutscht(
+            stueck, preis.wert, gesamt.wert
+        ):
+            raise _fehler(STUECK, VERRUTSCHT)
         gebuehr, abweichung = vermutete_gebuehr(art, stueck, preis, gesamt, kurs)
     return Auszugszeile(
-        nummer=nummer,
+        nummer=zeile.nummer,
         zeitpunkt=zeitpunkt,
         kuerzel=kuerzel,
         art=art,
@@ -171,10 +189,10 @@ def _lies_zeile(nummer: int, zeile: Tabellenzeile, art: Vorgangsart) -> Auszugsz
 class Revolut:
     """Umsetzung von ``Vorlage``."""
 
-    def passt(self, daten: bytes) -> bool:
-        return hat_kopf(daten, KOPF)
+    def passt(self, daten: Dateiinhalt) -> bool:
+        return hat_ueberschriften(daten, KOPF)
 
-    def lies(self, daten: bytes) -> Auszug:
+    def lies(self, daten: Dateiinhalt) -> Auszug:
         """Alle Zeilen, auch die, aus denen kein Vorgang wird.
 
         Raises:
@@ -187,23 +205,23 @@ class Revolut:
         )
 
 
-def _lies_tabelle(tabelle: list[tuple[int, Tabellenzeile]]) -> Auszug:
+def _lies_tabelle(tabelle: list[Tabellenzeile]) -> Auszug:
     zeilen: list[Auszugszeile] = []
     fehler: list[Fehlerzeile] = []
     unbekannt: Counter[str] = Counter()
     ein_auszahlungen = 0
-    for nummer, zeile in tabelle:
+    for zeile in tabelle:
         try:
-            pruefe_spaltenzahl(zeile, KOPF)
+            pruefe_spaltenzahl(zeile)
             art = _wert(zeile, ART)
             if art in EIN_AUSZAHLUNGEN:
                 ein_auszahlungen += 1
             elif art in ARTEN:
-                zeilen.append(_lies_zeile(nummer, zeile, ARTEN[art]))
+                zeilen.append(_lies_zeile(zeile, ARTEN[art]))
             else:
                 unbekannt[art[:ART_LAENGE]] += 1
         except (EingabeUngueltigError, ImportUngueltigError) as grund:
-            fehler.append(Fehlerzeile(nummer, str(grund)))
+            fehler.append(Fehlerzeile(zeile.nummer, str(grund)))
     if zeilen and zeilen[0].zeitpunkt > zeilen[-1].zeitpunkt:
         zeilen.reverse()  # Neueste oben: Bei gleichem Zeitpunkt gilt die untere zuerst.
     zeilen.sort(key=lambda z: z.zeitpunkt)

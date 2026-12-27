@@ -15,6 +15,7 @@ from typing import Final, Protocol
 
 from app.kern.import_ import (
     CsvProfil,
+    Dateiinhalt,
     Dateisalden,
     Fehlerzeile,
     Format,
@@ -98,11 +99,11 @@ class Kontovorlage(Protocol):
         """Name der Bank, wie er an neuen Konten steht."""
         ...
 
-    def passt(self, daten: bytes) -> bool:
+    def passt(self, daten: Dateiinhalt) -> bool:
         """Ob die Kopfzeile die dieser Vorlage ist."""
         ...
 
-    def lies(self, daten: bytes) -> Auszugsdatei:
+    def lies(self, daten: Dateiinhalt) -> Auszugsdatei:
         """Raises:
         ImportUngueltigError: wenn die Datei kein solcher Auszug ist.
         """
@@ -117,8 +118,10 @@ class Kontovorlage(Protocol):
         ...
 
 
-def lies_ohne_vorlage(daten: bytes, dateiformat: Format, profil: CsvProfil | None) -> Auszugsdatei:
-    """CAMT.053 oder CSV mit Profil lesen, nur im Speicher.
+def lies_ohne_vorlage(
+    daten: Dateiinhalt, dateiformat: Format, profil: CsvProfil | None
+) -> Auszugsdatei:
+    """CAMT.053, CSV oder Excel mit Profil lesen, nur im Speicher.
 
     Raises:
         ImportUngueltigError: wenn sich die Datei nicht lesen lässt.

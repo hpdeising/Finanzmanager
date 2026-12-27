@@ -69,7 +69,7 @@ export function Depots() {
         <>
           <p className="kern-body">
             {liste.length === 0
-              ? "Noch kein Depot. Lege zuerst eines an und erfasse dann Käufe oder lies sie aus einer CSV-Datei ein."
+              ? "Noch kein Depot. Lege zuerst eines an und erfasse dann Käufe oder lies sie aus einer CSV- oder Excel-Datei ein."
               : "Deine Depots mit dem Wert zum jeweils letzten Kurs. Nur du siehst sie."}
           </p>
           <div className="fm-aktionsleiste">

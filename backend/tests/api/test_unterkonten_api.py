@@ -3,9 +3,12 @@
 8; E-78). Alle Namen und Beträge sind erfunden.
 """
 
+import logging
+import time
 import uuid
 from base64 import b64encode
 from collections.abc import Iterator
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -14,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
+from app.module.konten.auszug.datei import HOECHSTENS_ZEILEN
 from tests.anmeldung import ANMELDENAME, richte_ein
 from tests.api.test_kategorien_api import kategorien, monat
 from tests.api.test_konten_api import (
@@ -31,6 +35,14 @@ from tests.api.test_konten_api import (
 )
 from tests.api.test_rechte_api import GAST, als, zu_zweit
 from tests.api.test_schluesselwechsel_api import Umgebung
+from tests.exceldatei import (
+    Blatt,
+    Roh,
+    aufgeteilt,
+    englisches_excel,
+    mappe,
+    nicht_aufgeteilt,
+)
 from tests.kern.import_.test_camt053 import eintrag
 from tests.module.konten.revolutdatei import (
     AUS_TOPF,
@@ -736,6 +748,70 @@ def test_erkennen(client: TestClient) -> None:
         antwort = client.post(f"{K}/auszuege/erkennen", json={"datei": b64encode(daten).decode()})
         assert (antwort.status_code, antwort.json()) == (200, {"format": format_})
         assert antwort.headers["cache-control"] == "no-store"
+
+
+# --- Aus Excel (E-79) ---------------------------------------------------------------------------
+
+
+IN_EXCEL = englisches_excel(
+    {"Betrag", "Gebühr", "Kontostand"},
+    {
+        "Datum des Beginns": "%Y-%m-%d %H:%M:%S",
+        "Datum des Abschlusses": "%Y-%m-%d %H:%M:%S",
+    },
+)
+
+
+@pytest.mark.parametrize("nur_text", [True, False])
+@pytest.mark.parametrize("excel_zuerst", [False, True])
+def test_derselbe_auszug_als_csv_und_aus_excel(
+    client: TestClient, *, nur_text: bool, excel_zuerst: bool
+) -> None:
+    bau = Auszugsbau(Giro="1000.00").sparen("5.00", "Müll & Töpfe").zeile("-1234.56")
+    bau.zeile("0.00", "Gebühr", gebuehr="2.00").zeile("-1.00", waehrung="USD")
+    csv = bau.daten()
+    dateien = [csv, nicht_aufgeteilt(csv) if nur_text else aufgeteilt(csv, wandle=IN_EXCEL)]
+    if excel_zuerst:
+        dateien.reverse()
+    assert vorschau(client, dateien[0]) == vorschau(client, dateien[1])
+    lies_ein(client, dateien[0])
+    vorher = konten(client), umsaetze(client)
+    antwort = lies_ein(client, dateien[1])
+    assert (antwort["neu"], {k["import_id"] for k in antwort["konten"]}) == (0, {None})
+    assert (konten(client), umsaetze(client)) == vorher
+
+
+def test_excel_mit_profil_und_mehreren_blaettern(client: TestClient) -> None:
+    profil = client.post("/api/import/csv-profile", json=CSV_PROFIL).json()["id"]
+    kopf = ["Buchung", "Betrag", "Name", "IBAN", "Zweck"]
+    gut = [kopf, [Roh("45719", "dd/mm/yyyy"), Roh("-5.5"), "Muster", IBAN, "Miete"]]
+    schlecht = [kopf, ["03.03.2025", "-5,50", "Muster", IBAN, Roh("4711")]]
+    daten = mappe(Blatt([["Notiz"]], "Notiz"), Blatt(gut, "Umsätze"))
+    erkannt = client.post(f"{K}/auszuege/erkennen", json={"datei": b64encode(daten).decode()})
+    assert erkannt.json() == {"format": "csv"}
+    lies_ein(client, daten, konto_id=(ziel := neues_konto(client)), profil_id=profil)
+    [umsatz] = umsaetze(client)["umsaetze"]
+    assert (umsatz["buchungstag"], umsatz["betrag"]) == ("2025-03-03", "-5.50")
+    beide = mappe(Blatt(gut, "A"), Blatt(schlecht, "B"))
+    grund = {"konto_id": ziel, "profil_id": profil}
+    antwort = client.post(f"{K}/auszuege/vorschau", json=anfrage(beide, **grund))
+    assert (antwort.status_code, "Wähle das Blatt" in antwort.json()["detail"]) == (422, True)
+    antwort = client.post(f"{K}/auszuege/vorschau", json=anfrage(beide, **grund, blatt=2))
+    assert antwort.json()["detail"].startswith("Zeile 2: Spalte „Zweck“: ")
+
+
+def test_fuenfundzwanzigtausend_zeilen_aus_excel(client: TestClient) -> None:
+    bau = Auszugsbau("2020-01-01")
+    for i in range(HOECHSTENS_ZEILEN):
+        bau.uhr += timedelta(minutes=61)
+        bau.zeile(f"{i % 7 - 3}.50", f"Laden {i % 800}")
+    daten = aufgeteilt(bau.daten(), wandle=IN_EXCEL)
+    start = time.monotonic()
+    plan = vorschau(client, daten)["konten"][0]["plan"]
+    dauer = time.monotonic() - start
+    logging.getLogger(__name__).info("Vorschau aus Excel: %.1f s", dauer)
+    assert plan["neu"] == HOECHSTENS_ZEILEN
+    assert dauer < 30
 
 
 # --- Umbuchung, Umtausch, Umschichtung ----------------------------------------------------------

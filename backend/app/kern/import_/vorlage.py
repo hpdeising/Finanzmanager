@@ -6,23 +6,26 @@ Was die Spalten bedeuten, weiß die Vorlage im jeweiligen Modul. Meldungen nenne
 nie den Wert.
 """
 
-import csv
 import json
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, cast
 
-from app.kern.import_.csv_profil import lies_tabelle
+from app.kern.import_.tabelle import (
+    Dateiinhalt,
+    KodierungError,
+    Tabellenzeile,
+    hat_ueberschriften,
+    lies_tabelle,
+    oeffne,
+)
 from app.kern.import_.umsatz import ImportUngueltigError
 
-# Anfang einer Datei .xlsx (ZIP) und einer Datei .xls (OLE).
-_EXCEL: Final = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
-AUS_EXCEL: Final = (
-    "Die Datei wurde in Excel gespeichert. Bitte lade den Auszug neu herunter und öffne ihn nicht."
+NEU_GESPEICHERT: Final = (
+    "Ein anderes Programm hat die CSV-Datei mit anderen Trennzeichen neu gespeichert. Dabei können"
+    " Stellen verloren gehen. Lade den Auszug neu herunter."
 )
-
-type Tabellenzeile = dict[str, str | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,50 +36,27 @@ class Fehlerzeile:
     fehler: str
 
 
-def pruefe_kein_excel(daten: bytes) -> None:
-    """Raises:
-    ImportUngueltigError: bei einer Excel-Datei, gleich welcher Endung.
-    """
-    if daten.startswith(_EXCEL):
-        raise ImportUngueltigError(AUS_EXCEL)
-
-
-def hat_kopf(daten: bytes, kopf: Sequence[str]) -> bool:
-    """Ob die erste Zeile genau diese Überschriften nennt, in beliebiger Reihenfolge."""
-    try:
-        erste = daten.split(b"\n", 1)[0].decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return False
-    return _nennt(erste, kopf, ",")
-
-
-def _nennt(zeile: str, kopf: Sequence[str], trennzeichen: str) -> bool:
-    spalten = [s for z in csv.reader([zeile.strip()], delimiter=trennzeichen) for s in z]
-    return sorted(s.strip() for s in spalten) == sorted(kopf)
-
-
 def lies_vorlagentabelle(
-    daten: bytes, *, kopf: Sequence[str], bank: str, zeilen_hoechstens: int
-) -> list[tuple[int, Tabellenzeile]]:
-    """Zeilen einer CSV-Datei in UTF-8 mit Komma und genau diesen Überschriften, je mit ihrer
-    Nummer.
+    daten: Dateiinhalt, *, kopf: Sequence[str], bank: str, zeilen_hoechstens: int
+) -> list[Tabellenzeile]:
+    """Zeilen einer CSV-Datei in UTF-8 mit Komma oder einer Excel-Datei mit genau diesen
+    Überschriften.
 
     Raises:
         ImportUngueltigError: wenn die Datei kein solcher Auszug, beschädigt, leer oder zu lang ist.
     """
-    pruefe_kein_excel(daten)
-    if not hat_kopf(daten, kopf):
-        erste = daten.split(b"\n", 1)[0].decode("utf-8-sig", "replace")
-        if _nennt(erste, kopf, ";") or _nennt(erste, kopf, "\t"):
-            raise ImportUngueltigError(AUS_EXCEL)
+    datei = oeffne(daten)
+    if not hat_ueberschriften(datei, kopf):
+        if datei.mappe is None and any(hat_ueberschriften(datei, kopf, t) for t in ";\t"):
+            raise ImportUngueltigError(NEU_GESPEICHERT)
         msg = (
             f"Die Überschriften passen nicht zu einem Auszug von {bank}. Prüfe, ob du die "
             "richtige Datei gewählt hast."
         )
         raise ImportUngueltigError(msg)
     try:
-        _, tabelle = lies_tabelle(daten, kodierung="utf-8", trennzeichen=",")
-    except (ImportUngueltigError, csv.Error):
+        _, tabelle = lies_tabelle(datei, kodierung="utf-8", trennzeichen=",", erwartet=kopf)
+    except KodierungError:
         msg = "Die Datei ist beschädigt. Bitte lade den Auszug neu herunter."
         raise ImportUngueltigError(msg) from None
     if not tabelle:
@@ -95,11 +75,11 @@ def lies_vorlagentabelle(
     return tabelle
 
 
-def pruefe_spaltenzahl(zeile: Tabellenzeile, kopf: Sequence[str]) -> None:
+def pruefe_spaltenzahl(zeile: Tabellenzeile) -> None:
     """Raises:
     ImportUngueltigError: wenn die Zeile mehr Spalten hat als die Überschriften.
     """
-    if len(zeile) > len(kopf):  # csv.DictReader sammelt überzählige Spalten.
+    if zeile.ueberzaehlig:
         msg = "Die Zeile hat mehr Spalten als die Überschriften."
         raise ImportUngueltigError(msg)
 

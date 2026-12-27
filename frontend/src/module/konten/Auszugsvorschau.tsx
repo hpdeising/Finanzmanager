@@ -67,7 +67,12 @@ function Luecken({
           </>
         )}
         {v.fehler.length > 0 && (
-          <>{zeilenzahl(v.fehler.length)} lassen sich nicht lesen und würden fehlen. </>
+          <>
+            {zeilenzahl(v.fehler.length)}{" "}
+            {v.fehler.length === 1
+              ? "lässt sich nicht lesen und würde fehlen."
+              : "lassen sich nicht lesen und würden fehlen."}{" "}
+          </>
         )}
         Lade den Auszug am besten noch einmal vollständig herunter.
       </Meldung>
