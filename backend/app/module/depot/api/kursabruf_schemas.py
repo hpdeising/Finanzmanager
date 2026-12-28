@@ -11,6 +11,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.web import Dezimaltext
+from app.module.depot.api.auszuege_schemas import AuszugMitKuerzel
 from app.module.depot.api.schemas import UmrechnungAusgabe
 from app.module.depot.bestand import Vorgangsart
 from app.module.depot.db import Quellenart
@@ -136,7 +137,10 @@ class KursvergleichAusgabe(BaseModel):
     )
     tag: date
     art: Vorgangsart
-    faktor: Dezimaltext = Field(description="Ungefähr, der größere Wert durch den kleineren.")
+    faktor: Dezimaltext = Field(
+        description="Der größere Wert durch den kleineren, für die Anzeige gerundet: ab zehn ganz,"
+        " darunter mit höchstens einer Nachkommastelle."
+    )
     kurs_hoeher: bool
     bereinigt: bool = Field(description="Eine Teilung seit dem Handel ist eingerechnet.")
 
@@ -144,6 +148,11 @@ class KursvergleichAusgabe(BaseModel):
 class KurstestEingabe(_Eingabe):
     wertpapier_id: uuid.UUID
     kennung: str | None = Field(default=None, max_length=HOECHSTLAENGE_KENNUNG)
+    auszug: AuszugMitKuerzel | None = Field(
+        default=None,
+        description="Der Auszug, der gerade eingelesen wird: Seine Käufe und Verkäufe zählen beim"
+        " Vergleich mit. Die Quelle bekommt davon nichts.",
+    )
 
 
 class KurstestAusgabe(BaseModel):

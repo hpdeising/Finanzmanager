@@ -33,6 +33,7 @@ STUECK_GRENZE = Decimal("1E11")
 # So viele geltende Stellen trägt eine Gleitkommazahl mit 64 Bit sicher; mehr speichert auch
 # Excel nicht (Fachkonzept Kap. 8, E-79).
 GLEITKOMMA_STELLEN = 15
+_AB_HIER_GANZ = Decimal(10)
 # Größter relativer Abstand, den das Speichern als Gleitkommazahl erzeugt.
 _GLEITKOMMA_ABSTAND = Decimal(2) ** -52
 # PostgreSQL liest für numeric höchstens 16383 Stellen nach dem Komma, auch wenn es nur Nullen
@@ -145,6 +146,15 @@ def runde_stueck(wert: Decimal) -> Decimal:
     _pruefe_endlich(wert)
     with localcontext(prec=RECHENGENAUIGKEIT):
         return wert.quantize(STUECK_EINHEIT, rounding=ROUND_HALF_UP)
+
+
+def runde_ungefaehr(wert: Decimal) -> Decimal:
+    """Zahl für eine Anzeige, die „etwa“ sagt (Fachkonzept 5.7, E-81): ab zehn kaufmännisch auf eine
+    ganze Zahl gerundet, darunter auf eine Nachkommastelle. Nie für eine weitere Rechnung."""
+    _pruefe_endlich(wert)
+    with localcontext(prec=RECHENGENAUIGKEIT):
+        einheit = Decimal(1) if wert.copy_abs() >= _AB_HIER_GANZ else Decimal("0.1")
+        return wert.quantize(einheit, rounding=ROUND_HALF_UP)
 
 
 def stueck_speicherbar(wert: Decimal) -> Decimal:

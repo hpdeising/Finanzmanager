@@ -37,7 +37,7 @@ PFAD: Final = "/api/depot"
 router = APIRouter(prefix=PFAD, tags=["depot"], dependencies=[Depends(ohne_zwischenspeicher)])
 
 
-def _daten(eingabe: AuszugDatei | AuszugErkennen) -> Importdatei:
+def oeffne_auszug(eingabe: AuszugDatei | AuszugErkennen) -> Importdatei:
     """Raises:
     ImportUngueltigError: bei einer Excel-Datei, die sich nicht lesen lässt.
     """
@@ -90,7 +90,7 @@ def erkenne_einen_auszug(eingabe: AuszugErkennen, blick: BlickAbh) -> AuszugErka
     """Welche Vorlage zur Datei passt; nichts wird gespeichert."""
     del blick  # nur für Angemeldete
     with fachfehler():
-        return AuszugErkannt(vorlage=einlesen.erkenne(_daten(eingabe)))
+        return AuszugErkannt(vorlage=einlesen.erkenne(oeffne_auszug(eingabe)))
 
 
 @router.put("/auszuege/kuerzel")
@@ -121,7 +121,7 @@ def vorschau_eines_auszugs(
             person=blick.person,
             bund=blick.bund,
             depot_id=depot_id,
-            daten=_daten(eingabe),
+            daten=oeffne_auszug(eingabe),
             vorlage=eingabe.vorlage,
         )
     return AuszugVorschau(
@@ -157,7 +157,7 @@ def bestand_nach_einem_auszug(
                 person=blick.person,
                 bund=blick.bund,
                 depot_id=depot_id,
-                daten=_daten(eingabe),
+                daten=oeffne_auszug(eingabe),
                 vorlage=eingabe.vorlage,
                 auswahl=_auswahl(eingabe),
             )
@@ -176,7 +176,7 @@ def uebernimm_einen_auszug(
                 person=blick.person,
                 bund=blick.bund,
                 depot_id=depot_id,
-                daten=_daten(eingabe),
+                daten=oeffne_auszug(eingabe),
                 vorlage=eingabe.vorlage,
                 auswahl=_auswahl(eingabe),
             )

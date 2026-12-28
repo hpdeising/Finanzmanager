@@ -39,6 +39,12 @@ class AuszugDatei(_Eingabe):
     vorlage: Auszugsvorlage
 
 
+class AuszugMitKuerzel(AuszugDatei):
+    """Die Zeilen eines Kürzels, etwa für den Vergleich beim Testen einer Kennung (E-81)."""
+
+    kuerzel: str = Field(min_length=1, max_length=KUERZEL_LAENGE)
+
+
 class Auszugswahl(_Eingabe):
     nummer: int
     ohne_gebuehr: bool = Field(default=False, description="Ohne die vermutete Gebühr.")

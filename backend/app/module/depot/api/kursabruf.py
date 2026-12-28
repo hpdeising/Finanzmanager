@@ -9,6 +9,7 @@ in keinem Protokoll landen.
 Suche, „Kurs testen“ und Abruf geben ihre Datenbankverbindung zurück, bevor sie warten.
 """
 
+import asyncio
 import logging
 import time
 import uuid
@@ -34,6 +35,8 @@ from app.kern.wechselkurse import ADRESSE as EZB_ADRESSE
 from app.kern.wechselkurse import hat_zugestimmt
 from app.kern.zeit import heute
 from app.module.depot import handelsvergleich
+from app.module.depot.api.auszuege import oeffne_auszug
+from app.module.depot.api.auszuege_schemas import AuszugMitKuerzel
 from app.module.depot.api.fehler import fachfehler, ohne_zwischenspeicher
 from app.module.depot.api.kursabruf_schemas import (
     AbrufAusgabe,
@@ -53,8 +56,9 @@ from app.module.depot.api.kursabruf_schemas import (
     LetzterAbruf,
 )
 from app.module.depot.api.schemas import UmrechnungAusgabe
+from app.module.depot.auszug.einlesen import vorgaenge_der_datei
 from app.module.depot.auszug.kuerzel import waehrungen
-from app.module.depot.bestand import Wertpapierart
+from app.module.depot.bestand import Vorgang, Wertpapierart
 from app.module.depot.db import KursquelleZeile, Quellenart
 from app.module.depot.fehler import NichtMoeglichError
 from app.module.depot.inhalt import lade
@@ -351,6 +355,13 @@ async def suche_kennung(
     ]
 
 
+def _handel_im_auszug(auszug: AuszugMitKuerzel) -> tuple[Vorgang, ...]:
+    """Raises:
+    ImportUngueltigError: wenn sich die Datei nicht lesen lässt.
+    """
+    return vorgaenge_der_datei(oeffne_auszug(auszug), auszug.vorlage, auszug.kuerzel)
+
+
 @router.post("/test")
 async def teste_kurs(
     eingabe: KurstestEingabe, kontext: KontextAbh, ausgang: AusgangAbh
@@ -359,9 +370,15 @@ async def teste_kurs(
 
     Nach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer. Einen
     Kurs in fremder Währung gibt es erst, wenn die Person dem Laden der Wechselkurse zugestimmt hat.
-    Weicht der Kurs auffällig vom letzten Kauf oder Verkauf ab, steht das dabei (E-81).
+    Weicht der Kurs auffällig vom letzten Kauf oder Verkauf ab, steht das dabei (E-81); mit
+    ``auszug`` zählen die Zeilen der Datei mit. Lässt sie sich nicht lesen, wird nichts abgefragt.
     """
     with fachfehler():
+        aus_datei = (
+            ()
+            if eingabe.auszug is None
+            else await asyncio.to_thread(_handel_im_auszug, eingabe.auszug)
+        )
         kennung = einrichtung.gepruefte_kennung(eingabe.kennung) if eingabe.kennung else None
         if kennung is None and QUELLEN[kontext.zugang.quelle].braucht_kennung(kontext.zugang):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, KENNUNG_FEHLT)
@@ -384,6 +401,7 @@ async def teste_kurs(
                     wertpapier_id=eingabe.wertpapier_id,
                     kurs=kurs.kurs,
                     kurstag=tag,
+                    datei=aus_datei,
                 )
             )
     return KurstestAusgabe(

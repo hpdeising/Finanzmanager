@@ -258,9 +258,11 @@ describe("Zuordnung der Kürzel", () => {
     fireEvent.click(haken()!);
     expect(await barrieren(container)).toEqual([]);
     await klicke("Zuordnung speichern");
+    // Die Käufe und Verkäufe aus der Datei zählen beim Vergleich mit.
     expect(await gesendet(attrappe, "/kursabruf/test")).toEqual({
       wertpapier_id: PAPIER.id,
       kennung: "WXYZ.XY",
+      auszug: { datei: "eA==", vorlage: "revolut", kuerzel: "WXYZ" },
     });
     expect(await gesendet(attrappe, `/kennungen/${PAPIER.id}`)).toEqual({
       kennung: "WXYZ.XY",

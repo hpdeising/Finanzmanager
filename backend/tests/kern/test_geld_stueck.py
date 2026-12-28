@@ -5,12 +5,34 @@ from decimal import Decimal, localcontext
 
 import pytest
 
-from app.kern.geld import multipliziere, runde_stueck, stueck_speicherbar
+from app.kern.geld import multipliziere, runde_stueck, runde_ungefaehr, stueck_speicherbar
 
 
 def test_runden_auf_acht_stellen() -> None:
     assert runde_stueck(Decimal("0.123456785")) == Decimal("0.12345679")
     assert runde_stueck(Decimal("0.333333333")) == Decimal("0.33333333")
+
+
+@pytest.mark.parametrize(
+    ("genau", "ungefaehr"),
+    [
+        ("3", "3"),
+        ("3.0499", "3.0"),
+        ("3.05", "3.1"),
+        ("9.9499", "9.9"),
+        ("9.95", "10"),
+        ("10", "10"),
+        ("10.04", "10"),
+        ("10.4999", "10"),
+        ("10.5", "11"),
+        ("123456789012345678.5", "123456789012345679"),
+        ("-10.5", "-11"),
+    ],
+)
+def test_ungefaehre_zahl_fuer_die_anzeige(genau: str, ungefaehr: str) -> None:
+    """Ab zehn ganz, darunter höchstens eine Nachkommastelle (E-81)."""
+    with localcontext(prec=3):
+        assert runde_ungefaehr(Decimal(genau)) == Decimal(ungefaehr)
 
 
 def test_genau_malnehmen_unabhaengig_vom_kontext() -> None:

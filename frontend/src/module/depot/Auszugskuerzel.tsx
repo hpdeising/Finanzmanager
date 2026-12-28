@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
+import type { Dateiinhalt } from "../../kern/datei";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Auswahl, Haken, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
@@ -89,8 +90,13 @@ function Trefferliste({
   );
 }
 
-/** Kurs testen wie auf der Seite „Kursabruf“ und die Kennung nur danach speichern. */
-async function richteAbrufEin(wertpapierId: string, treffer: Treffer): Promise<Abrufhinweis> {
+/** Kurs testen wie auf der Seite „Kursabruf“ und die Kennung nur danach speichern. Beim Vergleich
+ * zählen die Käufe und Verkäufe aus dem Auszug mit. */
+async function richteAbrufEin(
+  wertpapierId: string,
+  treffer: Treffer,
+  auszug: Schemas["AuszugMitKuerzel"],
+): Promise<Abrufhinweis> {
   const { kennung } = treffer;
   const gescheitert = (grund: string, mehr: Partial<Abrufhinweis> = {}): Abrufhinweis => ({
     art: "warning",
@@ -98,7 +104,7 @@ async function richteAbrufEin(wertpapierId: string, treffer: Treffer): Promise<A
     ...mehr,
   });
   const { data: probe, error } = await api.POST("/api/depot/kursabruf/test", {
-    body: { wertpapier_id: wertpapierId, kennung },
+    body: { wertpapier_id: wertpapierId, kennung, auszug },
   });
   if (!probe) return gescheitert(fehlertext(error));
   if (probe.andere_isin) {
@@ -137,6 +143,7 @@ async function richteAbrufEin(wertpapierId: string, treffer: Treffer): Promise<A
 function Zuordnung({
   eintrag,
   vorlage,
+  datei,
   papiere,
   kursabruf,
   zugestimmt,
@@ -146,6 +153,7 @@ function Zuordnung({
 }: {
   eintrag: Kuerzel;
   vorlage: Schemas["Auszugsvorlage"];
+  datei: Dateiinhalt;
   papiere: Wertpapier[];
   kursabruf: Kursabrufstand | null;
   zugestimmt: boolean;
@@ -213,7 +221,9 @@ function Zuordnung({
     if (data) {
       const id = data.wertpapier_id;
       const abruf =
-        id !== null && passend && waehrung && fuerAbruf ? await richteAbrufEin(id, passend) : null;
+        id !== null && passend && waehrung && fuerAbruf
+          ? await richteAbrufEin(id, passend, { ...datei, vorlage, kuerzel: eintrag.kuerzel })
+          : null;
       await zugeordnet(id, abruf);
       return; // Das Formular ist zu.
     }
@@ -295,6 +305,7 @@ function Zuordnung({
 export function Auszugskuerzel({
   kuerzel,
   vorlage,
+  datei,
   papiere,
   kursabruf,
   geaendert,
@@ -303,6 +314,8 @@ export function Auszugskuerzel({
 }: {
   kuerzel: Kuerzel[];
   vorlage: Schemas["Auszugsvorlage"];
+  /** Geht beim Testen einer Kennung mit; nur an den eigenen Server. */
+  datei: Dateiinhalt;
   papiere: Wertpapier[];
   kursabruf: Kursabrufstand | null;
   geaendert: (kuerzel: string, wertpapierId: string | null) => Promise<void>;
@@ -374,6 +387,7 @@ export function Auszugskuerzel({
                 <Zuordnung
                   eintrag={k}
                   vorlage={vorlage}
+                  datei={datei}
                   papiere={papiere}
                   kursabruf={kursabruf}
                   zugestimmt={zugestimmt}

@@ -1462,7 +1462,7 @@ const KURSABRUF = {
     preis: "11.80",
     tag: "2025-05-12",
     art: "kauf",
-    faktor: "10.04",
+    faktor: "10",
     kurs_hoeher: true,
     bereinigt: false,
   },
@@ -1751,9 +1751,8 @@ async function auszugAblauf(browser) {
     await kontext.route("**/api/depot/kursabruf/suche", (route) =>
       route.fulfill({ json: KURSABRUF.treffer }),
     );
-    await kontext.route("**/api/depot/kursabruf/test", (route) =>
-      route.fulfill({ json: KURSABRUF.probe }),
-    );
+    let probe = KURSABRUF.probe;
+    await kontext.route("**/api/depot/kursabruf/test", (route) => route.fulfill({ json: probe }));
     await kontext.route("**/api/depot/kursabruf/kennungen/*", (route) =>
       route.fulfill({ status: 204 }),
     );
@@ -1783,6 +1782,15 @@ async function auszugAblauf(browser) {
     await speichere(kuerzel[0]);
     await seite.getByText(/^Der Kursabruf nutzt jetzt BSPW\.XX/).waitFor();
     await foto(seite, groesse, "auszug-zuordnung-kursabruf");
+    // Passt der Kurs nicht zum Kauf aus der Datei, bleibt der Kursabruf ohne Kennung.
+    probe = { ...probe, auffaellig: KURSABRUF.auffaellig };
+    await seite.getByRole("button", { name: `${kuerzel[0]} anders zuordnen` }).click();
+    await seite.getByRole("button", { name: `Nach ${kuerzel[0]} suchen` }).click();
+    await seite.getByRole("button", { name: "BSPW.XX übernehmen" }).click();
+    await seite.getByLabel("Auch für den Kursabruf verwenden").check();
+    await speichere(kuerzel[0]);
+    await seite.getByText(/Er ist etwa 10-mal so hoch/).waitFor();
+    await foto(seite, groesse, "auszug-zuordnung-warnung");
     await seite.getByRole("button", { name: `${kuerzel[1]} zuordnen` }).click();
     await seite.getByLabel("Wertpapier", { exact: true }).selectOption({
       label: "Muster Maschinenbau AG (ZZ00TESTAKT8)",

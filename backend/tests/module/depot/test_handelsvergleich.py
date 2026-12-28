@@ -12,8 +12,11 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.module.depot.auszug.einlesen import vorgaenge_der_datei
 from app.module.depot.bestand import Vorgang, Vorgangsart, rechne_bestand
+from app.module.depot.db import Auszugsvorlage
 from app.module.depot.handelsvergleich import AUFFAELLIG_AB, vergleiche
+from tests.module.depot.test_auszug_revolut import KOPF, zeile
 
 KAUFTAG = date(2025, 2, 3)
 KURSTAG = date(2025, 6, 10)
@@ -33,7 +36,12 @@ KAUF = vorgang("kauf", stueck="2", betrag="20.00", gebuehr="7.50", steuer="1.00"
         ("29.99999999", None, None),
         ("30", "3", True),
         ("30.00000001", "3", True),
-        ("104.56", "10.46", True),
+        ("30.49", "3", True),
+        ("30.5", "3.1", True),
+        ("99.49", "9.9", True),
+        ("99.5", "10", True),
+        ("104.56", "10", True),
+        ("105", "11", True),
         ("10", None, None),
         ("3.33333334", None, None),
         ("3.33333333", "3", False),
@@ -43,7 +51,8 @@ KAUF = vorgang("kauf", stueck="2", betrag="20.00", gebuehr="7.50", steuer="1.00"
 def test_ab_dem_dreifachen_in_beide_richtungen(
     kurs: str, faktor: str | None, hoeher: bool | None
 ) -> None:
-    """Gebühr und Steuer gehören nicht zum Preis; das Dreifache zählt schon."""
+    """Gebühr und Steuer gehören nicht zum Preis; das Dreifache zählt schon. Der Faktor ist nur für
+    die Anzeige gerundet."""
     ergebnis = vergleiche([[KAUF]], Decimal(kurs), KURSTAG)
     if faktor is None:
         assert ergebnis is None
@@ -115,6 +124,64 @@ def test_dieselbe_teilung_in_zwei_depots_zaehlt_einmal() -> None:
     assert vergleiche(beide, Decimal(1), KURSTAG) is None
     # Steht sie nur im anderen Depot, zählt sie auch.
     assert vergleiche([[KAUF], [teilung(tag)]], Decimal(1), KURSTAG) is None
+
+
+def test_teilung_aus_einer_datei_zaehlt_wie_eine_im_depot() -> None:
+    """Die Datei ist die erste Reihe. Steht dieselbe Teilung auch im Depot, zählt sie einmal."""
+    tag = date(2025, 3, 3)
+    datei = [KAUF, teilung(tag)]
+    for depots in ([], [[teilung(tag, 1)]], [[vorgang("ausschuettung", tag, betrag="1.00")]]):
+        ergebnis = vergleiche([datei, *depots], Decimal(10), KURSTAG)
+        assert ergebnis is not None
+        assert (ergebnis.preis, ergebnis.faktor, ergebnis.bereinigt) == (1, 10, True)
+        assert vergleiche([datei, *depots], Decimal(1), KURSTAG) is None
+
+
+def aus_datei(*zeilen: str, kuerzel: str = "ABCD") -> tuple[Vorgang, ...]:
+    inhalt = "\n".join((KOPF, *zeilen, "")).encode()
+    return vorgaenge_der_datei(inhalt, Auszugsvorlage.REVOLUT, kuerzel)
+
+
+def test_vorgaenge_der_datei_nur_zum_kuerzel_und_in_euro() -> None:
+    """Neueste oben: Die Reihenfolge folgt dem Zeitpunkt. Eine vermutete Gebühr gehört nicht zum
+    Preis, ein Gesamtbetrag in Dollar wird mit dem Kurs der Zeile umgerechnet."""
+    vorgaenge = aus_datei(
+        zeile("2025-03-05T09:15:00Z", art="SELL - MARKET", gesamt="EUR 19.00"),
+        zeile("2025-03-04T09:15:00Z", kuerzel="WXYZ"),
+        zeile(
+            "2025-03-03T09:15:00Z",
+            preis="USD 11.00",
+            gesamt="USD 22.00",
+            waehrung="USD",
+            kurs="1.1000",
+        ),
+    )
+    assert [(v.art, v.tag.day, v.laufnummer, v.stueck, v.betrag, v.gebuehr) for v in vorgaenge] == [
+        (Vorgangsart.KAUF, 3, 1, 2, 20, 0),
+        (Vorgangsart.VERKAUF, 5, 2, 2, 20, 1),
+    ]
+
+
+def test_zeile_ohne_wechselkurs_zaehlt_nicht() -> None:
+    dollar = {"preis": "USD 11.00", "gesamt": "USD 22.00", "waehrung": "USD"}
+    ohne_kurs = zeile("2025-03-05T09:15:00Z", kurs="", **dollar)
+    assert aus_datei(ohne_kurs) == ()
+    assert vergleiche([aus_datei(ohne_kurs)], Decimal(1_000), KURSTAG) is None
+    # Es bleibt bei der jüngsten lesbaren Zeile.
+    ergebnis = vergleiche([aus_datei(zeile(), ohne_kurs)], Decimal(1_000), KURSTAG)
+    assert ergebnis is not None
+    assert (ergebnis.preis, ergebnis.tag) == (10, date(2025, 3, 3))
+
+
+def test_teilung_in_der_datei_die_die_vorlage_nicht_kennt() -> None:
+    """„STOCK SPLIT“ nennt kein Verhältnis: Geraten wird keines, verglichen wird mit dem Kauf."""
+    vorgaenge = aus_datei(zeile(), zeile("2025-03-04T09:15:00Z", art="STOCK SPLIT", stueck="18"))
+    assert [v.art for v in vorgaenge] == [Vorgangsart.KAUF]
+    ergebnis = vergleiche([vorgaenge], Decimal(1), KURSTAG)
+    assert ergebnis is not None
+    assert (ergebnis.preis, ergebnis.bereinigt) == (10, False)
+    # Ist sie im Depot erfasst, zählt sie auch für den Preis aus der Datei.
+    assert vergleiche([vorgaenge, [teilung(date(2025, 3, 4))]], Decimal(1), KURSTAG) is None
 
 
 @given(
