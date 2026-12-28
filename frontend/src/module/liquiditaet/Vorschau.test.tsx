@@ -40,12 +40,24 @@ const VORSCHAU = {
   monate: MONATE,
   schritte: [
     {
-      tag: "2027-01-25",
+      von: "2027-01-25",
+      bis: "2027-01-25",
+      anzahl: 1,
       richtung: "ausgabe",
       betrag: "80.00",
       herkunft: "Muster Inkasso",
       quelle: "Raten und Vergleiche der Akten",
       stand: "420.00",
+    },
+    {
+      von: "2027-02-01",
+      bis: "2027-02-26",
+      anzahl: 20,
+      richtung: "ausgabe",
+      betrag: "70.00",
+      herkunft: "Sparplan Welt-Fonds",
+      quelle: "Sparpläne",
+      stand: "350.00",
     },
   ],
   hinweis: null,
@@ -112,7 +124,15 @@ describe("Vorschau", () => {
     expect(within(monate).getByRole("rowheader", { name: "Rest Jan. 2027" })).toBeTruthy();
     expect(within(monate).getByRole("rowheader", { name: "Feb. 2027" })).toBeTruthy();
     expect(container.textContent).toContain("Muster Inkasso (Raten und Vergleiche der Akten)");
-    expect(container.textContent).toContain("−80,00\u00a0€");
+    const weg = within(container).getByRole("table", {
+      name: "Zahlungen mit dem Stand danach",
+      hidden: true,
+    });
+    expect([...weg.querySelectorAll("tbody tr")].map((z) => z.textContent)).toEqual([
+      "20.01.2027Startbestand500,00\u00a0€",
+      "25.01.2027Muster Inkasso (Raten und Vergleiche der Akten)−80,00\u00a0€420,00\u00a0€",
+      "01.02.2027 bis 26.02.2027Sparplan Welt-Fonds, 20-mal (Sparpläne)−70,00\u00a0€350,00\u00a0€",
+    ]);
     expect(await barrieren(container)).toEqual([]);
   });
 
@@ -287,6 +307,33 @@ describe("Postenliste", () => {
         { bezeichnung: "Stadtwerke Muster", rhythmus: "monatlich", beginn: "2027-01-04" },
       ]),
     );
+  });
+
+  it("bietet jeden Rhythmus an und erklärt die Tage danach", async () => {
+    bildeApiNach({
+      [`${L}/posten`]: [{ ...POSTEN, rhythmus: "taeglich", ende: null }],
+      [`${L}/posten/vorschlaege`]: [],
+    });
+    render(<Postenliste />);
+    expect(await screen.findByText("täglich (Montag bis Freitag) ab 01.02.2027")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ändern" }));
+    const auswahl = screen.getByLabelText<HTMLSelectElement>("Wie oft");
+    expect([...auswahl.options].map((o) => o.textContent)).toEqual([
+      "täglich (Montag bis Freitag)",
+      "wöchentlich",
+      "monatlich",
+      "vierteljährlich",
+      "halbjährlich",
+      "jährlich",
+      "einmalig",
+    ]);
+    expect(screen.getByText(/^Jeden Tag von Montag bis Freitag\./)).toBeTruthy();
+    tippe(auswahl, "woechentlich");
+    expect(screen.getByText("Danach immer am selben Wochentag.")).toBeTruthy();
+    tippe(auswahl, "monatlich");
+    expect(screen.getByText("Danach immer am selben Tag des Monats.")).toBeTruthy();
+    tippe(auswahl, "einmalig");
+    expect(screen.queryByText(/^Danach/)).toBeNull();
   });
 
   it("zeigt, ändert und löscht einen Posten", async () => {

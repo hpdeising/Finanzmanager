@@ -260,6 +260,23 @@ describe("Depot", () => {
       ende: null,
     });
   });
+
+  it("legt einen täglichen Sparplan an", async () => {
+    const { attrappe } = await zeige("sparplaene", {
+      [`POST ${D}/depots/${ID}/sparplaene`]: { id: ID },
+    });
+    await klicke("Sparplan anlegen");
+    setze("Wertpapier", PAPIER.id);
+    setze("Rate in Euro", "2,50");
+    setze("Rhythmus", "taeglich");
+    expect(screen.getByText(/Feiertage zählen mit, das Programm kennt sie nicht/)).toBeTruthy();
+    setze("Erste Rate am", "2025-07-01");
+    await klicke("Speichern");
+    expect(await gesendet(attrappe, "POST", "/sparplaene")).toMatchObject({
+      betrag: "2.50",
+      rhythmus: "taeglich",
+    });
+  });
 });
 
 describe("CSV-Dateien", () => {

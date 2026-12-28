@@ -5,7 +5,7 @@ import { useState } from "react";
 import { morgen } from "../../kern/datum";
 import { Auswahl, paare, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe } from "../../kern/geld";
-import { RHYTHMUS, type Rhythmus } from "../../kern/rhythmus";
+import { folgetage, RHYTHMUS, type Rhythmus } from "../../kern/rhythmus";
 import { RICHTUNG, type Richtung, type Zusatz } from "./texte";
 
 export function useZahlung(anfang: Zusatz | null) {
@@ -55,6 +55,7 @@ export function Zahlungsfelder({
   felder: ReturnType<typeof useZahlung>["felder"];
 }) {
   const einmalig = f.rhythmus === "einmalig";
+  const danach = kurz ? undefined : folgetage(f.rhythmus);
   return (
     <>
       <Auswahl
@@ -81,7 +82,7 @@ export function Zahlungsfelder({
       <Textfeld
         id={`${id}-beginn`}
         label={einmalig ? "Tag" : "Erstes Mal am"}
-        {...(einmalig || kurz ? {} : { hinweis: "Danach immer am selben Tag des Monats." })}
+        {...(danach ? { hinweis: danach } : {})}
         type="date"
         wert={f.beginn}
         setWert={f.setBeginn}

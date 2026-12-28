@@ -87,7 +87,7 @@ def haushalt(sitzung: Session) -> uuid.UUID:
     ("werte", "name"),
     [
         ({"richtung": "beides"}, "richtung"),
-        ({"rhythmus": "taeglich"}, "rhythmus"),
+        ({"rhythmus": "stuendlich"}, "rhythmus"),
         ({"betrag": 0}, "betrag"),
         ({"ende": "2026-12-31"}, "ende"),
         ({"rhythmus": "einmalig", "ende": "2027-01-01"}, "einmalig_ohne_ende"),

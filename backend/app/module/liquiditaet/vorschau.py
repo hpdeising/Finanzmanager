@@ -39,6 +39,21 @@ class Schritt:
 
 
 @dataclass(frozen=True, slots=True)
+class Wegzeile:
+    """Zahlungen eines Monats mit gleicher Herkunft, Quelle und Richtung (Kap. 5.6 Nr. 4)."""
+
+    von: date
+    bis: date
+    anzahl: int
+    summe: Decimal
+    richtung: Postenrichtung
+    herkunft: str
+    quelle: str | None
+    stand: Decimal
+    """Stand nach der letzten Zahlung, also mit allem, was dazwischen kam und ging."""
+
+
+@dataclass(frozen=True, slots=True)
 class Monatszeile:
     von: date
     bis: date
@@ -110,6 +125,35 @@ def rechne(
         frei_je_monat=runde_auf_cent(
             sum((m.ueberschuss for m in monate if m.voll), Decimal(0)) / VOLLE_MONATE
         ),
+    )
+
+
+def fasse_zusammen(schritte: Iterable[Schritt]) -> tuple[Wegzeile, ...]:
+    """Der Rechenweg zum Lesen: je Monat, Herkunft, Quelle und Richtung eine Zeile.
+
+    Gerechnet ist da schon alles, Tag für Tag. Die Zeilen stehen in der Reihenfolge ihrer letzten
+    Zahlung; so endet jeder Monat mit seinem Stand am Monatsende.
+    """
+    gruppen: dict[tuple[int, int, Postenrichtung, str | None, str], list[Schritt]] = {}
+    for schritt in schritte:
+        z = schritt.zahlung
+        schluessel = (z.tag.year, z.tag.month, z.richtung, z.quelle, z.herkunft)
+        # Neu ans Ende: Die Gruppe steht dort, wo ihre letzte Zahlung steht.
+        gruppe = gruppen.pop(schluessel, [])
+        gruppe.append(schritt)
+        gruppen[schluessel] = gruppe
+    return tuple(
+        Wegzeile(
+            von=gruppe[0].zahlung.tag,
+            bis=gruppe[-1].zahlung.tag,
+            anzahl=len(gruppe),
+            summe=sum((s.zahlung.betrag for s in gruppe), Decimal(0)),
+            richtung=richtung,
+            herkunft=herkunft,
+            quelle=quelle,
+            stand=gruppe[-1].stand,
+        )
+        for (_, _, richtung, quelle, herkunft), gruppe in gruppen.items()
     )
 
 

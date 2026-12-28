@@ -1269,8 +1269,10 @@ async function depotAblauf(browser) {
       await dialog.getByLabel("Wertpapier", { exact: true }).selectOption({
         label: "Beispielfonds Welt (ZZ00TESTWLT0)",
       });
-      await dialog.getByLabel("Rate in Euro").fill("50,00");
+      await dialog.getByLabel("Rate in Euro").fill("5,00");
+      await dialog.getByLabel("Rhythmus").selectOption("taeglich");
       await dialog.getByLabel("Erste Rate am").fill(tagAb(5));
+      await foto(seite, groesse, "depot-sparplan");
       await speichere();
     }
     await oeffne(seite, `${ADRESSE}/#/depot`, "Depot");
@@ -1292,6 +1294,11 @@ async function depotAblauf(browser) {
     await foto(seite, groesse, "depot-wertpapiere");
     await oeffne(seite, `${ADRESSE}/#/depot/kurse`, "Depot");
     await foto(seite, groesse, "depot-kurse");
+    // Die täglichen Raten stehen im Rechenweg der Vorschau je Monat in einer Zeile.
+    await oeffne(seite, `${ADRESSE}/#/liquiditaet`, "Liquidität");
+    await seite.getByText("Rechenweg", { exact: true }).click();
+    await seite.getByText(/Sparplan Beispielfonds Welt, \d+-mal/).first().waitFor();
+    await foto(seite, groesse, "liquiditaet-rechenweg");
     for (const text of konsole) {
       melde(`Konsole beim Depot (${groesse.name}): ${text}`);
     }

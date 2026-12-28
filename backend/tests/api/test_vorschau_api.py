@@ -216,7 +216,9 @@ def test_vorschau_aus_posten_und_startbestand(client: TestClient) -> None:
     assert v["niedrigster"] == {"betrag": "-150.00", "tag": NAECHSTER.isoformat()}
     assert v["niedrigster_ohne_puffer"] == "-250.00"
     assert v["schritte"][0] == {
-        "tag": NAECHSTER.isoformat(),
+        "von": NAECHSTER.isoformat(),
+        "bis": NAECHSTER.isoformat(),
+        "anzahl": 1,
         "richtung": "ausgabe",
         "betrag": "650.00",
         "herkunft": "Miete Musterweg",
@@ -339,6 +341,46 @@ def test_was_waere_wenn_nennt_zahlungen_bis_heute(client: TestClient) -> None:
     mit = client.post(pfad, json=zusatz | morgen).json()
     assert mit["hinweis"] is None
     assert mit["niedrigster"] == {"betrag": "-2000.00", "tag": morgen["beginn"]}
+
+
+def test_wochentage_und_wochen_im_rechenweg(client: TestClient) -> None:
+    """Kap. 5.6 Nr. 3 und 4: je Monat und Herkunft eine Zeile mit Anzahl und Summe."""
+    neuer_posten(client, bezeichnung="Kantine", betrag="4", rhythmus="taeglich")
+    neuer_posten(client, bezeichnung="Markt", betrag="10", rhythmus="woechentlich")
+    letzter = monate_spaeter(NAECHSTER, 1) - timedelta(days=1)
+    tage = [NAECHSTER + timedelta(days=n) for n in range(letzter.day)]
+    # Der Posten beginnt am 01.01.2020, einem Mittwoch.
+    erwartet = {
+        "Kantine": ([t for t in tage if t.isoweekday() <= 5], 4),
+        "Markt": ([t for t in tage if t.isoweekday() == 3], 10),
+    }
+    v = lies(client, "vorschau")
+    zeilen = {s["herkunft"]: s for s in v["schritte"] if s["bis"][:7] == str(NAECHSTER)[:7]}
+    assert {name: (s["von"], s["bis"], s["anzahl"], s["betrag"]) for name, s in zeilen.items()} == {
+        name: (str(faellig[0]), str(faellig[-1]), len(faellig), f"{len(faellig) * betrag}.00")
+        for name, (faellig, betrag) in erwartet.items()
+    }
+    # Dreizehn Monate, am Monatsletzten zwölf, mit je höchstens einer Zeile.
+    assert len(v["schritte"]) <= 26
+    [monat] = [m for m in v["monate"] if m["von"] == NAECHSTER.isoformat()]
+    summe = sum(len(faellig) * betrag for faellig, betrag in erwartet.values())
+    assert monat["ausgaben"] == f"{summe}.00"
+    assert {p["rhythmus"] for p in lies(client, "posten")} == {"taeglich", "woechentlich"}
+
+
+def test_was_waere_wenn_mit_taeglicher_rate(client: TestClient) -> None:
+    zusatz = {
+        "richtung": "ausgabe",
+        "betrag": "2",
+        "rhythmus": "taeglich",
+        "beginn": NAECHSTER.isoformat(),
+        "ende": (NAECHSTER + timedelta(days=6)).isoformat(),
+    }
+    antwort = client.post(f"{L}/vorschau/was-waere-wenn", json=zusatz)
+    assert antwort.status_code == 200, antwort.text
+    # Sieben Tage am Stück haben immer fünf Tage von Montag bis Freitag.
+    [zeile] = antwort.json()["schritte"]
+    assert (zeile["anzahl"], zeile["betrag"], zeile["stand"]) == (5, "10.00", "-10.00")
 
 
 def test_echte_quellen_sind_angemeldet() -> None:

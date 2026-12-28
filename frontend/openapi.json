@@ -13267,6 +13267,8 @@
       },
       "Rhythmus": {
         "enum": [
+          "taeglich",
+          "woechentlich",
           "monatlich",
           "vierteljaehrlich",
           "halbjaehrlich",
@@ -13546,14 +13548,25 @@
         "type": "object"
       },
       "SchrittAusgabe": {
-        "description": "Eine Zahlung und der Stand danach.",
+        "description": "Eine Zahlung und der Stand danach.\n\nKommt sie in einem Monat mehrmals vor, steht sie in einer Zeile mit Anzahl und Summe.",
         "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          },
           "betrag": {
+            "description": "Summe aller Zahlungen der Zeile.",
             "examples": [
               "125.30"
             ],
             "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Betrag",
+            "type": "string"
+          },
+          "bis": {
+            "description": "Tag der letzten Zahlung im Monat; oft derselbe wie ``von``.",
+            "format": "date",
+            "title": "Bis",
             "type": "string"
           },
           "herkunft": {
@@ -13576,6 +13589,7 @@
             "$ref": "#/components/schemas/Postenrichtung"
           },
           "stand": {
+            "description": "Stand nach der letzten Zahlung der Zeile.",
             "examples": [
               "125.30"
             ],
@@ -13583,14 +13597,17 @@
             "title": "Stand",
             "type": "string"
           },
-          "tag": {
+          "von": {
+            "description": "Tag der ersten Zahlung im Monat.",
             "format": "date",
-            "title": "Tag",
+            "title": "Von",
             "type": "string"
           }
         },
         "required": [
-          "tag",
+          "von",
+          "bis",
+          "anzahl",
           "richtung",
           "betrag",
           "herkunft",

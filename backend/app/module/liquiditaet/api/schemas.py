@@ -186,14 +186,19 @@ class MonatAusgabe(BaseModel):
 
 
 class SchrittAusgabe(BaseModel):
-    """Eine Zahlung und der Stand danach."""
+    """Eine Zahlung und der Stand danach.
 
-    tag: date
+    Kommt sie in einem Monat mehrmals vor, steht sie in einer Zeile mit Anzahl und Summe.
+    """
+
+    von: date = Field(description="Tag der ersten Zahlung im Monat.")
+    bis: date = Field(description="Tag der letzten Zahlung im Monat; oft derselbe wie ``von``.")
+    anzahl: int
     richtung: Postenrichtung
-    betrag: Betragstext
+    betrag: Betragstext = Field(description="Summe aller Zahlungen der Zeile.")
     herkunft: str
     quelle: str | None = Field(description="Name der Quelle; null bei einem eigenen Posten.")
-    stand: Betragstext
+    stand: Betragstext = Field(description="Stand nach der letzten Zahlung der Zeile.")
 
 
 class DoppelungAusgabe(BaseModel):

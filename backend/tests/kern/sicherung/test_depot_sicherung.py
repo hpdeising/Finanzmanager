@@ -73,7 +73,7 @@ def test_depot_kommt_mit_zurueck_und_ist_in_der_stichprobe(instanz: Instanz) -> 
             auswahl=[Auswahl(2)],
         )
         setze_kurs(session, person=wer, wertpapier_id=papier, angaben=Kursangaben(tag, Decimal(44)))
-        plan = Sparplanangaben(papier, Decimal(25), Rhythmus.MONATLICH, tag)
+        plan = Sparplanangaben(papier, Decimal(25), Rhythmus.TAEGLICH, tag)
         lege_sparplan_an(session, person=wer, depot_id=depot_id, angaben=plan)
         session.commit()
     datei = erstelle_sicherung(
@@ -102,6 +102,7 @@ def test_depot_kommt_mit_zurueck_und_ist_in_der_stichprobe(instanz: Instanz) -> 
         ).zeilen
         assert (zeile.stand, zeile.wertpapier_id) == (Auszugsstand.VORHANDEN, papier)
         assert depot.sparplaene[0].wertpapier.name == "Welt-Fonds"
+        assert depot.sparplaene[0].rhythmus is Rhythmus.TAEGLICH
         session.execute(update(WertpapierZeile).values(name=b"\x00" * 40))
         session.commit()
     unlesbar = erstelle_sicherung(

@@ -5,7 +5,9 @@ Alle Namen, Wertpapiere und Beträge sind erfunden; das Länderkürzel ZZ ist ni
 """
 
 import base64
+import contextlib
 import logging
+import time
 from collections.abc import Iterator, Mapping
 from datetime import timedelta
 from decimal import Decimal
@@ -18,7 +20,8 @@ from sqlalchemy import Engine, func, select, text
 
 from app.kern.audit import AuditEintrag
 from app.kern.ledger import Buchung
-from app.kern.zeit import heute
+from app.kern.zeit import heute, monate_spaeter
+from app.module.depot.angaben import EingabeUngueltigError, gepruefte_isin
 from app.module.depot.db import DepotVorgang, DepotZeile, WertpapierZeile
 from tests.anmeldung import ANMELDENAME, richte_ein
 from tests.api.test_konten_api import (
@@ -614,6 +617,78 @@ def test_vermoegenslage_und_sparplan(client: TestClient) -> None:
     assert lies(client, depot)["sparplaene"][0]["betrag"] == "30.00"
     assert client.delete(f"{P}/sparplaene/{sparplan}").status_code == 204
     assert lies(client, depot)["sparplaene"] == []
+
+
+def test_sparplan_taeglich_und_woechentlich(client: TestClient) -> None:
+    """E-71, Kap. 5.6 Nr. 3 und 9: anlegen, ändern, in der Vorschau wiederfinden."""
+    depot, papier = neues_depot(client), neues_papier(client)
+    beginn = monate_spaeter(heute().replace(day=1), 1)
+    ende = beginn + timedelta(days=27)
+    plan = {
+        "wertpapier_id": papier,
+        "betrag": "3.50",
+        "rhythmus": "taeglich",
+        "beginn": beginn.isoformat(),
+        "ende": ende.isoformat(),
+    }
+    sparplan = angelegt(client.post(f"{P}/depots/{depot}/sparplaene", json=plan))
+    posten = {
+        "bezeichnung": "Sparen",
+        "richtung": "ausgabe",
+        "betrag": "3.50",
+        "rhythmus": "monatlich",
+        "beginn": beginn.isoformat(),
+    }
+    angelegt(client.post("/api/liquiditaet/posten", json=posten))
+
+    def vorschau() -> Any:
+        antwort = client.get("/api/liquiditaet/vorschau")
+        assert antwort.status_code == 200, antwort.text
+        return antwort.json()
+
+    def raten() -> list[tuple[int, str]]:
+        schritte = [s for s in vorschau()["schritte"] if s["quelle"] is not None]
+        assert {s["herkunft"] for s in schritte} <= {"Sparplan Welt-Fonds"}
+        return [(s["anzahl"], s["betrag"]) for s in schritte]
+
+    # Vier ganze Wochen in einem Monat: zwanzig Raten, aber eine Zeile und ein Hinweis.
+    assert raten() == [(20, "70.00")]
+    assert len(vorschau()["doppelungen"]) == 1
+
+    plan["rhythmus"] = "woechentlich"
+    assert client.put(f"{P}/sparplaene/{sparplan}", json=plan).status_code == 204
+    assert lies(client, depot)["sparplaene"][0]["rhythmus"] == "woechentlich"
+    assert raten() == [(4, "14.00")]
+
+
+def _isin(nummer: int) -> str:
+    """Eine erfundene ISIN mit passender Prüfziffer."""
+    for ziffer in range(10):
+        with contextlib.suppress(EingabeUngueltigError):
+            return gepruefte_isin(f"ZZ00MUSTR{nummer:02d}{ziffer}")
+    raise AssertionError
+
+
+def test_vorschau_mit_dreissig_taeglichen_sparplaenen(client: TestClient) -> None:
+    """Rund 8.000 Raten; die Antwort nennt je Monat und Sparplan eine Zeile."""
+    depot = neues_depot(client)
+    for nummer in range(30):
+        plan = {
+            "wertpapier_id": neues_papier(client, _isin(nummer), f"Muster-Fonds {nummer}"),
+            "betrag": "1.00",
+            "rhythmus": "taeglich",
+            "beginn": "2001-01-01",
+        }
+        angelegt(client.post(f"{P}/depots/{depot}/sparplaene", json=plan))
+    beginn = time.perf_counter()
+    antwort = client.get("/api/liquiditaet/vorschau")
+    dauer = time.perf_counter() - beginn
+    logging.getLogger(__name__).info("Vorschau mit 30 täglichen Sparplänen: %.2f s", dauer)
+    assert antwort.status_code == 200, antwort.text
+    schritte = antwort.json()["schritte"]
+    assert sum(s["anzahl"] for s in schritte) > 7500
+    assert len(schritte) <= 13 * 30
+    assert dauer < 5
 
 
 # --- Rechte, Verschlüsselung, Audit-Log -------------------------------------------------------
