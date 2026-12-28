@@ -84,23 +84,23 @@ quellen = [
 
 # Aus diesem Archiv übersetzt der Bau des Images psycopg-c (backend/uv.lock).
 [[archiv]]
-datei = "psycopg_c-3.3.10.tar.gz"
+datei = "psycopg_c-3.3.11.tar.gz"
 paket = "psycopg-c"
-fassung = "3.3.10"
-sha256 = "6591572660e5e7d34bfc8eacad1886414feed3d11ba6e5fb9a6278e1ffc4ee3c"
+fassung = "3.3.11"
+sha256 = "9a651728d6e1008bb70a509062cdf5d520bd4c75c00f2117efa9c37a10582f16"
 quellen = [
-    "https://files.pythonhosted.org/packages/fe/00/4f16c92d5f4779a39a8dbae36f07f152f5429f74a931e42ea5791d7ec6fc/psycopg_c-3.3.10.tar.gz",
+    "https://files.pythonhosted.org/packages/e9/50/de1b12fde6a4998f1e381f5f769126ca2e44d6089c62b6021d9b7bd8a8b8/psycopg_c-3.3.11.tar.gz",
 ]
 
 # Das Archiv oben enthält nur den aus Cython erzeugten C-Code. Die Cython-Quellen (.pyx) stehen im
 # Repository von psycopg, zusammen mit dem Python-Paket psycopg. GitHub erzeugt dieses Archiv zum
 # Tag; packt GitHub es einmal anders, passt die Prüfsumme nicht mehr und der Lauf bricht ab.
 [[archiv]]
-datei = "psycopg-3.3.10-github.tar.gz"
+datei = "psycopg-3.3.11-github.tar.gz"
 paket = "psycopg"
-fassung = "3.3.10"
-sha256 = "88d7bdf67b30d82fb90201b5845bfd9cac3801f7b26e22b779dcd2ea0b1d282f"
-quellen = ["https://github.com/psycopg/psycopg/archive/refs/tags/3.3.10.tar.gz"]
+fassung = "3.3.11"
+sha256 = "bab7d6ea933cee2dbeafda2795810390aa90a98d70cccf7fa3690251f85cc5ce"
+quellen = ["https://github.com/psycopg/psycopg/archive/refs/tags/3.3.11.tar.gz"]
 
 # --- docxtpl (LGPL-2.1-only) -------------------------------------------------------------------
 

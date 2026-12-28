@@ -131,8 +131,8 @@ def test_andere_fassung_der_libiconv_bricht_ab(image: list[Any]) -> None:
 
 
 def test_andere_fassung_eines_pakets_bricht_ab(image: list[Any]) -> None:
-    anders = _geaendert(image, ("psycopg-c", ""), "3.3.11")
-    with pytest.raises(quellarchive.QuellarchivError, match=r"psycopg_c-3\.3\.10"):
+    anders = _geaendert(image, ("psycopg-c", ""), "99.0")
+    with pytest.raises(quellarchive.QuellarchivError, match=r"psycopg_c-.*im Image 99\.0"):
         quellarchive.pruefe_fassungen(quellarchive.lies_liste(), anders)
 
 
