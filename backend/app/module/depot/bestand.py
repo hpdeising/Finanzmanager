@@ -7,7 +7,8 @@ Ohne Datenbank; stornierte Vorgänge gibt der Aufrufer nicht hinein.
 """
 
 import uuid
-from collections.abc import Iterable
+from collections import deque
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -157,35 +158,50 @@ def rechne_bestand(vorgaenge: Iterable[Vorgang], stichtag: date | None = None) -
     Raises:
         BestandUeberschrittenError: wenn mehr hinausgeht, als da ist.
     """
+    return next(rechne_bestaende(vorgaenge, (stichtag or date.max,)))
+
+
+def rechne_bestaende(vorgaenge: Iterable[Vorgang], tage: Iterable[date]) -> Iterator[Bestand]:
+    """Der Bestand am Ende jedes dieser Tage, die aufsteigend geordnet sind (E-83).
+
+    Raises:
+        BestandUeberschrittenError: siehe ``rechne_bestand``.
+    """
     posten: list[Posten] = []
     abgaenge: list[Abgang] = []
     geteilt_am: date | None = None
-    for v in sorted(vorgaenge, key=lambda v: (v.tag, v.laufnummer)):
-        if stichtag is not None and v.tag > stichtag:
-            break
-        if v.art is Vorgangsart.KAUF:
-            _lege_dazu(posten, Posten(v.id, v.tag, v.stueck, v.betrag + v.gebuehr))
-        elif v.art is Vorgangsart.EINBUCHUNG:
-            _lege_dazu(posten, Posten(v.id, v.angeschafft_am or v.tag, v.stueck, v.einstand))
-        elif v.art in (Vorgangsart.VERKAUF, Vorgangsart.AUSBUCHUNG):
-            verkauf = v.art is Vorgangsart.VERKAUF
-            abgaenge.append(
-                Abgang(
-                    v.id,
-                    v.art,
-                    v.tag,
-                    v.stueck,
-                    v.betrag - v.gebuehr if verkauf else NULL,
-                    _verbrauche(posten, v.stueck, v.tag),
-                )
+    offen = deque(sorted(vorgaenge, key=lambda v: (v.tag, v.laufnummer)))
+    for tag in tage:
+        while offen and offen[0].tag <= tag:
+            geteilt_am = _verarbeite(offen.popleft(), posten, abgaenge) or geteilt_am
+        yield Bestand(tuple(posten), tuple(abgaenge), geteilt_am)
+
+
+def _verarbeite(v: Vorgang, posten: list[Posten], abgaenge: list[Abgang]) -> date | None:
+    """Einen Vorgang auf den Bestand anwenden; bei einer Teilung ist das Ergebnis ihr Tag."""
+    if v.art is Vorgangsart.KAUF:
+        _lege_dazu(posten, Posten(v.id, v.tag, v.stueck, v.betrag + v.gebuehr))
+    elif v.art is Vorgangsart.EINBUCHUNG:
+        _lege_dazu(posten, Posten(v.id, v.angeschafft_am or v.tag, v.stueck, v.einstand))
+    elif v.art in (Vorgangsart.VERKAUF, Vorgangsart.AUSBUCHUNG):
+        verkauf = v.art is Vorgangsart.VERKAUF
+        abgaenge.append(
+            Abgang(
+                v.id,
+                v.art,
+                v.tag,
+                v.stueck,
+                v.betrag - v.gebuehr if verkauf else NULL,
+                _verbrauche(posten, v.stueck, v.tag),
             )
-        elif v.art is Vorgangsart.TEILUNG and v.neu is not None and v.alt is not None:
-            posten = [
-                replace(p, stueck=runde_stueck(teile(multipliziere(p.stueck, v.neu), v.alt)))
-                for p in posten
-            ]
-            geteilt_am = v.tag
-    return Bestand(tuple(posten), tuple(abgaenge), geteilt_am)
+        )
+    elif v.art is Vorgangsart.TEILUNG and v.neu is not None and v.alt is not None:
+        posten[:] = [
+            replace(p, stueck=runde_stueck(teile(multipliziere(p.stueck, v.neu), v.alt)))
+            for p in posten
+        ]
+        return v.tag
+    return None
 
 
 def _lege_dazu(posten: list[Posten], neu: Posten) -> None:

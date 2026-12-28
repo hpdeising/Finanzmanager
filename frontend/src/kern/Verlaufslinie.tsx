@@ -13,15 +13,17 @@ export type Reihe = { name: string; werte: string[] };
 
 const ACHSE = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 
-/** Runde Werte der Achse von oben nach unten; die Null ist immer dabei. */
-export function achsenwerte(werte: number[]): number[] {
-  const oben = Math.max(0, ...werte);
-  const unten = Math.min(0, ...werte);
+/** Runde Werte der Achse von oben nach unten; mit `abNull` ist die Null immer dabei. */
+export function achsenwerte(werte: number[], abNull = true): number[] {
+  const alle = abNull || werte.length === 0 ? [0, ...werte] : werte;
+  const oben = Math.max(...alle);
+  const unten = Math.min(...alle);
   const grob = Math.max(1, (oben - unten) / 4);
   const zehner = 10 ** Math.floor(Math.log10(grob));
   const schritt = ([1, 2, 5].find((f) => f * zehner >= grob) ?? 10) * zehner;
-  const erste = Math.ceil(oben / schritt) || (unten === 0 ? 1 : 0);
   const letzte = Math.floor(unten / schritt);
+  // Ohne Unterschied zwischen den Werten bliebe sonst ein einziger Wert und keine Höhe.
+  const erste = Math.max(Math.ceil(oben / schritt), letzte + 1);
   return Array.from({ length: erste - letzte + 1 }, (_, i) => (erste - i) * schritt);
 }
 

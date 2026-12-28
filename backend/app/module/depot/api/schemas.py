@@ -15,6 +15,7 @@ from app.kern.web import Betragstext, Blattnummer, Dezimaltext
 from app.module.depot.bestand import Vorgangsart, Wertpapierart
 from app.module.depot.csv_import import ZEILEN_HOECHSTENS, Zeilenstand
 from app.module.depot.db import NAME_LAENGE, NOTIZ_LAENGE, Kursherkunft
+from app.module.depot.verlauf import Zeitraum
 
 _NICHT_LESBAR = "Ein Text lässt sich nicht öffnen; er ist dann null."
 _KURS = "In Euro je Stück, bei einer Anleihe in Prozent des Nennwerts."
@@ -329,6 +330,51 @@ class AuswertungszeileAusgabe(BaseModel):
         description="Kurse der zwölf Monate, um Teilungen bereinigt; ein neuer Abschnitt beginnt,"
         " wo mehr als 31 Tage fehlen."
     )
+
+
+class DepotnameAusgabe(BaseModel):
+    id: uuid.UUID
+    name: str | None = Field(description="Fehlt, wenn er sich nicht entschlüsseln lässt.")
+
+
+class VerlaufswerteAusgabe(BaseModel):
+    """Einstand und Gewinn zählen nur Stücke mit Kurs und bekanntem Einstand."""
+
+    kurswert: Betragstext | None = Field(description="Fehlt ohne Kurs.")
+    einstand: Betragstext | None
+    gewinn: Betragstext | None
+    gewinn_prozent: ProzentAusgabe | None
+
+
+class VerlaufspunktAusgabe(VerlaufswerteAusgabe):
+    """Fehlt der Kurswert, haben hier beide Reihen eine Lücke."""
+
+    tag: date
+
+
+class VerlaufslinieAusgabe(BaseModel):
+    zeitraum: Zeitraum
+    punkte: list[VerlaufspunktAusgabe] = Field(description="Aufsteigend, zuletzt heute.")
+    luecken: int = Field(description="Wertpapiere, für die Kurse fehlen, sodass die Linie reißt.")
+    ohne_kurs: int = Field(description="Wertpapiere ohne Kurs im Zeitraum; sie fehlen ganz.")
+    ohne_einstand: int = Field(description="Wertpapiere mit unbekanntem Einstand von Stücken.")
+    nachladbar: bool = Field(description="Ob das Nachladen von Kursen helfen kann.")
+
+
+class DepotwertAusgabe(BaseModel):
+    id: uuid.UUID
+    kurswert: Betragstext | None = Field(description="Fehlt ohne Kurs.")
+
+
+class DepotverlaufAusgabe(BaseModel):
+    """Wertverlauf aller eigenen Depots; ``summe`` und ``je_depot`` gelten für heute."""
+
+    stichtag: date
+    summe: VerlaufswerteAusgabe
+    je_depot: list[DepotwertAusgabe] = Field(description="Auch geschlossene.")
+    ohne_kurs: int = Field(description="Wertpapiere im Bestand, die heute keinen Kurs haben.")
+    alter_kurs: int = Field(description="Wertpapiere, deren letzter Kurs älter als 31 Tage ist.")
+    linien: list[VerlaufslinieAusgabe]
 
 
 class DepotsummeEingabe(_Eingabe):

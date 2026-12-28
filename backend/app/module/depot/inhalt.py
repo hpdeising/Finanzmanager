@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal
 from itertools import zip_longest
 
-from sqlalchemy import select, true
+from sqlalchemy import Select, exists, select, true
 from sqlalchemy.orm import Session, aliased
 
 from app.kern.geld import runde_auf_cent
@@ -390,6 +390,49 @@ def kurse_von(session: Session, wertpapier_id: uuid.UUID) -> list[Kursstand]:
     ]
 
 
+def _eigene_depots(person: Person) -> Select[DepotZeile]:
+    return select(DepotZeile).where(
+        DepotZeile.haushalt_id == person.haushalt_id,
+        DepotZeile.eigentuemer_id == person.benutzer_id,
+    )
+
+
+def hat_vorgang(session: Session, *, person: Person, stichtag: date) -> bool:
+    """Ob es in einem eigenen Depot bis zum Stichtag einen geltenden Vorgang gibt (E-83)."""
+    depots = _eigene_depots(person).with_only_columns(DepotZeile.id)
+    return (
+        session.scalar(
+            select(
+                exists().where(
+                    DepotVorgang.depot_id.in_(depots),
+                    DepotVorgang.storniert_am.is_(None),
+                    DepotVorgang.tag <= stichtag,
+                )
+            )
+        )
+        is True
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Depotname:
+    """``name`` fehlt, wenn er sich nicht entschlüsseln lässt."""
+
+    id: uuid.UUID
+    name: str | None = field(repr=False)
+
+
+def offene_depots(session: Session, *, person: Person, bund: Schluesselbund) -> list[Depotname]:
+    """Nur die Namen, ohne etwas zu rechnen; in der Reihenfolge von ``lade`` (E-83)."""
+    zeilen = session.scalars(
+        _eigene_depots(person)
+        .where(DepotZeile.geschlossen_am.is_(None))
+        .order_by(DepotZeile.angelegt_am, DepotZeile.id)
+    )
+    namen = [(z.id, lies_texte(bund, DEPOT, z)["name"]) for z in zeilen]
+    return [Depotname(i, None if name is NICHT_LESBAR else name) for i, name in namen]
+
+
 def lade(
     session: Session,
     *,
@@ -399,10 +442,7 @@ def lade(
     nur: uuid.UUID | None = None,
 ) -> list[Depot]:
     """Eigene Depots, offene zuerst, dann nach Anlage."""
-    auswahl = select(DepotZeile).where(
-        DepotZeile.haushalt_id == person.haushalt_id,
-        DepotZeile.eigentuemer_id == person.benutzer_id,
-    )
+    auswahl = _eigene_depots(person)
     if nur is not None:
         auswahl = auswahl.where(DepotZeile.id == nur)
     depots = session.scalars(auswahl.order_by(DepotZeile.angelegt_am, DepotZeile.id)).all()

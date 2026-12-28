@@ -44,7 +44,7 @@ Die Datei stammt aus dem Branch `design/haushaltsbuch`. Seit dem 21.12.2026 steh
 | `--fm-text` | `grau-900` #191d24 | `grau-50` #f8f9fb | Text, Kennzahlen, Achsen- und Legendentext. |
 | `--fm-text-leise` | `grau-600` #4b5260 | `grau-400` #9aa2ae | Nebenangaben, Bezug der Kennzahl, Achsenbeschriftung. |
 | `--fm-linie` | `grau-200` #e3e6eb | `grau-800` #2c323c | Haarlinie um Karten und zwischen Zeilen. Schmuck, keine Bedeutung. |
-| `--fm-linie-stark` | `grau-500` #6b7380 | `grau-500` #6b7380 | Rahmen von Feldern, Kästchen und dem leisen Knopf. |
+| `--fm-linie-stark` | `grau-500` #6b7380 | `grau-500` #6b7380 | Rahmen von Feldern, Kästchen und dem leisen Knopf; im Diagramm die Null und eine gestrichelte Vergleichslinie wie der Einstand (E-83). |
 | `--fm-aktion` | `blau-700` #00468d | `blau-300` #89b7f2 | Alles Bedienbare: Füllung des Hauptknopfs, Links, Symbol und Wort des gewählten Eintrags. |
 | `--fm-auf-aktion` | `grau-0` #ffffff | `grau-950` #0f1217 | Beschriftung und Symbol auf `--fm-aktion`. |
 | `--fm-aktion-flaeche` | `blau-50` #ecf4fe | `blau-850` #0b2a52 | Zarte blaue Fläche: gewählter Eintrag der Seitenleiste, aktiver Schritt, Monogramm. |

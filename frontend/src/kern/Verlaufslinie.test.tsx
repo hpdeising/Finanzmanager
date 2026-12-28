@@ -20,6 +20,14 @@ describe("Verlaufslinie", () => {
     expect(achsenwerte([0, 0])).toEqual([1, 0]);
   });
 
+  it("beginnt die Achse auf Wunsch über null", () => {
+    expect(achsenwerte([1870, 1420], false)).toEqual([2000, 1800, 1600, 1400]);
+    expect(achsenwerte([1870, 1420], true)).toEqual([2000, 1500, 1000, 500, 0]);
+    expect(achsenwerte([700, 700], false)).toEqual([701, 700]);
+    expect(achsenwerte([700.4, 700.6], false)).toEqual([701, 700]);
+    expect(achsenwerte([], false)).toEqual([1, 0]);
+  });
+
   it("nennt den letzten Wert und unter dem Zeiger den der Stelle", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
       left: 100,

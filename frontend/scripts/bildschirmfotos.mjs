@@ -48,8 +48,11 @@
 // fotografiert dessen Seiten. Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
 // und Fehler; die Antworten der Quelle bildet es nur im Browser nach. Danach liest es in ein zweites Depot je
 // Größe einen erfundenen Auszug mit der Vorlage „Revolut“ ein (E-74) und fotografiert Vorschlag,
-// Zuordnung, Vorschau und Ergebnis. Ganz zuletzt legt es eine zweite, erfundene Akte ohne Zinsen an und
-// fotografiert die gelbe Ampel ihrer Verjährung zu einem Stichtag zehn Tage vor dem Ende.
+// Zuordnung, Vorschau und Ergebnis. Danach legt es zwei weitere Depots und später eines mit
+// fehlenden Kursen an und fotografiert den Verlauf aller Depots auf der Übersicht (E-83), auch mit
+// einem gewählten Punkt; die Zahlen kommen dabei absichtlich spät. Ganz zuletzt legt es eine
+// zweite, erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
+// Stichtag zehn Tage vor dem Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -87,8 +90,9 @@
 // - Die Übersicht steht bei 1920, 1440 und 1366 px in zwei Spalten ohne Lücken, bei 390 px in
 //   einer, in der Reihenfolge aus dem Fachkonzept (Kap. 10); beim Laden springt keine Karte. Das
 //   gilt mit der Beispielakte, mit ausgebliebener Sicherung (deren Stand das Skript nur im Browser
-//   nachbildet) und im Massenfall; dort ohne die Prüfung auf Sprünge, weil die Übersicht nach
-//   zehn Sekunden alles zeigt und ein langsamer Rechner so lange brauchen kann.
+//   nachbildet), mit dem Verlauf der Depots und im Massenfall; dort ohne die Prüfung auf Sprünge,
+//   weil die Übersicht nach zehn Sekunden alles zeigt und ein langsamer Rechner so lange brauchen
+//   kann.
 //
 // Der Browser läuft deutsch (Sprache de-DE, Zeitzone Europe/Berlin), damit Datumsfelder und
 // Dateiauswahl so erscheinen wie bei Henry. Dafür das volle Chromium mit --lang und LANG: Die
@@ -1412,8 +1416,8 @@ function erfundeneIsin(nummer) {
   return `${rumpf}${(10 - (summe % 10)) % 10}`;
 }
 
-/** Legt das Depot über die Schnittstelle an und nennt seine Adresse. */
-async function legeAuswertungAn(browser) {
+/** Meldet sich an und gibt ``tue`` einen Weg, unter ``/api/depot`` etwas anzulegen. */
+async function mitDepotschnittstelle(browser, tue) {
   const kontext = await browser.newContext(DEUTSCH);
   const anmeldung = await kontext.request.post(`${ADRESSE}/api/anmeldung`, {
     data: { anmeldename: ANMELDENAME, passwort: PASSWORT },
@@ -1429,9 +1433,30 @@ async function legeAuswertungAn(browser) {
     }
     return (await antwort.json()).id;
   };
+  try {
+    return await tue(sende);
+  } finally {
+    await kontext.close();
+  }
+}
+
+/** Liest Kurse ein: Zeilen aus Tag, ISIN und Kurs. */
+const liesKurseEin = (sende, zeilen) =>
+  sende("/kurse/csv", {
+    datei: Buffer.from(["Datum;ISIN;Kurs", ...zeilen].join("\n")).toString("base64"),
+    dateiformat: { datumsformat: "%Y-%m-%d" },
+    spalten: { tag: "Datum", isin: "ISIN", kurs: "Kurs" },
+  });
+
+const kurszeile = (tag, isin, kurs) => `${tag};${isin};${kurs.toFixed(2).replace(".", ",")}`;
+
+/** Legt das Depot über die Schnittstelle an und nennt seine Adresse. */
+const legeAuswertungAn = (browser) => mitDepotschnittstelle(browser, auswertungsdepot);
+
+async function auswertungsdepot(sende) {
   const depot = await sende("/depots", { name: "Ausschüttungen", bank: "Musterbank" });
   const monate = Array.from({ length: 24 }, (_, i) => tagAb(-20 - 30 * i));
-  const kurse = ["Datum;ISIN;Kurs"];
+  const kurse = [];
   for (const [nr, [name, art, stueck, preis, kurs, zahlung, zahlmonate]] of [
     ...AUSWERTUNGSPAPIERE.entries(),
   ]) {
@@ -1460,15 +1485,10 @@ async function legeAuswertungAn(browser) {
       const weg = 1 - tage / 364;
       const welle = 1 + 0.03 * Math.sin(tage / 23 + nr) * (tage > 0 ? 1 : 0);
       const wert = (preis + (kurs - preis) * weg) * welle;
-      kurse.push(`${tagAb(-tage - 1)};${isin};${wert.toFixed(2).replace(".", ",")}`);
+      kurse.push(kurszeile(tagAb(-tage - 1), isin, wert));
     }
   }
-  await sende("/kurse/csv", {
-    datei: Buffer.from(kurse.join("\n")).toString("base64"),
-    dateiformat: { datumsformat: "%Y-%m-%d" },
-    spalten: { tag: "Datum", isin: "ISIN", kurs: "Kurs" },
-  });
-  await kontext.close();
+  await liesKurseEin(sende, kurse);
   return `${ADRESSE}/#/depot/${depot}`;
 }
 
@@ -3373,6 +3393,103 @@ async function vorschlaege(browser) {
   process.stdout.write("Vorschläge übernommen und verworfen, aufgenommen.\n");
 }
 
+/** Zwei erfundene Depots für den Verlauf auf der Übersicht (E-83): Name, Stückzahl, Preis, Kurs. */
+const VERLAUFSDEPOTS = {
+  "Altersvorsorge": [
+    ["Verlaufsfonds Welt", 120, 88, 119.4],
+    ["Verlaufsfonds Europa", 210, 41, 46.2],
+  ],
+  "Spielgeld mit einem längeren Namen für das Depot": [
+    ["Verlaufswerke AG", 35, 64, 57.3],
+    ["Verlauf Energie AG", 80, 22.5, 34.1],
+  ],
+};
+
+/** Je Wertpapier zwei Käufe und ein Verkauf; Kurse je Woche über gut zwei Jahre. */
+async function verlaufsdepots(sende) {
+  const kurse = [];
+  let nr = 200;
+  for (const [name, papiere] of Object.entries(VERLAUFSDEPOTS)) {
+    const depot = await sende("/depots", { name });
+    for (const [papier, stueck, preis, kurs] of papiere) {
+      const isin = erfundeneIsin(nr);
+      const wertpapier_id = await sende("/wertpapiere", { isin, name: papier, art: "etf" });
+      const kursAm = (tage) => {
+        const weg = 1 - tage / 800;
+        return (preis + (kurs - preis) * weg) * (1 + 0.05 * Math.sin(tage / 40 + nr));
+      };
+      for (const [art, tage, anteil] of [
+        ["kauf", 770, 1],
+        ["kauf", 330 - (nr % 4) * 20, 0.5],
+        ["verkauf", 90, 0.3],
+      ]) {
+        const menge = Math.round(stueck * anteil);
+        await sende(`/depots/${depot}/vorgaenge`, {
+          art,
+          wertpapier_id,
+          tag: tagAb(-tage),
+          stueck: String(menge),
+          betrag: (menge * kursAm(tage)).toFixed(2),
+        });
+      }
+      for (let tage = 798; tage >= 0; tage -= 7) {
+        kurse.push(kurszeile(tagAb(-tage), isin, kursAm(tage)));
+      }
+      nr += 1;
+    }
+  }
+  await liesKurseEin(sende, kurse);
+}
+
+/** Ein weiteres Wertpapier, für das Kurse erst aus der jüngsten Zeit da sind. */
+async function verlaufsluecke(sende) {
+  const depot = await sende("/depots", { name: "Neu dazu" });
+  const isin = erfundeneIsin(299);
+  const wertpapier_id = await sende("/wertpapiere", { isin, name: "Verlauf Lücke", art: "aktie" });
+  await sende(`/depots/${depot}/vorgaenge`, {
+    art: "kauf",
+    wertpapier_id,
+    tag: tagAb(-240),
+    stueck: "40",
+    betrag: "3000.00",
+  });
+  const tage = [235, 228, 221, 214, 100, 93, 86, 79, 72, 40, 30, 20, 10, 0];
+  await liesKurseEin(sende, tage.map((t) => kurszeile(tagAb(-t), isin, 82 - t / 20)));
+}
+
+/**
+ * Verlauf aller Depots auf der Übersicht (E-83), zuerst ohne, dann mit einer Lücke. Die Antwort
+ * mit den Zahlen kommt absichtlich spät: Was darunter steht, muss vorher da sein und stehen
+ * bleiben.
+ */
+async function verlaufAblauf(browser) {
+  const spaet = (kontext) =>
+    kontext.route("**/api/depot/dashboard/verlauf", async (route) => {
+      await new Promise((weiter) => setTimeout(weiter, 1_000));
+      await route.continue();
+    });
+  for (const [lege, name] of [
+    [verlaufsdepots, "uebersicht-verlauf"],
+    [verlaufsluecke, "uebersicht-verlauf-luecke"],
+  ]) {
+    await mitDepotschnittstelle(browser, lege);
+    await uebersichtAblauf(browser, name, false, spaet, async (seite, groesse) => {
+      const karte = seite.getByRole("region", { name: "Vermögen in deinen Depots" });
+      const regler = karte.getByRole("slider");
+      await regler.focus();
+      for (let i = 0; i < 14; i += 1) await regler.press("ArrowLeft");
+      await karte.getByText(/^Kurswert am /).waitFor();
+      await foto(seite, groesse, `${name}-punkt`);
+      await regler.press("Escape");
+      await karte.getByRole("button", { name: "Gesamt" }).click();
+      await karte.getByText("Als Tabelle").click();
+      await karte.getByRole("table").waitFor();
+      await foto(seite, groesse, `${name}-gesamt`);
+    });
+  }
+  process.stdout.write("Verlauf der Depots auf der Übersicht aufgenommen.\n");
+}
+
 /** Größen für die Übersicht: zwei Spalten in drei Breiten, darunter eine (Fachkonzept Kap. 10). */
 const UEBERSICHTSGROESSEN = [
   { name: "1920x1080", width: 1920, height: 1080 },
@@ -3384,6 +3501,8 @@ const UEBERSICHTSGROESSEN = [
 /** Karten der Übersicht je Spalte und Abschnitte darin, in ihrer Reihenfolge (Kap. 10). */
 const ANORDNUNG = {
   links: "Fristen|Wiedervorlagen|Nachwirkung|Raten",
+  // Mit einem Depot, in dem es einen Vorgang gibt (E-83).
+  linksMitVerlauf: "Fristen|Wiedervorlagen|Nachwirkung|Vermögen in deinen Depots|Raten",
   rechts: "Vermögen und Schulden|Liquidität|Verbindlichkeiten|Restschuld|Zinszuwachs|Status|Sicherung",
 };
 
@@ -3406,6 +3525,7 @@ function ausgebliebeneSicherung() {
  * Warnung zur Sicherung über beiden Spalten in voller Breite.
  */
 async function anordnungsBefunde(seite) {
+  const verlauf = await seite.getByRole("region", { name: "Vermögen in deinen Depots" }).count();
   return seite.evaluate((soll) => {
     const funde = [];
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -3490,7 +3610,7 @@ async function anordnungsBefunde(seite) {
       }
     }
     return funde;
-  }, ANORDNUNG);
+  }, { ...ANORDNUNG, links: verlauf > 0 ? ANORDNUNG.linksMitVerlauf : ANORDNUNG.links });
 }
 
 /** Karten der Übersicht, die nach dem Erscheinen noch gerutscht sind (Layout Shift). */
@@ -3511,9 +3631,16 @@ async function merkeSpruenge(seite) {
 
 /**
  * Übersicht im jetzigen Datenstand in allen Größen: Anordnung, nichts springt beim Laden, Foto.
- * Mit ``ausgeblieben`` bleibt die Sicherung aus, dann muss die Warnung zu sehen sein.
+ * Mit ``ausgeblieben`` bleibt die Sicherung aus, dann muss die Warnung zu sehen sein. ``vorher``
+ * bekommt den Kontext, bevor etwas geladen ist, ``danach`` die Seite nach dem Foto.
  */
-async function uebersichtAblauf(browser, name, ausgeblieben) {
+async function uebersichtAblauf(
+  browser,
+  name,
+  ausgeblieben,
+  vorher = async () => {},
+  danach = async () => {},
+) {
   for (const groesse of UEBERSICHTSGROESSEN) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     if (ausgeblieben) {
@@ -3521,6 +3648,7 @@ async function uebersichtAblauf(browser, name, ausgeblieben) {
         route.fulfill({ json: ausgebliebeneSicherung() }),
       );
     }
+    await vorher(kontext);
     await anmelden(seite);
     await merkeSpruenge(seite);
     await laden(seite, "der Übersicht", async () => {
@@ -3539,6 +3667,7 @@ async function uebersichtAblauf(browser, name, ausgeblieben) {
       melde(`${name} bei ${groesse.name}: ${fund}`);
     }
     await foto(seite, groesse, name);
+    await danach(seite, groesse);
     for (const text of konsole) {
       melde(`Konsole bei ${name} (${groesse.name}): ${text}`);
     }
@@ -4148,6 +4277,7 @@ async function alleSeiten(browser) {
   await kursabrufAblauf(browser);
   await falschesPapierAblauf(browser);
   await auszugAblauf(browser);
+  await verlaufAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
