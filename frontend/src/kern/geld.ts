@@ -125,3 +125,18 @@ export function zahlAusEingabe(eingabe: string): string | null {
 
 /** Stückzahl oder Kurs ins Eingabefeld: "1234.50" → "1234,5". */
 export const zahlZurEingabe = (text: string) => formatiereZahl(text).replace(/\./g, "");
+
+/** Reihenfolge zweier Zahlen, ohne Umweg über Gleitkommazahlen: negativ, null oder positiv. */
+export function vergleicheZahlen(a: string, b: string): number {
+  const [x, y] = [BETRAG.exec(a), BETRAG.exec(b)];
+  if (x === null || y === null) return a.localeCompare(b);
+  const stellen = Math.max(x[3]?.length ?? 0, y[3]?.length ?? 0);
+  const ganz = ([, vorzeichen, vor, nach = ""]: RegExpExecArray) =>
+    BigInt(`${vorzeichen}${vor}${nach.padEnd(stellen, "0")}`);
+  const unterschied = ganz(x) - ganz(y);
+  return unterschied < 0n ? -1 : unterschied > 0n ? 1 : 0;
+}
+
+/** Text mit Vorzeichen, auch dem Plus: "17,59 €" → "+17,59 €"; null bleibt ohne. */
+export const mitVorzeichen = (text: string, formatiert: string) =>
+  text.startsWith("-") || istNull(text) ? formatiert : `+${formatiert}`;

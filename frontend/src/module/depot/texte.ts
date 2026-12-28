@@ -2,9 +2,18 @@
 // Texte zum Depot (Fachkonzept E-71).
 import type { Schemas } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
-import { formatiereBetrag, formatiereFremdbetrag, formatiereZahl } from "../../kern/geld";
+import {
+  formatiereBetrag,
+  formatiereFremdbetrag,
+  formatiereZahl,
+  istNull,
+  mitVorzeichen,
+} from "../../kern/geld";
 
 export type Depotdaten = Schemas["DepotAusgabe"];
+export type Auswertung = Schemas["DepotauswertungAusgabe"];
+export type Auswertungszeile = Schemas["AuswertungszeileAusgabe"];
+export type Depotposition = Schemas["DepotpositionAusgabe"];
 export type DepotKurz = Schemas["DepotKurz"];
 export type Vorgang = Schemas["DepotvorgangAusgabe"];
 export type Vorgangsart = Schemas["Vorgangsart"];
@@ -133,3 +142,51 @@ export const gewinntext = (gewinn: string) =>
   gewinn.startsWith("-")
     ? `Verlust ${formatiereBetrag(gewinn.slice(1))}`
     : `Gewinn ${formatiereBetrag(gewinn)}`;
+
+/** Gewinn mit Vorzeichen für Spalten und Kennzahlen: "+17,59 €". */
+export const gewinnbetrag = (betrag: string) => mitVorzeichen(betrag, formatiereBetrag(betrag));
+
+type Prozent = Schemas["ProzentAusgabe"];
+
+/** Immer mit einer Nachkommastelle: "25" → "25,0 %". */
+export const prozenttext = ({ anzeige }: Prozent) => {
+  const zahl = formatiereZahl(anzeige);
+  return `${zahl.includes(",") ? zahl : `${zahl},0`}\u00a0%`;
+};
+export const gewinnprozent = (p: Prozent) => mitVorzeichen(p.anzeige, prozenttext(p));
+
+/** Farbe zum Vorzeichen; allein sagt sie nie etwas. */
+export const gewinnfarbe = (betrag: string | null | undefined) =>
+  betrag == null || istNull(betrag)
+    ? undefined
+    : betrag.startsWith("-")
+      ? "fm-verlust"
+      : "fm-gewinn";
+
+/** Kurze Zeichen in der Zeile; den vollen Hinweis nennen die Einzelheiten (E-82). */
+export function kurzzeichen(p: Depotposition, papier: Wertpapier | undefined): string[] {
+  const kurs = p.kurs_vor_teilung === null ? papier?.kurs : null;
+  const ohneEinstand = !istNull(p.stueck_ohne_einstand);
+  return [
+    p.kurs_vor_teilung !== null && "Kurs von vor einer Teilung",
+    p.kurs_vor_teilung === null && p.kurswert === null && "Kein Kurs",
+    kurs?.sprung && "Kurssprung",
+    (kurs?.vorlaeufig || (kurs?.umrechnung?.vorlaeufig && geltendeUmrechnung(kurs) !== null)) &&
+      "Vorläufiger Kurs",
+    kurs && kurs.abweichend !== null && "Quelle nennt anderen Kurs",
+    kurs && geltendeUmrechnung(kurs) !== null && "Umgerechnet",
+    ohneEinstand && (p.einstand === null ? "Einstand unbekannt" : "Einstand teils unbekannt"),
+  ].filter((text) => typeof text === "string");
+}
+
+/** Ob Ausschüttungen nach oder vor Gebühr und Steuer gemeint sind (E-82). */
+export type Grundlage = keyof Schemas["AusschuettungAusgabe"];
+export const GRUNDLAGE: Record<Grundlage, string> = {
+  angekommen: "Angekommen",
+  davor: "Vor Gebühr und Steuer",
+};
+/** Im Satz: „ist, was angekommen ist, also nach Gebühr und Steuer“. */
+export const GRUNDLAGE_IM_SATZ: Record<Grundlage, string> = {
+  angekommen: "nach Gebühr und Steuer",
+  davor: "vor Gebühr und Steuer",
+};

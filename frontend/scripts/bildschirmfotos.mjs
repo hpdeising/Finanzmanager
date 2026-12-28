@@ -1385,6 +1385,144 @@ async function depotAblauf(browser) {
   }
 }
 
+/**
+ * Erfundenes Depot zum Auswerten (Fachkonzept E-82): Name, Art, Stückzahl, Kaufpreis und Kurs
+ * am Ende je Stück, Ausschüttung je Zahlung und die Monate, in denen gezahlt wird.
+ */
+const AUSWERTUNGSPAPIERE = [
+  ["Beispielfonds Welt", "etf", 38, 92, 121.4, 9.5, [3, 6, 9, 12]],
+  ["Beispielfonds Schwellenländer", "etf", 60, 31, 29.85, 6.2, [6, 12]],
+  ["Muster Maschinenbau AG", "aktie", 22, 70, 88.1, 41.8, [5]],
+  ["Beispiel Energie AG", "aktie", 45, 24.5, 31.2, 33.75, [4]],
+  ["Musterwerke für Verpackungen und Papier AG", "aktie", 30, 41, 36.45, 27, [6]],
+  ["Beispielfonds Dividende", "etf", 90, 18.2, 20.9, 14.4, [2, 5, 8, 11]],
+  ["Muster Rückversicherung AG", "aktie", 4, 310, 402, 58, [5]],
+  ["Beispielfonds Rohstoffe", "fonds", 25, 40, 37.7, 0, []],
+  ["Beispiel Handel AG", "aktie", 18, 55, 61.3, 15.3, [5, 11]],
+];
+
+/** Eine ISIN mit richtiger Prüfziffer; das Länderkürzel ZZ ist nicht vergeben. */
+function erfundeneIsin(nummer) {
+  const rumpf = `ZZ00AUSW${String(nummer).padStart(3, "0")}`;
+  const ziffern = [...rumpf].map((z) => parseInt(z, 36)).join("");
+  const summe = [...ziffern].reverse().reduce((bisher, z, i) => {
+    const wert = Number(z) * (i % 2 === 0 ? 2 : 1);
+    return bisher + Math.floor(wert / 10) + (wert % 10);
+  }, 0);
+  return `${rumpf}${(10 - (summe % 10)) % 10}`;
+}
+
+/** Legt das Depot über die Schnittstelle an und nennt seine Adresse. */
+async function legeAuswertungAn(browser) {
+  const kontext = await browser.newContext(DEUTSCH);
+  const anmeldung = await kontext.request.post(`${ADRESSE}/api/anmeldung`, {
+    data: { anmeldename: ANMELDENAME, passwort: PASSWORT },
+  });
+  const csrf = (await anmeldung.json()).csrf_token;
+  const sende = async (pfad, daten) => {
+    const antwort = await kontext.request.post(`${ADRESSE}/api/depot${pfad}`, {
+      data: daten,
+      headers: { "X-CSRF-Token": csrf },
+    });
+    if (!antwort.ok()) {
+      throw new Error(`POST ${pfad}: ${antwort.status()}`);
+    }
+    return (await antwort.json()).id;
+  };
+  const depot = await sende("/depots", { name: "Ausschüttungen", bank: "Musterbank" });
+  const monate = Array.from({ length: 24 }, (_, i) => tagAb(-20 - 30 * i));
+  const kurse = ["Datum;ISIN;Kurs"];
+  for (const [nr, [name, art, stueck, preis, kurs, zahlung, zahlmonate]] of [
+    ...AUSWERTUNGSPAPIERE.entries(),
+  ]) {
+    const isin = erfundeneIsin(nr);
+    const wertpapier_id = await sende("/wertpapiere", { isin, name, art });
+    const vorgang = (daten) => sende(`/depots/${depot}/vorgaenge`, { wertpapier_id, ...daten });
+    await vorgang({
+      art: "kauf",
+      tag: tagAb(-760 + nr),
+      stueck: String(stueck),
+      betrag: (stueck * preis).toFixed(2),
+      gebuehr: "4.90",
+    });
+    for (const tag of monate.filter((t) => zahlmonate.includes(Number(t.slice(5, 7))))) {
+      const betrag = zahlung * (tag < tagAb(-365) ? 0.85 : 1);
+      await vorgang({
+        art: "ausschuettung",
+        tag,
+        betrag: betrag.toFixed(2),
+        steuer: (betrag * 0.26).toFixed(2),
+      });
+    }
+    // Eine Lücke bei einem Papier und ein Papier mit nur einem Kurs zeigen beide Sonderfälle.
+    for (let tage = nr === 7 ? 0 : 364; tage >= 0; tage -= 7) {
+      if (nr === 4 && tage > 120 && tage < 200) continue;
+      const weg = 1 - tage / 364;
+      const welle = 1 + 0.03 * Math.sin(tage / 23 + nr) * (tage > 0 ? 1 : 0);
+      const wert = (preis + (kurs - preis) * weg) * welle;
+      kurse.push(`${tagAb(-tage - 1)};${isin};${wert.toFixed(2).replace(".", ",")}`);
+    }
+  }
+  await sende("/kurse/csv", {
+    datei: Buffer.from(kurse.join("\n")).toString("base64"),
+    dateiformat: { datumsformat: "%Y-%m-%d" },
+    spalten: { tag: "Datum", isin: "ISIN", kurs: "Kurs" },
+  });
+  await kontext.close();
+  return `${ADRESSE}/#/depot/${depot}`;
+}
+
+/** Bestand als Tabelle, dann „Ertrag und Ziele“ ohne und mit Ziel und Grenze (E-82). */
+async function auswertungAblauf(browser) {
+  const adresse = await legeAuswertungAn(browser);
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    const dialog = seite.locator("dialog[open]");
+    const lege = async (knopf, feld, wert) => {
+      await seite.getByRole("button", { name: knopf }).click();
+      await dialog.getByLabel(feld).fill(wert);
+      await foto(seite, groesse, `auswertung-${knopf.split(" ")[0].toLowerCase()}`);
+      await dialog.getByRole("button", { name: "Speichern" }).click();
+      await dialog.waitFor({ state: "detached" });
+    };
+    const entferne = async (was) => {
+      await seite.getByRole("button", { name: `${was} ändern` }).click();
+      await dialog.getByRole("button", { name: `${was} entfernen` }).click();
+      await dialog.waitFor({ state: "detached" });
+    };
+    await oeffne(seite, adresse, "Ausschüttungen");
+    await seite.getByRole("table", { name: "Wertpapiere im Depot" }).waitFor();
+    await foto(seite, groesse, "auswertung-bestand");
+    await seite.getByRole("button", { name: "Muster Maschinenbau AG" }).click();
+    await seite.getByText("Schnitt je Stück").waitFor();
+    await foto(seite, groesse, "auswertung-einzelheiten");
+    await seite.getByRole("button", { name: "Muster Maschinenbau AG" }).click();
+    const spalte = seite.getByRole("columnheader", { name: "Gewinn in %" }).getByRole("button");
+    if (await spalte.isVisible()) {
+      await spalte.click();
+      await spalte.click();
+    }
+    if (await seite.getByLabel("Sortieren nach").isVisible()) {
+      await seite.getByLabel("Sortieren nach").selectOption("aus");
+    }
+    await foto(seite, groesse, "auswertung-sortiert");
+    await oeffne(seite, `${adresse}/ertrag`, "Ausschüttungen");
+    await seite.getByRole("table", { name: "Ertrag je Wertpapier" }).waitFor();
+    await foto(seite, groesse, "auswertung-ohne-ziel");
+    await lege("Ziel festlegen", "Ausschüttungen im Monat in Euro", "50,00");
+    await lege("Grenze festlegen", "Grenze in Prozent", "25");
+    await seite.getByText(/über deiner Grenze von 25/).waitFor();
+    await foto(seite, groesse, "auswertung-ertrag");
+    await entferne("Ziel");
+    await entferne("Grenze");
+    for (const text of konsole) {
+      melde(`Konsole bei der Auswertung (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Erfundener Stand des Kursabrufs und erfundene Antworten der Quelle (Fachkonzept E-73). */
 const KURSABRUF = {
   stand: {
@@ -4006,6 +4144,7 @@ async function alleSeiten(browser) {
   await excelAblauf(browser);
   await forderungenAblauf(browser);
   await depotAblauf(browser);
+  await auswertungAblauf(browser);
   await kursabrufAblauf(browser);
   await falschesPapierAblauf(browser);
   await auszugAblauf(browser);

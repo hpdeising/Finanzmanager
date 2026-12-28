@@ -21,7 +21,7 @@ Dazu kommen vier weitere Module:
 - **Konten:** heutiger Kontostand genügt, Umsätze aus CSV und CAMT.053 oder von Hand, auch nachträglich ältere, Kategorien, Monatsbudgets; jedes Konto in seiner Währung, Summen in Euro. Unterkonten und Töpfe erkennt es aus der Datei, Auszüge von Revolut ohne Zuordnung der Spalten
 - **Liquidität:** frei verfügbar je Monat, Vorschau über zwölf Monate, „Was wäre, wenn“
 - **Eigene Forderungen:** offener Betrag mit Zinsen, Zahlungen, Verjährung, zwei Schreiben
-- **Depot:** Bestand, Einstand, Kurse und Ausschüttungen; auf Wunsch holt es Tagesschlusskurse von einer Quelle deiner Wahl. Auszüge von Revolut liest es ohne Zuordnung der Spalten
+- **Depot:** Bestand, Einstand, Kurse und Ausschüttungen als Tabelle zum Sortieren, Filtern und Speichern, dazu Ertrag und eigene Ziele; auf Wunsch holt es Tagesschlusskurse von einer Quelle deiner Wahl. Auszüge von Revolut liest es ohne Zuordnung der Spalten
 
 Ein Modul für Sachwerte ist noch offen.
 

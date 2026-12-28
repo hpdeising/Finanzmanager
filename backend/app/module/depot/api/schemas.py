@@ -268,6 +268,132 @@ class DepotAusgabe(DepotKurz):
     sparplaene: list[SparplanAusgabe]
 
 
+# --- Auswertung -----------------------------------------------------------------------------------
+
+
+class DepotzielEingabe(_Eingabe):
+    betrag: Betragstext | None = Field(
+        description="Ausschüttungen im Monat in Euro; null entfernt das Ziel."
+    )
+
+
+class DepotgrenzeEingabe(_Eingabe):
+    prozent: Dezimaltext | None = Field(
+        description="Anteil eines Wertpapiers, über 0 und unter 100; null entfernt die Grenze."
+    )
+
+
+class ProzentAusgabe(BaseModel):
+    genau: Dezimaltext = Field(description="Mit acht Nachkommastellen, zum Sortieren.")
+    anzeige: Dezimaltext = Field(description="Auf eine Nachkommastelle gerundet.")
+
+
+class AusschuettungAusgabe(BaseModel):
+    """Ausschüttungen in Euro; ``davor`` heißt vor Gebühr und Steuer."""
+
+    angekommen: Betragstext = Field(description="Nach Gebühr und Steuer.")
+    davor: Betragstext = Field(description="Vor Gebühr und Steuer.")
+
+
+class ErtragssatzAusgabe(BaseModel):
+    angekommen: ProzentAusgabe
+    davor: ProzentAusgabe
+
+
+class KurspunktAusgabe(BaseModel):
+    tag: date
+    kurs: Dezimaltext
+
+
+class AuswertungszeileAusgabe(BaseModel):
+    """Was zu einer Position des Bestands gerechnet wird."""
+
+    wertpapier_id: uuid.UUID
+    anteil: ProzentAusgabe | None = Field(
+        description="Am Kurswert des ganzen Depots; fehlt ohne Kurs."
+    )
+    gewinn_prozent: ProzentAusgabe | None
+    schnitt: Dezimaltext | None = Field(
+        description="Einstand je Stück, bei einer Anleihe in Prozent des Nennwerts."
+    )
+    ausschuettungen: AusschuettungAusgabe = Field(description="Der zwölf Monate.")
+    ertrag_kurswert: ErtragssatzAusgabe | None
+    ertrag_einstand: ErtragssatzAusgabe | None = Field(
+        description="Fehlt, wenn der Einstand auch nur teilweise unbekannt ist."
+    )
+    zusammen: AusschuettungAusgabe | None = Field(
+        description="Nicht realisierter Gewinn plus alle Ausschüttungen bis zum Stichtag."
+    )
+    ueber_grenze: bool
+    kurse: list[list[KurspunktAusgabe]] = Field(
+        description="Kurse der zwölf Monate, um Teilungen bereinigt; ein neuer Abschnitt beginnt,"
+        " wo mehr als 31 Tage fehlen."
+    )
+
+
+class DepotsummeEingabe(_Eingabe):
+    wertpapiere: list[uuid.UUID] = Field(max_length=10_000)
+
+
+class DepotsummeAusgabe(BaseModel):
+    kurswert: Betragstext | None = Field(description="Fehlt, wenn kein Wertpapier einen Kurs hat.")
+    anteil: ProzentAusgabe | None
+    einstand: Betragstext | None = Field(
+        description="Der Wertpapiere mit Kurs, soweit er bekannt ist."
+    )
+    gewinn: Betragstext | None
+    gewinn_prozent: ProzentAusgabe | None
+    ausschuettungen: AusschuettungAusgabe
+
+
+class NichtMehrAusgabe(BaseModel):
+    """Wertpapiere mit Ausschüttungen in den zwölf Monaten, die nicht mehr im Bestand sind."""
+
+    anzahl: int
+    ausschuettungen: AusschuettungAusgabe
+
+
+class ErtragsjahrAusgabe(BaseModel):
+    jahr: int
+    monate: list[AusschuettungAusgabe] = Field(description="Von Januar bis Dezember.")
+    monate_rund: list[AusschuettungAusgabe] = Field(description="Dieselben in vollen Euro.")
+    summe: AusschuettungAusgabe
+
+
+class ZielstandAusgabe(BaseModel):
+    erreicht: int = Field(description="Teil des Ziels in ganzen Prozent, abgeschnitten.")
+    ueberschlag: Betragstext | None = Field(
+        description="Kurswert, der beim heutigen Ertrag zum Ziel gehört, ohne Kursänderung."
+    )
+    ertrag: ProzentAusgabe | None = Field(description="Der Ertrag, mit dem er gerechnet ist.")
+
+
+class DepotauswertungAusgabe(BaseModel):
+    """Kennzahlen eines Depots zum Stichtag (E-82). Keine Empfehlung."""
+
+    stichtag: date
+    beginn: date = Field(description="Der erste Tag der zwölf Monate bis zum Stichtag.")
+    erster_vorgang: date | None
+    zeilen: list[AuswertungszeileAusgabe]
+    summe: DepotsummeAusgabe = Field(description="Über alle Zeilen.")
+    groesstes: uuid.UUID | None = Field(description="Das Wertpapier mit dem größten Anteil.")
+    ausschuettungen: AusschuettungAusgabe = Field(
+        description="Des ganzen Depots in den zwölf Monaten."
+    )
+    im_monat: AusschuettungAusgabe = Field(description="Davon ein Zwölftel.")
+    im_monat_vorjahr: AusschuettungAusgabe | None = Field(
+        description="Ein Zwölftel des Kalenderjahres vor dem Stichtag."
+    )
+    nicht_mehr: NichtMehrAusgabe
+    jahre: list[ErtragsjahrAusgabe] = Field(description="Das neueste zuerst.")
+    ziel: Betragstext | None
+    ziel_angekommen: ZielstandAusgabe | None
+    ziel_davor: ZielstandAusgabe | None
+    grenze: Dezimaltext | None
+    ueber_grenze: int = Field(description="Zahl der Wertpapiere über der Grenze.")
+    aeltere_kurse_fehlen: bool
+
+
 # --- CSV ----------------------------------------------------------------------------------------
 
 

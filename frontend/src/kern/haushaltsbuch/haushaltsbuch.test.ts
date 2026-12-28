@@ -88,6 +88,7 @@ const PAARE: [vorne: string, hinten: string, soll: number][] = [
   ["--fm-text", "--fm-frist-flaeche", TEXT],
   ["--fm-text", "--fm-fehler-flaeche", TEXT],
   ["--fm-text", "--fm-hinweis-flaeche", TEXT],
+  ["--fm-erledigt", "--fm-flaeche", TEXT],
   ["--fm-fehler", "--fm-flaeche", TEXT],
   ["--fm-linie-stark", "--fm-flaeche", GRAFIK],
   ["--fm-linie-stark", "--fm-grund", GRAFIK],
@@ -133,8 +134,8 @@ describe("gestaltung.md stimmt mit tokens.css überein", () => {
   ];
 
   it("nennt jedes geprüfte Paar und jede benannte Farbe", () => {
-    expect(kontraste.length).toBe(31);
-    expect(benannt.length).toBe(26);
+    expect(kontraste.length).toBe(32);
+    expect(benannt.length).toBe(27);
   });
 
   it.each(kontraste.map((t) => [t[1] ?? "", t[2] ?? "", t[3], t[4]] as const))(

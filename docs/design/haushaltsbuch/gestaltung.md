@@ -21,7 +21,7 @@ Die Datei stammt aus dem Branch `design/haushaltsbuch`. Seit dem 21.12.2026 steh
 - Erfolg ist Blau, nicht Grün. So bleibt er von Koralle auch bei Rot-Grün-Schwäche unterscheidbar. Was das für die Ampel heißt, steht in [fachkonzept-abgleich.md](https://github.com/hpdeising/Finanzmanager/blob/design/haushaltsbuch/docs/design/haushaltsbuch/fachkonzept-abgleich.md) unter G-06.
 - Jede dieser Farben tritt mit Symbol und Wort auf. Farbe allein trägt nie eine Bedeutung.
 - Der Fokusring (`--fm-fokus`) hat die Textfarbe, nicht Blau, damit er sich vom Hauptknopf abhebt.
-- In Diagrammen gibt es drei Reihenfarben in fester Folge: `--fm-reihe-1`, `--fm-reihe-2`, `--fm-reihe-3`. Sie folgen dem Gegenstand, nie seiner Größe, und färben nie Text.
+- In Diagrammen gibt es drei Reihenfarben in fester Folge: `--fm-reihe-1`, `--fm-reihe-2`, `--fm-reihe-3`. Sie folgen dem Gegenstand, nie seiner Größe, und färben nie Text. Gewinn und Verlust stehen als Text in `--fm-erledigt` und `--fm-fehler`, immer mit Vorzeichen.
 - Bauteile verwenden nur die benannten Farben. Die Skalen sind der Vorrat, aus dem die benannten Farben schöpfen.
 
 ### Skalen
@@ -60,6 +60,7 @@ Die Datei stammt aus dem Branch `design/haushaltsbuch`. Seit dem 21.12.2026 steh
 | `--fm-hinweis` | `grau-600` #4b5260 | `grau-400` #9aa2ae | Symbol und Rand der Meldung „Hinweis“: bewusst grau, weil ein Hinweis nichts verlangt. |
 | `--fm-hinweis-flaeche` | `grau-50` #f8f9fb | `grau-850` #252a33 | Fläche der Meldung „Hinweis“; Text darauf in `fm-text`. |
 | `--fm-reihe-1` | `blau-500` #2877d3 | `blau-400` #5a97e5 | Erste Datenreihe in Diagrammen, etwa die Hauptforderung in der Zusammensetzung. |
+| `--fm-reihe-1-vorjahr` | `blau-200` #b3d2fb | `blau-800` #002f63 | Füllung der Säule für das Jahr davor. Ihr Rand steht in `--fm-reihe-1`, damit sie sich von der Fläche abhebt. |
 | `--fm-reihe-2` | `bernstein-600` #ab6f01 | `bernstein-400` #e9a034 | Zweite Datenreihe: Zinsen. |
 | `--fm-reihe-3` | `beere-500` #c74c8e | `beere-400` #d771a4 | Dritte Datenreihe: Kosten. |
 | `--fm-offen-teil` | `grau-500` #6b7380 | `grau-500` #6b7380 | Schraffur der Nebenforderung, die noch nicht aufgeteilt ist, im Balken der Zusammensetzung. |
@@ -86,6 +87,7 @@ Gerechnet nach WCAG 2.1 (relative Leuchtdichte), auf eine Stelle abgeschnitten. 
 | `fm-text` | `fm-frist-flaeche` | Text | 4,5:1 | 15,5:1 | 13,6:1 |
 | `fm-text` | `fm-fehler-flaeche` | Text | 4,5:1 | 15,0:1 | 14,1:1 |
 | `fm-text` | `fm-hinweis-flaeche` | Text | 4,5:1 | 16,0:1 | 13,6:1 |
+| `fm-erledigt` | `fm-flaeche` | Text | 4,5:1 | 6,6:1 | 8,1:1 |
 | `fm-fehler` | `fm-flaeche` | Text | 4,5:1 | 5,7:1 | 8,0:1 |
 | `fm-linie-stark` | `fm-flaeche` | Rand | 3,0:1 | 4,7:1 | 3,5:1 |
 | `fm-linie-stark` | `fm-grund` | Rand | 3,0:1 | 4,3:1 | 3,9:1 |

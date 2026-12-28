@@ -661,7 +661,7 @@ def test_sparplan_taeglich_und_woechentlich(client: TestClient) -> None:
     assert raten() == [(4, "14.00")]
 
 
-def _isin(nummer: int) -> str:
+def erfundene_isin(nummer: int) -> str:
     """Eine erfundene ISIN mit passender Prüfziffer."""
     for ziffer in range(10):
         with contextlib.suppress(EingabeUngueltigError):
@@ -674,7 +674,7 @@ def test_vorschau_mit_dreissig_taeglichen_sparplaenen(client: TestClient) -> Non
     depot = neues_depot(client)
     for nummer in range(30):
         plan = {
-            "wertpapier_id": neues_papier(client, _isin(nummer), f"Muster-Fonds {nummer}"),
+            "wertpapier_id": neues_papier(client, erfundene_isin(nummer), f"Muster-Fonds {nummer}"),
             "betrag": "1.00",
             "rhythmus": "taeglich",
             "beginn": "2001-01-01",

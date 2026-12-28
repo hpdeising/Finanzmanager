@@ -124,3 +124,70 @@ export const DEPOT = {
     },
   ],
 };
+
+const prozent = (genau: string, anzeige: string) => ({ genau, anzeige });
+const NICHTS = { angekommen: "0.00", davor: "0.00" };
+const MAI_EINMAL = { angekommen: "6.00", davor: "8.00" };
+const JE_MONAT = Array.from({ length: 12 }, (_, i) => (i === 4 ? MAI_EINMAL : NICHTS));
+
+/** Auswertung zu `DEPOT` (Fachkonzept E-82), ohne Ziel und ohne Grenze. */
+export const AUSWERTUNG = {
+  stichtag: DEPOT.stichtag,
+  beginn: "2024-07-01",
+  erster_vorgang: "2025-01-02",
+  zeilen: [
+    {
+      wertpapier_id: PAPIER.id,
+      anteil: prozent("100", "100"),
+      gewinn_prozent: prozent("23.45333333", "23.5"),
+      schnitt: "10.00",
+      ausschuettungen: MAI_EINMAL,
+      ertrag_kurswert: {
+        angekommen: prozent("6.48018144", "6.5"),
+        davor: prozent("8.64024193", "8.6"),
+      },
+      ertrag_einstand: { angekommen: prozent("8", "8"), davor: prozent("10.66666667", "10.7") },
+      zusammen: { angekommen: "23.59", davor: "25.59" },
+      ueber_grenze: false,
+      kurse: [
+        [{ tag: "2024-08-01", kurs: "10" }],
+        [
+          { tag: "2025-05-20", kurs: "12" },
+          { tag: "2025-06-02", kurs: "12.345" },
+        ],
+      ],
+    },
+    {
+      wertpapier_id: ANLEIHE.id,
+      anteil: null,
+      gewinn_prozent: null,
+      schnitt: null,
+      ausschuettungen: NICHTS,
+      ertrag_kurswert: null,
+      ertrag_einstand: null,
+      zusammen: null,
+      ueber_grenze: false,
+      kurse: [],
+    },
+  ],
+  summe: {
+    kurswert: "92.59",
+    anteil: prozent("100", "100"),
+    einstand: "75.00",
+    gewinn: "17.59",
+    gewinn_prozent: prozent("23.45333333", "23.5"),
+    ausschuettungen: MAI_EINMAL,
+  },
+  groesstes: PAPIER.id,
+  ausschuettungen: MAI_EINMAL,
+  im_monat: { angekommen: "0.50", davor: "0.67" },
+  im_monat_vorjahr: null,
+  nicht_mehr: { anzahl: 0, ausschuettungen: NICHTS },
+  jahre: [{ jahr: 2025, monate: JE_MONAT, monate_rund: JE_MONAT, summe: MAI_EINMAL }],
+  ziel: null,
+  ziel_angekommen: null,
+  ziel_davor: null,
+  grenze: null,
+  ueber_grenze: 0,
+  aeltere_kurse_fehlen: false,
+};

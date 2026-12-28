@@ -7,7 +7,9 @@ import {
   betragZurEingabe,
   formatiereBetrag,
   formatiereZahl,
+  mitVorzeichen,
   offenerRest,
+  vergleicheZahlen,
   zahlAusEingabe,
   zahlZurEingabe,
 } from "./geld";
@@ -117,4 +119,25 @@ describe("Stückzahlen und Kurse", () => {
   it("schreibt ohne Tausenderpunkte ins Feld", () => {
     expect(zahlZurEingabe("1234.50")).toBe("1234,5");
   });
+});
+
+describe("vergleicheZahlen", () => {
+  it.each([
+    ["10", "9.99", 1],
+    ["-10", "-9.99", -1],
+    ["1.50", "1.5", 0],
+    ["99999999999.00000001", "99999999999.00000002", -1],
+    ["-0.00", "0", 0],
+  ])("%s und %s → %s", (a, b, erwartet) => {
+    expect(vergleicheZahlen(a, b)).toBe(erwartet);
+    expect(vergleicheZahlen(b, a)).toBe(erwartet === 0 ? 0 : -erwartet);
+  });
+});
+
+it("setzt vor einen Gewinn ein Plus, vor null nichts", () => {
+  expect(["5", "-5", "0.00"].map((t) => mitVorzeichen(t, formatiereZahl(t)))).toEqual([
+    "+5",
+    "−5",
+    "0",
+  ]);
 });

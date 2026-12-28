@@ -16,6 +16,7 @@ export function Depotkopf({ aktiv }: { aktiv: (typeof BEREICHE)[number][0] }) {
 
 export const REITER = {
   bestand: "Bestand",
+  ertrag: "Ertrag und Ziele",
   vorgaenge: "Vorgänge",
   ergebnis: "Gewinne und Ausschüttungen",
   sparplaene: "Sparpläne",
