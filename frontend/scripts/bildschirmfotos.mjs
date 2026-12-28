@@ -43,16 +43,17 @@
 // die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Eine Excel-Datei mit
 // zwei Blättern (E-79) sieht es nur an: Wahl des Blatts und eine Zeile, die Excel verändert hat.
 // Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
-// Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es ein Depot an,
-// liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs, Einbuchung und Sparplan ein und
-// fotografiert dessen Seiten. Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
+// Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es zwei Depots und
+// später eines mit fehlenden Kursen an und fotografiert den Verlauf aller Depots auf der Übersicht
+// (E-83), auch mit einem gewählten Punkt; die Zahlen kommen dabei absichtlich spät. Danach
+// legt es ein weiteres Depot an, liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs,
+// Einbuchung und Sparplan ein und fotografiert dessen Seiten.
+// Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
 // und Fehler; die Antworten der Quelle bildet es nur im Browser nach. Danach liest es in ein zweites Depot je
 // Größe einen erfundenen Auszug mit der Vorlage „Revolut“ ein (E-74) und fotografiert Vorschlag,
-// Zuordnung, Vorschau und Ergebnis. Danach legt es zwei weitere Depots und später eines mit
-// fehlenden Kursen an und fotografiert den Verlauf aller Depots auf der Übersicht (E-83), auch mit
-// einem gewählten Punkt; die Zahlen kommen dabei absichtlich spät. Ganz zuletzt legt es eine
-// zweite, erfundene Akte ohne Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem
-// Stichtag zehn Tage vor dem Ende.
+// Zuordnung, Vorschau und Ergebnis. Ganz zuletzt legt es eine zweite, erfundene Akte ohne
+// Zinsen an und fotografiert die gelbe Ampel ihrer Verjährung zu einem Stichtag zehn Tage vor dem
+// Ende.
 //
 // Mit FM_RUECKKEHR=1 nimmt das Skript nur die Rückkehr auf: Eine Wiederherstellung hat die
 // zweite Person nach dem Entfernen zurückgebracht. Es fotografiert Banner und Markierung, die
@@ -3395,7 +3396,7 @@ async function vorschlaege(browser) {
 
 /** Zwei erfundene Depots für den Verlauf auf der Übersicht (E-83): Name, Stückzahl, Preis, Kurs. */
 const VERLAUFSDEPOTS = {
-  "Altersvorsorge": [
+  "Fürs Alter": [
     ["Verlaufsfonds Welt", 120, 88, 119.4],
     ["Verlaufsfonds Europa", 210, 41, 46.2],
   ],
@@ -4272,12 +4273,13 @@ async function alleSeiten(browser) {
   await gegenseitenAblauf(browser);
   await excelAblauf(browser);
   await forderungenAblauf(browser);
+  // Zuerst: Die Depots danach haben kaum Kurse; mit ihnen bestünde der Verlauf nur aus Lücken.
+  await verlaufAblauf(browser);
   await depotAblauf(browser);
   await auswertungAblauf(browser);
   await kursabrufAblauf(browser);
   await falschesPapierAblauf(browser);
   await auszugAblauf(browser);
-  await verlaufAblauf(browser);
   await alleReiter(browser, akte);
 
   // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
