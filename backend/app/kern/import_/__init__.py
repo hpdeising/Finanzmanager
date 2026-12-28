@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Import von Zahlungen aus CSV und CAMT.053 (Fachkonzept Kap. 8)."""
 
-from app.kern.import_.camt053 import Schlusssaldo, lies_camt053, lies_schlusssalden
+from app.kern.import_.camt053 import (
+    Schlusssaldo,
+    lies_camt053,
+    lies_inhaber,
+    lies_schlusssalden,
+)
 from app.kern.import_.csv_profil import CsvProfil, lies_csv, lies_zahl
 from app.kern.import_.konto import Kontokennung
 from app.kern.import_.lauf import (
@@ -64,6 +69,7 @@ from app.kern.import_.vorlage import (
     Fehlerzeile,
     baue_merkmal,
     baue_merkmale,
+    lies_merkmal,
     lies_vorlagentabelle,
     merkmalsangabe,
     pruefe_spaltenzahl,
@@ -112,6 +118,8 @@ __all__ = [
     "lies_camt053",
     "lies_csv",
     "lies_datei",
+    "lies_inhaber",
+    "lies_merkmal",
     "lies_salden",
     "lies_schlusssalden",
     "lies_tabelle",

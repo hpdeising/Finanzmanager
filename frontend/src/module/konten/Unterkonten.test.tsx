@@ -18,7 +18,7 @@ const HAUPT = {
   ...GIRO,
   stand: "60.00",
   stand_mit_toepfen: "100.00",
-  summe: { betrag: "192.59", waehrung: "EUR", umgerechnet: true, unvollstaendig: false },
+  summe: { betrag: "192.59", waehrung: "EUR", umgerechnet: true, unvollstaendig: false, ohne_stand: 0 },
 };
 const DOLLAR = {
   ...FREMD,

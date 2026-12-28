@@ -39,6 +39,7 @@ from app.module.konten.api.auszuege_schemas import (
     VerteilungEingabe,
 )
 from app.module.konten.api.fehler import fachfehler, ohne_zwischenspeicher
+from app.module.konten.api.gegenseiten_schemas import GegenseitenvorschlagAusgabe
 from app.module.konten.api.schemas import (
     AbweichungAusgabe,
     Dublettenbestaetigung,
@@ -113,6 +114,7 @@ def _auszug(blick: Blick, eingabe: KontoauszugEingabe) -> Auszug:
         zeilen_in={
             z.zeile: z.topf_id if z.topf_nummer is None else z.topf_nummer for z in eingabe.zeilen
         },
+        gegenseiten=tuple(g.als_wahl() for g in eingabe.gegenseiten),
         trotz_luecken=eingabe.trotz_luecken,
         nochmal=eingabe.nochmal,
     )
@@ -139,9 +141,21 @@ def vorschau_eines_auszugs(eingabe: KontoauszugEingabe, blick: BlickAbh) -> Kont
         konten=[_konto(plan, auszug, k) for k in plan.erkennung.konten],
         umbuchungen=sum(not p.umtausch for p in plan.paare),
         umtausche=sum(p.umtausch for p in plan.paare),
+        gegenseiten=[GegenseitenvorschlagAusgabe.aus(v) for v in plan.gegenseiten.vorschlaege],
+        eingeordnet=_eingeordnet(plan),
         uebergangen=[UebergangenAusgabe(**asdict(u)) for u in datei.uebergangen],
         fehler=[FehlerzeileAusgabe(nummer=f.nummer, fehler=f.fehler) for f in datei.fehler],
         luecken=list(datei.luecken),
+    )
+
+
+def _eingeordnet(plan: Plan) -> int:
+    """Neue Umschichtungen nach früheren Antworten, ohne die, deren andere Seite schon da ist."""
+    jetzt = {w.kennung for w in plan.gegenseiten.wahlen}
+    verbunden = {s.platz for p in plan.paare for s in (p.abgang, p.zugang)}
+    return sum(
+        kennung not in jetzt and nummer not in verbunden
+        for nummer, kennung in plan.gegenseiten.neue.items()
     )
 
 

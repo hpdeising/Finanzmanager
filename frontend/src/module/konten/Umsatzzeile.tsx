@@ -148,6 +148,7 @@ export function Umsatzzeile({
         gegenkonto_id: null,
         ist_umtausch: false,
         umtausch: null,
+        wieder_umschichtung: false,
       },
     });
     setNeu(u.gegenueber && u.vorschlag?.kategorie_id !== null ? { kategorieId: null } : null);

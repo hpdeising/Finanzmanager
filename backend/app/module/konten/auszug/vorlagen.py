@@ -6,11 +6,17 @@ einen Eintrag in ``VORLAGEN``.
 """
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Final
 
 from app.kern.import_ import CsvProfil, Dateiinhalt, Format, oeffne
 from app.module.konten.auszug import revolut
-from app.module.konten.auszug.datei import Auszugsdatei, Kontovorlage, lies_ohne_vorlage
+from app.module.konten.auszug.datei import (
+    Auszugsdatei,
+    Gegenkonto,
+    Kontovorlage,
+    lies_ohne_vorlage,
+)
 from app.module.konten.db import Auszugsformat
 from app.module.konten.fehler import EingabeUngueltigError
 
@@ -62,3 +68,18 @@ def topfname(texte: tuple[str | None, ...]) -> str | None:
         ),
         None,
     )
+
+
+def gegenkonto(text: str, waehrung: str) -> tuple[Auszugsformat, Gegenkonto] | None:
+    """Eigenes Konto, das ein fester Text einer der Vorlagen als andere Seite nennt (E-80)."""
+    for name, vorlage in VORLAGEN.items():
+        gefunden = vorlage.gegenkonto(text, waehrung)
+        if gefunden is not None:
+            return name, gefunden
+    return None
+
+
+def beginn(merkmal: str) -> datetime | None:
+    """Zeitpunkt des Beginns aus dem Merkmal einer Zeile, wenn ihre Vorlage ihn nennt."""
+    zeitpunkte = (vorlage.beginn(merkmal) for vorlage in VORLAGEN.values())
+    return next((z for z in zeitpunkte if z is not None), None)

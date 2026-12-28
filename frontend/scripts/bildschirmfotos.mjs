@@ -1207,6 +1207,69 @@ async function unterkontenAblauf(browser) {
   }
 }
 
+/** In Franken, damit kein Konto aus den anderen Abläufen passt. */
+const GEGENSEITEN = [
+  [-50, "Einzahlung", "Giro", "Aufladung", 90000, 0, "CHF"],
+  [-45, "Transfer", "Giro", "Nach CHF Geldmarktinvest", -30000, 0, "CHF"],
+  [-38, "Transfer", "Giro", "Nach CHF Geldmarktinvest", -10000, 0, "CHF"],
+  [-30, "Transfer", "Giro", "Von CHF Geldmarktinvest", 5000, 0, "CHF"],
+  [-28, "Umtausch", "Giro", "Umgetauscht in GBP", -8000, 0, "CHF"],
+  [-21, "Kartenbezahlung", "Giro", "Bergbahn Beispiel", -4200, 0, "CHF"],
+  [-14, "Transfer", "Giro", "Auf Anlagekonto", -2500, 0, "CHF"],
+];
+
+/**
+ * Eigene Konten, die nur als Gegenseite vorkommen (Fachkonzept E-80): Vorschläge beim Einlesen, ein
+ * Konto anlegen, Konto ohne Stand, Vorschläge auf „Konten“ und „Zuordnen“, frühere Antworten.
+ */
+async function gegenseitenAblauf(browser) {
+  let angelegt = false;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    const dialog = seite.locator("dialog[open]");
+    const abschnitt = seite.getByRole("region", {
+      name: "Vielleicht gehören dir auch diese Konten",
+    });
+    if (!angelegt) {
+      const inAllenGroessen = async (name) => {
+        for (const g of GROESSEN) {
+          await seite.setViewportSize({ width: g.width, height: g.height });
+          await foto(seite, g, name);
+        }
+        await seite.setViewportSize({ width: groesse.width, height: groesse.height });
+      };
+      await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
+      await zurVorschau(seite, topfauszug(GEGENSEITEN), "kontoauszug.csv");
+      await abschnitt.waitFor();
+      await inAllenGroessen("gegenseiten-vorschau");
+      await abschnitt.getByRole("button", { name: /^Konto anlegen: .*Geldmarktinvest/ }).click();
+      await dialog.waitFor();
+      await inAllenGroessen("gegenseiten-anlegen");
+      await dialog.getByRole("button", { name: "Konto anlegen" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await abschnitt.getByText(/^Das Konto .* wird angelegt/).waitFor();
+      await inAllenGroessen("gegenseiten-beantwortet");
+      await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
+      await seite.getByText(/^Der Auszug ist eingelesen/).waitFor();
+      angelegt = true;
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    await seite.getByText("Stand noch nicht bekannt").waitFor();
+    await abschnitt.waitFor();
+    await seite.getByText(/^Deine Antworten zu eigenen Konten/).click();
+    await seite.getByText("Eigenen Namen angeben").click();
+    await foto(seite, groesse, "gegenseiten-konten");
+    await oeffne(seite, `${ADRESSE}/#/konten/zuordnen`, "Konten");
+    await abschnitt.waitFor();
+    await foto(seite, groesse, "gegenseiten-zuordnen");
+    for (const text of konsole) {
+      melde(`Konsole bei den Gegenseiten (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
 /** Depot anlegen, Vorgänge aus einer Datei, Kurs, Einbuchung und Sparplan (Fachkonzept E-71). */
 async function depotAblauf(browser) {
   let adresse = null;
@@ -3795,6 +3858,7 @@ async function alleSeiten(browser) {
   await vorschauAblauf(browser);
   await fremdwaehrungAblauf(browser);
   await unterkontenAblauf(browser);
+  await gegenseitenAblauf(browser);
   await excelAblauf(browser);
   await forderungenAblauf(browser);
   await depotAblauf(browser);

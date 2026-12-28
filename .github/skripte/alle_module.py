@@ -73,6 +73,7 @@ VERMIETER = "Hausverwaltung Lindenhof"
 IBAN_GLAEUBIGER = "DE02120300000000202051"
 ISIN = "ZZ00TESTWLT0"
 GEHEIM = "Sparstrumpf Geheimfach"
+INHABERIN = "Beate Beispielhaft"
 KURSSCHLUESSEL = "erfundener-kursschluessel-5T"
 KUERZEL = "QXKTZW"
 AUSZUGS_ISIN = "ZZ00TESTAKT8"
@@ -83,6 +84,7 @@ PERSOENLICH = (
     IBAN_GLAEUBIGER, ISIN, GEHEIM, "Sparstrumpf", "Haushaltskonto", "Altersvorsorge Lang",
     "Weltfonds", "Depotbank", "Umzug", KURSSCHLUESSEL, KUERZEL, AUSZUGS_ISIN, "Maschinenbau",
     "Auszugsdepot", "Reisekasse", "Straßencafé", "Wintermantel", "Zahnarzt", "Lastenrad",
+    INHABERIN, "Beispielhaft", "Geldmarktinvest", "Anlagekonto",
 )  # fmt: skip
 
 HEUTE = date.today()
@@ -260,14 +262,23 @@ def kontoauszug(
 
 
 def lies_ein(
-    person: Person, inhalt: bytes, konto: str | None = None, *, vorschau: bool = False
+    person: Person,
+    inhalt: bytes,
+    konto: str | None = None,
+    *,
+    vorschau: bool = False,
+    gegenseiten: tuple[dict[str, object], ...] = (),
 ) -> Any:
     """Kontoauszug einlesen oder nur ansehen, wie die Oberfläche es tut; welches Konto er enthält,
     erkennt das Programm (E-78)."""
     return person.tue(
         "POST",
         "/api/konten/auszuege" + ("/vorschau" if vorschau else ""),
-        {"datei": base64.b64encode(inhalt).decode(), "konto_id": konto},
+        {
+            "datei": base64.b64encode(inhalt).decode(),
+            "konto_id": konto,
+            "gegenseiten": list(gegenseiten),
+        },
     )
 
 
@@ -289,6 +300,13 @@ TOPFUMSAETZE_SPAETER = (
     ("Transfer", "Erspartes", "Auszahlung bei Pocket", "-5.00", "0.00", "35.00"),
     ("Transfer", "Giro", "Um EUR Lastenrad von EUR einzustecken", "-20.00", "0.00", "430.50"),
     ("Transfer", "Erspartes", "Um EUR Lastenrad von EUR einzustecken", "20.00", "0.00", "55.00"),
+)
+
+
+# Auf Konten, deren andere Seite nicht in der Datei steht (E-80).
+GEGENSEITEN = (
+    ("Transfer", "Giro", "Nach EUR Geldmarktinvest", "-10.00", "0.00", "420.50"),
+    ("Transfer", "Giro", "Auf Anlagekonto", "-15.50", "0.00", "405.00"),
 )
 
 
@@ -604,6 +622,43 @@ def _liest_toepfe_ein(ich: Person) -> None:
     )
 
 
+def _nennt_gegenseiten(ich: Person) -> None:
+    """Eigene Konten, die nur als Gegenseite vorkommen: eines beim Einlesen anlegen, eines danach
+    beantworten, zurücknehmen und anders beantworten. Kein Kontostand ändert sich dadurch (E-80)."""
+    k, g = "/api/konten", "/api/konten/gegenseiten"
+    ich.tue("PUT", f"{g}/name", {"name": INHABERIN})
+    datei = topfauszug(*TOPFUMSAETZE, *TOPFUMSAETZE_SPAETER, *GEGENSEITEN)
+    monat = ich.lies(f"{k}/monat", stichtag=TAG)
+    vorschlaege = {v["texte"][0]: v for v in lies_ein(ich, datei, vorschau=True)["gegenseiten"]}
+    gleich(set(vorschlaege), {x[2] for x in GEGENSEITEN}, "Vorschläge beim Einlesen")
+    geldmarkt = vorschlaege["Nach EUR Geldmarktinvest"]
+    neu = {x: geldmarkt[x] for x in ("name", "art", "waehrung", "hauptkonto_id")}
+    lies_ein(
+        ich,
+        datei,
+        gegenseiten=({"kennung": geldmarkt["kennung"], "antwort": "konto", "neu": neu},),
+    )
+    [konto] = [x for x in ich.lies(f"{k}/bankkonten") if x["stand_fehlt"]]
+    gleich(
+        (konto["name"], konto["umschichtungen"]),
+        (geldmarkt["name"], [{"waehrung": "EUR", "hinein": "10.00", "heraus": "0.00"}]),
+        "Konto ohne bekannten Stand",
+    )
+    [offen] = ich.lies(g)["vorschlaege"]
+    gleich(offen["texte"], ["Auf Anlagekonto"], "Vorschlag nach dem Einlesen")
+    antwort = {"kennung": offen["kennung"], "antwort": "umschichtung"}
+    eintrag = ich.tue("POST", g, antwort)
+    gleich(eintrag["eingeordnet"], 1, "Eingeordnete Umsätze")
+    gleich(ich.lies(f"{k}/monat", stichtag=TAG), monat, "Monat mit Umschichtungen")
+    ich.tue("POST", f"{g}/{eintrag['id']}/rueckgaengig")
+    ich.tue("POST", g, {**antwort, "antwort": "fremd"})
+    danach = ich.lies(g)
+    gleich(
+        ([n["name"] for n in danach["namen"]], danach["vorschlaege"]), ([INHABERIN], []), "Danach"
+    )
+    gleich({b["antwort"] for b in danach["beantwortet"]}, {"konto", "fremd"}, "Antworten")
+
+
 def _importiert_fuer_akten(ich: Person) -> None:
     """Dieselben Zahlungen als CSV und als Excel-Datei (E-79)."""
     i = "/api/import"
@@ -638,6 +693,7 @@ def stand(person: Person) -> dict[str, Any]:
         "konten": person.lies("/api/konten/bankkonten"),
         "umsaetze": person.tue("POST", "/api/konten/umsaetze/suche", {}),
         "kategorien": person.lies("/api/konten/kategorien"),
+        "gegenseiten": person.lies("/api/konten/gegenseiten"),
         "wechselkurse": person.lies("/api/wechselkurse"),
         "monat": person.lies("/api/konten/monat", stichtag=TAG),
         "forderungen": [person.lies(f"{f}/{x['id']}") for x in person.lies(f)],
@@ -848,6 +904,8 @@ def haushalt() -> None:
         Decimal(neu["Konten"]) + Decimal("485.50"),
         "Vermögen mit Töpfen",
     )
+    _nennt_gegenseiten(ich)
+    gleich(Decimal(lage(ich)["Konten"]), Decimal(neu["Konten"]) + 460, "Vermögen mit Gegenseiten")
     _importiert_fuer_akten(ich)
     merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
                   "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
@@ -939,6 +997,8 @@ def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
         "/api/liquiditaet/posten",
     ):
         gleich(person.lies(pfad), [], f"{pfad} für {person.name}")
+    gegenseiten = person.lies("/api/konten/gegenseiten")
+    gleich([x for liste in gegenseiten.values() for x in liste], [], "Fremde Gegenseiten")
     gleich(person.lies("/api/depot/kursabruf")["eingeschaltet"], False, "Fremder Kursabruf")
     kurse = person.lies("/api/wechselkurse")
     gleich((kurse["zugestimmt"], kurse["eigene"]), (False, []), "Fremde Wechselkurse")

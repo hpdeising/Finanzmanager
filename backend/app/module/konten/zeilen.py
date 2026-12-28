@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.orm import Session, aliased
 
 from app.kern.ledger import buche_alle, storniere_alle
@@ -24,6 +24,8 @@ from app.module.konten.buchung import Entwerfer, Weise
 from app.module.konten.db import (
     UMSATZ,
     Bankkonto,
+    Gegenseite,
+    GegenseiteVorher,
     Umbuchung,
     UmsatzKategorie,
     Umsatzstand,
@@ -41,6 +43,9 @@ class Buchungsauftrag:
     zeile: UmsatzZeile
     weise: Weise = Weise.HAUSHALT
     gebuehr: Decimal | None = None
+    gegenseite_id: uuid.UUID | None = None
+    """Antwort, nach der er eingeordnet ist (Kap. 5.10, E-80); nur bei einer Umschichtung oder
+    einer Umbuchung daraus."""
 
 
 def buche_zeilen(session: Session, auftraege: Sequence[Buchungsauftrag]) -> None:
@@ -64,10 +69,31 @@ def buche_zeilen(session: Session, auftraege: Sequence[Buchungsauftrag]) -> None
         auftrag.zeile.stand = Umsatzstand.GEBUCHT.value
         auftrag.zeile.gleicht_id = None
         auftrag.zeile.umgeschichtet = auftrag.weise is Weise.UMSCHICHTUNG
+    _setze_gegenseiten(session, auftraege)
     ohne = [a.zeile.id for a in auftraege if a.weise is not Weise.HAUSHALT]
     if bisher and ohne:
         session.execute(delete(UmsatzKategorie).where(UmsatzKategorie.umsatz_id.in_(ohne)))
     session.flush()
+
+
+def _setze_gegenseiten(session: Session, auftraege: Sequence[Buchungsauftrag]) -> None:
+    """Woher die Umsätze kommen oder wohin sie gehen (Kap. 5.10, Nummern 20 und 25). Eine
+    Umbuchung behält es, als Einnahme, Ausgabe oder Zahlung verliert ein Umsatz es."""
+    verloren: list[uuid.UUID] = []
+    for auftrag in auftraege:
+        zeile = auftrag.zeile
+        umgebucht = auftrag.weise in (Weise.UMBUCHUNG, Weise.UMTAUSCH)
+        neu = auftrag.gegenseite_id or (zeile.gegenseite_id if umgebucht else None)
+        if neu is None and zeile.gegenseite_id is not None:
+            verloren.append(zeile.id)
+            zeile.war_umgeschichtet = False
+        zeile.gegenseite_id = neu
+    vergiss_vorher(session, verloren)
+
+
+def vergiss_vorher(session: Session, umsatz_ids: Collection[uuid.UUID]) -> None:
+    if umsatz_ids:
+        session.execute(delete(GegenseiteVorher).where(GegenseiteVorher.umsatz_id.in_(umsatz_ids)))
 
 
 def _umbuchungen_mit(session: Session, ids: Collection[uuid.UUID]) -> Sequence[Umbuchung]:
@@ -81,16 +107,18 @@ def loese_zeilen(
 ) -> set[uuid.UUID]:
     """Verknüpfung, Umbuchung oder Umschichtung entfernen. Liefert die Umsätze, die eine hatten.
 
-    Danach sind sie wieder Einnahme oder Ausgabe; ohne ``neu_buchen`` bleiben ihre Buchungen, weil
-    der Aufrufer sie storniert. Die andere Seite einer Umbuchung wird immer neu gebucht. Eine
-    Zahlung im anderen Modul bleibt, wie sie ist.
+    Danach sind sie wieder Einnahme oder Ausgabe, eine Umbuchung mit bekannter Gegenseite wieder
+    Umschichtung (Kap. 5.10, Nummer 25). Ohne ``neu_buchen`` bleiben ihre Buchungen, weil der
+    Aufrufer sie storniert. Die andere Seite einer Umbuchung wird immer neu gebucht. Eine Zahlung
+    im anderen Modul bleibt, wie sie ist.
     """
     ids = {z.id for z in zeilen}
     geloest = {z.id for z in zeilen if z.umgeschichtet}
+    umgebucht: set[uuid.UUID] = set()
     andere: set[uuid.UUID] = set()
     for umbuchung in _umbuchungen_mit(session, ids):
         beide = {umbuchung.abgang_id, umbuchung.zugang_id}
-        geloest |= beide & ids
+        umgebucht |= beide & ids
         andere |= beide - ids
         session.delete(umbuchung)
     for eintrag in session.scalars(
@@ -98,14 +126,23 @@ def loese_zeilen(
     ):
         geloest.add(eintrag.umsatz_id)
         session.delete(eintrag)
+    geloest |= umgebucht
     for zeile in zeilen:
-        zeile.umgeschichtet = False
+        zeile.umgeschichtet = zeile.id in umgebucht and zeile.gegenseite_id is not None
     session.flush()
     gegenseiten = session.scalars(select(UmsatzZeile).where(UmsatzZeile.id.in_(andere))).all()
     eigene = [z for z in zeilen if z.id in geloest] if neu_buchen else []
     konten = konten_von(session, [*eigene, *gegenseiten])
     buche_zeilen(
-        session, [Buchungsauftrag(konten[z.bankkonto_id], z) for z in (*eigene, *gegenseiten)]
+        session,
+        [
+            Buchungsauftrag(konten[z.bankkonto_id], z)
+            if z.gegenseite_id is None or z.id not in umgebucht | andere
+            else Buchungsauftrag(
+                konten[z.bankkonto_id], z, Weise.UMSCHICHTUNG, gegenseite_id=z.gegenseite_id
+            )
+            for z in (*eigene, *gegenseiten)
+        ],
     )
     return geloest
 
@@ -130,6 +167,7 @@ def storniere_zeilen(session: Session, zeilen: Sequence[UmsatzZeile]) -> None:
         msg = "Der Umsatz ist schon storniert. Lade die Seite neu."
         raise NichtMoeglichError(msg)
     loese_zeilen(session, zeilen, neu_buchen=False)
+    vergiss_vorher(session, [z.id for z in zeilen if z.gegenseite_id is not None])
     _storniere(session, zeilen)
     for dublette in session.scalars(
         select(UmsatzZeile).where(
@@ -145,7 +183,8 @@ def _storniere(session: Session, zeilen: Sequence[UmsatzZeile]) -> None:
     storniere_alle(session, buchung_ids=[z.buchung_id for z in zeilen if z.buchung_id is not None])
     for zeile in zeilen:
         zeile.buchung_id = None
-        zeile.umgeschichtet = False
+        zeile.umgeschichtet = zeile.war_umgeschichtet = False
+        zeile.gegenseite_id = None
         zeile.stand = Umsatzstand.STORNIERT.value
     session.flush()
 
@@ -215,17 +254,23 @@ def ziehe_um(
 
     Texte, Kategorien, Notiz, Zuordnung, Import und Merkmal gehen mit. Ändert sich der Betrag oder
     stünde eine Umbuchung danach auf einem einzigen Konto, entfällt die Zuordnung; Kategorien
-    bleiben dann, wenn es nur eine ist.
+    bleiben dann, wenn es nur eine ist. Eine Gegenseite (E-80) hängt nicht am Betrag; sie entfällt
+    nur, wenn der Umsatz jetzt auf ihrem Konto steht.
     """
     if not umzuege:
         return {}
     alle = [u.zeile for u in umzuege]
     ziel = {u.zeile.id: u.nach.id for u in umzuege}
     unhaltbar = {
-        u.zeile.id for u in umzuege if u.angaben is not None and u.angaben.betrag != u.zeile.betrag
+        u.zeile.id
+        for u in umzuege
+        if u.angaben is not None
+        and u.angaben.betrag != u.zeile.betrag
+        and not (u.zeile.umgeschichtet and u.zeile.gegenseite_id is not None)
     } | _auf_einem_konto(session, ziel)
     loese_zeilen(session, [z for z in alle if z.id in unhaltbar], neu_buchen=False)
     weisen = weisen_von(session, alle)
+    gegenseiten = _bleibende_gegenseiten(session, umzuege, weisen)
     _storniere(session, alle)
     neu: dict[uuid.UUID, UmsatzZeile] = {}
     for umzug in umzuege:
@@ -235,9 +280,57 @@ def ziehe_um(
     _haenge_um(session, neu)
     buche_zeilen(
         session,
-        [Buchungsauftrag(u.nach, neu[u.zeile.id], *weisen[u.zeile.id]) for u in umzuege],
+        [
+            Buchungsauftrag(
+                u.nach,
+                neu[u.zeile.id],
+                *weisen[u.zeile.id],
+                gegenseite_id=gegenseiten[u.zeile.id][0] if u.zeile.id in gegenseiten else None,
+            )
+            for u in umzuege
+        ],
     )
+    for alt, (_, war_umgeschichtet) in gegenseiten.items():
+        neu[alt].war_umgeschichtet = war_umgeschichtet
+        session.execute(
+            update(GegenseiteVorher)
+            .where(GegenseiteVorher.umsatz_id == alt)
+            .values(umsatz_id=neu[alt].id)
+        )
+    session.flush()
     return neu
+
+
+def _bleibende_gegenseiten(
+    session: Session,
+    umzuege: Sequence[Umzug],
+    weisen: dict[uuid.UUID, tuple[Weise, Decimal | None]],
+) -> dict[uuid.UUID, tuple[uuid.UUID, bool]]:
+    """Gegenseite je Umsatz und ob er vorher schon Umschichtung war. Wer auf ihr Konto zieht,
+    verliert sie; ``weisen`` folgt dem."""
+    mit = [u for u in umzuege if u.zeile.gegenseite_id is not None]
+    konten = dict(
+        session.execute(
+            select(Gegenseite.id, Gegenseite.bankkonto_id).where(
+                Gegenseite.id.in_({u.zeile.gegenseite_id for u in mit})
+            )
+        ).all()
+    )
+    ergebnis: dict[uuid.UUID, tuple[uuid.UUID, bool]] = {}
+    verloren: list[uuid.UUID] = []
+    for umzug in mit:
+        zeile, nach = umzug.zeile, umzug.nach
+        if zeile.gegenseite_id is None:
+            continue
+        konto_id = konten[zeile.gegenseite_id]
+        if konto_id is not None and konto_id == (nach.hauptkonto_id if nach.topf else nach.id):
+            verloren.append(zeile.id)
+            if weisen[zeile.id][0] is Weise.UMSCHICHTUNG and not zeile.war_umgeschichtet:
+                weisen[zeile.id] = (Weise.HAUSHALT, None)
+        else:
+            ergebnis[zeile.id] = (zeile.gegenseite_id, zeile.war_umgeschichtet)
+    vergiss_vorher(session, verloren)
+    return ergebnis
 
 
 def _auf_einem_konto(session: Session, ziel: Mapping[uuid.UUID, uuid.UUID]) -> set[uuid.UUID]:

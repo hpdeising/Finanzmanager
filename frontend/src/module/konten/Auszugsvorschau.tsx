@@ -14,8 +14,11 @@ import {
   type Topfziel,
   type Vorschau,
 } from "./auszug";
+import { mitAntwort } from "./gegenseitenantwort";
+import { GEGENSEITEN_TITEL } from "./Gegenseiten";
+import { Gegenseitenliste } from "./Gegenseitenliste";
 import { Kontovorschau } from "./Kontovorschau";
-import type { Konto } from "./texte";
+import { umsatzzahl, type Konto } from "./texte";
 
 const zeilenzahl = (n: number) => (n === 1 ? "1 Zeile" : `${n.toLocaleString("de-DE")} Zeilen`);
 
@@ -98,8 +101,10 @@ function Luecken({
 const zahl = (n: number, eins: string, viele: string) => (n === 1 ? eins : `${n} ${viele}`);
 
 /** "Dabei entstehen 2 Konten und 3 Töpfe." */
-function neues(v: Vorschau): string | null {
-  const konten = v.konten.filter((k) => k.wahl === "neu" && k.weg !== "offen").length;
+function neues(v: Vorschau, { gegenseiten }: Entscheidungen): string | null {
+  const konten =
+    v.konten.filter((k) => k.wahl === "neu" && k.weg !== "offen").length +
+    [...gegenseiten.values()].filter((a) => a.neu).length;
   const toepfe = v.konten
     .flatMap((k) => k.plan?.toepfe ?? [])
     .filter((t) => t.wahl === "neu").length;
@@ -145,7 +150,7 @@ export function Auszugsvorschau({
   const plaene = v.konten.flatMap((k) => k.plan ?? []);
   const nichts = plaene.every((p) => p.neu === 0 && p.nachgetragen === 0);
   const storniert = plaene.reduce((n, p) => n + p.storniert, 0);
-  const entsteht = neues(v);
+  const entsteht = neues(v, entschieden);
   const verbindet = verbunden(v);
   function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
@@ -188,8 +193,40 @@ export function Auszugsvorschau({
           gesperrt={arbeit !== null}
         />
       ))}
+      {v.gegenseiten.length > 0 && (
+        <section className="kern-stack" aria-labelledby="gegenseiten">
+          <h3 className="kern-heading-small" id="gegenseiten">
+            {GEGENSEITEN_TITEL}
+          </h3>
+          <p className="kern-body">
+            Hierhin geht Geld aus dieser Datei, oder von hier kommt es. Deine Antwort gilt mit dem
+            Einlesen, auch für schon eingelesene Umsätze. Ohne Antwort ändert sich nichts.
+          </p>
+          <Gegenseitenliste
+            vorschlaege={v.gegenseiten}
+            konten={konten}
+            vorschau={v}
+            antworten={entschieden.gegenseiten}
+            antworte={(kennung, antwort) => {
+              entscheide({
+                ...entschieden,
+                gegenseiten: mitAntwort(entschieden.gegenseiten, kennung, antwort),
+              });
+              return Promise.resolve(null);
+            }}
+            gesperrt={arbeit !== null}
+          />
+        </section>
+      )}
       <form className="kern-stack" onSubmit={absenden} aria-labelledby="vorschau" noValidate>
         {verbindet && <p className="kern-body">{verbindet}</p>}
+        {v.eingeordnet > 0 && (
+          <p className="kern-body">
+            {umsatzzahl(v.eingeordnet)} {v.eingeordnet === 1 ? "gehört" : "gehören"} zu einem Konto,
+            nach dem du schon gefragt wurdest, und {v.eingeordnet === 1 ? "wird" : "werden"} gleich
+            Umschichtung.
+          </p>
+        )}
         {(storniert > 0 || entschieden.nochmal) && (
           <Haken
             id="v-nochmal"

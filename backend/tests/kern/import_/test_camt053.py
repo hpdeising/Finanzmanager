@@ -6,7 +6,13 @@ from decimal import Decimal
 
 import pytest
 
-from app.kern.import_ import ImportUngueltigError, Richtung, lies_camt053, lies_schlusssalden
+from app.kern.import_ import (
+    ImportUngueltigError,
+    Richtung,
+    lies_camt053,
+    lies_inhaber,
+    lies_schlusssalden,
+)
 
 
 def eintrag(
@@ -179,3 +185,11 @@ def test_ohne_schlusssaldo() -> None:
 def test_unvollstaendiger_schlusssaldo(stand: str) -> None:
     with pytest.raises(ImportUngueltigError, match="Schlusssaldo"):
         lies_schlusssalden(auszug(stand))
+
+
+def test_kontoinhaber() -> None:
+    """E-80: Der ganze Name des Inhabers, nie der eines Gegenübers."""
+    inhaber = "<Acct><Id><IBAN>DE02120300000000202051</IBAN></Id>{}</Acct>"
+    mit = auszug(inhaber.format("<Ownr><Nm> Erika  Muster </Nm></Ownr>"), eintrag())
+    assert tuple(lies_inhaber(mit)) == ("Erika Muster",)
+    assert tuple(lies_inhaber(auszug(inhaber.format(""), eintrag()))) == ()

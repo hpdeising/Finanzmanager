@@ -12,7 +12,8 @@ der Stand, den die Person angibt; den Anfangsbestand rechnet ``stand`` daraus (K
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -34,6 +35,7 @@ from app.module.konten.db import (
     BANKKONTO,
     NAME_LAENGE,
     Bankkonto,
+    Gegenseite,
     Kontotyp,
     Umsatzstand,
     UmsatzZeile,
@@ -143,6 +145,23 @@ class Kontoangaben:
 
 
 @dataclass(frozen=True, slots=True)
+class Fluss:
+    """Was in einer Währung auf das vermutete Konto ging und von ihm kam, beide positiv."""
+
+    waehrung: str
+    hinein: Decimal = field(repr=False)
+    heraus: Decimal = field(repr=False)
+
+
+def fluesse(betraege: Iterable[tuple[str, Decimal]]) -> tuple[Fluss, ...]:
+    """Je Währung, was hinein- und herausging; Beträge aus Sicht des eigenen Kontos."""
+    summen: dict[str, list[Decimal]] = defaultdict(lambda: [Decimal(0), Decimal(0)])
+    for waehrung, betrag in betraege:
+        summen[waehrung][betrag > 0] += abs(betrag)
+    return tuple(Fluss(w, hinein, heraus) for w, (hinein, heraus) in sorted(summen.items()))
+
+
+@dataclass(frozen=True, slots=True)
 class Gruppensumme:
     """Stand eines Kontos mit allen Unterkonten und Töpfen; bei verschiedenen Währungen in Euro."""
 
@@ -151,6 +170,8 @@ class Gruppensumme:
     umgerechnet: bool = False
     unvollstaendig: bool = False
     """Für mindestens eines fehlt der Wechselkurs."""
+    ohne_stand: int = 0
+    """So viele Konten zählen nicht mit, weil ihr Stand noch nicht bekannt ist (E-80)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,6 +206,10 @@ class Kontodaten:
     zugeordnet“."""
     summe: Gruppensumme | None = None
     """Nur an einem Konto, unter dem andere stehen."""
+    stand_fehlt: bool = False
+    """„Stand noch nicht bekannt“: Es kam bisher nur als Gegenseite vor (Kap. 5.10, Nummer 21)."""
+    umschichtungen: tuple[Fluss, ...] = ()
+    """Was dann hinein- und herausging; nur für den Eigentümer."""
 
     @property
     def stand_in_euro(self) -> Decimal | None:
@@ -523,6 +548,14 @@ def _daten(
         )
     }
     kursbuch = lade_kursbuch(session, person.benutzer_id, {k.waehrung: stichtag for k in zeilen})
+    ohne_stand = _nur_gegenseite(
+        session,
+        [k.id for k in zeilen if k.bekannt_am is None and umsatz.get(k.id, (0, None))[1] is None],
+    )
+    umschichtungen = _umschichtungen(
+        session,
+        [k.id for k in zeilen if k.id in ohne_stand and k.eigentuemer_id == person.benutzer_id],
+    )
     ergebnis: list[Kontodaten] = []
     for konto in zeilen:
         texte = lies_texte(bund, BANKKONTO, konto)
@@ -551,9 +584,47 @@ def _daten(
                 letzter_umsatz_am=letzter,
                 hauptkonto_id=konto.hauptkonto_id,
                 topf=konto.topf,
+                stand_fehlt=konto.id in ohne_stand,
+                umschichtungen=umschichtungen.get(konto.id, ()),
             )
         )
     return _mit_summen(ergebnis)
+
+
+def _nur_gegenseite(session: Session, konto_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    """Welche dieser Konten ohne Stand und Umsatz das Ziel von Umschichtungen sind."""
+    if not konto_ids:
+        return set()
+    return {
+        konto_id
+        for konto_id in session.scalars(
+            select(Gegenseite.bankkonto_id).where(Gegenseite.bankkonto_id.in_(konto_ids))
+        )
+        if konto_id is not None
+    }
+
+
+def _umschichtungen(
+    session: Session, konto_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, tuple[Fluss, ...]]:
+    """Was je Zielkonto und Währung hinein- und herausging."""
+    if not konto_ids:
+        return {}
+    je_konto: dict[uuid.UUID, list[tuple[str, Decimal]]] = defaultdict(list)
+    for ziel, waehrung, summe in session.execute(
+        select(Gegenseite.bankkonto_id, Bankkonto.waehrung, func.sum(UmsatzZeile.betrag))
+        .join(UmsatzZeile, UmsatzZeile.gegenseite_id == Gegenseite.id)
+        .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
+        .where(
+            Gegenseite.bankkonto_id.in_(konto_ids),
+            UmsatzZeile.umgeschichtet.is_(True),
+            UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
+        )
+        .group_by(Gegenseite.bankkonto_id, Bankkonto.waehrung, UmsatzZeile.betrag > 0)
+    ):
+        if ziel is not None:
+            je_konto[ziel].append((waehrung, summe))
+    return {ziel: fluesse(betraege) for ziel, betraege in je_konto.items()}
 
 
 def _mit_summen(konten: Sequence[Kontodaten]) -> list[Kontodaten]:
@@ -584,13 +655,20 @@ def _mit_summen(konten: Sequence[Kontodaten]) -> list[Kontodaten]:
     return ergebnis
 
 
-def _summe(konten: Sequence[Kontodaten]) -> Gruppensumme:
+def _summe(alle: Sequence[Kontodaten]) -> Gruppensumme:
+    konten = [k for k in alle if not k.stand_fehlt] or alle
+    ohne_stand = sum(k.stand_fehlt for k in alle)
     if len({k.waehrung for k in konten}) == 1:
-        return Gruppensumme(sum((k.stand for k in konten), Decimal(0)), konten[0].waehrung)
+        return Gruppensumme(
+            sum((k.stand for k in konten), Decimal(0)),
+            konten[0].waehrung,
+            ohne_stand=ohne_stand,
+        )
     in_euro = [k.stand_in_euro for k in konten]
     return Gruppensumme(
         sum((b for b in in_euro if b is not None), Decimal(0)),
         EURO,
         umgerechnet=any(k.umrechnung is not None for k in konten),
         unvollstaendig=None in in_euro,
+        ohne_stand=ohne_stand,
     )

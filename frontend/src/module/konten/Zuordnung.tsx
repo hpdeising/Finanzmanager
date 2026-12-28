@@ -104,6 +104,8 @@ type Offen = Schemas["OffenerVorschlag"];
  * Zahlung aus einem Konto in fremder Währung: Ihren Betrag in Euro bestätigt die Person.
  */
 export function einziger({ umsatz, zahlungen, umbuchungen }: Offen) {
+  // Eine Umschichtung steht hier nur, weil ihre andere Seite nicht eindeutig ist (E-80).
+  if (umsatz.zuordnung !== null) return null;
   if (zahlungen.length + umbuchungen.length !== 1) return null;
   const [zahlung] = zahlungen;
   if (zahlung && istFremd(umsatz)) return null;

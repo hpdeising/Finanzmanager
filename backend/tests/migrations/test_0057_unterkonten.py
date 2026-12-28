@@ -142,7 +142,7 @@ def test_rechte_am_gemerkten_konto(owner_engine: Engine) -> None:
                 {"rolle": APP_ROLE},
             )
         )
-    assert erlaubt == {"SELECT", "INSERT"}
+    assert erlaubt == {"SELECT", "INSERT", "DELETE"}  # Löschen seit E-80, mit einem leeren Konto.
     assert aenderbar == {"bankkonto_id", "merkmal", "schluesselversion"}
 
 

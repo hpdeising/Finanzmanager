@@ -50,6 +50,9 @@ export const toepfeVon = (konten: Konto[], kontoId: string) =>
 export const umsatzzahl = (anzahl: number) =>
   anzahl === 1 ? "1 Umsatz" : `${anzahl.toLocaleString("de-DE")} Umsätze`;
 
+/** Statt eines Betrags an einem Konto, das bisher nur als Gegenseite vorkommt (E-80). */
+export const STAND_FEHLT = "Stand noch nicht bekannt";
+
 export const NICHT_ZUGEORDNET = "Noch nicht zugeordnet";
 
 /** Einordnung ohne Kategorie (Fachkonzept Kap. 5.10): Name und Wert in einer Auswahl. */
@@ -98,6 +101,13 @@ export const ZU_WECHSELKURSEN = "#/konten/wechselkurse";
 /** Eigene, offene Konten: Nur dort lässt sich etwas erfassen. */
 export const beschreibbar = (konten: Konto[]) =>
   konten.filter((k) => k.eigen && k.geschlossen_am === null);
+
+/** Konten, unter denen dieses stehen kann: eigene, offene, die selbst oben stehen. */
+export function hauptkonten(konten: Konto[], konto: Konto | null): Konto[] {
+  const hatUnterkonten = konten.some((k) => !k.topf && k.hauptkonto_id === konto?.id);
+  if (konto !== null && hatUnterkonten) return [];
+  return beschreibbar(konten).filter((k) => k.hauptkonto_id === null && k.id !== konto?.id);
+}
 
 /** "DE02120300000000202051" → "DE02 1203 0000 0000 2020 51" */
 export const formatiereIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, "$1 ");

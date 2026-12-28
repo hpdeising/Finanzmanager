@@ -27,6 +27,7 @@ from app.module.konten.buchung import Weise
 from app.module.konten.db import (
     KONTOMERKMAL,
     Bankkonto,
+    Gegenseite,
     Kontomerkmal,
     Umbuchung,
     Umsatzimport,
@@ -34,6 +35,13 @@ from app.module.konten.db import (
     UmsatzZeile,
 )
 from app.module.konten.fehler import EingabeUngueltigError
+from app.module.konten.gegenseiten import (
+    lade_antworten,
+    lege_fest,
+    merke_inhaber,
+    ordne_ein,
+    verbinde_mit_ziel,
+)
 from app.module.konten.kategorien import gebuehrenkategorie, sperre_eigene_konten
 from app.module.konten.konten import Kontoangaben, gepruefte_iban, lege_bankkonto_an
 from app.module.konten.stand import setze_fixpunkt, ziehe_anfang_nach
@@ -117,12 +125,15 @@ class _Schreiber:
     neue: dict[Neu, Bankkonto] = field(default_factory=dict[Neu, Bankkonto])
     umsaetze: dict[Platz, UmsatzZeile] = field(default_factory=dict[Platz, UmsatzZeile])
     """Umsatz je Zeile der Datei."""
+    gegenseiten: dict[str, uuid.UUID] = field(default_factory=dict[str, uuid.UUID])
+    """Antwort je Kennung, nach der neue Umsätze eingeordnet werden (E-80)."""
     ungespeichert: list[UmsatzZeile] = field(default_factory=list[UmsatzZeile])
     """Neue Umsätze; sie kommen erst mit ihrer Buchung in die Datenbank."""
 
     def schreibe(self) -> Eingelesen:
         self._lege_konten_an()
         self._merke_konten()
+        festgelegt = self._lege_gegenseiten_fest()
         gespeichert = self._lade()
         # Auch Konten, aus denen nur Umsätze wegziehen, bekommen danach einen neuen Anfang.
         betroffen = {z.bankkonto_id for z in gespeichert.values()}
@@ -138,6 +149,7 @@ class _Schreiber:
             if (import_id := self._speichere_neue(plan, datei_id, auftraege)) is not None
         }
         self._buche(auftraege)
+        self._ordne_gespeicherte_ein(festgelegt)
         for konto in self._anzufassende(betroffen):
             ziehe_anfang_nach(self.session, konto)
         return Eingelesen(
@@ -208,6 +220,47 @@ class _Schreiber:
             setze_texte(self.bund, KONTOMERKMAL, eintrag, {"merkmal": text})
             self.session.add(eintrag)
         self.session.flush()
+
+    def _lege_gegenseiten_fest(self) -> dict[str, Gegenseite]:
+        """Eigene Konten, die nur als Gegenseite vorkommen (Kap. 5.10, E-80)."""
+        merke_inhaber(self.session, self.person, self.bund, self.auszug.datei.inhaber)
+        festgelegt = lege_fest(
+            self.session,
+            person=self.person,
+            bund=self.bund,
+            antworten=self.plan.gegenseiten.wahlen,
+            vorschlaege={v.hinweis.kennung: v for v in self.plan.gegenseiten.vorschlaege},
+            konto_von=lambda ort: self._konto(ort).id,
+        )
+        antworten = lade_antworten(self.session, self.person, self.bund)
+        self.gegenseiten = {kennung: a.id for kennung, a in antworten.items()}
+        return festgelegt
+
+    def _ordne_gespeicherte_ein(self, festgelegt: Mapping[str, Gegenseite]) -> None:
+        """Eine Antwort gilt auch für frühere Umsätze (Kap. 8)."""
+        if not festgelegt:
+            return
+        ordne_ein(
+            self.session,
+            festgelegt,
+            self.plan.gegenseiten.gespeicherte,
+            {w.kennung for w in self.plan.gegenseiten.wahlen if w.mitnehmen},
+        )
+        verbinde_mit_ziel(
+            self.session,
+            person=self.person,
+            bund=self.bund,
+            konto_ids={g.bankkonto_id for g in festgelegt.values() if g.bankkonto_id is not None},
+        )
+
+    def _auftrag(self, z: Planzeile, konto: Bankkonto, umsatz: UmsatzZeile) -> Buchungsauftrag:
+        """Einnahme oder Ausgabe, oder Umschichtung, wenn die Gegenseite ein eigenes Konto ist."""
+        kennung = self.plan.gegenseiten.neue.get(z.zeile.nummer)
+        if kennung is None:
+            return Buchungsauftrag(konto, umsatz)
+        return Buchungsauftrag(
+            konto, umsatz, Weise.UMSCHICHTUNG, gegenseite_id=self.gegenseiten[kennung]
+        )
 
     def _gibt_es(self, erkannt: Erkannt) -> bool:
         """Töpfe eines ausgelassenen Kontos legt niemand an."""
@@ -300,7 +353,7 @@ class _Schreiber:
         else:
             angaben.trage_ein(self.bund, umsatz)
         umsatz.nach_stand = False
-        return Buchungsauftrag(konto, umsatz)
+        return self._auftrag(z, konto, umsatz)
 
     def _speichere_neue(
         self, plan: Kontoplan, datei_id: uuid.UUID, auftraege: list[Buchungsauftrag]
@@ -342,7 +395,7 @@ class _Schreiber:
             self.umsaetze[z.zeile.nummer] = umsatz
             self.ungespeichert.append(umsatz)
             if z.gleicht is None:
-                auftraege.append(Buchungsauftrag(konto, umsatz))
+                auftraege.append(self._auftrag(z, konto, umsatz))
         return lauf.id
 
     def _buche(self, auftraege: Sequence[Buchungsauftrag]) -> None:
@@ -355,8 +408,13 @@ class _Schreiber:
             weise = Weise.UMTAUSCH if paar.umtausch else Weise.UMBUCHUNG
             for seite, gebuehr in ((paar.abgang, paar.gebuehr), (paar.zugang, None)):
                 umsatz = self.umsaetze[seite.platz]
+                bisher = je_umsatz.get(umsatz.id)
                 je_umsatz[umsatz.id] = Buchungsauftrag(
-                    konten[umsatz.bankkonto_id], umsatz, weise, gebuehr
+                    konten[umsatz.bankkonto_id],
+                    umsatz,
+                    weise,
+                    gebuehr,
+                    gegenseite_id=None if bisher is None else bisher.gegenseite_id,
                 )
         buche_zeilen(self.session, list(je_umsatz.values()))
         self.session.add_all(self.ungespeichert)

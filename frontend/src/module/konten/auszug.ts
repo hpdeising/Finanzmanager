@@ -2,6 +2,7 @@
 // Was die Person beim Einlesen eines Kontoauszugs entscheidet (Fachkonzept Kap. 8, E-78). Der
 // Server speichert davon nichts, bis sie einliest; bei jedem Schritt geht alles mit.
 import type { Schemas } from "../../kern/api/client";
+import type { Antworten } from "./gegenseitenantwort";
 
 export type Vorschau = Schemas["KontoauszugVorschau"];
 export type KontoVorschau = Schemas["KontoVorschau"];
@@ -16,6 +17,8 @@ export interface Entscheidungen {
   orte: ReadonlyMap<number, Entscheidung>;
   /** Je Zeile der Datei. */
   zeilen: ReadonlyMap<number, Topfziel>;
+  /** Je Kennung eines Vorschlags „Vielleicht gehören dir auch diese Konten“ (E-80). */
+  gegenseiten: Antworten;
   trotzLuecken: boolean;
   nochmal: boolean;
 }
@@ -23,6 +26,7 @@ export interface Entscheidungen {
 export const NICHTS_ENTSCHIEDEN: Entscheidungen = {
   orte: new Map(),
   zeilen: new Map(),
+  gegenseiten: new Map(),
   trotzLuecken: false,
   nochmal: false,
 };
@@ -34,6 +38,7 @@ export function mitEntscheidung(e: Entscheidungen, nummer: number, neu: Entschei
 export const alsAnfrage = (e: Entscheidungen) => ({
   entscheidungen: [...e.orte].map(([nummer, angaben]) => ({ nummer, ...angaben })),
   zeilen: [...e.zeilen].map(([zeile, ziel]) => ({ zeile, ...ziel })),
+  gegenseiten: [...e.gegenseiten].map(([kennung, antwort]) => ({ kennung, ...antwort })),
   trotz_luecken: e.trotzLuecken,
   nochmal: e.nochmal,
 });

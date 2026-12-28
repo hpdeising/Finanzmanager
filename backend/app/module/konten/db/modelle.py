@@ -22,6 +22,7 @@ from sqlalchemy import (
     false,
     func,
     select,
+    text,
 )
 from sqlalchemy.orm import Mapped, column_property, mapped_column
 
@@ -174,6 +175,88 @@ class Auszugsformat(StrEnum):
     REVOLUT = "revolut"
 
 
+class Gegenseitenantwort(StrEnum):
+    """Was die Person zu einem eigenen Konto gesagt hat, das nur als Gegenseite vorkommt."""
+
+    KONTO = "konto"
+    UMSCHICHTUNG = "umschichtung"
+    """Zählt als Umschichtung, ohne ein Konto zu nennen."""
+    FREMD = "fremd"
+    """Gehört ihr nicht; nicht wieder fragen."""
+
+
+class Gegenseite(Basis):
+    """Antwort zu einem Konto, das nur als Gegenseite vorkommt (Kap. 5.10, E-80).
+
+    ``kennung`` sagt, woran es zu erkennen ist, ``text``, was in den Umsätzen stand.
+    ``konto_neu``: Das Konto entstand mit dieser Antwort und geht mit ihr, solange es leer ist.
+    """
+
+    __tablename__ = "gegenseite"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        ForeignKeyConstraint(
+            ["bankkonto_id", "eigentuemer_id"], ["bankkonto.id", "bankkonto.eigentuemer_id"]
+        ),
+        UniqueConstraint("id", "haushalt_id"),
+        CheckConstraint(f"antwort IN ({_werte(Gegenseitenantwort)})", name="antwort"),
+        CheckConstraint("(antwort = 'konto') = (bankkonto_id IS NOT NULL)", name="bankkonto"),
+        CheckConstraint("NOT konto_neu OR antwort = 'konto'", name="konto_neu"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    kennung: Mapped[bytes] = mapped_column(LargeBinary)
+    text: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    antwort: Mapped[str] = mapped_column(Text)
+    bankkonto_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    konto_neu: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    angelegt_am: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Namensherkunft(StrEnum):
+    HAND = "hand"
+    AUSZUG = "auszug"
+    """Kontoinhaber aus einer CAMT.053-Datei."""
+
+
+class EigenerName(Basis):
+    """Name, auf den Konten der Person laufen (Kap. 8, E-80)."""
+
+    __tablename__ = "eigener_name"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["eigentuemer_id", "haushalt_id"], ["benutzer.id", "benutzer.haushalt_id"]
+        ),
+        CheckConstraint(f"herkunft IN ({_werte(Namensherkunft)})", name="herkunft"),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        Index(
+            "uq_eigener_name_von_hand",
+            "eigentuemer_id",
+            unique=True,
+            postgresql_where=text("herkunft = 'hand'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    eigentuemer_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    name: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
+    herkunft: Mapped[str] = mapped_column(Text)
+
+
 class Umsatzimport(Basis):
     """Ein Import in ein eigenes Konto (Kap. 8). Ohne Dateiname; die Datei wird nicht
     aufbewahrt. Ein Schlusssaldo laut Datei ist ein Soll, wenn er negativ ist. Importe derselben
@@ -224,6 +307,9 @@ class UmsatzZeile(Basis):
         ForeignKeyConstraint(
             ["import_id", "haushalt_id"], ["umsatz_import.id", "umsatz_import.haushalt_id"]
         ),
+        ForeignKeyConstraint(
+            ["gegenseite_id", "haushalt_id"], ["gegenseite.id", "gegenseite.haushalt_id"]
+        ),
         UniqueConstraint("buchung_id"),
         CheckConstraint("betrag <> 0", name="betrag"),
         CheckConstraint(f"herkunft IN ({_werte(Herkunft)})", name="herkunft"),
@@ -238,6 +324,10 @@ class UmsatzZeile(Basis):
         ),
         CheckConstraint("gebuehr <> 0", name="gebuehr"),
         CheckConstraint("NOT umgeschichtet OR stand = 'gebucht'", name="umgeschichtet"),
+        CheckConstraint("gegenseite_id IS NULL OR stand = 'gebucht'", name="gegenseite"),
+        CheckConstraint(
+            "NOT war_umgeschichtet OR gegenseite_id IS NOT NULL", name="war_umgeschichtet"
+        ),
         CheckConstraint("(position IS NULL) = (import_id IS NULL)", name="position"),
         CheckConstraint("gleicht_id IS NULL OR stand <> 'gebucht'", name="gleicht_stand"),
         CheckConstraint("gleicht_id <> id", name="gleicht_anderem"),
@@ -268,6 +358,10 @@ class UmsatzZeile(Basis):
     """Laut Auszug; im Betrag schon enthalten, positiv heißt abgezogen."""
     umgeschichtet: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     """Geht auf ein Konto oder kommt von einem, das nicht im Programm steht (Kap. 5.10)."""
+    gegenseite_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    """Antwort, nach der er eingeordnet ist (E-80); sie bleibt auch an einer Umbuchung daraus."""
+    war_umgeschichtet: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    """War schon Umschichtung, bevor ihn ``gegenseite_id`` einordnete."""
     schluesselversion: Mapped[int | None] = mapped_column(Integer)
     herkunft: Mapped[str] = mapped_column(Text)
     stand: Mapped[str] = mapped_column(Text)
@@ -325,6 +419,36 @@ class UmsatzKategorie(Basis):
         ForeignKey("kategorie.id"), primary_key=True, index=True
     )
     betrag: Mapped[Decimal] = mapped_column(BetragTyp)
+
+
+class GegenseiteVorher(Basis):
+    """Kategorie oder Zahlung, die ein Umsatz hatte, bevor ihn eine Antwort mitnahm (Kap. 5.10,
+    Nummer 26, E-80); für den Rückweg."""
+
+    __tablename__ = "gegenseite_vorher"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(kategorie_id, buchung_id) = 1"
+            " AND (kategorie_id IS NULL) = (betrag IS NULL)"
+            " AND (buchung_id IS NULL) = (quelle IS NULL)"
+            " AND (buchung_id IS NULL) = (ziel IS NULL)"
+            " AND (euro_betrag IS NULL OR buchung_id IS NOT NULL)",
+            name="art",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    umsatz_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("umsatz.id"), index=True)
+    kategorie_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("kategorie.id", ondelete="CASCADE"), index=True
+    )
+    betrag: Mapped[Decimal | None] = mapped_column(BetragTyp)
+    buchung_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("buchung.id"))
+    quelle: Mapped[str | None] = mapped_column(Text)
+    ziel: Mapped[str | None] = mapped_column(Text)
+    euro_betrag: Mapped[Decimal | None] = mapped_column(BetragTyp)
 
 
 class Kategorieregel(Basis):

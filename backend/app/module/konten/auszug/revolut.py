@@ -15,7 +15,14 @@ from decimal import Decimal
 from itertools import groupby, pairwise
 from typing import Final
 
-from app.kern.geld import SPEICHER_NACHKOMMASTELLEN, als_text, betrag, ist_waehrung, ohne_nullen
+from app.kern.geld import (
+    EURO,
+    SPEICHER_NACHKOMMASTELLEN,
+    als_text,
+    betrag,
+    ist_waehrung,
+    ohne_nullen,
+)
 from app.kern.import_ import (
     Dateiinhalt,
     Dateisalden,
@@ -26,6 +33,7 @@ from app.kern.import_ import (
     Tabellenzeile,
     baue_merkmale,
     hat_ueberschriften,
+    lies_merkmal,
     lies_vorlagentabelle,
     pruefe_spaltenzahl,
 )
@@ -35,6 +43,7 @@ from app.module.konten.auszug.datei import (
     Auslassungsgrund,
     Auszugsdatei,
     Dateizeile,
+    Gegenkonto,
     Uebergangen,
 )
 from app.module.konten.db import Auszugsformat, Kontotyp
@@ -70,6 +79,15 @@ _SCHREIBWEISE: Final = "%Y-%m-%d %H:%M:%S"
 _ZAHL: Final = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,8})?")
 # „von“ kann auch im Namen stehen; gemeint ist das letzte.
 _TOPF: Final = re.compile(r"Um [A-Z]{3} (.*\S) von [A-Z]{3} einzustecken")
+_VORSILBE: Final = r"(?:von|nach|auf|from|to)"
+# Texte für eigene Konten, je mit Schlüssel und Name eines neuen Kontos; verglichen wird klein.
+_UMTAUSCH: Final = re.compile(r"umgetauscht in ([a-z]{3})")
+_PERSONAL: Final = re.compile(rf"{_VORSILBE} ([a-z]{{3}}) personal")
+_ANLAGEN: Final = (
+    (re.compile(rf"{_VORSILBE} ([a-z]{{3}}) geldmarktinvest"), "geldmarkt", "Geldmarkt"),
+    (re.compile(rf"{_VORSILBE} anlagekonto"), "anlagekonto", "Anlagekonto"),
+    (re.compile(rf"{_VORSILBE} robo portfolio"), "robo", "Robo-Portfolio"),
+)
 NULL: Final = Decimal(0)
 
 
@@ -177,6 +195,40 @@ def _topfname(text: str) -> str | None:
     return None if treffer is None else treffer[1]
 
 
+def _gegenkonto(text: str, waehrung: str) -> Gegenkonto | None:
+    klein = " ".join(text.split()).casefold()
+    if (treffer := _UMTAUSCH.fullmatch(klein)) is not None:
+        genannt = treffer[1].upper()
+        # Nennt der Text die eigene Währung, kam das Geld aus einer anderen, die nicht dasteht.
+        return _giro("umtausch", None if genannt == waehrung else genannt)
+    if (treffer := _PERSONAL.fullmatch(klein)) is not None:
+        return _giro("personal", treffer[1].upper())
+    for muster, schluessel, name in _ANLAGEN:
+        if (treffer := muster.fullmatch(klein)) is not None:
+            genannt = treffer[1].upper() if muster.groups else waehrung
+            if ist_waehrung(genannt):
+                return Gegenkonto(schluessel, genannt, Kontotyp.SPAREN, _kontoname(name, genannt))
+    return None
+
+
+def _kontoname(produkt: str, waehrung: str | None) -> str:
+    return " ".join((BANK, produkt, *(() if waehrung in (None, EURO) else (waehrung,))))
+
+
+def _giro(schluessel: str, waehrung: str | None) -> Gegenkonto | None:
+    if waehrung is None:
+        return Gegenkonto(schluessel, None, Kontotyp.GIRO, _kontoname(GIRO, None))
+    if not ist_waehrung(waehrung):
+        return None
+    return Gegenkonto(
+        schluessel,
+        waehrung,
+        Kontotyp.GIRO,
+        _kontoname(GIRO, waehrung),
+        Kontokennung(waehrung=waehrung, vorlage=NAME, produkt=GIRO),
+    )
+
+
 class Revolut:
     """Umsetzung von ``Kontovorlage``."""
 
@@ -192,6 +244,13 @@ class Revolut:
 
     def topfname(self, text: str) -> str | None:
         return _topfname(text)
+
+    def gegenkonto(self, text: str, waehrung: str) -> Gegenkonto | None:
+        return _gegenkonto(text, waehrung)
+
+    def beginn(self, merkmal: str) -> datetime | None:
+        angaben = lies_merkmal(NAME, merkmal)
+        return None if angaben is None else datetime.fromisoformat(angaben[2])
 
     def lies(self, daten: Dateiinhalt) -> Auszugsdatei:
         """Raises:

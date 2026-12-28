@@ -23,7 +23,9 @@ from app.kern.import_ import (
     Richtung,
     Umsatz,
     lies_datei,
+    lies_inhaber,
     lies_salden,
+    oeffne,
 )
 from app.module.konten.db import Auszugsformat, Kontotyp
 from app.module.konten.fehler import EingabeUngueltigError
@@ -85,10 +87,27 @@ class Auszugsdatei:
     fehler: tuple[Fehlerzeile, ...] = ()
     luecken: tuple[int, ...] = ()
     """Je Konto höchstens eine Zeile, vor der die Kette der Kontostände reißt."""
+    inhaber: tuple[str, ...] = field(default=(), repr=False)
+    """Kontoinhaber, wie die Datei sie nennt (E-80)."""
 
     @property
     def mit_vorlage(self) -> bool:
         return self.format is Auszugsformat.REVOLUT
+
+
+@dataclass(frozen=True, slots=True)
+class Gegenkonto:
+    """Ein eigenes Konto, das ein fester Text der Bank als andere Seite nennt (Kap. 8, E-80)."""
+
+    schluessel: str
+    """Welcher der Texte es war, ohne Vorsilbe und Währung."""
+    waehrung: str | None
+    """``None``, wenn der Text die Währung nicht nennt und sie nicht die des Kontos ist."""
+    art: Kontotyp
+    name: str
+    """Vorschlag für ein neues Konto."""
+    kennung: Kontokennung | None = None
+    """Wie die Vorlage dieses Konto in seiner eigenen Datei nennt."""
 
 
 class Kontovorlage(Protocol):
@@ -117,6 +136,15 @@ class Kontovorlage(Protocol):
         """Name eines Topfs in Gegenüber oder Verwendungszweck eines Umsatzes."""
         ...
 
+    def gegenkonto(self, text: str, waehrung: str) -> Gegenkonto | None:
+        """Eigenes Konto, das der ganze Text als andere Seite nennt; ``waehrung`` ist die des
+        Kontos, auf dem der Umsatz steht."""
+        ...
+
+    def beginn(self, merkmal: str) -> datetime | None:
+        """Zeitpunkt des Beginns aus dem Merkmal einer Zeile dieser Vorlage."""
+        ...
+
 
 def lies_ohne_vorlage(
     daten: Dateiinhalt, dateiformat: Format, profil: CsvProfil | None
@@ -135,6 +163,7 @@ def lies_ohne_vorlage(
             for nummer, u in enumerate(umsaetze, start=1)
         ),
         salden=lies_salden(daten, dateiformat, umsaetze),
+        inhaber=lies_inhaber(oeffne(daten).daten) if dateiformat is Format.CAMT053 else (),
     )
 
 

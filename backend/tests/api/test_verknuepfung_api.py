@@ -123,6 +123,7 @@ def test_neue_zahlung_auf_eine_akte(umgebung: Umgebung, client: TestClient) -> N
         "euro_betrag": None,
         "ist_umtausch": False,
         "umtausch": None,
+        "wieder_umschichtung": False,
         "gegenumsatz_id": None,
         "gegenkonto_id": None,
     }
@@ -256,6 +257,7 @@ def test_umbuchung_ist_weder_einnahme_noch_ausgabe(umgebung: Umgebung, client: T
         "euro_betrag": None,
         "ist_umtausch": False,
         "umtausch": None,
+        "wieder_umschichtung": False,
         "gegenumsatz_id": zu,
         "gegenkonto_id": sparen,
     }
