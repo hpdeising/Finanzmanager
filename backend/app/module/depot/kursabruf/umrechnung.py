@@ -11,7 +11,8 @@ from decimal import Decimal
 from typing import Final
 
 from app.kern.geld import WAEHRUNGEN, ist_waehrung, multipliziere, runde_stueck, teile
-from app.kern.wechselkurse import FRIST, Referenzkurse
+from app.kern.wechselkurse import FRIST, Kursbuch, Referenzkurse
+from app.kern.zeit import datum_text
 from app.module.depot.bestand import AbgerufenerKurs, Umrechnung
 from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError
 
@@ -19,6 +20,7 @@ from app.module.depot.kursabruf.fehler import Abrufart, KursabrufError
 # https://eodhd.com/financial-apis/api-splits-dividends („London tickers are quoted in pence […] the
 # Fundamentals API reports their currency as GBX“).
 UNTEREINHEITEN: Final[dict[str, tuple[str, Decimal]]] = {"GBX": ("GBP", Decimal(100))}
+OHNE_EIGENE: Final = Kursbuch()
 _NAMEN: Final = {"GBX": "Britische Pence"}
 
 
@@ -52,15 +54,22 @@ def referenzwaehrung(waehrung: str) -> str:
 
 
 def rechne_um(
-    kurs: Decimal, waehrung: str, tag: date, referenz: Referenzkurse
+    kurs: Decimal,
+    waehrung: str,
+    tag: date,
+    referenz: Referenzkurse,
+    eigene: Kursbuch = OHNE_EIGENE,
 ) -> Umrechnung | None:
     """Referenzkurs für einen Kurs in fremder Währung; ``None``, solange Referenzkurse fehlen.
 
     Es gilt der des Kurstags, sonst der letzte davor, höchstens ``FRIST`` alt. Ist seit dem Kurstag
     noch keiner erschienen, ist die Umrechnung vorläufig; das gilt nur, wenn heute geladen wurde.
 
+    Veröffentlicht die EZB für die Währung keinen, gilt der letzte eigene der Person bis zum
+    Kurstag, gleich wie alt (E-81).
+
     Raises:
-        KursabrufError: wenn die EZB für die Währung keinen veröffentlicht.
+        KursabrufError: wenn es beides nicht gibt.
     """
     if not referenz.reicht_zurueck(tag):
         return None
@@ -79,7 +88,12 @@ def rechne_um(
             return Umrechnung(kurs, waehrung, tageskurse[gesucht], stand, vorlaeufig=not fest)
     if not erschienen:
         return None
-    raise KursabrufError(Abrufart.REFERENZKURS, waehrung=waehrungsname(gesucht))
+    eigener = eigene.eigener_kurs(gesucht, tag)
+    if eigener is not None:
+        return Umrechnung(kurs, waehrung, eigener.kurs, eigener.tag, eigener=True)
+    raise KursabrufError(
+        Abrufart.REFERENZKURS, waehrung=waehrungsname(gesucht), tag=datum_text(tag)
+    )
 
 
 def in_euro(umrechnung: Umrechnung, *, vorlaeufig: bool) -> AbgerufenerKurs:

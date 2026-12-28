@@ -58,8 +58,8 @@ const VORSCHAU = {
   ein_auszahlungen: 3,
   unbekannt: [{ art: "STOCK SPLIT", anzahl: 2 }],
   kuerzel: [
-    { kuerzel: "ABCD", wertpapier_id: PAPIER.id, zeilen: 3 },
-    { kuerzel: "WXYZ", wertpapier_id: null, zeilen: 1 },
+    { kuerzel: "ABCD", wertpapier_id: PAPIER.id, zeilen: 3, waehrungen: ["EUR", "USD"] },
+    { kuerzel: "WXYZ", wertpapier_id: null, zeilen: 1, waehrungen: ["EUR"] },
   ],
   bestand: [
     { wertpapier_id: PAPIER.id, vorher: "7.5", nachher: "8", ueberschritten_am: null },
@@ -180,6 +180,8 @@ describe("Zuordnung der Kürzel", () => {
           waehrung: "EUR",
           isin: "ZZ00TESTAKT3",
           art: "Common Stock",
+          kuerzel_wie_im_auszug: true,
+          waehrung_wie_im_auszug: true,
         },
       ],
       [`${D}/auszuege/kuerzel`]: { wertpapier_id: ANLEIHE.id },
@@ -187,7 +189,11 @@ describe("Zuordnung der Kürzel", () => {
     await klicke("WXYZ zuordnen");
     expect(anfragen(attrappe).some((a) => a.url.endsWith("/suche"))).toBe(false);
     await klicke("Nach WXYZ suchen");
-    expect(await gesendet(attrappe, "/kursabruf/suche")).toEqual({ begriff: "WXYZ" });
+    expect(await gesendet(attrappe, "/kursabruf/suche")).toEqual({
+      begriff: "WXYZ",
+      auszug_waehrungen: ["EUR"],
+    });
+    expect(await screen.findByText("Kürzel und Währung wie im Auszug")).toBeTruthy();
     await klicke("WXYZ.XY übernehmen");
     expect(anfragen(attrappe).some((a) => a.method === "PUT")).toBe(false);
     await klicke("Zuordnung speichern");
@@ -208,6 +214,8 @@ describe("Zuordnung der Kürzel", () => {
     waehrung: "EUR",
     isin: PAPIER.isin,
     art: "Common Stock",
+    kuerzel_wie_im_auszug: true,
+    waehrung_wie_im_auszug: true,
   };
   const PROBE = {
     name: "Beispiel AG",
@@ -219,6 +227,8 @@ describe("Zuordnung der Kürzel", () => {
     umrechnung: null,
     andere_isin: false,
     zustimmung_noetig: false,
+    ohne_wechselkurs: null,
+    auffaellig: null,
   };
   const uebernimm = async (treffer: object, mehr: Record<string, unknown> = {}) => {
     const geoeffnet = await oeffne({
@@ -271,6 +281,26 @@ describe("Zuordnung der Kürzel", () => {
       "Kein aktueller Kurs.",
     ],
     ["eine andere ISIN", () => ({ ...PROBE, andere_isin: true }), "eine andere ISIN"],
+    [
+      "kein Wechselkurs",
+      () => ({ ...PROBE, tag: null, kurs: null, ohne_wechselkurs: "Kein Referenzkurs." }),
+      "Kein Referenzkurs. Wechselkurse ansehen und eintragen",
+    ],
+    [
+      "ein auffälliger Kurs",
+      () => ({
+        ...PROBE,
+        auffaellig: {
+          preis: "45",
+          tag: "2025-02-03",
+          art: "verkauf",
+          faktor: "4",
+          kurs_hoeher: false,
+          bereinigt: false,
+        },
+      }),
+      "Der Preis war etwa 4-mal so hoch",
+    ],
   ])("speichert das Kürzel, aber keine Kennung: %s", async (_fall, antwort, grund) => {
     const { attrappe } = await uebernimm(TREFFER, { [`${D}/kursabruf/test`]: antwort() });
     fireEvent.click(haken()!);
@@ -281,6 +311,22 @@ describe("Zuordnung der Kürzel", () => {
     expect(screen.getByRole("button", { name: "WXYZ anders zuordnen" })).toBeTruthy();
   });
 
+  it("lässt bei einer anderen ISIN gleich das Wertpapier ändern", async () => {
+    const pfad = `${D}/wertpapiere/${PAPIER.id}`;
+    const { attrappe } = await uebernimm(TREFFER, {
+      [`${D}/kursabruf/test`]: { ...PROBE, andere_isin: true },
+      [`PUT ${pfad}`]: { gespeichert: true, kennungen: 0, kurse: 0 },
+    });
+    fireEvent.click(haken()!);
+    await klicke("Zuordnung speichern");
+    await klicke("Wertpapier ändern");
+    setze("ISIN", "ZZ00TESTAKT3");
+    await klicke("Speichern");
+    expect(await gesendet(attrappe, pfad)).toMatchObject({ isin: "ZZ00TESTAKT3" });
+    expect(await screen.findByText("Das Wertpapier ist geändert.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("fragt bei fremder Währung vor den ersten Wechselkursen", async () => {
     const umrechnung = {
       kurs: "15",
@@ -288,6 +334,7 @@ describe("Zuordnung der Kürzel", () => {
       referenzkurs: "1.25",
       tag: "2025-06-10",
       vorlaeufig: false,
+      eigener: false,
     };
     const { attrappe, container } = await uebernimm(
       { ...TREFFER, waehrung: "USD" },

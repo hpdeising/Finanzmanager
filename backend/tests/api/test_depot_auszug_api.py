@@ -140,8 +140,8 @@ def test_kuerzel_neu_anlegen_aendern_und_entfernen(client: TestClient) -> None:
     depot = neues_depot(client)
     vorschau = ansehen(client, depot, [KAUF_1, KAUF_2, KAUF_3])
     assert vorschau["kuerzel"] == [
-        {"kuerzel": "ABCD", "wertpapier_id": None, "zeilen": 2},
-        {"kuerzel": "WXYZ", "wertpapier_id": None, "zeilen": 1},
+        {"kuerzel": "ABCD", "wertpapier_id": None, "zeilen": 2, "waehrungen": ["EUR"]},
+        {"kuerzel": "WXYZ", "wertpapier_id": None, "zeilen": 1, "waehrungen": ["USD"]},
     ]
     assert set(staende(vorschau).values()) == {"ohne_wertpapier"}
 

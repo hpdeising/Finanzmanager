@@ -133,7 +133,12 @@ def vorschau_eines_auszugs(
             for art, anzahl in sorted(ergebnis.unbekannt.items())
         ],
         kuerzel=[
-            AuszugskuerzelAusgabe(kuerzel=k.kuerzel, wertpapier_id=k.wertpapier_id, zeilen=k.zeilen)
+            AuszugskuerzelAusgabe(
+                kuerzel=k.kuerzel,
+                wertpapier_id=k.wertpapier_id,
+                zeilen=k.zeilen,
+                waehrungen=list(k.waehrungen),
+            )
             for k in ergebnis.kuerzel
         ],
         bestand=_bestand(ergebnis.bestand),

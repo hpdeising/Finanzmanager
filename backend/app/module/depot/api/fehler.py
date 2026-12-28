@@ -18,7 +18,8 @@ def ohne_zwischenspeicher(antwort: Response) -> None:
 
 @contextmanager
 def fachfehler() -> Generator[None]:
-    """Fachliche Fehler in HTTP-Antworten übersetzen; keine Meldung nennt Namen oder Beträge."""
+    """Fachliche Fehler in HTTP-Antworten übersetzen; Beträge nennt keine Meldung,
+    einen Namen nur die zu einer schon vergebenen ISIN (E-81)."""
     try:
         yield
     except UnbekanntError as fehler:

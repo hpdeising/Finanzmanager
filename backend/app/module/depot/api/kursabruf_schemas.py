@@ -6,11 +6,13 @@ Den API-Schlüssel gibt es nur in der Eingabe; keine Antwort enthält ihn, auch 
 
 import uuid
 from datetime import date, datetime
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.web import Dezimaltext
 from app.module.depot.api.schemas import UmrechnungAusgabe
+from app.module.depot.bestand import Vorgangsart
 from app.module.depot.db import Quellenart
 from app.module.depot.kursabruf.einrichtung import (
     HOECHSTLAENGE_KENNUNG,
@@ -96,8 +98,20 @@ class KursabrufAusgabe(BaseModel):
 
 
 class KurssucheEingabe(_Eingabe):
+    """Die beiden Angaben danach ordnen nur die Treffer (E-81); an die Quelle geht der Begriff."""
+
     begriff: str = Field(
-        min_length=1, max_length=HOECHSTLAENGE_KENNUNG, description="ISIN oder Börsenkürzel."
+        min_length=1, max_length=HOECHSTLAENGE_KENNUNG, description="ISIN, Börsenkürzel oder Name."
+    )
+    auszug_waehrungen: list[Annotated[str, Field(max_length=10)]] = Field(
+        default=[],
+        max_length=20,
+        description="Beim Einlesen eines Auszugs: Währungen, in denen er den Begriff als Kürzel"
+        " führt.",
+    )
+    wertpapier_id: uuid.UUID | None = Field(
+        default=None,
+        description="Beim Zuordnen: Kürzel und Währung stammen aus früheren Auszügen.",
     )
 
 
@@ -108,6 +122,23 @@ class KurstrefferAusgabe(BaseModel):
     waehrung: str | None
     isin: str | None
     art: str | None
+    kuerzel_wie_im_auszug: bool | None = Field(description="Fehlt ohne Angaben aus einem Auszug.")
+    waehrung_wie_im_auszug: bool | None = Field(
+        description="Fehlt ohne Angaben aus einem Auszug und wenn die Quelle keine Währung nennt."
+    )
+
+
+class KursvergleichAusgabe(BaseModel):
+    """Der letzte Kauf oder Verkauf, zu dem der getestete Kurs nicht passt (E-81)."""
+
+    preis: Dezimaltext = Field(
+        description="In Euro je Stück, ohne Gebühr und Steuer, für die Anzeige gerundet."
+    )
+    tag: date
+    art: Vorgangsart
+    faktor: Dezimaltext = Field(description="Ungefähr, der größere Wert durch den kleineren.")
+    kurs_hoeher: bool
+    bereinigt: bool = Field(description="Eine Teilung seit dem Handel ist eingerechnet.")
 
 
 class KurstestEingabe(_Eingabe):
@@ -129,6 +160,13 @@ class KurstestAusgabe(BaseModel):
     zustimmung_noetig: bool = Field(
         description="Vor dem ersten Laden der Wechselkurse muss die Person zustimmen; bis dahin"
         " fehlen Tag und Kurs."
+    )
+    ohne_wechselkurs: str | None = Field(
+        description="Meldung, wenn weder die EZB noch die Person einen Kurs für die Währung nennt;"
+        " dann fehlen Tag und Kurs."
+    )
+    auffaellig: KursvergleichAusgabe | None = Field(
+        description="Nur, wenn der Kurs auffällig vom letzten Kauf oder Verkauf abweicht."
     )
 
 

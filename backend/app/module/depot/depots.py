@@ -8,17 +8,18 @@ nie geändert, sondern storniert und neu erfasst. Alle Funktionen schreiben ohne
 
 import uuid
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import date
 from itertools import repeat
 from typing import Final
 
-from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select, union, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.kern.ledger import storniere
 from app.kern.sicherheit import Person, Schluesselbund
-from app.kern.texte import setze_texte
+from app.kern.texte import NICHT_LESBAR, lies_texte, setze_texte
 from app.kern.zeit import datum_text
 from app.module.depot.angaben import (
     Depotangaben,
@@ -45,6 +46,7 @@ from app.module.depot.db import (
     DepotZeile,
     Kursherkunft,
     KurskennungZeile,
+    KursOffenZeile,
     KursZeile,
     SparplanZeile,
     WertpapierZeile,
@@ -169,23 +171,36 @@ def eigenes_wertpapier(
     return papier
 
 
-def _pruefe_isin_frei(session: Session, papier: WertpapierZeile, isin: str) -> None:
-    doppelt = session.scalar(
-        select(WertpapierZeile.id).where(
+@dataclass(frozen=True, slots=True)
+class Abgerufenes:
+    """Was zur bisherigen ISIN eines Wertpapiers gehört."""
+
+    kennungen: int
+    kurse: int
+    """Tage mit einem Kurs der Quelle, auch neben einem anderen oder noch nicht umgerechnet."""
+
+
+def _pruefe_isin_frei(
+    session: Session, papier: WertpapierZeile, bund: Schluesselbund, isin: str, rat: str
+) -> None:
+    """Die Meldung nennt den Namen des anderen eigenen Wertpapiers (Kap. 5.7, E-81)."""
+    doppelt = session.scalars(
+        select(WertpapierZeile).where(
             WertpapierZeile.eigentuemer_id == papier.eigentuemer_id,
             WertpapierZeile.isin == isin,
             WertpapierZeile.id != papier.id,
         )
-    )
+    ).one_or_none()
     if doppelt is not None:
-        msg = "Ein Wertpapier mit dieser ISIN gibt es schon. Wähle es aus der Liste."
+        name = lies_texte(bund, WERTPAPIER, doppelt)["name"]
+        anderes = "einem anderen Wertpapier" if name is NICHT_LESBAR else f"„{name}“"
+        msg = f"Diese ISIN gehört bei dir schon zu {anderes}. {rat}"
         raise NichtMoeglichError(msg)
 
 
 def _schreibe_wertpapier(
-    session: Session, papier: WertpapierZeile, bund: Schluesselbund, angaben: Wertpapierangaben
+    papier: WertpapierZeile, bund: Schluesselbund, angaben: Wertpapierangaben
 ) -> None:
-    _pruefe_isin_frei(session, papier, angaben.isin)
     papier.isin, papier.art = angaben.isin, angaben.art.value
     setze_texte(bund, WERTPAPIER, papier, {"name": angaben.name})
 
@@ -199,7 +214,8 @@ def lege_wertpapier_an(
     papier = WertpapierZeile(
         id=uuid.uuid4(), haushalt_id=person.haushalt_id, eigentuemer_id=person.benutzer_id
     )
-    _schreibe_wertpapier(session, papier, bund, angaben)
+    _pruefe_isin_frei(session, papier, bund, angaben.isin, "Wähle es aus der Liste.")
+    _schreibe_wertpapier(papier, bund, angaben)
     session.add(papier)
     session.flush()
     return papier.id
@@ -212,16 +228,67 @@ def aendere_wertpapier(
     bund: Schluesselbund,
     wertpapier_id: uuid.UUID,
     angaben: Wertpapierangaben,
-) -> None:
+    abgerufenes_entfernen: bool | None = None,
+) -> Abgerufenes | None:
     """Alle Angaben ersetzen.
+
+    Mit einer neuen ISIN gehören Kennungen und Kurse der Quelle zu einem anderen Papier (Kap. 5.7,
+    E-81). Gibt es welche und fehlt ``abgerufenes_entfernen``, speichert die Funktion nichts und
+    liefert ihre Zahl, sonst ``None``.
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
         NichtMoeglichError: wenn ein anderes Wertpapier die ISIN schon hat.
     """
     papier = eigenes_wertpapier(session, person, wertpapier_id)
-    _schreibe_wertpapier(session, papier, bund, angaben)
+    _pruefe_isin_frei(
+        session,
+        papier,
+        bund,
+        angaben.isin,
+        "Nutze künftig dieses. Vorgänge, die hier stehen, stornierst du und erfasst sie dort neu.",
+    )
+    if angaben.isin != papier.isin:
+        vorhanden = _abgerufenes(session, papier.id)
+        if abgerufenes_entfernen is None and (vorhanden.kennungen or vorhanden.kurse):
+            return vorhanden
+        if abgerufenes_entfernen:
+            _entferne_abgerufenes(session, papier.id)
+    _schreibe_wertpapier(papier, bund, angaben)
     session.flush()
+    return None
+
+
+def _abgerufenes(session: Session, wertpapier_id: uuid.UUID) -> Abgerufenes:
+    tage = union(
+        select(KursZeile.tag).where(
+            KursZeile.wertpapier_id == wertpapier_id,
+            or_(KursZeile.herkunft == Kursherkunft.QUELLE.value, KursZeile.abgerufen.is_not(None)),
+        ),
+        select(KursOffenZeile.tag).where(KursOffenZeile.wertpapier_id == wertpapier_id),
+    ).subquery()
+    kennungen = select(func.count()).where(KurskennungZeile.wertpapier_id == wertpapier_id)
+    return Abgerufenes(
+        session.scalar(kennungen) or 0,
+        session.scalar(select(func.count()).select_from(tage)) or 0,
+    )
+
+
+def _entferne_abgerufenes(session: Session, wertpapier_id: uuid.UUID) -> None:
+    """Kennungen und Kurse der Quelle; Kurse von Hand und aus einer Datei bleiben."""
+    session.execute(
+        delete(KursZeile).where(
+            KursZeile.wertpapier_id == wertpapier_id,
+            KursZeile.herkunft == Kursherkunft.QUELLE.value,
+        )
+    )
+    session.execute(
+        update(KursZeile)
+        .where(KursZeile.wertpapier_id == wertpapier_id, KursZeile.abgerufen.is_not(None))
+        .values(abgerufen=None, vorlaeufig=False, **_umrechnungsspalten(None))
+    )
+    for modell in (KursOffenZeile, KurskennungZeile):
+        session.execute(delete(modell).where(modell.wertpapier_id == wertpapier_id))
 
 
 def loesche_wertpapier(session: Session, *, person: Person, wertpapier_id: uuid.UUID) -> None:
@@ -508,7 +575,7 @@ def speichere_abgerufene(
     E-73, E-75).
 
     Ein Kurs von Hand oder aus einer Datei bleibt; der Kurs der Quelle steht dann daneben. Ersetzt
-    wird nur ein vorläufiger oder vorläufig umgerechneter.
+    wird nur ein vorläufiger, ein vorläufig und ein zu einem eigenen Kurs umgerechneter.
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
@@ -526,7 +593,7 @@ def speichere_abgerufene(
         for tag, kurs in sorted(kurse.items())
     ]
     von_der_quelle = KursZeile.herkunft.is_not_distinct_from(Kursherkunft.QUELLE.value)
-    ersetzbar = or_(KursZeile.vorlaeufig, KursZeile.umrechnung_vorlaeufig)
+    ersetzbar = or_(KursZeile.vorlaeufig, KursZeile.umrechnung_vorlaeufig, KursZeile.eigener_kurs)
     vorlaeufige = {
         zeile.tag: zeile.kurs
         for zeile in session.execute(
@@ -564,6 +631,7 @@ def _umrechnungsspalten(umrechnung: Umrechnung | None) -> dict[str, object]:
         "referenzkurs": None if umrechnung is None else umrechnung.referenzkurs,
         "referenz_tag": None if umrechnung is None else umrechnung.tag,
         "umrechnung_vorlaeufig": umrechnung is not None and umrechnung.vorlaeufig,
+        "eigener_kurs": umrechnung is not None and umrechnung.eigener,
     }
 
 

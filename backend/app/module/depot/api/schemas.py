@@ -41,6 +41,23 @@ class WertpapierEingabe(_Eingabe):
     art: Wertpapierart
 
 
+class WertpapierAenderung(WertpapierEingabe):
+    abgerufenes_entfernen: bool | None = Field(
+        default=None,
+        description="Antwort auf die Frage nach Kennungen und abgerufenen Kursen der bisherigen"
+        " ISIN; Kurse von Hand und aus Dateien bleiben immer.",
+    )
+
+
+class WertpapierGeaendert(BaseModel):
+    """Mit einer neuen ISIN gehören Kennungen und abgerufene Kurse zu einem anderen Papier. Gibt es
+    welche, speichert erst eine Anfrage mit ``abgerufenes_entfernen`` (E-81)."""
+
+    gespeichert: bool
+    kennungen: int = Field(description="Kennungen der bisherigen ISIN; null nach dem Speichern.")
+    kurse: int = Field(description="Abgerufene Kurse der bisherigen ISIN; null nach dem Speichern.")
+
+
 class KursEingabe(_Eingabe):
     tag: date
     kurs: Dezimaltext = Field(description=_KURS)
@@ -52,10 +69,12 @@ class UmrechnungAusgabe(BaseModel):
     kurs: Dezimaltext = Field(description="Kurs laut Quelle, in ihrer Währung.")
     waehrung: str = Field(description="Kürzel laut Quelle; GBX sind britische Pence.")
     referenzkurs: Dezimaltext = Field(
-        description="Euro-Referenzkurs der EZB: Einheiten je Euro, bei GBX des Pfunds."
+        description="Einheiten je Euro, bei GBX des Pfunds: der Euro-Referenzkurs der EZB, sonst"
+        " ein eigener Kurs."
     )
-    tag: date = Field(description="Tag des Referenzkurses.")
+    tag: date = Field(description="Tag des Wechselkurses.")
     vorlaeufig: bool = Field(description="Vom Kurstag oder später gab es noch keinen Referenzkurs.")
+    eigener: bool = Field(description="Umgerechnet zu einem eigenen Kurs, nicht zu dem der EZB.")
 
 
 class KursAusgabe(BaseModel):

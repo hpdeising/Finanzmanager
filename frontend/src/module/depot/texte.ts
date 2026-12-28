@@ -52,9 +52,9 @@ type Umrechnung = Schemas["UmrechnungAusgabe"];
 export const waehrungstext = (waehrung: string) =>
   waehrung.toUpperCase() === "GBX" ? "GBX (Pence)" : waehrung;
 
-/** "141,00 USD, umgerechnet zum EZB-Kurs vom 23.12.2026" (Fachkonzept E-75) */
+/** "141,00 USD, umgerechnet zum EZB-Kurs vom 23.12.2026" (Fachkonzept E-75, E-81) */
 export const umrechnungstext = (u: Umrechnung) =>
-  `${formatiereFremdbetrag(u.kurs, waehrungstext(u.waehrung))}, umgerechnet zum EZB-Kurs vom ${formatiereDatum(u.tag)}`;
+  `${formatiereFremdbetrag(u.kurs, waehrungstext(u.waehrung))}, umgerechnet zu${u.eigener ? " deinem Kurs" : "m EZB-Kurs"} vom ${formatiereDatum(u.tag)}`;
 
 /** Die Umrechnung des geltenden Kurses; gilt ein anderer, gehört sie zu `abweichend`. */
 export const geltendeUmrechnung = (kurs: Kurs): string | null =>
@@ -83,6 +83,40 @@ export const kurshinweise = (kurs: Kurs): string[] => [
       ]
     : []),
 ];
+
+/** Seite mit Kursen der EZB und eigenen Wechselkursen; sie gelten auch im Depot. */
+export const ZU_WECHSELKURSEN = "#/konten/wechselkurse";
+export const WECHSELKURSE_EINTRAGEN = "Wechselkurse ansehen und eintragen";
+
+type Treffer = Schemas["KurstrefferAusgabe"];
+
+/** Wie ein Treffer der Suche zum Auszug passt (Fachkonzept E-81). */
+export function trefferhinweis(treffer: Treffer): string | null {
+  const { kuerzel_wie_im_auszug: kuerzel, waehrung_wie_im_auszug: waehrung } = treffer;
+  if (kuerzel && waehrung) return "Kürzel und Währung wie im Auszug";
+  return waehrung === false ? "Andere Währung als im Auszug" : null;
+}
+
+/** Wonach die Treffer geordnet sind. */
+export const reihenfolge = (treffer: Treffer[]) =>
+  treffer.some((t) => t.kuerzel_wie_im_auszug !== null)
+    ? "Treffer mit Kürzel und Währung wie in deinem Auszug stehen oben"
+    : "Treffer in Euro stehen oben";
+
+type Probe = Schemas["KurstestAusgabe"];
+
+/** Warnung, wenn der getestete Kurs nicht zum letzten Handel passt; sonst null. */
+export function vergleichswarnung({ kurs, tag, auffaellig }: Probe): string | null {
+  if (auffaellig === null || kurs === null || tag === null) return null;
+  const { preis, faktor, kurs_hoeher: hoeher, bereinigt } = auffaellig;
+  const handel = `letzter ${VORGANGSART[auffaellig.art]}`;
+  return [
+    `Der Kurs passt nicht zu deinem letzten Handel: ${hoeher ? "Er ist" : "Der Preis war"} etwa ${formatiereZahl(faktor)}-mal so hoch.`,
+    `Kurs laut Quelle: ${formatiereBetrag(kurs)} vom ${formatiereDatum(tag)}.`,
+    `Dein ${handel}: ${formatiereBetrag(preis)} je Stück am ${formatiereDatum(auffaellig.tag)}${bereinigt ? ", um die Teilung bereinigt" : ""}.`,
+    "Mögliche Gründe: das falsche Papier, ein Hinterlegungsschein (ADR, GDR) statt der Aktie, eine nicht erfasste Teilung oder ein echter Kursverlauf seit dem letzten Handel.",
+  ].join(" ");
+}
 
 export const papiername = (papier: Wertpapier | undefined) => papier?.name ?? NICHT_LESBAR;
 

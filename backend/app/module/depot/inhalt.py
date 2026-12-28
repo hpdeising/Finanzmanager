@@ -341,6 +341,7 @@ def _umrechnung(k: KursZeile) -> Umrechnung | None:
         k.referenzkurs,
         k.referenz_tag,
         k.umrechnung_vorlaeufig,
+        k.eigener_kurs,
     )
 
 

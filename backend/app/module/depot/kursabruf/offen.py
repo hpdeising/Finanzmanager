@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,7 @@ from app.module.depot.depots import KURSE_JE_BEFEHL, eigenes_wertpapier, speiche
 @dataclass(frozen=True, slots=True)
 class OffenerKurs:
     """Kurs der Quelle, der umzurechnen ist. ``gespeichert``: Er zählt schon, aber mit einer
-    vorläufigen Umrechnung."""
+    vorläufigen Umrechnung oder einem eigenen Kurs der Person (``eigener_kurs``, E-81)."""
 
     wertpapier_id: uuid.UUID
     tag: date
@@ -32,6 +32,7 @@ class OffenerKurs:
     waehrung: str
     vorlaeufig: bool
     gespeichert: bool
+    eigener_kurs: bool = False
 
 
 def lege_ab(
@@ -70,12 +71,15 @@ def lege_ab(
 
 
 def umzurechnen(session: Session, wertpapier_ids: Iterable[uuid.UUID]) -> list[OffenerKurs]:
-    """Offene Kurse dieser Wertpapiere und vorläufig umgerechnete, nach Tag. Liegt für einen Tag
-    beides vor, zählt der offene; er ist der neuere."""
+    """Offene Kurse dieser Wertpapiere, vorläufig und zu einem eigenen Kurs umgerechnete, nach
+    Tag. Liegt für einen Tag beides vor, zählt der offene; er ist der neuere."""
     ids = list(wertpapier_ids)
     gefunden: dict[tuple[uuid.UUID, date], OffenerKurs] = {}
     for zeile in session.scalars(
-        select(KursZeile).where(KursZeile.wertpapier_id.in_(ids), KursZeile.umrechnung_vorlaeufig)
+        select(KursZeile).where(
+            KursZeile.wertpapier_id.in_(ids),
+            or_(KursZeile.umrechnung_vorlaeufig, KursZeile.eigener_kurs),
+        )
     ):
         if zeile.quelle_kurs is not None and zeile.quelle_waehrung is not None:
             gefunden[zeile.wertpapier_id, zeile.tag] = OffenerKurs(
@@ -85,6 +89,7 @@ def umzurechnen(session: Session, wertpapier_ids: Iterable[uuid.UUID]) -> list[O
                 zeile.quelle_waehrung,
                 zeile.vorlaeufig,
                 gespeichert=True,
+                eigener_kurs=zeile.eigener_kurs,
             )
     for offen in session.scalars(
         select(KursOffenZeile).where(KursOffenZeile.wertpapier_id.in_(ids))

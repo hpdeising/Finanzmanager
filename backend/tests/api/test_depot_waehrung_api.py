@@ -104,9 +104,11 @@ def mit_dollar(client: TestClient, waehrung: str = "USD") -> str:
 
 
 def umgerechnet(client: TestClient, papier: str) -> list[tuple[Any, ...]]:
-    """Tag und Kurs in Euro, dann Kurs und Währung der Quelle, Referenzkurs, sein Tag, vorläufig."""
-    antwort = client.get(f"{P}/wertpapiere/{papier}/kurse")
-    return [(k["tag"], k["kurs"], *(k["umrechnung"] or {}).values()) for k in antwort.json()]
+    """Tag und Kurs in Euro, dann Kurs und Währung der Quelle, Referenzkurs, sein Tag, vorläufig;
+    alle zum Kurs der EZB."""
+    gelesen = client.get(f"{P}/wertpapiere/{papier}/kurse").json()
+    assert not any(k["umrechnung"] and k["umrechnung"].pop("eigener") for k in gelesen)
+    return [(k["tag"], k["kurs"], *(k["umrechnung"] or {}).values()) for k in gelesen]
 
 
 def ezb_pfade(ezb: Server) -> list[str]:
@@ -147,6 +149,7 @@ def test_vor_der_zustimmung_geht_nichts_zur_ezb(
         "referenzkurs": "1.5",
         "tag": "2025-06-10",
         "vorlaeufig": False,
+        "eigener": False,
     }
     assert ordne_zu(client, papier, waehrung="USD").status_code == 204
     assert client.get(K).json()["papiere"][0]["waehrung"] == "USD"
@@ -278,11 +281,12 @@ def test_waehrung_ohne_referenzkurs(client: TestClient, server: Server, ezb: Ser
     server.antwortet(als_json([TREFFER | {"Currency": "TWD"}]), zeilen(("2025-06-06", 850)))
     ezb.antwortet(ezb_antwort(KURSTAFEL))
     antwort = client.post(f"{K}/test", json={"wertpapier_id": papier, "kennung": KENNUNG})
-    assert antwort.status_code == 502
-    assert "keinen Referenzkurs für Neuer Taiwan-Dollar (TWD)" in antwort.json()["detail"]
+    assert antwort.status_code == 200, antwort.text
+    meldung = antwort.json()["ohne_wechselkurs"]
+    assert "keinen Referenzkurs für Neuer Taiwan-Dollar (TWD)" in meldung
     server.antwortet(zeilen(("2025-06-06", 850)))
     [ergebnis] = rufe_ab(client)["papiere"]
-    assert ergebnis["stand"] == "fehler"
+    assert ergebnis["stand"] == "ohne_wechselkurs"
     assert "Neuer Taiwan-Dollar (TWD)" in ergebnis["meldung"]
     assert kurse(client, papier) == []
     assert len(ezb.anfragen) == 1
