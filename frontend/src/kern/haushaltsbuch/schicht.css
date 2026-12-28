@@ -369,9 +369,11 @@ main.fm-inhalt:focus {
   padding: 0;
 }
 
-/* Ein Widget, das nur einen Satz zeigt, bleibt flach: Titel und Satz in einer Zeile. */
-.fm-widget:has(> .fm-widget__satz),
-.fm-widget__abschnitt:has(> .fm-widget__satz) {
+/* Ein Widget, das nur einen Satz zeigt, bleibt flach: Titel und Satz in einer Zeile. Steht noch
+   etwas anderes darin, etwa eine Tabelle, gilt das nicht; sonst stünde sie neben dem Titel. */
+:is(.fm-widget, .fm-widget__abschnitt):has(> .fm-widget__satz):not(
+    :has(> :not(h2, h3, .fm-widget__satz))
+  ) {
   flex-flow: row wrap;
   align-items: baseline;
   gap: 0 var(--fm-abstand-3);
