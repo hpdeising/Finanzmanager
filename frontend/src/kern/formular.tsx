@@ -177,11 +177,13 @@ export function Haken({
   label,
   wert,
   setWert,
+  gesperrt = false,
 }: {
   id: string;
   label: string;
   wert: boolean;
   setWert: (wert: boolean) => void;
+  gesperrt?: boolean;
 }) {
   return (
     <div className="kern-form-check">
@@ -190,6 +192,7 @@ export function Haken({
         type="checkbox"
         className="kern-form-check__checkbox"
         checked={wert}
+        disabled={gesperrt}
         onChange={(e) => setWert(e.target.checked)}
       />
       <label className="kern-label" htmlFor={id}>

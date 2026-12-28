@@ -63,7 +63,7 @@ class Hinweis:
     """Wie er im Umsatz steht."""
     art: Kontotyp
     waehrung: str | None
-    """``None``, wenn sie nicht dasteht; die Person wählt sie."""
+    """``None``, wenn die andere Seite unbekannt ist; die Person wählt sie."""
     name: str = field(repr=False)
     """Vorschlag für ein neues Konto."""
     bank: str | None = field(default=None, repr=False)
@@ -72,6 +72,10 @@ class Hinweis:
     """Wie die Vorlage dieses Konto in seiner eigenen Datei nennt."""
     eigener_name: str | None = field(default=None, repr=False)
     """Bei ``NAME`` nur der Name, ohne Vorsilbe."""
+    waehrung_vermutet: bool = False
+    """Die Währung ist nur die des Kontos, auf dem der Umsatz steht."""
+    fruehere_kennung: str | None = field(default=None, repr=False)
+    """Darunter stehen Antworten aus der Zeit vor der jetzigen Kennung."""
 
     @property
     def gemeinsam(self) -> str:
@@ -81,6 +85,14 @@ class Hinweis:
 
 def _kennung(*angaben: str | None) -> str:
     return json.dumps(angaben, ensure_ascii=False, separators=(",", ":"))
+
+
+def nennen_dasselbe(eine: str, andere: str) -> bool:
+    """Ob sich zwei Kennungen nur in der Währung des Kontos unterscheiden, auf dem der Umsatz
+    steht. Das gilt nur für Hinweise mit vermuteter Währung."""
+    [teile, weitere] = (json.loads(kennung) for kennung in (eine, andere))
+    stelle = 3  # beim festen Text und beim Namen dieselbe
+    return (teile[:stelle], teile[stelle + 1 :]) == (weitere[:stelle], weitere[stelle + 1 :])
 
 
 class Hinweisgeber:
@@ -104,14 +116,15 @@ class Hinweisgeber:
         iban: str | None,
         waehrung: str,
         vorlagen: Iterable[Auszugsformat] = (),
+        art: Kontotyp = Kontotyp.GIRO,
     ) -> Hinweis | None:
-        """``waehrung`` ist die des Kontos, auf dem der Umsatz steht. Der Zweck zählt nur ohne
-        Gegenüber, etwa wenn ein CSV-Profil dafür keine Spalte nennt. ``vorlagen``: aus welcher der
-        Umsatz stammt; nur deren Vorsilben dürfen vor dem eigenen Namen stehen."""
+        """``waehrung`` und ``art`` sind die des Kontos, auf dem der Umsatz steht. Der Zweck zählt
+        nur ohne Gegenüber, etwa wenn ein CSV-Profil dafür keine Spalte nennt. ``vorlagen``: aus
+        welcher der Umsatz stammt; nur deren Vorsilben dürfen vor dem eigenen Namen stehen."""
         text = gegenueber or zweck
         if not text:
             return None
-        gefunden = gegenkonto(text, waehrung)
+        gefunden = gegenkonto(text, waehrung, art)
         if gefunden is not None:
             vorlage, konto = gefunden
             return Hinweis(
@@ -130,6 +143,10 @@ class Hinweisgeber:
                 name=konto.name,
                 bank=VORLAGEN[vorlage].bank,
                 dateikonto=konto.kennung,
+                waehrung_vermutet=konto.waehrung_vermutet,
+                fruehere_kennung=None
+                if konto.frueher is None
+                else _kennung(Hinweisgrund.TEXT.value, vorlage.value, *konto.frueher, None),
             )
         eigener, vorlage = vergleichbar(text), None
         if gegenueber is None or eigener not in self._namen:
@@ -155,6 +172,7 @@ class Hinweisgeber:
             name=name if waehrung == EURO else f"{name} {waehrung}",
             iban=iban,
             eigener_name=eigener,
+            waehrung_vermutet=True,
         )
 
     def _ohne_vorsilbe(
@@ -196,7 +214,7 @@ class Vorschlag:
     zugeordnet: int
     umgeschichtet: int
     passende_konten: tuple[uuid.UUID, ...] = ()
-    """Eigene Konten derselben vermuteten Art, Bank und Währung."""
+    """Eigene Konten, die es wirklich schon sein können."""
 
 
 def ohne_andere_seite[F: Fund](funde: Iterable[F]) -> list[F]:

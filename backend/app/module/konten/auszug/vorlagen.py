@@ -17,7 +17,7 @@ from app.module.konten.auszug.datei import (
     Kontovorlage,
     lies_ohne_vorlage,
 )
-from app.module.konten.db import Auszugsformat
+from app.module.konten.db import Auszugsformat, Kontotyp
 from app.module.konten.fehler import EingabeUngueltigError
 
 VORLAGEN: Final[Mapping[Auszugsformat, Kontovorlage]] = {Auszugsformat.REVOLUT: revolut.VORLAGE}
@@ -70,10 +70,10 @@ def topfname(texte: tuple[str | None, ...]) -> str | None:
     )
 
 
-def gegenkonto(text: str, waehrung: str) -> tuple[Auszugsformat, Gegenkonto] | None:
+def gegenkonto(text: str, waehrung: str, art: Kontotyp) -> tuple[Auszugsformat, Gegenkonto] | None:
     """Eigenes Konto, das ein fester Text einer der Vorlagen als andere Seite nennt (E-80)."""
     for name, vorlage in VORLAGEN.items():
-        gefunden = vorlage.gegenkonto(text, waehrung)
+        gefunden = vorlage.gegenkonto(text, waehrung, art)
         if gefunden is not None:
             return name, gefunden
     return None

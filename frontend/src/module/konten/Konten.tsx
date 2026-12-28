@@ -293,7 +293,7 @@ export function Konten() {
           )}
           <Gegenseitenvorschlaege stand={gegenseiten} konten={konten} geaendert={lade} />
           <Gegenseitenantworten stand={gegenseiten} konten={konten} geaendert={lade} />
-          {konten.length > 0 && <EigeneNamen stand={gegenseiten} />}
+          {konten.length > 0 && <EigeneNamen namen={gegenseiten.daten?.namen ?? null} geaendert={gegenseiten.lade} />}
         </>
       )}
     </article>

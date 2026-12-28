@@ -13,6 +13,7 @@ import type { Vorschau } from "./auszug";
 import {
   darueber,
   flusstext,
+  unbekannteSeite,
   vermutetesHauptkonto,
   ziele,
   type Antwort,
@@ -271,8 +272,9 @@ function Eintrag({
         {umsatzzahl(v.anzahl)} {zeitraum} · {flusstext(v.fluesse)}
       </p>
       <p className="fm-klein fm-leise">
-        Vermutlich {KONTOTYP[v.art]}
-        {v.waehrung ? ` in ${inWaehrung(v.waehrung)}` : ", die Währung nennt der Text nicht"}
+        {v.waehrung
+          ? `Vermutlich ${KONTOTYP[v.art]} in ${inWaehrung(v.waehrung)}`
+          : unbekannteSeite(v)}
       </p>
       {schonDa.length > 0 && (
         <p className="fm-klein fm-umbruch">

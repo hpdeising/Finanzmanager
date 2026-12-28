@@ -22,6 +22,7 @@ from app.module.konten.hinweise import (
     fasse_zusammen,
     geprueft_name,
     ist_frage,
+    nennen_dasselbe,
     ohne_andere_seite,
 )
 
@@ -74,10 +75,66 @@ def test_umtausch_nennt_die_waehrung_die_man_bekommt() -> None:
     assert rein is not None
     assert (raus.waehrung, raus.name) == ("USD", "Revolut Giro USD")
     # Auf dem Euro-Konto kam das Geld aus einer Währung, die nicht dasteht.
-    assert (rein.waehrung, rein.name) == (None, "Revolut Giro")
+    assert (rein.waehrung, rein.name, rein.dateikonto) == (None, "Weiteres Konto", None)
     in_dollar = finde("Umgetauscht in USD", "USD")
     assert in_dollar is not None
     assert (in_dollar.waehrung, in_dollar.kennung == rein.kennung) == (None, False)
+
+
+@pytest.mark.parametrize("waehrung", ["EUR", "USD"])
+def test_personal_in_der_eigenen_waehrung_nennt_keine_andere_seite(waehrung: str) -> None:
+    raus, rein = (
+        finde(f"To {waehrung} Personal", waehrung),
+        finde(f"von {waehrung} PERSONAL", waehrung),
+    )
+    assert raus is not None
+    assert rein is not None
+    assert (raus.art, raus.waehrung, raus.name, raus.dateikonto, raus.waehrung_vermutet) == (
+        Kontotyp.GIRO,
+        None,
+        "Weiteres Konto",
+        None,
+        False,
+    )
+    assert raus.kennung == rein.kennung
+    andere = "CHF"
+    fremd = finde(f"To {waehrung} Personal", andere)
+    assert fremd is not None
+    assert fremd.dateikonto is not None
+    assert fremd.waehrung == waehrung
+    # Eine Antwort zur anderen Seite des einen sagt nichts über die des anderen. So sah die
+    # gemeinsame Kennung vorher aus; Antworten dazu gelten weiter.
+    assert fremd.kennung != raus.kennung
+    frueher = f'["text","revolut","personal","{waehrung}",null]'
+    assert (raus.fruehere_kennung, fremd.fruehere_kennung) == (frueher, frueher)
+    assert frueher not in (raus.kennung, fremd.kennung)
+
+
+def test_personal_auf_einer_geldanlage_nennt_das_giro() -> None:
+    hinweis = ERIKA.finde("To EUR Personal", None, None, "EUR", (), Kontotyp.SPAREN)
+    assert hinweis is not None
+    assert (hinweis.waehrung, hinweis.name) == ("EUR", "Revolut Giro")
+    assert hinweis.dateikonto is not None
+
+
+def test_dasselbe_bis_auf_die_waehrung_des_umsatzkontos() -> None:
+    def kennung(text: str, waehrung: str, iban: str | None = None) -> str:
+        hinweis = ERIKA.finde(text, None, iban, waehrung)
+        assert hinweis is not None
+        assert hinweis.waehrung_vermutet
+        return hinweis.kennung
+
+    anlage = kennung("Auf Anlagekonto", "EUR")
+    assert nennen_dasselbe(anlage, kennung("Von Anlagekonto", "USD"))
+    assert not nennen_dasselbe(anlage, kennung("To Robo portfolio", "USD"))
+    name = kennung("Erika Muster", "EUR", IBAN)
+    assert nennen_dasselbe(name, kennung("Erika Muster", "USD", IBAN))
+    assert not nennen_dasselbe(name, kennung("Erika Muster", "USD"))
+    assert not nennen_dasselbe(name, anlage)
+    for text in ("USD Geldmarktinvest", "USD Personal", "EUR Personal"):
+        genannt = finde(f"Nach {text}")
+        assert genannt is not None
+        assert not genannt.waehrung_vermutet
 
 
 @pytest.mark.parametrize(

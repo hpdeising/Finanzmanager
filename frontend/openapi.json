@@ -9034,7 +9034,7 @@
             "type": "string"
           },
           "passende_konten": {
-            "description": "Eigene Konten derselben vermuteten Art, Bank und Währung.",
+            "description": "Eigene Konten, die es wirklich schon sein können.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -9069,7 +9069,7 @@
                 "type": "null"
               }
             ],
-            "description": "Fehlt, wenn der Text keine nennt.",
+            "description": "Fehlt, wenn die andere Seite unbekannt ist.",
             "title": "Waehrung"
           },
           "zugeordnet": {
@@ -24008,6 +24008,30 @@
       }
     },
     "/api/konten/gegenseiten/namen": {
+      "get": {
+        "description": "Nur die eigenen Namen, für die Vorschau eines Auszugs.",
+        "operationId": "liste_eigene_namen_api_konten_gegenseiten_namen_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EigenerNameAusgabe"
+                  },
+                  "title": "Response Liste Eigene Namen Api Konten Gegenseiten Namen Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Eigene Namen",
+        "tags": [
+          "konten"
+        ]
+      },
       "post": {
         "description": "„Auf diesen Namen laufen meine Konten“, je Schreibweise einmal.",
         "operationId": "nenne_einen_eigenen_namen_api_konten_gegenseiten_namen_post",

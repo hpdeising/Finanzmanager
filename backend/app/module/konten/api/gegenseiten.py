@@ -27,6 +27,7 @@ from app.module.konten.api.gegenseiten_schemas import (
 )
 from app.module.konten.gegenseiten import (
     beantworte,
+    lies_namen,
     lies_uebersicht,
     loesche_namen,
     nenne_namen,
@@ -70,6 +71,13 @@ def nimm_eine_antwort_zurueck(
     with fachfehler():
         ergebnis = nimm_zurueck(blick.session, person=blick.person, gegenseite_id=gegenseite_id)
     return GegenseiteZurueckgenommen(**asdict(ergebnis))
+
+
+@router.get("/namen")
+def liste_eigene_namen(blick: BlickAbh) -> list[EigenerNameAusgabe]:
+    """Nur die eigenen Namen, für die Vorschau eines Auszugs."""
+    namen = lies_namen(blick.session, blick.person, blick.bund)
+    return [EigenerNameAusgabe(**asdict(n)) for n in namen]
 
 
 @router.post("/namen", status_code=status.HTTP_201_CREATED)

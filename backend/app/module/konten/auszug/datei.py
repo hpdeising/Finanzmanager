@@ -102,12 +102,16 @@ class Gegenkonto:
     schluessel: str
     """Welcher der Texte es war, ohne Vorsilbe und Währung."""
     waehrung: str | None
-    """``None``, wenn der Text die Währung nicht nennt und sie nicht die des Kontos ist."""
+    """``None``, wenn die andere Seite unbekannt ist: Der Text nennt nur das Konto des Umsatzes."""
     art: Kontotyp
     name: str
     """Vorschlag für ein neues Konto."""
     kennung: Kontokennung | None = None
     """Wie die Vorlage dieses Konto in seiner eigenen Datei nennt."""
+    waehrung_vermutet: bool = False
+    """Die Währung steht nicht im Text; es ist die des Kontos, auf dem der Umsatz steht."""
+    frueher: tuple[str, str] | None = None
+    """Schlüssel und Währung, unter denen ältere Antworten zu diesem Text stehen."""
 
 
 class Kontovorlage(Protocol):
@@ -136,9 +140,9 @@ class Kontovorlage(Protocol):
         """Name eines Topfs in Gegenüber oder Verwendungszweck eines Umsatzes."""
         ...
 
-    def gegenkonto(self, text: str, waehrung: str) -> Gegenkonto | None:
-        """Eigenes Konto, das der ganze Text als andere Seite nennt; ``waehrung`` ist die des
-        Kontos, auf dem der Umsatz steht."""
+    def gegenkonto(self, text: str, waehrung: str, art: Kontotyp) -> Gegenkonto | None:
+        """Eigenes Konto, das der ganze Text als andere Seite nennt; ``waehrung`` und ``art`` sind
+        die des Kontos, auf dem der Umsatz steht."""
         ...
 
     @property

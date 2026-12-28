@@ -157,7 +157,15 @@ export function Gegenseitenantworten({
 /** So viele nimmt der Server je Person von Hand an. */
 const HOECHSTENS_NAMEN = 5;
 
-function Namensfeld({ lade }: { lade: () => Promise<void> }) {
+interface Namensangaben {
+  /** Neu laden, was vom Namen abhängt. */
+  geaendert: () => Promise<void> | void;
+  gesperrt?: boolean;
+  /** Ob gerade gespeichert wird; solange darf sich sonst nichts ändern. */
+  setArbeitet?: (arbeitet: boolean) => void;
+}
+
+function Namensfeld({ geaendert, gesperrt = false, setArbeitet }: Namensangaben) {
   const [wert, setWert] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
   const [gespeichert, setGespeichert] = useState(false);
@@ -165,13 +173,15 @@ function Namensfeld({ lade }: { lade: () => Promise<void> }) {
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
     setLaeuft(true);
+    setArbeitet?.(true);
     const { error } = await api.POST("/api/konten/gegenseiten/namen", { body: { name: wert } });
     setLaeuft(false);
+    setArbeitet?.(false);
     setFehler(error ? fehlertext(error) : null);
     setGespeichert(!error);
     if (error) return;
     setWert("");
-    await lade();
+    await geaendert();
   }
   return (
     <form className="kern-stack" onSubmit={(e) => void absenden(e)} aria-label="Eigener Name">
@@ -188,22 +198,28 @@ function Namensfeld({ lade }: { lade: () => Promise<void> }) {
         }}
         maxLength={200}
       />
-      <Absenden laeuft={laeuft}>Name speichern</Absenden>
+      <Absenden laeuft={laeuft || gesperrt}>Name speichern</Absenden>
     </form>
   );
 }
 
 /** Die eigenen Namen von Hand und aus Kontoauszügen, jeder einzeln zu vergessen. */
-export function EigeneNamen({ stand: { daten, lade } }: { stand: Stand }) {
+export function EigeneNamen({
+  namen,
+  ...angaben
+}: Namensangaben & { namen: Schemas["EigenerNameAusgabe"][] | null }) {
+  const { geaendert, gesperrt = false, setArbeitet } = angaben;
   const [fehler, setFehler] = useState<string | null>(null);
-  if (!daten) return null;
-  const vonHand = daten.namen.filter((n) => n.herkunft === "hand").length;
+  if (!namen) return null;
+  const vonHand = namen.filter((n) => n.herkunft === "hand").length;
   async function vergiss(name_id: string) {
+    setArbeitet?.(true);
     const { error } = await api.DELETE("/api/konten/gegenseiten/namen/{name_id}", {
       params: { path: { name_id } },
     });
+    setArbeitet?.(false);
     setFehler(error ? fehlertext(error) : null);
-    if (!error) await lade();
+    if (!error) await geaendert();
   }
   return (
     <details className="fm-aufklapper">
@@ -213,11 +229,11 @@ export function EigeneNamen({ stand: { daten, lade } }: { stand: Stand }) {
       </summary>
       <div className="kern-stack">
         {fehler && <Meldung art="danger">{fehler}</Meldung>}
-        {daten.namen.length > 0 && (
+        {namen.length > 0 && (
           <>
             <p className="kern-body">Diese Namen kennt das Programm:</p>
             <ul className="fm-eintraege fm-eintraege--eng">
-              {daten.namen.map((n) => (
+              {namen.map((n) => (
                 <li className="fm-neben fm-zwischen" key={n.id}>
                   <span className="fm-umbruch">
                     {n.name}
@@ -225,7 +241,7 @@ export function EigeneNamen({ stand: { daten, lade } }: { stand: Stand }) {
                       <span className="fm-klein fm-leise"> aus einem Kontoauszug</span>
                     )}
                   </span>
-                  <Knopf onClick={() => void vergiss(n.id)}>
+                  <Knopf gesperrt={gesperrt} onClick={() => void vergiss(n.id)}>
                     Namen vergessen
                     <span className="kern-sr-only"> „{n.name}“</span>
                   </Knopf>
@@ -235,7 +251,7 @@ export function EigeneNamen({ stand: { daten, lade } }: { stand: Stand }) {
           </>
         )}
         {vonHand < HOECHSTENS_NAMEN ? (
-          <Namensfeld lade={lade} />
+          <Namensfeld {...angaben} />
         ) : (
           <p className="kern-body">
             Mehr als fünf Namen gehen nicht. Vergiss einen, um einen anderen anzugeben.

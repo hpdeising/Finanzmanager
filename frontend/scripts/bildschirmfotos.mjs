@@ -1214,6 +1214,7 @@ const GEGENSEITEN = [
   [-38, "Transfer", "Giro", "Nach CHF Geldmarktinvest", -10000, 0, "CHF"],
   [-30, "Transfer", "Giro", "Von CHF Geldmarktinvest", 5000, 0, "CHF"],
   [-28, "Umtausch", "Giro", "Umgetauscht in GBP", -8000, 0, "CHF"],
+  [-24, "Transfer", "Giro", "To CHF Personal", 4000, 0, "CHF"],
   [-21, "Kartenbezahlung", "Giro", "Bergbahn Beispiel", -4200, 0, "CHF"],
   [-14, "Transfer", "Giro", "Auf Anlagekonto", -2500, 0, "CHF"],
   [-10, "Transfer", "Giro", "To Erika Mustermann", -1500, 0, "CHF"],
@@ -1241,16 +1242,22 @@ async function gegenseitenAblauf(browser) {
         }
         await seite.setViewportSize({ width: groesse.width, height: groesse.height });
       };
-      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
+      await zurVorschau(seite, topfauszug(GEGENSEITEN), "kontoauszug.csv");
+      await abschnitt.waitFor();
+      // Der eigene Name lässt sich schon beim ersten Auszug angeben (E-80).
       await seite.getByText("Eigenen Namen angeben").click();
+      await seite
+        .getByLabel("Auf diesen Namen laufen meine Konten")
+        .fill("Erika Mustermann");
+      await inAllenGroessen("gegenseiten-name");
       for (const name of ["Erika Mustermann", "Erika Maria Mustermann"]) {
         await seite.getByLabel("Auf diesen Namen laufen meine Konten").fill(name);
         await seite.getByRole("button", { name: "Name speichern" }).click();
         await seite.getByRole("button", { name: `Namen vergessen „${name}“` }).waitFor();
       }
-      await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
-      await zurVorschau(seite, topfauszug(GEGENSEITEN), "kontoauszug.csv");
-      await abschnitt.waitFor();
+      await abschnitt.getByText("„To Erika Mustermann“", { exact: false }).first().waitFor();
+      await seite.getByText("Eigenen Namen angeben").click();
       await inAllenGroessen("gegenseiten-vorschau");
       await abschnitt.getByRole("button", { name: /^Konto anlegen: .*Geldmarktinvest/ }).click();
       await dialog.waitFor();
