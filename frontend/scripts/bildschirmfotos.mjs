@@ -615,7 +615,7 @@ async function kontenAblauf(browser) {
     await anmelden(seite);
     await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
     await ruhig(seite);
-    await seite.getByRole("button", { name: "Konto anlegen" }).click();
+    await seite.getByRole("button", { name: "Konto anlegen", exact: true }).click();
     const dialog = seite.locator("dialog[open]");
     await dialog.getByLabel("Name").fill(KONTO.name);
     await dialog.getByLabel(/^Bank/).fill(KONTO.bank);
@@ -682,7 +682,7 @@ async function haushaltsAblauf(browser) {
       await seite.getByText(/^6 Umsätze/).waitFor();
       // Zweites Konto mit dem Gegenstück der Umbuchung.
       await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
-      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      await seite.getByRole("button", { name: "Konto anlegen", exact: true }).click();
       await dialog.getByLabel("Art").selectOption("sparen");
       await dialog.getByLabel("Name").fill("Rücklagen");
       await dialog.getByLabel("Kontostand in Euro").fill("0,00");
@@ -778,7 +778,7 @@ async function vorschauAblauf(browser) {
     if (!angelegt) {
       // Drei Monate Strom auf einem weiteren Konto: Daraus wird ein Vorschlag für einen Posten.
       await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
-      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      await seite.getByRole("button", { name: "Konto anlegen", exact: true }).click();
       await dialog.getByLabel("Name").fill("Nebenkonto");
       await dialog.getByLabel("Kontostand in Euro").fill("300,00");
       await dialog.getByLabel("Stand vom").fill(tagAb(-90));
@@ -891,7 +891,7 @@ async function fremdwaehrungAblauf(browser) {
     };
     if (!angelegt) {
       await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
-      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      await seite.getByRole("button", { name: "Konto anlegen", exact: true }).click();
       await dialog.getByLabel("Währung").selectOption("USD");
       await dialog.getByLabel("Name").fill(REISEKASSE.name);
       await dialog.getByLabel("Ich kenne den Stand nicht").check();
@@ -1797,7 +1797,7 @@ async function vieleUmsaetzeAblauf(browser) {
     const geschlossen = () => dialog.waitFor({ state: "detached" });
     const legeAn = async (art, name) => {
       await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
-      await seite.getByRole("button", { name: "Konto anlegen" }).click();
+      await seite.getByRole("button", { name: "Konto anlegen", exact: true }).click();
       await dialog.getByLabel("Art").selectOption(art);
       await dialog.getByLabel("Name").fill(name);
       await dialog.getByLabel("Kontostand in Euro").fill("500,00");
