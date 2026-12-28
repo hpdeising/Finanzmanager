@@ -369,9 +369,11 @@ main.fm-inhalt:focus {
   padding: 0;
 }
 
-/* Ein Widget, das nur einen Satz zeigt, bleibt flach: Titel und Satz in einer Zeile. */
-.fm-widget:has(> .fm-widget__satz),
-.fm-widget__abschnitt:has(> .fm-widget__satz) {
+/* Ein Widget, das nur einen Satz zeigt, bleibt flach: Titel und Satz in einer Zeile. Steht noch
+   etwas anderes darin, etwa eine Tabelle, gilt das nicht; sonst stünde sie neben dem Titel. */
+:is(.fm-widget, .fm-widget__abschnitt):has(> .fm-widget__satz):not(
+    :has(> :not(h2, h3, .fm-widget__satz))
+  ) {
   flex-flow: row wrap;
   align-items: baseline;
   gap: 0 var(--fm-abstand-3);
@@ -1997,7 +1999,144 @@ a.kern-btn--secondary > .fm-symbol {
 
 /* Auf schmalen Fenstern nur jede dritte Beschriftung, vom Ende her gezählt. */
 @media (max-width: 47.99em) {
-  .fm-verlaufslinie__stellen > span:not(:nth-last-child(3n + 1)) {
+  .fm-verlaufslinie__stellen:not(.fm-depotverlauf__stellen) > span:not(:nth-last-child(3n + 1)) {
+    display: none;
+  }
+}
+
+/* Vermögen in deinen Depots (Fachkonzept Kap. 10, E-83). Kopf, Bild und Zeilen haben ihre Höhe,
+   bevor die Zahlen da sind; so verschiebt sich darunter nichts. Hinweise nehmen dem Diagramm Platz,
+   nicht der Karte. */
+.fm-depotverlauf {
+  color: var(--fm-text);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-4);
+}
+
+.fm-depotverlauf__oben {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--fm-abstand-4);
+}
+
+.fm-depotverlauf__kopf {
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-depotverlauf__wahl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-2);
+}
+
+.fm-inhalt .fm-depotverlauf ul {
+  list-style: none;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-inhalt .fm-depotverlauf .fm-depotverlauf__legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--fm-abstand-5);
+  margin-top: var(--fm-abstand-2);
+}
+
+.fm-depotverlauf__muster {
+  display: inline-block;
+  width: 1.75rem;
+  margin-right: var(--fm-abstand-2);
+  vertical-align: middle;
+  border-top: var(--fm-strich-daten) solid var(--fm-reihe-1);
+}
+
+.fm-depotverlauf__muster--einstand {
+  border-top: var(--fm-strich-daten) dashed var(--fm-linie-stark);
+}
+
+.fm-depotverlauf__bild {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-3);
+  min-height: 34rem;
+}
+
+.fm-depotverlauf__zeichnung {
+  flex: 1;
+  grid-template-rows: minmax(14rem, 1fr) auto;
+}
+
+.fm-depotverlauf__zeichnung > .fm-verlaufslinie__flaeche {
+  height: auto;
+  cursor: crosshair;
+  /* Waagerecht wählt der Finger einen Punkt, senkrecht scrollt er weiter die Seite. */
+  touch-action: pan-y;
+}
+
+/* Die Fläche richtet sich nach der Karte, nie nach dem Bild darin. */
+.fm-depotverlauf__zeichnung > .fm-verlaufslinie__flaeche > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.fm-depotverlauf__zeichnung > .fm-verlaufslinie__flaeche:focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+.fm-depotverlauf__grund {
+  fill: var(--fm-reihe-1);
+  fill-opacity: 0.1;
+}
+
+.fm-verlaufslinie__flaeche .fm-depotverlauf__einstand {
+  stroke: var(--fm-linie-stark);
+  stroke-dasharray: 6 5;
+  stroke-linecap: butt;
+}
+
+/* Ein Punkt ohne Nachbarn: So kurz ist er nur als runder Fleck zu sehen. */
+.fm-verlaufslinie__flaeche .fm-depotverlauf__linie--allein {
+  stroke-width: 0.5rem;
+  stroke-dasharray: none;
+  stroke-linecap: round;
+}
+
+/* So klein wie der Satz, als Ziel trotzdem 24 Pixel hoch. */
+.fm-inhalt .fm-depotverlauf__hinweise .kern-link {
+  font-size: inherit;
+  line-height: 2rem;
+}
+
+.fm-inhalt .fm-depotverlauf .fm-depotverlauf__depots > li {
+  max-width: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--fm-abstand-4);
+  border-top: var(--fm-strich) solid var(--fm-linie);
+}
+
+.fm-depotverlauf__depots > li > .fm-zahl {
+  white-space: nowrap;
+}
+
+/* Schmal: je Reihe eine Zeile in der Legende, mehr Platz für Hinweise und nur jede zweite
+   Beschriftung der Zeitachse. */
+@container kachel (max-width: 44rem) {
+  .fm-inhalt .fm-depotverlauf .fm-depotverlauf__legende {
+    flex-direction: column;
+  }
+
+  .fm-depotverlauf__bild {
+    min-height: 40rem;
+  }
+
+  .fm-depotverlauf__stellen > span:not(:only-child):nth-last-child(even) {
     display: none;
   }
 }

@@ -754,6 +754,8 @@ def stand(person: Person) -> dict[str, Any]:
             person.lies(f"{d}/{x['id']}/auswertung", stichtag=HEUTE.isoformat())
             for x in person.lies(d)
         ],
+        "verlauf": person.lies("/api/depot/dashboard/verlauf"),
+        "widgets": person.lies("/api/dashboard"),
         # Zeigt, welche Zeilen das Programm wiedererkennt und welches Kürzel es kennt (E-74).
         "auszuege": [
             person.tue("POST", f"{d}/{x['id']}/auszug/vorschau", auszug(SPAETER))
@@ -936,6 +938,7 @@ def haushalt() -> None:
     gleich(stand_depot["positionen"][0]["gewinn"], "20.00", "Gewinn im Depot")
     gleich([a["netto"] for a in stand_depot["ausschuettungen"]], ["5.00"], "Ausschüttungen")
     _wertet_depot_aus(ich, f"{d}/depots/{depot}")
+    _zeigt_verlauf(ich)
     # Die Vorschau rechnet Posten und Sparplan: 2000 - 800 - 25, ohne Raten der Akte.
     vorschau = ich.lies("/api/liquiditaet/vorschau")
     voll = [m for m in vorschau["monate"] if m["voll"]]
@@ -988,6 +991,24 @@ def _wertet_depot_aus(ich: Person, depot: str) -> None:
         ("0.42", 41, "1200.00"),
         "Ertrag und Ziel",
     )
+
+
+def _zeigt_verlauf(ich: Person) -> None:
+    """Wertverlauf auf der Übersicht (Fachkonzept E-83): heute dieselbe Summe wie im Vermögen."""
+    gleich(_nennt_verlauf(ich), True, "Widget des Verlaufs")
+    verlauf = ich.lies("/api/depot/dashboard/verlauf")
+    gleich(verlauf["summe"]["kurswert"], lage(ich)["Depot"], "Kurswert im Verlauf")
+    gleich(
+        sum(Decimal(d["kurswert"]) for d in verlauf["je_depot"]),
+        Decimal(verlauf["summe"]["kurswert"]),
+        "Kurswert je Depot im Verlauf",
+    )
+    for linie in verlauf["linien"]:
+        gleich(linie["punkte"][-1]["tag"], HEUTE.isoformat(), "Letzter Punkt im Verlauf")
+
+
+def _nennt_verlauf(person: Person) -> bool:
+    return "depot.verlauf" in [w["kennung"] for w in person.lies("/api/dashboard")]
 
 
 def _liest_aeltere_umsaetze_ein(ich: Person, giro: str) -> None:
@@ -1072,10 +1093,14 @@ def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
         "/api/konten/gegenseiten/namen",
         "/api/forderungen/forderungen",
         "/api/depot/depots",
+        "/api/depot/dashboard/depots",
         "/api/depot/wertpapiere",
         "/api/liquiditaet/posten",
     ):
         gleich(person.lies(pfad), [], f"{pfad} für {person.name}")
+    gleich(_nennt_verlauf(person), False, "Widget des Verlaufs ohne eigenes Depot")
+    verlauf = person.lies("/api/depot/dashboard/verlauf")
+    gleich((verlauf["je_depot"], verlauf["linien"]), ([], []), "Fremder Verlauf")
     gegenseiten = person.lies("/api/konten/gegenseiten")
     gleich([x for liste in gegenseiten.values() for x in liste], [], "Fremde Gegenseiten")
     gleich(person.lies("/api/depot/kursabruf")["eingeschaltet"], False, "Fremder Kursabruf")

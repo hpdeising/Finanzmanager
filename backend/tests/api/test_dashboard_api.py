@@ -15,6 +15,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
 from app.api import erzeuge_app
+from app.kern.austausch import Blick
 from app.kern.dashboard import REGISTER, Bereich, Widget, Widgetregister
 from tests.anmeldung import GUENSTIG, richte_ein
 
@@ -107,6 +108,24 @@ def test_neues_modul_braucht_keine_aenderung_am_kern(
         "kern.sicherung",
     ]
     assert widgets[-2]["modulname"] == "Sparziele"
+
+
+@pytest.mark.parametrize("erscheint", [True, False])
+def test_widget_kann_eine_bedingung_nennen(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, erscheint: bool
+) -> None:
+    """Das Modul entscheidet je Person, ob sein Widget erscheint; der Kern fragt nur (E-83)."""
+    gefragt: list[Blick] = []
+
+    def bedingung(blick: Blick) -> bool:
+        gefragt.append(blick)
+        return erscheint
+
+    register = Widgetregister()
+    register.melde_an(Widget("test.a", "A", "/api/test/a", 1, Bereich.VERLAUF, erscheint=bedingung))
+    monkeypatch.setattr(import_module("app.kern.web.router"), "REGISTER", register)
+    assert [w["kennung"] for w in lies(client, "/api/dashboard")] == ["test.a"] * erscheint
+    assert len(gefragt) == 1
 
 
 def test_restschuld_und_status(client: TestClient) -> None:

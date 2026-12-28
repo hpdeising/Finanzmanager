@@ -71,6 +71,7 @@ def test_module_melden_ihre_router_in_der_bisherigen_reihenfolge_an(client: Test
         "depot.depots",
         "depot.kursabruf",
         "depot.auszuege",
+        "depot.dashboard",
     ]
 
 
