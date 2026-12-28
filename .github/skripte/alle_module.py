@@ -795,6 +795,12 @@ def haushalt() -> None:
         f"{d}/depots/{depot}/sparplaene",
         wertpapier_id=papier, betrag="25.00", rhythmus="monatlich", beginn=beginn,
     )  # fmt: skip
+    # Vier Wochen lang täglich: zwanzig Raten, immer von Montag bis Freitag.
+    ende = (date.fromisoformat(beginn) + timedelta(days=27)).isoformat()
+    ich.lege_an(
+        f"{d}/depots/{depot}/sparplaene",
+        wertpapier_id=papier, betrag="1.00", rhythmus="taeglich", beginn=beginn, ende=ende,
+    )  # fmt: skip
 
     _liest_aeltere_umsaetze_ein(ich, giro)
     # 1000 + 2000 - 800 - 50 - 200 + 100 - 500 + 5 = 1555
@@ -818,8 +824,13 @@ def haushalt() -> None:
     gleich(stand_depot["positionen"][0]["gewinn"], "20.00", "Gewinn im Depot")
     gleich([a["netto"] for a in stand_depot["ausschuettungen"]], ["5.00"], "Ausschüttungen")
     # Die Vorschau rechnet Posten und Sparplan: 2000 - 800 - 25, ohne Raten der Akte.
-    voll = [m for m in ich.lies("/api/liquiditaet/vorschau")["monate"] if m["voll"]]
+    vorschau = ich.lies("/api/liquiditaet/vorschau")
+    voll = [m for m in vorschau["monate"] if m["voll"]]
     gleich({m["ueberschuss"] for m in voll[1:3]}, {"1175.00"}, "Vorschau")
+    raten = [
+        (s["anzahl"], s["betrag"]) for s in vorschau["schritte"] if "Sparplan" in s["herkunft"]
+    ]
+    gleich(raten[:2], [(21, "45.00"), (1, "25.00")], "Raten der Sparpläne")
     gleich(ich.lies(f"{k}/vorschlaege"), [], "Offene Vorschläge")
     aus_auszug = _lies_auszug_ein(ich)
     _rufe_dollarkurs_ab(ich, aus_auszug["auszugspapier"])

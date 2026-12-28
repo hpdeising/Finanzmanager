@@ -7,7 +7,7 @@ import { heute } from "../../kern/datum";
 import { Absenden, Auswahl, paare, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe, zahlAusEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import { RHYTHMUS, type Rhythmus } from "../../kern/rhythmus";
+import { folgetage, RHYTHMUS, type Rhythmus } from "../../kern/rhythmus";
 import { useSenden } from "../../kern/senden";
 import {
   LAENGE,
@@ -238,6 +238,7 @@ export function SparplanFormular({
   const [beginn, setBeginn] = useState(plan?.beginn ?? heute());
   const [ende, setEnde] = useState(plan?.ende ?? "");
   const { fehler, setFehler, laeuft, sende } = useSenden(fertig);
+  const danach = folgetage(rhythmus);
   return (
     <form
       className="kern-stack"
@@ -276,7 +277,14 @@ export function SparplanFormular({
         wert={rhythmus}
         setWert={setRhythmus}
       />
-      <Textfeld id="s-beginn" label="Erste Rate am" type="date" wert={beginn} setWert={setBeginn} />
+      <Textfeld
+        id="s-beginn"
+        label="Erste Rate am"
+        {...(danach ? { hinweis: danach } : {})}
+        type="date"
+        wert={beginn}
+        setWert={setBeginn}
+      />
       <Textfeld
         id="s-ende"
         label="Letzte Rate spätestens am"

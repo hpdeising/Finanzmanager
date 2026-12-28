@@ -50,6 +50,7 @@ from app.module.liquiditaet.rechnung import (
     lies_einstellung,
     setze_einstellung,
 )
+from app.module.liquiditaet.vorschau import fasse_zusammen
 from app.module.liquiditaet.vorschlaege import postenvorschlaege
 
 router = APIRouter(prefix="/api/liquiditaet", tags=["liquiditaet"])
@@ -246,14 +247,16 @@ def _ausgabe(e: Ergebnis) -> VorschauAusgabe:
         ],
         schritte=[
             SchrittAusgabe(
-                tag=s.zahlung.tag,
-                richtung=s.zahlung.richtung,
-                betrag=s.zahlung.betrag,
-                herkunft=s.zahlung.herkunft,
-                quelle=None if s.zahlung.quelle is None else namen[s.zahlung.quelle],
-                stand=s.stand,
+                von=z.von,
+                bis=z.bis,
+                anzahl=z.anzahl,
+                richtung=z.richtung,
+                betrag=z.summe,
+                herkunft=z.herkunft,
+                quelle=None if z.quelle is None else namen[z.quelle],
+                stand=z.stand,
             )
-            for s in v.schritte
+            for z in fasse_zusammen(v.schritte)
         ],
         hinweis=e.hinweis,
         doppelungen=[

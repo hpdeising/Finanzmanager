@@ -98,7 +98,7 @@ def mit_posten(instanz: Instanz) -> uuid.UUID:
                 "Miete Musterweg",
                 Postenrichtung.AUSGABE,
                 Decimal("650.25"),
-                Rhythmus.MONATLICH,
+                Rhythmus.WOECHENTLICH,
                 date(2026, 1, 1),
             ),
         )
@@ -121,10 +121,11 @@ def test_posten_kommt_mit_zurueck_und_ist_in_der_stichprobe(instanz: Instanz) ->
             person=person(session, instanz.benutzer_id),
             bund=schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek),
         )
-        assert (zeile.id, zeile.bezeichnung, zeile.betrag) == (
+        assert (zeile.id, zeile.bezeichnung, zeile.betrag, zeile.rhythmus) == (
             posten_id,
             "Miete Musterweg",
             Decimal("650.25"),
+            Rhythmus.WOECHENTLICH,
         )
         session.execute(update(Liquiditaetsposten).values(bezeichnung=b"\x00" * 40))
         session.commit()

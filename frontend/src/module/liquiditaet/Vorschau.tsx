@@ -319,9 +319,13 @@ function Rechenweg({ v }: { v: Ergebnis }) {
           alles, was in den zwölf vollen Monaten kommt, minus alles, was geht, geteilt durch zwölf;
           der Rest des laufenden Monats zählt dafür nicht mit.
         </p>
+        <p className="kern-body">
+          Kommt eine Zahlung in einem Monat mehrmals vor, steht sie in einer Zeile mit Anzahl und
+          Summe. Der Stand gilt nach der letzten; dazwischen können andere Zahlungen liegen.
+        </p>
         <div className="kern-table-responsive">
           <table className="kern-table kern-table--small">
-            <caption className="kern-sr-only">Jede Zahlung mit dem Stand danach</caption>
+            <caption className="kern-sr-only">Zahlungen mit dem Stand danach</caption>
             <thead className="kern-table__header">
               <tr>
                 <th scope="col">Tag</th>
@@ -343,9 +347,13 @@ function Rechenweg({ v }: { v: Ergebnis }) {
               </tr>
               {v.schritte.map((s, i) => (
                 <tr key={i}>
-                  <td className="kern-table__cell">{formatiereDatum(s.tag)}</td>
+                  <td className="kern-table__cell">
+                    {s.von !== s.bis && `${formatiereDatum(s.von)} bis `}
+                    {formatiereDatum(s.bis)}
+                  </td>
                   <td className="kern-table__cell">
                     {s.herkunft}
+                    {s.anzahl > 1 && `, ${s.anzahl}-mal`}
                     {s.quelle && <span className="fm-klein fm-leise"> ({s.quelle})</span>}
                   </td>
                   <td className={ZAHL}>

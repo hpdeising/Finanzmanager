@@ -8,7 +8,7 @@ import pytest
 
 from app.kern.rhythmus import Rhythmus, faelligkeiten
 from app.module.liquiditaet.db import Postenrichtung
-from app.module.liquiditaet.vorschau import Vorschau, Zahlung, rechne, zeitraum
+from app.module.liquiditaet.vorschau import Vorschau, Zahlung, fasse_zusammen, rechne, zeitraum
 
 EIN, AUS = Postenrichtung.EINNAHME, Postenrichtung.AUSGABE
 STICHTAG = date(2027, 1, 20)
@@ -162,3 +162,34 @@ def test_durchschnitt_nur_aus_vollen_monaten_einmal_gerundet() -> None:
 def test_zahlung_ausserhalb_des_zeitraums_ist_ein_fehler() -> None:
     with pytest.raises(ValueError, match="außerhalb"):
         vorschau(zahlung(STICHTAG, "1"))
+
+
+def test_rechenweg_fasst_gleiche_herkunft_je_monat_zusammen() -> None:
+    def plan(tag: date, betrag: str = "5") -> Zahlung:
+        return Zahlung(tag, Decimal(betrag), AUS, "Sparplan", "depot.sparplan")
+
+    tage = [date(2027, 1, 29), date(2027, 2, 1), date(2027, 2, 2), date(2027, 2, 3)]
+    ergebnis = vorschau(
+        *(plan(tag) for tag in tage),
+        zahlung(date(2027, 2, 2), "40", EIN),
+        Zahlung(date(2027, 2, 2), Decimal(1), AUS, "Sparplan"),  # eigener Posten, gleicher Name
+    )
+    assert len(ergebnis.schritte) == 6
+    zeilen = [
+        (z.von.isoformat(), z.bis.isoformat(), z.anzahl, z.summe, z.quelle, z.stand)
+        for z in fasse_zusammen(ergebnis.schritte)
+    ]
+    assert zeilen == [
+        ("2027-01-29", "2027-01-29", 1, Decimal(5), "depot.sparplan", Decimal(95)),
+        ("2027-02-02", "2027-02-02", 1, Decimal(1), None, Decimal(84)),
+        ("2027-02-02", "2027-02-02", 1, Decimal(40), None, Decimal(124)),
+        ("2027-02-01", "2027-02-03", 3, Decimal(15), "depot.sparplan", Decimal(119)),
+    ]
+
+
+def test_niedrigster_stand_innerhalb_einer_zusammengefassten_zeile() -> None:
+    """Gerechnet wird Tag für Tag, auch wenn der Rechenweg die Raten in einer Zeile nennt."""
+    raten = [zahlung(date(2027, 2, t), "50") for t in (1, 2, 3, 4)]
+    ergebnis = vorschau(*raten, zahlung(date(2027, 2, 3), "500", EIN))
+    assert (ergebnis.niedrigster, ergebnis.niedrigster_am) == (Decimal(-50), date(2027, 2, 3))
+    assert [z.stand for z in fasse_zusammen(ergebnis.schritte)] == [Decimal(450), Decimal(400)]
