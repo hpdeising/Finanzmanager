@@ -109,6 +109,31 @@ def erkenne(daten: Dateiinhalt) -> Auszugsvorlage | None:
     return next((name for name, vorlage in VORLAGEN.items() if vorlage.passt(daten)), None)
 
 
+def vorgaenge_der_datei(
+    daten: Dateiinhalt, vorlage: Auszugsvorlage, kuerzel: str
+) -> tuple[Vorgang, ...]:
+    """Was die lesbaren Zeilen zu einem Kürzel ergäben, in ihrer Reihenfolge und in Euro (E-81).
+
+    Raises:
+        ImportUngueltigError: wenn die Datei nicht zur Vorlage passt.
+    """
+    zeilen, _ = _pruefe_zeilen(
+        z for z in VORLAGEN[vorlage].lies(daten).zeilen if z.kuerzel == kuerzel
+    )
+    return tuple(
+        Vorgang(
+            uuid.uuid4(),
+            z.art,
+            z.tag,
+            laufnummer,
+            stueck=z.stueck or NULL,
+            betrag=z.betrag,
+            gebuehr=z.gebuehr,
+        )
+        for laufnummer, z in enumerate(zeilen, start=1)
+    )
+
+
 def _dublettenschluessel(
     papier: uuid.UUID | None, tag: date, art: Vorgangsart, stueck: Decimal | None, fluss: Decimal
 ) -> tuple[object, ...]:

@@ -5,8 +5,9 @@ Anbieter und EZB sind nachgestellte Server auf diesem Rechner; kein Test ruft ec
 Wertpapiere, Kennungen, Kurse und Wechselkurse sind erfunden.
 """
 
+import base64
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -32,7 +33,16 @@ from tests.api.test_depot_api import (
     sende,
     setze_kurs,
 )
-from tests.api.test_depot_auszug_api import KAUF_1, KAUF_2, ansehen, neue, uebernimm
+from tests.api.test_depot_auszug_api import (
+    DIVIDENDE,
+    KAUF_1,
+    KAUF_2,
+    KAUF_3,
+    ansehen,
+    datei,
+    neue,
+    uebernimm,
+)
 from tests.api.test_depot_auszug_api import ordne_zu as ordne_kuerzel_zu
 from tests.api.test_depot_kursabruf_api import (
     HEUTE,
@@ -165,7 +175,131 @@ def test_verglichen_wird_in_euro(client: TestClient, server: Server, ezb: Server
         zeilen(("2025-06-06", 38)),
     )
     assert probiere(client, papier)["auffaellig"] is None
-    assert probiere(client, papier)["auffaellig"]["faktor"] == "3.04"
+    assert probiere(client, papier)["auffaellig"]["faktor"] == "3"
+
+
+# --- Vergleich beim Einlesen eines Auszugs ------------------------------------------------------
+
+
+def _probiere_mit_auszug(
+    client: TestClient, papier: str, kuerzel: str, auszug: Sequence[str]
+) -> Any:
+    eingabe = {"wertpapier_id": papier, "kennung": KENNUNG}
+    antwort = client.post(
+        f"{K}/test", json=eingabe | {"auszug": datei(auszug) | {"kuerzel": kuerzel}}
+    )
+    assert antwort.status_code == 200, antwort.text
+    return antwort.json()["auffaellig"]
+
+
+@pytest.fixture
+def erster_auszug(client: TestClient, server: Server) -> str:
+    """Ein Wertpapier ohne jeden Vorgang; die Quelle nennt seine Kurse in Euro."""
+    papier = neues_papier(client)
+    schalte_ein(client)
+    server.antwortet(als_json([EURO_TREFFER]))
+    _suche(client, begriff=WELT)
+    return papier
+
+
+def test_erster_auszug_in_euro(client: TestClient, server: Server, erster_auszug: str) -> None:
+    """Im Depot steht noch nichts; der jüngste Kauf der Datei lag bei 10,00 €."""
+    server.antwortet(*[zeilen(("2025-06-10", kurs)) for kurs in (29.99, 100.4, 100.4)])
+    assert _probiere_mit_auszug(client, erster_auszug, "ABCD", [KAUF_1, KAUF_3]) is None
+    assert _probiere_mit_auszug(client, erster_auszug, "ABCD", [KAUF_3, KAUF_1]) == {
+        "preis": "10",
+        "tag": "2025-03-04",
+        "art": "kauf",
+        "faktor": "10",
+        "kurs_hoeher": True,
+        "bereinigt": False,
+    }
+    # Ohne den Auszug gibt es nichts zu vergleichen.
+    assert probiere(client, erster_auszug)["auffaellig"] is None
+
+
+def test_erster_auszug_in_fremder_waehrung(
+    client: TestClient, server: Server, erster_auszug: str
+) -> None:
+    """5,50 Dollar sind zum Kurs der Zeile 5,00 €, für 0,2 Stück also 25,00 € je Stück."""
+    dollar = KAUF_2.replace("USD 25.00,USD 6.10", "USD 27.50,USD 5.50")
+    server.antwortet(*[zeilen(("2025-06-10", kurs)) for kurs in (74.99, 75)])
+    assert _probiere_mit_auszug(client, erster_auszug, "WXYZ", [KAUF_1, dollar]) is None
+    auffaellig = _probiere_mit_auszug(client, erster_auszug, "WXYZ", [KAUF_1, dollar])
+    assert (auffaellig["preis"], auffaellig["faktor"]) == ("25", "3")
+
+
+@pytest.mark.parametrize(
+    "auszug",
+    [
+        [KAUF_1, DIVIDENDE],
+        [KAUF_1, KAUF_2.removesuffix("1.1000")],
+        [KAUF_1],
+    ],
+    ids=["nur_ausschuettungen", "ohne_wechselkurs", "nur_andere_kuerzel"],
+)
+def test_ohne_handel_im_auszug_kein_vergleich(
+    client: TestClient, server: Server, erster_auszug: str, auszug: list[str]
+) -> None:
+    server.antwortet(zeilen(("2025-06-10", 5_000)))
+    assert _probiere_mit_auszug(client, erster_auszug, "WXYZ", auszug) is None
+
+
+def test_juengster_handel_aus_datei_und_depot(client: TestClient, server: Server) -> None:
+    """Depot: 3. Februar zu 10,00 €. Datei: davor oder danach zu 100,00 €."""
+    papier = mit_bestand(client)
+    schalte_ein(client)
+    server.antwortet(als_json([EURO_TREFFER]), *[zeilen(("2025-06-10", 100))] * 4)
+    teuer = "{}T09:15:00Z,ABCD,BUY - MARKET,1,EUR 100.00,EUR 100.00,EUR,1.0000"
+
+    def vergleich(tag: str) -> Any:
+        return _probiere_mit_auszug(client, papier, "ABCD", [teuer.format(tag)])
+
+    assert vergleich("2025-02-02")["preis"] == "10"
+    assert vergleich("2025-02-03")["preis"] == "10"  # Am selben Tag geht das Depot vor.
+    assert vergleich("2025-02-04") is None
+    # Ohne den Auszug zählt wieder nur das Depot: Gespeichert ist von der Datei nichts.
+    assert probiere(client, papier)["auffaellig"]["preis"] == "10"
+
+
+def test_schon_uebernommene_zeilen_zaehlen_nach_neuer_zuordnung(
+    client: TestClient, server: Server, erster_auszug: str
+) -> None:
+    """Das Kürzel stand erst beim falschen Papier; der Vergleich mit dem neuen gilt trotzdem."""
+    depot, falsches = neues_depot(client), neues_papier(client, AKTIE, "Test AG", "aktie")
+    ordne_kuerzel_zu(client, "ABCD", falsches)
+    assert uebernimm(client, depot, [KAUF_1], [2]).status_code == 201
+    server.antwortet(zeilen(("2025-06-10", 30)))
+    assert _probiere_mit_auszug(client, erster_auszug, "ABCD", [KAUF_1])["preis"] == "10"
+
+
+def test_unlesbarer_auszug_fragt_die_quelle_nicht(
+    client: TestClient, server: Server, erster_auszug: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    grund = {"wertpapier_id": erster_auszug, "kennung": KENNUNG}
+    auszug = datei([KAUF_1]) | {"kuerzel": "ABCD"}
+    kaputt = base64.b64encode(b"Datum;ISIN\nGEHEIM;ABCD\n").decode()
+    vorher = len(server.anfragen)
+    with caplog.at_level(logging.DEBUG):
+        antwort = client.post(f"{K}/test", json=grund | {"auszug": auszug | {"datei": kaputt}})
+        ohne_kuerzel = client.post(f"{K}/test", json=grund | {"auszug": auszug | {"kuerzel": ""}})
+    assert (antwort.status_code, ohne_kuerzel.status_code) == (422, 422)
+    assert len(server.anfragen) == vorher
+    for text in (caplog.text, antwort.text, ohne_kuerzel.text):
+        assert "GEHEIM" not in text
+        assert kaputt not in text
+        assert auszug["datei"] not in text
+
+
+def test_auszug_geht_nicht_an_die_quelle(
+    client: TestClient, server: Server, erster_auszug: str
+) -> None:
+    server.antwortet(zeilen(("2025-06-10", 30)))
+    vorher = len(server.anfragen)
+    _probiere_mit_auszug(client, erster_auszug, "ABCD", [KAUF_1])
+    [anfrage] = server.anfragen[vorher:]
+    assert not anfrage.koerper
+    assert "ABCD" not in anfrage.pfad
 
 
 @pytest.fixture

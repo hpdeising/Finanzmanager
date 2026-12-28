@@ -1824,6 +1824,48 @@
         "title": "AuszugErkennen",
         "type": "object"
       },
+      "AuszugMitKuerzel": {
+        "additionalProperties": false,
+        "description": "Die Zeilen eines Kürzels, etwa für den Vergleich beim Testen einer Kennung (E-81).",
+        "properties": {
+          "blatt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blatt einer Excel-Datei; ohne Angabe das einzige mit passenden Überschriften.",
+            "title": "Blatt"
+          },
+          "datei": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Inhalt des Auszugs.",
+            "format": "base64",
+            "title": "Datei",
+            "type": "string"
+          },
+          "kuerzel": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Kuerzel",
+            "type": "string"
+          },
+          "vorlage": {
+            "$ref": "#/components/schemas/Auszugsvorlage"
+          }
+        },
+        "required": [
+          "datei",
+          "vorlage",
+          "kuerzel"
+        ],
+        "title": "AuszugMitKuerzel",
+        "type": "object"
+      },
       "AuszugVorschau": {
         "properties": {
           "bestand": {
@@ -11675,6 +11717,17 @@
       "KurstestEingabe": {
         "additionalProperties": false,
         "properties": {
+          "auszug": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuszugMitKuerzel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der Auszug, der gerade eingelesen wird: Seine Käufe und Verkäufe zählen beim Vergleich mit. Die Quelle bekommt davon nichts."
+          },
           "kennung": {
             "anyOf": [
               {
@@ -11810,7 +11863,7 @@
             "type": "boolean"
           },
           "faktor": {
-            "description": "Ungefähr, der größere Wert durch den kleineren.",
+            "description": "Der größere Wert durch den kleineren, für die Anzeige gerundet: ab zehn ganz, darunter mit höchstens einer Nachkommastelle.",
             "examples": [
               "125.30"
             ],
@@ -20727,7 +20780,7 @@
     },
     "/api/depot/kursabruf/test": {
       "post": {
-        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird davon nichts.\n\nNach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer. Einen\nKurs in fremder Währung gibt es erst, wenn die Person dem Laden der Wechselkurse zugestimmt hat.\nWeicht der Kurs auffällig vom letzten Kauf oder Verkauf ab, steht das dabei (E-81).",
+        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird davon nichts.\n\nNach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer. Einen\nKurs in fremder Währung gibt es erst, wenn die Person dem Laden der Wechselkurse zugestimmt hat.\nWeicht der Kurs auffällig vom letzten Kauf oder Verkauf ab, steht das dabei (E-81); mit\n``auszug`` zählen die Zeilen der Datei mit. Lässt sie sich nicht lesen, wird nichts abgefragt.",
         "operationId": "teste_kurs_api_depot_kursabruf_test_post",
         "requestBody": {
           "content": {

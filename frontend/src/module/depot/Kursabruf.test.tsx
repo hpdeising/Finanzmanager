@@ -223,7 +223,7 @@ describe("Falsches Wertpapier", () => {
     preis: "10",
     tag: "2025-02-03",
     art: "kauf",
-    faktor: "10.46",
+    faktor: "3.5",
     kurs_hoeher: true,
     bereinigt: true,
   };
@@ -243,7 +243,7 @@ describe("Falsches Wertpapier", () => {
     const warnung = (await screen.findByText(/^Der Kurs passt nicht zu deinem letzten Handel/))
       .textContent;
     for (const teil of [
-      "etwa 10,46-mal so hoch",
+      "etwa 3,5-mal so hoch",
       "104,56\u00a0€ vom 10.06.2025",
       "Dein letzter Kauf: 10,00\u00a0€ je Stück am 03.02.2025, um die Teilung bereinigt",
       "das falsche Papier, ein Hinterlegungsschein (ADR, GDR) statt der Aktie",

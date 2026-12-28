@@ -465,7 +465,12 @@ def _erkennt_falsches_papier(person: Person, papier: str) -> None:
     with kursanbieter({HEUTE.isoformat(): "43.20"}, AUSZUGS_ISIN, "USD") as adresse:
         schalte_kursabruf_ein(person, adresse)
         auffaellig = person.tue("POST", test, probe)["auffaellig"]
+        # Ein neuerer Kauf, der erst in der Datei steht, zählt beim Einlesen schon mit.
+        spaeter = f"{HEUTE}T09:15:00Z,{KUERZEL},BUY - MARKET,1,EUR 30.00,EUR 30.00,EUR,1.0000"
+        im_auszug = {**auszug(spaeter), "kuerzel": KUERZEL}
+        mit_datei = person.tue("POST", test, {**probe, "auszug": im_auszug})["auffaellig"]
     gleich((auffaellig["preis"], auffaellig["faktor"]), ("12", "3"), "Auffälliger Kurs")
+    gleich(mit_datei, None, "Vergleich mit dem Kauf aus dem Auszug")
     eigener = {"waehrung": "KWD", "tag": TAG, "kurs": "0.3215"}
     person.tue("POST", "/api/wechselkurse/eigene", eigener)
     with kursanbieter({HEUTE.isoformat(): "6.43"}, AUSZUGS_ISIN, "KWD") as adresse:

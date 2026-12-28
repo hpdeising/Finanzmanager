@@ -125,6 +125,7 @@ export function Auszug({
       <Auszugskuerzel
         kuerzel={vorschau.kuerzel}
         vorlage={vorlage}
+        datei={inhalt}
         papiere={papiere}
         kursabruf={kursabruf}
         laeuft={laeuft}

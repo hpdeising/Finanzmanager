@@ -15,7 +15,7 @@ from typing import Final
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.kern.geld import multipliziere, runde_auf_cent, runde_stueck, teile
+from app.kern.geld import multipliziere, runde_auf_cent, runde_stueck, runde_ungefaehr, teile
 from app.kern.sicherheit import Person, Schluesselbund
 from app.module.depot.bestand import Vorgang, Vorgangsart
 from app.module.depot.db import DepotVorgang, DepotZeile
@@ -74,7 +74,7 @@ def vergleiche(
         preis=runde_auf_cent(preis) if preis >= 1 else runde_stueck(preis),
         tag=letzter.tag,
         art=letzter.art,
-        faktor=runde_auf_cent(teile(groesser, kleiner)),
+        faktor=runde_ungefaehr(teile(groesser, kleiner)),
         kurs_hoeher=wert > betrag,
         bereinigt=bereinigt,
     )
@@ -109,8 +109,12 @@ def pruefe(
     wertpapier_id: uuid.UUID,
     kurs: Decimal,
     kurstag: date,
+    datei: Sequence[Vorgang] = (),
 ) -> Auffaelligkeit | None:
     """Wie ``vergleiche``, mit den geltenden Vorgängen aus allen eigenen Depots.
+
+    ``datei`` enthält dazu die Zeilen eines Auszugs, der gerade eingelesen wird; am selben Tag geht
+    das Depot vor.
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
@@ -128,9 +132,9 @@ def pruefe(
         .order_by(DepotZeile.angelegt_am, DepotZeile.id)
     ):
         zeilen.setdefault(zeile.depot_id, []).append(zeile)
-    depots: list[list[Vorgang]] = []
+    reihen: list[Sequence[Vorgang]] = [datei]
     for vorgaenge in zeilen.values():
         # Die Reihenfolge am Tag ergibt sich aus allen Vorgängen des Depots (E-74).
         paare = zip(vorgaenge, als_vorgaenge(bund, vorgaenge), strict=True)
-        depots.append([v for zeile, v in paare if zeile.wertpapier_id == papier.id])
-    return vergleiche(depots, kurs, kurstag)
+        reihen.append([v for zeile, v in paare if zeile.wertpapier_id == papier.id])
+    return vergleiche(reihen, kurs, kurstag)
