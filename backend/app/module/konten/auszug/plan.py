@@ -13,6 +13,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import partial
 from types import MappingProxyType
 from typing import Final
 
@@ -76,9 +77,11 @@ from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError
 from app.module.konten.gegenseiten import (
     Gegenseitenwahl,
     Gespeichert,
+    herkunft_aus,
     hinweisgeber,
     lade_antworten,
     paare_mit_ziel,
+    passende_konten,
     seiten_an,
     suche,
 )
@@ -935,13 +938,26 @@ class _Planung:
         """Zeilen der Datei mit einem Hinweis nach ihrer Nummer, deren andere Seite nicht auch in
         der Datei steht."""
         verbunden = {s.platz for p in paare for s in (p.abgang, p.zugang)}
+        dateiformat = self._datei.format
+        vorlagen_je_konto = self._bestand.vorlagen_je_konto()
         for plan in plaene:
+            vorlagen = (
+                (dateiformat,)
+                if self._datei.mit_vorlage
+                else herkunft_aus(None, dateiformat.value, vorlagen_je_konto.get(plan.ort, ()))
+                if isinstance(plan.ort, uuid.UUID)
+                else ()
+            )
             for z in plan.zeilen:
                 if not _zaehlt(z) or z.zeile.nummer in verbunden:
                     continue
                 angaben, waehrung = z.zeile.angaben, plan.erkannt.waehrung
                 hinweis = geber.finde(
-                    angaben.gegenueber, angaben.verwendungszweck, angaben.gegen_iban, waehrung
+                    angaben.gegenueber,
+                    angaben.verwendungszweck,
+                    angaben.gegen_iban,
+                    waehrung,
+                    vorlagen,
                 )
                 if hinweis is not None:
                     yield (
@@ -998,7 +1014,9 @@ class _Planung:
         ziele = self._ziele()
         return Gegenseitenplan(
             vorschlaege=fasse_zusammen(
-                [*offen.values(), *(g.fund for g in gespeicherte)], self._oberstes
+                [*offen.values(), *(g.fund for g in gespeicherte)],
+                self._oberstes,
+                partial(passende_konten, self._bestand),
             ),
             gespeicherte=tuple(gespeicherte),
             neue={

@@ -110,6 +110,9 @@ class GegenseitenvorschlagAusgabe(BaseModel):
     hauptkonto_nummer: int | None = Field(description="Ein neues Konto der Datei.")
     zugeordnet: int = Field(description="Umsätze mit Kategorie oder Zahlung.")
     umgeschichtet: int = Field(description="Schon als Umschichtung eingeordnet.")
+    passende_konten: list[uuid.UUID] = Field(
+        description="Eigene Konten derselben vermuteten Art, Bank und Währung."
+    )
 
     @classmethod
     def aus(cls, v: Vorschlag) -> "GegenseitenvorschlagAusgabe":
@@ -131,6 +134,7 @@ class GegenseitenvorschlagAusgabe(BaseModel):
             hauptkonto_nummer=v.hauptkonto.nummer if isinstance(v.hauptkonto, Neu) else None,
             zugeordnet=v.zugeordnet,
             umgeschichtet=v.umgeschichtet,
+            passende_konten=list(v.passende_konten),
         )
 
 
@@ -149,6 +153,10 @@ class EigenerNameAusgabe(BaseModel):
     id: uuid.UUID
     name: str
     herkunft: Namensherkunft
+
+
+class EigenerNameAngelegt(BaseModel):
+    id: uuid.UUID
 
 
 class GegenseitenAusgabe(BaseModel):
@@ -170,4 +178,4 @@ class GegenseiteZurueckgenommen(BaseModel):
 
 
 class EigenerNameEingabe(_Eingabe):
-    name: str | None = Field(max_length=NAME_LAENGE, description="Ohne Namen entfällt die Angabe.")
+    name: str = Field(max_length=NAME_LAENGE, description="Vor- und Nachname.")

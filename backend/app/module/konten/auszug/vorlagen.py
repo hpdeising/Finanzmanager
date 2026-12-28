@@ -79,6 +79,11 @@ def gegenkonto(text: str, waehrung: str) -> tuple[Auszugsformat, Gegenkonto] | N
     return None
 
 
+def vorlage_von(merkmal: str) -> Auszugsformat | None:
+    """Vorlage, aus deren Datei die Zeile mit diesem Merkmal stammt."""
+    return next((n for n, v in VORLAGEN.items() if v.beginn(merkmal) is not None), None)
+
+
 def beginn(merkmal: str) -> datetime | None:
     """Zeitpunkt des Beginns aus dem Merkmal einer Zeile, wenn ihre Vorlage ihn nennt."""
     zeitpunkte = (vorlage.beginn(merkmal) for vorlage in VORLAGEN.values())

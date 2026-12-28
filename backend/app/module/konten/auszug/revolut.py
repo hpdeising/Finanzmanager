@@ -88,6 +88,14 @@ _ANLAGEN: Final = (
     (re.compile(rf"{_VORSILBE} anlagekonto"), "anlagekonto", "Anlagekonto"),
     (re.compile(rf"{_VORSILBE} robo portfolio"), "robo", "Robo-Portfolio"),
 )
+NAMENSVORSILBEN: Final = (
+    "To",
+    "From",
+    "Überweisung an",
+    "Überweisung von",
+    "Zahlung an",
+    "Zahlung von",
+)
 NULL: Final = Decimal(0)
 
 
@@ -247,6 +255,10 @@ class Revolut:
 
     def gegenkonto(self, text: str, waehrung: str) -> Gegenkonto | None:
         return _gegenkonto(text, waehrung)
+
+    @property
+    def namensvorsilben(self) -> tuple[str, ...]:
+        return NAMENSVORSILBEN
 
     def beginn(self, merkmal: str) -> datetime | None:
         angaben = lies_merkmal(NAME, merkmal)

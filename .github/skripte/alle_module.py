@@ -307,6 +307,7 @@ TOPFUMSAETZE_SPAETER = (
 GEGENSEITEN = (
     ("Transfer", "Giro", "Nach EUR Geldmarktinvest", "-10.00", "0.00", "420.50"),
     ("Transfer", "Giro", "Auf Anlagekonto", "-15.50", "0.00", "405.00"),
+    ("Transfer", "Giro", f"To {INHABERIN}", "-5.00", "0.00", "400.00"),
 )
 
 
@@ -626,7 +627,9 @@ def _nennt_gegenseiten(ich: Person) -> None:
     """Eigene Konten, die nur als Gegenseite vorkommen: eines beim Einlesen anlegen, eines danach
     beantworten, zurücknehmen und anders beantworten. Kein Kontostand ändert sich dadurch (E-80)."""
     k, g = "/api/konten", "/api/konten/gegenseiten"
-    ich.tue("PUT", f"{g}/name", {"name": INHABERIN})
+    namen = [INHABERIN, f"{INHABERIN} Erfunden"]
+    for name in namen:
+        ich.tue("POST", f"{g}/namen", {"name": name})
     datei = topfauszug(*TOPFUMSAETZE, *TOPFUMSAETZE_SPAETER, *GEGENSEITEN)
     monat = ich.lies(f"{k}/monat", stichtag=TAG)
     vorschlaege = {v["texte"][0]: v for v in lies_ein(ich, datei, vorschau=True)["gegenseiten"]}
@@ -644,8 +647,12 @@ def _nennt_gegenseiten(ich: Person) -> None:
         (geldmarkt["name"], [{"waehrung": "EUR", "hinein": "10.00", "heraus": "0.00"}]),
         "Konto ohne bekannten Stand",
     )
-    [offen] = ich.lies(g)["vorschlaege"]
-    gleich(offen["texte"], ["Auf Anlagekonto"], "Vorschlag nach dem Einlesen")
+    offene = {v["texte"][0]: v for v in ich.lies(g)["vorschlaege"]}
+    gleich(set(offene), {"Auf Anlagekonto", f"To {INHABERIN}"}, "Vorschläge nach dem Einlesen")
+    selbst, offen = offene[f"To {INHABERIN}"], offene["Auf Anlagekonto"]
+    gleich(konto["id"] in offen["passende_konten"], True, "Passendes Konto")
+    gleich((selbst["grund"], selbst["passende_konten"]), ("name", []), "Name mit Vorsilbe")
+    ich.tue("POST", g, {"kennung": selbst["kennung"], "antwort": "umschichtung"})
     antwort = {"kennung": offen["kennung"], "antwort": "umschichtung"}
     eintrag = ich.tue("POST", g, antwort)
     gleich(eintrag["eingeordnet"], 1, "Eingeordnete Umsätze")
@@ -654,9 +661,13 @@ def _nennt_gegenseiten(ich: Person) -> None:
     ich.tue("POST", g, {**antwort, "antwort": "fremd"})
     danach = ich.lies(g)
     gleich(
-        ([n["name"] for n in danach["namen"]], danach["vorschlaege"]), ([INHABERIN], []), "Danach"
+        ({n["name"] for n in danach["namen"]}, danach["vorschlaege"]), (set(namen), []), "Danach"
     )
-    gleich({b["antwort"] for b in danach["beantwortet"]}, {"konto", "fremd"}, "Antworten")
+    gleich(
+        {b["antwort"] for b in danach["beantwortet"]},
+        {"konto", "umschichtung", "fremd"},
+        "Antworten",
+    )
 
 
 def _importiert_fuer_akten(ich: Person) -> None:
@@ -905,7 +916,7 @@ def haushalt() -> None:
         "Vermögen mit Töpfen",
     )
     _nennt_gegenseiten(ich)
-    gleich(Decimal(lage(ich)["Konten"]), Decimal(neu["Konten"]) + 460, "Vermögen mit Gegenseiten")
+    gleich(Decimal(lage(ich)["Konten"]), Decimal(neu["Konten"]) + 455, "Vermögen mit Gegenseiten")
     _importiert_fuer_akten(ich)
     merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
                   "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip

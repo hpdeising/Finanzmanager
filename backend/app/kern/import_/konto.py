@@ -30,6 +30,12 @@ class Kontokennung:
         """Sonst ist nur die Währung bekannt, und das Konto wählt die Person."""
         return any((self.iban, self.nummer, self.produkt))
 
+    @classmethod
+    def aus_text(cls, text: str) -> "Kontokennung":
+        """Umkehrung von ``als_text``."""
+        vorlage, iban, nummer, produkt, waehrung, topf = json.loads(text)
+        return cls(waehrung, iban, nummer, vorlage, produkt, topf)
+
     def als_text(self) -> str:
         """Woran das Programm das Konto beim nächsten Auszug wiedererkennt."""
         return json.dumps(

@@ -8,6 +8,7 @@ Rest ist neu. Geschrieben wird hier nichts.
 """
 
 import uuid
+from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -26,6 +27,7 @@ from app.module.konten.auszug.vorlagen import VORLAGEN
 from app.module.konten.db import (
     BANKKONTO,
     KONTOMERKMAL,
+    Auszugsformat,
     Bankkonto,
     Kontomerkmal,
     Kontotyp,
@@ -120,6 +122,7 @@ class Kontenbestand:
     konten: Mapping[uuid.UUID, Bankkonto]
     namen: Mapping[uuid.UUID, str]
     ibans: Mapping[uuid.UUID, str]
+    banken: Mapping[uuid.UUID, str]
     gemerkt: Mapping[str, uuid.UUID | None]
 
     def toepfe_von(self, konto_id: uuid.UUID) -> list[Bankkonto]:
@@ -129,6 +132,15 @@ class Kontenbestand:
         """Das Konto selbst oder bei einem Topf das, dessen Stand ihn mitzählt."""
         konto = self.konten[konto_id]
         return konto.hauptkonto_id if konto.topf and konto.hauptkonto_id else konto_id
+
+    def vorlagen_je_konto(self) -> dict[uuid.UUID, set[Auszugsformat]]:
+        """Vorlagen, deren Dateien die Person einem Konto schon zugeordnet hat."""
+        ergebnis: dict[uuid.UUID, set[Auszugsformat]] = defaultdict(set)
+        for text, konto_id in self.gemerkt.items():
+            vorlage = Kontokennung.aus_text(text).vorlage
+            if konto_id is not None and vorlage in VORLAGEN:
+                ergebnis[self.uebergeordnet(konto_id)].add(Auszugsformat(vorlage))
+        return ergebnis
 
 
 def lade_bestand(session: Session, person: Person, bund: Schluesselbund) -> Kontenbestand:
@@ -144,6 +156,7 @@ def lade_bestand(session: Session, person: Person, bund: Schluesselbund) -> Kont
     return Kontenbestand(
         konten=konten,
         namen={i: t["name"] for i, t in texte.items() if isinstance(t["name"], str)},
+        banken={i: t["bank"] for i, t in texte.items() if isinstance(t["bank"], str)},
         ibans={i: t["iban"] for i, t in texte.items() if isinstance(t["iban"], str)},
         gemerkt={
             text: eintrag.bankkonto_id for text, eintrag in lies_gemerkte(session, person, bund)

@@ -13,6 +13,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import partial
+from typing import Final
 
 from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select
 from sqlalchemy.orm import Session
@@ -24,7 +25,7 @@ from app.kern.wechselkurse import aelteste_tage, lade_kursbuch
 from app.module.konten.auszug.datei import Ort
 from app.module.konten.auszug.erkennung import Kontenbestand, lade_bestand
 from app.module.konten.auszug.umbuchung import NULL, Paar, Seite, mit_ziel
-from app.module.konten.auszug.vorlagen import beginn
+from app.module.konten.auszug.vorlagen import VORLAGEN, beginn, vorlage_von
 from app.module.konten.buchung import Weise
 from app.module.konten.db import (
     EIGENER_NAME,
@@ -32,6 +33,7 @@ from app.module.konten.db import (
     KONTOMERKMAL,
     NAME_LAENGE,
     UMSATZ,
+    Auszugsformat,
     Bankkonto,
     EigenerName,
     Gegenseite,
@@ -144,6 +146,10 @@ class Gespeichert:
     """Nach einer Antwort; er zählt nur noch als mögliche andere Seite."""
 
 
+HOECHSTENS_NAMEN: Final = 5
+"""So viele Schreibweisen ihres Namens gibt eine Person von Hand an."""
+
+
 # --- Namen ------------------------------------------------------------------------------------
 
 
@@ -162,7 +168,7 @@ def lies_namen(session: Session, person: Person, bund: Schluesselbund) -> tuple[
 
 def _speichere_name(
     session: Session, person: Person, bund: Schluesselbund, name: str, herkunft: Namensherkunft
-) -> None:
+) -> uuid.UUID:
     zeile = EigenerName(
         id=uuid.uuid4(),  # steht in den Zusatzdaten des Texts
         haushalt_id=person.haushalt_id,
@@ -171,30 +177,29 @@ def _speichere_name(
     )
     setze_texte(bund, EIGENER_NAME, zeile, {"name": name})
     session.add(zeile)
+    return zeile.id
 
 
-def setze_namen(
-    session: Session, *, person: Person, bund: Schluesselbund, name: str | None
-) -> None:
-    """Die freiwillige Angabe „Auf diesen Namen laufen meine Konten“; ohne Namen entfällt sie.
+def nenne_namen(session: Session, *, person: Person, bund: Schluesselbund, name: str) -> uuid.UUID:
+    """Die freiwillige Angabe „Auf diesen Namen laufen meine Konten“, je Schreibweise einmal.
+    Liefert die ID, auch wenn der Name schon bekannt ist.
 
     Raises:
-        EingabeUngueltigError: wenn es nur ein Teil eines Namens oder zu lang ist.
+        EingabeUngueltigError: wenn es nur ein Teil eines Namens ist.
+        NichtMoeglichError: wenn es schon fünf sind.
     """
-    neu = None if name is None or not name.strip() else geprueft_name(name)
-    if neu is not None and len(neu) > NAME_LAENGE:
-        msg = f"Der Name ist zu lang. Kürze ihn auf höchstens {NAME_LAENGE} Zeichen."
-        raise EingabeUngueltigError(msg)
+    neu = geprueft_name(name)
     sperre_eigene_konten(session, person)
-    session.execute(
-        delete(EigenerName).where(
-            EigenerName.eigentuemer_id == person.benutzer_id,
-            EigenerName.herkunft == Namensherkunft.HAND.value,
-        )
-    )
-    if neu is not None:
-        _speichere_name(session, person, bund, neu, Namensherkunft.HAND)
+    namen = lies_namen(session, person, bund)
+    bekannt = next((n for n in namen if vergleichbar(n.name) == vergleichbar(neu)), None)
+    if bekannt is not None:
+        return bekannt.id
+    if sum(n.herkunft is Namensherkunft.HAND for n in namen) >= HOECHSTENS_NAMEN:
+        msg = "Mehr als fünf Namen gehen nicht. Vergiss einen, um einen anderen anzugeben."
+        raise NichtMoeglichError(msg)
+    name_id = _speichere_name(session, person, bund, neu, Namensherkunft.HAND)
     session.flush()
+    return name_id
 
 
 def loesche_namen(session: Session, *, person: Person, name_id: uuid.UUID) -> None:
@@ -256,11 +261,37 @@ def _text(
     return gelesen if isinstance(gelesen, str) else None
 
 
+def herkunft_aus(
+    merkmal: str | None, dateiformat: str | None, des_kontos: Collection[Auszugsformat]
+) -> Collection[Auszugsformat]:
+    """Vorlagen, deren Vorsilben bei einem Umsatz zählen (Kap. 8). Das Merkmal sagt es genau; ein
+    CSV-Profil trägt keine Herkunft, dort genügt die Vorlage des Kontos."""
+    vorlage = None if merkmal is None else vorlage_von(merkmal)
+    if vorlage is not None:
+        return (vorlage,)
+    return des_kontos if dateiformat == Auszugsformat.CSV.value else ()
+
+
+def passende_konten(bestand: Kontenbestand, hinweis: Hinweis) -> list[uuid.UUID]:
+    """Eigene offene Konten derselben vermuteten Art, Bank und Währung (Kap. 8)."""
+    if hinweis.bank is None or hinweis.waehrung is None:
+        return []
+    return [
+        k.id
+        for k in bestand.konten.values()
+        if not k.topf
+        and k.geschlossen_am is None
+        and (k.art, k.waehrung) == (hinweis.art.value, hinweis.waehrung)
+        and vergleichbar(bestand.banken.get(k.id, "")) == vergleichbar(hinweis.bank)
+    ]
+
+
 def suche(
     session: Session, bund: Schluesselbund, bestand: Kontenbestand, geber: Hinweisgeber
 ) -> list[Gespeichert]:
     """Gebuchte Umsätze aller Konten der Person mit einem Hinweis, ohne Umbuchungen."""
     mit_kategorie = exists().where(UmsatzKategorie.umsatz_id == UmsatzZeile.id)
+    vorlagen_je_konto = bestand.vorlagen_je_konto()
     ergebnis: list[Gespeichert] = []
     for z in session.execute(
         select(
@@ -276,7 +307,10 @@ def suche(
             UmsatzZeile.schluesselversion,
             UmsatzZeile.gegenseite_id,
             or_(mit_kategorie, verknuepft()).label("zugeordnet"),
-        ).where(
+            Umsatzimport.format,
+        )
+        .outerjoin(Umsatzimport, Umsatzimport.id == UmsatzZeile.import_id)
+        .where(
             UmsatzZeile.bankkonto_id.in_(bestand.konten.keys()),
             UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
             ~umgebucht(),
@@ -288,11 +322,18 @@ def suche(
         waehrung = bestand.konten[z.bankkonto_id].waehrung
         gegenueber = oeffne("gegenueber", z.gegenueber)
         zweck = None if gegenueber else oeffne("verwendungszweck", z.verwendungszweck)
-        if geber.finde(gegenueber, zweck, None, waehrung) is None:
+        if geber.finde(gegenueber, zweck, None, waehrung, VORLAGEN) is None:
             continue
         # Erst jetzt den Rest entschlüsseln; die meisten Umsätze haben keinen Hinweis.
-        hinweis = geber.finde(gegenueber, zweck, oeffne("gegen_iban", z.gegen_iban), waehrung)
         merkmal = oeffne("merkmal", z.merkmal)
+        konto = bestand.uebergeordnet(z.bankkonto_id)
+        hinweis = geber.finde(
+            gegenueber,
+            zweck,
+            oeffne("gegen_iban", z.gegen_iban),
+            waehrung,
+            herkunft_aus(merkmal, z.format, vorlagen_je_konto.get(konto, ())),
+        )
         if hinweis is None:
             continue
         ergebnis.append(
@@ -300,7 +341,7 @@ def suche(
                 z.id,
                 Fund(
                     hinweis=hinweis,
-                    konto=bestand.uebergeordnet(z.bankkonto_id),
+                    konto=konto,
                     waehrung=waehrung,
                     tag=z.buchungstag,
                     betrag=z.betrag,
@@ -320,7 +361,7 @@ def _lege_zusammen(bestand: Kontenbestand, funde: Iterable[Fund]) -> tuple[Vorsc
         konto = bestand.konten.get(ort) if isinstance(ort, uuid.UUID) else None
         return ort if konto is None else konto.hauptkonto_id or konto.id
 
-    return fasse_zusammen(funde, oberstes)
+    return fasse_zusammen(funde, oberstes, partial(passende_konten, bestand))
 
 
 def lies_uebersicht(session: Session, *, person: Person, bund: Schluesselbund) -> Uebersicht:
@@ -638,16 +679,28 @@ def ordne_neue_ein(
         return
     konto = session.get_one(Bankkonto, zeile.bankkonto_id)
     gelesen = lies_texte(bund, UMSATZ, zeile)
-    gegenueber, zweck, iban = (
+    gegenueber, zweck, iban, merkmal = (
         wert if isinstance(wert := gelesen[spalte], str) else None
-        for spalte in ("gegenueber", "verwendungszweck", "gegen_iban")
+        for spalte in ("gegenueber", "verwendungszweck", "gegen_iban", "merkmal")
     )
-    hinweis = hinweisgeber(session, person, bund).finde(gegenueber, zweck, iban, konto.waehrung)
+    bestand = lade_bestand(session, person, bund)
+    uebergeordnet = bestand.uebergeordnet(konto.id)
+    hinweis = hinweisgeber(session, person, bund).finde(
+        gegenueber,
+        zweck,
+        iban,
+        konto.waehrung,
+        herkunft_aus(
+            merkmal,
+            session.scalar(select(Umsatzimport.format).where(Umsatzimport.id == zeile.import_id)),
+            bestand.vorlagen_je_konto().get(uebergeordnet, ()),
+        ),
+    )
     if hinweis is None:
         return
     fund = Fund(
         hinweis=hinweis,
-        konto=konto.hauptkonto_id if konto.topf and konto.hauptkonto_id else konto.id,
+        konto=uebergeordnet,
         waehrung=konto.waehrung,
         tag=zeile.buchungstag,
         betrag=zeile.betrag,

@@ -141,6 +141,11 @@ class Kontovorlage(Protocol):
         Kontos, auf dem der Umsatz steht."""
         ...
 
+    @property
+    def namensvorsilben(self) -> tuple[str, ...]:
+        """Was die Bank vor den Namen des Gegenübers setzt (E-80)."""
+        ...
+
     def beginn(self, merkmal: str) -> datetime | None:
         """Zeitpunkt des Beginns aus dem Merkmal einer Zeile dieser Vorlage."""
         ...

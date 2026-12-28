@@ -1216,6 +1216,8 @@ const GEGENSEITEN = [
   [-28, "Umtausch", "Giro", "Umgetauscht in GBP", -8000, 0, "CHF"],
   [-21, "Kartenbezahlung", "Giro", "Bergbahn Beispiel", -4200, 0, "CHF"],
   [-14, "Transfer", "Giro", "Auf Anlagekonto", -2500, 0, "CHF"],
+  [-10, "Transfer", "Giro", "To Erika Mustermann", -1500, 0, "CHF"],
+  [-7, "Transfer", "Giro", "Zahlung von Erika Mustermann", 700, 0, "CHF"],
 ];
 
 /**
@@ -1239,6 +1241,13 @@ async function gegenseitenAblauf(browser) {
         }
         await seite.setViewportSize({ width: groesse.width, height: groesse.height });
       };
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await seite.getByText("Eigenen Namen angeben").click();
+      for (const name of ["Erika Mustermann", "Erika Maria Mustermann"]) {
+        await seite.getByLabel("Auf diesen Namen laufen meine Konten").fill(name);
+        await seite.getByRole("button", { name: "Name speichern" }).click();
+        await seite.getByRole("button", { name: `Namen vergessen „${name}“` }).waitFor();
+      }
       await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
       await zurVorschau(seite, topfauszug(GEGENSEITEN), "kontoauszug.csv");
       await abschnitt.waitFor();

@@ -36,6 +36,7 @@ const FONDS: Vorschlag = {
   hauptkonto_nummer: null,
   zugeordnet: 0,
   umgeschichtet: 0,
+  passende_konten: [],
 };
 const TAUSCH: Vorschlag = {
   ...FONDS,
@@ -132,6 +133,23 @@ describe("Vorschläge auf der Seite „Konten“", () => {
     await waitFor(() =>
       expect(document.activeElement?.textContent).toBe("Vielleicht gehören dir auch diese Konten"),
     );
+  });
+
+  it("nennt ein Konto, das schon passt, und wählt es nicht vor", async () => {
+    api({
+      vorschlaege: [
+        { ...FONDS, passende_konten: [GIRO.id] },
+        { ...TAUSCH, passende_konten: [GIRO.id, TOPF.id] },
+      ],
+    });
+    render(<Konten />);
+    const v = await vorschlag("Von EUR Geldmarktinvest");
+    expect(v.getByText("Ein passendes Konto gibt es schon: Alltag.")).toBeTruthy();
+    const zweiter = await vorschlag("Umgetauscht in USD");
+    expect(zweiter.getByText(/^Passende Konten gibt es schon: Alltag, .+\.$/)).toBeTruthy();
+    fireEvent.click(v.getByRole("button", { name: /^Vorhandenes Konto wählen: / }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByLabelText<HTMLSelectElement>("Konto").value).toBe("");
   });
 
   it("verlangt eine Währung, wenn der Text keine nennt, und nimmt Zugeordnetes nur auf Wunsch mit", async () => {
@@ -251,7 +269,7 @@ describe("Vorschläge auf der Seite „Konten“", () => {
     );
   });
 
-  it("speichert den eigenen Namen und vergisst einen aus einem Auszug", async () => {
+  it("nimmt mehrere eigene Namen an und vergisst sie einzeln", async () => {
     const attrappe = api(
       {
         namen: [
@@ -259,21 +277,42 @@ describe("Vorschläge auf der Seite „Konten“", () => {
           { id: "n2", name: "Erika Muster-Mann", herkunft: "auszug" },
         ],
       },
-      { [`${PFAD}/name`]: LEER, [`${PFAD}/namen/n2`]: LEER },
+      { [`${PFAD}/namen`]: { id: "n3" }, [`${PFAD}/namen/n1`]: LEER },
     );
-    render(<Konten />);
+    const { container } = render(<Konten />);
     const feld = await screen.findByLabelText<HTMLInputElement>(
-      /^Auf diesen Namen laufen meine Konten/,
+      "Auf diesen Namen laufen meine Konten",
     );
-    expect(feld.value).toBe("Erika Mustermann");
-    fireEvent.change(feld, { target: { value: "" } });
+    expect(feld.value).toBe("");
+    expect(screen.getByText("Erika Mustermann").textContent).toBe("Erika Mustermann");
+    expect(screen.getByText("Erika Muster-Mann").textContent).toBe(
+      "Erika Muster-Mann aus einem Kontoauszug",
+    );
+    fireEvent.change(feld, { target: { value: "Erika Maria Mustermann" } });
     fireEvent.submit(screen.getByRole("form", { name: "Eigener Name" }));
     expect(await screen.findByText("Gespeichert.")).toBeTruthy();
-    expect(await gesendet(attrappe, "PUT", `${PFAD}/name`)).toEqual([{ name: null }]);
-    fireEvent.click(screen.getByRole("button", { name: /^Namen vergessen.*Erika Muster-Mann/ }));
+    expect(feld.value).toBe("");
+    expect(await gesendet(attrappe, "POST", `${PFAD}/namen`)).toEqual([
+      { name: "Erika Maria Mustermann" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /^Namen vergessen.*Erika Mustermann/ }));
     await waitFor(() =>
       expect(anfragen(attrappe).filter((a) => a.method === "DELETE")).toHaveLength(1),
     );
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("nimmt nach fünf Namen keinen weiteren an", async () => {
+    const namen = ["Anna", "Ida", "Maria", "Paula", "Ute"].map((v) => ({
+      id: v,
+      name: `Erika ${v} Muster`,
+      herkunft: "hand",
+    }));
+    api({ namen });
+    render(<Konten />);
+    expect(await screen.findByText(/^Mehr als fünf Namen gehen nicht/)).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Eigener Name" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Namen vergessen/ })).toHaveLength(5);
   });
 });
 
