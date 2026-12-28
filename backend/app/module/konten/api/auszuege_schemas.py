@@ -7,6 +7,10 @@ from datetime import date
 from pydantic import Base64Bytes, BaseModel, ConfigDict, Field
 
 from app.kern.web import Betragstext, Blattnummer
+from app.module.konten.api.gegenseiten_schemas import (
+    GegenseitenvorschlagAusgabe,
+    GegenseiteZurDateiEingabe,
+)
 from app.module.konten.api.schemas import AbweichungAusgabe, LagebildAusgabe, TagesfrageAusgabe
 from app.module.konten.auszug.datei import HOECHSTENS_ZEILEN, Auslassungsgrund
 from app.module.konten.auszug.erkennung import Wahl, Weg
@@ -74,6 +78,9 @@ class KontoauszugEingabe(KontoauszugErkennen):
     )
     entscheidungen: list[EntscheidungEingabe] = Field(default=[], max_length=1_000)
     zeilen: list[ZeileImTopfEingabe] = Field(default=[], max_length=HOECHSTENS_ZEILEN)
+    gegenseiten: list[GegenseiteZurDateiEingabe] = Field(
+        default=[], max_length=1_000, description="Antworten zu ``gegenseiten`` der Vorschau."
+    )
     trotz_luecken: bool = Field(
         default=False, description="Auch einlesen, wenn Zeilen fehlen oder nicht lesbar sind."
     )
@@ -166,6 +173,12 @@ class KontoauszugVorschau(BaseModel):
     konten: list[KontoVorschau]
     umbuchungen: int = Field(description="Paare, die gleich verknüpft werden.")
     umtausche: int
+    gegenseiten: list[GegenseitenvorschlagAusgabe] = Field(
+        description="Vielleicht eigene Konten, auch mit früheren Umsätzen (E-80)."
+    )
+    eingeordnet: int = Field(
+        description="Neue Umsätze, die nach einer früheren Antwort Umschichtungen werden."
+    )
     uebergangen: list[UebergangenAusgabe]
     fehler: list[FehlerzeileAusgabe]
     luecken: list[int] = Field(description="Zeilen, vor denen die Kette der Kontostände reißt.")

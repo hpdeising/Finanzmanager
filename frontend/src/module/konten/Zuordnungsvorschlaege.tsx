@@ -8,10 +8,13 @@ import { formatiereDatum } from "../../kern/datum";
 import { Haken, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { useGegenseiten } from "./gegenseitenantwort";
+import { Gegenseitenvorschlaege } from "./Gegenseiten";
 import { Kontenkopf } from "./Kontenkopf";
 import { kontotitel, nachMonaten, umsatztitel, type Kategorie, type Konto } from "./texte";
 import { useKategorien } from "./useKategorien";
 import { useKonten } from "./useKonten";
+import { zugehoerigkeit } from "./Umsatzdetails";
 import { einziger, Eurofeld, useEurobetrag, Vorschlagsliste } from "./Zuordnung";
 
 type Offen = Schemas["OffenerVorschlag"];
@@ -38,6 +41,7 @@ function Vorschlagszeile({
   const neben = [
     kontotitel(konten, u.bankkonto_id),
     u.verwendungszweck !== titel && u.verwendungszweck,
+    zugehoerigkeit(u, konten),
   ].filter(Boolean);
   return (
     <li className="fm-zeile">
@@ -60,6 +64,12 @@ function Vorschlagszeile({
           {formatiereBetrag(u.betrag, u.waehrung)}
         </span>
         <div className="fm-zeile__kategorie">
+          {u.zuordnung !== null && (
+            <p className="fm-klein">
+              Welcher Umsatz auf dem anderen Konto dazugehört, ist nicht eindeutig. Wähle ihn, wenn du
+              ihn erkennst.
+            </p>
+          )}
           {offen.zahlungen.length > 0 && <Eurofeld umsatz={u} euro={euro} />}
           <Vorschlagsliste
             umsatz={u}
@@ -77,7 +87,8 @@ function Vorschlagszeile({
 }
 
 export function Zuordnungsvorschlaege() {
-  const { konten } = useKonten();
+  const { konten, lade: ladeKonten } = useKonten();
+  const gegenseiten = useGegenseiten();
   const { kategorien } = useKategorien();
   const [offene, setOffene] = useState<Offen[] | null>(null);
   const [auswahl, setAuswahl] = useState<ReadonlySet<string>>(new Set());
@@ -128,11 +139,21 @@ export function Zuordnungsvorschlaege() {
         </a>{" "}
         zu.
       </p>
+      <Gegenseitenvorschlaege
+        stand={gegenseiten}
+        konten={konten ?? []}
+        geaendert={() => {
+          ladeKonten();
+          void lade();
+        }}
+      />
       {offene === null ? (
         !fehler && <p className="kern-body">Lädt …</p>
       ) : offene.length === 0 ? (
         <p className="kern-body" role="status">
-          Gerade gibt es keine Vorschläge.
+          {(gegenseiten.daten?.vorschlaege.length ?? 0) > 0
+            ? "Weitere Vorschläge gibt es gerade nicht."
+            : "Gerade gibt es keine Vorschläge."}
         </p>
       ) : (
         <section aria-labelledby="vorschlaege">

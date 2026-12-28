@@ -172,14 +172,18 @@ def test_import_gehoert_zum_selben_haushalt(sitzung: Session, haushalt: uuid.UUI
         (
             "umsatz",
             # gleicht_id seit den Dubletten mit Verweis, nach_stand seit E-76; Beginn, Gebühr,
-            # Merkmal und Umschichtung seit E-78.
-            "begonnen_am buchung_id gebuehr gegen_iban gegenueber gleicht_id merkmal nach_stand"
-            " notiz schluesselversion stand umgeschichtet verwendungszweck",
+            # Merkmal und Umschichtung seit E-78,
+            # die Gegenseite seit E-80.
+            "begonnen_am buchung_id gebuehr gegen_iban gegenseite_id gegenueber gleicht_id merkmal"
+            " nach_stand notiz schluesselversion stand umgeschichtet verwendungszweck"
+            " war_umgeschichtet",
         ),
     ],
 )
 def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, aenderbar: str) -> None:
-    """Lesen und anlegen, nie löschen; Haushalt, Konto, Tag und Betrag ändern sich nie."""
+    """Lesen und anlegen; Haushalt, Konto, Tag und Betrag ändern sich nie. Löschen lässt sich seit
+    E-80 nur ein leeres Konto (Migration 0059)."""
+    erlaubt = {"SELECT", "INSERT"} | ({"DELETE"} if tabelle == "bankkonto" else set[str]())
     for recht in RECHTE:
         zeilen = katalog(
             owner_engine,
@@ -188,7 +192,7 @@ def test_rechte_der_laufzeitrolle(owner_engine: Engine, tabelle: str, aenderbar:
             tabelle=f"public.{tabelle}",
             recht=recht,
         )
-        assert zeilen == [(recht in {"SELECT", "INSERT"},)], recht
+        assert zeilen == [(recht in erlaubt,)], recht
     spalten = katalog(
         owner_engine,
         "SELECT attname FROM pg_attribute WHERE attrelid = CAST(:tabelle AS regclass)"

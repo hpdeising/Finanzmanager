@@ -9,6 +9,8 @@ import { formatiereDatum } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { flusstext, useGegenseiten } from "./gegenseitenantwort";
+import { EigeneNamen, Gegenseitenantworten, Gegenseitenvorschlaege } from "./Gegenseiten";
 import { Kontenkopf } from "./Kontenkopf";
 import { KontoFormular } from "./KontoFormular";
 import {
@@ -18,6 +20,7 @@ import {
   kontostand,
   KONTOTYP,
   NICHT_ZUGEORDNET,
+  STAND_FEHLT,
   toepfeVon,
   umgerechnet,
   type Konto,
@@ -38,8 +41,13 @@ function Hinweise({ konto, unter }: { konto: Konto; unter: boolean }) {
     konto.geschlossen_am && `Geschlossen am ${formatiereDatum(konto.geschlossen_am)}`,
   ].filter((e) => typeof e === "string");
   const offen = [
-    !konto.topf && konto.bekannter_stand === null && "Kontostand nicht angegeben",
-    istFremd(konto) && konto.umrechnung === null && "Kein Wechselkurs, fehlt in Summen in Euro",
+    !konto.topf &&
+      konto.bekannter_stand === null &&
+      !konto.stand_fehlt &&
+      "Kontostand nicht angegeben",
+    istFremd(konto) &&
+      konto.umrechnung === null &&
+      !konto.stand_fehlt && "Kein Wechselkurs, fehlt in Summen in Euro",
     konto.moegliche_dubletten > 0 &&
       (konto.moegliche_dubletten === 1
         ? "1 Umsatz vielleicht doppelt"
@@ -146,7 +154,9 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
   const toepfe = toepfeVon(konten, konto.id);
   const unterkonten = konten.filter((k) => !k.topf && k.hauptkonto_id === konto.id);
   const angaben = [KONTOTYP[konto.art], konto.bank, konto.iban && formatiereIban(konto.iban)];
-  const stand = formatiereBetrag(kontostand(konto), konto.waehrung);
+  const stand = konto.stand_fehlt
+    ? STAND_FEHLT
+    : formatiereBetrag(kontostand(konto), konto.waehrung);
   // Ein Hauptkonto nennt oben die Summe aus allem darunter; sein eigener Stand steht in der Liste.
   const summe = unterkonten.length > 0 ? konto.summe : null;
   const teile = [
@@ -159,7 +169,7 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
         <a className="kern-link fm-fett fm-umbruch" href={`#/konten/umsaetze/${konto.id}`}>
           {kontoname(konto)}
         </a>
-        <span className="fm-fett fm-betrag">
+        <span className={konto.stand_fehlt && !summe ? "fm-klein fm-leise" : "fm-fett fm-betrag"}>
           {summe ? (
             <>
               <span className="fm-klein fm-normal">Zusammen </span>
@@ -170,20 +180,30 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
           )}
         </span>
       </div>
-      {summe && (summe.umgerechnet || summe.unvollstaendig) && (
+      {summe && (summe.umgerechnet || summe.unvollstaendig || summe.ohne_stand > 0) && (
         <p className="fm-klein fm-leise">
           {[
             summe.umgerechnet && "Teils umgerechnet",
             summe.unvollstaendig && "Beträge ohne Wechselkurs fehlen in der Summe",
+            summe.ohne_stand > 0 &&
+              (summe.ohne_stand === 1
+                ? "1 Konto ohne bekannten Stand fehlt in der Summe"
+                : `${summe.ohne_stand} Konten ohne bekannten Stand fehlen in der Summe`),
           ]
             .filter(Boolean)
             .join(" · ")}
         </p>
       )}
-      {konto.umrechnung && !summe && (
+      {konto.umrechnung && !summe && !konto.stand_fehlt && (
         <p className="fm-klein fm-leise">Umgerechnet {umgerechnet(konto.umrechnung, konto.waehrung)}</p>
       )}
       <p className="fm-klein fm-leise fm-umbruch">{angaben.filter(Boolean).join(" · ")}</p>
+      {konto.umschichtungen.length > 0 && (
+        <p className="fm-klein">
+          {flusstext(konto.umschichtungen)}. Trag unter „Konto ändern“ einen Stand ein oder lies einen
+          Auszug ein.
+        </p>
+      )}
       <Hinweise konto={konto} unter={unter} />
       <Aktionen konto={konto} konten={konten} geaendert={geaendert} />
       {teile.length > 0 && (
@@ -223,6 +243,7 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
 
 export function Konten() {
   const { konten, fehler, lade } = useKonten();
+  const gegenseiten = useGegenseiten();
   const oben = (konten ?? []).filter(
     (k) => k.hauptkonto_id === null || !konten!.some((h) => h.id === k.hauptkonto_id),
   );
@@ -270,6 +291,9 @@ export function Konten() {
               </ul>
             </section>
           )}
+          <Gegenseitenvorschlaege stand={gegenseiten} konten={konten} geaendert={lade} />
+          <Gegenseitenantworten stand={gegenseiten} konten={konten} geaendert={lade} />
+          {konten.length > 0 && <EigeneNamen stand={gegenseiten} />}
         </>
       )}
     </article>

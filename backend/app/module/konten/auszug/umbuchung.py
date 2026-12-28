@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Umbuchungen, die beim Einlesen schon eindeutig sind (Fachkonzept Kap. 8, E-78).
+"""Umbuchungen, die beim Einlesen schon eindeutig sind (Fachkonzept Kap. 5.10, 8; E-78, E-80).
 
 Reine Rechnung ohne Datenbank. Alles, was hier nicht eindeutig ist, bleibt Einnahme oder Ausgabe
 und wird danach wie jede andere Umbuchung nur vorgeschlagen.
 """
 
 import uuid
-from collections import Counter
-from collections.abc import Hashable, Mapping, Sequence
+from bisect import bisect_left
+from collections import Counter, defaultdict
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Final
 
 from app.module.konten.auszug.datei import Ort
+from app.module.konten.verknuepfung import ABWEICHUNG_TEILER
 
 HOECHSTENS_TAGE: Final = 5
 NULL: Final = Decimal(0)
@@ -38,6 +40,8 @@ class Seite:
     beginn: datetime | None = None
     text: str | None = field(default=None, repr=False)
     gebuehr: Decimal = field(default=NULL, repr=False)
+    ziel: Ort | None = None
+    """Konto, zu dem die Person die Gegenseite dieses Umsatzes erklärt hat (E-80)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,12 +116,7 @@ def ueber_iban(seiten: Sequence[Seite], ibans: Mapping[Ort, str]) -> list[Paar]:
                 and _nennen_sich(abgang, zugang, ibans)
             ):
                 moegliche.append(Paar(abgang, zugang))
-    grad = Counter(s.platz for p in moegliche for s in (p.abgang, p.zugang))
-    return [
-        p
-        for p in moegliche
-        if grad[p.abgang.platz] == grad[p.zugang.platz] == 1 and (p.abgang.neu or p.zugang.neu)
-    ]
+    return [p for p in _eindeutige(moegliche) if p.abgang.neu or p.zugang.neu]
 
 
 def _nennen_sich(eins: Seite, zwei: Seite, ibans: Mapping[Ort, str]) -> bool:
@@ -127,3 +126,83 @@ def _nennen_sich(eins: Seite, zwei: Seite, ibans: Mapping[Ort, str]) -> bool:
         if seite.gegen_iban is not None
     ]
     return bool(genannt) and all(iban == gemeint for iban, gemeint in genannt)
+
+
+def mit_ziel(
+    seiten: Sequence[Seite],
+    *,
+    wert: Callable[[Seite], Decimal | None],
+    mit_gebuehr: bool,
+) -> list[Paar]:
+    """Umschichtungen, zu deren Ziel jetzt der Umsatz der anderen Seite da ist (Kap. 5.10,
+    Nummer 23).
+
+    ``wert`` ist der Betrag einer Seite in Euro, ohne Kurs ``None``. Zuerst zählt derselbe Beginn
+    und Text, danach der Betrag. Verknüpft wird nur, was in beide Richtungen eindeutig ist.
+    """
+    gleichzeitige: list[Paar] = []
+    passende: list[Paar] = []
+    werte: dict[Platz, Decimal | None] = {}
+
+    def in_euro(seite: Seite) -> Decimal | None:
+        if seite.platz not in werte:
+            werte[seite.platz] = wert(seite)
+        return werte[seite.platz]
+
+    for paar in _moegliche(seiten):
+        ab, zu = paar.abgang, paar.zugang
+        if paar.umtausch:
+            von, nach = in_euro(ab), in_euro(zu)
+            passt = (
+                von is not None
+                and nach is not None
+                and abs(von - nach) * ABWEICHUNG_TEILER <= max(von, nach)
+            )
+        else:
+            passt = ab.betrag == -zu.betrag
+        if passt:
+            passende.append(paar)
+        gleichzeitig = ab.beginn is not None and (ab.beginn, ab.text) == (zu.beginn, zu.text)
+        if gleichzeitig and (passt or paar.umtausch):
+            gleichzeitige.append(paar)
+    ergebnis = _eindeutige(gleichzeitige)
+    vergeben = {s.platz for p in ergebnis for s in (p.abgang, p.zugang)}
+    ergebnis += _eindeutige(p for p in passende if not {p.abgang.platz, p.zugang.platz} & vergeben)
+    return [
+        p
+        for p in ergebnis
+        if (p.abgang.neu or p.zugang.neu)
+        and (
+            _gebuehr_passt(p, moeglich=mit_gebuehr)
+            if p.umtausch
+            else not (p.abgang.gebuehr or p.zugang.gebuehr)
+        )
+    ]
+
+
+def _moegliche(seiten: Sequence[Seite]) -> Iterable[Paar]:
+    """Jede Umschichtung mit jedem Umsatz ihres Ziels in Gegenrichtung, höchstens fünf Tage
+    auseinander. Nennen sich beide gegenseitig, steht das Paar nur einmal da."""
+    je_konto: dict[Ort, list[Seite]] = defaultdict(list)
+    for seite in sorted(seiten, key=lambda s: s.tag):
+        je_konto[seite.konto].append(seite)
+    rand = timedelta(days=HOECHSTENS_TAGE)
+    for seite in seiten:
+        if seite.ziel is None or seite.ziel == seite.konto:
+            continue
+        andere = je_konto.get(seite.ziel, [])
+        for i in range(bisect_left(andere, seite.tag - rand, key=lambda s: s.tag), len(andere)):
+            gegen = andere[i]
+            if gegen.tag > seite.tag + rand:
+                break
+            if gegen.betrag * seite.betrag > 0 or gegen.ziel not in (None, seite.konto):
+                continue
+            if gegen.ziel is not None and seite.betrag > 0:
+                continue
+            yield Paar(seite, gegen) if seite.betrag < 0 else Paar(gegen, seite)
+
+
+def _eindeutige(paare: Iterable[Paar]) -> list[Paar]:
+    liste = list(paare)
+    grad = Counter(s.platz for p in liste for s in (p.abgang, p.zugang))
+    return [p for p in liste if grad[p.abgang.platz] == grad[p.zugang.platz] == 1]

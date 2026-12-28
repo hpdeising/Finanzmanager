@@ -88,6 +88,17 @@ class GruppensummeAusgabe(BaseModel):
     waehrung: str
     umgerechnet: bool
     unvollstaendig: bool = Field(description="Für mindestens eines fehlt der Wechselkurs.")
+    ohne_stand: int = Field(
+        description="So viele Konten zählen nicht mit, weil ihr Stand noch nicht bekannt ist."
+    )
+
+
+class FlussAusgabe(BaseModel):
+    """Was in einer Währung auf ein eigenes Konto ging und von ihm kam, beide positiv."""
+
+    waehrung: str
+    hinein: Betragstext
+    heraus: Betragstext
 
 
 class BankkontoAusgabe(BaseModel):
@@ -126,6 +137,12 @@ class BankkontoAusgabe(BaseModel):
     )
     summe: GruppensummeAusgabe | None = Field(
         description="Nur an einem Konto, unter dem andere stehen."
+    )
+    stand_fehlt: bool = Field(
+        description="Stand noch nicht bekannt: Es kam bisher nur als Gegenseite vor."
+    )
+    umschichtungen: list[FlussAusgabe] = Field(
+        description="Was dann hinein- und herausging; nur beim eigenen Konto."
     )
 
 
@@ -226,6 +243,9 @@ class ZuordnungAusgabe(BaseModel):
     ist_umtausch: bool = Field(description="Umbuchung zwischen zwei Währungen.")
     umtausch: UmtauschAusgabe | None = Field(
         description="Beide Seiten; nur, wenn die Person beide Konten sieht."
+    )
+    wieder_umschichtung: bool = Field(
+        description="Gelöst wird eine Seite dieser Umbuchung wieder Umschichtung mit Ziel."
     )
 
 
@@ -504,6 +524,10 @@ class GegenumsatzAusgabe(BaseModel):
     betrag: Betragstext = Field(description=_BETRAG)
     waehrung: str
     empfohlen: bool
+    passt: bool = Field(
+        description="Gleicher Betrag, oder ein Umtausch mit kleiner Abweichung oder ohne Kurs."
+    )
+    mit_ziel: bool = Field(description="Umschichtung, zu deren Zielkonto der Umsatz gehört.")
 
 
 class ZahlungsvorschlagAusgabe(BaseModel):

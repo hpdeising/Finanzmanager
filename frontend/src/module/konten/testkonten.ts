@@ -26,6 +26,8 @@ export const GIRO: Konto = {
   topf: false,
   stand_mit_toepfen: null,
   summe: null,
+  stand_fehlt: false,
+  umschichtungen: [],
 };
 
 export const FREMD: Konto = {

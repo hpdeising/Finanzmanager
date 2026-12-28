@@ -201,6 +201,7 @@ def test_erster_auszug_legt_alle_konten_an(umgebung: Umgebung, client: TestClien
         "waehrung": "EUR",
         "umgerechnet": False,
         "unvollstaendig": True,  # Für den Dollar gibt es keinen Kurs.
+        "ohne_stand": 0,
     }
     spar = namens(client, "Revolut Erspartes")
     assert (spar["hauptkonto_id"], spar["topf"], bank(spar)) == (haupt["id"], False, "25.00")

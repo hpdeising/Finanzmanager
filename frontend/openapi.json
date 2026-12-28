@@ -2335,6 +2335,11 @@
             "title": "Stand",
             "type": "string"
           },
+          "stand_fehlt": {
+            "description": "Stand noch nicht bekannt: Es kam bisher nur als Gegenseite vor.",
+            "title": "Stand Fehlt",
+            "type": "boolean"
+          },
           "stand_mit_toepfen": {
             "anyOf": [
               {
@@ -2377,6 +2382,14 @@
             ],
             "description": "Stand in Euro; null bei einem Konto in Euro und ohne Wechselkurs."
           },
+          "umschichtungen": {
+            "description": "Was dann hinein- und herausging; nur beim eigenen Konto.",
+            "items": {
+              "$ref": "#/components/schemas/FlussAusgabe"
+            },
+            "title": "Umschichtungen",
+            "type": "array"
+          },
           "waehrung": {
             "title": "Waehrung",
             "type": "string"
@@ -2405,7 +2418,9 @@
           "hauptkonto_id",
           "topf",
           "stand_mit_toepfen",
-          "summe"
+          "summe",
+          "stand_fehlt",
+          "umschichtungen"
         ],
         "title": "BankkontoAusgabe",
         "type": "object"
@@ -5363,6 +5378,52 @@
         "title": "EigenerKursEingabe",
         "type": "object"
       },
+      "EigenerNameAusgabe": {
+        "properties": {
+          "herkunft": {
+            "$ref": "#/components/schemas/Namensherkunft"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "herkunft"
+        ],
+        "title": "EigenerNameAusgabe",
+        "type": "object"
+      },
+      "EigenerNameEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ohne Namen entfällt die Angabe.",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "EigenerNameEingabe",
+        "type": "object"
+      },
       "EingelesenesKonto": {
         "properties": {
           "import_id": {
@@ -6616,6 +6677,38 @@
           "posten"
         ],
         "title": "FestschreibungsbuchungAusgabe",
+        "type": "object"
+      },
+      "FlussAusgabe": {
+        "description": "Was in einer Währung auf ein eigenes Konto ging und von ihm kam, beide positiv.",
+        "properties": {
+          "heraus": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Heraus",
+            "type": "string"
+          },
+          "hinein": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Hinein",
+            "type": "string"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "waehrung",
+          "hinein",
+          "heraus"
+        ],
+        "title": "FlussAusgabe",
         "type": "object"
       },
       "Folgen": {
@@ -8586,6 +8679,398 @@
         "title": "GebuehrEingabe",
         "type": "object"
       },
+      "GegenseiteAusgabe": {
+        "description": "Eine frühere Antwort.",
+        "properties": {
+          "antwort": {
+            "$ref": "#/components/schemas/Gegenseitenantwort"
+          },
+          "bankkonto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankkonto Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "konto_neu": {
+            "description": "Das Konto entstand mit dieser Antwort.",
+            "title": "Konto Neu",
+            "type": "boolean"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null, wenn er sich nicht öffnen lässt.",
+            "title": "Text"
+          },
+          "umsaetze": {
+            "title": "Umsaetze",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "antwort",
+          "bankkonto_id",
+          "konto_neu",
+          "umsaetze"
+        ],
+        "title": "GegenseiteAusgabe",
+        "type": "object"
+      },
+      "GegenseiteBeantwortet": {
+        "properties": {
+          "bankkonto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankkonto Id"
+          },
+          "eingeordnet": {
+            "title": "Eingeordnet",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "umgebucht": {
+            "description": "So viele Paare fanden gleich ihre andere Seite.",
+            "title": "Umgebucht",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "bankkonto_id",
+          "eingeordnet",
+          "umgebucht"
+        ],
+        "title": "GegenseiteBeantwortet",
+        "type": "object"
+      },
+      "GegenseiteEingabe": {
+        "additionalProperties": false,
+        "description": "Antwort auf einen Vorschlag; bei ``konto`` steht genau ein Konto dabei.",
+        "properties": {
+          "antwort": {
+            "$ref": "#/components/schemas/Gegenseitenantwort"
+          },
+          "kennung": {
+            "description": "Aus dem Vorschlag.",
+            "maxLength": 2000,
+            "title": "Kennung",
+            "type": "string"
+          },
+          "konto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ein vorhandenes Konto.",
+            "title": "Konto Id"
+          },
+          "mitnehmen": {
+            "default": false,
+            "description": "Auch Umsätze mit Kategorie oder Zahlung einordnen.",
+            "title": "Mitnehmen",
+            "type": "boolean"
+          },
+          "neu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NeuesKontoEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kennung",
+          "antwort"
+        ],
+        "title": "GegenseiteEingabe",
+        "type": "object"
+      },
+      "GegenseiteZurDateiEingabe": {
+        "additionalProperties": false,
+        "description": "Dasselbe beim Einlesen, wo Konten der Datei noch keine ID haben.",
+        "properties": {
+          "antwort": {
+            "$ref": "#/components/schemas/Gegenseitenantwort"
+          },
+          "kennung": {
+            "description": "Aus dem Vorschlag.",
+            "maxLength": 2000,
+            "title": "Kennung",
+            "type": "string"
+          },
+          "konto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ein vorhandenes Konto.",
+            "title": "Konto Id"
+          },
+          "konto_nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ein Konto der Datei.",
+            "title": "Konto Nummer"
+          },
+          "mitnehmen": {
+            "default": false,
+            "title": "Mitnehmen",
+            "type": "boolean"
+          },
+          "neu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NeuesKontoZurDateiEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wie": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung eines Vorschlags, der gerade ein Konto bekommt: Es ist dasselbe.",
+            "title": "Wie"
+          }
+        },
+        "required": [
+          "kennung",
+          "antwort"
+        ],
+        "title": "GegenseiteZurDateiEingabe",
+        "type": "object"
+      },
+      "GegenseiteZurueckgenommen": {
+        "properties": {
+          "konto_entfernt": {
+            "title": "Konto Entfernt",
+            "type": "boolean"
+          },
+          "umsaetze": {
+            "title": "Umsaetze",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "umsaetze",
+          "konto_entfernt"
+        ],
+        "title": "GegenseiteZurueckgenommen",
+        "type": "object"
+      },
+      "GegenseitenAusgabe": {
+        "properties": {
+          "beantwortet": {
+            "items": {
+              "$ref": "#/components/schemas/GegenseiteAusgabe"
+            },
+            "title": "Beantwortet",
+            "type": "array"
+          },
+          "namen": {
+            "items": {
+              "$ref": "#/components/schemas/EigenerNameAusgabe"
+            },
+            "title": "Namen",
+            "type": "array"
+          },
+          "vorschlaege": {
+            "items": {
+              "$ref": "#/components/schemas/GegenseitenvorschlagAusgabe"
+            },
+            "title": "Vorschlaege",
+            "type": "array"
+          }
+        },
+        "required": [
+          "namen",
+          "vorschlaege",
+          "beantwortet"
+        ],
+        "title": "GegenseitenAusgabe",
+        "type": "object"
+      },
+      "Gegenseitenantwort": {
+        "description": "Was die Person zu einem eigenen Konto gesagt hat, das nur als Gegenseite vorkommt.",
+        "enum": [
+          "konto",
+          "umschichtung",
+          "fremd"
+        ],
+        "title": "Gegenseitenantwort",
+        "type": "string"
+      },
+      "GegenseitenvorschlagAusgabe": {
+        "description": "„Vielleicht gehören dir auch diese Konten“.",
+        "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Kontotyp",
+            "description": "Vermutet."
+          },
+          "bis": {
+            "format": "date",
+            "title": "Bis",
+            "type": "string"
+          },
+          "fluesse": {
+            "items": {
+              "$ref": "#/components/schemas/FlussAusgabe"
+            },
+            "title": "Fluesse",
+            "type": "array"
+          },
+          "grund": {
+            "$ref": "#/components/schemas/Hinweisgrund"
+          },
+          "hauptkonto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hauptkonto Id"
+          },
+          "hauptkonto_nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ein neues Konto der Datei.",
+            "title": "Hauptkonto Nummer"
+          },
+          "kennung": {
+            "title": "Kennung",
+            "type": "string"
+          },
+          "name": {
+            "description": "Vorschlag für ein neues Konto.",
+            "title": "Name",
+            "type": "string"
+          },
+          "texte": {
+            "description": "So steht es in den Umsätzen.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Texte",
+            "type": "array"
+          },
+          "umgeschichtet": {
+            "description": "Schon als Umschichtung eingeordnet.",
+            "title": "Umgeschichtet",
+            "type": "integer"
+          },
+          "von": {
+            "format": "date",
+            "title": "Von",
+            "type": "string"
+          },
+          "waehrung": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn der Text keine nennt.",
+            "title": "Waehrung"
+          },
+          "zugeordnet": {
+            "description": "Umsätze mit Kategorie oder Zahlung.",
+            "title": "Zugeordnet",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kennung",
+          "grund",
+          "texte",
+          "anzahl",
+          "fluesse",
+          "von",
+          "bis",
+          "art",
+          "waehrung",
+          "name",
+          "hauptkonto_id",
+          "hauptkonto_nummer",
+          "zugeordnet",
+          "umgeschichtet"
+        ],
+        "title": "GegenseitenvorschlagAusgabe",
+        "type": "object"
+      },
       "GegenumsatzAusgabe": {
         "properties": {
           "bankkonto_id": {
@@ -8611,6 +9096,16 @@
             "title": "Empfohlen",
             "type": "boolean"
           },
+          "mit_ziel": {
+            "description": "Umschichtung, zu deren Zielkonto der Umsatz gehört.",
+            "title": "Mit Ziel",
+            "type": "boolean"
+          },
+          "passt": {
+            "description": "Gleicher Betrag, oder ein Umtausch mit kleiner Abweichung oder ohne Kurs.",
+            "title": "Passt",
+            "type": "boolean"
+          },
           "umsatz_id": {
             "format": "uuid",
             "title": "Umsatz Id",
@@ -8627,7 +9122,9 @@
           "buchungstag",
           "betrag",
           "waehrung",
-          "empfohlen"
+          "empfohlen",
+          "passt",
+          "mit_ziel"
         ],
         "title": "GegenumsatzAusgabe",
         "type": "object"
@@ -9185,6 +9682,11 @@
             "title": "Betrag",
             "type": "string"
           },
+          "ohne_stand": {
+            "description": "So viele Konten zählen nicht mit, weil ihr Stand noch nicht bekannt ist.",
+            "title": "Ohne Stand",
+            "type": "integer"
+          },
           "umgerechnet": {
             "title": "Umgerechnet",
             "type": "boolean"
@@ -9203,7 +9705,8 @@
           "betrag",
           "waehrung",
           "umgerechnet",
-          "unvollstaendig"
+          "unvollstaendig",
+          "ohne_stand"
         ],
         "title": "GruppensummeAusgabe",
         "type": "object"
@@ -9330,6 +9833,14 @@
         ],
         "title": "HerkunftszeileAusgabe",
         "type": "object"
+      },
+      "Hinweisgrund": {
+        "enum": [
+          "text",
+          "name"
+        ],
+        "title": "Hinweisgrund",
+        "type": "string"
       },
       "Info": {
         "properties": {
@@ -9680,6 +10191,16 @@
             "title": "Entscheidungen",
             "type": "array"
           },
+          "gegenseiten": {
+            "default": [],
+            "description": "Antworten zu ``gegenseiten`` der Vorschau.",
+            "items": {
+              "$ref": "#/components/schemas/GegenseiteZurDateiEingabe"
+            },
+            "maxItems": 1000,
+            "title": "Gegenseiten",
+            "type": "array"
+          },
           "konto_id": {
             "anyOf": [
               {
@@ -9806,6 +10327,11 @@
       "KontoauszugVorschau": {
         "description": "Was das Einlesen dieser Datei ändern würde; gespeichert ist nichts (Kap. 8).",
         "properties": {
+          "eingeordnet": {
+            "description": "Neue Umsätze, die nach einer früheren Antwort Umschichtungen werden.",
+            "title": "Eingeordnet",
+            "type": "integer"
+          },
           "fehler": {
             "items": {
               "$ref": "#/components/schemas/FehlerzeileAusgabe"
@@ -9815,6 +10341,14 @@
           },
           "format": {
             "$ref": "#/components/schemas/Auszugsformat"
+          },
+          "gegenseiten": {
+            "description": "Vielleicht eigene Konten, auch mit früheren Umsätzen (E-80).",
+            "items": {
+              "$ref": "#/components/schemas/GegenseitenvorschlagAusgabe"
+            },
+            "title": "Gegenseiten",
+            "type": "array"
           },
           "konten": {
             "items": {
@@ -9853,6 +10387,8 @@
           "konten",
           "umbuchungen",
           "umtausche",
+          "gegenseiten",
+          "eingeordnet",
           "uebergangen",
           "fehler",
           "luecken"
@@ -12105,6 +12641,14 @@
         "title": "NachwirkungWidget",
         "type": "object"
       },
+      "Namensherkunft": {
+        "enum": [
+          "hand",
+          "auszug"
+        ],
+        "title": "Namensherkunft",
+        "type": "string"
+      },
       "Neubeginnwahl": {
         "description": "P-02: Wirkt der Neubeginn durch Zahlung für alle Bestandteile oder nur für angerechnete?",
         "enum": [
@@ -12166,6 +12710,97 @@
           "einladungscode"
         ],
         "title": "NeueEinladungAusgabe",
+        "type": "object"
+      },
+      "NeuesKontoEingabe": {
+        "additionalProperties": false,
+        "description": "Ein Konto, das mit der Antwort entsteht, ohne Stand.",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Kontotyp"
+          },
+          "hauptkonto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hauptkonto Id"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "waehrung": {
+            "description": "Nach ISO 4217.",
+            "maxLength": 10,
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "art",
+          "waehrung"
+        ],
+        "title": "NeuesKontoEingabe",
+        "type": "object"
+      },
+      "NeuesKontoZurDateiEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Kontotyp"
+          },
+          "hauptkonto_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hauptkonto Id"
+          },
+          "hauptkonto_nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ein Konto der Datei.",
+            "title": "Hauptkonto Nummer"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "waehrung": {
+            "description": "Nach ISO 4217.",
+            "maxLength": 10,
+            "title": "Waehrung",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "art",
+          "waehrung"
+        ],
+        "title": "NeuesKontoZurDateiEingabe",
         "type": "object"
       },
       "OeffentlichRechtlichEingabe": {
@@ -18483,6 +19118,11 @@
             },
             "title": "Verknuepft",
             "type": "array"
+          },
+          "wieder_umschichtung": {
+            "description": "Gelöst wird eine Seite dieser Umbuchung wieder Umschichtung mit Ziel.",
+            "title": "Wieder Umschichtung",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18492,7 +19132,8 @@
           "gegenumsatz_id",
           "gegenkonto_id",
           "ist_umtausch",
-          "umtausch"
+          "umtausch",
+          "wieder_umschichtung"
         ],
         "title": "ZuordnungAusgabe",
         "type": "object"
@@ -23068,6 +23709,184 @@
           }
         },
         "summary": "Verteile Auf Toepfe",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/gegenseiten": {
+      "get": {
+        "description": "Vermutete eigene Konten in schon eingelesenen Umsätzen, frühere Antworten und eigene\nNamen.",
+        "operationId": "liste_gegenseiten_api_konten_gegenseiten_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GegenseitenAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liste Gegenseiten",
+        "tags": [
+          "konten"
+        ]
+      },
+      "post": {
+        "description": "Einen Vorschlag beantworten; „Später“ braucht keine Anfrage.",
+        "operationId": "beantworte_eine_gegenseite_api_konten_gegenseiten_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GegenseiteEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GegenseiteBeantwortet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Beantworte Eine Gegenseite",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/gegenseiten/name": {
+      "put": {
+        "description": "„Auf diesen Namen laufen meine Konten“.",
+        "operationId": "setze_den_eigenen_namen_api_konten_gegenseiten_name_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EigenerNameEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Den Eigenen Namen",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/gegenseiten/namen/{name_id}": {
+      "delete": {
+        "description": "Einen Namen vergessen, auch einen aus einem Auszug.",
+        "operationId": "loesche_einen_namen_api_konten_gegenseiten_namen__name_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Name Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loesche Einen Namen",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/gegenseiten/{gegenseite_id}/rueckgaengig": {
+      "post": {
+        "description": "Für die Umsätze gilt wieder, was vorher galt, und die Person wird wieder gefragt.",
+        "operationId": "nimm_eine_antwort_zurueck_api_konten_gegenseiten__gegenseite_id__rueckgaengig_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "gegenseite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Gegenseite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GegenseiteZurueckgenommen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Nimm Eine Antwort Zurueck",
         "tags": [
           "konten"
         ]

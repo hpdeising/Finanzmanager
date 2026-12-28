@@ -14,20 +14,13 @@ import {
 } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { EURO, inWaehrung, WAEHRUNGSWAHL } from "../../kern/waehrungen";
-import { beschreibbar, kontoname, KONTOTYP, paare, type Konto } from "./texte";
+import { hauptkonten, kontoname, KONTOTYP, paare, type Konto } from "./texte";
 
 /** Der Stand im Eingabefeld: Bei der Kreditkarte steht der offene Betrag ohne Minus. */
 function standZurEingabe(konto: Konto | null): string {
   if (!konto || konto.bekannter_stand === null) return "";
   const stand = konto.bekannter_stand;
   return betragZurEingabe(konto.art === "kreditkarte" ? umgekehrt(stand) : stand, konto.waehrung);
-}
-
-/** Konten, unter denen dieses stehen kann: eigene, offene, die selbst oben stehen. */
-function hauptkonten(konten: Konto[], konto: Konto | null): Konto[] {
-  const hatUnterkonten = konten.some((k) => !k.topf && k.hauptkonto_id === konto?.id);
-  if (konto !== null && hatUnterkonten) return [];
-  return beschreibbar(konten).filter((k) => k.hauptkonto_id === null && k.id !== konto?.id);
 }
 
 export function KontoFormular({

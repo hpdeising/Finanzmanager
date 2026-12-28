@@ -50,6 +50,7 @@ from app.module.konten.api.schemas import (
     ZahlungsvorschlagAusgabe,
     ZuordnungsvorschlaegeAusgabe,
 )
+from app.module.konten.gegenseiten import ordne_neue_ein
 from app.module.konten.kategorien import (
     Kategorieteil,
     Regelangaben,
@@ -202,16 +203,16 @@ def neuer_umsatz_von_hand(
 ) -> KontoAngelegt:
     """Umsatz erfassen und als Einnahme oder Ausgabe buchen."""
     with fachfehler():
-        return KontoAngelegt(
-            id=erfasse_umsatz(
-                blick.session,
-                person=blick.person,
-                bund=blick.bund,
-                konto_id=konto_id,
-                angaben=_umsatzangaben(eingabe),
-                im_stand_enthalten=eingabe.im_stand_enthalten,
-            )
+        neu = erfasse_umsatz(
+            blick.session,
+            person=blick.person,
+            bund=blick.bund,
+            konto_id=konto_id,
+            angaben=_umsatzangaben(eingabe),
+            im_stand_enthalten=eingabe.im_stand_enthalten,
         )
+        ordne_neue_ein(blick.session, person=blick.person, bund=blick.bund, umsatz_id=neu)
+        return KontoAngelegt(id=neu)
 
 
 @router.post("/umsaetze/{umsatz_id}/korrektur", status_code=status.HTTP_201_CREATED)
@@ -220,16 +221,16 @@ def korrigiere_einen_umsatz(
 ) -> KontoAngelegt:
     """Umsatz stornieren und mit den neuen Angaben erfassen; liefert die neue ID."""
     with fachfehler():
-        return KontoAngelegt(
-            id=korrigiere_umsatz(
-                blick.session,
-                person=blick.person,
-                bund=blick.bund,
-                umsatz_id=umsatz_id,
-                angaben=_umsatzangaben(eingabe),
-                im_stand_enthalten=eingabe.im_stand_enthalten,
-            )
+        neu = korrigiere_umsatz(
+            blick.session,
+            person=blick.person,
+            bund=blick.bund,
+            umsatz_id=umsatz_id,
+            angaben=_umsatzangaben(eingabe),
+            im_stand_enthalten=eingabe.im_stand_enthalten,
         )
+        ordne_neue_ein(blick.session, person=blick.person, bund=blick.bund, umsatz_id=neu)
+        return KontoAngelegt(id=neu)
 
 
 @router.post("/umsaetze/{umsatz_id}/storno", status_code=status.HTTP_204_NO_CONTENT)
@@ -250,6 +251,8 @@ def entscheide_eine_dublette(
             umsatz_id=umsatz_id,
             ist_dublette=eingabe.ist_dublette,
         )
+        if not eingabe.ist_dublette:
+            ordne_neue_ein(blick.session, person=blick.person, bund=blick.bund, umsatz_id=umsatz_id)
 
 
 @router.put("/umsaetze/{umsatz_id}/notiz", status_code=status.HTTP_204_NO_CONTENT)

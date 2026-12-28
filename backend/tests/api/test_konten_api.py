@@ -182,6 +182,8 @@ def test_konto_anlegen_und_lesen(umgebung: Umgebung, client: TestClient) -> None
             "topf": False,
             "stand_mit_toepfen": None,
             "summe": None,
+            "stand_fehlt": False,
+            "umschichtungen": [],
         }
     ]
     assert haushaltssalden(umgebung) == {

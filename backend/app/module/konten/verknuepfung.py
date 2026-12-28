@@ -14,6 +14,7 @@ Alle Funktionen schreiben ohne Commit.
 """
 
 import uuid
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -22,7 +23,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import ColumnElement, and_, case, exists, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.kern.austausch import (
@@ -46,6 +47,7 @@ from app.module.konten.buchung import Weise
 from app.module.konten.db import (
     UMSATZ,
     Bankkonto,
+    Gegenseite,
     Umbuchung,
     Umsatzstand,
     UmsatzVerknuepfung,
@@ -117,6 +119,8 @@ class Zuordnungsdaten:
     gegenkonto_id: uuid.UUID | None = None
     ist_umtausch: bool = False
     umtausch: Umtauschdaten | None = None
+    wieder_umschichtung: bool = False
+    """Gelöst wird eine Seite dieser Umbuchung wieder Umschichtung mit Ziel (E-80)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +150,10 @@ class Gegenumsatz:
     betrag: Decimal
     waehrung: str
     empfohlen: bool
+    passt: bool
+    """Gleicher Betrag, oder ein Umtausch mit höchstens 5 % Abweichung oder ohne Kurs."""
+    mit_ziel: bool = False
+    """Eine Umschichtung, zu deren Ziel dieser Umsatz gehört (Kap. 5.10, E-80)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,19 +190,81 @@ def _richtung(zeile: UmsatzZeile) -> Richtung:
     return Richtung.GUTSCHRIFT if zeile.betrag > 0 else Richtung.BELASTUNG
 
 
-Kontozeile = tuple[UmsatzZeile, str]
-"""Umsatz mit der Währung seines Kontos."""
+@dataclass(frozen=True, slots=True)
+class Kontozeile:
+    """Umsatz mit seinem Konto, wie die Bank es führt, und bei einer Umschichtung deren Ziel."""
+
+    umsatz: UmsatzZeile
+    waehrung: str
+    konto_id: uuid.UUID
+    """Bei einem Topf das Konto darüber."""
+    ziel: uuid.UUID | None
+
+    def kann_zu(self, andere: "Kontozeile") -> bool:
+        """Eine Umschichtung mit Ziel passt nur zu einem Umsatz dieses Ziels (Kap. 5.10,
+        Nummer 23)."""
+        return self.ziel in (None, andere.konto_id) and andere.ziel in (None, self.konto_id)
 
 
-def _freie(blick: Blick) -> Sequence[Kontozeile]:
-    """Gebuchte Umsätze eigener offener Konten ohne Kategorie, Verknüpfung und Umbuchung."""
-    return blick.session.execute(
-        select(UmsatzZeile, Bankkonto.waehrung)
-        .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
-        .where(Bankkonto.eigentuemer_id == blick.person.benutzer_id, ohne_kategorie())
-        .order_by(UmsatzZeile.buchungstag.desc(), UmsatzZeile.id)
-        .limit(HOECHSTENS_VORSCHLAEGE)
+def _kontozeilen(
+    session: Session, *bedingungen: ColumnElement[bool], juengste: int | None = None
+) -> list[Kontozeile]:
+    """Umsätze, der älteste zuerst; mit ``juengste`` nur so viele, der jüngste zuerst."""
+    tag = UmsatzZeile.buchungstag
+    return [
+        Kontozeile(*zeile)
+        for zeile in session.execute(
+            select(
+                UmsatzZeile,
+                Bankkonto.waehrung,
+                case((Bankkonto.topf, Bankkonto.hauptkonto_id), else_=Bankkonto.id),
+                case((UmsatzZeile.umgeschichtet, Gegenseite.bankkonto_id)),
+            )
+            .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
+            .outerjoin(Gegenseite, Gegenseite.id == UmsatzZeile.gegenseite_id)
+            .where(*bedingungen)
+            .order_by(tag if juengste is None else tag.desc(), UmsatzZeile.id)
+            .limit(juengste)
+        )
+    ]
+
+
+def _mit_ziel() -> ColumnElement[bool]:
+    """Bedingung mit ``Gegenseite``: Umschichtung, die ein eigenes Konto als Ziel nennt."""
+    return and_(UmsatzZeile.umgeschichtet, Gegenseite.bankkonto_id.is_not(None))
+
+
+def _freie(blick: Blick) -> list[Kontozeile]:
+    """Gebuchte Umsätze eigener offener Konten ohne Kategorie, Verknüpfung und Umbuchung, dazu
+    Umschichtungen, deren Ziel schon Umsätze hat."""
+    eigene = Bankkonto.eigentuemer_id == blick.person.benutzer_id
+    freie = _kontozeilen(blick.session, eigene, ohne_kategorie(), juengste=HOECHSTENS_VORSCHLAEGE)
+    # Zuerst die Ziele, dann ihre Umschichtungen: Beides in einer Abfrage prüfte jede Umschichtung
+    # gegen jeden Umsatz, solange die Statistik der Datenbank nach einem großen Auszug veraltet ist.
+    darin, topf = aliased(UmsatzZeile), aliased(Bankkonto)
+    ziele = blick.session.scalars(
+        select(Bankkonto.id).where(
+            eigene,
+            exists().where(Gegenseite.bankkonto_id == Bankkonto.id),
+            exists()
+            .where(darin.stand == Umsatzstand.GEBUCHT.value, topf.id == darin.bankkonto_id)
+            .where(
+                or_(topf.id == Bankkonto.id, and_(topf.topf, topf.hauptkonto_id == Bankkonto.id))
+            ),
+        )
     ).all()
+    if not ziele:
+        return freie
+    mit_ziel = _kontozeilen(
+        blick.session,
+        eigene,
+        _mit_ziel(),
+        Gegenseite.bankkonto_id.in_(ziele),
+        juengste=HOECHSTENS_VORSCHLAEGE,
+    )
+    return sorted(
+        [*freie, *mit_ziel], key=lambda k: (-k.umsatz.buchungstag.toordinal(), k.umsatz.id)
+    )
 
 
 def _gegenumsaetze(
@@ -204,65 +274,76 @@ def _gegenumsaetze(
     danach die eines Umtauschs, die ähnlichste zuerst (Kap. 5.9, Nummer 13)."""
     if not zeilen:
         return {}
-    tage = [z.buchungstag for z, _ in zeilen]
+    tage = [z.umsatz.buchungstag for z in zeilen]
     eigene = Bankkonto.eigentuemer_id == blick.person.benutzer_id
     waehrungen = set(blick.session.scalars(select(Bankkonto.waehrung).where(eigene)))
-    gleich = UmsatzZeile.betrag.in_({-z.betrag for z, _ in zeilen})
+    gleich = UmsatzZeile.betrag.in_({-z.umsatz.betrag for z in zeilen})
     # In anderer Währung zählt nur die Richtung; nötig ist das erst mit einer zweiten.
-    anders = or_(*(Bankkonto.waehrung != w for w in {w for _, w in zeilen}))
-    kandidaten = blick.session.execute(
-        select(UmsatzZeile, Bankkonto.waehrung)
-        .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
-        .where(
-            eigene,
-            UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
-            UmsatzZeile.buchungstag.between(min(tage) - ABSTAND, max(tage) + ABSTAND),
-            gleich if len(waehrungen) == 1 else or_(gleich, anders),
-            ~zugeordnet(),
-        )
-        .order_by(UmsatzZeile.buchungstag, UmsatzZeile.id)
-    ).all()
+    anders = or_(*(Bankkonto.waehrung != w for w in {z.waehrung for z in zeilen}))
+    kandidaten = _kontozeilen(
+        blick.session,
+        eigene,
+        UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
+        UmsatzZeile.buchungstag.between(min(tage) - ABSTAND, max(tage) + ABSTAND),
+        gleich if len(waehrungen) == 1 else or_(gleich, anders),
+        or_(~zugeordnet(), _mit_ziel()),
+    )
     kursbuch = _kursbuch(blick, [*zeilen, *kandidaten] if len(waehrungen) > 1 else [])
-    return {zeile[0].id: _gegenseiten(zeile, kandidaten, kursbuch) for zeile in zeilen}
+    return {zeile.umsatz.id: _gegenseiten(zeile, kandidaten, kursbuch) for zeile in zeilen}
 
 
 def _kursbuch(blick: Blick, zeilen: Iterable[Kontozeile]) -> Kursbuch:
     return lade_kursbuch(
         blick.session,
         blick.person.benutzer_id,
-        aelteste_tage((w, z.buchungstag) for z, w in zeilen),
+        aelteste_tage((z.waehrung, z.umsatz.buchungstag) for z in zeilen),
     )
 
 
 def _gegenseiten(
     zeile: Kontozeile, kandidaten: Sequence[Kontozeile], kursbuch: Kursbuch
 ) -> tuple[Gegenumsatz, ...]:
-    umsatz, waehrung = zeile
+    umsatz, waehrung = zeile.umsatz, zeile.waehrung
 
     def abstand(k: Kontozeile) -> timedelta:
-        return abs(k[0].buchungstag - umsatz.buchungstag)
+        return abs(k.umsatz.buchungstag - umsatz.buchungstag)
 
-    def gegenumsatz(k: Kontozeile, *, empfohlen: bool) -> Gegenumsatz:
-        z, w = k
-        return Gegenumsatz(z.id, z.bankkonto_id, z.buchungstag, z.betrag, w, empfohlen)
+    def gegenumsatz(k: Kontozeile, *, empfohlen: bool, passt: bool) -> Gegenumsatz:
+        z = k.umsatz
+        return Gegenumsatz(
+            z.id,
+            z.bankkonto_id,
+            z.buchungstag,
+            z.betrag,
+            k.waehrung,
+            empfohlen,
+            passt,
+            k.ziel is not None,
+        )
 
+    def tag(k: Kontozeile) -> date:
+        return k.umsatz.buchungstag
+
+    von = bisect_left(kandidaten, umsatz.buchungstag - ABSTAND, key=tag)
+    bis = bisect_right(kandidaten, umsatz.buchungstag + ABSTAND, key=tag)
     nahe = [
         k
-        for k in kandidaten
-        if k[0].bankkonto_id != umsatz.bankkonto_id
-        and (k[0].betrag > 0) != (umsatz.betrag > 0)
-        and abstand(k) <= ABSTAND
+        for k in kandidaten[von:bis]
+        if k.umsatz.bankkonto_id != umsatz.bankkonto_id
+        and (k.umsatz.betrag > 0) != (umsatz.betrag > 0)
+        and zeile.kann_zu(k)
     ]
     umbuchungen = sorted(
-        (k for k in nahe if k[1] == waehrung and k[0].betrag == -umsatz.betrag), key=abstand
+        (k for k in nahe if k.waehrung == waehrung and k.umsatz.betrag == -umsatz.betrag),
+        key=abstand,
     )
     wert = kursbuch.in_euro(abs(umsatz.betrag), waehrung, umsatz.buchungstag)
     bewertet: list[tuple[bool, Decimal, timedelta, Kontozeile]] = []
     passend: list[Kontozeile] = []
     for k in nahe:
-        if k[1] == waehrung:
+        if k.waehrung == waehrung:
             continue
-        gegenwert = kursbuch.in_euro(abs(k[0].betrag), k[1], k[0].buchungstag)
+        gegenwert = kursbuch.in_euro(abs(k.umsatz.betrag), k.waehrung, k.umsatz.buchungstag)
         if wert is None or gegenwert is None:
             bewertet.append((True, Decimal(0), abstand(k), k))
             continue
@@ -273,8 +354,11 @@ def _gegenseiten(
     bewertet.sort(key=lambda b: b[:3])
     empfohlen = passend[0] if len(passend) == 1 and not umbuchungen else None
     return (
-        *(gegenumsatz(k, empfohlen=len(umbuchungen) == 1) for k in umbuchungen),
-        *(gegenumsatz(k, empfohlen=k is empfohlen) for *_, k in bewertet[:HOECHSTENS_UMTAUSCH]),
+        *(gegenumsatz(k, empfohlen=len(umbuchungen) == 1, passt=True) for k in umbuchungen),
+        *(
+            gegenumsatz(k, empfohlen=k is empfohlen, passt=ohne_kurs or k in passend)
+            for ohne_kurs, _, _, k in bewertet[:HOECHSTENS_UMTAUSCH]
+        ),
     )
 
 
@@ -286,14 +370,14 @@ def _zahlungen(
     kursbuch = _kursbuch(blick, zeilen)
     umsaetze: list[Umsatz] = []
     gefragt: list[UmsatzZeile] = []
-    for zeile, waehrung in zeilen:
+    for zeile, waehrung in ((z.umsatz, z.waehrung) for z in zeilen):
         euro = kursbuch.in_euro(abs(zeile.betrag), waehrung, zeile.buchungstag)
         if waehrung != EURO and euro_betrag is not None:
             euro = euro_betrag
         if euro:
             umsaetze.append(_als_kern(blick.bund, zeile, euro))
             gefragt.append(zeile)
-    ergebnis: dict[uuid.UUID, list[Quellenvorschlag]] = {z.id: [] for z, _ in zeilen}
+    ergebnis: dict[uuid.UUID, list[Quellenvorschlag]] = {z.umsatz.id: [] for z in zeilen}
     for quelle in ZUORDNUNGEN.alle():
         for zeile, vorschlaege in zip(gefragt, quelle.schlage_vor(blick, umsaetze), strict=True):
             ergebnis[zeile.id] += [
@@ -332,21 +416,21 @@ def vorschlaege_fuer(
         UnbekanntError: wenn der Umsatz nicht auf einem eigenen Konto liegt.
         NichtMoeglichError: wenn er nicht gebucht oder schon zugeordnet ist.
     """
-    gefunden = blick.session.execute(
-        select(UmsatzZeile, Bankkonto.waehrung)
-        .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
-        .where(UmsatzZeile.id == umsatz_id, Bankkonto.eigentuemer_id == blick.person.benutzer_id)
-    ).one_or_none()
-    if gefunden is None:
+    gefunden = _kontozeilen(
+        blick.session,
+        UmsatzZeile.id == umsatz_id,
+        Bankkonto.eigentuemer_id == blick.person.benutzer_id,
+    )
+    if not gefunden:
         raise UnbekanntError(str(umsatz_id))
-    zeile, waehrung = gefunden
+    zeile, waehrung = gefunden[0].umsatz, gefunden[0].waehrung
     pruefe_frei(blick.session, zeile)
     if euro_betrag is not None:
         _pruefe_euro_betrag(waehrung, euro_betrag)
     return Vorschlaege(
         umsatz_id=zeile.id,
-        umbuchungen=_gegenumsaetze(blick, [gefunden])[zeile.id],
-        zahlungen=_zahlungen(blick, [gefunden], euro_betrag)[zeile.id],
+        umbuchungen=_gegenumsaetze(blick, gefunden)[zeile.id],
+        zahlungen=_zahlungen(blick, gefunden, euro_betrag)[zeile.id],
         ziele=tuple(
             Quellenziele(q.kennung, q.name, q.ziele(blick, _richtung(zeile)))
             for q in ZUORDNUNGEN.alle()
@@ -358,12 +442,24 @@ def offene_vorschlaege(blick: Blick) -> list[Vorschlaege]:
     """Umsätze ohne Kategorie, für die es einen eindeutigen Vorschlag gibt, der jüngste zuerst.
 
     Eine Umbuchung oder ein Umtausch steht nur beim Abgang, damit sie nicht zweimal erscheinen.
+    Bei einer Umschichtung mit Ziel stehen sie immer dort, auch wenn mehrere infrage kommen
+    (Kap. 5.10, Nummer 23).
     """
     zeilen = _freie(blick)
-    umbuchungen, zahlungen = _gegenumsaetze(blick, zeilen), _zahlungen(blick, zeilen)
+    umbuchungen = _gegenumsaetze(blick, zeilen)
+    zahlungen = _zahlungen(blick, [z for z in zeilen if z.ziel is None])
     ergebnis: list[Vorschlaege] = []
-    for zeile, _ in zeilen:
-        gegen = tuple(g for g in umbuchungen[zeile.id] if g.empfohlen and zeile.betrag < 0)
+    for zeile, ziel in ((z.umsatz, z.ziel) for z in zeilen):
+        if ziel is not None:
+            gegen = tuple(
+                g for g in umbuchungen[zeile.id] if g.passt and (not g.mit_ziel or zeile.betrag < 0)
+            )
+            if gegen:
+                ergebnis.append(Vorschlaege(zeile.id, gegen, ()))
+            continue
+        gegen = tuple(
+            g for g in umbuchungen[zeile.id] if g.empfohlen and zeile.betrag < 0 and not g.mit_ziel
+        )
         empfohlen = tuple(v for v in zahlungen[zeile.id] if v.vorschlag.empfohlen)
         if gegen or empfohlen:
             ergebnis.append(Vorschlaege(zeile.id, gegen, empfohlen))
@@ -484,8 +580,9 @@ def verbinde(
         EingabeUngueltigError: wenn sie auf demselben Konto liegen, sich nicht ausgleichen oder
             die Gebühr nicht passt.
     """
-    for _, zeile in (eins, zwei):
-        pruefe_frei(session, zeile)
+    for (_, zeile), (gegenkonto, _) in ((eins, zwei), (zwei, eins)):
+        if not _geht_zu(session, zeile, gegenkonto):
+            pruefe_frei(session, zeile)
     if eins[0].id == zwei[0].id:
         msg = (
             "Beide Umsätze stehen auf demselben Konto. Wähle für eine Umbuchung einen Umsatz "
@@ -508,6 +605,14 @@ def verbinde(
     buche_zeilen(session, [Buchungsauftrag(*seite, Weise.UMBUCHUNG) for seite in (eins, zwei)])
     session.add(Umbuchung(abgang_id=abgang[1].id, zugang_id=zugang[1].id))
     session.flush()
+
+
+def _geht_zu(session: Session, zeile: UmsatzZeile, konto: Bankkonto) -> bool:
+    """Umschichtung, deren Ziel dieses Konto oder das Konto dieses Topfs ist (E-80)."""
+    if not zeile.umgeschichtet or zeile.gegenseite_id is None:
+        return False
+    ziel = session.get_one(Gegenseite, zeile.gegenseite_id).bankkonto_id
+    return ziel is not None and ziel == (konto.hauptkonto_id if konto.topf else konto.id)
 
 
 def _tausche(
@@ -558,10 +663,17 @@ def zuordnungen(
     session = blick.session
     ids = [umsatz_id for umsatz_id, _ in umsaetze]
     ergebnis = _umbuchungen(blick, ids)
-    for umsatz_id in session.scalars(
-        select(UmsatzZeile.id).where(UmsatzZeile.id.in_(ids), UmsatzZeile.umgeschichtet.is_(True))
+    # Das Ziel einer Umschichtung nur, wenn die Person dieses Konto sieht (E-80).
+    for umsatz_id, ziel in session.execute(
+        select(UmsatzZeile.id, Bankkonto.id)
+        .outerjoin(Gegenseite, Gegenseite.id == UmsatzZeile.gegenseite_id)
+        .outerjoin(
+            Bankkonto,
+            and_(Bankkonto.id == Gegenseite.bankkonto_id, konto_sichtbar(blick.person)),
+        )
+        .where(UmsatzZeile.id.in_(ids), UmsatzZeile.umgeschichtet.is_(True))
     ):
-        ergebnis[umsatz_id] = Zuordnungsdaten(Zugehoerigkeit.UMSCHICHTUNG)
+        ergebnis[umsatz_id] = Zuordnungsdaten(Zugehoerigkeit.UMSCHICHTUNG, gegenkonto_id=ziel)
     storno = aliased(Buchung)
     zeilen = session.execute(
         select(
@@ -648,5 +760,6 @@ def _umbuchungen(blick: Blick, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, Zuor
                 gegenkonto_id=gegen.bankkonto_id,
                 ist_umtausch=von != nach,
                 umtausch=umtausch,
+                wieder_umschichtung=not (abgang.gegenseite_id is zugang.gegenseite_id is None),
             )
     return ergebnis

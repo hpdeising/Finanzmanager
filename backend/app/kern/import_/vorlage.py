@@ -93,6 +93,13 @@ def baue_merkmal(vorlage: str, angaben: Iterable[str], nummer: int) -> str:
     return json.dumps([vorlage, *angaben, nummer], ensure_ascii=False, separators=(",", ":"))
 
 
+def lies_merkmal(vorlage: str, merkmal: str) -> tuple[str, ...] | None:
+    """Die Angaben, aus denen ``baue_merkmal`` das Merkmal gebildet hat; ``None`` bei einer
+    anderen Vorlage."""
+    name, *angaben, _ = json.loads(merkmal)
+    return tuple(angaben) if name == vorlage else None
+
+
 def baue_merkmale(vorlage: str, zeilen: Iterable[tuple[str, ...]]) -> list[str]:
     """Ein Merkmal je Zeile; gleiche Zeilen einer Datei werden durchgezählt."""
     gesehen: Counter[tuple[str, ...]] = Counter()

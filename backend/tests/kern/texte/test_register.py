@@ -179,7 +179,7 @@ def test_befehle_des_kerns_laden_die_module() -> None:
         "'forderungen.bestandteil', 'forderungen.dokument', "
         "'forderungen.forderung', 'forderungen.schuldner', 'forderungen.titel', "
         "'forderungen.wiedervorlage', 'kern.chat_einrichtung', "
-        "'konten.bankkonto', 'konten.kategorie', "
+        "'konten.bankkonto', 'konten.eigener_name', 'konten.gegenseite', 'konten.kategorie', "
         "'konten.kategorie_regel', 'konten.konto_merkmal', 'konten.umsatz', "
         "'liquiditaet.liquiditaet_posten', 'liquiditaet.liquiditaetsstand', "
         "'verbindlichkeiten.absender', 'verbindlichkeiten.akte', "

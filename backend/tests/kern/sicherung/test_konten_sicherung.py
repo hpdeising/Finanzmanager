@@ -15,7 +15,13 @@ from app.kern.sicherung import PruefungFehlgeschlagenError, erstelle_sicherung
 from app.module.konten.auszug.einlesen import lies_ein
 from app.module.konten.auszug.plan import Auszug
 from app.module.konten.auszug.revolut import VORLAGE
-from app.module.konten.db import Kontotyp, UmsatzZeile
+from app.module.konten.db import Gegenseitenantwort, Kontotyp, UmsatzZeile
+from app.module.konten.gegenseiten import (
+    Gegenseitenwahl,
+    beantworte,
+    lies_uebersicht,
+    setze_namen,
+)
 from app.module.konten.konten import Kontoangaben, kontenliste, lege_bankkonto_an
 from app.module.konten.umsaetze import Umsatzangaben, Umsatzfilter, erfasse_umsatz, umsatzliste
 from tests.kern.sicherung.instanz import T0, Instanz, stelle_her
@@ -91,6 +97,37 @@ def test_unterkonten_und_merkmale_kommen_zurueck(instanz: Instanz) -> None:
         noch_einmal = lies_ein(session, person=wer, bund=bund, auszug=auszug)
         assert (noch_einmal.neu, len(noch_einmal.konten)) == (0, 2)
         assert len(kontenliste(session, person=wer, bund=bund, stichtag=TAG)) == len(vorher) == 3
+
+
+def test_eigene_konten_als_gegenseite_kommen_zurueck(instanz: Instanz) -> None:
+    """Danach ordnet das Programm nach der alten Antwort weiter ein (E-80)."""
+    bau = Auszugsbau(Giro="100.00").zeile("-20.00", "Auf Anlagekonto")
+    with instanz.sitzung() as session:
+        wer = person(session, instanz.benutzer_id)
+        bund = schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek)
+        lies_ein(session, person=wer, bund=bund, auszug=Auszug(VORLAGE.lies(bau.daten())))
+        setze_namen(session, person=wer, bund=bund, name="Erika Muster")
+        [vorschlag] = lies_uebersicht(session, person=wer, bund=bund).vorschlaege
+        neu = Kontoangaben(Kontotyp.SPAREN, "Anlage", waehrung="EUR")
+        wahl = Gegenseitenwahl(vorschlag.hinweis.kennung, Gegenseitenantwort.KONTO, neu=neu)
+        beantworte(session, person=wer, bund=bund, antwort=wahl)
+        vorher = lies_uebersicht(session, person=wer, bund=bund)
+        session.commit()
+    datei = erstelle_sicherung(
+        owner_url=instanz.datenbank.owner_url,
+        ablage=instanz.ablage,
+        ziel=instanz.ziel,
+        zeitpunkt=T0,
+    ).pfad
+    stelle_her(instanz, datei)
+    with instanz.sitzung() as session:
+        wer = person(session, instanz.benutzer_id)
+        bund = schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek)
+        assert lies_uebersicht(session, person=wer, bund=bund) == vorher
+        weiter = Auszugsbau("2025-04-01", Giro="80.00").zeile("-5.00", "Auf Anlagekonto").daten()
+        lies_ein(session, person=wer, bund=bund, auszug=Auszug(VORLAGE.lies(weiter)))
+        danach = lies_uebersicht(session, person=wer, bund=bund)
+        assert (danach.vorschlaege, danach.beantwortet[0].umsaetze) == ((), 2)
 
 
 def test_unlesbarer_umsatz_haelt_die_wiederherstellung_an(

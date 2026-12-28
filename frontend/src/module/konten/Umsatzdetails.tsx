@@ -32,7 +32,10 @@ import { Zuordnen } from "./Zuordnung";
 /** Zahlung in einem anderen Bereich, Umbuchung oder Umschichtung, als Text. */
 export function zugehoerigkeit(u: Umsatz, konten: Konto[]): string | null {
   if (u.zuordnung === null) return null;
-  if (u.zuordnung.art === "umschichtung") return UMSCHICHTUNG;
+  if (u.zuordnung.art === "umschichtung") {
+    const ziel = u.zuordnung.gegenkonto_id;
+    return ziel === null ? UMSCHICHTUNG : `${UMSCHICHTUNG}: ${kontotitel(konten, ziel)}`;
+  }
   if (u.zuordnung.art === "umbuchung") {
     return `${u.zuordnung.ist_umtausch ? "Umtausch" : "Umbuchung"}: ${kontotitel(konten, u.zuordnung.gegenkonto_id)}`;
   }
@@ -234,7 +237,9 @@ export function Umsatzdetails({
             <Rueckfrage
               text="Zuordnung lösen"
               frage={
-                umsatz.zuordnung.umtausch?.gebuehr
+                umsatz.zuordnung.wieder_umschichtung
+                  ? "Die vorherige Umschichtung bleibt eine. Der andere Umsatz zählt dann wieder als Einnahme oder Ausgabe."
+                  : umsatz.zuordnung.umtausch?.gebuehr
                   ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe, die Gebühr nicht mehr für sich."
                   : umsatz.zuordnung.art === "umbuchung"
                   ? "Beide Umsätze zählen dann wieder als Einnahme und Ausgabe."

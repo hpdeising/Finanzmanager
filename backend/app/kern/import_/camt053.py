@@ -81,6 +81,16 @@ def lies_schlusssalden(daten: bytes) -> list[Schlusssaldo]:
     return list(gefunden.values())
 
 
+def lies_inhaber(daten: bytes) -> tuple[str, ...]:
+    """Namen der Kontoinhaber (``Acct/Ownr/Nm``), jeder einmal, in der Reihenfolge der Datei.
+
+    Raises:
+        ImportUngueltigError: wie ``lies_camt053``.
+    """
+    namen = (_text(_pfad(a, "Acct", "Ownr", "Nm")) for a in _auszuege(daten))
+    return tuple(dict.fromkeys(" ".join(n.split()) for n in namen if n))
+
+
 def _konto(auszug: Element) -> Kontokennung:
     """Konto des Auszugs, noch ohne Währung: Die steht an jedem Betrag."""
     kennung = _pfad(auszug, "Acct", "Id")

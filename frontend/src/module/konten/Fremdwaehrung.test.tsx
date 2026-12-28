@@ -105,7 +105,7 @@ describe("Kontenliste", () => {
     const attrappe = bildeApiNach({ [LISTE]: [GIRO] });
     render(<Konten />);
     await screen.findByText("Alltag");
-    expect(aufrufe(attrappe)).toEqual([`GET ${LISTE}`]);
+    expect(aufrufe(attrappe).filter((a) => a.includes("wechselkurse"))).toEqual([]);
   });
 
   it("lädt erst nach der Zustimmung und liest danach die Konten neu", async () => {
@@ -125,7 +125,9 @@ describe("Kontenliste", () => {
     await waitFor(() =>
       expect(aufrufe(attrappe).filter((a) => a === `GET ${LISTE}`)).toHaveLength(2),
     );
-    expect(aufrufe(attrappe).slice(2, 5)).toEqual([
+    const schritte = aufrufe(attrappe);
+    const ab = schritte.indexOf(`PUT ${KURSE}/zustimmung`);
+    expect(schritte.slice(ab, ab + 3)).toEqual([
       `PUT ${KURSE}/zustimmung`,
       `GET ${KURSE}`,
       `POST ${ABRUF}`,

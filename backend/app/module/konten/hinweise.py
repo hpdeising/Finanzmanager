@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Woran eigene Konten zu erkennen sind, die nur als Gegenseite vorkommen (Fachkonzept Kap. 5.10,
+Nummern 18 und 19, Kap. 8; E-80).
+
+Es gibt genau zwei Hinweise: den festen Text einer Bank und den ganzen eigenen Namen als
+Gegenüber. Häufigkeit, Betrag und Regelmäßigkeit sind keine; sonst würden Vermieter und Freunde zu
+Konten. Reine Rechnung ohne Datenbank; nichts davon steht in einem Protokoll.
+"""
+
+import json
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Final
+
+from app.kern.geld import EURO
+from app.kern.import_ import Kontokennung, iban_normiert
+from app.module.konten.auszug.datei import Ort
+from app.module.konten.auszug.vorlagen import VORLAGEN, gegenkonto
+from app.module.konten.db import Kontotyp
+from app.module.konten.fehler import EingabeUngueltigError
+from app.module.konten.konten import Fluss, fluesse
+
+HOECHSTENS_TEXTE: Final = 10
+"""So viele verschiedene Schreibweisen nennt ein Vorschlag."""
+
+
+class Hinweisgrund(StrEnum):
+    TEXT = "text"
+    NAME = "name"
+
+
+def vergleichbar(text: str) -> str:
+    """Ohne Groß- und Kleinschreibung und mehrfache Leerzeichen."""
+    return " ".join(text.split()).casefold()
+
+
+def geprueft_name(name: str) -> str:
+    """Raises:
+    EingabeUngueltigError: wenn es nur ein Teil eines Namens ist.
+    """
+    ordentlich = " ".join(name.split())
+    if len(ordentlich.split()) < 2:
+        msg = (
+            "Gib den ganzen Namen an, wie er auf deinen Kontoauszügen steht, etwa Vor- und"
+            " Nachname."
+        )
+        raise EingabeUngueltigError(msg)
+    return ordentlich
+
+
+@dataclass(frozen=True, slots=True)
+class Hinweis:
+    """Ein vermutetes eigenes Konto. ``kennung`` ist für alle Umsätze mit ihm dieselbe."""
+
+    kennung: str = field(repr=False)
+    grund: Hinweisgrund
+    text: str = field(repr=False)
+    """Wie er im Umsatz steht."""
+    art: Kontotyp
+    waehrung: str | None
+    """``None``, wenn sie nicht dasteht; die Person wählt sie."""
+    name: str = field(repr=False)
+    """Vorschlag für ein neues Konto."""
+    bank: str | None = field(default=None, repr=False)
+    iban: str | None = field(default=None, repr=False)
+    dateikonto: Kontokennung | None = field(default=None, repr=False)
+    """Wie die Vorlage dieses Konto in seiner eigenen Datei nennt."""
+
+
+def _kennung(*angaben: str | None) -> str:
+    return json.dumps(angaben, ensure_ascii=False, separators=(",", ":"))
+
+
+class Hinweisgeber:
+    """Sucht in Umsätzen einer Person; ``namen`` sind ihre eigenen."""
+
+    def __init__(self, namen: Iterable[str]) -> None:
+        self._namen = {vergleichbar(n) for n in namen}
+
+    def finde(
+        self, gegenueber: str | None, zweck: str | None, iban: str | None, waehrung: str
+    ) -> Hinweis | None:
+        """``waehrung`` ist die des Kontos, auf dem der Umsatz steht. Der Zweck zählt nur ohne
+        Gegenüber, etwa wenn ein CSV-Profil dafür keine Spalte nennt."""
+        text = gegenueber or zweck
+        if not text:
+            return None
+        gefunden = gegenkonto(text, waehrung)
+        if gefunden is not None:
+            vorlage, konto = gefunden
+            return Hinweis(
+                # Ohne genannte Währung trennt die des eigenen Kontos.
+                kennung=_kennung(
+                    Hinweisgrund.TEXT.value,
+                    vorlage.value,
+                    konto.schluessel,
+                    konto.waehrung,
+                    None if konto.waehrung else waehrung,
+                ),
+                grund=Hinweisgrund.TEXT,
+                text=text,
+                art=konto.art,
+                waehrung=konto.waehrung,
+                name=konto.name,
+                bank=VORLAGEN[vorlage].bank,
+                dateikonto=konto.kennung,
+            )
+        if gegenueber is None or vergleichbar(gegenueber) not in self._namen:
+            return None
+        iban = iban_normiert(iban)
+        name = "Weiteres Konto" if iban is None else f"Konto …{iban[-4:]}"
+        return Hinweis(
+            kennung=_kennung(Hinweisgrund.NAME.value, vergleichbar(gegenueber), iban, waehrung),
+            grund=Hinweisgrund.NAME,
+            text=gegenueber,
+            art=Kontotyp.GIRO,
+            waehrung=waehrung,
+            name=name if waehrung == EURO else f"{name} {waehrung}",
+            iban=iban,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Fund:
+    """Ein gebuchter oder gerade gelesener Umsatz mit einem Hinweis, ohne Umbuchung."""
+
+    hinweis: Hinweis
+    konto: Ort
+    """Konto, dessen Stand die Bank nennt, auch wenn der Umsatz in einem Topf steht."""
+    waehrung: str
+    tag: date
+    betrag: Decimal = field(repr=False)
+    beginn: datetime | None = None
+    umgeschichtet: bool = False
+    zugeordnet: bool = False
+    """Hat eine Kategorie oder gehört zu einer Zahlung eines anderen Moduls."""
+
+
+@dataclass(frozen=True, slots=True)
+class Vorschlag:
+    hinweis: Hinweis
+    texte: tuple[str, ...] = field(repr=False)
+    anzahl: int
+    fluesse: tuple[Fluss, ...]
+    von: date
+    bis: date
+    hauptkonto: Ort | None
+    zugeordnet: int
+    umgeschichtet: int
+
+
+def ohne_andere_seite[F: Fund](funde: Iterable[F]) -> list[F]:
+    """Umsätze, deren andere Seite fehlt: Eine Zeile mit demselben Beginn und Text in Gegenrichtung
+    auf einem anderen Konto ist sie, auch wenn mehrere infrage kommen (Kap. 8)."""
+    gleichzeitige: dict[tuple[datetime, str], set[tuple[Ort, bool]]] = defaultdict(set)
+    alle = list(funde)
+    for f in alle:
+        if f.beginn is not None:
+            gleichzeitige[f.beginn, vergleichbar(f.hinweis.text)].add((f.konto, f.betrag > 0))
+    return [
+        f
+        for f in alle
+        if f.beginn is None
+        or not any(
+            konto != f.konto and eingang != (f.betrag > 0)
+            for konto, eingang in gleichzeitige[f.beginn, vergleichbar(f.hinweis.text)]
+        )
+    ]
+
+
+def fasse_zusammen(
+    funde: Iterable[Fund], hauptkonto_von: Callable[[Ort], Ort]
+) -> tuple[Vorschlag, ...]:
+    """Ein Vorschlag je Kennung, der mit den meisten Umsätzen zuerst."""
+    je_kennung: dict[str, list[Fund]] = defaultdict(list)
+    for f in funde:
+        je_kennung[f.hinweis.kennung].append(f)
+    vorschlaege = [_vorschlag(gruppe, hauptkonto_von) for gruppe in je_kennung.values()]
+    return tuple(sorted(vorschlaege, key=lambda v: (-v.anzahl, v.hinweis.kennung)))
+
+
+def _vorschlag(funde: Sequence[Fund], hauptkonto_von: Callable[[Ort], Ort]) -> Vorschlag:
+    hinweis = funde[0].hinweis
+    haupt = (
+        {hauptkonto_von(f.konto) for f in funde}
+        if hinweis.grund is Hinweisgrund.TEXT
+        else set[Ort]()
+    )
+    texte = {vergleichbar(f.hinweis.text): f.hinweis.text for f in reversed(funde)}
+    return Vorschlag(
+        hinweis=hinweis,
+        texte=tuple(sorted(texte.values()))[:HOECHSTENS_TEXTE],
+        anzahl=len(funde),
+        fluesse=fluesse((f.waehrung, f.betrag) for f in funde),
+        von=min(f.tag for f in funde),
+        bis=max(f.tag for f in funde),
+        hauptkonto=haupt.pop() if len(haupt) == 1 else None,
+        zugeordnet=sum(f.zugeordnet for f in funde),
+        umgeschichtet=sum(f.umgeschichtet for f in funde),
+    )
+
+
+def ist_frage(hinweis: Hinweis, beantwortet: Mapping[str, object], ibans: Collection[str]) -> bool:
+    """Ob die Person noch gefragt wird. Mit der IBAN eines Kontos im Programm ist es eine Umbuchung
+    dorthin (Nummer 18)."""
+    return hinweis.kennung not in beantwortet and (
+        hinweis.iban is None or hinweis.iban not in ibans
+    )

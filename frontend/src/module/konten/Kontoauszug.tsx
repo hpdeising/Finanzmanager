@@ -13,6 +13,7 @@ import { Blattwahl } from "../../kern/import/Blattwahl";
 import { Meldung } from "../../kern/Meldung";
 import { alsAnfrage, NICHTS_ENTSCHIEDEN, type Entscheidungen, type Vorschau } from "./auszug";
 import { Auszugsvorschau } from "./Auszugsvorschau";
+import { nochGefragt } from "./gegenseitenantwort";
 import { Importliste } from "./Importliste";
 import { Kontenkopf } from "./Kontenkopf";
 import { kontoname, kontotitel, umsatzzahl } from "./texte";
@@ -103,7 +104,7 @@ export function Kontoauszug({ kontoId = null }: { kontoId?: string | null }) {
     setArbeit(null);
     if (error) return setFehler(fehlertext(error));
     setVorschau(data);
-    setEntschieden(neu);
+    setEntschieden({ ...neu, gegenseiten: nochGefragt(neu.gegenseiten, data.gegenseiten) });
   }
 
   function pruefe(ereignis: FormEvent) {

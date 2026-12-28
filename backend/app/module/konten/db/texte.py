@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Verschlüsselte Texte des Moduls, angemeldet beim Kern (Fachkonzept 11.1, E-62, E-68).
 
-Name, Bank und IBAN eines Kontos und die Angaben, an denen eine Datei es erkennen lässt;
+Name, Bank und IBAN eines Kontos und die Angaben, an denen eine Datei es erkennen lässt; woran
+eigene Konten als Gegenseite zu erkennen sind und die Namen, auf die sie laufen;
 Gegenüber, Gegen-IBAN, Verwendungszweck, Notiz und Merkmal eines Umsatzes; Name einer Kategorie
 und Suchtext einer Regel. Schlüsselwechsel (E-52) und Stichprobe
 der Wiederherstellung (E-44) gehen sie durch.
@@ -15,6 +16,8 @@ from sqlalchemy import ColumnElement
 from app.kern.texte import REGISTER, Texttabelle
 from app.module.konten.db.modelle import (
     Bankkonto,
+    EigenerName,
+    Gegenseite,
     Kategorie,
     Kategorieregel,
     Kontomerkmal,
@@ -28,6 +31,14 @@ def _konto_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
 
 def _merkmal_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
     return Kontomerkmal.haushalt_id == haushalt_id
+
+
+def _gegenseite_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return Gegenseite.haushalt_id == haushalt_id
+
+
+def _name_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return EigenerName.haushalt_id == haushalt_id
 
 
 def _umsatz_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
@@ -60,6 +71,18 @@ KONTOMERKMAL: Final = Texttabelle(
     spalten=("merkmal",),
     haushalt=_merkmal_im_haushalt,
 )
+GEGENSEITE: Final = Texttabelle(
+    kennung="konten.gegenseite",
+    modell=Gegenseite,
+    spalten=("kennung", "text"),
+    haushalt=_gegenseite_im_haushalt,
+)
+EIGENER_NAME: Final = Texttabelle(
+    kennung="konten.eigener_name",
+    modell=EigenerName,
+    spalten=("name",),
+    haushalt=_name_im_haushalt,
+)
 KATEGORIE: Final = Texttabelle(
     kennung="konten.kategorie",
     modell=Kategorie,
@@ -73,5 +96,5 @@ REGEL: Final = Texttabelle(
     haushalt=_regel_im_haushalt,
 )
 
-for _tabelle in (BANKKONTO, KONTOMERKMAL, UMSATZ, KATEGORIE, REGEL):
+for _tabelle in (BANKKONTO, KONTOMERKMAL, GEGENSEITE, EIGENER_NAME, UMSATZ, KATEGORIE, REGEL):
     REGISTER.melde_an(_tabelle)

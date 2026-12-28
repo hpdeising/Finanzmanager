@@ -56,7 +56,14 @@ from app.module.konten.auszug.rechnung import (
 )
 from app.module.konten.auszug.topfwahl import Bewegung, waehle_toepfe
 from app.module.konten.auszug.umbuchung import Paar, Seite
-from app.module.konten.db import UMSATZ, Bankkonto, Umsatzstand, UmsatzZeile
+from app.module.konten.db import (
+    UMSATZ,
+    Bankkonto,
+    Gegenseite,
+    Gegenseitenantwort,
+    Umsatzstand,
+    UmsatzZeile,
+)
 from app.module.konten.dubletten import (
     HOECHSTENS_TAGE,
     Bekannt,
@@ -66,6 +73,23 @@ from app.module.konten.dubletten import (
     ursprung,
 )
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError
+from app.module.konten.gegenseiten import (
+    Gegenseitenwahl,
+    Gespeichert,
+    hinweisgeber,
+    lade_antworten,
+    paare_mit_ziel,
+    seiten_an,
+    suche,
+)
+from app.module.konten.hinweise import (
+    Fund,
+    Hinweisgeber,
+    Vorschlag,
+    fasse_zusammen,
+    ist_frage,
+    ohne_andere_seite,
+)
 from app.module.konten.kategorien import gebuehrenkategorie, ohne_kategorie
 from app.module.konten.konten import eigenes_konto, geprueft_betrag
 from app.module.konten.stand import (
@@ -91,6 +115,8 @@ class Auszug:
     """Je Nummer eines Kontos oder Topfs der Datei."""
     zeilen_in: Mapping[int, int | uuid.UUID | None] = MappingProxyType({})
     """Je Zeile ohne Topfnamen: Nummer eines Topfs der Datei, ein vorhandener Topf oder keiner."""
+    gegenseiten: tuple[Gegenseitenwahl, ...] = ()
+    """Antworten zu eigenen Konten, die nur als Gegenseite vorkommen (E-80)."""
     trotz_luecken: bool = False
     nochmal: bool = False
     """Auch Zeilen übernehmen, deren Umsatz storniert ist."""
@@ -145,11 +171,26 @@ class Kontoplan:
 
 
 @dataclass(frozen=True, slots=True)
+class Gegenseitenplan:
+    """Eigene Konten, die nur als Gegenseite vorkommen (Kap. 5.10, E-80)."""
+
+    vorschlaege: tuple[Vorschlag, ...]
+    """Auch die, zu denen die Person in dieser Anfrage geantwortet hat."""
+    gespeicherte: tuple[Gespeichert, ...]
+    """Frühere Umsätze, für die eine Antwort auch gilt."""
+    neue: Mapping[int, str]
+    """Je Zeile, die als Umschichtung gebucht wird, die Kennung ihrer Gegenseite."""
+    wahlen: tuple[Gegenseitenwahl, ...]
+    """Antworten der Person, mit den Konten der Datei statt ihrer Nummern."""
+
+
+@dataclass(frozen=True, slots=True)
 class Plan:
     erkennung: Erkennung
     konten: tuple[Kontoplan, ...]
     """Ohne die ausgelassenen."""
     paare: tuple[Paar, ...]
+    gegenseiten: Gegenseitenplan
 
     @property
     def geaendert(self) -> bool:
@@ -214,6 +255,7 @@ class _Planung:
         self._datei = auszug.datei
         self._bestand = bestand
         self._erkennung = erkennung
+        self._wahlen = tuple(self._mit_konten(w) for w in auszug.gegenseiten)
         self._tage = [t for z in self._datei.zeilen for t in _tage(z)]
         self._gespeichert: dict[uuid.UUID, list[Bestandsumsatz]] = {}
 
@@ -233,7 +275,22 @@ class _Planung:
         }
         plaene = tuple(self._plane_konto(k, zeilen[k.nummer], bewegt) for k in konten)
         self._pruefe_toepfe(plaene)
-        return Plan(self._erkennung, plaene, tuple(self._paare(plaene)))
+        seiten = self._seiten(plaene)
+        paare = tuple(self._paare(plaene, seiten))
+        antworten = lade_antworten(self._session, self._person, self._bund)
+        geber = hinweisgeber(self._session, self._person, self._bund, self._datei.inhaber)
+        funde = dict(self._funde(plaene, paare, geber))
+        # Frühere Antworten gehen vor: Was mit ihnen ein Paar ergibt, ist keine Frage mehr.
+        bekannt = {
+            kennung: a.bankkonto_id
+            for kennung, a in antworten.items()
+            if a.antwort != Gegenseitenantwort.FREMD.value
+        }
+        paare += self._paare_mit_ziel(plaene, seiten, paare, funde, bekannt)
+        gegenseiten = self._gegenseitenplan(plaene, paare, funde, geber, antworten, bekannt)
+        if self._wahlen:
+            paare += self._paare_mit_ziel(plaene, seiten, paare, funde, bekannt | self._ziele())
+        return Plan(self._erkennung, plaene, paare, gegenseiten)
 
     def _zeilen(self, konto: Erkannt) -> list[Planzeile]:
         """Alle Zeilen des Kontos als neu, je in ihrem Topf, wenn die Datei ihn nennt."""
@@ -765,7 +822,8 @@ class _Planung:
 
     # --- Umbuchungen ----------------------------------------------------------------------------
 
-    def _paare(self, plaene: Sequence[Kontoplan]) -> Iterable[Paar]:
+    def _seiten(self, plaene: Sequence[Kontoplan]) -> list[Seite]:
+        """Zeilen der Datei, die danach zählen und weder Kategorie noch Zuordnung haben."""
         gespeicherte = [
             z.bestand.id for p in plaene for z in p.zeilen if z.bestand is not None and _zaehlt(z)
         ]
@@ -779,7 +837,7 @@ class _Planung:
             for z in p.zeilen
             if z.bestand is not None and z.bestand.stand is Umsatzstand.MOEGLICHE_DUBLETTE
         }
-        seiten = [
+        return [
             Seite(
                 platz=z.zeile.nummer,
                 konto=plan.ort,
@@ -796,12 +854,16 @@ class _Planung:
             for z in plan.zeilen
             if _zaehlt(z) and (z.bestand is None or z.bestand.id in frei)
         ]
-        yield from umbuchung.in_der_datei(
-            seiten,
-            mit_gebuehr=gebuehrenkategorie(self._session, person=self._person, bund=self._bund)
-            is not None
-            or not self._bestand.konten,  # Mit dem ersten Konto kommen die Kategorien.
-        )
+
+    def _mit_gebuehr(self) -> bool:
+        """Ob ein Umtausch mit Gebühr möglich ist: Sie braucht eine Kategorie."""
+        if not self._bestand.konten:  # Mit dem ersten Konto kommen die Kategorien.
+            return True
+        kategorie = gebuehrenkategorie(self._session, person=self._person, bund=self._bund)
+        return kategorie is not None
+
+    def _paare(self, plaene: Sequence[Kontoplan], seiten: Sequence[Seite]) -> Iterable[Paar]:
+        yield from umbuchung.in_der_datei(seiten, mit_gebuehr=self._mit_gebuehr())
         ibans: dict[Ort, str] = {**self._bestand.ibans}
         for k in self._erkennung.konten:
             if isinstance(k.ort, Neu) and k.kennung.iban is not None:
@@ -837,6 +899,176 @@ class _Planung:
                 gegen_iban=iban if isinstance(iban, str) else None,
             )
 
+    # --- Eigene Konten als Gegenseite -----------------------------------------------------------
+
+    def _mit_konten(self, wahl: Gegenseitenwahl) -> Gegenseitenwahl:
+        """Raises:
+        EingabeUngueltigError: wenn die Antwort ein Konto nennt, das ausgelassen wird.
+        """
+
+        def ort(genannt: Ort | None) -> Ort | None:
+            if not isinstance(genannt, Neu):
+                return genannt
+            gefunden = next(
+                (k.ort for k in self._erkennung.konten if k.nummer == genannt.nummer), None
+            )
+            if gefunden is None:
+                msg = (
+                    "Ein Vorschlag nennt ein Konto, das du auslässt. Wähle dafür ein anderes oder"
+                    " lies das Konto mit ein."
+                )
+                raise EingabeUngueltigError(msg)
+            return gefunden
+
+        return replace(wahl, konto=ort(wahl.konto), hauptkonto=ort(wahl.hauptkonto))
+
+    def _ziele(self) -> dict[str, Ort | None]:
+        """Konto je Kennung nach den Antworten dieser Anfrage; ``None``: ohne Ziel, oder es entsteht
+        erst mit dem Einlesen."""
+        gegeben = [a for a in self._wahlen if a.antwort is not Gegenseitenantwort.FREMD]
+        ziele = {a.kennung: a.konto for a in gegeben}
+        return ziele | {a.kennung: ziele.get(a.wie) for a in gegeben if a.wie is not None}
+
+    def _funde(
+        self, plaene: Sequence[Kontoplan], paare: Sequence[Paar], geber: Hinweisgeber
+    ) -> Iterable[tuple[int, Fund]]:
+        """Zeilen der Datei mit einem Hinweis nach ihrer Nummer, deren andere Seite nicht auch in
+        der Datei steht."""
+        verbunden = {s.platz for p in paare for s in (p.abgang, p.zugang)}
+        for plan in plaene:
+            for z in plan.zeilen:
+                if not _zaehlt(z) or z.zeile.nummer in verbunden:
+                    continue
+                angaben, waehrung = z.zeile.angaben, plan.erkannt.waehrung
+                hinweis = geber.finde(
+                    angaben.gegenueber, angaben.verwendungszweck, angaben.gegen_iban, waehrung
+                )
+                if hinweis is not None:
+                    yield (
+                        z.zeile.nummer,
+                        Fund(hinweis, plan.ort, waehrung, z.tag, z.betrag, z.zeile.beginn),
+                    )
+
+    def _gegenseitenplan(
+        self,
+        plaene: Sequence[Kontoplan],
+        paare: Sequence[Paar],
+        funde: Mapping[int, Fund],
+        geber: Hinweisgeber,
+        antworten: Mapping[str, Gegenseite],
+        bekannt: Mapping[str, Ort | None],
+    ) -> Gegenseitenplan:
+        """Vorschläge zu Umsätzen der Datei, und was eine Antwort gleich einordnet (Kap. 5.10,
+        Nummern 18, 19 und 24)."""
+        ibans = {*self._bestand.ibans.values()} | {
+            k.kennung.iban for k in self._erkennung.konten if k.kennung.iban is not None
+        }
+        verbunden = {s.platz for p in paare for s in (p.abgang, p.zugang)}
+        fragen = {
+            f.hinweis.kennung
+            for nummer, f in funde.items()
+            if nummer not in verbunden and ist_frage(f.hinweis, antworten, ibans)
+        }
+        # Nur wenn etwas zu fragen ist, müssen die Texte früherer Umsätze gelesen werden.
+        gespeicherte = suche(self._session, self._bund, self._bestand, geber) if fragen else []
+        zeilen = {z.zeile.nummer: z for p in plaene for z in p.zeilen}
+        # Was schon gebucht ist, steht unter ``gespeicherte``.
+        neue = {nummer: f for nummer, f in funde.items() if _wird_gebucht(zeilen[nummer])}
+        bleiben = {
+            id(f) for f in ohne_andere_seite([*neue.values(), *(g.fund for g in gespeicherte)])
+        }
+        offen = {
+            nummer: f
+            for nummer, f in neue.items()
+            if nummer not in verbunden and id(f) in bleiben and f.hinweis.kennung in fragen
+        }
+        gespeicherte = [
+            g
+            for g in gespeicherte
+            if not g.eingeordnet
+            and g.umsatz_id not in verbunden
+            and id(g.fund) in bleiben
+            and g.fund.hinweis.kennung in fragen
+        ]
+        in_datei = {z.bestand.id for z in zeilen.values() if z.bestand is not None}
+        gefragt = {f.hinweis.kennung for f in offen.values()} | {
+            g.fund.hinweis.kennung for g in gespeicherte if g.umsatz_id in in_datei
+        }
+        gespeicherte = [g for g in gespeicherte if g.fund.hinweis.kennung in gefragt]
+        ziele = self._ziele()
+        return Gegenseitenplan(
+            vorschlaege=fasse_zusammen(
+                [*offen.values(), *(g.fund for g in gespeicherte)], self._oberstes
+            ),
+            gespeicherte=tuple(gespeicherte),
+            neue={
+                nummer: f.hinweis.kennung
+                for nummer, f in neue.items()
+                if (f.hinweis.kennung in bekannt and bekannt[f.hinweis.kennung] != f.konto)
+                or (nummer in offen and ziele.get(f.hinweis.kennung, f.konto) != f.konto)
+            },
+            wahlen=self._wahlen,
+        )
+
+    def _oberstes(self, ort: Ort) -> Ort:
+        """Hauptkonto, unter dem ein neues Konto neben diesem stünde."""
+        if isinstance(ort, uuid.UUID):
+            return self._bestand.konten[ort].hauptkonto_id or ort
+        erkannt = next(k for k in self._erkennung.konten if k.ort == ort)
+        return erkannt.hauptkonto or ort
+
+    def _paare_mit_ziel(
+        self,
+        plaene: Sequence[Kontoplan],
+        seiten: Sequence[Seite],
+        paare: Sequence[Paar],
+        funde: Mapping[int, Fund],
+        ziele: Mapping[str, Ort | None],
+    ) -> tuple[Paar, ...]:
+        """Umschichtungen, deren andere Seite jetzt da ist (Kap. 5.10, Nummer 23)."""
+        if not any(ziele.values()):
+            return ()
+        verbunden = {s.platz for p in paare for s in (p.abgang, p.zugang)}
+        mit_hinweis = {
+            z.zeile.nummer: ziele.get(funde[z.zeile.nummer].hinweis.kennung)
+            for p in plaene
+            for z in p.zeilen
+            if z.zeile.nummer in funde and _wird_gebucht(z)
+        }
+        eigene = [
+            replace(s, ziel=mit_hinweis[s.platz])
+            if isinstance(s.platz, int) and s.platz in mit_hinweis
+            else s
+            for s in seiten
+            if s.platz not in verbunden
+        ]
+        # Was die Datei bewegt oder schon als Zeile dabei ist, zählt nicht noch einmal.
+        nummern = {s.platz for s in seiten}
+        dabei = {
+            z.bestand.id
+            for p in plaene
+            for z in p.zeilen
+            if z.bestand is not None and (_bucht_um(z) or z.zeile.nummer in nummern)
+        } | verbunden
+        orte = {p.ort for p in plaene} | {s.ziel for s in eigene}
+        rand = timedelta(days=umbuchung.HOECHSTENS_TAGE)
+        gespeicherte = seiten_an(
+            self._session,
+            self._bund,
+            self._bestand,
+            {o for o in orte if isinstance(o, uuid.UUID)},
+            (min(self._tage) - rand, max(self._tage) + rand),
+            neu=False,
+        )
+        return tuple(
+            paare_mit_ziel(
+                self._session,
+                self._person,
+                [*eigene, *(s for s in gespeicherte if s.platz not in dabei)],
+                mit_gebuehr=self._mit_gebuehr(),
+            )
+        )
+
 
 def _ort(konto: Erkannt) -> Ort:
     if konto.ort is None:  # Ausgelassene Konten plant niemand.
@@ -861,6 +1093,11 @@ def _bucht_um(z: Planzeile) -> bool:
         and z.bestand is not None
         and z.bestand.stand is Umsatzstand.MOEGLICHE_DUBLETTE
     )
+
+
+def _wird_gebucht(z: Planzeile) -> bool:
+    """Ob das Einlesen aus der Zeile einen Umsatz macht, der vorher nicht zählte."""
+    return z.bestand is None or z.bestand.stand is Umsatzstand.MOEGLICHE_DUBLETTE
 
 
 def _zaehlt(z: Planzeile) -> bool:

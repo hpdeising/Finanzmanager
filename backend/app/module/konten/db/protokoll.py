@@ -8,6 +8,9 @@ from app.kern.audit import REGISTER, Protokolliert
 
 REGISTER.melde_an(Protokolliert("bankkonto"))
 REGISTER.melde_an(Protokolliert("konto_merkmal"))
+REGISTER.melde_an(Protokolliert("gegenseite"))
+REGISTER.melde_an(Protokolliert("gegenseite_vorher", entitaet="umsatz_id"))
+REGISTER.melde_an(Protokolliert("eigener_name"))
 REGISTER.melde_an(Protokolliert("umsatz_import"))
 REGISTER.melde_an(Protokolliert("umsatz"))
 REGISTER.melde_an(Protokolliert("kategorie"))
