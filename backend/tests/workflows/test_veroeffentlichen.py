@@ -510,13 +510,10 @@ def test_text_der_zehnten_vorabversion() -> None:
 
 
 def test_text_der_elften_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: Kursabruf und Vorlage „Revolut“ mit dem, was
-    sie nicht können, die Weitergabe von Daten, die Filter der Vorgänge, alle Migrationen und dass
-    der Abruf nur gegen einen nachgestellten Anbieter getestet ist (E-73, E-74)."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a11"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text nennt Kursabruf und Vorlage „Revolut“ mit dem, was sie nicht können, die Weitergabe
+    von Daten, die Filter der Vorgänge, alle Migrationen und dass der Abruf nur gegen einen
+    nachgestellten Anbieter getestet ist (E-73, E-74)."""
+    text = (VERSIONEN / "v0.1.0a11.md").read_text(encoding="utf-8")
     aenderungen, rest = text.split("## Änderungen seit v0.1.0a10", 1)[1].split("## Neu im Depot", 1)
     assert "mit Filtern nach Wertpapier, Art und Jahr" in aenderungen
     neues, rest = rest.split("## Was beim Kursabruf weitergegeben wird", 1)
@@ -563,6 +560,75 @@ def test_text_der_elften_vorabversion() -> None:
     grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
     assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
     assert "Kursabruf ist bisher nur gegen einen nachgestellten Anbieter getestet" in grenzen
+    assert "**Was noch nicht geht:** Eine Zahlung auf eine eigene Forderung" in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "Die Übernahme läuft nur im Terminal" in grenzen
+    assert "IPv6" in grenzen
+
+
+def test_text_der_zwoelften_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: je Neuerung, was sie kann, wie man anfängt und
+    was sie nicht kann, was die EZB erfährt, was vorhandene Installationen wissen müssen und alle
+    Migrationen (E-69, E-71, E-75 bis E-79)."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a12"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen, rest = text.split("## Änderungen seit v0.1.0a11", 1)[1].split(
+        "## Die Neuerungen im Einzelnen", 1
+    )
+    neues, rest = rest.split("## Was beim Laden von Wechselkursen weitergegeben wird", 1)
+    # Die Schaltflächen und Felder heißen in der Oberfläche genauso.
+    beschriftungen = {
+        "Bekannter Kontostand": ["Konto ändern", "Stand aus der Datei übernehmen"],
+        "Konten in jeder Währung": [
+            "Konto anlegen",
+            "Zuordnen",
+            "Wechselkurse ansehen und eintragen",
+        ],
+        "Unterkonten und Vorlage „Revolut“ für Kontoauszüge": [
+            "Kontoauszug einlesen",
+            "Töpfe",
+            "Umschichtung",
+        ],
+        "Excel-Dateien": ["Kontoauszug einlesen", "Datei einlesen"],
+        "Kurse in fremder Währung": ["Kursabruf", "Kurs testen"],
+        "Täglich und wöchentlich": ["täglich (Montag bis Freitag)", "wöchentlich"],
+    }
+    dateien = (REPO / "frontend" / "src").rglob("*.ts*")
+    quelle = "".join(d.read_text(encoding="utf-8") for d in dateien if ".test." not in d.name)
+    abschnitte = {a.split("\n", 1)[0]: a for a in neues.split("\n### ")[1:]}
+    assert list(abschnitte) == list(beschriftungen)
+    for name, texte in beschriftungen.items():
+        assert f"- {name}: " in aenderungen, name
+        for angabe in ("Was es kann", "Anfangen", "Was es nicht kann"):
+            assert f"- **{angabe}:** " in abschnitte[name], (name, angabe)
+        for beschriftung in texte:
+            assert f"„{beschriftung}“" in abschnitte[name], beschriftung
+            assert beschriftung in quelle, beschriftung
+    weitergabe, rest = rest.split("## Update von v0.1.0a11", 1)
+    for hinweis in (
+        "**Die EZB erfährt** nur deine IP-Adresse, keine Wertpapiere, keine Konten und keine",
+        "Bevor du zugestimmt hast, geht für dich nichts dorthin.",
+        "Hast du nur Konten und Wertpapiere in Euro, lädt das Programm keine Wechselkurse.",
+    ):
+        assert hinweis in weitergabe, hinweis
+    update = rest.split("## Installation", 1)[0]
+    assert "**Deine Kontostände bleiben beim Update unverändert.**" in update
+    assert "**Früher eingelesene Umsätze erkennt das Programm wieder,**" in update
+    assert "Docker Engine 25 und Docker Compose 2.24" in update
+    assert "`update.sh`" in update
+    versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
+    neue = sorted(v.name[:4] for v in versionen if v.name[:4] > "0053")
+    assert re.findall(r"(?m)^- (\d{4}): ", update) == neue
+    assert "finanzmanager-v0.1.0a12.tar.gz" in text
+    assert "0.1.0a11.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "Kursabruf ist bisher nur gegen einen nachgestellten Anbieter getestet" in grenzen
+    assert "Excel-Dateien" in grenzen
+    assert "Feiertage der Börsen kennt das Programm nicht" in grenzen
     assert "**Was noch nicht geht:** Eine Zahlung auf eine eigene Forderung" in grenzen
     assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
     assert "Dort nichts Vertrauliches eintragen." in grenzen
