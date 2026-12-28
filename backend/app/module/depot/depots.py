@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from itertools import repeat
 from typing import Final
 
@@ -27,6 +28,8 @@ from app.module.depot.angaben import (
     Sparplanangaben,
     Vorgangsangaben,
     Wertpapierangaben,
+    gepruefte_grenze,
+    geprueftes_ziel,
 )
 from app.module.depot.bestand import (
     NULL,
@@ -131,6 +134,34 @@ def aendere_depot(
         _pruefe_schliessen(session, bund, depot, angaben.geschlossen_am)
     depot.geschlossen_am = angaben.geschlossen_am
     setze_texte(bund, DEPOT, depot, {"name": angaben.name, "bank": angaben.bank})
+    session.flush()
+
+
+def setze_ziel(
+    session: Session, *, person: Person, depot_id: uuid.UUID, betrag: Decimal | None
+) -> None:
+    """Ziel im Monat festlegen, mit ``None`` entfernen (Kap. 5.7, E-82).
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_depot``.
+        EingabeUngueltigError: siehe ``geprueftes_ziel``.
+    """
+    wert = None if betrag is None else geprueftes_ziel(betrag)
+    eigenes_depot(session, person, depot_id).ziel_monat = wert
+    session.flush()
+
+
+def setze_grenze(
+    session: Session, *, person: Person, depot_id: uuid.UUID, prozent: Decimal | None
+) -> None:
+    """Grenze für den Anteil eines Wertpapiers festlegen, mit ``None`` entfernen (E-82).
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_depot``.
+        EingabeUngueltigError: siehe ``gepruefte_grenze``.
+    """
+    wert = None if prozent is None else gepruefte_grenze(prozent)
+    eigenes_depot(session, person, depot_id).anteil_grenze = wert
     session.flush()
 
 

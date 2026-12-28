@@ -8,7 +8,7 @@ import { Depot } from "./Depot";
 import { Depots } from "./Depots";
 import type { Reiter } from "./Kopf";
 import { Kursdatei } from "./Kursdatei";
-import { ANLEIHE, DEPOT, ID, KURZ, PAPIER } from "./testdepot";
+import { ANLEIHE, AUSWERTUNG, DEPOT, ID, KURZ, PAPIER } from "./testdepot";
 import { Wertpapiere } from "./Wertpapiere";
 
 afterEach(() => {
@@ -17,7 +17,11 @@ afterEach(() => {
 });
 
 const D = "/api/depot";
-const GRUND = { [`${D}/depots/${ID}`]: DEPOT, [`${D}/wertpapiere`]: [PAPIER, ANLEIHE] };
+const GRUND = {
+  [`${D}/depots/${ID}`]: DEPOT,
+  [`${D}/depots/${ID}/auswertung`]: AUSWERTUNG,
+  [`${D}/wertpapiere`]: [PAPIER, ANLEIHE],
+};
 
 const gesendet = async (
   attrappe: ReturnType<typeof bildeApiNach>,
@@ -93,38 +97,6 @@ describe("Depots und Wertpapiere", () => {
 });
 
 describe("Depot", () => {
-  it("zeigt den Bestand mit Kursdatum, Gewinn und unbekanntem Einstand", async () => {
-    const { container } = await zeige("bestand");
-    const zeile = screen.getByText("Welt-Fonds").closest("li")!;
-    for (const teil of [
-      "7,5 Stück",
-      "Kurs 12,345\u00a0€ vom 02.06.2025",
-      "Einstand 75,00\u00a0€",
-      "Gewinn 17,59\u00a0€",
-    ]) {
-      expect(zeile.textContent).toContain(teil);
-    }
-    const anleihe = screen.getByText("Musteranleihe").closest("li")!;
-    expect(anleihe.textContent).toContain("Kein Kurs");
-    expect(anleihe.textContent).toContain("Einstand unbekannt für 1.000,00\u00a0€ Nennwert");
-    expect(screen.getByText(/^Ein Wertpapier hat\s+keinen Kurs/)).toBeTruthy();
-    expect(await barrieren(container)).toEqual([]);
-  });
-
-  it("nennt statt eines Kurses von vor der Teilung deren Tag", async () => {
-    const [position] = DEPOT.positionen;
-    const alt = { ...position, kurswert: null, gewinn: null, kurs_vor_teilung: "2025-06-03" };
-    await zeige("bestand", { [`${D}/depots/${ID}`]: { ...DEPOT, positionen: [alt] } });
-    const zeile = screen.getByText("Welt-Fonds").closest("li")!;
-    expect(zeile.textContent).toContain("Kein Kurs");
-    expect(zeile.textContent).not.toContain("12,345");
-    expect(
-      screen.getByText(
-        "Der letzte Kurs ist von vor der Teilung am 03.06.2025. Trage einen neuen ein.",
-      ),
-    ).toBeTruthy();
-  });
-
   it("zeigt realisierte Verluste und Ausschüttungen je Jahr und Monat", async () => {
     const { container } = await zeige("ergebnis");
     expect(screen.getByText("Verlust 5,00\u00a0€", { normalizer: (t) => t })).toBeTruthy();

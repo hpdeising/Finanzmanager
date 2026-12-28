@@ -749,6 +749,11 @@ def stand(person: Person) -> dict[str, Any]:
         "monat": person.lies("/api/konten/monat", stichtag=TAG),
         "forderungen": [person.lies(f"{f}/{x['id']}") for x in person.lies(f)],
         "depots": [person.lies(f"{d}/{x['id']}") for x in person.lies(d)],
+        # Mit Ziel und Grenze (E-82)
+        "auswertungen": [
+            person.lies(f"{d}/{x['id']}/auswertung", stichtag=HEUTE.isoformat())
+            for x in person.lies(d)
+        ],
         # Zeigt, welche Zeilen das Programm wiedererkennt und welches Kürzel es kennt (E-74).
         "auszuege": [
             person.tue("POST", f"{d}/{x['id']}/auszug/vorschau", auszug(SPAETER))
@@ -930,6 +935,7 @@ def haushalt() -> None:
     stand_depot = ich.lies(f"{d}/depots/{depot}")
     gleich(stand_depot["positionen"][0]["gewinn"], "20.00", "Gewinn im Depot")
     gleich([a["netto"] for a in stand_depot["ausschuettungen"]], ["5.00"], "Ausschüttungen")
+    _wertet_depot_aus(ich, f"{d}/depots/{depot}")
     # Die Vorschau rechnet Posten und Sparplan: 2000 - 800 - 25, ohne Raten der Akte.
     vorschau = ich.lies("/api/liquiditaet/vorschau")
     voll = [m for m in vorschau["monate"] if m["voll"]]
@@ -962,6 +968,26 @@ def haushalt() -> None:
     merke("ids", {**aus_auszug, "giro": giro, "sparen": sparen, "akte": akte,
                   "forderung": forderung, "depot": depot, "papier": papier, "miete": umsatz["-800.00"]})  # fmt: skip
     print("Haushalt über alle Module angelegt; jeder Betrag zählt einmal.")
+
+
+def _wertet_depot_aus(ich: Person, depot: str) -> None:
+    """Auswertung mit eigenem Ziel und eigener Grenze (Fachkonzept E-82)."""
+    ich.tue("PUT", f"{depot}/ziel", {"betrag": "1.00"})
+    ich.tue("PUT", f"{depot}/grenze", {"prozent": "40"})
+    werte = ich.lies(f"{depot}/auswertung")
+    [zeile] = werte["zeilen"]
+    gleich(
+        (zeile["anteil"]["anzeige"], zeile["gewinn_prozent"]["anzeige"], zeile["ueber_grenze"]),
+        ("100", "4", True),
+        "Zeile der Auswertung",
+    )
+    # 5 Euro in zwölf Monaten sind 0,42 im Monat und 0,96 % von 520 Euro Kurswert.
+    ziel = werte["ziel_angekommen"]
+    gleich(
+        (werte["im_monat"]["angekommen"], ziel["erreicht"], ziel["ueberschlag"]),
+        ("0.42", 41, "1200.00"),
+        "Ertrag und Ziel",
+    )
 
 
 def _liest_aeltere_umsaetze_ein(ich: Person, giro: str) -> None:
@@ -1059,6 +1085,7 @@ def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
     for pfad in (
         f"/api/forderungen/forderungen/{ids['forderung']}",
         f"/api/depot/depots/{ids['depot']}",
+        f"/api/depot/depots/{ids['depot']}/auswertung",
         f"/api/depot/wertpapiere/{ids['papier']}/kurse",
         f"/api/konten/umsaetze/{ids['miete']}/vorschlaege",
     ):
@@ -1070,6 +1097,8 @@ def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
         ("POST", f"{fremd}/bestand", {**auszug(), "zeilen": [{"nummer": 3}]}),
         ("POST", fremd, {**auszug(), "zeilen": [{"nummer": 3}]}),
         ("PUT", "/api/depot/auszuege/kuerzel", zuordnung),
+        ("PUT", f"/api/depot/depots/{ids['depot']}/ziel", {"betrag": "2.00"}),
+        ("PUT", f"/api/depot/depots/{ids['depot']}/grenze", {"prozent": "10"}),
     ):
         gleich(person.anfrage(methode, pfad, koerper)[0], 404, f"{pfad} für {person.name}")
 
@@ -1100,6 +1129,7 @@ def getrennt() -> None:
 
 def _aendere(ich: Person, andere: Person, ids: dict[str, str]) -> None:
     """In jedem neuen Modul etwas ändern, das die Wiederherstellung zurücknehmen muss."""
+    ich.tue("PUT", f"/api/depot/depots/{ids['depot']}/ziel", {"betrag": None})
     ich.tue("POST", f"/api/konten/umsaetze/{ids['miete']}/storno")
     ich.tue(
         "POST",

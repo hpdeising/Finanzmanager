@@ -67,6 +67,8 @@ class DepotZeile(Basis):
         ),
         UniqueConstraint("id", "eigentuemer_id"),
         CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+        CheckConstraint("ziel_monat > 0", name="ziel_monat"),
+        CheckConstraint("anteil_grenze > 0 AND anteil_grenze < 100", name="anteil_grenze"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -77,6 +79,10 @@ class DepotZeile(Basis):
     bank: Mapped[bytes | None] = mapped_column(LargeBinary)
     schluesselversion: Mapped[int] = mapped_column(Integer)
     geschlossen_am: Mapped[date | None] = mapped_column(Date)
+    ziel_monat: Mapped[Decimal | None] = mapped_column(BetragTyp)
+    """Ausschüttungen im Monat, die sich die Person vornimmt, in Euro (E-82)."""
+    anteil_grenze: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    """Anteil eines Wertpapiers in Prozent, ab dem die Person es wissen will (E-82)."""
     angelegt_am: Mapped[datetime] = _angelegt_am()
 
 

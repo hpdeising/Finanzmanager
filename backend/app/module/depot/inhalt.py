@@ -191,6 +191,8 @@ class Depot:
     """Je Monat."""
     ausschuettungen_je_jahr: tuple[Ausschuettungen, ...] = field(repr=False)
     sparplaene: tuple[Sparplan, ...] = field(repr=False)
+    ziel_monat: Decimal | None = field(default=None, repr=False)
+    anteil_grenze: Decimal | None = field(default=None, repr=False)
 
     @property
     def anzeige(self) -> str:
@@ -472,6 +474,8 @@ def _depot(
         ausschuettungen=_summiere(bis_dahin, lambda tag: tag.replace(day=1)),
         ausschuettungen_je_jahr=_summiere(bis_dahin, lambda tag: tag.replace(month=1, day=1)),
         sparplaene=sparplaene,
+        ziel_monat=depot.ziel_monat,
+        anteil_grenze=depot.anteil_grenze,
     )
 
 

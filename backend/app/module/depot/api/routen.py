@@ -7,12 +7,13 @@ keinem Zwischenspeicher.
 
 import uuid
 from collections.abc import Iterable
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from datetime import date
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.kern.austausch import Blick
 from app.kern.import_ import Importdatei, oeffne
 from app.kern.web.abhaengigkeiten import BlickAbh
 from app.kern.zeit import heute
@@ -33,16 +34,21 @@ from app.module.depot.api.schemas import (
     DepotAenderung,
     DepotAngelegt,
     DepotAusgabe,
+    DepotauswertungAusgabe,
     DepotDatei,
     DepotDateispalte,
     DepotDateispalten,
     DepotEingabe,
+    DepotgrenzeEingabe,
     DepotKurz,
     DepotpositionAusgabe,
     DepotpostenAusgabe,
+    DepotsummeAusgabe,
+    DepotsummeEingabe,
     DepotUebernommen,
     DepotvorgangAusgabe,
     DepotvorgangEingabe,
+    DepotzielEingabe,
     KursAusgabe,
     Kursdatei,
     KursdateiAusgabe,
@@ -59,8 +65,10 @@ from app.module.depot.api.schemas import (
     WertpapierEingabe,
     WertpapierGeaendert,
 )
+from app.module.depot.auswertung import Auswertung, Zeile, summiere, werte_aus
 from app.module.depot.bestand import Posten, Verbrauch, Vorgangsart
 from app.module.depot.inhalt import Depot, Wertpapier, kurse_von, lade, wertpapiere
+from app.module.depot.kurslinie import aeltere_kurse_fehlen, lade_linien
 
 PFAD: Final = "/api/depot"
 
@@ -267,13 +275,7 @@ def neues_depot(eingabe: DepotEingabe, blick: BlickAbh) -> DepotAngelegt:
 def lies_depot(depot_id: uuid.UUID, blick: BlickAbh, stichtag: Stichtag = None) -> DepotAusgabe:
     """Ein Depot mit Bestand, Gewinnen, Ausschüttungen und allen Vorgängen."""
     tag = stichtag or heute()
-    gefunden = lade(blick.session, person=blick.person, bund=blick.bund, stichtag=tag, nur=depot_id)
-    if not gefunden:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            "Nicht gefunden. Lade die Seite neu.",
-        )
-    return _depot(gefunden[0], tag)
+    return _depot(_geladen(blick, depot_id, tag), tag)
 
 
 @router.put("/depots/{depot_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -286,6 +288,80 @@ def aendere_ein_depot(depot_id: uuid.UUID, eingabe: DepotAenderung, blick: Blick
             bund=blick.bund,
             depot_id=depot_id,
             angaben=Depotangaben(**dict(eingabe)),
+        )
+
+
+def _geladen(blick: Blick, depot_id: uuid.UUID, stichtag: date) -> Depot:
+    gefunden = lade(
+        blick.session, person=blick.person, bund=blick.bund, stichtag=stichtag, nur=depot_id
+    )
+    if not gefunden:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden. Lade die Seite neu.")
+    return gefunden[0]
+
+
+# --- Auswertung -----------------------------------------------------------------------------------
+
+
+def _felder(ergebnis: Auswertung | Zeile) -> dict[str, object]:
+    """Wie ``asdict``, aber ohne Kopie der enthaltenen Ergebnisse."""
+    return {f.name: getattr(ergebnis, f.name) for f in fields(ergebnis)}
+
+
+@router.get("/depots/{depot_id}/auswertung")
+def lies_auswertung(
+    depot_id: uuid.UUID, blick: BlickAbh, stichtag: Stichtag = None
+) -> DepotauswertungAusgabe:
+    """Kennzahlen, Anteile, Erträge und Kurslinien; löst keinen Abruf aus."""
+    tag = stichtag or heute()
+    depot = _geladen(blick, depot_id, tag)
+    a = werte_aus(depot, tag)
+    linien = lade_linien(blick.session, [z.wertpapier_id for z in a.zeilen], tag)
+    return DepotauswertungAusgabe.model_validate(
+        _felder(a)
+        | {
+            "stichtag": tag,
+            "zeilen": [
+                _felder(z)
+                | {"wertpapier_id": z.wertpapier_id, "kurse": linien.get(z.wertpapier_id, ())}
+                for z in a.zeilen
+            ],
+            "groesstes": None if a.groesster is None else a.groesster.wertpapier_id,
+            "im_monat": a.ausschuettungen.im_monat,
+            "im_monat_vorjahr": None if a.vorjahr is None else a.vorjahr.im_monat,
+            "nicht_mehr": {"anzahl": a.nicht_mehr_anzahl, "ausschuettungen": a.nicht_mehr},
+            "ueber_grenze": sum(z.ueber_grenze for z in a.zeilen),
+            "aeltere_kurse_fehlen": aeltere_kurse_fehlen(depot, linien, tag),
+        },
+        from_attributes=True,
+    )
+
+
+@router.post("/depots/{depot_id}/auswertung/summe")
+def summiere_zeilen(
+    depot_id: uuid.UUID, eingabe: DepotsummeEingabe, blick: BlickAbh, stichtag: Stichtag = None
+) -> DepotsummeAusgabe:
+    """Summe über die gezeigten Wertpapiere; andere als die im Bestand zählen nicht."""
+    tag = stichtag or heute()
+    depot = _geladen(blick, depot_id, tag)
+    gewaehlt = set(eingabe.wertpapiere)
+    zeilen = [z for z in werte_aus(depot, tag).zeilen if z.wertpapier_id in gewaehlt]
+    return DepotsummeAusgabe.model_validate(summiere(zeilen, depot.kurswert), from_attributes=True)
+
+
+@router.put("/depots/{depot_id}/ziel", status_code=status.HTTP_204_NO_CONTENT)
+def setze_das_ziel(depot_id: uuid.UUID, eingabe: DepotzielEingabe, blick: BlickAbh) -> None:
+    with fachfehler():
+        fach.setze_ziel(
+            blick.session, person=blick.person, depot_id=depot_id, betrag=eingabe.betrag
+        )
+
+
+@router.put("/depots/{depot_id}/grenze", status_code=status.HTTP_204_NO_CONTENT)
+def setze_die_grenze(depot_id: uuid.UUID, eingabe: DepotgrenzeEingabe, blick: BlickAbh) -> None:
+    with fachfehler():
+        fach.setze_grenze(
+            blick.session, person=blick.person, depot_id=depot_id, prozent=eingabe.prozent
         )
 
 

@@ -1645,6 +1645,35 @@
         "title": "AuslesenVorschau",
         "type": "object"
       },
+      "AusschuettungAusgabe": {
+        "description": "Ausschüttungen in Euro; ``davor`` heißt vor Gebühr und Steuer.",
+        "properties": {
+          "angekommen": {
+            "description": "Nach Gebühr und Steuer.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Angekommen",
+            "type": "string"
+          },
+          "davor": {
+            "description": "Vor Gebühr und Steuer.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Davor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "angekommen",
+          "davor"
+        ],
+        "title": "AusschuettungAusgabe",
+        "type": "object"
+      },
       "AusschuettungenAusgabe": {
         "properties": {
           "beginn": {
@@ -1694,6 +1723,118 @@
           "netto"
         ],
         "title": "AusschuettungenAusgabe",
+        "type": "object"
+      },
+      "AuswertungszeileAusgabe": {
+        "description": "Was zu einer Position des Bestands gerechnet wird.",
+        "properties": {
+          "anteil": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProzentAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Am Kurswert des ganzen Depots; fehlt ohne Kurs."
+          },
+          "ausschuettungen": {
+            "$ref": "#/components/schemas/AusschuettungAusgabe",
+            "description": "Der zwölf Monate."
+          },
+          "ertrag_einstand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErtragssatzAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn der Einstand auch nur teilweise unbekannt ist."
+          },
+          "ertrag_kurswert": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErtragssatzAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gewinn_prozent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProzentAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kurse": {
+            "description": "Kurse der zwölf Monate, um Teilungen bereinigt; ein neuer Abschnitt beginnt, wo mehr als 31 Tage fehlen.",
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/KurspunktAusgabe"
+              },
+              "type": "array"
+            },
+            "title": "Kurse",
+            "type": "array"
+          },
+          "schnitt": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Einstand je Stück, bei einer Anleihe in Prozent des Nennwerts.",
+            "title": "Schnitt"
+          },
+          "ueber_grenze": {
+            "title": "Ueber Grenze",
+            "type": "boolean"
+          },
+          "wertpapier_id": {
+            "format": "uuid",
+            "title": "Wertpapier Id",
+            "type": "string"
+          },
+          "zusammen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AusschuettungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nicht realisierter Gewinn plus alle Ausschüttungen bis zum Stichtag."
+          }
+        },
+        "required": [
+          "wertpapier_id",
+          "anteil",
+          "gewinn_prozent",
+          "schnitt",
+          "ausschuettungen",
+          "ertrag_kurswert",
+          "ertrag_einstand",
+          "zusammen",
+          "ueber_grenze",
+          "kurse"
+        ],
+        "title": "AuswertungszeileAusgabe",
         "type": "object"
       },
       "AuszugAuswahl": {
@@ -4653,6 +4794,194 @@
         "title": "DepotabgangAusgabe",
         "type": "object"
       },
+      "DepotauswertungAusgabe": {
+        "description": "Kennzahlen eines Depots zum Stichtag (E-82). Keine Empfehlung.",
+        "properties": {
+          "aeltere_kurse_fehlen": {
+            "title": "Aeltere Kurse Fehlen",
+            "type": "boolean"
+          },
+          "ausschuettungen": {
+            "$ref": "#/components/schemas/AusschuettungAusgabe",
+            "description": "Des ganzen Depots in den zwölf Monaten."
+          },
+          "beginn": {
+            "description": "Der erste Tag der zwölf Monate bis zum Stichtag.",
+            "format": "date",
+            "title": "Beginn",
+            "type": "string"
+          },
+          "erster_vorgang": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erster Vorgang"
+          },
+          "grenze": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grenze"
+          },
+          "groesstes": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Das Wertpapier mit dem größten Anteil.",
+            "title": "Groesstes"
+          },
+          "im_monat": {
+            "$ref": "#/components/schemas/AusschuettungAusgabe",
+            "description": "Davon ein Zwölftel."
+          },
+          "im_monat_vorjahr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AusschuettungAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ein Zwölftel des Kalenderjahres vor dem Stichtag."
+          },
+          "jahre": {
+            "description": "Das neueste zuerst.",
+            "items": {
+              "$ref": "#/components/schemas/ErtragsjahrAusgabe"
+            },
+            "title": "Jahre",
+            "type": "array"
+          },
+          "nicht_mehr": {
+            "$ref": "#/components/schemas/NichtMehrAusgabe"
+          },
+          "stichtag": {
+            "format": "date",
+            "title": "Stichtag",
+            "type": "string"
+          },
+          "summe": {
+            "$ref": "#/components/schemas/DepotsummeAusgabe",
+            "description": "Über alle Zeilen."
+          },
+          "ueber_grenze": {
+            "description": "Zahl der Wertpapiere über der Grenze.",
+            "title": "Ueber Grenze",
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/AuswertungszeileAusgabe"
+            },
+            "title": "Zeilen",
+            "type": "array"
+          },
+          "ziel": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ziel"
+          },
+          "ziel_angekommen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZielstandAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ziel_davor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZielstandAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "stichtag",
+          "beginn",
+          "erster_vorgang",
+          "zeilen",
+          "summe",
+          "groesstes",
+          "ausschuettungen",
+          "im_monat",
+          "im_monat_vorjahr",
+          "nicht_mehr",
+          "jahre",
+          "ziel",
+          "ziel_angekommen",
+          "ziel_davor",
+          "grenze",
+          "ueber_grenze",
+          "aeltere_kurse_fehlen"
+        ],
+        "title": "DepotauswertungAusgabe",
+        "type": "object"
+      },
+      "DepotgrenzeEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "prozent": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Anteil eines Wertpapiers, über 0 und unter 100; null entfernt die Grenze.",
+            "title": "Prozent"
+          }
+        },
+        "required": [
+          "prozent"
+        ],
+        "title": "DepotgrenzeEingabe",
+        "type": "object"
+      },
       "DepotpositionAusgabe": {
         "description": "Bestand eines Wertpapiers am Stichtag.",
         "properties": {
@@ -4807,6 +5136,109 @@
           "einstand"
         ],
         "title": "DepotpostenAusgabe",
+        "type": "object"
+      },
+      "DepotsummeAusgabe": {
+        "properties": {
+          "anteil": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProzentAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ausschuettungen": {
+            "$ref": "#/components/schemas/AusschuettungAusgabe"
+          },
+          "einstand": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der Wertpapiere mit Kurs, soweit er bekannt ist.",
+            "title": "Einstand"
+          },
+          "gewinn": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gewinn"
+          },
+          "gewinn_prozent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProzentAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kurswert": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn kein Wertpapier einen Kurs hat.",
+            "title": "Kurswert"
+          }
+        },
+        "required": [
+          "kurswert",
+          "anteil",
+          "einstand",
+          "gewinn",
+          "gewinn_prozent",
+          "ausschuettungen"
+        ],
+        "title": "DepotsummeAusgabe",
+        "type": "object"
+      },
+      "DepotsummeEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "wertpapiere": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "title": "Wertpapiere",
+            "type": "array"
+          }
+        },
+        "required": [
+          "wertpapiere"
+        ],
+        "title": "DepotsummeEingabe",
         "type": "object"
       },
       "DepotvorgangAusgabe": {
@@ -5212,6 +5644,32 @@
           "tag"
         ],
         "title": "DepotvorgangEingabe",
+        "type": "object"
+      },
+      "DepotzielEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausschüttungen im Monat in Euro; null entfernt das Ziel.",
+            "title": "Betrag"
+          }
+        },
+        "required": [
+          "betrag"
+        ],
+        "title": "DepotzielEingabe",
         "type": "object"
       },
       "DokumentAusgabe": {
@@ -6422,6 +6880,57 @@
         ],
         "title": "Erledigung",
         "type": "string"
+      },
+      "ErtragsjahrAusgabe": {
+        "properties": {
+          "jahr": {
+            "title": "Jahr",
+            "type": "integer"
+          },
+          "monate": {
+            "description": "Von Januar bis Dezember.",
+            "items": {
+              "$ref": "#/components/schemas/AusschuettungAusgabe"
+            },
+            "title": "Monate",
+            "type": "array"
+          },
+          "monate_rund": {
+            "description": "Dieselben in vollen Euro.",
+            "items": {
+              "$ref": "#/components/schemas/AusschuettungAusgabe"
+            },
+            "title": "Monate Rund",
+            "type": "array"
+          },
+          "summe": {
+            "$ref": "#/components/schemas/AusschuettungAusgabe"
+          }
+        },
+        "required": [
+          "jahr",
+          "monate",
+          "monate_rund",
+          "summe"
+        ],
+        "title": "ErtragsjahrAusgabe",
+        "type": "object"
+      },
+      "ErtragssatzAusgabe": {
+        "properties": {
+          "angekommen": {
+            "$ref": "#/components/schemas/ProzentAusgabe"
+          },
+          "davor": {
+            "$ref": "#/components/schemas/ProzentAusgabe"
+          }
+        },
+        "required": [
+          "angekommen",
+          "davor"
+        ],
+        "title": "ErtragssatzAusgabe",
+        "type": "object"
       },
       "EurobetragAusgabe": {
         "description": "Umgerechneter Betrag mit dem Kurs dahinter (Kap. 5.9).",
@@ -11533,6 +12042,29 @@
         "title": "KurskennungEingabe",
         "type": "object"
       },
+      "KurspunktAusgabe": {
+        "properties": {
+          "kurs": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Kurs",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "kurs"
+        ],
+        "title": "KurspunktAusgabe",
+        "type": "object"
+      },
       "KursquelleAdresse": {
         "description": "Feste Adresse einer Quelle, für den Hinweis vor dem Einschalten.",
         "properties": {
@@ -13009,6 +13541,24 @@
         "title": "NeuesKontoZurDateiEingabe",
         "type": "object"
       },
+      "NichtMehrAusgabe": {
+        "description": "Wertpapiere mit Ausschüttungen in den zwölf Monaten, die nicht mehr im Bestand sind.",
+        "properties": {
+          "anzahl": {
+            "title": "Anzahl",
+            "type": "integer"
+          },
+          "ausschuettungen": {
+            "$ref": "#/components/schemas/AusschuettungAusgabe"
+          }
+        },
+        "required": [
+          "anzahl",
+          "ausschuettungen"
+        ],
+        "title": "NichtMehrAusgabe",
+        "type": "object"
+      },
       "OeffentlichRechtlichEingabe": {
         "additionalProperties": false,
         "description": "Kennzeichen öffentlich-rechtlich setzen oder entfernen (E-59).",
@@ -13558,6 +14108,34 @@
           "quelle"
         ],
         "title": "PostenvorschlagAusgabe",
+        "type": "object"
+      },
+      "ProzentAusgabe": {
+        "properties": {
+          "anzeige": {
+            "description": "Auf eine Nachkommastelle gerundet.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Anzeige",
+            "type": "string"
+          },
+          "genau": {
+            "description": "Mit acht Nachkommastellen, zum Sortieren.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Genau",
+            "type": "string"
+          }
+        },
+        "required": [
+          "genau",
+          "anzeige"
+        ],
+        "title": "ProzentAusgabe",
         "type": "object"
       },
       "Pruefansicht": {
@@ -19112,6 +19690,49 @@
         "title": "ZielAusgabe",
         "type": "object"
       },
+      "ZielstandAusgabe": {
+        "properties": {
+          "erreicht": {
+            "description": "Teil des Ziels in ganzen Prozent, abgeschnitten.",
+            "title": "Erreicht",
+            "type": "integer"
+          },
+          "ertrag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProzentAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der Ertrag, mit dem er gerechnet ist."
+          },
+          "ueberschlag": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kurswert, der beim heutigen Ertrag zum Ziel gehört, ohne Kursänderung.",
+            "title": "Ueberschlag"
+          }
+        },
+        "required": [
+          "erreicht",
+          "ueberschlag",
+          "ertrag"
+        ],
+        "title": "ZielstandAusgabe",
+        "type": "object"
+      },
       "Zinsbeginn": {
         "description": "Aktenparameter ``zinsbeginn`` (Kap. 5.1, E-24).",
         "enum": [
@@ -20114,6 +20735,142 @@
         ]
       }
     },
+    "/api/depot/depots/{depot_id}/auswertung": {
+      "get": {
+        "description": "Kennzahlen, Anteile, Erträge und Kurslinien; löst keinen Abruf aus.",
+        "operationId": "lies_auswertung_api_depot_depots__depot_id__auswertung_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ohne Angabe heute.",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ohne Angabe heute.",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotauswertungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Auswertung",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/auswertung/summe": {
+      "post": {
+        "description": "Summe über die gezeigten Wertpapiere; andere als die im Bestand zählen nicht.",
+        "operationId": "summiere_zeilen_api_depot_depots__depot_id__auswertung_summe_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ohne Angabe heute.",
+            "in": "query",
+            "name": "stichtag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ohne Angabe heute.",
+              "title": "Stichtag"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepotsummeEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotsummeAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Summiere Zeilen",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
     "/api/depot/depots/{depot_id}/auszug": {
       "post": {
         "description": "Die gewählten Zeilen übernehmen, alle oder keine.",
@@ -20388,6 +21145,52 @@
         ]
       }
     },
+    "/api/depot/depots/{depot_id}/grenze": {
+      "put": {
+        "operationId": "setze_die_grenze_api_depot_depots__depot_id__grenze_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepotgrenzeEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Die Grenze",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
     "/api/depot/depots/{depot_id}/sparplaene": {
       "post": {
         "operationId": "neuer_sparplan_api_depot_depots__depot_id__sparplaene_post",
@@ -20489,6 +21292,52 @@
           }
         },
         "summary": "Neuer Vorgang",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/depots/{depot_id}/ziel": {
+      "put": {
+        "operationId": "setze_das_ziel_api_depot_depots__depot_id__ziel_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "depot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Depot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepotzielEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setze Das Ziel",
         "tags": [
           "depot"
         ]

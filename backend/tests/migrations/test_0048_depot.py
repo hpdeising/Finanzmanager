@@ -32,7 +32,8 @@ from tests.migrations.test_0008_dokumente import RECHTE, katalog
 from tests.migrations.test_0043_konten import TEXT, einfuegen
 
 TABELLEN = {
-    "depot": (False, "bank geschlossen_am name schluesselversion"),
+    # Mit den Spalten aus Migration 0062.
+    "depot": (False, "anteil_grenze bank geschlossen_am name schluesselversion ziel_monat"),
     "wertpapier": (True, "art isin name schluesselversion"),
     "depot_vorgang": (False, "buchung_id merkmal notiz schluesselversion storniert_am"),
     # Mit den Spalten aus den Migrationen 0051, 0053, 0054 und 0061.

@@ -2229,3 +2229,491 @@ a.kern-btn--secondary > .fm-symbol {
     grid-template-areas: "haken tag titel neben betrag kategorie";
   }
 }
+
+/* ---- Depot auswerten (Fachkonzept E-82) ------------------------------------------------------ */
+
+/* Gewinn und Verlust tragen immer ein Vorzeichen; die Farbe kommt nur dazu. */
+.fm-gewinn {
+  color: var(--fm-erledigt);
+}
+
+.fm-verlust {
+  color: var(--fm-fehler);
+}
+
+/* Absätze ohne eigenen Rand; den Abstand gibt der Stapel. */
+.fm-inhalt .fm-dicht p {
+  margin: 0;
+}
+
+/* Kennzahlen nebeneinander, so viele in die Zeile passen. */
+.fm-kennzahlen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--fm-abstand-5);
+  margin: 0;
+}
+
+.fm-kennzahlen dt {
+  color: var(--fm-text-leise);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.fm-kennzahlen dd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-1);
+  margin: 0;
+  color: var(--fm-text-leise);
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+.fm-kennzahlen__wert {
+  color: var(--fm-text);
+  font-size: 2rem;
+  line-height: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-kennzahlen__wert.fm-gewinn {
+  color: var(--fm-erledigt);
+}
+
+.fm-kennzahlen__wert.fm-verlust {
+  color: var(--fm-fehler);
+}
+
+.fm-tabellenkopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--fm-abstand-4) var(--fm-abstand-5);
+}
+
+.fm-inhalt .fm-tabellenkopf > .kern-form-input {
+  flex: 0 1 24rem;
+}
+
+.fm-tabellenkopf > .fm-neben {
+  min-height: var(--fm-ziel);
+}
+
+.fm-tabellenkopf > .kern-btn {
+  margin-inline-start: auto;
+}
+
+/* Breite Karte: eine Tabelle mit neun Spalten. Schmale Karte: jede Zeile wird ein Eintrag, und
+   sortiert wird über ein Auswahlfeld. Gemessen wird die Karte, nicht das Fenster. */
+.fm-auswertung {
+  container: auswertung / inline-size;
+}
+
+.fm-auswertung .kern-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-inhalt .fm-auswertung .kern-table :is(th, td) {
+  padding: var(--fm-abstand-2);
+  text-align: end;
+  vertical-align: middle;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+.fm-inhalt .fm-auswertung .kern-table :is(th, td):first-child {
+  text-align: start;
+}
+
+.fm-inhalt .fm-auswertung .kern-table thead th {
+  padding: 0 var(--fm-abstand-2);
+  background: var(--fm-flaeche-versenkt);
+  color: var(--fm-text-leise);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.fm-inhalt .fm-auswertung .kern-table tfoot :is(th, td) {
+  border-top: var(--fm-strich-daten) solid var(--fm-linie-stark);
+  font-weight: 700;
+}
+
+.fm-auswertung tbody .fm-textknopf {
+  font-size: inherit;
+  line-height: inherit;
+  text-align: start;
+}
+
+.fm-spaltenknopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: inherit;
+  min-height: var(--fm-ziel);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.fm-spaltenknopf:hover,
+th[aria-sort="ascending"] .fm-spaltenknopf,
+th[aria-sort="descending"] .fm-spaltenknopf {
+  color: var(--fm-aktion);
+}
+
+.fm-spaltenknopf:focus-visible,
+.fm-auswertung .fm-textknopf:focus-visible {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
+/* Zahlen stehen rechtsbündig; der Pfeil steht dort links vom Wort. */
+.fm-auswertung th:not(:first-child) .fm-spaltenknopf {
+  flex-direction: row-reverse;
+}
+
+/* Der Platz für den Pfeil bleibt frei, damit beim Sortieren keine Spalte springt. */
+.fm-spaltenknopf__pfeil {
+  flex: none;
+  width: 1.25rem;
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+.fm-zeichen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fm-abstand-1) var(--fm-abstand-2);
+  color: var(--fm-text-leise);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.fm-kurslinie {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.fm-kurslinie polyline {
+  fill: none;
+  stroke: var(--fm-reihe-1);
+  stroke-width: var(--fm-strich-daten);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fm-kurslinie circle {
+  fill: var(--fm-reihe-1);
+}
+
+.fm-anteil {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--fm-abstand-3);
+  white-space: nowrap;
+}
+
+.fm-anteil__bahn {
+  flex: 1;
+  min-width: 4rem;
+  height: 0.625rem;
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-bahn);
+  overflow: hidden;
+}
+
+.fm-anteil__bahn > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-geschafft);
+}
+
+.fm-anteil > span:last-child {
+  min-width: 4rem;
+}
+
+.fm-inhalt .fm-auswertung .fm-auswertung__mehr > td {
+  padding: 0;
+  text-align: start;
+}
+
+.fm-einzelheiten {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-3);
+  padding: var(--fm-abstand-4);
+  background: var(--fm-flaeche-versenkt);
+}
+
+.fm-inhalt .fm-einzelheiten p {
+  margin: 0;
+}
+
+.fm-angaben {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--fm-abstand-3) var(--fm-abstand-5);
+  margin: 0;
+}
+
+.fm-angaben dt {
+  color: var(--fm-text-leise);
+  font-size: 1rem;
+}
+
+.fm-angaben dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fm-kurstabelle {
+  max-width: 24rem;
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.fm-sortierwahl {
+  display: none;
+}
+
+@container auswertung (max-width: 74rem) {
+  .fm-sortierwahl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--fm-abstand-3);
+    padding-bottom: var(--fm-abstand-4);
+  }
+
+  .fm-sortierwahl > .kern-form-input {
+    flex: 1 1 12rem;
+  }
+
+  /* Ganz weg, damit kein unsichtbarer Knopf den Fokus bekommt; die Namen der Spalten stehen in
+     den Einträgen. */
+  .fm-auswertung > .kern-table > thead {
+    display: none;
+  }
+
+  .fm-auswertung > .kern-table,
+  .fm-auswertung > .kern-table > :is(tbody, tfoot),
+  .fm-auswertung__mehr:not([hidden]),
+  .fm-auswertung__mehr > td {
+    display: block;
+  }
+
+  .fm-auswertung > .kern-table > :is(tbody, tfoot) > .kern-table__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--fm-abstand-1) var(--fm-abstand-4);
+    padding-block: var(--fm-abstand-3);
+    border-top: var(--fm-strich) solid var(--fm-linie);
+  }
+
+  .fm-auswertung > .kern-table > tfoot > .kern-table__row {
+    border-top: var(--fm-strich-daten) solid var(--fm-linie-stark);
+  }
+
+  .fm-inhalt .fm-auswertung > .kern-table > :is(tbody, tfoot) > .kern-table__row > :is(th, td) {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .fm-inhalt .fm-auswertung > .kern-table > * > .kern-table__row > .fm-nur-breit {
+    display: none;
+  }
+
+  /* Name und Kurswert stehen in der ersten Zeile, gleich wo die Zelle im Dokument steht. */
+  .fm-auswertung > .kern-table > * > .kern-table__row > :is(th, [data-feld="kurswert"]) {
+    grid-row: 1;
+  }
+
+  .fm-auswertung > .kern-table > * > .kern-table__row > [data-spalte] {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    gap: var(--fm-abstand-4);
+  }
+
+  .fm-auswertung > .kern-table > * > .kern-table__row > [data-spalte]::before {
+    content: attr(data-spalte);
+    color: var(--fm-text-leise);
+    font-weight: 400;
+  }
+
+  .fm-auswertung .fm-anteil {
+    flex: 0 1 24rem;
+  }
+}
+
+/* Monatsschnitt links, Ziel rechts. */
+.fm-zielkarte {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--fm-abstand-5) var(--fm-abstand-7);
+  align-items: center;
+}
+
+.fm-kennzahl__einheit {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.fm-zielbalken {
+  display: block;
+  height: 1.25rem;
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-bahn);
+  overflow: hidden;
+}
+
+.fm-zielbalken > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--fm-radius-rund);
+  background: var(--fm-geschafft);
+}
+
+.fm-zweispaltig {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 36rem), 1fr));
+  gap: var(--fm-abstand-5);
+  align-items: start;
+}
+
+.fm-legendenzeile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fm-abstand-2) var(--fm-abstand-5);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-saeulen__farbe {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-right: var(--fm-abstand-2);
+  border: var(--fm-strich) solid var(--fm-reihe-1);
+  border-radius: 0.25rem;
+  background: var(--fm-reihe-1);
+  vertical-align: -0.125rem;
+}
+
+.fm-saeulen__farbe--vorjahr {
+  background: var(--fm-reihe-1-vorjahr);
+}
+
+.fm-saeulen {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(0.25rem, 1vw, 0.75rem);
+}
+
+.fm-saeulen__monat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-abstand-1);
+  min-width: 0;
+  text-align: center;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-saeulen__zahl {
+  height: 1.5rem;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+
+.fm-saeulen__paar {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16rem;
+  border-bottom: var(--fm-strich) solid var(--fm-linie-stark);
+}
+
+.fm-saeulen__saeule {
+  flex: 1;
+  box-sizing: border-box;
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: var(--fm-reihe-1);
+}
+
+.fm-saeulen__saeule--vorjahr {
+  background: var(--fm-reihe-1-vorjahr);
+  box-shadow: inset 0 0 0 var(--fm-strich) var(--fm-reihe-1);
+}
+
+.fm-saeulen__name {
+  color: var(--fm-text-leise);
+}
+
+.fm-anteilsliste {
+  container: anteile / inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-inhalt .fm-anteilsliste > li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 5rem;
+  gap: var(--fm-abstand-4);
+  align-items: center;
+  max-width: none;
+  margin: 0;
+}
+
+.fm-anteilsliste .fm-betrag {
+  text-align: end;
+}
+
+.fm-anteilsliste__bahn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 2.5rem;
+}
+
+.fm-anteilsliste__bahn > span:first-child {
+  height: 1.125rem;
+  border-radius: 0 0.25rem 0.25rem 0;
+  background: var(--fm-geschafft);
+}
+
+.fm-anteilsliste__bahn > .fm-ueber-grenze:first-child {
+  background: var(--fm-fehler);
+}
+
+/* Durchgehend von Zeile zu Zeile, damit eine Linie entsteht. */
+.fm-anteilsliste__grenze {
+  position: absolute;
+  inset-block: 0;
+  border-left: var(--fm-strich-daten) dashed var(--fm-text);
+}
+
+/* Schmal: Name und Anteil in einer Zeile, der Balken darunter; so bleibt der Name ganz. */
+@container anteile (max-width: 32rem) {
+  .fm-inhalt .fm-anteilsliste > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--fm-abstand-4);
+    padding-top: var(--fm-abstand-2);
+  }
+
+  .fm-anteilsliste__bahn {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 2rem;
+  }
+}

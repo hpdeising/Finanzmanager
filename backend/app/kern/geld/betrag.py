@@ -157,6 +157,20 @@ def runde_ungefaehr(wert: Decimal) -> Decimal:
         return wert.quantize(einheit, rounding=ROUND_HALF_UP)
 
 
+def runde(wert: Decimal, stellen: int) -> Decimal:
+    """Kaufmännisch auf ``stellen`` Nachkommastellen runden, symmetrisch um null; ``-2`` rundet auf
+    volle Hundert (Fachkonzept 5.7, E-82).
+
+    Für Verhältnisse und Überschläge. Beträge rundet ``runde_auf_cent``. Aus ``-0.0`` wird ``0.0``.
+    """
+    _pruefe_endlich(wert)
+    with localcontext(prec=RECHENGENAUIGKEIT):
+        gerundet = wert.quantize(Decimal(1).scaleb(-stellen), rounding=ROUND_HALF_UP)
+        if stellen < 0:
+            gerundet = gerundet.quantize(Decimal(1))  # 1.2E+3 -> 1200, nur Nullen, rundet nie
+    return gerundet.copy_abs() if gerundet.is_zero() else gerundet
+
+
 def stueck_speicherbar(wert: Decimal) -> Decimal:
     """Zahl, die eine Spalte ``NUMERIC(19,8)`` exakt aufnimmt: Stückzahl, Kurs oder Verhältnis
     (Fachkonzept 4.5, E-71). Nichts wird gerundet.

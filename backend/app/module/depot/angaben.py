@@ -13,10 +13,10 @@ from datetime import date
 from decimal import Decimal
 from typing import Final
 
-from app.kern.geld import runde_auf_cent, speicherbar, stueck_speicherbar
+from app.kern.geld import runde, runde_auf_cent, speicherbar, stueck_speicherbar
 from app.kern.rhythmus import Rhythmus
 from app.kern.zeit import heute, zukunftsmeldung
-from app.module.depot.bestand import NULL, Vorgangsart, Wertpapierart
+from app.module.depot.bestand import HUNDERT, NULL, Vorgangsart, Wertpapierart
 from app.module.depot.db import NAME_LAENGE, NOTIZ_LAENGE
 from app.module.depot.fehler import EingabeUngueltigError
 
@@ -121,6 +121,24 @@ def _positiv(wert: Decimal, was: str) -> None:
 def _bis_heute(tag: date, was: str) -> None:
     if tag > heute():
         raise EingabeUngueltigError(zukunftsmeldung(was))
+
+
+def geprueftes_ziel(betrag: Decimal) -> Decimal:
+    """Ziel im Monat in Euro (Kap. 5.7, E-82)."""
+    _geld(betrag, "Das Ziel")
+    _positiv(betrag, "Das Ziel")
+    return betrag
+
+
+def gepruefte_grenze(prozent: Decimal) -> Decimal:
+    """Grenze für den Anteil eines Wertpapiers in Prozent (Kap. 5.7, E-82)."""
+    if not 0 < prozent < HUNDERT or runde(prozent, 2) != prozent:
+        msg = (
+            "Die Grenze muss über 0 und unter 100 Prozent liegen und darf höchstens zwei "
+            "Nachkommastellen haben."
+        )
+        raise EingabeUngueltigError(msg)
+    return prozent
 
 
 @dataclass(frozen=True, slots=True)

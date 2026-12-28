@@ -89,6 +89,8 @@
   --fm-hinweis: var(--fm-grau-600);
   --fm-hinweis-flaeche: var(--fm-grau-50);
   --fm-reihe-1: var(--fm-blau-500);
+  /* Das Jahr davor; die Säule hat dazu einen Rand in --fm-reihe-1 (E-82) */
+  --fm-reihe-1-vorjahr: var(--fm-blau-200);
   --fm-reihe-2: var(--fm-bernstein-600);
   --fm-reihe-3: var(--fm-beere-500);
   /* Nicht aufgeteilte Nebenforderung im Balken: schraffiert (Entwurf der Aktenseite; hell eine
@@ -160,6 +162,7 @@
     --fm-hinweis: var(--fm-grau-400);
     --fm-hinweis-flaeche: var(--fm-grau-850);
     --fm-reihe-1: var(--fm-blau-400);
+    --fm-reihe-1-vorjahr: var(--fm-blau-800);
     --fm-reihe-2: var(--fm-bernstein-400);
     --fm-reihe-3: var(--fm-beere-400);
     --fm-offen-teil: var(--fm-grau-500);
@@ -195,6 +198,7 @@
   --fm-hinweis: var(--fm-grau-400);
   --fm-hinweis-flaeche: var(--fm-grau-850);
   --fm-reihe-1: var(--fm-blau-400);
+  --fm-reihe-1-vorjahr: var(--fm-blau-800);
   --fm-reihe-2: var(--fm-bernstein-400);
   --fm-reihe-3: var(--fm-beere-400);
   --fm-offen-teil: var(--fm-grau-500);
