@@ -43,10 +43,11 @@ const TAUSCH: Vorschlag = {
   kennung: "k2",
   texte: ["Umgetauscht in USD"],
   anzahl: 1,
+  fluesse: [{ waehrung: "USD", hinein: "0.00", heraus: "20.00" }],
   bis: "2026-01-02",
   art: "giro",
   waehrung: null,
-  name: "Dollar",
+  name: "Weiteres Konto",
   hauptkonto_id: null,
   zugeordnet: 2,
 };
@@ -86,7 +87,8 @@ describe("Vorschläge auf der Seite „Konten“", () => {
     expect(erster!.textContent).toContain("Hinein 500,00\u00a0€, heraus 20,00\u00a0€");
     expect(erster!.textContent).toContain("Vermutlich Tagesgeld oder Sparen in Euro");
     expect(zweiter!.textContent).toContain("1 Umsatz am 02.01.2026");
-    expect(zweiter!.textContent).toContain("die Währung nennt der Text nicht");
+    expect(zweiter!.textContent).toContain("Woher das Geld kam, nennt der Text nicht.");
+    expect(zweiter!.textContent).not.toContain("Vermutlich");
     const knoepfe = within(erster!).getAllByRole("button").map((k) => k.textContent);
     expect(knoepfe).toEqual([
       "Konto anlegen",
@@ -98,6 +100,21 @@ describe("Vorschläge auf der Seite „Konten“", () => {
     expect(within(abschnitt).queryByRole("radio")).toBeNull();
     expect(await gesendet(attrappe, "POST")).toEqual([]);
     expect(await barrieren(container)).toEqual([]);
+  });
+
+  it.each([
+    ["0.00", "20.00", "Woher das Geld kam, nennt der Text nicht."],
+    ["20.00", "0.00", "Wohin das Geld ging, nennt der Text nicht."],
+    ["20.00", "5.00", "Welches Konto es ist, nennt der Text nicht."],
+  ])("sagt bei unbekannter Seite, was fehlt (hinein %s, heraus %s)", async (hinein, heraus, satz) => {
+    api({ vorschlaege: [{ ...TAUSCH, fluesse: [{ waehrung: "EUR", hinein, heraus }] }] });
+    render(<Konten />);
+    const v = await vorschlag("Umgetauscht in USD");
+    expect(v.getByText(satz)).toBeTruthy();
+    fireEvent.click(v.getByRole("button", { name: /^Konto anlegen: / }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByLabelText<HTMLInputElement>("Name").value).toBe("Weiteres Konto");
+    expect(dialog.getByLabelText<HTMLSelectElement>("Währung").value).toBe("");
   });
 
   it("legt ein Konto mit vorbelegten, änderbaren Angaben an", async () => {
@@ -442,12 +459,17 @@ describe("Vorschläge beim Einlesen", () => {
     luecken: [],
   } as unknown as Vorschau;
 
-  function zeige(gegenseiten = NICHTS_ENTSCHIEDEN.gegenseiten) {
+  function zeige(gegenseiten = NICHTS_ENTSCHIEDEN.gegenseiten, teile: object = {}) {
     const entscheide = vi.fn();
     const einlesen = vi.fn();
+    const attrappe = bildeApiNach({
+      [`GET ${PFAD}/namen`]: [{ id: "n1", name: "Erika Mustermann", herkunft: "hand" }],
+      [`POST ${PFAD}/namen`]: { id: "n2" },
+      [`${PFAD}/namen/n1`]: LEER,
+    });
     const ergebnis = render(
       <Auszugsvorschau
-        vorschau={VORSCHAU}
+        vorschau={{ ...VORSCHAU, ...teile }}
         konten={[GIRO]}
         entschieden={{ ...NICHTS_ENTSCHIEDEN, gegenseiten }}
         entscheide={entscheide}
@@ -457,7 +479,7 @@ describe("Vorschläge beim Einlesen", () => {
         melde={() => undefined}
       />,
     );
-    return { entscheide, einlesen, ...ergebnis };
+    return { entscheide, einlesen, attrappe, ...ergebnis };
   }
 
   it("steht nach den Konten der Datei und braucht keine Antwort", async () => {
@@ -471,6 +493,45 @@ describe("Vorschläge beim Einlesen", () => {
     expect(await barrieren(container)).toEqual([]);
     fireEvent.submit(screen.getByRole("form", { name: "Vorschau" }));
     expect(einlesen).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["ohne Vorschlag und ohne Antwort", new Map(), { gegenseiten: [] }],
+    ["mit einer gegebenen Antwort", new Map([["k1", { antwort: "umschichtung" }]]), {}],
+  ] as const)("fragt nach dem eigenen Namen %s", async (_fall, antworten, teile) => {
+    const { container, entscheide, attrappe } = zeige(antworten as never, teile);
+    const kopf = await screen.findByText("Eigenen Namen angeben");
+    const formular = screen.getByRole("form", { name: "Vorschau" });
+    const bereich = kopf.closest("details")!;
+    expect(bereich.open).toBe(false);
+    expect(
+      bereich.compareDocumentPosition(formular) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    if (antworten.size > 0) {
+      const vorschlaege = screen.getByRole("region", {
+        name: "Vielleicht gehören dir auch diese Konten",
+      });
+      expect(
+        vorschlaege.compareDocumentPosition(bereich) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.change(screen.getByLabelText("Auf diesen Namen laufen meine Konten"), {
+      target: { value: "Erika Maria Mustermann" },
+    });
+    fireEvent.submit(screen.getByRole("form", { name: "Eigener Name" }));
+    // Solange gespeichert wird, ändert sich an den Entscheidungen nichts.
+    const einlesen = screen.getByRole<HTMLButtonElement>("button", { name: "Einlesen" });
+    expect(einlesen.disabled).toBe(true);
+    await waitFor(() => expect(entscheide).toHaveBeenCalledOnce());
+    expect(einlesen.disabled).toBe(false);
+    expect(entscheide).toHaveBeenCalledWith({ ...NICHTS_ENTSCHIEDEN, gegenseiten: antworten });
+    expect(await gesendet(attrappe, "POST", `${PFAD}/namen`)).toEqual([
+      { name: "Erika Maria Mustermann" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /^Namen vergessen.*Erika Mustermann/ }));
+    await waitFor(() => expect(entscheide).toHaveBeenCalledTimes(2));
+    expect(anfragen(attrappe).filter((a) => a.method === "GET")).not.toHaveLength(1);
   });
 
   it("stellt neue Konten der Datei und aus anderen Vorschlägen zur Wahl", async () => {

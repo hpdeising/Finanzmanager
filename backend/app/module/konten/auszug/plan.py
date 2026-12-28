@@ -80,6 +80,7 @@ from app.module.konten.gegenseiten import (
     herkunft_aus,
     hinweisgeber,
     lade_antworten,
+    mit_frueherer_antwort,
     paare_mit_ziel,
     passende_konten,
     seiten_an,
@@ -282,7 +283,7 @@ class _Planung:
         paare = tuple(self._paare(plaene, seiten))
         antworten = lade_antworten(self._session, self._person, self._bund)
         geber = hinweisgeber(self._session, self._person, self._bund, self._datei.inhaber)
-        funde = dict(self._funde(plaene, paare, geber))
+        funde = dict(self._funde(plaene, paare, geber, antworten))
         # Frühere Antworten gehen vor: Was mit ihnen ein Paar ergibt, ist keine Frage mehr.
         bekannt = {
             kennung: a.bankkonto_id
@@ -933,7 +934,11 @@ class _Planung:
         return ziele | {a.kennung: ziele.get(a.wie) for a in gegeben if a.wie is not None}
 
     def _funde(
-        self, plaene: Sequence[Kontoplan], paare: Sequence[Paar], geber: Hinweisgeber
+        self,
+        plaene: Sequence[Kontoplan],
+        paare: Sequence[Paar],
+        geber: Hinweisgeber,
+        antworten: Mapping[str, Gegenseite],
     ) -> Iterable[tuple[int, Fund]]:
         """Zeilen der Datei mit einem Hinweis nach ihrer Nummer, deren andere Seite nicht auch in
         der Datei steht."""
@@ -958,8 +963,10 @@ class _Planung:
                     angaben.gegen_iban,
                     waehrung,
                     vorlagen,
+                    plan.erkannt.art,
                 )
                 if hinweis is not None:
+                    hinweis = mit_frueherer_antwort(hinweis, plan.ort, antworten)
                     yield (
                         z.zeile.nummer,
                         Fund(hinweis, plan.ort, waehrung, z.tag, z.betrag, z.zeile.beginn),
@@ -986,7 +993,9 @@ class _Planung:
             if nummer not in verbunden and ist_frage(f.hinweis, antworten, ibans)
         }
         # Nur wenn etwas zu fragen ist, müssen die Texte früherer Umsätze gelesen werden.
-        gespeicherte = suche(self._session, self._bund, self._bestand, geber) if fragen else []
+        gespeicherte = (
+            suche(self._session, self._bund, self._bestand, geber, antworten) if fragen else []
+        )
         zeilen = {z.zeile.nummer: z for p in plaene for z in p.zeilen}
         # Was schon gebucht ist, steht unter ``gespeicherte``.
         neue = {nummer: f for nummer, f in funde.items() if _wird_gebucht(zeilen[nummer])}
@@ -1016,7 +1025,7 @@ class _Planung:
             vorschlaege=fasse_zusammen(
                 [*offen.values(), *(g.fund for g in gespeicherte)],
                 self._oberstes,
-                partial(passende_konten, self._bestand),
+                partial(passende_konten, self._bestand, antworten),
             ),
             gespeicherte=tuple(gespeicherte),
             neue={

@@ -684,7 +684,8 @@ def _nennt_gegenseiten(ich: Person) -> None:
     offene = {v["texte"][0]: v for v in ich.lies(g)["vorschlaege"]}
     gleich(set(offene), {"Auf Anlagekonto", f"To {INHABERIN}"}, "Vorschläge nach dem Einlesen")
     selbst, offen = offene[f"To {INHABERIN}"], offene["Auf Anlagekonto"]
-    gleich(konto["id"] in offen["passende_konten"], True, "Passendes Konto")
+    # Dieselbe Bank, Art und Währung, trotzdem eine andere Geldanlage.
+    gleich(offen["passende_konten"], [], "Passendes Konto zum Anlagekonto")
     gleich((selbst["grund"], selbst["passende_konten"]), ("name", []), "Name mit Vorsilbe")
     ich.tue("POST", g, {"kennung": selbst["kennung"], "antwort": "umschichtung"})
     antwort = {"kennung": offen["kennung"], "antwort": "umschichtung"}
@@ -1037,6 +1038,7 @@ def _sieht_nichts_neues(person: Person, ids: dict[str, str]) -> None:
     for pfad in (
         "/api/konten/bankkonten",
         "/api/konten/vorschlaege",
+        "/api/konten/gegenseiten/namen",
         "/api/forderungen/forderungen",
         "/api/depot/depots",
         "/api/depot/wertpapiere",

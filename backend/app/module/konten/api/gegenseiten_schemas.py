@@ -104,14 +104,14 @@ class GegenseitenvorschlagAusgabe(BaseModel):
     von: date
     bis: date
     art: Kontotyp = Field(description="Vermutet.")
-    waehrung: str | None = Field(description="Fehlt, wenn der Text keine nennt.")
+    waehrung: str | None = Field(description="Fehlt, wenn die andere Seite unbekannt ist.")
     name: str = Field(description="Vorschlag für ein neues Konto.")
     hauptkonto_id: uuid.UUID | None
     hauptkonto_nummer: int | None = Field(description="Ein neues Konto der Datei.")
     zugeordnet: int = Field(description="Umsätze mit Kategorie oder Zahlung.")
     umgeschichtet: int = Field(description="Schon als Umschichtung eingeordnet.")
     passende_konten: list[uuid.UUID] = Field(
-        description="Eigene Konten derselben vermuteten Art, Bank und Währung."
+        description="Eigene Konten, die es wirklich schon sein können."
     )
 
     @classmethod

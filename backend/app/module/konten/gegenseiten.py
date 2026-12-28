@@ -40,6 +40,7 @@ from app.module.konten.db import (
     Gegenseitenantwort,
     GegenseiteVorher,
     Kontomerkmal,
+    Kontotyp,
     Namensherkunft,
     Umbuchung,
     Umsatzimport,
@@ -57,6 +58,7 @@ from app.module.konten.hinweise import (
     fasse_zusammen,
     geprueft_name,
     ist_frage,
+    nennen_dasselbe,
     ohne_andere_seite,
     vergleichbar,
 )
@@ -272,22 +274,50 @@ def herkunft_aus(
     return des_kontos if dateiformat == Auszugsformat.CSV.value else ()
 
 
-def passende_konten(bestand: Kontenbestand, hinweis: Hinweis) -> list[uuid.UUID]:
-    """Eigene offene Konten derselben vermuteten Art, Bank und Währung (Kap. 8)."""
-    if hinweis.bank is None or hinweis.waehrung is None:
+def mit_frueherer_antwort(
+    hinweis: Hinweis, konto: Ort, antworten: Mapping[str, Gegenseite]
+) -> Hinweis:
+    """Eine Antwort zur früheren Kennung gilt weiter; der Hinweis trägt dann diese. Nennt sie das
+    Konto des Umsatzes selbst, sagt sie über dessen andere Seite nichts."""
+    if hinweis.fruehere_kennung is None or hinweis.kennung in antworten:
+        return hinweis
+    antwort = antworten.get(hinweis.fruehere_kennung)
+    if antwort is None or antwort.bankkonto_id == konto:
+        return hinweis
+    return replace(hinweis, kennung=hinweis.fruehere_kennung)
+
+
+def passende_konten(
+    bestand: Kontenbestand, antworten: Mapping[str, Gegenseite], hinweis: Hinweis
+) -> list[uuid.UUID]:
+    """Eigene offene Konten, die es wirklich schon sein können (Kap. 8): das Konto, das die Vorlage
+    eindeutig nennt, oder das einer früheren Antwort zum selben Text, wenn nur die Währung des
+    Umsatzkontos abweicht."""
+    if hinweis.dateikonto is not None:
+        return [
+            k.id
+            for k in bestand.konten.values()
+            if not k.topf
+            and k.geschlossen_am is None
+            and (k.art, k.waehrung) == (hinweis.art.value, hinweis.waehrung)
+            and vergleichbar(bestand.banken.get(k.id, "")) == vergleichbar(hinweis.bank or "")
+        ]
+    if not hinweis.waehrung_vermutet:
         return []
-    return [
-        k.id
-        for k in bestand.konten.values()
-        if not k.topf
-        and k.geschlossen_am is None
-        and (k.art, k.waehrung) == (hinweis.art.value, hinweis.waehrung)
-        and vergleichbar(bestand.banken.get(k.id, "")) == vergleichbar(hinweis.bank)
-    ]
+    genannt = {
+        antwort.bankkonto_id
+        for kennung, antwort in antworten.items()
+        if antwort.bankkonto_id is not None and nennen_dasselbe(kennung, hinweis.kennung)
+    }
+    return [k.id for k in bestand.konten.values() if k.id in genannt and k.geschlossen_am is None]
 
 
 def suche(
-    session: Session, bund: Schluesselbund, bestand: Kontenbestand, geber: Hinweisgeber
+    session: Session,
+    bund: Schluesselbund,
+    bestand: Kontenbestand,
+    geber: Hinweisgeber,
+    antworten: Mapping[str, Gegenseite],
 ) -> list[Gespeichert]:
     """Gebuchte Umsätze aller Konten der Person mit einem Hinweis, ohne Umbuchungen."""
     mit_kategorie = exists().where(UmsatzKategorie.umsatz_id == UmsatzZeile.id)
@@ -333,9 +363,11 @@ def suche(
             oeffne("gegen_iban", z.gegen_iban),
             waehrung,
             herkunft_aus(merkmal, z.format, vorlagen_je_konto.get(konto, ())),
+            Kontotyp(bestand.konten[konto].art),
         )
         if hinweis is None:
             continue
+        hinweis = mit_frueherer_antwort(hinweis, konto, antworten)
         ergebnis.append(
             Gespeichert(
                 z.id,
@@ -355,13 +387,15 @@ def suche(
     return ergebnis
 
 
-def _lege_zusammen(bestand: Kontenbestand, funde: Iterable[Fund]) -> tuple[Vorschlag, ...]:
+def _lege_zusammen(
+    bestand: Kontenbestand, antworten: Mapping[str, Gegenseite], funde: Iterable[Fund]
+) -> tuple[Vorschlag, ...]:
 
     def oberstes(ort: Ort) -> Ort:
         konto = bestand.konten.get(ort) if isinstance(ort, uuid.UUID) else None
         return ort if konto is None else konto.hauptkonto_id or konto.id
 
-    return fasse_zusammen(funde, oberstes, partial(passende_konten, bestand))
+    return fasse_zusammen(funde, oberstes, partial(passende_konten, bestand, antworten))
 
 
 def lies_uebersicht(session: Session, *, person: Person, bund: Schluesselbund) -> Uebersicht:
@@ -379,6 +413,7 @@ def lies_uebersicht(session: Session, *, person: Person, bund: Schluesselbund) -
         namen=lies_namen(session, person, bund),
         vorschlaege=_lege_zusammen(
             bestand,
+            antworten,
             (g.fund for g in _offene(session, person, bund, bestand, antworten)),
         ),
         beantwortet=tuple(
@@ -404,7 +439,7 @@ def _offene(
     antworten: Mapping[str, Gegenseite],
 ) -> list[Gespeichert]:
     """Gespeicherte Umsätze, zu denen die Person gefragt wird."""
-    alle = suche(session, bund, bestand, hinweisgeber(session, person, bund))
+    alle = suche(session, bund, bestand, hinweisgeber(session, person, bund), antworten)
     bleiben = {id(f) for f in ohne_andere_seite(g.fund for g in alle)}
     ibans = set(bestand.ibans.values())
     return [
@@ -431,8 +466,11 @@ def beantworte(
     """
     sperre_eigene_konten(session, person)
     bestand = lade_bestand(session, person, bund)
-    funde = _offene(session, person, bund, bestand, lade_antworten(session, person, bund))
-    vorschlaege = {v.hinweis.kennung: v for v in _lege_zusammen(bestand, (g.fund for g in funde))}
+    antworten = lade_antworten(session, person, bund)
+    funde = _offene(session, person, bund, bestand, antworten)
+    vorschlaege = {
+        v.hinweis.kennung: v for v in _lege_zusammen(bestand, antworten, (g.fund for g in funde))
+    }
 
     def konto_von(ort: Ort) -> uuid.UUID:
         if not isinstance(ort, uuid.UUID):  # Neue Konten einer Datei gibt es hier nicht.
@@ -695,11 +733,12 @@ def ordne_neue_ein(
             session.scalar(select(Umsatzimport.format).where(Umsatzimport.id == zeile.import_id)),
             bestand.vorlagen_je_konto().get(uebergeordnet, ()),
         ),
+        Kontotyp(bestand.konten[uebergeordnet].art),
     )
     if hinweis is None:
         return
     fund = Fund(
-        hinweis=hinweis,
+        hinweis=mit_frueherer_antwort(hinweis, uebergeordnet, antworten),
         konto=uebergeordnet,
         waehrung=konto.waehrung,
         tag=zeile.buchungstag,

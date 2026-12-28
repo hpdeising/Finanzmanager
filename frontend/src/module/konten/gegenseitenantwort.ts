@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
-import { formatiereBetrag } from "../../kern/geld";
+import { formatiereBetrag, istNull } from "../../kern/geld";
 import type { Vorschau } from "./auszug";
 import { beschreibbar, hauptkonten, kontotitel, type Konto } from "./texte";
 
@@ -95,6 +95,27 @@ export const flusstext = (fluesse: Schemas["FlussAusgabe"][]) =>
         `Hinein ${formatiereBetrag(f.hinein, f.waehrung)}, heraus ${formatiereBetrag(f.heraus, f.waehrung)}`,
     )
     .join(" · ");
+
+/** Statt einer Vermutung, wenn der Text nur das Konto des Umsatzes selbst nennt. */
+export function unbekannteSeite({ fluesse }: Vorschlag): string {
+  const hinaus = fluesse.some((f) => !istNull(f.hinein));
+  const herein = fluesse.some((f) => !istNull(f.heraus));
+  if (hinaus && herein) return "Welches Konto es ist, nennt der Text nicht.";
+  return herein
+    ? "Woher das Geld kam, nennt der Text nicht."
+    : "Wohin das Geld ging, nennt der Text nicht.";
+}
+
+/** Nur die eigenen Namen, ohne die Vorschläge zu allen Umsätzen zu berechnen. */
+export function useEigeneNamen() {
+  const [namen, setNamen] = useState<Schemas["EigenerNameAusgabe"][] | null>(null);
+  const lade = useCallback(async () => {
+    const { data } = await api.GET("/api/konten/gegenseiten/namen");
+    if (data) setNamen(data);
+  }, []);
+  useEffect(() => void lade(), [lade]);
+  return { namen, lade };
+}
 
 /** Vorschläge zu schon eingelesenen Umsätzen, frühere Antworten und eigene Namen. */
 export function useGegenseiten() {

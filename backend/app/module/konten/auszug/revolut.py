@@ -88,6 +88,7 @@ _ANLAGEN: Final = (
     (re.compile(rf"{_VORSILBE} anlagekonto"), "anlagekonto", "Anlagekonto"),
     (re.compile(rf"{_VORSILBE} robo portfolio"), "robo", "Robo-Portfolio"),
 )
+WEITERES_KONTO: Final = "Weiteres Konto"
 NAMENSVORSILBEN: Final = (
     "To",
     "From",
@@ -203,29 +204,45 @@ def _topfname(text: str) -> str | None:
     return None if treffer is None else treffer[1]
 
 
-def _gegenkonto(text: str, waehrung: str) -> Gegenkonto | None:
+def _gegenkonto(text: str, waehrung: str, art: Kontotyp) -> Gegenkonto | None:
     klein = " ".join(text.split()).casefold()
     if (treffer := _UMTAUSCH.fullmatch(klein)) is not None:
         genannt = treffer[1].upper()
         # Nennt der Text die eigene Währung, kam das Geld aus einer anderen, die nicht dasteht.
-        return _giro("umtausch", None if genannt == waehrung else genannt)
+        return _unbekannt("umtausch") if genannt == waehrung else _giro("umtausch", genannt)
     if (treffer := _PERSONAL.fullmatch(klein)) is not None:
-        return _giro("personal", treffer[1].upper())
+        genannt = treffer[1].upper()
+        frueher = ("personal", genannt)
+        # Auf dem Giro in dieser Währung nennt der Text nur das Konto des Umsatzes selbst. Nur von
+        # einer Geldanlage aus ist es sicher ein anderes.
+        if genannt == waehrung and art is not Kontotyp.SPAREN:
+            return _unbekannt("personal", frueher)
+        return _giro("giro", genannt, frueher)
     for muster, schluessel, name in _ANLAGEN:
         if (treffer := muster.fullmatch(klein)) is not None:
             genannt = treffer[1].upper() if muster.groups else waehrung
             if ist_waehrung(genannt):
-                return Gegenkonto(schluessel, genannt, Kontotyp.SPAREN, _kontoname(name, genannt))
+                return Gegenkonto(
+                    schluessel,
+                    genannt,
+                    Kontotyp.SPAREN,
+                    _kontoname(name, genannt),
+                    waehrung_vermutet=not muster.groups,
+                )
     return None
 
 
-def _kontoname(produkt: str, waehrung: str | None) -> str:
-    return " ".join((BANK, produkt, *(() if waehrung in (None, EURO) else (waehrung,))))
+def _kontoname(produkt: str, waehrung: str) -> str:
+    return " ".join((BANK, produkt, *(() if waehrung == EURO else (waehrung,))))
 
 
-def _giro(schluessel: str, waehrung: str | None) -> Gegenkonto | None:
-    if waehrung is None:
-        return Gegenkonto(schluessel, None, Kontotyp.GIRO, _kontoname(GIRO, None))
+def _unbekannt(schluessel: str, frueher: tuple[str, str] | None = None) -> Gegenkonto:
+    return Gegenkonto(schluessel, None, Kontotyp.GIRO, WEITERES_KONTO, frueher=frueher)
+
+
+def _giro(
+    schluessel: str, waehrung: str, frueher: tuple[str, str] | None = None
+) -> Gegenkonto | None:
     if not ist_waehrung(waehrung):
         return None
     return Gegenkonto(
@@ -234,6 +251,7 @@ def _giro(schluessel: str, waehrung: str | None) -> Gegenkonto | None:
         Kontotyp.GIRO,
         _kontoname(GIRO, waehrung),
         Kontokennung(waehrung=waehrung, vorlage=NAME, produkt=GIRO),
+        frueher=frueher,
     )
 
 
@@ -253,8 +271,8 @@ class Revolut:
     def topfname(self, text: str) -> str | None:
         return _topfname(text)
 
-    def gegenkonto(self, text: str, waehrung: str) -> Gegenkonto | None:
-        return _gegenkonto(text, waehrung)
+    def gegenkonto(self, text: str, waehrung: str, art: Kontotyp) -> Gegenkonto | None:
+        return _gegenkonto(text, waehrung, art)
 
     @property
     def namensvorsilben(self) -> tuple[str, ...]:

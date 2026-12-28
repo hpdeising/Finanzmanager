@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Was das Einlesen eines Kontoauszugs ändern würde (Fachkonzept Kap. 8, E-78): je Konto der Datei
 // die Zuordnung, die neuen Umsätze und der Stand, dazu alles, was nicht übernommen wird.
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import type { Schemas } from "../../kern/api/client";
 import { Arbeitsstand } from "../../kern/Arbeitsstand";
@@ -14,8 +14,8 @@ import {
   type Topfziel,
   type Vorschau,
 } from "./auszug";
-import { mitAntwort } from "./gegenseitenantwort";
-import { GEGENSEITEN_TITEL } from "./Gegenseiten";
+import { mitAntwort, useEigeneNamen } from "./gegenseitenantwort";
+import { EigeneNamen, GEGENSEITEN_TITEL } from "./Gegenseiten";
 import { Gegenseitenliste } from "./Gegenseitenliste";
 import { Kontovorschau } from "./Kontovorschau";
 import { umsatzzahl, type Konto } from "./texte";
@@ -54,10 +54,12 @@ function Luecken({
   v,
   entschieden,
   entscheide,
+  gesperrt,
 }: {
   v: Vorschau;
   entschieden: Entscheidungen;
   entscheide: (neu: Entscheidungen) => void;
+  gesperrt: boolean;
 }) {
   if (v.luecken.length === 0 && v.fehler.length === 0) return null;
   return (
@@ -93,6 +95,7 @@ function Luecken({
         label="Trotzdem einlesen"
         wert={entschieden.trotzLuecken}
         setWert={(trotzLuecken) => entscheide({ ...entschieden, trotzLuecken })}
+        gesperrt={gesperrt}
       />
     </div>
   );
@@ -152,6 +155,10 @@ export function Auszugsvorschau({
   const storniert = plaene.reduce((n, p) => n + p.storniert, 0);
   const entsteht = neues(v, entschieden);
   const verbindet = verbunden(v);
+  const { namen, lade: ladeNamen } = useEigeneNamen();
+  const [nameLaeuft, setNameLaeuft] = useState(false);
+  // Solange ein Name gespeichert wird, bleiben die Entscheidungen, mit denen danach gerechnet wird.
+  const gesperrt = arbeit !== null || nameLaeuft;
   function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
     const fehlt = esFehlt(v, entschieden);
@@ -179,7 +186,7 @@ export function Auszugsvorschau({
         <Meldung art="info">Alles aus dieser Datei ist schon eingelesen.</Meldung>
       )}
       <Uebergangen v={v} />
-      <Luecken v={v} entschieden={entschieden} entscheide={entscheide} />
+      <Luecken v={v} entschieden={entschieden} entscheide={entscheide} gesperrt={gesperrt} />
       {v.konten.map((k) => (
         <Kontovorschau
           key={k.nummer}
@@ -190,7 +197,7 @@ export function Auszugsvorschau({
           entscheide={(nummer, neu) => entscheide(mitEntscheidung(entschieden, nummer, neu))}
           zugeordnet={entschieden.zeilen}
           ordneZu={ordneZu}
-          gesperrt={arbeit !== null}
+          gesperrt={gesperrt}
         />
       ))}
       {v.gegenseiten.length > 0 && (
@@ -214,10 +221,19 @@ export function Auszugsvorschau({
               });
               return Promise.resolve(null);
             }}
-            gesperrt={arbeit !== null}
+            gesperrt={gesperrt}
           />
         </section>
       )}
+      <EigeneNamen
+        namen={namen}
+        gesperrt={gesperrt}
+        setArbeitet={setNameLaeuft}
+        geaendert={async () => {
+          entscheide(entschieden);
+          await ladeNamen();
+        }}
+      />
       <form className="kern-stack" onSubmit={absenden} aria-labelledby="vorschau" noValidate>
         {verbindet && <p className="kern-body">{verbindet}</p>}
         {v.eingeordnet > 0 && (
@@ -233,13 +249,14 @@ export function Auszugsvorschau({
             label="Auch Umsätze wieder einlesen, die du storniert hast"
             wert={entschieden.nochmal}
             setWert={(nochmal) => entscheide({ ...entschieden, nochmal })}
+            gesperrt={gesperrt}
           />
         )}
         {entsteht && <p className="kern-body fm-fett">{entsteht}</p>}
         {arbeit && <Arbeitsstand text={arbeit} />}
-        <Absenden laeuft={arbeit !== null}>Einlesen</Absenden>
+        <Absenden laeuft={gesperrt}>Einlesen</Absenden>
         <div className="fm-aktionen">
-          <Knopf onClick={abbrechen} gesperrt={arbeit !== null}>
+          <Knopf onClick={abbrechen} gesperrt={gesperrt}>
             Andere Datei wählen
           </Knopf>
         </div>

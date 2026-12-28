@@ -16,8 +16,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, text
 
-from app.module.konten.auszug.datei import HOECHSTENS_ZEILEN
-from app.module.konten.db import EigenerName, Gegenseite, GegenseiteVorher
+from app.kern.import_ import Kontokennung
+from app.module.konten.auszug.datei import HOECHSTENS_ZEILEN, Gegenkonto
+from app.module.konten.db import EigenerName, Gegenseite, GegenseiteVorher, Kontotyp
 from tests.anmeldung import ANMELDENAME, richte_ein
 from tests.api.test_austausch_api import neue_akte
 from tests.api.test_kategorien_api import kategorien, monat, setze
@@ -750,29 +751,196 @@ def test_fruehere_antwort_zum_namen_gilt_weiter_und_nur_fuer_ihn(client: TestCli
 # --- Ein passendes Konto gibt es schon ----------------------------------------------------------
 
 
-def test_passendes_konto_wird_genannt(client: TestClient) -> None:
-    passend = neues_konto(client, name="Mein Anlagekonto", art="sparen", bank=" REVOLUT ")
-    neues_konto(client, name="Andere Bank", art="sparen", bank="Musterbank")
-    neues_konto(client, name="Ohne Bank", art="sparen", bank=None)
-    neues_konto(client, name="Andere Art", art="giro", bank="Revolut")
-    neues_konto(client, name="Andere Währung", art="sparen", bank="Revolut", waehrung="USD")
-    zu = {"name": "Geschlossen", "art": "sparen", "bank": "Revolut"}
-    pfad = f"{K}/bankkonten/{neues_konto(client, **zu)}"
-    geschlossen = kontoangaben(**zu, geschlossen_am="2025-03-01")
-    assert client.put(pfad, json=geschlossen).status_code == 204
-    nenne(client, "Erika Muster")
-    bau = grundauszug().zeile("-8.00", "To Erika Muster").zeile("2.00", "Umgetauscht in EUR")
-    vorschlaege = {
-        v["texte"][0]: v["passende_konten"] for v in vorschau(client, bau.daten())["gegenseiten"]
-    }
-    # Beim Namen ist die Bank nicht bekannt, beim Umtausch die Währung.
-    assert vorschlaege == {
-        "Auf Anlagekonto": [passend],
-        "To Erika Muster": [],
-        "Umgetauscht in EUR": [],
-    }
+def _passend(vorschlaege: Any) -> dict[str, list[str]]:
+    return {v["texte"][0]: v["passende_konten"] for v in vorschlaege}
+
+
+def test_giro_das_der_text_eindeutig_nennt_wird_genannt(client: TestClient) -> None:
+    zu = {"name": "Dollar", "art": "giro", "bank": " REVOLUT ", "waehrung": "USD"}
+    passend = neues_konto(client, **zu)
+    neues_konto(client, **zu | {"name": "Andere Bank", "bank": "Musterbank"})
+    neues_konto(client, **zu | {"name": "Ohne Bank", "bank": None})
+    neues_konto(client, **zu | {"name": "Andere Art", "art": "sparen"})
+    neues_konto(client, **zu | {"name": "Andere Währung", "waehrung": "GBP"})
+    geschlossen = f"{K}/bankkonten/{neues_konto(client, **zu | {'name': 'Geschlossen'})}"
+    angaben = kontoangaben(**zu | {"name": "Geschlossen"}, geschlossen_am="2025-03-01")
+    assert client.put(geschlossen, json=angaben).status_code == 204
+    bau = Auszugsbau(Giro="500.00")
+    bau.zeile("-8.00", "Umgetauscht in USD").zeile("-3.00", "To USD Personal")
+    erwartet = {"Umgetauscht in USD": [passend], "To USD Personal": [passend]}
+    assert _passend(vorschau(client, bau.daten())["gegenseiten"]) == erwartet
     lies_ein(client, bau.daten())
-    assert vorschlag(client, "Revolut Anlagekonto")["passende_konten"] == [passend]
+    assert _passend(uebersicht(client)["vorschlaege"]) == erwartet
+
+
+def test_geldanlage_derselben_bank_ist_kein_passendes_konto(client: TestClient) -> None:
+    """Gleiche Art, Bank und Währung genügen nicht: Es sind verschiedene Geldanlagen."""
+    neues_konto(client, name="Revolut Erspartes", art="sparen", bank="Revolut")
+    neues_konto(client, name="Revolut Giro", art="giro", bank="Revolut")
+    nenne(client, "Erika Muster")
+    bau = Auszugsbau(Giro="500.00")
+    texte = [
+        *("Auf Anlagekonto", "To Robo portfolio", "Nach EUR Geldmarktinvest"),
+        *("To Erika Muster", "Umgetauscht in EUR", "To EUR Personal"),
+    ]
+    for text_ in texte:
+        bau.zeile("-8.00", text_)
+    erwartet: dict[str, list[str]] = {text_: [] for text_ in texte}
+    assert _passend(vorschau(client, bau.daten())["gegenseiten"]) == erwartet
+    lies_ein(client, bau.daten())
+    assert _passend(uebersicht(client)["vorschlaege"]) == erwartet
+
+
+@pytest.mark.parametrize("text_", [ANLAGE, "To Erika Muster"])
+def test_fruehere_antwort_zum_selben_text_in_anderer_waehrung(
+    client: TestClient, text_: str
+) -> None:
+    nenne(client, "Erika Muster")
+    bau = Auszugsbau(Giro="500.00").zeile("-8.00", text_)
+    lies_ein(client, bau.daten())
+    [v] = uebersicht(client)["vorschlaege"]
+    ziel = beantworte(client, neu(v))
+    bau.zeile("9.00", waehrung="USD").zeile("-7.00", text_, waehrung="USD")
+    bau.zeile("-2.00", "To Robo portfolio", waehrung="USD")
+    erwartet = {text_: [ziel["bankkonto_id"]], "To Robo portfolio": []}
+    assert _passend(vorschau(client, bau.daten())["gegenseiten"]) == erwartet
+    # Ohne Antwort ändert sich trotzdem nichts, und nach dem Rückweg fehlt der Hinweis.
+    lies_ein(client, bau.daten())
+    dollar = next(k["id"] for k in konten(client) if k["waehrung"] == "USD")
+    assert [art for _, art, _ in arten(client, konto_id=dollar)] == [None] * 3
+    nimm_zurueck(client, ziel["id"])
+    assert set(map(tuple, _passend(uebersicht(client)["vorschlaege"]).values())) == {()}
+
+
+# --- Texte, die nur das Konto des Umsatzes selbst nennen ----------------------------------------
+
+
+@pytest.mark.parametrize("waehrung", ["EUR", "USD"])
+@pytest.mark.parametrize("betraege", [("-8.00",), ("8.00",), ("-8.00", "5.00")])
+def test_personal_in_eigener_und_fremder_waehrung(
+    client: TestClient, waehrung: str, betraege: tuple[str, ...]
+) -> None:
+    bau = Auszugsbau()
+    for betrag in ("500.00", *betraege):
+        text_ = "Aufladung" if betrag == "500.00" else "To EUR Personal"
+        bau.zeile(betrag, text_, waehrung=waehrung)
+    [v] = vorschau(client, bau.daten())["gegenseiten"]
+    eigene = waehrung == "EUR"
+    assert (v["anzahl"], v["name"], v["waehrung"]) == (
+        len(betraege),
+        "Weiteres Konto" if eigene else "Revolut Giro",
+        None if eigene else "EUR",
+    )
+    lies_ein(client, bau.daten())
+    ziel = beantworte(client, neu(v, hauptkonto_id=None))["bankkonto_id"]
+    # Ein späterer Auszug des Giros in Euro gehört nur zu dem Konto, das der Text nennt.
+    euro = Auszugsbau("2025-04-01").zeile("1.00").daten()
+    [erkannt] = vorschau(client, euro)["konten"]
+    assert erkannt["konto_id"] == (namens(client, "Revolut Giro")["id"] if eigene else ziel)
+
+
+PERSONAL = "To EUR Personal"
+
+
+def personal(*betraege: tuple[str, str]) -> bytes:
+    """Betrag und Währung des Giros, auf dem der Umsatz steht."""
+    bau = Auszugsbau(Giro="500.00")
+    for betrag, waehrung in betraege:
+        bau.zeile(betrag, PERSONAL, waehrung=waehrung)
+    return bau.daten()
+
+
+def _wie_frueher(text_: str, waehrung: str, art: Kontotyp) -> Gegenkonto | None:
+    """So nannte die Vorlage „Personal“, bevor sie das Konto des Umsatzes erkannte."""
+    del waehrung, art
+    kennung = Kontokennung(waehrung="EUR", vorlage="revolut", produkt="Giro")
+    if text_ != PERSONAL:
+        return None
+    return Gegenkonto("personal", "EUR", Kontotyp.GIRO, "Revolut Giro", kennung)
+
+
+@pytest.mark.parametrize("antwort", ["umschichtung", "fremd", "konto"])
+def test_fruehere_antwort_zu_personal_gilt_weiter(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, antwort: str
+) -> None:
+    anderes = neues_konto(client, name="Gemeinsam", bank="Revolut")
+    with monkeypatch.context() as frueher:
+        frueher.setattr("app.module.konten.auszug.revolut._gegenkonto", _wie_frueher)
+        lies_ein(client, personal(("-8.00", "EUR"), ("6.00", "USD")))
+        [v] = uebersicht(client)["vorschlaege"]
+        assert v["anzahl"] == 2
+        eingabe = {"kennung": v["kennung"], "antwort": antwort}
+        beantworte(client, eingabe | ({"konto_id": anderes} if antwort == "konto" else {}))
+    assert uebersicht(client)["vorschlaege"] == []
+    mehr = personal(("-8.00", "EUR"), ("6.00", "USD"), ("3.00", "EUR"), ("-2.00", "USD"))
+    plan = vorschau(client, mehr)
+    assert (plan["gegenseiten"], plan["eingeordnet"]) == ([], 0 if antwort == "fremd" else 2)
+    lies_ein(client, mehr)
+    erwartet = {
+        "umschichtung": ("umschichtung", None),
+        "fremd": (None, None),
+        "konto": ("umschichtung", anderes),
+    }
+    assert {tuple(rest) for _, *rest in arten(client)} == {erwartet[antwort]}
+    assert uebersicht(client)["vorschlaege"] == []
+    # Auch von Hand erfasste Umsätze gehen nach der früheren Antwort.
+    giro = namens(client, "Revolut Giro")["id"]
+    neuer_umsatz(client, giro, "-1.00", buchungstag="2025-05-01", gegenueber=PERSONAL)
+    assert tuple(arten(client, konto_id=giro)[-1][1:]) == erwartet[antwort]
+    nimm_zurueck(client, uebersicht(client)["beantwortet"][0]["id"])
+    assert len(uebersicht(client)["vorschlaege"]) == 2
+
+
+def test_fruehere_antwort_mit_dem_konto_selbst_laesst_es_offen(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as frueher:
+        frueher.setattr("app.module.konten.auszug.revolut._gegenkonto", _wie_frueher)
+        lies_ein(client, personal(("-8.00", "EUR"), ("6.00", "USD")))
+        [v] = uebersicht(client)["vorschlaege"]
+        giro = namens(client, "Revolut Giro")["id"]
+        eingabe = {"kennung": v["kennung"], "antwort": "konto", "konto_id": giro}
+        assert beantworte(client, eingabe)["eingeordnet"] == 1
+    [offen] = uebersicht(client)["vorschlaege"]
+    assert (offen["anzahl"], offen["waehrung"], offen["name"]) == (1, None, "Weiteres Konto")
+    assert beantworte(client, neu(offen))["eingeordnet"] == 1
+    assert uebersicht(client)["vorschlaege"] == []
+
+
+def test_antwort_zum_giro_gilt_nicht_fuer_dessen_eigene_umsaetze(client: TestClient) -> None:
+    lies_ein(client, personal(("-8.00", "EUR"), ("6.00", "USD")))
+    eigene, fremde = sorted(uebersicht(client)["vorschlaege"], key=lambda v: v["waehrung"] or "")
+    assert fremde["passende_konten"] == [namens(client, "Revolut Giro")["id"]]
+    beantworte(client, {"kennung": fremde["kennung"], "antwort": "fremd"})
+    assert uebersicht(client)["vorschlaege"] == [eigene]
+
+
+# --- Der eigene Name in der Vorschau ------------------------------------------------------------
+
+
+def test_eigener_name_in_der_vorschau_des_ersten_auszugs(client: TestClient) -> None:
+    """Der Name gilt gleich in der nächsten Vorschau; gegebene Antworten bleiben gültig."""
+    daten = grundauszug().zeile("-9.00", "To Erika Muster").daten()
+    assert client.get(f"{G}/namen").json() == []
+    [anlage] = vorschau(client, daten)["gegenseiten"]
+    antwort = {"kennung": anlage["kennung"], "antwort": "umschichtung"}
+    name_id = nenne(client, "Erika Muster")
+    gelesen = client.get(f"{G}/namen")
+    assert gelesen.headers["cache-control"] == "no-store"
+    assert gelesen.json() == [{"id": name_id, "name": "Erika Muster", "herkunft": "hand"}]
+    ohne = vorschau(client, daten)["gegenseiten"]
+    mit = vorschau(client, daten, gegenseiten=[antwort])["gegenseiten"]
+    assert ohne == mit
+    assert {v["grund"] for v in mit} == {"text", "name"}
+    name = next(v for v in mit if v["grund"] == "name")
+    beide = [antwort, {"kennung": name["kennung"], "antwort": "umschichtung"}]
+    # Ist der Name wieder vergessen, stört eine Antwort dazu die Vorschau nicht.
+    assert client.delete(f"{G}/namen/{name_id}").status_code == 204
+    assert vorschau(client, daten, gegenseiten=beide)["gegenseiten"] == [anlage]
+    nenne(client, "Erika Muster")
+    lies_ein(client, daten, gegenseiten=beide)
+    zugeordnet = [art for betrag, art, _ in arten(client) if betrag != "-12.00"]
+    assert zugeordnet == ["umschichtung"] * 3
 
 
 # --- Zwei Personen, Verschlüsselung -------------------------------------------------------------
@@ -806,6 +974,7 @@ def test_gleicher_name_bei_zwei_personen(umgebung: Umgebung, betriebsart: str) -
     assert len(uebersicht(client)["vorschlaege"]) == 1
     assert client.post(f"{G}/{meine['id']}/rueckgaengig").status_code == 404
     assert client.delete(f"{G}/namen/{name['id']}").status_code == 404
+    assert name not in client.get(f"{G}/namen").json()
     [v] = uebersicht(client)["vorschlaege"]
     fremd = {"kennung": v["kennung"], "antwort": "konto", "konto_id": meine["bankkonto_id"]}
     assert client.post(G, json=fremd).status_code == 404
@@ -887,6 +1056,7 @@ def test_texte_und_namen_sind_verschluesselt_und_nirgends_im_protokoll(
 def test_nicht_angemeldet(client: TestClient) -> None:
     client.cookies.clear()
     assert client.get(G).status_code in (401, 403)
+    assert client.get(f"{G}/namen").status_code in (401, 403)
     assert client.post(G, json={"kennung": "x", "antwort": "fremd"}).status_code in (401, 403)
 
 
