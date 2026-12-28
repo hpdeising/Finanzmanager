@@ -345,9 +345,7 @@ def test_sechzig_wertpapiere_mit_fuenftausend_vorgaengen(
     zwischen = time.perf_counter()
     assert summe(client, depot, *papiere) == a["summe"]
     fertig = time.perf_counter()
-    import sys
 
-    sys.stderr.write(f"ZEIT {zwischen - beginn:.2f} {fertig - zwischen:.2f}\n")
     assert len(a["zeilen"]) == 60
     assert all(sum(len(teil) for teil in z["kurse"]) == 365 for z in a["zeilen"])
     assert zwischen - beginn < 5
