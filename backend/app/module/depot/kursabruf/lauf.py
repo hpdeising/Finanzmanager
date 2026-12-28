@@ -38,7 +38,7 @@ from app.kern.sicherheit import (
     schluesselbund_des_benutzers,
 )
 from app.kern.sprachmodell import Ausgang, Grenzen, Leitung
-from app.kern.wechselkurse import Referenzkurse, hole
+from app.kern.wechselkurse import Kursbuch, Referenzkurse, hole, lade_kursbuch
 from app.kern.zeit import heute
 from app.module.depot.bestand import NULL, AbgerufenerKurs, Umrechnung, Wertpapierart
 from app.module.depot.db import Kursherkunft, KursOffenZeile, KursquelleZeile, KursZeile
@@ -95,10 +95,19 @@ class Abrufstand(StrEnum):
     FEHLER = "fehler"
     OFFEN = "offen"
     NICHT_UMGERECHNET = "nicht_umgerechnet"
+    OHNE_WECHSELKURS = "ohne_wechselkurs"
+    """Weder die EZB noch die Person nennt einen Kurs für die Währung (E-81)."""
     OHNE_ZUSTIMMUNG = "ohne_zustimmung"
 
 
-FEHLT: Final = frozenset({Abrufstand.OFFEN, Abrufstand.FEHLER, Abrufstand.NICHT_UMGERECHNET})
+FEHLT: Final = frozenset(
+    {
+        Abrufstand.OFFEN,
+        Abrufstand.FEHLER,
+        Abrufstand.NICHT_UMGERECHNET,
+        Abrufstand.OHNE_WECHSELKURS,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -417,6 +426,14 @@ async def _referenzkurse(
     )
 
 
+async def _eigene_kurse(kontext: Kontext, bedarf: Mapping[date, set[str]]) -> Kursbuch:
+    """Eigene Wechselkurse der Person für diese Währungen (E-81)."""
+    waehrungen = {referenzwaehrung(w): min(bedarf) for gefragt in bedarf.values() for w in gefragt}
+    return await kontext.tue(
+        lambda session, wer, _bund: lade_kursbuch(session, wer.benutzer_id, waehrungen)
+    )
+
+
 def _in_euro(umrechnung: Umrechnung, *, vorlaeufig: bool) -> AbgerufenerKurs | None:
     """Kurs in Euro; ``None``, wenn er sich nicht speichern lässt."""
     kurs = in_euro(umrechnung, vorlaeufig=vorlaeufig)
@@ -583,14 +600,19 @@ class _Lauf:
         )
         if gescheitert:
             self.ezb_meldung = MELDUNGEN[Abrufart.WECHSELKURS]
+        eigene = await _eigene_kurse(self.kontext, bedarf)
         je_papier: dict[uuid.UUID, list[offen.OffenerKurs]] = defaultdict(list)
         for kurs in kurse:
             je_papier[kurs.wertpapier_id].append(kurs)
         for papier, eintraege in je_papier.items():
-            await self._rechne_papier_um(papier, eintraege, referenz)
+            await self._rechne_papier_um(papier, eintraege, referenz, eigene)
 
     async def _rechne_papier_um(
-        self, papier: uuid.UUID, eintraege: list[offen.OffenerKurs], referenz: Referenzkurse
+        self,
+        papier: uuid.UUID,
+        eintraege: list[offen.OffenerKurs],
+        referenz: Referenzkurse,
+        eigene: Kursbuch,
     ) -> None:
         fertig: dict[date, AbgerufenerKurs] = {}
         entfallen: list[date] = []
@@ -598,9 +620,13 @@ class _Lauf:
         wartet = False
         for eintrag in eintraege:
             try:
-                umrechnung = rechne_um(eintrag.kurs, eintrag.waehrung, eintrag.tag, referenz)
+                umrechnung = rechne_um(
+                    eintrag.kurs, eintrag.waehrung, eintrag.tag, referenz, eigene
+                )
             except KursabrufError as fehler:
-                meldung = str(fehler)
+                if eintrag.gespeichert and eintrag.eigener_kurs:
+                    continue  # Ihr eigener Kurs ist gelöscht; der umgerechnete bleibt.
+                meldung = meldung or str(fehler)  # Der früheste Tag zählt.
                 entfallen.append(eintrag.tag)
                 continue
             if umrechnung is None:
@@ -624,7 +650,7 @@ class _Lauf:
         elif neu:
             stand = Abrufstand.NEU
         else:
-            stand = bisher.stand if meldung is None else Abrufstand.FEHLER
+            stand = bisher.stand if meldung is None else Abrufstand.OHNE_WECHSELKURS
         self.papiere[papier] = replace(bisher, stand=stand, meldung=meldung)
 
 
@@ -685,7 +711,10 @@ class Probe:
     """Die Quelle führt unter der Kennung ein Wertpapier mit anderer ISIN."""
     tag: date | None = None
     kurs: AbgerufenerKurs | None = None
-    """Fehlt nur, solange die Person dem Laden der Wechselkurse noch nicht zugestimmt hat."""
+    """Fehlt nur, solange die Person dem Laden der Wechselkurse noch nicht zugestimmt hat, und
+    ohne Wechselkurs."""
+    ohne_wechselkurs: str | None = None
+    """Meldung, wenn weder die EZB noch die Person einen Kurs für die Währung nennt (E-81)."""
 
 
 def papier_zum_testen(
@@ -710,8 +739,8 @@ async def teste(kontext: Kontext, ausgang: Ausgang, leitung: Leitung, papier: Pa
     nichts. Der gemerkte Treffer einer Suche spart die Abfrage nach der Währung.
 
     Raises:
-        KursabrufError: auch bei einer unbekannten Währung, ohne aktuellen Kurs und ohne
-            Wechselkurs.
+        KursabrufError: auch bei einer unbekannten Währung, ohne aktuellen Kurs und wenn die
+            Wechselkurse nicht zu laden sind.
     """
     zugang, tag = kontext.zugang, heute()
     quelle, wer = QUELLEN[zugang.quelle], kontext.benutzer_id
@@ -744,10 +773,13 @@ async def teste(kontext: Kontext, ausgang: Ausgang, leitung: Leitung, papier: Pa
         return replace(ergebnis, tag=letzter, kurs=AbgerufenerKurs(kurs, vorlaeufig=letzter == tag))
     if not zugang.ezb:
         return ergebnis
-    referenz, _ = await _referenzkurse(
-        kontext, ausgang, {letzter: {geprueft.waehrung}}, tag=tag, von_selbst=False
-    )
-    umrechnung = rechne_um(kurs, geprueft.waehrung, letzter, referenz)
+    bedarf = {letzter: {geprueft.waehrung}}
+    referenz, _ = await _referenzkurse(kontext, ausgang, bedarf, tag=tag, von_selbst=False)
+    eigene = await _eigene_kurse(kontext, bedarf)
+    try:
+        umrechnung = rechne_um(kurs, geprueft.waehrung, letzter, referenz, eigene)
+    except KursabrufError as fehler:
+        return replace(ergebnis, ohne_wechselkurs=str(fehler))
     if umrechnung is None:
         raise KursabrufError(Abrufart.WECHSELKURS)
     in_euro_ = _in_euro(umrechnung, vorlaeufig=letzter == tag)

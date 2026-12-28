@@ -6,11 +6,13 @@ verschlüsselt vor; dass jedes höchstens einmal vorkommt, sichert eine Sperre j
 """
 
 import uuid
+from collections import defaultdict
 from typing import Final
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.kern.geld import EURO
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.texte import lies_texte, setze_texte
 from app.module.depot.angaben import Wertpapierangaben
@@ -18,10 +20,13 @@ from app.module.depot.db import (
     AUSZUGSKUERZEL,
     AuszugskuerzelZeile,
     Auszugsvorlage,
+    DepotVorgang,
     WertpapierZeile,
 )
 from app.module.depot.depots import eigenes_wertpapier, lege_wertpapier_an
 from app.module.depot.fehler import EingabeUngueltigError
+from app.module.depot.inhalt import merkmal_von
+from app.module.depot.merkmal import kuerzel as kuerzel_im_merkmal
 
 # Namensraum der Advisory-Sperre: 0x4155535A.
 _NAMENSRAUM: Final = 1096110938
@@ -53,6 +58,38 @@ def zuordnungen(
     """Eigene Wertpapiere je Kürzel."""
     eigene = _eigene(session, person, bund, vorlage)
     return {kuerzel: zeile.wertpapier_id for kuerzel, zeile in eigene.items()}
+
+
+def waehrungen(
+    session: Session, *, person: Person, bund: Schluesselbund, wertpapier_id: uuid.UUID
+) -> dict[str, set[str]]:
+    """In welchen Währungen die Auszüge die Kürzel dieses Wertpapiers führen, aus den geltenden
+    Vorgängen mit Merkmal (E-81). Ein Kürzel ohne solchen Vorgang fehlt.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_wertpapier``.
+    """
+    papier = eigenes_wertpapier(session, person, wertpapier_id)
+    zugeordnet = {
+        kuerzel
+        for vorlage in Auszugsvorlage
+        for kuerzel, ziel in zuordnungen(session, person=person, bund=bund, vorlage=vorlage).items()
+        if ziel == papier.id
+    }
+    ergebnis: defaultdict[str, set[str]] = defaultdict(set)
+    if not zugeordnet:
+        return ergebnis
+    for vorgang in session.scalars(
+        select(DepotVorgang).where(
+            DepotVorgang.wertpapier_id == papier.id,
+            DepotVorgang.storniert_am.is_(None),
+            DepotVorgang.merkmal.is_not(None),
+        )
+    ):
+        merkmal = merkmal_von(bund, vorgang)
+        if merkmal is not None and (kuerzel := kuerzel_im_merkmal(merkmal)) in zugeordnet:
+            ergebnis[kuerzel].add(vorgang.fremdwaehrung or EURO)
+    return ergebnis
 
 
 def ordne_zu(

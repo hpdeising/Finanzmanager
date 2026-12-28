@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Börsenkürzel eines Auszugs einem Wertpapier zuordnen (Fachkonzept Kap. 5.7, E-74). Geraten wird
-// nichts: Auch einen Treffer der Kursquelle übernimmt erst die Person, und sie bestätigt ihn.
+// Börsenkürzel eines Auszugs einem Wertpapier zuordnen (Fachkonzept Kap. 5.7, E-74, E-81).
+// Geraten wird nichts: Auch einen Treffer der Kursquelle übernimmt erst die Person, und sie
+// bestätigt ihn.
 import { useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
+import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Auswahl, Haken, Knopf } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Wechselkurshinweis } from "../../kern/Wechselkurshinweis";
 import type { Kursabrufstand } from "./abruf";
-import { LEERES_PAPIER, WertpapierFelder } from "./formulare";
+import { LEERES_PAPIER, WertpapierFelder, WertpapierFormular } from "./formulare";
 import {
   papiername,
+  reihenfolge,
+  trefferhinweis,
   umrechnungstext,
+  vergleichswarnung,
   waehrungstext,
+  WECHSELKURSE_EINTRAGEN,
+  ZU_WECHSELKURSEN,
   type Wertpapier,
   type Wertpapierart,
 } from "./texte";
@@ -25,7 +32,13 @@ type Treffer = Schemas["KurstrefferAusgabe"];
 interface Abrufhinweis {
   art: "success" | "warning";
   text: string;
+  /** Wo es weitergeht: Beschriftung und Adresse. */
+  verweis?: readonly [string, string];
+  /** Die Quelle nennt eine andere ISIN; vielleicht ist die im Programm falsch. */
+  andereIsin?: boolean;
 }
+
+const ZUM_KURSABRUF = ["Zum Kursabruf", "#/depot/kursabruf"] as const;
 
 const NEU = "neu";
 const ART: [RegExp, Wertpapierart][] = [
@@ -49,7 +62,7 @@ function Trefferliste({
       <p className="kern-body" role="status">
         {treffer.length === 0
           ? "Kein Treffer. Wähle das Wertpapier selbst oder lege es an."
-          : "Dasselbe Kürzel kann an mehreren Börsen für Verschiedenes stehen. Vergleiche Name und ISIN mit der App deiner Bank."}
+          : `Dasselbe Kürzel kann an mehreren Börsen für Verschiedenes stehen. ${reihenfolge(treffer)}. Vergleiche Name und ISIN mit der App deiner Bank.`}
       </p>
       <ul className="fm-eintraege">
         {treffer.map((t) => (
@@ -65,6 +78,7 @@ function Trefferliste({
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            {trefferhinweis(t) && <p className="kern-body">{trefferhinweis(t)}</p>}
             <div>
               <Knopf onClick={() => waehle(t)}>{`${t.kennung} übernehmen`}</Knopf>
             </div>
@@ -78,19 +92,33 @@ function Trefferliste({
 /** Kurs testen wie auf der Seite „Kursabruf“ und die Kennung nur danach speichern. */
 async function richteAbrufEin(wertpapierId: string, treffer: Treffer): Promise<Abrufhinweis> {
   const { kennung } = treffer;
-  const gescheitert = (grund: string): Abrufhinweis => ({
+  const gescheitert = (grund: string, mehr: Partial<Abrufhinweis> = {}): Abrufhinweis => ({
     art: "warning",
     text: `Das Kürzel ist zugeordnet. Für den Kursabruf ist nichts gespeichert: ${grund}`,
+    ...mehr,
   });
   const { data: probe, error } = await api.POST("/api/depot/kursabruf/test", {
     body: { wertpapier_id: wertpapierId, kennung },
   });
   if (!probe) return gescheitert(fehlertext(error));
   if (probe.andere_isin) {
-    return gescheitert("Die Quelle nennt zu dieser Kennung eine andere ISIN.");
+    return gescheitert("Die Quelle nennt zu dieser Kennung eine andere ISIN.", {
+      andereIsin: true,
+    });
+  }
+  if (probe.ohne_wechselkurs) {
+    return gescheitert(probe.ohne_wechselkurs, {
+      verweis: [WECHSELKURSE_EINTRAGEN, ZU_WECHSELKURSEN],
+    });
   }
   if (probe.kurs === null || probe.tag === null) {
     return gescheitert("Du hast den Wechselkursen noch nicht zugestimmt.");
+  }
+  const vergleich = vergleichswarnung(probe);
+  if (vergleich) {
+    return gescheitert(`${vergleich} Stimmt das Papier, ordne es unter „Kursabruf“ zu.`, {
+      verweis: ZUM_KURSABRUF,
+    });
   }
   const { waehrung, name, boersenplatz } = probe;
   const gespeichert = await api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
@@ -148,7 +176,7 @@ function Zuordnung({
   async function suche() {
     setLaeuft("suche");
     const { data, error } = await api.POST("/api/depot/kursabruf/suche", {
-      body: { begriff: eintrag.kuerzel },
+      body: { begriff: eintrag.kuerzel, auszug_waehrungen: eintrag.waehrungen },
     });
     setLaeuft(null);
     setTreffer(data ?? null);
@@ -310,7 +338,38 @@ export function Auszugskuerzel({
                   ].join(" · ")}
                 </p>
               </div>
-              {abruf && <Meldung art={abruf.art}>{abruf.text}</Meldung>}
+              {abruf && (
+                <Meldung art={abruf.art}>
+                  {abruf.text}
+                  {abruf.verweis && (
+                    <>
+                      {" "}
+                      <a className="kern-link" href={abruf.verweis[1]}>
+                        {abruf.verweis[0]}
+                      </a>
+                    </>
+                  )}
+                </Meldung>
+              )}
+              {abruf?.andereIsin && papier && (
+                <div>
+                  <Dialogknopf text="Wertpapier ändern">
+                    {(schliessen) => (
+                      <WertpapierFormular
+                        papier={papier}
+                        fertig={() => {
+                          schliessen();
+                          setAbrufe((alt) => ({
+                            ...alt,
+                            [k.kuerzel]: { art: "success", text: "Das Wertpapier ist geändert." },
+                          }));
+                          void geaendert(k.kuerzel, papier.id);
+                        }}
+                      />
+                    )}
+                  </Dialogknopf>
+                </div>
+              )}
               {offen === k.kuerzel ? (
                 <Zuordnung
                   eintrag={k}

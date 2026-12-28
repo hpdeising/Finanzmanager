@@ -2,7 +2,8 @@
 """Reihenfolge der Vorgänge eines Tages nach dem Zeitpunkt im Merkmal (Fachkonzept Kap. 5.7,
 E-74).
 
-Das Merkmal einer Auszugszeile (``kern.import_``) beginnt nach der Vorlage mit dem Zeitpunkt.
+Das Merkmal einer Auszugszeile (``kern.import_``) beginnt nach der Vorlage mit Zeitpunkt und
+Kürzel.
 """
 
 from collections import defaultdict
@@ -15,6 +16,10 @@ from app.kern.import_ import merkmalsangabe
 
 def zeitpunkt(merkmal: str) -> datetime:
     return datetime.fromisoformat(merkmalsangabe(merkmal, 1))
+
+
+def kuerzel(merkmal: str) -> str:
+    return merkmalsangabe(merkmal, 2)
 
 
 @dataclass(frozen=True, slots=True)

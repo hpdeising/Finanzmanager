@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Formulare zu Depot, Wertpapier, Kurs und Sparplan (Fachkonzept E-71).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { api, type Schemas } from "../../kern/api/client";
+import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { heute } from "../../kern/datum";
-import { Absenden, Auswahl, paare, Textfeld } from "../../kern/formular";
+import { Absenden, Auswahl, Knopf, paare, Textfeld } from "../../kern/formular";
 import { betragAusEingabe, betragZurEingabe, zahlAusEingabe } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { folgetage, RHYTHMUS, type Rhythmus } from "../../kern/rhythmus";
@@ -115,38 +115,126 @@ export function WertpapierFelder({
   );
 }
 
+type Geaendert = Schemas["WertpapierGeaendert"];
+
+/** "eine Kennung und 12 abgerufene Kurse" */
+function abgerufenes({ kennungen, kurse }: Geaendert): string {
+  const teile = [
+    kennungen > 0 && (kennungen === 1 ? "eine Kennung" : `${kennungen} Kennungen`),
+    kurse > 0 && (kurse === 1 ? "ein abgerufener Kurs" : `${kurse} abgerufene Kurse`),
+  ];
+  return teile.filter(Boolean).join(" und ");
+}
+
+/** Neues Wertpapier oder Änderung. ``fertig`` erfährt, ob Kennung und Kurse entfernt wurden. */
 export function WertpapierFormular({
   papier,
   fertig,
 }: {
   papier: Wertpapier | null;
-  fertig: () => void;
+  fertig: (entfernt: boolean) => void;
 }) {
   const [felder, setFelder] = useState(
     papier ? { isin: papier.isin, name: papier.name ?? "", art: papier.art } : LEERES_PAPIER,
   );
-  const { fehler, laeuft, sende } = useSenden(fertig);
+  // Mit einer neuen ISIN fragt der Server, was mit dem Abgerufenen geschieht (Fachkonzept E-81).
+  const [frage, setFrage] = useState<Geaendert | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  const fragefeld = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (frage) fragefeld.current?.focus();
+  }, [frage]);
+
+  async function speichere(entfernen: boolean | null) {
+    setLaeuft(true);
+    const antwort = papier
+      ? await api.PUT("/api/depot/wertpapiere/{wertpapier_id}", {
+          params: { path: { wertpapier_id: papier.id } },
+          body: { ...felder, abgerufenes_entfernen: entfernen },
+        })
+      : await api.POST("/api/depot/wertpapiere", { body: felder });
+    setLaeuft(false);
+    const offen =
+      antwort.data && "gespeichert" in antwort.data && !antwort.data.gespeichert
+        ? antwort.data
+        : null;
+    setFehler(antwort.error ? fehlertext(antwort.error) : null);
+    setFrage(offen);
+    if (!antwort.error && offen === null) fertig(entfernen === true);
+  }
+
   return (
     <form
       className="kern-stack"
       onSubmit={(e) => {
         e.preventDefault();
-        void sende(
-          papier
-            ? api.PUT("/api/depot/wertpapiere/{wertpapier_id}", {
-                params: { path: { wertpapier_id: papier.id } },
-                body: felder,
-              })
-            : api.POST("/api/depot/wertpapiere", { body: felder }),
-        );
+        void speichere(null);
       }}
     >
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {papier?.nicht_lesbar && LEERES_FELD}
-      <WertpapierFelder wert={felder} setWert={setFelder} />
-      <Absenden laeuft={laeuft}>Speichern</Absenden>
+      {frage ? (
+        <div
+          ref={fragefeld}
+          tabIndex={-1}
+          className="kern-stack"
+          role="group"
+          aria-label="Neue ISIN"
+        >
+          <p className="kern-body">
+            Eine neue ISIN heißt: ein anderes Papier. Zur bisherigen ISIN{" "}
+            {frage.kennungen + frage.kurse === 1 ? "gehört" : "gehören"} {abgerufenes(frage)}. Soll
+            das Programm sie entfernen? Kurse von Hand und aus Dateien bleiben immer, ebenso
+            Vorgänge, Sparpläne und Kürzel.
+          </p>
+          <div className="fm-aktionen">
+            <Knopf art="secondary" gesperrt={laeuft} onClick={() => void speichere(true)}>
+              Entfernen und speichern
+            </Knopf>
+            <Knopf art="secondary" gesperrt={laeuft} onClick={() => void speichere(false)}>
+              Behalten und speichern
+            </Knopf>
+            <Knopf gesperrt={laeuft} onClick={() => setFrage(null)}>
+              Zurück
+            </Knopf>
+          </div>
+        </div>
+      ) : (
+        <>
+          <WertpapierFelder wert={felder} setWert={setFelder} />
+          <Absenden laeuft={laeuft}>Speichern</Absenden>
+        </>
+      )}
     </form>
   );
+}
+
+/** „Wertpapier ändern“ dort, wo der Fehler auffällt: Hier ist zuerst nur die Kennzahl bekannt. */
+export function WertpapierAendern({
+  wertpapierId,
+  fertig,
+}: {
+  wertpapierId: string;
+  fertig: (entfernt: boolean) => void;
+}) {
+  const [papier, setPapier] = useState<Wertpapier | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  useEffect(() => {
+    let da = true;
+    void api.GET("/api/depot/wertpapiere").then(({ data, error }) => {
+      if (!da) return;
+      const gefunden = data?.find((p) => p.id === wertpapierId);
+      if (gefunden) setPapier(gefunden);
+      else setFehler(data ? "Dieses Wertpapier gibt es nicht mehr." : fehlertext(error));
+    });
+    return () => {
+      da = false;
+    };
+  }, [wertpapierId]);
+  if (fehler) return <Meldung art="danger">{fehler}</Meldung>;
+  if (papier === null) return <p className="kern-body">Lädt …</p>;
+  return <WertpapierFormular papier={papier} fertig={fertig} />;
 }
 
 export function KursFormular({ papier, fertig }: { papier: Wertpapier; fertig: () => void }) {

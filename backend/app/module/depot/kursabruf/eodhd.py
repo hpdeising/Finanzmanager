@@ -65,6 +65,7 @@ def _treffer(eintrag: object) -> Treffer:
         waehrung=als_kurztext(daten.get("Currency"), 10),
         isin=als_kurztext(daten.get("ISIN"), 20),
         art=als_kurztext(daten.get("Type"), 60),
+        kuerzel=kuerzel,
     )
 
 

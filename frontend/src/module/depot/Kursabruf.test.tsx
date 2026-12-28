@@ -69,6 +69,18 @@ const PROBE = {
   umrechnung: null,
   andere_isin: false,
   zustimmung_noetig: false,
+  ohne_wechselkurs: null as string | null,
+  auffaellig: null as object | null,
+};
+const TREFFER = {
+  kennung: "TESTW.XX",
+  name: "Welt",
+  boersenplatz: "XX",
+  waehrung: "EUR",
+  isin: null,
+  art: null,
+  kuerzel_wie_im_auszug: null as boolean | null,
+  waehrung_wie_im_auszug: null as boolean | null,
 };
 const UMRECHNUNG = {
   kurs: "141",
@@ -76,6 +88,7 @@ const UMRECHNUNG = {
   referenzkurs: "1.25",
   tag: "2025-06-09",
   vorlaeufig: false,
+  eigener: false,
 };
 const IN_DOLLAR = { ...PROBE, waehrung: "USD", kurs: "112.8", umrechnung: UMRECHNUNG };
 const LEER = {
@@ -114,7 +127,7 @@ describe("Einrichtung", () => {
     for (const teil of [
       "https://eodhd.example/api",
       "die Kennung oder die ISIN deiner Wertpapiere, den abgefragten Zeitraum und deine IP-Adresse",
-      "Stückzahlen, Beträge und Namen werden nicht gesendet",
+      "Stückzahlen und Beträge werden nie gesendet, ein Kürzel oder Name nur, wenn du selbst",
       "Es gelten die Bedingungen des Anbieters",
       "https://ezb.example/kurse/",
       "nur deine IP-Adresse, keine Wertpapiere und keine Währung",
@@ -160,12 +173,11 @@ describe("Einrichtung", () => {
 describe("Zuordnung", () => {
   it("speichert erst nach Auswahl und Test", async () => {
     const pfad = `${K}/kennungen/${PAPIER.id}`;
-    const treffer = { name: "Welt", boersenplatz: "XX", waehrung: "EUR", isin: null, art: null };
     const attrappe = bildeApiNach({
       [K]: AN,
       [`${K}/suche`]: [
-        { ...treffer, kennung: "TESTW.XX" },
-        { ...treffer, kennung: "TESTW.YY", boersenplatz: "YY", waehrung: "USD" },
+        TREFFER,
+        { ...TREFFER, kennung: "TESTW.YY", boersenplatz: "YY", waehrung: "USD" },
       ],
       [`${K}/test`]: { ...PROBE, andere_isin: true },
       [pfad]: {},
@@ -174,8 +186,11 @@ describe("Zuordnung", () => {
     expect(await screen.findByText(/Anleihe, kein Abruf/)).toBeTruthy();
     await klicke("Zuordnen");
     await klicke("Über die ISIN suchen");
-    expect(await gesendet(attrappe, "POST", "/suche")).toEqual({ begriff: PAPIER.isin });
-    await screen.findByText(/^2 Treffer\./);
+    expect(await gesendet(attrappe, "POST", "/suche")).toEqual({
+      begriff: PAPIER.isin,
+      wertpapier_id: PAPIER.id,
+    });
+    expect((await screen.findByText(/^2 Treffer\./)).textContent).toContain("in Euro stehen oben");
     const feld = screen.getByLabelText<HTMLInputElement>("Kennung bei der Quelle");
     expect(feld.value).toBe(""); // geraten wird nichts
     await klicke("TESTW.XX wählen");
@@ -185,9 +200,10 @@ describe("Zuordnung", () => {
     expect(speichern().disabled).toBe(true);
     await klicke("Kurs testen");
     const ergebnis = await screen.findByRole("status", { name: "Ergebnis des Tests" });
-    for (const teil of ["Welt", "XX", "10.06.2025", "11,25\u00a0€", "EUR", "andere ISIN"]) {
+    for (const teil of ["Welt", "XX", "10.06.2025", "11,25\u00a0€", "EUR"]) {
       expect(ergebnis.textContent).toContain(teil);
     }
+    expect(screen.getByText(/nennt zu dieser Kennung eine andere ISIN/)).toBeTruthy();
     expect(await barrieren(container)).toEqual([]);
     setze("Kennung bei der Quelle", "ANDERS.XX");
     expect(speichern().disabled).toBe(true);
@@ -199,6 +215,173 @@ describe("Zuordnung", () => {
       name: "Welt",
       boersenplatz: "XX",
     });
+  });
+});
+
+describe("Falsches Wertpapier", () => {
+  const AUFFAELLIG = {
+    preis: "10",
+    tag: "2025-02-03",
+    art: "kauf",
+    faktor: "10.46",
+    kurs_hoeher: true,
+    bereinigt: true,
+  };
+  const pfad = `${K}/kennungen/${PAPIER.id}`;
+  const wertpapier = `/api/depot/wertpapiere/${PAPIER.id}`;
+
+  it("warnt bei auffälligem Kurs und speichert nur mit eigener Bestätigung", async () => {
+    const attrappe = bildeApiNach({
+      [K]: AN,
+      [`${K}/test`]: { ...PROBE, kurs: "104.56", auffaellig: AUFFAELLIG },
+      [pfad]: {},
+    });
+    const { container } = render(<Kursabruf />);
+    await klicke("Zuordnen");
+    setze("Kennung bei der Quelle", "TESTW.XX");
+    await klicke("Kurs testen");
+    const warnung = (await screen.findByText(/^Der Kurs passt nicht zu deinem letzten Handel/))
+      .textContent;
+    for (const teil of [
+      "etwa 10,46-mal so hoch",
+      "104,56\u00a0€ vom 10.06.2025",
+      "Dein letzter Kauf: 10,00\u00a0€ je Stück am 03.02.2025, um die Teilung bereinigt",
+      "das falsche Papier, ein Hinterlegungsschein (ADR, GDR) statt der Aktie",
+      "eine nicht erfasste Teilung oder ein echter Kursverlauf",
+    ]) {
+      expect(warnung).toContain(teil);
+    }
+    expect(await barrieren(container)).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Zuordnung speichern" })).toBeNull();
+    expect(finde(attrappe, "PUT", pfad)).toEqual([]);
+    await klicke("Trotzdem speichern");
+    expect(await gesendet(attrappe, "PUT", pfad)).toMatchObject({ kennung: "TESTW.XX" });
+  });
+
+  it("sucht nach Kürzel oder Namen und kennzeichnet Treffer aus dem Auszug", async () => {
+    const attrappe = bildeApiNach({
+      [K]: AN,
+      [`${K}/suche`]: [
+        { ...TREFFER, waehrung: "USD", kuerzel_wie_im_auszug: true, waehrung_wie_im_auszug: true },
+        {
+          ...TREFFER,
+          kennung: "TESTW.YY",
+          kuerzel_wie_im_auszug: true,
+          waehrung_wie_im_auszug: false,
+        },
+        {
+          ...TREFFER,
+          kennung: "ANDERS.ZZ",
+          waehrung: null,
+          kuerzel_wie_im_auszug: false,
+          waehrung_wie_im_auszug: null,
+        },
+      ],
+    });
+    const { container } = render(<Kursabruf />);
+    await klicke("Zuordnen");
+    expect(screen.getByText(/genau das, was du ins Suchfeld schreibst/).textContent).toContain(
+      "zählt dort als Abfrage",
+    );
+    setze("Kürzel oder Name", "Welt Fonds");
+    fireEvent.submit(screen.getByRole("form", { name: "Bei der Quelle suchen" }));
+    expect(await gesendet(attrappe, "POST", "/suche")).toEqual({
+      begriff: "Welt Fonds",
+      wertpapier_id: PAPIER.id,
+    });
+    const liste = await screen.findByRole("region", { name: "Treffer" });
+    expect(liste.textContent).toContain("Kürzel und Währung wie in deinem Auszug stehen oben");
+    const hinweise = [...liste.querySelectorAll("li")].map((li) =>
+      [...li.querySelectorAll("p.kern-body")].map((p) => p.textContent),
+    );
+    expect(hinweise).toEqual([
+      ["Kürzel und Währung wie im Auszug"],
+      ["Andere Währung als im Auszug"],
+      [],
+    ]);
+    expect(await barrieren(container)).toEqual([]);
+    expect(finde(attrappe, "POST", "/test")).toEqual([]);
+  });
+
+  it("ändert die ISIN im Fenster, fragt nach dem Abgerufenen und macht dort weiter", async () => {
+    const neueIsin = "ZZ00TESTAKT3";
+    const antworten: Record<string, unknown> = {
+      [K]: ZUGEORDNET,
+      [`${K}/test`]: { ...PROBE, andere_isin: true },
+      "/api/depot/wertpapiere": [PAPIER],
+      [`PUT ${wertpapier}`]: { gespeichert: false, kennungen: 1, kurse: 12 },
+    };
+    const attrappe = bildeApiNach(antworten);
+    const { container } = render(<Kursabruf />);
+    await klicke("Zuordnung ändern");
+    await klicke("Kurs testen");
+    await screen.findByText(/nennt zu dieser Kennung eine andere ISIN/);
+    await klicke("Wertpapier ändern");
+    await screen.findByLabelText("ISIN");
+    setze("ISIN", neueIsin);
+    await klicke("Speichern");
+    const frage = await screen.findByRole("group", { name: "Neue ISIN" });
+    expect(frage.textContent).toContain("eine Kennung und 12 abgerufene Kurse");
+    expect(frage.textContent).toContain("Kurse von Hand und aus Dateien bleiben immer");
+    expect(document.activeElement).toBe(frage);
+    expect(await barrieren(container)).toEqual([]);
+    antworten[`PUT ${wertpapier}`] = { gespeichert: true, kennungen: 0, kurse: 0 };
+    antworten[K] = { ...AN, papiere: [{ ...OFFEN, isin: neueIsin }] };
+    await klicke("Entfernen und speichern");
+    expect(await screen.findByText(new RegExp(`entweder die ISIN ${neueIsin}`))).toBeTruthy();
+    const gesendete = await Promise.all(
+      finde(attrappe, "PUT", wertpapier).map((a) => a.clone().json() as Promise<unknown>),
+    );
+    expect(gesendete).toEqual([
+      { isin: neueIsin, name: PAPIER.name, art: "etf", abgerufenes_entfernen: null },
+      { isin: neueIsin, name: PAPIER.name, art: "etf", abgerufenes_entfernen: true },
+    ]);
+    // Die entfernte Kennung steht nicht mehr im Feld, der alte Test zählt nicht mehr.
+    expect(screen.getByLabelText<HTMLInputElement>("Kennung bei der Quelle").value).toBe("");
+    expect(screen.queryByRole("status", { name: "Ergebnis des Tests" })).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("nennt ohne Wechselkurs den Grund und den Weg zu den eigenen Kursen", async () => {
+    const ohne = "Die EZB nennt keinen Referenzkurs. Prüfe zuerst, ob es das richtige Papier ist.";
+    const leer = { tag: null, kurs: null, waehrung: "TWD", ohne_wechselkurs: ohne };
+    bildeApiNach({
+      [K]: AN,
+      [`${K}/test`]: { ...PROBE, ...leer },
+      [`POST ${K}`]: {
+        ...LEER,
+        papiere: [
+          { wertpapier_id: PAPIER.id, name: PAPIER.name, stand: "ohne_wechselkurs", meldung: ohne },
+        ],
+      },
+    });
+    render(<Kursabruf />);
+    await klicke("Zuordnen");
+    setze("Kennung bei der Quelle", "TESTW.XX");
+    await klicke("Kurs testen");
+    await screen.findByText(new RegExp(ohne));
+    const verweis = screen.getByRole("link", { name: "Wechselkurse ansehen und eintragen" });
+    expect(verweis.getAttribute("href")).toBe("#/konten/wechselkurse");
+    expect(screen.queryByRole("button", { name: "Einverstanden" })).toBeNull();
+    const speichern = screen.getByRole<HTMLButtonElement>("button", { name: "Zuordnung speichern" });
+    expect(speichern.disabled).toBe(true);
+    await klicke("Schließen");
+    await klicke("Kurse jetzt abrufen");
+    expect(await screen.findByText("Kein Wechselkurs")).toBeTruthy();
+    expect(screen.getByText(/^Keine neuen Kurse\. Für ein Wertpapier fehlen neue/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Wechselkurse ansehen und eintragen" })).toBeTruthy();
+  });
+
+  it("sagt, wenn zum eigenen Wechselkurs umgerechnet ist", async () => {
+    const umrechnung = { ...UMRECHNUNG, waehrung: "TWD", eigener: true };
+    bildeApiNach({ [K]: AN, [`${K}/test`]: { ...IN_DOLLAR, waehrung: "TWD", umrechnung } });
+    render(<Kursabruf />);
+    await klicke("Zuordnen");
+    setze("Kennung bei der Quelle", "TESTW.XX");
+    await klicke("Kurs testen");
+    expect((await screen.findByText(/^112,80/)).textContent).toContain(
+      "umgerechnet zu deinem Kurs vom 09.06.2025",
+    );
   });
 });
 

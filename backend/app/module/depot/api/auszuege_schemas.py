@@ -89,6 +89,7 @@ class AuszugskuerzelAusgabe(BaseModel):
     kuerzel: str
     wertpapier_id: uuid.UUID | None = Field(description="Fehlt, solange nichts zugeordnet ist.")
     zeilen: int
+    waehrungen: list[str] = Field(description="Währungen seiner Zeilen im Auszug.")
 
 
 class AuszugsbestandAusgabe(BaseModel):

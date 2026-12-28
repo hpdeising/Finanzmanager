@@ -19,7 +19,6 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from app.kern.geld import EURO
 from app.kern.sicherheit import jetzt, pruefe_passwort, schluesselbund_des_benutzers
 from app.kern.sprachmodell import Leitung
 from app.kern.web.abhaengigkeiten import (
@@ -34,6 +33,7 @@ from app.kern.web.zugang import falsches_passwort
 from app.kern.wechselkurse import ADRESSE as EZB_ADRESSE
 from app.kern.wechselkurse import hat_zugestimmt
 from app.kern.zeit import heute
+from app.module.depot import handelsvergleich
 from app.module.depot.api.fehler import fachfehler, ohne_zwischenspeicher
 from app.module.depot.api.kursabruf_schemas import (
     AbrufAusgabe,
@@ -49,9 +49,11 @@ from app.module.depot.api.kursabruf_schemas import (
     KurstestAusgabe,
     KurstestEingabe,
     KurstrefferAusgabe,
+    KursvergleichAusgabe,
     LetzterAbruf,
 )
 from app.module.depot.api.schemas import UmrechnungAusgabe
+from app.module.depot.auszug.kuerzel import waehrungen
 from app.module.depot.bestand import Wertpapierart
 from app.module.depot.db import KursquelleZeile, Quellenart
 from app.module.depot.fehler import NichtMoeglichError
@@ -65,6 +67,7 @@ from app.module.depot.kursabruf import (
 )
 from app.module.depot.kursabruf.fehler import MELDUNGEN, Abrufart, KursabrufError
 from app.module.depot.kursabruf.quelle import Fundstellen, Quellenzugang
+from app.module.depot.kursabruf.treffer import ordne
 
 PFAD: Final = "/api/depot/kursabruf"
 KENNUNG_FEHLT: Final = "Bitte eine Kennung angeben."
@@ -310,21 +313,42 @@ async def _kurze_leitung(
 async def suche_kennung(
     eingabe: KurssucheEingabe, kontext: KontextAbh, ausgang: AusgangAbh
 ) -> list[KurstrefferAusgabe]:
-    """Alle Treffer der Quelle zu einer ISIN oder einem Börsenkürzel, die in Euro zuerst; gewählt
-    wird nichts."""
+    """Alle Treffer der Quelle zu ISIN, Börsenkürzel oder Name: zuerst die mit Kürzel und Währung
+    wie im Auszug, ohne Auszug die in Euro. Gewählt wird nichts."""
     quelle = QUELLEN[kontext.zugang.quelle]
     if not quelle.kann_suchen:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             ("Diese Quelle bietet keine Suche. Gib die Kennung von Hand ein."),
         )
+    papier = eingabe.wertpapier_id
     with fachfehler():
-        begriff = einrichtung.gepruefte_kennung(eingabe.begriff)
+        begriff = einrichtung.gepruefter_begriff(eingabe.begriff)
+        if papier is not None:
+            auszug = await kontext.tue(
+                lambda session, wer, bund: waehrungen(
+                    session, person=wer, bund=bund, wertpapier_id=papier
+                )
+            )
+        else:
+            genannt = set(eingabe.auszug_waehrungen)
+            auszug = {begriff: genannt} if genannt else {}
     async with _kurze_leitung(ausgang, kontext.zugang, "Kurssuche") as leitung:
         treffer = await quelle.suche(leitung, kontext.zugang, begriff)
     gemerkt.merke(kontext.benutzer_id, kontext.zugang.quelle, treffer)
-    treffer.sort(key=lambda t: (t.waehrung or "").upper() != EURO)
-    return [KurstrefferAusgabe(**asdict(t)) for t in treffer]
+    return [
+        KurstrefferAusgabe(
+            kennung=g.treffer.kennung,
+            name=g.treffer.name,
+            boersenplatz=g.treffer.boersenplatz,
+            waehrung=g.treffer.waehrung,
+            isin=g.treffer.isin,
+            art=g.treffer.art,
+            kuerzel_wie_im_auszug=g.kuerzel_passt,
+            waehrung_wie_im_auszug=g.waehrung_passt,
+        )
+        for g in ordne(treffer, auszug)
+    ]
 
 
 @router.post("/test")
@@ -335,6 +359,7 @@ async def teste_kurs(
 
     Nach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer. Einen
     Kurs in fremder Währung gibt es erst, wenn die Person dem Laden der Wechselkurse zugestimmt hat.
+    Weicht der Kurs auffällig vom letzten Kauf oder Verkauf ab, steht das dabei (E-81).
     """
     with fachfehler():
         kennung = einrichtung.gepruefte_kennung(eingabe.kennung) if eingabe.kennung else None
@@ -347,7 +372,20 @@ async def teste_kurs(
         )
     async with _kurze_leitung(ausgang, kontext.zugang, "Kurstest") as leitung:
         probe = await lauf.teste(kontext, ausgang, leitung, papier)
-    kurs = probe.kurs
+    kurs, tag = probe.kurs, probe.tag
+    auffaellig = None
+    if kurs is not None and tag is not None:
+        with fachfehler():
+            auffaellig = await kontext.tue(
+                lambda session, wer, bund: handelsvergleich.pruefe(
+                    session,
+                    person=wer,
+                    bund=bund,
+                    wertpapier_id=eingabe.wertpapier_id,
+                    kurs=kurs.kurs,
+                    kurstag=tag,
+                )
+            )
     return KurstestAusgabe(
         name=probe.name,
         boersenplatz=probe.boersenplatz,
@@ -359,7 +397,9 @@ async def teste_kurs(
         umrechnung=None
         if kurs is None or kurs.umrechnung is None
         else UmrechnungAusgabe(**asdict(kurs.umrechnung)),
-        zustimmung_noetig=kurs is None,
+        zustimmung_noetig=kurs is None and probe.ohne_wechselkurs is None,
+        ohne_wechselkurs=probe.ohne_wechselkurs,
+        auffaellig=None if auffaellig is None else KursvergleichAusgabe(**asdict(auffaellig)),
     )
 
 

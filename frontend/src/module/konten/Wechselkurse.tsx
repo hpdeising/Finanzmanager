@@ -167,7 +167,7 @@ function EigeneKurse({
       </h2>
       <p className="kern-body">
         Für Währungen und Tage, zu denen die EZB keinen Kurs nennt. Gibt es einen der EZB, gilt
-        dieser. Deine Kurse siehst nur du.
+        dieser. Deine Kurse gelten für deine Konten und dein Depot; nur du siehst sie.
       </p>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       <div className="fm-aktionsleiste">

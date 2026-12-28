@@ -274,7 +274,7 @@ def test_teilung_in_nur_einem_von_zwei_depots(client: TestClient) -> None:
 def test_wertpapier_aendern_und_loeschen(client: TestClient) -> None:
     depot, papier = neues_depot(client), neues_papier(client)
     neu = {"isin": AKTIE, "name": "Muster AG", "art": "aktie"}
-    assert client.put(f"{P}/wertpapiere/{papier}", json=neu).status_code == 204
+    assert client.put(f"{P}/wertpapiere/{papier}", json=neu).json()["gespeichert"] is True
     assert client.get(f"{P}/wertpapiere").json()[0]["name"] == "Muster AG"
     vorgang = angelegt(sende(client, depot, "kauf", papier, stueck="1", betrag="1.00"))
     assert client.post(f"{P}/vorgaenge/{vorgang}/storno").status_code == 204

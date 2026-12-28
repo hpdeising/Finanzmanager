@@ -16,6 +16,7 @@ from enum import StrEnum
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.kern.geld import EURO
 from app.kern.import_ import Dateiinhalt, Fehlerzeile, baue_merkmale
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.zeit import heute
@@ -69,6 +70,8 @@ class Kuerzelstand:
     kuerzel: str = field(repr=False)
     wertpapier_id: uuid.UUID | None
     zeilen: int
+    waehrungen: tuple[str, ...]
+    """In denen seine Zeilen stehen (E-81)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +182,9 @@ def _lies(
         else:
             stand = Auszugsstand.NEU
         zeilen.append(Vorschauzeile(zeile, stand, papier, merkmal))
-    je_kuerzel = Counter(z.zeile.kuerzel for z in zeilen)
+    je_kuerzel: defaultdict[str, list[str]] = defaultdict(list)
+    for z in zeilen:
+        je_kuerzel[z.zeile.kuerzel].append(z.zeile.waehrung or EURO)
     papiere = tuple(wertpapiere(session, person=person, bund=bund, stichtag=heute()))
     return _Lage(
         Vorschau(
@@ -188,8 +193,8 @@ def _lies(
             ein_auszahlungen=auszug.ein_auszahlungen,
             unbekannt=auszug.unbekannt,
             kuerzel=tuple(
-                Kuerzelstand(k, zugeordnet.get(k), anzahl)
-                for k, anzahl in sorted(je_kuerzel.items())
+                Kuerzelstand(k, zugeordnet.get(k), len(alle), tuple(sorted(set(alle))))
+                for k, alle in sorted(je_kuerzel.items())
             ),
             bestand=_vergleiche(
                 geltend, merkmale, papiere, [z for z in zeilen if z.stand is Auszugsstand.NEU]

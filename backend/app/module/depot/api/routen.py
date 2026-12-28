@@ -54,8 +54,10 @@ from app.module.depot.api.schemas import (
     VorgangsdateiUebernahme,
     VorgangsdateiVorschau,
     VorgangszeileAusgabe,
+    WertpapierAenderung,
     WertpapierAusgabe,
     WertpapierEingabe,
+    WertpapierGeaendert,
 )
 from app.module.depot.bestand import Posten, Verbrauch, Vorgangsart
 from app.module.depot.inhalt import Depot, Wertpapier, kurse_von, lade, wertpapiere
@@ -106,19 +108,26 @@ def neues_wertpapier(eingabe: WertpapierEingabe, blick: BlickAbh) -> DepotAngele
         )
 
 
-@router.put("/wertpapiere/{wertpapier_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.put("/wertpapiere/{wertpapier_id}")
 def aendere_ein_wertpapier(
-    wertpapier_id: uuid.UUID, eingabe: WertpapierEingabe, blick: BlickAbh
-) -> None:
-    """Alle Angaben ersetzen."""
+    wertpapier_id: uuid.UUID, eingabe: WertpapierAenderung, blick: BlickAbh
+) -> WertpapierGeaendert:
+    """Alle Angaben ersetzen. Mit einer neuen ISIN fragt die Antwort zuerst, was mit Kennungen und
+    abgerufenen Kursen der bisherigen geschieht."""
     with fachfehler():
-        fach.aendere_wertpapier(
+        offen = fach.aendere_wertpapier(
             blick.session,
             person=blick.person,
             bund=blick.bund,
             wertpapier_id=wertpapier_id,
-            angaben=Wertpapierangaben(**dict(eingabe)),
+            angaben=Wertpapierangaben(eingabe.isin, eingabe.name, eingabe.art),
+            abgerufenes_entfernen=eingabe.abgerufenes_entfernen,
         )
+    return WertpapierGeaendert(
+        gespeichert=offen is None,
+        kennungen=0 if offen is None else offen.kennungen,
+        kurse=0 if offen is None else offen.kurse,
+    )
 
 
 @router.delete("/wertpapiere/{wertpapier_id}", status_code=status.HTTP_204_NO_CONTENT)

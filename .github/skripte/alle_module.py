@@ -77,12 +77,14 @@ INHABERIN = "Beate Beispielhaft"
 KURSSCHLUESSEL = "erfundener-kursschluessel-5T"
 KUERZEL = "QXKTZW"
 AUSZUGS_ISIN = "ZZ00TESTAKT8"
+ANDERE_ISIN = "ZZ00ANDERES2"
 # Was in keinem Protokoll und keiner Sicherung im Klartext stehen darf.
 PERSOENLICH = (
     ERSTE, ZWEITE, ERSTES_PASSWORT, ZWEITES_PASSWORT, GLAEUBIGER, "Westwind", AKTENZEICHEN,
     SCHULDNER, "Beispielmann", ARBEITGEBER, "Beispielwerke", VERMIETER, "Lindenhof",
     IBAN_GLAEUBIGER, ISIN, GEHEIM, "Sparstrumpf", "Haushaltskonto", "Altersvorsorge Lang",
     "Weltfonds", "Depotbank", "Umzug", KURSSCHLUESSEL, KUERZEL, AUSZUGS_ISIN, "Maschinenbau",
+    ANDERE_ISIN,
     "Auszugsdepot", "Reisekasse", "Straßencafé", "Wintermantel", "Zahnarzt", "Lastenrad",
     INHABERIN, "Beispielhaft", "Geldmarktinvest", "Anlagekonto",
 )  # fmt: skip
@@ -448,10 +450,42 @@ def _rufe_dollarkurs_ab(person: Person, papier: str) -> None:
                 "referenzkurs": "1.1",
                 "tag": TAG,
                 "vorlaeufig": False,
+                "eigener": False,
             },
         ),
         "Umgerechneter Kurs",
     )
+
+
+def _erkennt_falsches_papier(person: Person, papier: str) -> None:
+    """Der letzte Kauf lag bei 12 Euro je Stück: 36 Euro fallen auf, 20 zum eigenen Wechselkurs
+    nicht. Eine neue ISIN wird erst nach der Antwort auf die Frage gespeichert (E-81)."""
+    test, wertpapier = "/api/depot/kursabruf/test", f"/api/depot/wertpapiere/{papier}"
+    probe = {"wertpapier_id": papier, "kennung": None}
+    with kursanbieter({HEUTE.isoformat(): "43.20"}, AUSZUGS_ISIN, "USD") as adresse:
+        schalte_kursabruf_ein(person, adresse)
+        auffaellig = person.tue("POST", test, probe)["auffaellig"]
+    gleich((auffaellig["preis"], auffaellig["faktor"]), ("12", "3"), "Auffälliger Kurs")
+    eigener = {"waehrung": "KWD", "tag": TAG, "kurs": "0.3215"}
+    person.tue("POST", "/api/wechselkurse/eigene", eigener)
+    with kursanbieter({HEUTE.isoformat(): "6.43"}, AUSZUGS_ISIN, "KWD") as adresse:
+        schalte_kursabruf_ein(person, adresse)
+        ergebnis = person.tue("POST", test, probe)
+    gleich(
+        (ergebnis["kurs"], ergebnis["umrechnung"]["eigener"], ergebnis["auffaellig"]),
+        ("20", True, None),
+        "Kurs zum eigenen Wechselkurs",
+    )
+    angaben = {"isin": ANDERE_ISIN, "name": "Muster Maschinenbau", "art": "aktie"}
+    gleich(
+        person.tue("PUT", wertpapier, angaben),
+        {"gespeichert": False, "kennungen": 1, "kurse": 1},
+        "Frage zur neuen ISIN",
+    )
+    vergeben = person.anfrage("PUT", wertpapier, {**angaben, "isin": ISIN})
+    gleich(vergeben[0], 409, "Schon vergebene ISIN")
+    isins = {p["id"]: p["isin"] for p in person.lies("/api/depot/wertpapiere")}
+    gleich(isins[papier], AUSZUGS_ISIN, "ISIN nach der Frage")
 
 
 def auszug(*weitere: str) -> dict[str, str]:
@@ -901,6 +935,7 @@ def haushalt() -> None:
     gleich(ich.lies(f"{k}/vorschlaege"), [], "Offene Vorschläge")
     aus_auszug = _lies_auszug_ein(ich)
     _rufe_dollarkurs_ab(ich, aus_auszug["auszugspapier"])
+    _erkennt_falsches_papier(ich, aus_auszug["auszugspapier"])
     _nutzt_dollarkonto(ich, sparen, akte)
     # Wie oben, dazu 100 Euro weniger gespart, 63,25 Euro in Dollar und 20,15 auf die Akte gezahlt
     neu = lage(ich)

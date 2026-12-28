@@ -216,8 +216,9 @@ class KursZeile(Basis):
     Datei. ``abgerufen`` ist der Kurs der Quelle für einen Tag, an dem ein anderer Vorrang hat.
     ``vorlaeufig`` gilt immer dem Kurs der Quelle: Er wurde an dem Tag geholt, für den er gilt.
 
-    Auch ``quelle_kurs`` bis ``umrechnung_vorlaeufig`` gehören zum Kurs der Quelle, gleich ob er
+    Auch ``quelle_kurs`` bis ``eigener_kurs`` gehören zum Kurs der Quelle, gleich ob er
     in ``kurs`` oder in ``abgerufen`` steht; sie fehlen, wenn die Quelle ihn in Euro nennt (E-75).
+    Mit ``eigener_kurs`` ist ``referenzkurs`` nicht der der EZB, sondern einer der Person (E-81).
     """
 
     __tablename__ = "kurs"
@@ -237,13 +238,13 @@ class KursZeile(Basis):
             "num_nulls(quelle_kurs, quelle_waehrung, referenzkurs, referenz_tag) IN (0, 4)"
             " AND (quelle_kurs IS NULL OR abgerufen IS NOT NULL"
             " OR herkunft IS NOT DISTINCT FROM 'quelle')"
-            " AND (quelle_kurs IS NOT NULL OR NOT umrechnung_vorlaeufig)",
+            " AND (quelle_kurs IS NOT NULL OR NOT (umrechnung_vorlaeufig OR eigener_kurs))",
             name="umrechnung",
         ),
         CheckConstraint(
             "quelle_kurs > 0 AND referenzkurs > 0"
             " AND quelle_waehrung ~ '^[A-Z]{3}$' AND quelle_waehrung <> 'EUR'"
-            " AND referenz_tag BETWEEN tag - 7 AND tag",
+            " AND referenz_tag <= tag AND (eigener_kurs OR referenz_tag >= tag - 7)",
             name="umrechnung_werte",
         ),
     )
@@ -264,6 +265,7 @@ class KursZeile(Basis):
     umrechnung_vorlaeufig: Mapped[bool] = mapped_column(
         Boolean, server_default=false(), default=False
     )
+    eigener_kurs: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
 
 
 class KursOffenZeile(Basis):

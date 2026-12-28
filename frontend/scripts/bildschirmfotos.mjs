@@ -1420,6 +1420,23 @@ const KURSABRUF = {
     waehrung,
     isin: "ZZ00TESTWLT0",
     art: "ETF",
+    kuerzel_wie_im_auszug: null,
+    waehrung_wie_im_auszug: null,
+  })),
+  // Ein Kürzel aus einem Auszug in Dollar: Aktie und Hinterlegungsschein mit fast gleichem Namen.
+  geordnet: [
+    ["MUMA.YY", "YY", "USD", "Muster Maschinenbau AG Hinterlegungsschein", true, true],
+    ["MUMA.XX", "XX", "EUR", "Muster Maschinenbau AG", true, false],
+    ["MUMAF.ZZ", "ZZ", "USD", "Muster Maschinenbau AG", false, true],
+  ].map(([kennung, boersenplatz, waehrung, name, kuerzel, gleicheWaehrung]) => ({
+    kennung,
+    name,
+    boersenplatz,
+    waehrung,
+    isin: null,
+    art: "Common Stock",
+    kuerzel_wie_im_auszug: kuerzel,
+    waehrung_wie_im_auszug: gleicheWaehrung,
   })),
   probe: {
     name: "Beispielfonds Welt",
@@ -1431,18 +1448,121 @@ const KURSABRUF = {
     umrechnung: null,
     andere_isin: false,
     zustimmung_noetig: false,
+    ohne_wechselkurs: null,
+    auffaellig: null,
   },
+  auffaellig: {
+    preis: "11.80",
+    tag: "2025-05-12",
+    art: "kauf",
+    faktor: "10.04",
+    kurs_hoeher: true,
+    bereinigt: false,
+  },
+  ohneWechselkurs:
+    "Die Europäische Zentralbank (EZB) nennt keinen Referenzkurs für Neuer Taiwan-Dollar (TWD)." +
+    " Prüfe zuerst, ob es das richtige Wertpapier ist: Vergleiche ISIN und Währung mit deiner" +
+    " Abrechnung. Stimmt beides, trage unter „Wechselkurse ansehen und eintragen“ deinen eigenen" +
+    " Kurs ein, vom 30.06.2025 oder früher. Geschätzt wird nichts.",
   umrechnung: {
     kurs: "141",
     waehrung: "USD",
     referenzkurs: "1.175",
     tag: "2025-06-30",
     vorlaeufig: false,
+    eigener: false,
   },
   grenze:
     "Die Grenze deines Tarifs beim Anbieter ist erreicht. Versuche es später noch einmal, bei" +
     " einer Tagesgrenze morgen.",
 };
+
+/**
+ * Falsches Wertpapier erkennen (Fachkonzept E-81): Suche nach dem Namen, geordnete Treffer,
+ * Warnung, „Wertpapier ändern“ im Fenster und eine Währung ohne Wechselkurs. Alle Antworten bildet
+ * das Skript nur im Browser nach.
+ */
+async function falschesPapierAblauf(browser) {
+  const [, aktie] = KURSABRUF.papiere;
+  const papiere = [{ ...aktie, kennung: null, kennung_name: null, boersenplatz: null, waehrung: null }];
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    let probe = {
+      ...KURSABRUF.probe,
+      name: "Muster Maschinenbau AG Hinterlegungsschein",
+      boersenplatz: "YY",
+      auffaellig: KURSABRUF.auffaellig,
+    };
+    await kontext.route("**/api/depot/kursabruf", (route) =>
+      route.fulfill({ json: { ...KURSABRUF.stand, ezb_zugestimmt: true, papiere } }),
+    );
+    await kontext.route("**/api/depot/kursabruf/suche", (route) =>
+      route.fulfill({ json: KURSABRUF.geordnet }),
+    );
+    await kontext.route("**/api/depot/kursabruf/test", (route) => route.fulfill({ json: probe }));
+    await kontext.route("**/api/depot/wertpapiere", (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: aktie.wertpapier_id,
+            isin: aktie.isin,
+            name: aktie.name,
+            art: "aktie",
+            nicht_lesbar: false,
+            kurs: null,
+          },
+        ],
+      }),
+    );
+    await kontext.route("**/api/depot/wertpapiere/*", (route) =>
+      route.fulfill({ json: { gespeichert: false, kennungen: 1, kurse: 12 } }),
+    );
+    await oeffne(seite, `${ADRESSE}/#/depot/kursabruf`, "Depot");
+    await seite.getByRole("button", { name: "Zuordnen", exact: true }).click();
+    const dialog = seite.locator("dialog[open]");
+    await dialog.getByLabel("Kürzel oder Name").fill("Muster Maschinenbau");
+    await foto(seite, groesse, "papier-suche-name", { fullPage: false });
+    await dialog.getByRole("button", { name: "Nach Kürzel oder Namen suchen" }).click();
+    const treffer = dialog.getByRole("region", { name: "Treffer" });
+    await treffer.waitFor();
+    await treffer.evaluate((e) => e.scrollIntoView({ block: "start" }));
+    await foto(seite, groesse, "papier-treffer-geordnet", { fullPage: false });
+    await dialog.getByRole("button", { name: "MUMA.YY wählen" }).click();
+    await dialog.getByRole("button", { name: "Kurs testen" }).click();
+    await dialog.getByRole("button", { name: "Trotzdem speichern" }).waitFor();
+    await dialog
+      .getByRole("status", { name: "Ergebnis des Tests" })
+      .evaluate((e) => e.scrollIntoView({ block: "start" }));
+    await foto(seite, groesse, "papier-warnung", { fullPage: false });
+
+    probe = {
+      ...probe,
+      waehrung: "TWD",
+      tag: null,
+      kurs: null,
+      auffaellig: null,
+      ohne_wechselkurs: KURSABRUF.ohneWechselkurs,
+    };
+    await dialog.getByRole("button", { name: "Kurs testen" }).click();
+    await dialog.getByRole("link", { name: "Wechselkurse ansehen und eintragen" }).waitFor();
+    await dialog
+      .getByRole("status", { name: "Ergebnis des Tests" })
+      .evaluate((e) => e.scrollIntoView({ block: "start" }));
+    await foto(seite, groesse, "papier-ohne-wechselkurs", { fullPage: false });
+
+    await dialog.getByRole("button", { name: "Wertpapier ändern" }).click();
+    await dialog.getByLabel("ISIN").fill("ZZ00ANDERES2");
+    await foto(seite, groesse, "papier-aendern", { fullPage: false });
+    await dialog.getByRole("button", { name: "Speichern", exact: true }).click();
+    await dialog.getByRole("group", { name: "Neue ISIN" }).waitFor();
+    await foto(seite, groesse, "papier-aendern-frage", { fullPage: false });
+    for (const text of konsole) {
+      melde(`Konsole beim falschen Wertpapier (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
 
 /**
  * Kursabruf (Fachkonzept E-73): Einrichtung aus dem Testbetrieb, danach Zuordnung, Erfolg und
@@ -3872,6 +3992,7 @@ async function alleSeiten(browser) {
   await forderungenAblauf(browser);
   await depotAblauf(browser);
   await kursabrufAblauf(browser);
+  await falschesPapierAblauf(browser);
   await auszugAblauf(browser);
   await alleReiter(browser, akte);
 

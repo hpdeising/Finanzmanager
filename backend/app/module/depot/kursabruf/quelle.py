@@ -62,6 +62,8 @@ class Treffer:
     waehrung: str | None
     isin: str | None = field(default=None, repr=False)
     art: str | None = None
+    kuerzel: str | None = field(default=None, repr=False)
+    """Börsenkürzel ohne Börsenplatz, wie es die Quelle nennt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +89,7 @@ class Kursquelle(Protocol):
 
     @property
     def kann_suchen(self) -> bool:
-        """Ob die Quelle Wertpapiere zu einer ISIN oder einem Börsenkürzel findet."""
+        """Ob die Quelle Wertpapiere zu ISIN, Börsenkürzel oder Namen findet."""
         ...
 
     def braucht_kennung(self, zugang: Quellenzugang) -> bool:
@@ -95,7 +97,7 @@ class Kursquelle(Protocol):
         ...
 
     async def suche(self, leitung: Leitung, zugang: Quellenzugang, begriff: str) -> list[Treffer]:
-        """Treffer zu einer ISIN oder einem Börsenkürzel, in der Reihenfolge der Quelle."""
+        """Treffer zu ISIN, Börsenkürzel oder Namen, in der Reihenfolge der Quelle."""
         ...
 
     async def beschreibe(

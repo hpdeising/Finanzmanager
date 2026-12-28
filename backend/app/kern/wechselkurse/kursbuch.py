@@ -83,13 +83,14 @@ class Kursbuch:
             return None
         return Kurs(gefunden[1], gefunden[0], eigener=False)
 
-    def kurs(self, waehrung: str, tag: date) -> Kurs | None:
-        """Kurs der EZB, sonst der letzte eigene bis zu diesem Tag, sonst keiner."""
-        referenz = self.referenzkurs(waehrung, tag)
-        if referenz is not None:
-            return referenz
+    def eigener_kurs(self, waehrung: str, tag: date) -> Kurs | None:
+        """Der letzte eigene Kurs bis zu diesem Tag, gleich wie alt."""
         eigener = _letzter(self.eigene.get(waehrung, ()), tag)
         return None if eigener is None else Kurs(eigener[1], eigener[0], eigener=True)
+
+    def kurs(self, waehrung: str, tag: date) -> Kurs | None:
+        """Kurs der EZB, sonst der letzte eigene, sonst keiner."""
+        return self.referenzkurs(waehrung, tag) or self.eigener_kurs(waehrung, tag)
 
     def rechne_um(self, betrag: Decimal, waehrung: str, tag: date) -> Umrechnung | None:
         """Betrag in Euro, einmal am Ende auf Cent gerundet; ``None`` ohne Kurs und bei Euro."""

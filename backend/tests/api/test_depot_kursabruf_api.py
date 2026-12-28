@@ -299,6 +299,8 @@ def test_kurs_testen_speichert_nichts(client: TestClient, server: Server) -> Non
         "umrechnung": None,
         "andere_isin": True,
         "zustimmung_noetig": False,
+        "ohne_wechselkurs": None,
+        "auffaellig": None,
     }
     assert pfad(server)[0] == "/api/eod/TESTW.XX"
     assert kurse(client, papier) == []

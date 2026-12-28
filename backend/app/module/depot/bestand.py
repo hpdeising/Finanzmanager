@@ -238,7 +238,7 @@ def kurswert(art: Wertpapierart, stueck: Decimal, kurs: Decimal) -> Decimal:
 @dataclass(frozen=True, slots=True)
 class Umrechnung:
     """Woraus ein Kurs in Euro entstand (E-75): Kurs und Währung laut Quelle, dazu der
-    Referenzkurs der EZB in Einheiten je Euro und sein Tag."""
+    Wechselkurs in Einheiten je Euro und sein Tag."""
 
     kurs: Decimal = field(repr=False)
     waehrung: str
@@ -246,6 +246,8 @@ class Umrechnung:
     tag: date
     vorlaeufig: bool = False
     """Vom Kurstag oder später gab es noch keinen Referenzkurs."""
+    eigener: bool = False
+    """``referenzkurs`` ist ein eigener Kurs der Person, keiner der EZB (E-81)."""
 
 
 @dataclass(frozen=True, slots=True)

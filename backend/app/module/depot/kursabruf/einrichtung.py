@@ -101,6 +101,19 @@ def gepruefte_kennung(eingabe: str) -> str:
     return kennung
 
 
+def gepruefter_begriff(eingabe: str) -> str:
+    """Suchbegriff: ISIN, Börsenkürzel oder Name (E-81).
+
+    Raises:
+        EingabeUngueltigError: wenn er leer, zu lang oder nicht druckbar ist.
+    """
+    begriff = " ".join(eingabe.split())
+    if not begriff or len(begriff) > HOECHSTLAENGE_KENNUNG or not begriff.isprintable():
+        msg = f"Bitte höchstens {HOECHSTLAENGE_KENNUNG} Zeichen eingeben, etwa ein Kürzel."
+        raise EingabeUngueltigError(msg)
+    return begriff
+
+
 def _gepruefter_schluessel(eingabe: str | None) -> str | None:
     schluessel = (eingabe or "").strip()
     if not schluessel:

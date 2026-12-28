@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Kursabruf einrichten, Wertpapiere zuordnen, Kurse holen (Fachkonzept Kap. 5.7, 11.1; E-73, E-75).
+// Kursabruf einrichten, Wertpapiere zuordnen, Kurse holen (Fachkonzept Kap. 5.7, 11.1; E-73,
+// E-75, E-81).
 // Standardmäßig aus; jede Person schaltet ihn nur für sich ein, mit ihrem Passwort und ihrem
 // eigenen Zugang. Den API-Schlüssel gibt der Server nie zurück.
 //
 // Suche und „Kurs testen“ senden nur auf Knopfdruck etwas.
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum, formatiereZeitpunkt } from "../../kern/datum";
@@ -16,13 +17,19 @@ import { Rueckfrage } from "../../kern/Rueckfrage";
 import { useSenden } from "../../kern/senden";
 import { Wechselkurshinweis } from "../../kern/Wechselkurshinweis";
 import { abruffehler, ohneZustimmung, type Kursabrufstand } from "./abruf";
+import { WertpapierAendern } from "./formulare";
 import { Depotkopf } from "./Kopf";
 import {
   KANN_ABWEICHEN,
   NICHT_LESBAR,
+  reihenfolge,
+  trefferhinweis,
   umrechnungstext,
+  vergleichswarnung,
   VORLAEUFIG_UMGERECHNET,
   waehrungstext,
+  WECHSELKURSE_EINTRAGEN,
+  ZU_WECHSELKURSEN,
 } from "./texte";
 
 type Quelle = Schemas["Quellenart"];
@@ -54,7 +61,16 @@ const STAND: Record<Schemas["Abrufstand"], string> = {
   offen: "Fehlt noch",
   nicht_umgerechnet: "Noch nicht umgerechnet",
   ohne_zustimmung: "Zustimmung zu Wechselkursen fehlt",
+  ohne_wechselkurs: "Kein Wechselkurs",
 };
+
+function Wechselkurslink() {
+  return (
+    <a className="kern-link" href={ZU_WECHSELKURSEN}>
+      {WECHSELKURSE_EINTRAGEN}
+    </a>
+  );
+}
 
 function Angabe({ name, wert }: { name: string; wert: string }) {
   return (
@@ -131,7 +147,8 @@ function WasGesendetWird({ ziel, ezb }: { ziel: string | null; ezb: string }) {
         </p>
         <p className="kern-body">
           Der Anbieter erfährt die Kennung oder die ISIN deiner Wertpapiere, den abgefragten
-          Zeitraum und deine IP-Adresse. Stückzahlen, Beträge und Namen werden nicht gesendet.
+          Zeitraum und deine IP-Adresse. Stückzahlen und Beträge werden nie gesendet, ein Kürzel
+          oder Name nur, wenn du selbst danach suchst.
         </p>
         <p className="kern-body">
           Hast du Wertpapiere mit Kursen in fremder Währung, lädt das Programm Wechselkurse der
@@ -286,7 +303,7 @@ function Trefferliste({
   if (treffer.length === 0) {
     return (
       <p className="kern-body" role="status">
-        Kein Treffer. Du kannst die Kennung selbst eingeben.
+        Kein Treffer. Suche anders oder gib die Kennung selbst ein.
       </p>
     );
   }
@@ -294,8 +311,8 @@ function Trefferliste({
     <section aria-label="Treffer" className="kern-stack">
       <p className="kern-body" role="status">
         {treffer.length === 1 ? "Ein Treffer." : `${treffer.length} Treffer.`} Wähle den Börsenplatz,
-        dessen Kurse du haben willst. Treffer in Euro stehen oben; Kurse in anderen Währungen rechnet
-        das Programm um.
+        dessen Kurse du haben willst. {reihenfolge(treffer)}; Kurse in anderen Währungen rechnet das
+        Programm um.
       </p>
       <ul className="fm-eintraege">
         {treffer.map((t) => (
@@ -311,6 +328,7 @@ function Trefferliste({
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            {trefferhinweis(t) && <p className="kern-body">{trefferhinweis(t)}</p>}
             <div>
               <Knopf onClick={() => waehle(t.kennung)}>{`${t.kennung} wählen`}</Knopf>
             </div>
@@ -357,12 +375,6 @@ function Probeanzeige({ probe }: { probe: Probe }) {
           App deiner Bank, nimm eine andere Kennung.
         </p>
       )}
-      {probe.andere_isin && (
-        <p className="kern-body fm-fett">
-          Achtung: Die Quelle nennt zu dieser Kennung eine andere ISIN. Prüfe, ob es dasselbe
-          Wertpapier ist.
-        </p>
-      )}
     </section>
   );
 }
@@ -370,17 +382,28 @@ function Probeanzeige({ probe }: { probe: Probe }) {
 function Zuordnung({
   papier,
   stand,
+  lade,
   fertig,
 }: {
   papier: Papier;
   stand: Kursabrufstand;
+  lade: () => Promise<void>;
   fertig: () => void;
 }) {
   const [kennung, setKennung] = useState(papier.kennung ?? "");
   const [treffer, setTreffer] = useState<Treffer[] | null>(null);
   const [getestet, setGetestet] = useState<{ kennung: string; probe: Probe } | null>(null);
   const [laeuft, setLaeuft] = useState<"suche" | "test" | null>(null);
+  const [begriff, setBegriff] = useState("");
+  const [aendern, setAendern] = useState(false);
   const { fehler, setFehler, laeuft: speichert, sende } = useSenden(fertig);
+  const fenster = useRef<HTMLDivElement>(null);
+  const gewechselt = useRef(false);
+  useEffect(() => {
+    // Der gedrückte Knopf ist nach dem Wechsel weg; der Fokus bleibt im Fenster.
+    if (gewechselt.current) fenster.current?.focus();
+    gewechselt.current = true;
+  }, [aendern]);
   const gesperrt = laeuft !== null || speichert;
   const passt = getestet?.kennung === kennung.trim() ? getestet : null;
   const erfolgreich = passt !== null && passt.probe.kurs !== null;
@@ -389,10 +412,10 @@ function Zuordnung({
     stand.braucht_kennung ||
     (passt !== null && passt.probe.waehrung !== (papier.waehrung ?? "EUR"));
 
-  async function suche() {
+  async function suche(gesucht: string) {
     setLaeuft("suche");
     const { data, error } = await api.POST("/api/depot/kursabruf/suche", {
-      body: { begriff: papier.isin },
+      body: { begriff: gesucht, wertpapier_id: papier.wertpapier_id },
     });
     setLaeuft(null);
     setTreffer(data ?? null);
@@ -410,24 +433,67 @@ function Zuordnung({
     setFehler(data ? null : fehlertext(error));
   }
 
+  if (aendern) {
+    return (
+      <div ref={fenster} tabIndex={-1} className="kern-stack">
+        <WertpapierAendern
+          wertpapierId={papier.wertpapier_id}
+          fertig={(entfernt) => {
+            // Treffer und Test gehören zur bisherigen ISIN, eine entfernte Kennung auch.
+            setTreffer(null);
+            setGetestet(null);
+            setFehler(null);
+            if (entfernt && kennung.trim() === papier.kennung) setKennung("");
+            void lade().then(() => setAendern(false));
+          }}
+        />
+        <div>
+          <Knopf onClick={() => setAendern(false)}>Nicht ändern</Knopf>
+        </div>
+      </div>
+    );
+  }
+  const aendereWertpapier = (
+    <div>
+      <Knopf gesperrt={gesperrt} onClick={() => setAendern(true)}>
+        Wertpapier ändern
+      </Knopf>
+    </div>
+  );
+  const vergleich = passt && vergleichswarnung(passt.probe);
+
   return (
-    <form
-      className="kern-stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void teste();
-      }}
-    >
+    <div ref={fenster} tabIndex={-1} className="kern-stack">
+      {!passt?.probe.andere_isin && aendereWertpapier}
       {stand.kann_suchen && (
-        <>
+        <form
+          className="kern-stack"
+          aria-label="Bei der Quelle suchen"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void suche(begriff);
+          }}
+        >
           <p className="kern-body">
-            Die Suche sendet die ISIN {papier.isin} an deine Quelle. Suche und Test zählen dort als
-            Abfragen.
+            Die Suche sendet entweder die ISIN {papier.isin} oder genau das, was du ins Suchfeld
+            schreibst, an deine Quelle. Jede Suche und jeder Test zählt dort als Abfrage.
           </p>
           <div>
-            <Knopf art="secondary" gesperrt={gesperrt} onClick={() => void suche()}>
+            <Knopf art="secondary" gesperrt={gesperrt} onClick={() => void suche(papier.isin)}>
               {laeuft === "suche" ? "Wird gesucht …" : "Über die ISIN suchen"}
             </Knopf>
+          </div>
+          <Textfeld
+            id="k-begriff"
+            label="Kürzel oder Name"
+            wert={begriff}
+            setWert={setBegriff}
+            maxLength={100}
+          />
+          <div>
+            <button type="submit" className="kern-btn kern-btn--secondary" disabled={gesperrt}>
+              <span className="kern-label">Nach Kürzel oder Namen suchen</span>
+            </button>
           </div>
           {treffer && (
             <Trefferliste
@@ -438,64 +504,92 @@ function Zuordnung({
               }}
             />
           )}
-        </>
+        </form>
       )}
-      {stand.braucht_kennung ? (
-        <Textfeld
-          id="k-kennung"
-          label="Kennung bei der Quelle"
-          hinweis={
-            stand.quelle === "eodhd"
-              ? "Kürzel und Börse mit einem Punkt dazwischen, etwa ABCD.XY."
-              : "Sie steht in der Adresse an der Stelle von {kennung}."
-          }
-          wert={kennung}
-          setWert={setKennung}
-          maxLength={100}
-        />
-      ) : (
-        <p className="kern-body">
-          Deine Adresse findet das Wertpapier über die ISIN {papier.isin}. Eine Zuordnung braucht es
-          nur bei Kursen in fremder Währung: Dann speicherst du nach dem Test die Währung.
-        </p>
-      )}
-      {fehler && <Meldung art="danger">{fehler}</Meldung>}
-      {passt && <Probeanzeige probe={passt.probe} />}
-      {passt?.probe.zustimmung_noetig && (
-        <Wechselkurshinweis adresse={stand.ezb_adresse} zugestimmt={() => void teste()} />
-      )}
-      <div className="fm-aktionen">
-        <button type="submit" className="kern-btn kern-btn--secondary" disabled={gesperrt}>
-          <span className="kern-label">
-            {laeuft === "test" ? "Kurs wird getestet …" : "Kurs testen"}
-          </span>
-        </button>
-        {kannSpeichern && (
-          <button
-            type="button"
-            className="kern-btn kern-btn--primary"
-            disabled={gesperrt || !erfolgreich}
-            onClick={() => {
-              if (!passt) return;
-              const { name, boersenplatz, waehrung } = passt.probe;
-              void sende(
-                api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
-                  params: { path: { wertpapier_id: papier.wertpapier_id } },
-                  body: { kennung: passt.kennung || null, waehrung, name, boersenplatz },
-                }),
-              );
-            }}
-          >
+      <form
+        className="kern-stack"
+        aria-label="Kurs testen"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void teste();
+        }}
+      >
+        {stand.braucht_kennung ? (
+          <Textfeld
+            id="k-kennung"
+            label="Kennung bei der Quelle"
+            hinweis={
+              stand.quelle === "eodhd"
+                ? "Kürzel und Börse mit einem Punkt dazwischen, etwa ABCD.XY."
+                : "Sie steht in der Adresse an der Stelle von {kennung}."
+            }
+            wert={kennung}
+            setWert={setKennung}
+            maxLength={100}
+          />
+        ) : (
+          <p className="kern-body">
+            Deine Adresse findet das Wertpapier über die ISIN {papier.isin}. Eine Zuordnung braucht es
+            nur bei Kursen in fremder Währung: Dann speicherst du nach dem Test die Währung.
+          </p>
+        )}
+        {fehler && <Meldung art="danger">{fehler}</Meldung>}
+        {passt && <Probeanzeige probe={passt.probe} />}
+        {passt?.probe.andere_isin && (
+          <>
+            <Meldung art="warning">
+              Die Quelle nennt zu dieser Kennung eine andere ISIN. Prüfe, ob es dasselbe Wertpapier
+              ist. Stimmt die ISIN im Programm nicht, ändere hier das Wertpapier.
+            </Meldung>
+            {aendereWertpapier}
+          </>
+        )}
+        {vergleich && <Meldung art="warning">{vergleich}</Meldung>}
+        {passt?.probe.ohne_wechselkurs && (
+          <Meldung art="warning">
+            {passt.probe.ohne_wechselkurs} <Wechselkurslink />
+          </Meldung>
+        )}
+        {passt?.probe.zustimmung_noetig && (
+          <Wechselkurshinweis adresse={stand.ezb_adresse} zugestimmt={() => void teste()} />
+        )}
+        <div className="fm-aktionen">
+          <button type="submit" className="kern-btn kern-btn--secondary" disabled={gesperrt}>
             <span className="kern-label">
-              {stand.braucht_kennung ? "Zuordnung speichern" : "Währung speichern"}
+              {laeuft === "test" ? "Kurs wird getestet …" : "Kurs testen"}
             </span>
           </button>
+          {kannSpeichern && (
+            <button
+              type="button"
+              className="kern-btn kern-btn--primary"
+              disabled={gesperrt || !erfolgreich}
+              onClick={() => {
+                if (!passt) return;
+                const { name, boersenplatz, waehrung } = passt.probe;
+                void sende(
+                  api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
+                    params: { path: { wertpapier_id: papier.wertpapier_id } },
+                    body: { kennung: passt.kennung || null, waehrung, name, boersenplatz },
+                  }),
+                );
+              }}
+            >
+              <span className="kern-label">
+                {vergleich
+                  ? "Trotzdem speichern"
+                  : stand.braucht_kennung
+                    ? "Zuordnung speichern"
+                    : "Währung speichern"}
+              </span>
+            </button>
+          )}
+        </div>
+        {kannSpeichern && !erfolgreich && (
+          <p className="fm-klein fm-leise">Speichern geht nach einem erfolgreichen Test.</p>
         )}
-      </div>
-      {kannSpeichern && !erfolgreich && (
-        <p className="fm-klein fm-leise">Speichern geht nach einem erfolgreichen Test.</p>
-      )}
-    </form>
+      </form>
+    </div>
   );
 }
 
@@ -562,6 +656,7 @@ function Zuordnungen({
                       <Zuordnung
                         papier={p}
                         stand={stand}
+                        lade={lade}
                         fertig={() => {
                           schliessen();
                           void lade();
@@ -603,7 +698,7 @@ function Zuordnungen({
 function Abrufergebnis({ ergebnis }: { ergebnis: Ergebnis }) {
   const { neue_kurse: neu, verworfen, unlesbar, papiere, meldung, ezb_meldung } = ergebnis;
   const wartet = papiere.some((p) => p.stand === "nicht_umgerechnet");
-  const fehlt = papiere.filter((p) => p.stand === "offen" || p.stand === "fehler").length;
+  const fehlt = papiere.filter((p) => ["offen", "fehler", "ohne_wechselkurs"].includes(p.stand)).length;
   const kurse = neu === 0 ? "Keine neuen Kurse." : neu === 1 ? "Ein neuer Kurs." : `${neu} neue Kurse.`;
   return (
     <section aria-label="Ergebnis des Abrufs" className="kern-stack">
@@ -627,7 +722,11 @@ function Abrufergebnis({ ergebnis }: { ergebnis: Ergebnis }) {
               <span className="fm-umbruch">{p.name}</span>
               <span className="fm-fett">{STAND[p.stand]}</span>
             </div>
-            {p.meldung && <p className="kern-body">{p.meldung}</p>}
+            {p.meldung && (
+              <p className="kern-body">
+                {p.meldung} {p.stand === "ohne_wechselkurs" && <Wechselkurslink />}
+              </p>
+            )}
           </li>
         ))}
       </ul>

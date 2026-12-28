@@ -106,6 +106,7 @@
           "fehler",
           "offen",
           "nicht_umgerechnet",
+          "ohne_wechselkurs",
           "ohne_zustimmung"
         ],
         "title": "Abrufstand",
@@ -1969,6 +1970,14 @@
             "title": "Kuerzel",
             "type": "string"
           },
+          "waehrungen": {
+            "description": "Währungen seiner Zeilen im Auszug.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Waehrungen",
+            "type": "array"
+          },
           "wertpapier_id": {
             "anyOf": [
               {
@@ -1990,7 +1999,8 @@
         "required": [
           "kuerzel",
           "wertpapier_id",
-          "zeilen"
+          "zeilen",
+          "waehrungen"
         ],
         "title": "AuszugskuerzelAusgabe",
         "type": "object"
@@ -11501,13 +11511,38 @@
       },
       "KurssucheEingabe": {
         "additionalProperties": false,
+        "description": "Die beiden Angaben danach ordnen nur die Treffer (E-81); an die Quelle geht der Begriff.",
         "properties": {
+          "auszug_waehrungen": {
+            "default": [],
+            "description": "Beim Einlesen eines Auszugs: Währungen, in denen er den Begriff als Kürzel führt.",
+            "items": {
+              "maxLength": 10,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Auszug Waehrungen",
+            "type": "array"
+          },
           "begriff": {
-            "description": "ISIN oder Börsenkürzel.",
+            "description": "ISIN, Börsenkürzel oder Name.",
             "maxLength": 100,
             "minLength": 1,
             "title": "Begriff",
             "type": "string"
+          },
+          "wertpapier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Beim Zuordnen: Kürzel und Währung stammen aus früheren Auszügen.",
+            "title": "Wertpapier Id"
           }
         },
         "required": [
@@ -11523,6 +11558,17 @@
             "description": "Die Quelle nennt zur Kennung eine andere ISIN.",
             "title": "Andere Isin",
             "type": "boolean"
+          },
+          "auffaellig": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KursvergleichAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur, wenn der Kurs auffällig vom letzten Kauf oder Verkauf abweicht."
           },
           "boersenplatz": {
             "anyOf": [
@@ -11561,6 +11607,18 @@
               }
             ],
             "title": "Name"
+          },
+          "ohne_wechselkurs": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Meldung, wenn weder die EZB noch die Person einen Kurs für die Währung nennt; dann fehlen Tag und Kurs.",
+            "title": "Ohne Wechselkurs"
           },
           "tag": {
             "anyOf": [
@@ -11607,7 +11665,9 @@
           "vorlaeufig",
           "umrechnung",
           "andere_isin",
-          "zustimmung_noetig"
+          "zustimmung_noetig",
+          "ohne_wechselkurs",
+          "auffaellig"
         ],
         "title": "KurstestAusgabe",
         "type": "object"
@@ -11678,6 +11738,18 @@
             "title": "Kennung",
             "type": "string"
           },
+          "kuerzel_wie_im_auszug": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt ohne Angaben aus einem Auszug.",
+            "title": "Kuerzel Wie Im Auszug"
+          },
           "name": {
             "anyOf": [
               {
@@ -11699,6 +11771,18 @@
               }
             ],
             "title": "Waehrung"
+          },
+          "waehrung_wie_im_auszug": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt ohne Angaben aus einem Auszug und wenn die Quelle keine Währung nennt.",
+            "title": "Waehrung Wie Im Auszug"
           }
         },
         "required": [
@@ -11707,9 +11791,61 @@
           "boersenplatz",
           "waehrung",
           "isin",
-          "art"
+          "art",
+          "kuerzel_wie_im_auszug",
+          "waehrung_wie_im_auszug"
         ],
         "title": "KurstrefferAusgabe",
+        "type": "object"
+      },
+      "KursvergleichAusgabe": {
+        "description": "Der letzte Kauf oder Verkauf, zu dem der getestete Kurs nicht passt (E-81).",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Vorgangsart"
+          },
+          "bereinigt": {
+            "description": "Eine Teilung seit dem Handel ist eingerechnet.",
+            "title": "Bereinigt",
+            "type": "boolean"
+          },
+          "faktor": {
+            "description": "Ungefähr, der größere Wert durch den kleineren.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Faktor",
+            "type": "string"
+          },
+          "kurs_hoeher": {
+            "title": "Kurs Hoeher",
+            "type": "boolean"
+          },
+          "preis": {
+            "description": "In Euro je Stück, ohne Gebühr und Steuer, für die Anzeige gerundet.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Preis",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preis",
+          "tag",
+          "art",
+          "faktor",
+          "kurs_hoeher",
+          "bereinigt"
+        ],
+        "title": "KursvergleichAusgabe",
         "type": "object"
       },
       "KurszeileAusgabe": {
@@ -15939,6 +16075,11 @@
       "UmrechnungAusgabe": {
         "description": "Woraus ein Kurs in Euro entstand (E-75).",
         "properties": {
+          "eigener": {
+            "description": "Umgerechnet zu einem eigenen Kurs, nicht zu dem der EZB.",
+            "title": "Eigener",
+            "type": "boolean"
+          },
           "kurs": {
             "description": "Kurs laut Quelle, in ihrer Währung.",
             "examples": [
@@ -15949,7 +16090,7 @@
             "type": "string"
           },
           "referenzkurs": {
-            "description": "Euro-Referenzkurs der EZB: Einheiten je Euro, bei GBX des Pfunds.",
+            "description": "Einheiten je Euro, bei GBX des Pfunds: der Euro-Referenzkurs der EZB, sonst ein eigener Kurs.",
             "examples": [
               "125.30"
             ],
@@ -15958,7 +16099,7 @@
             "type": "string"
           },
           "tag": {
-            "description": "Tag des Referenzkurses.",
+            "description": "Tag des Wechselkurses.",
             "format": "date",
             "title": "Tag",
             "type": "string"
@@ -15979,7 +16120,8 @@
           "waehrung",
           "referenzkurs",
           "tag",
-          "vorlaeufig"
+          "vorlaeufig",
+          "eigener"
         ],
         "title": "UmrechnungAusgabe",
         "type": "object"
@@ -18182,6 +18324,45 @@
         "title": "Werktagswahl",
         "type": "string"
       },
+      "WertpapierAenderung": {
+        "additionalProperties": false,
+        "properties": {
+          "abgerufenes_entfernen": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Antwort auf die Frage nach Kennungen und abgerufenen Kursen der bisherigen ISIN; Kurse von Hand und aus Dateien bleiben immer.",
+            "title": "Abgerufenes Entfernen"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Wertpapierart"
+          },
+          "isin": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Isin",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "isin",
+          "name",
+          "art"
+        ],
+        "title": "WertpapierAenderung",
+        "type": "object"
+      },
       "WertpapierAusgabe": {
         "properties": {
           "art": {
@@ -18261,6 +18442,32 @@
           "art"
         ],
         "title": "WertpapierEingabe",
+        "type": "object"
+      },
+      "WertpapierGeaendert": {
+        "description": "Mit einer neuen ISIN gehören Kennungen und abgerufene Kurse zu einem anderen Papier. Gibt es\nwelche, speichert erst eine Anfrage mit ``abgerufenes_entfernen`` (E-81).",
+        "properties": {
+          "gespeichert": {
+            "title": "Gespeichert",
+            "type": "boolean"
+          },
+          "kennungen": {
+            "description": "Kennungen der bisherigen ISIN; null nach dem Speichern.",
+            "title": "Kennungen",
+            "type": "integer"
+          },
+          "kurse": {
+            "description": "Abgerufene Kurse der bisherigen ISIN; null nach dem Speichern.",
+            "title": "Kurse",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "gespeichert",
+          "kennungen",
+          "kurse"
+        ],
+        "title": "WertpapierGeaendert",
         "type": "object"
       },
       "Wertpapierart": {
@@ -20474,7 +20681,7 @@
     },
     "/api/depot/kursabruf/suche": {
       "post": {
-        "description": "Alle Treffer der Quelle zu einer ISIN oder einem Börsenkürzel, die in Euro zuerst; gewählt\nwird nichts.",
+        "description": "Alle Treffer der Quelle zu ISIN, Börsenkürzel oder Name: zuerst die mit Kürzel und Währung\nwie im Auszug, ohne Auszug die in Euro. Gewählt wird nichts.",
         "operationId": "suche_kennung_api_depot_kursabruf_suche_post",
         "requestBody": {
           "content": {
@@ -20520,7 +20727,7 @@
     },
     "/api/depot/kursabruf/test": {
       "post": {
-        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird davon nichts.\n\nNach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer. Einen\nKurs in fremder Währung gibt es erst, wenn die Person dem Laden der Wechselkurse zugestimmt hat.",
+        "description": "Name, Börsenplatz und letzten Kurs zur Kennung zeigen; gespeichert wird davon nichts.\n\nNach einer Suche genügt eine Abfrage: Die Währung kommt dann aus dem gemerkten Treffer. Einen\nKurs in fremder Währung gibt es erst, wenn die Person dem Laden der Wechselkurse zugestimmt hat.\nWeicht der Kurs auffällig vom letzten Kauf oder Verkauf ab, steht das dabei (E-81).",
         "operationId": "teste_kurs_api_depot_kursabruf_test_post",
         "requestBody": {
           "content": {
@@ -20984,7 +21191,7 @@
         ]
       },
       "put": {
-        "description": "Alle Angaben ersetzen.",
+        "description": "Alle Angaben ersetzen. Mit einer neuen ISIN fragt die Antwort zuerst, was mit Kennungen und\nabgerufenen Kursen der bisherigen geschieht.",
         "operationId": "aendere_ein_wertpapier_api_depot_wertpapiere__wertpapier_id__put",
         "parameters": [
           {
@@ -21002,14 +21209,21 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WertpapierEingabe"
+                "$ref": "#/components/schemas/WertpapierAenderung"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WertpapierGeaendert"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {

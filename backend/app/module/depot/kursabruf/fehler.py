@@ -2,8 +2,8 @@
 """Fehler beim Kursabruf, in eigenen Worten (Fachkonzept 11.1, E-73).
 
 Texte des Anbieters gelangen weder in die Oberfläche noch in ein Protokoll: Sie können die URL
-mit dem Schlüssel zitieren. Jede Art hat eine feste Meldung; nur Währungen werden genannt, und ein
-Kürzel der Quelle nur, wenn es aus drei Buchstaben besteht.
+mit dem Schlüssel zitieren. Jede Art hat eine feste Meldung; nur Währungen und Tage werden
+genannt, und ein Kürzel der Quelle nur, wenn es aus drei Buchstaben besteht.
 """
 
 import re
@@ -62,8 +62,10 @@ MELDUNGEN: Final[dict[Abrufart, str]] = {
         " Teste den Kurs unter „Kursabruf“ und speichere die Zuordnung neu."
     ),
     Abrufart.REFERENZKURS: (
-        "Die Europäische Zentralbank (EZB) nennt keinen Referenzkurs für {waehrung}. Der Kurs lässt"
-        " sich nicht umrechnen, und geschätzt wird nicht."
+        "Die Europäische Zentralbank (EZB) nennt keinen Referenzkurs für {waehrung}. Prüfe zuerst,"
+        " ob es das richtige Wertpapier ist: Vergleiche ISIN und Währung mit deiner Abrechnung."
+        " Stimmt beides, trage unter „Wechselkurse ansehen und eintragen“ deinen eigenen Kurs ein,"
+        " vom {tag} oder früher. Geschätzt wird nichts."
     ),
     Abrufart.WECHSELKURS: NICHT_ABRUFBAR,
     Abrufart.KEIN_KURS: "Die Quelle nennt für dieses Wertpapier keinen aktuellen Kurs.",
@@ -113,13 +115,18 @@ class KursabrufError(Exception):
     """Eine Abfrage ist gescheitert; ``str()`` ist eine feste Meldung ohne Daten."""
 
     def __init__(
-        self, art: Abrufart, *, waehrung: str | None = None, erwartet: str | None = None
+        self,
+        art: Abrufart,
+        *,
+        waehrung: str | None = None,
+        erwartet: str | None = None,
+        tag: str | None = None,
     ) -> None:
         """``waehrung`` ist bei ``WAEHRUNG`` das Kürzel der Quelle, sonst ein Name."""
         if art is Abrufart.WAEHRUNG:
             lesbar = waehrung is not None and _WAEHRUNG.fullmatch(waehrung)
             waehrung = f"Kurse in „{waehrung}“" if lesbar else "keine lesbare Währung"
-        super().__init__(MELDUNGEN[art].format(waehrung=waehrung, erwartet=erwartet))
+        super().__init__(MELDUNGEN[art].format(waehrung=waehrung, erwartet=erwartet, tag=tag))
         self.art = art
 
 

@@ -47,7 +47,7 @@ class Auszugszeile:
     abweichung: bool
     """Stück mal Preis passt nicht zum Gesamtbetrag, und eine Gebühr erklärt es nicht."""
     merkmal: tuple[str, ...] = field(repr=False)
-    """Woran die Zeile in einem anderen Auszug wiederzuerkennen ist; zuerst der Zeitpunkt."""
+    """Woran die Zeile in einem anderen Auszug wiederzuerkennen ist; zuerst Zeitpunkt und Kürzel."""
 
     @property
     def tag(self) -> date:
