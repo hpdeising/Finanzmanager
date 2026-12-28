@@ -5378,6 +5378,20 @@
         "title": "EigenerKursEingabe",
         "type": "object"
       },
+      "EigenerNameAngelegt": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "EigenerNameAngelegt",
+        "type": "object"
+      },
       "EigenerNameAusgabe": {
         "properties": {
           "herkunft": {
@@ -5405,17 +5419,10 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Ohne Namen entfällt die Angabe.",
-            "title": "Name"
+            "description": "Vor- und Nachname.",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
           }
         },
         "required": [
@@ -9016,6 +9023,15 @@
             "title": "Name",
             "type": "string"
           },
+          "passende_konten": {
+            "description": "Eigene Konten derselben vermuteten Art, Bank und Währung.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Passende Konten",
+            "type": "array"
+          },
           "texte": {
             "description": "So steht es in den Umsätzen.",
             "items": {
@@ -9066,7 +9082,8 @@
           "hauptkonto_id",
           "hauptkonto_nummer",
           "zugeordnet",
-          "umgeschichtet"
+          "umgeschichtet",
+          "passende_konten"
         ],
         "title": "GegenseitenvorschlagAusgabe",
         "type": "object"
@@ -23776,10 +23793,10 @@
         ]
       }
     },
-    "/api/konten/gegenseiten/name": {
-      "put": {
-        "description": "„Auf diesen Namen laufen meine Konten“.",
-        "operationId": "setze_den_eigenen_namen_api_konten_gegenseiten_name_put",
+    "/api/konten/gegenseiten/namen": {
+      "post": {
+        "description": "„Auf diesen Namen laufen meine Konten“, je Schreibweise einmal.",
+        "operationId": "nenne_einen_eigenen_namen_api_konten_gegenseiten_namen_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23791,7 +23808,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EigenerNameAngelegt"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -23805,7 +23829,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Setze Den Eigenen Namen",
+        "summary": "Nenne Einen Eigenen Namen",
         "tags": [
           "konten"
         ]

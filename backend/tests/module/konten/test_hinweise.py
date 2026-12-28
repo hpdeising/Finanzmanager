@@ -2,7 +2,9 @@
 """Hinweise auf eigene Konten, die nur als Gegenseite vorkommen, und Paare mit ihrem späteren Auszug
 (Fachkonzept Kap. 5.10, 8, 12; E-80). Alle Namen und Beträge sind erfunden."""
 
+import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -10,7 +12,7 @@ import pytest
 
 from app.module.konten.auszug.datei import Neu
 from app.module.konten.auszug.umbuchung import NULL, Paar, Seite, mit_ziel
-from app.module.konten.db import Kontotyp
+from app.module.konten.db import Auszugsformat, Kontotyp
 from app.module.konten.fehler import EingabeUngueltigError
 from app.module.konten.hinweise import (
     Fund,
@@ -25,7 +27,9 @@ from app.module.konten.hinweise import (
 
 TAG = date(2025, 3, 3)
 IBAN = "DE02120300000000202051"
-ERIKA = Hinweisgeber(["Erika Muster"])
+ERIKA = Hinweisgeber(["Erika Muster", "Erika Maria Muster"])
+REVOLUT = [Auszugsformat.REVOLUT]
+VORSILBEN = ["To", "From", "Überweisung an", "Überweisung von", "Zahlung an", "Zahlung von"]
 
 
 def finde(text: str | None, waehrung: str = "EUR", **angaben: str) -> Hinweis | None:
@@ -121,6 +125,61 @@ def test_nur_der_ganze_name() -> None:
     assert ohne.kennung != hinweis.kennung
 
 
+@pytest.mark.parametrize("vorsilbe", VORSILBEN)
+def test_vorsilbe_vor_dem_ganzen_namen(vorsilbe: str) -> None:
+    def aus_vorlage(text: str, waehrung: str = "EUR") -> Hinweis | None:
+        return ERIKA.finde(text, None, None, waehrung, REVOLUT)
+
+    hinweis = aus_vorlage(f"{vorsilbe.upper()}   erika  MUSTER")
+    assert hinweis is not None
+    assert (hinweis.grund, hinweis.art, hinweis.waehrung, hinweis.bank, hinweis.name) == (
+        Hinweisgrund.NAME,
+        Kontotyp.GIRO,
+        "EUR",
+        None,
+        "Weiteres Konto",
+    )
+    # Alle Vorsilben mit demselben Namen und derselben Währung sind ein Vorschlag.
+    andere, dollar = aus_vorlage("To Erika Muster"), aus_vorlage("To Erika Muster", "USD")
+    zweiter = aus_vorlage(f"{vorsilbe} Erika Maria Muster")
+    assert andere is not None
+    assert dollar is not None
+    assert zweiter is not None
+    assert andere.kennung == hinweis.kennung
+    assert len({hinweis.kennung, dollar.kennung, zweiter.kennung}) == 3
+    # Angehörige, zusätzlicher oder fehlender Vorname und ein Rest dahinter zählen nicht.
+    for name in (
+        "Bernd Muster",
+        "Erika Anna Muster",
+        "Dr. Erika Muster",
+        "Erika",
+        "Muster",
+        "Erika Muster GmbH",
+        "",
+    ):
+        assert aus_vorlage(f"{vorsilbe} {name}") is None
+    assert aus_vorlage(f"{vorsilbe}Erika Muster") is None
+    # Ohne die Vorlage bleibt es beim genauen Vergleich.
+    assert finde(f"{vorsilbe} Erika Muster") is None
+
+
+def test_vorsilbe_aendert_nichts_am_namen_allein() -> None:
+    ohne, mit = finde("Erika Muster"), ERIKA.finde("Erika Muster", None, None, "EUR", REVOLUT)
+    vorsilbe = ERIKA.finde("To Erika Muster", None, None, "EUR", REVOLUT)
+    assert ohne is not None
+    assert ohne == mit
+    # So sah die Kennung schon vor den Vorsilben aus; frühere Antworten bleiben gültig.
+    assert ohne.kennung == '["name","erika muster",null,"EUR"]'
+    assert vorsilbe is not None
+    assert vorsilbe.kennung != ohne.kennung
+
+
+def test_vorsilbe_im_verwendungszweck_nur_ohne_gegenueber() -> None:
+    assert ERIKA.finde(None, "To Erika Muster", None, "EUR", REVOLUT) is not None
+    assert ERIKA.finde("Musterladen", "To Erika Muster", None, "EUR", REVOLUT) is None
+    assert ERIKA.finde(None, "Erika Muster", None, "EUR", REVOLUT) is None
+
+
 def test_iban_eines_vorhandenen_kontos_ist_eine_umbuchung() -> None:
     hinweis = finde("Erika Muster", iban=IBAN)
     assert hinweis is not None
@@ -166,6 +225,27 @@ def test_beide_seiten_vorhanden_ist_kein_vorschlag() -> None:
     zu = fund("Umgetauscht in USD", "11", 2, "USD", zeit)
     allein = fund("Umgetauscht in USD", "-10", 1, "EUR", zeit + timedelta(minutes=1))
     assert ohne_andere_seite([ab, zu, allein]) == [allein]
+
+
+def test_vorsilben_beider_seiten_unterscheiden_sich() -> None:
+    zeit = datetime(2025, 3, 3, 9)  # noqa: DTZ001 - Ortszeit der Datei
+
+    def seite_mit(text: str, betrag: str, konto: int, waehrung: str) -> Fund:
+        hinweis = ERIKA.finde(text, None, None, waehrung, REVOLUT)
+        assert hinweis is not None
+        return Fund(hinweis, Neu(konto), waehrung, TAG, Decimal(betrag), zeit)
+
+    ab = seite_mit("To Erika Muster", "-10", 1, "EUR")
+    zu = seite_mit("From Erika Muster", "11", 2, "USD")
+    assert ohne_andere_seite([ab, zu]) == []
+    assert ohne_andere_seite([ab]) == [ab]
+
+
+def test_passende_konten_ohne_die_der_umsaetze() -> None:
+    eins, zwei = uuid.uuid4(), uuid.uuid4()
+    umsatz = replace(fund("Auf Anlagekonto", "-50"), konto=eins)
+    [v] = fasse_zusammen([umsatz], lambda ort: ort, lambda _: (eins, zwei))
+    assert v.passende_konten == (zwei,)
 
 
 # --- Paare mit dem späteren Auszug --------------------------------------------------------------

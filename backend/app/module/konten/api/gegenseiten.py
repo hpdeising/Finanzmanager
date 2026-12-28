@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, status
 from app.kern.web.abhaengigkeiten import BlickAbh
 from app.module.konten.api.fehler import fachfehler, ohne_zwischenspeicher
 from app.module.konten.api.gegenseiten_schemas import (
+    EigenerNameAngelegt,
     EigenerNameAusgabe,
     EigenerNameEingabe,
     GegenseiteAusgabe,
@@ -28,8 +29,8 @@ from app.module.konten.gegenseiten import (
     beantworte,
     lies_uebersicht,
     loesche_namen,
+    nenne_namen,
     nimm_zurueck,
-    setze_namen,
 )
 
 PFAD: Final = "/api/konten/gegenseiten"
@@ -71,11 +72,12 @@ def nimm_eine_antwort_zurueck(
     return GegenseiteZurueckgenommen(**asdict(ergebnis))
 
 
-@router.put("/name", status_code=status.HTTP_204_NO_CONTENT)
-def setze_den_eigenen_namen(eingabe: EigenerNameEingabe, blick: BlickAbh) -> None:
-    """„Auf diesen Namen laufen meine Konten“."""
+@router.post("/namen", status_code=status.HTTP_201_CREATED)
+def nenne_einen_eigenen_namen(eingabe: EigenerNameEingabe, blick: BlickAbh) -> EigenerNameAngelegt:
+    """„Auf diesen Namen laufen meine Konten“, je Schreibweise einmal."""
     with fachfehler():
-        setze_namen(blick.session, person=blick.person, bund=blick.bund, name=eingabe.name)
+        neu = nenne_namen(blick.session, person=blick.person, bund=blick.bund, name=eingabe.name)
+    return EigenerNameAngelegt(id=neu)
 
 
 @router.delete("/namen/{name_id}", status_code=status.HTTP_204_NO_CONTENT)

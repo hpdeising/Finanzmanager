@@ -20,7 +20,7 @@ from app.module.konten.gegenseiten import (
     Gegenseitenwahl,
     beantworte,
     lies_uebersicht,
-    setze_namen,
+    nenne_namen,
 )
 from app.module.konten.konten import Kontoangaben, kontenliste, lege_bankkonto_an
 from app.module.konten.umsaetze import Umsatzangaben, Umsatzfilter, erfasse_umsatz, umsatzliste
@@ -106,7 +106,8 @@ def test_eigene_konten_als_gegenseite_kommen_zurueck(instanz: Instanz) -> None:
         wer = person(session, instanz.benutzer_id)
         bund = schluesselbund_des_benutzers(session, instanz.benutzer_id, instanz.dek)
         lies_ein(session, person=wer, bund=bund, auszug=Auszug(VORLAGE.lies(bau.daten())))
-        setze_namen(session, person=wer, bund=bund, name="Erika Muster")
+        for name in ("Erika Muster", "Erika Maria Muster"):
+            nenne_namen(session, person=wer, bund=bund, name=name)
         [vorschlag] = lies_uebersicht(session, person=wer, bund=bund).vorschlaege
         neu = Kontoangaben(Kontotyp.SPAREN, "Anlage", waehrung="EUR")
         wahl = Gegenseitenwahl(vorschlag.hinweis.kennung, Gegenseitenantwort.KONTO, neu=neu)

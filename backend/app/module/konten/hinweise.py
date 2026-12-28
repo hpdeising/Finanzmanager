@@ -8,6 +8,7 @@ Konten. Reine Rechnung ohne Datenbank; nichts davon steht in einem Protokoll.
 """
 
 import json
+import uuid
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -20,7 +21,7 @@ from app.kern.geld import EURO
 from app.kern.import_ import Kontokennung, iban_normiert
 from app.module.konten.auszug.datei import Ort
 from app.module.konten.auszug.vorlagen import VORLAGEN, gegenkonto
-from app.module.konten.db import Kontotyp
+from app.module.konten.db import Auszugsformat, Kontotyp
 from app.module.konten.fehler import EingabeUngueltigError
 from app.module.konten.konten import Fluss, fluesse
 
@@ -69,6 +70,13 @@ class Hinweis:
     iban: str | None = field(default=None, repr=False)
     dateikonto: Kontokennung | None = field(default=None, repr=False)
     """Wie die Vorlage dieses Konto in seiner eigenen Datei nennt."""
+    eigener_name: str | None = field(default=None, repr=False)
+    """Bei ``NAME`` nur der Name, ohne Vorsilbe."""
+
+    @property
+    def gemeinsam(self) -> str:
+        """Was auch die andere Seite derselben Bewegung nennt."""
+        return vergleichbar(self.eigener_name or self.text)
 
 
 def _kennung(*angaben: str | None) -> str:
@@ -80,12 +88,26 @@ class Hinweisgeber:
 
     def __init__(self, namen: Iterable[str]) -> None:
         self._namen = {vergleichbar(n) for n in namen}
+        self._mit_vorsilbe = {
+            nummer: {
+                f"{vergleichbar(vorsilbe)} {name}": name
+                for vorsilbe in vorlage.namensvorsilben
+                for name in self._namen
+            }
+            for nummer, vorlage in VORLAGEN.items()
+        }
 
     def finde(
-        self, gegenueber: str | None, zweck: str | None, iban: str | None, waehrung: str
+        self,
+        gegenueber: str | None,
+        zweck: str | None,
+        iban: str | None,
+        waehrung: str,
+        vorlagen: Iterable[Auszugsformat] = (),
     ) -> Hinweis | None:
         """``waehrung`` ist die des Kontos, auf dem der Umsatz steht. Der Zweck zählt nur ohne
-        Gegenüber, etwa wenn ein CSV-Profil dafür keine Spalte nennt."""
+        Gegenüber, etwa wenn ein CSV-Profil dafür keine Spalte nennt. ``vorlagen``: aus welcher der
+        Umsatz stammt; nur deren Vorsilben dürfen vor dem eigenen Namen stehen."""
         text = gegenueber or zweck
         if not text:
             return None
@@ -109,19 +131,41 @@ class Hinweisgeber:
                 bank=VORLAGEN[vorlage].bank,
                 dateikonto=konto.kennung,
             )
-        if gegenueber is None or vergleichbar(gegenueber) not in self._namen:
-            return None
+        eigener, vorlage = vergleichbar(text), None
+        if gegenueber is None or eigener not in self._namen:
+            ohne = self._ohne_vorsilbe(eigener, vorlagen)
+            if ohne is None:
+                return None
+            eigener, vorlage = ohne
         iban = iban_normiert(iban)
         name = "Weiteres Konto" if iban is None else f"Konto …{iban[-4:]}"
         return Hinweis(
-            kennung=_kennung(Hinweisgrund.NAME.value, vergleichbar(gegenueber), iban, waehrung),
+            # Mit Vorsilbe getrennt, damit eine Antwort nie mehr erfasst, als gefragt war.
+            kennung=_kennung(
+                Hinweisgrund.NAME.value,
+                eigener,
+                iban,
+                waehrung,
+                *(() if vorlage is None else (vorlage.value,)),
+            ),
             grund=Hinweisgrund.NAME,
-            text=gegenueber,
+            text=text,
             art=Kontotyp.GIRO,
             waehrung=waehrung,
             name=name if waehrung == EURO else f"{name} {waehrung}",
             iban=iban,
+            eigener_name=eigener,
         )
+
+    def _ohne_vorsilbe(
+        self, text: str, vorlagen: Iterable[Auszugsformat]
+    ) -> tuple[str, Auszugsformat] | None:
+        """Der ganze eigene Name hinter einer Vorsilbe, die eine dieser Vorlagen nennt."""
+        for vorlage in vorlagen:
+            name = self._mit_vorsilbe.get(vorlage, {}).get(text)
+            if name is not None:
+                return name, vorlage
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,45 +195,58 @@ class Vorschlag:
     hauptkonto: Ort | None
     zugeordnet: int
     umgeschichtet: int
+    passende_konten: tuple[uuid.UUID, ...] = ()
+    """Eigene Konten derselben vermuteten Art, Bank und Währung."""
 
 
 def ohne_andere_seite[F: Fund](funde: Iterable[F]) -> list[F]:
     """Umsätze, deren andere Seite fehlt: Eine Zeile mit demselben Beginn und Text in Gegenrichtung
-    auf einem anderen Konto ist sie, auch wenn mehrere infrage kommen (Kap. 8)."""
+    auf einem anderen Konto ist sie, auch wenn mehrere infrage kommen (Kap. 8). Vor dem eigenen
+    Namen darf eine andere Vorsilbe stehen."""
     gleichzeitige: dict[tuple[datetime, str], set[tuple[Ort, bool]]] = defaultdict(set)
     alle = list(funde)
     for f in alle:
         if f.beginn is not None:
-            gleichzeitige[f.beginn, vergleichbar(f.hinweis.text)].add((f.konto, f.betrag > 0))
+            gleichzeitige[f.beginn, f.hinweis.gemeinsam].add((f.konto, f.betrag > 0))
     return [
         f
         for f in alle
         if f.beginn is None
         or not any(
             konto != f.konto and eingang != (f.betrag > 0)
-            for konto, eingang in gleichzeitige[f.beginn, vergleichbar(f.hinweis.text)]
+            for konto, eingang in gleichzeitige[f.beginn, f.hinweis.gemeinsam]
         )
     ]
 
 
 def fasse_zusammen(
-    funde: Iterable[Fund], hauptkonto_von: Callable[[Ort], Ort]
+    funde: Iterable[Fund],
+    hauptkonto_von: Callable[[Ort], Ort],
+    passende_zu: Callable[[Hinweis], Iterable[uuid.UUID]] = lambda _: (),
 ) -> tuple[Vorschlag, ...]:
-    """Ein Vorschlag je Kennung, der mit den meisten Umsätzen zuerst."""
+    """Ein Vorschlag je Kennung, der mit den meisten Umsätzen zuerst. ``passende_zu`` nennt eigene
+    Konten, die es schon sein könnten; die der Umsätze selbst sind es nie."""
     je_kennung: dict[str, list[Fund]] = defaultdict(list)
     for f in funde:
         je_kennung[f.hinweis.kennung].append(f)
-    vorschlaege = [_vorschlag(gruppe, hauptkonto_von) for gruppe in je_kennung.values()]
+    vorschlaege = [
+        _vorschlag(gruppe, hauptkonto_von, passende_zu) for gruppe in je_kennung.values()
+    ]
     return tuple(sorted(vorschlaege, key=lambda v: (-v.anzahl, v.hinweis.kennung)))
 
 
-def _vorschlag(funde: Sequence[Fund], hauptkonto_von: Callable[[Ort], Ort]) -> Vorschlag:
+def _vorschlag(
+    funde: Sequence[Fund],
+    hauptkonto_von: Callable[[Ort], Ort],
+    passende_zu: Callable[[Hinweis], Iterable[uuid.UUID]],
+) -> Vorschlag:
     hinweis = funde[0].hinweis
     haupt = (
         {hauptkonto_von(f.konto) for f in funde}
         if hinweis.grund is Hinweisgrund.TEXT
         else set[Ort]()
     )
+    eigene = {f.konto for f in funde}
     texte = {vergleichbar(f.hinweis.text): f.hinweis.text for f in reversed(funde)}
     return Vorschlag(
         hinweis=hinweis,
@@ -201,6 +258,7 @@ def _vorschlag(funde: Sequence[Fund], hauptkonto_von: Callable[[Ort], Ort]) -> V
         hauptkonto=haupt.pop() if len(haupt) == 1 else None,
         zugeordnet=sum(f.zugeordnet for f in funde),
         umgeschichtet=sum(f.umgeschichtet for f in funde),
+        passende_konten=tuple(k for k in passende_zu(hinweis) if k not in eigene),
     )
 
 

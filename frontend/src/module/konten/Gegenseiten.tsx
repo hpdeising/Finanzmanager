@@ -154,21 +154,24 @@ export function Gegenseitenantworten({
   );
 }
 
-function Namensfeld({ name, lade }: { name: string; lade: () => Promise<void> }) {
-  const [wert, setWert] = useState(name);
+/** So viele nimmt der Server je Person von Hand an. */
+const HOECHSTENS_NAMEN = 5;
+
+function Namensfeld({ lade }: { lade: () => Promise<void> }) {
+  const [wert, setWert] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
   const [gespeichert, setGespeichert] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   async function absenden(ereignis: FormEvent) {
     ereignis.preventDefault();
     setLaeuft(true);
-    const { error } = await api.PUT("/api/konten/gegenseiten/name", {
-      body: { name: wert.trim() || null },
-    });
+    const { error } = await api.POST("/api/konten/gegenseiten/namen", { body: { name: wert } });
     setLaeuft(false);
     setFehler(error ? fehlertext(error) : null);
     setGespeichert(!error);
-    if (!error) await lade();
+    if (error) return;
+    setWert("");
+    await lade();
   }
   return (
     <form className="kern-stack" onSubmit={(e) => void absenden(e)} aria-label="Eigener Name">
@@ -177,8 +180,7 @@ function Namensfeld({ name, lade }: { name: string; lade: () => Promise<void> })
       <Textfeld
         id="gs-name"
         label="Auf diesen Namen laufen meine Konten"
-        hinweis="Der ganze Name, wie er in deinen Auszügen steht. Dann fragt das Programm bei Überweisungen an dich selbst, ob sie zu einem eigenen Konto gehen. Nur du siehst ihn, und er wird verschlüsselt."
-        optional
+        hinweis="Der ganze Name, wie er in deinen Auszügen steht. Steht er dort verschieden, etwa mit und ohne zweiten Vornamen, gib jede Schreibweise einzeln an, höchstens fünf. Dann fragt das Programm bei Überweisungen an dich selbst, ob sie zu einem eigenen Konto gehen. Nur du siehst die Namen, und sie werden verschlüsselt."
         wert={wert}
         setWert={(neu) => {
           setWert(neu);
@@ -191,12 +193,11 @@ function Namensfeld({ name, lade }: { name: string; lade: () => Promise<void> })
   );
 }
 
-/** Der eigene Name von Hand und die aus Kontoauszügen. */
+/** Die eigenen Namen von Hand und aus Kontoauszügen, jeder einzeln zu vergessen. */
 export function EigeneNamen({ stand: { daten, lade } }: { stand: Stand }) {
   const [fehler, setFehler] = useState<string | null>(null);
   if (!daten) return null;
-  const vonHand = daten.namen.find((n) => n.herkunft === "hand");
-  const ausAuszug = daten.namen.filter((n) => n.herkunft === "auszug");
+  const vonHand = daten.namen.filter((n) => n.herkunft === "hand").length;
   async function vergiss(name_id: string) {
     const { error } = await api.DELETE("/api/konten/gegenseiten/namen/{name_id}", {
       params: { path: { name_id } },
@@ -212,14 +213,18 @@ export function EigeneNamen({ stand: { daten, lade } }: { stand: Stand }) {
       </summary>
       <div className="kern-stack">
         {fehler && <Meldung art="danger">{fehler}</Meldung>}
-        <Namensfeld name={vonHand?.name ?? ""} lade={lade} />
-        {ausAuszug.length > 0 && (
+        {daten.namen.length > 0 && (
           <>
-            <p className="kern-body">Aus deinen Kontoauszügen kennt das Programm außerdem:</p>
+            <p className="kern-body">Diese Namen kennt das Programm:</p>
             <ul className="fm-eintraege fm-eintraege--eng">
-              {ausAuszug.map((n) => (
+              {daten.namen.map((n) => (
                 <li className="fm-neben fm-zwischen" key={n.id}>
-                  <span className="fm-umbruch">{n.name}</span>
+                  <span className="fm-umbruch">
+                    {n.name}
+                    {n.herkunft === "auszug" && (
+                      <span className="fm-klein fm-leise"> aus einem Kontoauszug</span>
+                    )}
+                  </span>
                   <Knopf onClick={() => void vergiss(n.id)}>
                     Namen vergessen
                     <span className="kern-sr-only"> „{n.name}“</span>
@@ -228,6 +233,13 @@ export function EigeneNamen({ stand: { daten, lade } }: { stand: Stand }) {
               ))}
             </ul>
           </>
+        )}
+        {vonHand < HOECHSTENS_NAMEN ? (
+          <Namensfeld lade={lade} />
+        ) : (
+          <p className="kern-body">
+            Mehr als fünf Namen gehen nicht. Vergiss einen, um einen anderen anzugeben.
+          </p>
         )}
       </div>
     </details>

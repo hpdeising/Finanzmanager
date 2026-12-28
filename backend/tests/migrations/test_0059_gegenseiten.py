@@ -94,21 +94,6 @@ def test_ziel_gehoert_derselben_person(sitzung: Session, haushalt: uuid.UUID) ->
     assert constraint_name(fehler.value) == "fk_gegenseite_bankkonto_id_bankkonto"
 
 
-def test_nur_ein_name_von_hand(sitzung: Session, haushalt: uuid.UUID) -> None:
-    werte: dict[str, object] = {
-        "haushalt_id": haushalt,
-        "eigentuemer_id": person(sitzung, haushalt),
-        "name": TEXT,
-        "schluesselversion": 1,
-        "herkunft": "auszug",
-    }
-    for herkunft in ("auszug", "auszug", "hand"):
-        einfuegen(sitzung, "eigener_name", werte | {"herkunft": herkunft})
-    with pytest.raises(DBAPIError) as fehler:
-        einfuegen(sitzung, "eigener_name", werte | {"herkunft": "hand"})
-    assert constraint_name(fehler.value) == "uq_eigener_name_von_hand"
-
-
 def test_umsatz_und_was_er_vorher_hatte(sitzung: Session, haushalt: uuid.UUID) -> None:
     wer = person(sitzung, haushalt)
     konto = bankkonto(sitzung, haushalt, eigentuemer_id=wer)

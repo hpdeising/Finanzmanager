@@ -251,6 +251,7 @@ function Eintrag({
   const wahl = ziele(konten, vorschau, antworten, v.kennung);
   const antwort = antworten.get(v.kennung);
   const titel = genannt(v);
+  const schonDa = v.passende_konten.map((id) => kontotitel(konten, id));
   const zu = gesperrt || laeuft;
   const zeitraum =
     v.von === v.bis
@@ -273,6 +274,12 @@ function Eintrag({
         Vermutlich {KONTOTYP[v.art]}
         {v.waehrung ? ` in ${inWaehrung(v.waehrung)}` : ", die Währung nennt der Text nicht"}
       </p>
+      {schonDa.length > 0 && (
+        <p className="fm-klein fm-umbruch">
+          {schonDa.length === 1 ? "Ein passendes Konto gibt es schon" : "Passende Konten gibt es schon"}:{" "}
+          {schonDa.join(", ")}.
+        </p>
+      )}
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
       {antwort ? (
         <div className="fm-aktionen">

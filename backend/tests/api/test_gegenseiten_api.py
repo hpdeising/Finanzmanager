@@ -27,6 +27,7 @@ from tests.api.test_konten_api import (
     haushaltssalden,
     konten,
     konto,
+    kontoangaben,
     neuer_umsatz,
     neues_konto,
     offene_umgebung,
@@ -34,7 +35,14 @@ from tests.api.test_konten_api import (
 )
 from tests.api.test_rechte_api import GAST, als, zu_zweit
 from tests.api.test_schluesselwechsel_api import Umgebung, entferne
-from tests.api.test_unterkonten_api import ZWEITE_IBAN, anfrage, lies_ein, namens, vorschau
+from tests.api.test_unterkonten_api import (
+    ZWEITE_IBAN,
+    anfrage,
+    frei_eingelesen,
+    lies_ein,
+    namens,
+    vorschau,
+)
 from tests.api.test_verknuepfung_api import (
     loese,
     offene,
@@ -71,6 +79,13 @@ def uebersicht(client: TestClient) -> Any:
 def vorschlag(client: TestClient, name: str) -> Any:
     [gefunden] = [v for v in uebersicht(client)["vorschlaege"] if v["name"] == name]
     return gefunden
+
+
+def nenne(client: TestClient, name: str) -> str:
+    """Einen eigenen Namen angeben; liefert seine ID."""
+    antwort = client.post(f"{G}/namen", json={"name": name})
+    assert antwort.status_code == 201, antwort.text
+    return antwort.json()["id"]
 
 
 def neu(v: Any, **werte: Any) -> dict[str, Any]:
@@ -153,7 +168,7 @@ def test_beide_seiten_in_der_datei_sind_kein_vorschlag(client: TestClient) -> No
 
 
 def test_regelmaessige_zahlungen_an_dritte_sind_kein_vorschlag(client: TestClient) -> None:
-    assert client.put(f"{G}/name", json={"name": "Erika Muster"}).status_code == 204
+    nenne(client, "Erika Muster")
     bau = Auszugsbau(Giro="9000.00")
     for monat_ in range(1, 13):
         bau.am(f"2025-{monat_:02}-01")
@@ -616,10 +631,10 @@ def test_name_von_hand(client: TestClient) -> None:
     neuer_umsatz(client, giro, "-11.00", gegenueber="Erika")
     neuer_umsatz(client, giro, "-12.00", gegenueber="Bernd und Erika Muster")
     assert uebersicht(client)["vorschlaege"] == []
-    antwort = client.put(f"{G}/name", json={"name": "Erika"})
+    antwort = client.post(f"{G}/namen", json={"name": "Erika"})
     assert (antwort.status_code, "ganzen Namen" in antwort.json()["detail"]) == (422, True)
-    for name in ("Bernd Beispiel", " Erika Muster "):
-        assert client.put(f"{G}/name", json={"name": name}).status_code == 204
+    name_id = nenne(client, " Erika  Muster ")
+    assert nenne(client, "ERIKA MUSTER") == name_id  # Schon bekannt.
     stand = uebersicht(client)
     assert [(n["name"], n["herkunft"]) for n in stand["namen"]] == [("Erika Muster", "hand")]
     assert [(v["grund"], v["anzahl"]) for v in stand["vorschlaege"]] == [("name", 1)]
@@ -627,8 +642,137 @@ def test_name_von_hand(client: TestClient) -> None:
     neues_konto(client, name="Zweites", iban=ZWEITE_IBAN)
     neuer_umsatz(client, giro, "-13.00", gegenueber="Erika Muster", gegen_iban=ZWEITE_IBAN)
     assert [v["anzahl"] for v in uebersicht(client)["vorschlaege"]] == [1]
-    assert client.put(f"{G}/name", json={"name": None}).status_code == 204
+    assert client.delete(f"{G}/namen/{name_id}").status_code == 204
     assert uebersicht(client) == {"namen": [], "vorschlaege": [], "beantwortet": []}
+
+
+def test_hoechstens_fuenf_namen_einzeln_zu_vergessen(client: TestClient) -> None:
+    ids = [nenne(client, f"Erika {v} Muster") for v in ("Anna", "Maria", "Paula", "Ida", "Ute")]
+    antwort = client.post(f"{G}/namen", json={"name": "Erika Muster"})
+    assert (antwort.status_code, "fünf" in antwort.json()["detail"]) == (409, True)
+    assert client.delete(f"{G}/namen/{ids[1]}").status_code == 204
+    nenne(client, "Erika Muster")
+    assert {n["name"] for n in uebersicht(client)["namen"]} == {
+        "Erika Anna Muster",
+        "Erika Paula Muster",
+        "Erika Ida Muster",
+        "Erika Ute Muster",
+        "Erika Muster",
+    }
+
+
+# --- Vorsilben vor dem Namen --------------------------------------------------------------------
+
+
+def test_vorsilben_der_vorlage_vor_dem_namen(client: TestClient) -> None:
+    nenne(client, "Erika Muster")
+    nenne(client, "Erika Maria Muster")
+    bau = Auszugsbau(Giro="500.00")
+    for text_ in ("To Erika Muster", "Überweisung an ERIKA MUSTER", "Zahlung an Erika  Muster"):
+        bau.zeile("-10.00", text_)
+    for text_ in ("From Erika Muster", "Überweisung von Erika Muster", "Zahlung von Erika Muster"):
+        bau.zeile("4.00", text_)
+    bau.zeile("-7.00", "To Erika Maria Muster")
+    for fremd in ("To Bernd Muster", "Zahlung an Erika Anna Muster", "To Erika"):
+        bau.zeile("-1.00", fremd)
+    eins, zwei = vorschau(client, bau.daten())["gegenseiten"]
+    assert (eins["grund"], eins["anzahl"], eins["art"], eins["waehrung"], eins["name"]) == (
+        "name",
+        6,
+        "giro",
+        "EUR",
+        "Weiteres Konto",
+    )
+    assert eins["fluesse"] == [{"waehrung": "EUR", "hinein": "30.00", "heraus": "12.00"}]
+    assert (zwei["anzahl"], zwei["texte"]) == (1, ["To Erika Maria Muster"])
+    # Für schon eingelesene Umsätze dasselbe; beide Namen lassen sich einem Konto zuordnen.
+    lies_ein(client, bau.daten())
+    assert [v["anzahl"] for v in uebersicht(client)["vorschlaege"]] == [6, 1]
+    antwort = beantworte(client, neu(eins, name="Tagesgeld"))
+    assert antwort["eingeordnet"] == 6
+    beantworte(
+        client,
+        {"kennung": zwei["kennung"], "antwort": "konto", "konto_id": antwort["bankkonto_id"]},
+    )
+    assert uebersicht(client)["vorschlaege"] == []
+    # Der nächste Auszug wird ohne Nachfrage eingeordnet.
+    plan = vorschau(client, bau.zeile("-3.00", "Zahlung an Erika Muster").daten())
+    assert (plan["gegenseiten"], plan["eingeordnet"]) == ([], 1)
+
+
+def test_vorsilbe_zaehlt_nur_bei_umsaetzen_der_vorlage(client: TestClient) -> None:
+    nenne(client, "Erika Muster")
+    lies_ein(client, camt_mit_inhaber(an("To Erika Muster", ZWEITE_IBAN)))
+    hand = neues_konto(client)
+    neuer_umsatz(client, hand, "-10.00", gegenueber="Überweisung an Erika Muster")
+    assert uebersicht(client)["vorschlaege"] == []
+
+
+def test_vorsilbe_aus_dem_freien_import_braucht_ein_konto_der_vorlage(client: TestClient) -> None:
+    nenne(client, "Erika Muster")
+    frei = neues_konto(client, name="Frei", bekannter_stand=None, bekannt_am=None)
+    alt = Auszugsbau("2025-03-03", Giro="500.00").zeile("-10.00", "To Erika Muster")
+    frei_eingelesen(client, frei, alt)
+    assert uebersicht(client)["vorschlaege"] == []
+    # Jetzt ordnet die Person das Konto der Vorlage zu.
+    spaeter = Auszugsbau("2025-04-03", Giro="490.00").zeile("-5.00")
+    lies_ein(client, spaeter.daten(), {"nummer": 1, "wahl": "vorhanden", "konto_id": frei})
+    [v] = uebersicht(client)["vorschlaege"]
+    assert (v["anzahl"], v["texte"]) == (1, ["To Erika Muster"])
+
+
+def test_korrigierter_umsatz_bleibt_einer_der_vorlage(client: TestClient) -> None:
+    nenne(client, "Erika Muster")
+    lies_ein(client, Auszugsbau(Giro="500.00").zeile("-10.00", "To Erika Muster").daten())
+    [v] = uebersicht(client)["vorschlaege"]
+    beantworte(client, {"kennung": v["kennung"], "antwort": "umschichtung"})
+    [u] = umsaetze(client)["umsaetze"]
+    antwort = client.post(
+        f"{K}/umsaetze/{u['id']}/korrektur",
+        json={"buchungstag": u["buchungstag"], "betrag": "-11.00", "gegenueber": "To Erika Muster"},
+    )
+    assert antwort.status_code == 201, antwort.text
+    assert arten(client) == [("-11.00", "umschichtung", None)]
+
+
+def test_fruehere_antwort_zum_namen_gilt_weiter_und_nur_fuer_ihn(client: TestClient) -> None:
+    nenne(client, "Erika Muster")
+    giro = neues_konto(client)
+    neuer_umsatz(client, giro, "-10.00", gegenueber="Erika Muster")
+    [v] = uebersicht(client)["vorschlaege"]
+    beantworte(client, {"kennung": v["kennung"], "antwort": "fremd"})
+    lies_ein(client, Auszugsbau(Giro="500.00").zeile("-9.00", "To Erika Muster").daten())
+    stand = uebersicht(client)
+    assert [x["texte"] for x in stand["vorschlaege"]] == [["To Erika Muster"]]
+    assert [b["antwort"] for b in stand["beantwortet"]] == ["fremd"]
+
+
+# --- Ein passendes Konto gibt es schon ----------------------------------------------------------
+
+
+def test_passendes_konto_wird_genannt(client: TestClient) -> None:
+    passend = neues_konto(client, name="Mein Anlagekonto", art="sparen", bank=" REVOLUT ")
+    neues_konto(client, name="Andere Bank", art="sparen", bank="Musterbank")
+    neues_konto(client, name="Ohne Bank", art="sparen", bank=None)
+    neues_konto(client, name="Andere Art", art="giro", bank="Revolut")
+    neues_konto(client, name="Andere Währung", art="sparen", bank="Revolut", waehrung="USD")
+    zu = {"name": "Geschlossen", "art": "sparen", "bank": "Revolut"}
+    pfad = f"{K}/bankkonten/{neues_konto(client, **zu)}"
+    geschlossen = kontoangaben(**zu, geschlossen_am="2025-03-01")
+    assert client.put(pfad, json=geschlossen).status_code == 204
+    nenne(client, "Erika Muster")
+    bau = grundauszug().zeile("-8.00", "To Erika Muster").zeile("2.00", "Umgetauscht in EUR")
+    vorschlaege = {
+        v["texte"][0]: v["passende_konten"] for v in vorschau(client, bau.daten())["gegenseiten"]
+    }
+    # Beim Namen ist die Bank nicht bekannt, beim Umtausch die Währung.
+    assert vorschlaege == {
+        "Auf Anlagekonto": [passend],
+        "To Erika Muster": [],
+        "Umgetauscht in EUR": [],
+    }
+    lies_ein(client, bau.daten())
+    assert vorschlag(client, "Revolut Anlagekonto")["passende_konten"] == [passend]
 
 
 # --- Zwei Personen, Verschlüsselung -------------------------------------------------------------
@@ -644,11 +788,11 @@ def test_gleicher_name_bei_zwei_personen(umgebung: Umgebung, betriebsart: str) -
         giro = neues_konto(client, sichtbar=True)
         neuer_umsatz(client, giro, betrag, gegenueber="Kim Muster")
         if person == ANMELDENAME:
-            client.put(f"{G}/name", json={"name": "Kim Muster"})
+            nenne(client, "Kim Muster")
             continue
         # Jonas hat noch keinen Namen angegeben und sieht Erikas Angaben nicht.
         assert uebersicht(client) == {"namen": [], "vorschlaege": [], "beantwortet": []}
-        client.put(f"{G}/name", json={"name": "Kim Muster"})
+        nenne(client, "Kim Muster")
     for person, summe in ((ANMELDENAME, "10.00"), (GAST, "20.00")):
         als(client, person)
         [v] = uebersicht(client)["vorschlaege"]
@@ -694,13 +838,13 @@ def test_entfernen_einer_person(umgebung: Umgebung) -> None:
     zu_zweit(client, "haushalt_gemeinsam")
     als(client, GAST)
     lies_ein(client, grundauszug().zeile("-9.00", "To Robo portfolio").daten())
-    client.put(f"{G}/name", json={"name": "Jonas Muster"})
+    nenne(client, "Jonas Muster")
     beantworte(client, neu(vorschlag(client, "Revolut Anlagekonto")))
     robo = vorschlag(client, "Revolut Robo-Portfolio")["kennung"]
     beantworte(client, {"kennung": robo, "antwort": "fremd"})
     als(client, ANMELDENAME)
     lies_ein(client, grundauszug().daten())
-    client.put(f"{G}/name", json={"name": "Erika Muster"})
+    nenne(client, "Erika Muster")
     meine = beantworte(client, neu(vorschlag(client, "Revolut Anlagekonto")))
     assert entferne(client, GAST).status_code == 200
     assert client.post("/api/schluesselwechsel/abschnitt").json()["laeuft"] is False
@@ -722,7 +866,7 @@ def test_texte_und_namen_sind_verschluesselt_und_nirgends_im_protokoll(
     giro = neues_konto(client)
     neuer_umsatz(client, giro, "-10.00", gegenueber="Wolke Kuckuck")
     neuer_umsatz(client, giro, "-10.00", gegenueber=ANLAGE)
-    client.put(f"{G}/name", json={"name": "Wolke Kuckuck"})
+    nenne(client, "Wolke Kuckuck")
     for v in uebersicht(client)["vorschlaege"]:
         beantworte(client, {"kennung": v["kennung"], "antwort": "fremd"})
     klartexte = ("Wolke", "wolke kuckuck", ANLAGE, "anlagekonto")

@@ -22,7 +22,6 @@ from sqlalchemy import (
     false,
     func,
     select,
-    text,
 )
 from sqlalchemy.orm import Mapped, column_property, mapped_column
 
@@ -239,12 +238,6 @@ class EigenerName(Basis):
         ),
         CheckConstraint(f"herkunft IN ({_werte(Namensherkunft)})", name="herkunft"),
         CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
-        Index(
-            "uq_eigener_name_von_hand",
-            "eigentuemer_id",
-            unique=True,
-            postgresql_where=text("herkunft = 'hand'"),
-        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
