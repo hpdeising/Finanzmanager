@@ -5293,9 +5293,12 @@
             "type": "array"
           },
           "ohne_kurs": {
-            "description": "Wertpapiere im Bestand, die heute keinen Kurs haben.",
+            "description": "Wertpapiere im Bestand, die heute keinen Kurs haben, nach Namen.",
+            "items": {
+              "$ref": "#/components/schemas/KurslosesPapierAusgabe"
+            },
             "title": "Ohne Kurs",
-            "type": "integer"
+            "type": "array"
           },
           "stichtag": {
             "format": "date",
@@ -7103,6 +7106,31 @@
         ],
         "title": "Fehlend",
         "type": "string"
+      },
+      "FehlendAusgabe": {
+        "properties": {
+          "ab": {
+            "description": "Der früheste Punkt des Zeitraums ohne Kurs.",
+            "format": "date",
+            "title": "Ab",
+            "type": "string"
+          },
+          "papier": {
+            "$ref": "#/components/schemas/KurslosesPapierAusgabe"
+          },
+          "punkte": {
+            "description": "Punkte des Zeitraums ohne Kurs.",
+            "title": "Punkte",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "papier",
+          "ab",
+          "punkte"
+        ],
+        "title": "FehlendAusgabe",
+        "type": "object"
       },
       "FehlendeAngabeAusgabe": {
         "description": "Eine Angabe, die einer mit Stand übernommenen Akte fehlt (E-65).",
@@ -12147,6 +12175,43 @@
           "waehrung"
         ],
         "title": "KurskennungEingabe",
+        "type": "object"
+      },
+      "KurslosesPapierAusgabe": {
+        "description": "Ein Wertpapier im Bestand, dem ein Kurs fehlt.",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Wertpapierart"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "isin": {
+            "title": "Isin",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt, wenn er sich nicht entschlüsseln lässt.",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "isin",
+          "name",
+          "art"
+        ],
+        "title": "KurslosesPapierAusgabe",
         "type": "object"
       },
       "KurspunktAusgabe": {
@@ -17976,9 +18041,12 @@
       "VerlaufslinieAusgabe": {
         "properties": {
           "luecken": {
-            "description": "Wertpapiere, für die Kurse fehlen, sodass die Linie reißt.",
+            "description": "Wertpapiere, für die Kurse fehlen, sodass die Linie reißt; zuerst die mit den meisten fehlenden Punkten.",
+            "items": {
+              "$ref": "#/components/schemas/FehlendAusgabe"
+            },
             "title": "Luecken",
-            "type": "integer"
+            "type": "array"
           },
           "nachladbar": {
             "description": "Ob das Nachladen von Kursen helfen kann.",
@@ -17991,9 +18059,12 @@
             "type": "integer"
           },
           "ohne_kurs": {
-            "description": "Wertpapiere ohne Kurs im Zeitraum; sie fehlen ganz.",
+            "description": "Wertpapiere ohne Kurs im Zeitraum; sie fehlen ganz. Geordnet wie die Lücken.",
+            "items": {
+              "$ref": "#/components/schemas/FehlendAusgabe"
+            },
             "title": "Ohne Kurs",
-            "type": "integer"
+            "type": "array"
           },
           "punkte": {
             "description": "Aufsteigend, zuletzt heute.",

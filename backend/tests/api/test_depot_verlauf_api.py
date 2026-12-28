@@ -5,6 +5,7 @@ Alle Namen, Wertpapiere und Beträge sind erfunden. Gerechnet wird immer für he
 die Tage hier von heute zurück.
 """
 
+import logging
 import time
 import uuid
 from collections.abc import Iterator
@@ -15,13 +16,14 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, event, func, insert, select
+from sqlalchemy import Engine, event, func, insert, select, update
 
 from app.kern.zeit import heute
-from app.module.depot.db import DepotVorgang, KursZeile
+from app.module.depot.db import DepotVorgang, KursZeile, WertpapierZeile
 from tests.anmeldung import ANMELDENAME, richte_ein
 from tests.api.test_depot_api import (
     AKTIE,
+    WELT,
     P,
     angelegt,
     erfundene_isin,
@@ -110,7 +112,7 @@ def test_kopf_ist_die_summe_der_depots(client: TestClient) -> None:
     assert v["summe"]["einstand"] == "716.50"
     assert v["summe"]["gewinn"] == "94.91"
     assert v["summe"]["gewinn_prozent"]["anzeige"] == "13.2"
-    assert (v["ohne_kurs"], v["alter_kurs"], v["stichtag"]) == (0, 1, vor(0))
+    assert (v["ohne_kurs"], v["alter_kurs"], v["stichtag"]) == ([], 1, vor(0))
     [vermoegen] = [
         z["betrag"] for z in client.get("/api/vermoegen").json()["zeilen"] if z["name"] == "Depot"
     ]
@@ -140,9 +142,47 @@ def test_linien_mit_luecke(client: TestClient) -> None:
         (vor(7), "25.00", "20.00"),
         (vor(0), "25.00", "20.00"),
     ]
-    assert (halbjahr["luecken"], halbjahr["ohne_kurs"], halbjahr["nachladbar"]) == (1, 0, True)
+    kennung = {"id": papier, "isin": WELT, "name": "Welt-Fonds", "art": "etf"}
+    assert halbjahr["luecken"] == [{"papier": kennung, "ab": vor(14), "punkte": 1}]
+    assert (halbjahr["ohne_kurs"], halbjahr["nachladbar"]) == ([], True)
     assert halbjahr["punkte"][-1]["gewinn"] == "5.00"
     assert halbjahr["punkte"][-1]["gewinn_prozent"]["anzeige"] == "25"
+
+
+def test_papiere_ohne_kurs_mit_namen(
+    umgebung: Umgebung, client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Die Namen kommen erst mit dem Verlauf, auch ein nicht lesbarer, und in kein Protokoll."""
+    caplog.set_level(logging.DEBUG)
+    depot, fonds = neues_depot(client), neues_papier(client)
+    anleihe = neues_papier(client, erfundene_isin(1), "Musteranleihe", "anleihe")
+    unlesbar = neues_papier(client, AKTIE, "Unlesbar", "aktie")
+    for papier in (fonds, anleihe, unlesbar):
+        kauf(client, depot, papier, 14, stueck="1", betrag="10.00")
+    setze_kurs(client, fonds, vor(0), "11")
+    with umgebung.fabrik() as session, session.begin():
+        session.execute(
+            update(WertpapierZeile)
+            .where(WertpapierZeile.id == uuid.UUID(unlesbar))
+            .values(name=b"kaputt")
+        )
+    caplog.clear()
+    v = hole(client, "verlauf")
+    jahr = linie(v, "jahr")
+    assert [(f["papier"]["name"], f["ab"], f["punkte"]) for f in jahr["luecken"]] == [
+        ("Welt-Fonds", vor(14), 2)
+    ]
+    # Bei gleicher Zahl nach Namen; für den nicht lesbaren steht die ISIN.
+    erwartet = [
+        {"id": anleihe, "isin": erfundene_isin(1), "name": "Musteranleihe", "art": "anleihe"},
+        {"id": unlesbar, "isin": AKTIE, "name": None, "art": "aktie"},
+    ]
+    assert [f["papier"] for f in jahr["ohne_kurs"]] == erwartet == v["ohne_kurs"]
+    assert {(f["ab"], f["punkte"]) for f in jahr["ohne_kurs"]} == {(vor(14), 3)}
+    assert "Welt-Fonds" not in client.get("/api/dashboard").text
+    assert "Welt-Fonds" not in client.get(f"{W}/depots").text
+    for wert in ("Welt-Fonds", "Musteranleihe", WELT, AKTIE, erfundene_isin(1)):
+        assert wert not in caplog.text
 
 
 def test_geschlossenes_depot_zaehlt_bis_zur_letzten_bewegung(client: TestClient) -> None:
@@ -177,7 +217,7 @@ def test_nur_die_eigenen_depots(umgebung: Umgebung, betriebsart: str) -> None:
     assert ("verlauf", KENNUNG) not in widgets(client)
     assert hole(client, "depots") == []
     fremd = hole(client, "verlauf")
-    assert (fremd["linien"], fremd["je_depot"]) == ([], [])
+    assert (fremd["linien"], fremd["je_depot"], fremd["ohne_kurs"]) == ([], [], [])
     assert fremd["summe"]["kurswert"] == "0.00"
     # Auch mit einem eigenen Depot steckt nichts von der anderen Person darin.
     eigenes, eigenes_papier = neues_depot(client), neues_papier(client)
@@ -241,7 +281,7 @@ def test_drei_depots_mit_fuenftausend_vorgaengen(umgebung: Umgebung, client: Tes
 
     assert len(linie(v, "gesamt")["punkte"]) in {37, 38}
     for z in v["linien"]:
-        assert (z["luecken"], z["ohne_kurs"]) == (0, 0)
+        assert (z["luecken"], z["ohne_kurs"]) == ([], [])
         werte = {k: w for k, w in z["punkte"][-1].items() if k != "tag"}
         assert werte == v["summe"]
     assert platz - beginn < 1
@@ -277,4 +317,4 @@ def test_datum_der_punkte_ist_immer_im_zeitraum(client: TestClient) -> None:
         assert (punkte[0] >= heute() - timedelta(days=tage), punkte[-1]) == (True, heute())
         # Ohne einen einzigen Kurs ist alles Lücke, und das Widget nennt das Wertpapier.
         assert all(p["kurswert"] is None for p in linie(v, z)["punkte"])
-        assert (linie(v, z)["luecken"], linie(v, z)["ohne_kurs"]) == (0, 1)
+        assert (linie(v, z)["luecken"], len(linie(v, z)["ohne_kurs"])) == ([], 1)

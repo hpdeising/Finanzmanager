@@ -45,8 +45,8 @@
 // Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
 // Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es zwei Depots und
 // später eines mit fehlenden Kursen an und fotografiert den Verlauf aller Depots auf der Übersicht
-// (E-83), auch mit einem gewählten Punkt; die Zahlen kommen dabei absichtlich spät. Danach
-// legt es ein weiteres Depot an, liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs,
+// (E-83), auch mit einem gewählten Punkt und den Wertpapieren mit fehlenden Kursen; die Zahlen
+// kommen dabei absichtlich spät. Danach legt es ein weiteres Depot an, liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs,
 // Einbuchung und Sparplan ein und fotografiert dessen Seiten.
 // Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
 // und Fehler; die Antworten der Quelle bildet es nur im Browser nach. Danach liest es in ein zweites Depot je
@@ -3442,20 +3442,33 @@ async function verlaufsdepots(sende) {
   await liesKurseEin(sende, kurse);
 }
 
-/** Ein weiteres Wertpapier, für das Kurse erst aus der jüngsten Zeit da sind. */
+/**
+ * Ein Depot mit fehlenden Kursen: zwei Wertpapiere mit Lücken und eine Anleihe ganz ohne Kurs.
+ * Name, Art, Kaufpreis und die Tage vor heute, für die es einen Kurs gibt.
+ */
+const LUECKENPAPIERE = [
+  ["Verlauf Lücke AG", "aktie", 75, [235, 228, 221, 214, 100, 93, 86, 79, 72, 40, 30, 20, 10, 0]],
+  ["Verlaufsfonds mit kurzer Lücke", "etf", 20, [240, 210, 180, 150, 120, 90, 45, 30, 0]],
+  ["Musteranleihe ohne Kurs", "anleihe", 1, []],
+];
+
 async function verlaufsluecke(sende) {
   const depot = await sende("/depots", { name: "Neu dazu" });
-  const isin = erfundeneIsin(299);
-  const wertpapier_id = await sende("/wertpapiere", { isin, name: "Verlauf Lücke", art: "aktie" });
-  await sende(`/depots/${depot}/vorgaenge`, {
-    art: "kauf",
-    wertpapier_id,
-    tag: tagAb(-240),
-    stueck: "40",
-    betrag: "3000.00",
-  });
-  const tage = [235, 228, 221, 214, 100, 93, 86, 79, 72, 40, 30, 20, 10, 0];
-  await liesKurseEin(sende, tage.map((t) => kurszeile(tagAb(-t), isin, 82 - t / 20)));
+  const kurse = [];
+  for (const [nr, [name, art, preis, tage]] of LUECKENPAPIERE.entries()) {
+    const isin = erfundeneIsin(290 + nr);
+    const wertpapier_id = await sende("/wertpapiere", { isin, name, art });
+    const stueck = art === "anleihe" ? 1000 : 40;
+    await sende(`/depots/${depot}/vorgaenge`, {
+      art: "kauf",
+      wertpapier_id,
+      tag: tagAb(-240),
+      stueck: String(stueck),
+      betrag: (stueck * preis).toFixed(2),
+    });
+    kurse.push(...tage.map((t) => kurszeile(tagAb(-t), isin, preis * (1.1 - t / 1500))));
+  }
+  await liesKurseEin(sende, kurse);
 }
 
 /**
@@ -3464,6 +3477,24 @@ async function verlaufsluecke(sende) {
  * bleiben.
  */
 async function verlaufAblauf(browser) {
+  /** Hinweise aufgeklappt, das Diagramm gleich hoch; ein Name führt zu seinem Wertpapier. */
+  const zeigeFehlendeKurse = async (seite, groesse, karte) => {
+    await karte.getByText("Als Tabelle").click();
+    await karte.getByRole("button", { name: "1 Jahr" }).click();
+    const hoehe = async () => (await karte.getByRole("slider").boundingBox()).height;
+    const vorher = await hoehe();
+    await karte.getByText(/fehlen Kurse/).click();
+    await karte.getByText(/in diesem Zeitraum keinen Kurs/).click();
+    if (Math.abs((await hoehe()) - vorher) > 1) {
+      melde(`Verlauf bei ${groesse.name}: Diagramm ${await hoehe()} statt ${vorher} px hoch`);
+    }
+    await foto(seite, groesse, "uebersicht-verlauf-papiere");
+    await karte.getByRole("link", { name: "Verlauf Lücke AG" }).click();
+    await seite.locator("li:focus", { hasText: "Verlauf Lücke AG" }).waitFor();
+    // Die Seite gleitet zu dem Eintrag.
+    await seite.waitForTimeout(800);
+    await foto(seite, groesse, "wertpapiere-ziel", { fullPage: false });
+  };
   const spaet = (kontext) =>
     kontext.route("**/api/depot/dashboard/verlauf", async (route) => {
       await new Promise((weiter) => setTimeout(weiter, 1_000));
@@ -3486,6 +3517,7 @@ async function verlaufAblauf(browser) {
       await karte.getByText("Als Tabelle").click();
       await karte.getByRole("table").waitFor();
       await foto(seite, groesse, `${name}-gesamt`);
+      if (lege === verlaufsluecke) await zeigeFehlendeKurse(seite, groesse, karte);
     });
   }
   process.stdout.write("Verlauf der Depots auf der Übersicht aufgenommen.\n");

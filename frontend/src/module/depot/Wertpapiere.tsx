@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Die eigenen Wertpapiere mit ihrem letzten Kurs und allen erfassten Kursen (Fachkonzept E-71).
-// Kurse kommen von Hand, aus einer CSV- oder Excel-Datei oder aus dem Kursabruf (E-73).
+// Kurse kommen von Hand, aus einer CSV- oder Excel-Datei oder aus dem Kursabruf (E-73). Mit
+// ``ziel`` springt die Seite zu einem Wertpapier, etwa aus dem Verlauf auf der Übersicht (E-83).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
@@ -85,7 +86,7 @@ function Kursliste({ papier, geaendert }: { papier: Wertpapier; geaendert: () =>
   );
 }
 
-export function Wertpapiere() {
+export function Wertpapiere({ ziel }: { ziel?: string | undefined }) {
   const [liste, setListe] = useState<Wertpapier[] | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const lade = useCallback(async () => {
@@ -98,6 +99,12 @@ export function Wertpapiere() {
     }
   }, []);
   useEffect(() => void lade(), [lade]);
+  const geladen = liste !== null;
+  useEffect(() => {
+    const element = geladen && ziel ? document.getElementById(`wertpapier-${ziel}`) : null;
+    element?.scrollIntoView?.({ block: "start" });
+    element?.focus({ preventScroll: true });
+  }, [geladen, ziel]);
   const mitSchluss = (schliessen: () => void) => () => {
     schliessen();
     void lade();
@@ -127,7 +134,12 @@ export function Wertpapiere() {
               )}
               <ul className="fm-eintraege">
                 {liste.map((p) => (
-                  <li key={p.id} className="fm-stapel-eng">
+                  <li
+                    key={p.id}
+                    id={`wertpapier-${p.id}`}
+                    tabIndex={p.id === ziel ? -1 : undefined}
+                    className="fm-stapel-eng"
+                  >
                     <div className="fm-neben fm-zwischen">
                       <span className="fm-fett fm-umbruch">{papiername(p)}</span>
                       <span className="fm-fett fm-betrag">

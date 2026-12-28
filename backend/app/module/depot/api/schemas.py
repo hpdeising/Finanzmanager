@@ -352,11 +352,31 @@ class VerlaufspunktAusgabe(VerlaufswerteAusgabe):
     tag: date
 
 
+class KurslosesPapierAusgabe(BaseModel):
+    """Ein Wertpapier im Bestand, dem ein Kurs fehlt."""
+
+    id: uuid.UUID
+    isin: str
+    name: str | None = Field(description="Fehlt, wenn er sich nicht entschlüsseln lässt.")
+    art: Wertpapierart
+
+
+class FehlendAusgabe(BaseModel):
+    papier: KurslosesPapierAusgabe
+    ab: date = Field(description="Der früheste Punkt des Zeitraums ohne Kurs.")
+    punkte: int = Field(description="Punkte des Zeitraums ohne Kurs.")
+
+
 class VerlaufslinieAusgabe(BaseModel):
     zeitraum: Zeitraum
     punkte: list[VerlaufspunktAusgabe] = Field(description="Aufsteigend, zuletzt heute.")
-    luecken: int = Field(description="Wertpapiere, für die Kurse fehlen, sodass die Linie reißt.")
-    ohne_kurs: int = Field(description="Wertpapiere ohne Kurs im Zeitraum; sie fehlen ganz.")
+    luecken: list[FehlendAusgabe] = Field(
+        description="Wertpapiere, für die Kurse fehlen, sodass die Linie reißt; "
+        "zuerst die mit den meisten fehlenden Punkten."
+    )
+    ohne_kurs: list[FehlendAusgabe] = Field(
+        description="Wertpapiere ohne Kurs im Zeitraum; sie fehlen ganz. Geordnet wie die Lücken."
+    )
     ohne_einstand: int = Field(description="Wertpapiere mit unbekanntem Einstand von Stücken.")
     nachladbar: bool = Field(description="Ob das Nachladen von Kursen helfen kann.")
 
@@ -372,7 +392,9 @@ class DepotverlaufAusgabe(BaseModel):
     stichtag: date
     summe: VerlaufswerteAusgabe
     je_depot: list[DepotwertAusgabe] = Field(description="Auch geschlossene.")
-    ohne_kurs: int = Field(description="Wertpapiere im Bestand, die heute keinen Kurs haben.")
+    ohne_kurs: list[KurslosesPapierAusgabe] = Field(
+        description="Wertpapiere im Bestand, die heute keinen Kurs haben, nach Namen."
+    )
     alter_kurs: int = Field(description="Wertpapiere, deren letzter Kurs älter als 31 Tage ist.")
     linien: list[VerlaufslinieAusgabe]
 

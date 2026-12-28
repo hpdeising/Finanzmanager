@@ -2,6 +2,7 @@
 """Wertverlauf aller Depots (Fachkonzept Kap. 5.7 „Wertverlauf aller Depots“, E-83). Alle Zahlen
 sind erfunden."""
 
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from itertools import pairwise
@@ -9,9 +10,10 @@ from itertools import pairwise
 import pytest
 
 from app.module.depot.bestand import Vorgangsart, Wertpapierart
-from app.module.depot.inhalt import Depot
+from app.module.depot.inhalt import Depot, Wertpapier
 from app.module.depot.verlauf import (
     HOECHSTENS_ALT,
+    Fehlend,
     Linie,
     Punkt,
     Zeitraum,
@@ -30,6 +32,10 @@ WOCHEN = tuple(HEUTE - timedelta(weeks=k) for k in (3, 2, 1, 0))
 def linie(depots: list[Depot], gespeichert: Kurse, tage: tuple[date, ...] = WOCHEN) -> Linie:
     (ergebnis,) = zeichne(depots, gespeichert, {Zeitraum.JAHR: tage})
     return ergebnis
+
+
+def fehlend(papiere: tuple[Fehlend, ...]) -> list[tuple[str | None, date, int]]:
+    return [(f.papier.name, f.ab, f.punkte) for f in papiere]
 
 
 def werte(verlauf: Linie) -> list[tuple[str | None, str | None]]:
@@ -155,7 +161,7 @@ def test_teilung_im_zeitraum() -> None:
     ]
     ohne_neuen = linie([d], kurse({p: alt | {HEUTE: "17"}}))
     assert werte(ohne_neuen)[2] == (None, None)
-    assert ohne_neuen.luecken == 1
+    assert [f.papier.name for f in ohne_neuen.luecken] == ["P"]
 
 
 def test_luecke_bei_einem_wertpapier_gilt_fuer_beide_reihen() -> None:
@@ -171,7 +177,8 @@ def test_luecke_bei_einem_wertpapier_gilt_fuer_beide_reihen() -> None:
     verlauf = linie([d], gespeichert)
     assert werte(verlauf) == [("21.00", "20"), (None, None), (None, None), ("21.00", "20")]
     assert verlauf.punkte[1] == Punkt(tag=WOCHEN[1])
-    assert (verlauf.luecken, verlauf.ohne_kurs, verlauf.nachladbar) == (1, 0, True)
+    assert fehlend(verlauf.luecken) == [("Q", WOCHEN[1], 2)]
+    assert (verlauf.ohne_kurs, verlauf.nachladbar) == ((), True)
 
 
 def test_wertpapier_ohne_jeden_kurs_fehlt_in_beiden_reihen() -> None:
@@ -181,7 +188,8 @@ def test_wertpapier_ohne_jeden_kurs_fehlt_in_beiden_reihen() -> None:
     verlauf = linie([d], kurse({p: dict.fromkeys(WOCHEN, "12")}))
     assert werte(verlauf) == [("12.00", "10")] * 4
     # Für eine Anleihe gibt es keinen Abruf, also hilft Nachladen nicht.
-    assert (verlauf.luecken, verlauf.ohne_kurs, verlauf.nachladbar) == (0, 1, False)
+    assert fehlend(verlauf.ohne_kurs) == [("Q", WOCHEN[0], 4)]
+    assert (verlauf.luecken, verlauf.nachladbar) == ((), False)
 
 
 def test_ohne_einen_einzigen_kurs_steht_eine_luecke_und_keine_null() -> None:
@@ -189,7 +197,43 @@ def test_ohne_einen_einzigen_kurs_steht_eine_luecke_und_keine_null() -> None:
     d = depot([p], [vorgang(p, Vorgangsart.KAUF, WOCHEN[1], stueck="1", betrag="10")])
     verlauf = linie([d], {})
     assert werte(verlauf) == [("0", "0"), (None, None), (None, None), (None, None)]
-    assert (verlauf.luecken, verlauf.ohne_kurs, verlauf.nachladbar) == (0, 1, True)
+    assert fehlend(verlauf.ohne_kurs) == [("P", WOCHEN[1], 3)]
+    assert (verlauf.luecken, verlauf.nachladbar) == ((), True)
+
+
+def test_die_meisten_fehlenden_punkte_stehen_zuerst() -> None:
+    """Bei gleicher Zahl zählt der Name; ohne lesbaren Namen steht die ISIN dafür. Dasselbe
+    Wertpapier in zwei Depots zählt je Punkt einmal, und ohne Bestand fehlt kein Kurs."""
+    b, a, viele, spaet = (papier(n, None) for n in ("bravo", "Alfa", "Viele", "Später"))
+    unlesbar = replace(papier("X", None), name=None, isin="ZZ00TESTAKT8")
+    papiere = [b, a, viele, spaet, unlesbar]
+
+    def halte(*was: Wertpapier) -> Depot:
+        kaeufe = [
+            vorgang(
+                w,
+                Vorgangsart.KAUF,
+                WOCHEN[2] if w is spaet else WOCHEN[0],
+                stueck="1",
+                betrag="1",
+            )
+            for w in was
+        ]
+        return depot(papiere, kaeufe, stichtag=HEUTE)
+
+    immer = dict.fromkeys(WOCHEN, "5")
+    eines_fehlt = {WOCHEN[0] - timedelta(days=30): "5", WOCHEN[2]: "5"}
+    gespeichert = kurse(
+        {b: eines_fehlt, a: eines_fehlt, viele: {HEUTE: "5"}, spaet: immer, unlesbar: eines_fehlt}
+    )
+    verlauf = linie([halte(*papiere), halte(viele, a)], gespeichert)
+    assert fehlend(verlauf.luecken) == [
+        ("Viele", WOCHEN[0], 3),
+        ("Alfa", WOCHEN[1], 1),
+        ("bravo", WOCHEN[1], 1),
+        (None, WOCHEN[1], 1),
+    ]
+    assert verlauf.ohne_kurs == ()
 
 
 def test_unbekannter_einstand() -> None:
@@ -222,15 +266,13 @@ def test_heute_zaehlt_auch_ein_alter_kurs() -> None:
     """Im Kopf gelten die Regeln des Depots: der letzte Kurs, gleich wie alt."""
     alt = papier("Alt", "20", kurstag=HEUTE - HOECHSTENS_ALT - timedelta(days=1))
     neu = papier("Neu", "10", kurstag=HEUTE - HOECHSTENS_ALT)
-    ohne = papier("Ohne", None)
-    d = depot(
-        [alt, neu, ohne],
-        [vorgang(p, Vorgangsart.KAUF, WOCHEN[0], stueck="1", betrag="8") for p in (alt, neu, ohne)],
-        stichtag=HEUTE,
-    )
+    ohne, auch = papier("ohne", None), papier("Auch ohne", None)
+    alle = [alt, neu, ohne, auch]
+    kaeufe = [vorgang(p, Vorgangsart.KAUF, WOCHEN[0], stueck="1", betrag="8") for p in alle]
+    d = depot(alle, kaeufe, stichtag=HEUTE)
     stand = stand_heute([d, d], HEUTE)
     assert (stand.summe.kurswert, stand.summe.einstand, stand.summe.gewinn) == (60, 32, 28)
-    assert (stand.ohne_kurs, stand.alter_kurs) == (1, 1)
+    assert ([p.name for p in stand.ohne_kurs], stand.alter_kurs) == (["Auch ohne", "ohne"], 1)
     assert [s.kurswert for s in stand.je_depot] == [30, 30]
 
 

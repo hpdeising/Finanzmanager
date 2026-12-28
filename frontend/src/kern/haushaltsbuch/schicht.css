@@ -654,6 +654,12 @@ main.fm-inhalt:focus {
   border-top: var(--fm-strich) solid var(--fm-linie);
 }
 
+/* Ziel eines Verweises von einer anderen Seite; auch nach einem Klick zu sehen. */
+.fm-eintraege > li:focus {
+  outline: var(--fm-strich-fokus) solid var(--fm-fokus);
+  outline-offset: 2px;
+}
+
 .fm-inhalt .fm-eintraege p {
   margin: 0;
 }
@@ -2065,6 +2071,11 @@ a.kern-btn--secondary > .fm-symbol {
   min-height: 34rem;
 }
 
+.fm-depotverlauf__diagramm {
+  flex: 1;
+  display: flex;
+}
+
 .fm-depotverlauf__zeichnung {
   flex: 1;
   grid-template-rows: minmax(14rem, 1fr) auto;
@@ -2110,6 +2121,28 @@ a.kern-btn--secondary > .fm-symbol {
 .fm-inhalt .fm-depotverlauf__hinweise .kern-link {
   font-size: inherit;
   line-height: 2rem;
+}
+
+.fm-inhalt .fm-depotverlauf__hinweise li {
+  max-width: none;
+}
+
+.fm-depotverlauf__hinweise .fm-aufklapper > summary {
+  font-weight: inherit;
+}
+
+.fm-depotverlauf__hinweise .fm-aufklapper > summary > .fm-symbol {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.fm-depotverlauf__hinweise .fm-aufklapper[open] {
+  padding-bottom: var(--fm-abstand-2);
+}
+
+.fm-depotverlauf__hinweise .fm-aufklapper > :not(summary) {
+  margin-left: var(--fm-abstand-4);
 }
 
 .fm-inhalt .fm-depotverlauf .fm-depotverlauf__depots > li {
