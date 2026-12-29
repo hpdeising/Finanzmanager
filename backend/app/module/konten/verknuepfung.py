@@ -48,6 +48,7 @@ from app.module.konten.db import (
     UMSATZ,
     Bankkonto,
     Gegenseite,
+    Kontotyp,
     Umbuchung,
     Umsatzstand,
     UmsatzVerknuepfung,
@@ -234,6 +235,12 @@ def _mit_ziel() -> ColumnElement[bool]:
     return and_(UmsatzZeile.umgeschichtet, Gegenseite.bankkonto_id.is_not(None))
 
 
+def _paarweise() -> ColumnElement[bool]:
+    """Ein Konto, dessen Umsätze einzeln zu denen anderer Konten passen. Beim Geldmarktfonds bündelt
+    die Bank mehrere Bewegungen zu einer Order (Kap. 5.11, E-84)."""
+    return Bankkonto.art != Kontotyp.GELDMARKTFONDS.value
+
+
 def _freie(blick: Blick) -> list[Kontozeile]:
     """Gebuchte Umsätze eigener offener Konten ohne Kategorie, Verknüpfung und Umbuchung, dazu
     Umschichtungen, deren Ziel schon Umsätze hat."""
@@ -245,6 +252,7 @@ def _freie(blick: Blick) -> list[Kontozeile]:
     ziele = blick.session.scalars(
         select(Bankkonto.id).where(
             eigene,
+            _paarweise(),
             exists().where(Gegenseite.bankkonto_id == Bankkonto.id),
             exists()
             .where(darin.stand == Umsatzstand.GEBUCHT.value, topf.id == darin.bankkonto_id)
@@ -272,8 +280,17 @@ def _gegenumsaetze(
 ) -> dict[uuid.UUID, tuple[Gegenumsatz, ...]]:
     """Je Umsatz die möglichen anderen Seiten einer Umbuchung, der nächste Tag zuerst (Kap. 8),
     danach die eines Umtauschs, die ähnlichste zuerst (Kap. 5.9, Nummer 13)."""
+    fonds = set(
+        blick.session.scalars(
+            select(Bankkonto.id).where(
+                ~_paarweise(), Bankkonto.id.in_({z.konto_id for z in zeilen})
+            )
+        )
+    )
+    alle, zeilen = zeilen, [z for z in zeilen if z.konto_id not in fonds]
+    ohne: dict[uuid.UUID, tuple[Gegenumsatz, ...]] = {z.umsatz.id: () for z in alle}
     if not zeilen:
-        return {}
+        return ohne
     tage = [z.umsatz.buchungstag for z in zeilen]
     eigene = Bankkonto.eigentuemer_id == blick.person.benutzer_id
     waehrungen = set(blick.session.scalars(select(Bankkonto.waehrung).where(eigene)))
@@ -283,13 +300,14 @@ def _gegenumsaetze(
     kandidaten = _kontozeilen(
         blick.session,
         eigene,
+        _paarweise(),
         UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
         UmsatzZeile.buchungstag.between(min(tage) - ABSTAND, max(tage) + ABSTAND),
         gleich if len(waehrungen) == 1 else or_(gleich, anders),
         or_(~zugeordnet(), _mit_ziel()),
     )
     kursbuch = _kursbuch(blick, [*zeilen, *kandidaten] if len(waehrungen) > 1 else [])
-    return {zeile.umsatz.id: _gegenseiten(zeile, kandidaten, kursbuch) for zeile in zeilen}
+    return ohne | {z.umsatz.id: _gegenseiten(z, kandidaten, kursbuch) for z in zeilen}
 
 
 def _kursbuch(blick: Blick, zeilen: Iterable[Kontozeile]) -> Kursbuch:

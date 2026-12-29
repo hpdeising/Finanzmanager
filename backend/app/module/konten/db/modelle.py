@@ -39,6 +39,8 @@ class Kontotyp(StrEnum):
     SPAREN = "sparen"
     BARGELD = "bargeld"
     KREDITKARTE = "kreditkarte"
+    GELDMARKTFONDS = "geldmarktfonds"
+    """Geldmarktfonds mit festem Anteilspreis 1,00 (E-84)."""
 
 
 class Herkunft(StrEnum):
@@ -172,6 +174,29 @@ class Auszugsformat(StrEnum):
     CSV = "csv"
     CAMT053 = "camt053"
     REVOLUT = "revolut"
+    REVOLUT_GELDMARKT = "revolut_geldmarkt"
+
+
+class Fondszeile(Basis):
+    """Zeile im Auszug eines Geldmarktfonds, aus der kein Umsatz wird: eine Wiederanlage oder der
+    Kauf daraus (Kap. 5.11, E-84). ``datei_id`` ist die ihres Imports."""
+
+    __tablename__ = "fonds_zeile"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["bankkonto_id", "haushalt_id"], ["bankkonto.id", "bankkonto.haushalt_id"]
+        ),
+        CheckConstraint("schluesselversion >= 1", name="schluesselversion"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    haushalt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("haushalt.id"), index=True)
+    bankkonto_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    datei_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    merkmal: Mapped[bytes] = mapped_column(LargeBinary)
+    schluesselversion: Mapped[int] = mapped_column(Integer)
 
 
 class Gegenseitenantwort(StrEnum):

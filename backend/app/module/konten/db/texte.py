@@ -17,6 +17,7 @@ from app.kern.texte import REGISTER, Texttabelle
 from app.module.konten.db.modelle import (
     Bankkonto,
     EigenerName,
+    Fondszeile,
     Gegenseite,
     Kategorie,
     Kategorieregel,
@@ -31,6 +32,10 @@ def _konto_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
 
 def _merkmal_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
     return Kontomerkmal.haushalt_id == haushalt_id
+
+
+def _fondszeile_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
+    return Fondszeile.haushalt_id == haushalt_id
 
 
 def _gegenseite_im_haushalt(haushalt_id: uuid.UUID) -> ColumnElement[bool]:
@@ -71,6 +76,12 @@ KONTOMERKMAL: Final = Texttabelle(
     spalten=("merkmal",),
     haushalt=_merkmal_im_haushalt,
 )
+FONDSZEILE: Final = Texttabelle(
+    kennung="konten.fonds_zeile",
+    modell=Fondszeile,
+    spalten=("merkmal",),
+    haushalt=_fondszeile_im_haushalt,
+)
 GEGENSEITE: Final = Texttabelle(
     kennung="konten.gegenseite",
     modell=Gegenseite,
@@ -96,5 +107,14 @@ REGEL: Final = Texttabelle(
     haushalt=_regel_im_haushalt,
 )
 
-for _tabelle in (BANKKONTO, KONTOMERKMAL, GEGENSEITE, EIGENER_NAME, UMSATZ, KATEGORIE, REGEL):
+for _tabelle in (
+    BANKKONTO,
+    KONTOMERKMAL,
+    FONDSZEILE,
+    GEGENSEITE,
+    EIGENER_NAME,
+    UMSATZ,
+    KATEGORIE,
+    REGEL,
+):
     REGISTER.melde_an(_tabelle)

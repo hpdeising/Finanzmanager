@@ -27,11 +27,19 @@ from app.kern.import_ import (
     lies_salden,
     oeffne,
 )
+from app.module.konten.auszug.fondsereignis import Fondsauszug
 from app.module.konten.db import Auszugsformat, Kontotyp
 from app.module.konten.fehler import EingabeUngueltigError
 from app.module.konten.umsaetze import Umsatzangaben
 
 HOECHSTENS_ZEILEN: Final = 25_000
+
+
+class Einordnung(StrEnum):
+    """Was ein Umsatz ist, wenn es schon die Vorlage weiß; sonst ist er Einnahme oder Ausgabe."""
+
+    UMSCHICHTUNG = "umschichtung"
+    ZINS = "zins"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +58,7 @@ class Dateizeile:
     topf_offen: bool = False
     """Gehört zu einem Topf, den die Datei nicht nennt."""
     stand_vorher: Decimal | None = field(default=None, repr=False)
+    einordnung: Einordnung | None = None
 
     @property
     def tag(self) -> date:
@@ -64,6 +73,9 @@ class Auslassungsgrund(StrEnum):
     OHNE_BETRAG = "ohne_betrag"
     UNBEKANNTES_PRODUKT = "unbekanntes_produkt"
     UNBEKANNTER_STATUS = "unbekannter_status"
+    UNBEKANNTER_TEXT = "unbekannter_text"
+    WIEDERANLAGE = "wiederanlage"
+    """Kauf aus einem Ertrag, der schon im Stand steckt (E-84)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,10 +101,21 @@ class Auszugsdatei:
     """Je Konto höchstens eine Zeile, vor der die Kette der Kontostände reißt."""
     inhaber: tuple[str, ...] = field(default=(), repr=False)
     """Kontoinhaber, wie die Datei sie nennt (E-80)."""
+    fonds: Fondsauszug | None = field(default=None, repr=False)
+    """Nur beim Auszug eines Geldmarktfonds (E-84)."""
+    fonds_kennung: Kontokennung | None = field(default=None, repr=False)
+
+    @property
+    def konten(self) -> tuple[Kontokennung, ...]:
+        """Die Konten der Datei, ohne Töpfe, nach ihrem ersten Auftreten. Ein Geldmarktfonds steht
+        auch dabei, wenn aus keiner Zeile ein Umsatz wird."""
+        fonds = () if self.fonds_kennung is None else (self.fonds_kennung,)
+        return tuple(dict.fromkeys((*fonds, *(z.konto.ohne_topf for z in self.zeilen))))
 
     @property
     def mit_vorlage(self) -> bool:
-        return self.format is Auszugsformat.REVOLUT
+        """Ob die Datei einer festen Vorlage folgt, ihre Zeilen also ein Merkmal haben."""
+        return self.format not in (Auszugsformat.CSV, Auszugsformat.CAMT053)
 
 
 @dataclass(frozen=True, slots=True)

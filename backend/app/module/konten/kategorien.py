@@ -40,12 +40,13 @@ from app.module.konten.db import (
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.konten.zeilen import Buchungsauftrag, buche_zeilen, konten_von
 
+ZINSEN: Final = "Zinsen und Erträge"
 # Änderbare Vorgabe (E-68); sie entsteht mit dem ersten Konto einer Person.
 GRUNDAUSSTATTUNG: Final[tuple[tuple[Kategorierichtung, str], ...]] = (
     (Kategorierichtung.EINNAHME, "Gehalt und Lohn"),
     (Kategorierichtung.EINNAHME, "Sozialleistungen"),
     (Kategorierichtung.EINNAHME, "Erstattungen"),
-    (Kategorierichtung.EINNAHME, "Zinsen und Erträge"),
+    (Kategorierichtung.EINNAHME, ZINSEN),
     (Kategorierichtung.EINNAHME, "Sonstige Einnahmen"),
     (Kategorierichtung.AUSGABE, "Wohnen"),
     (Kategorierichtung.AUSGABE, "Strom, Gas und Wasser"),
@@ -198,6 +199,23 @@ def gebuehrenkategorie(
             if k.richtung == Kategorierichtung.AUSGABE.value
             and not k.ausgeblendet
             and _name(bund, k) == GEBUEHREN
+        ),
+        None,
+    )
+
+
+def zinskategorie(
+    session: Session, *, person: Person, bund: Schluesselbund, richtung: Kategorierichtung
+) -> uuid.UUID | None:
+    """Kategorie für die Zinsen eines Geldmarktfonds, wenn die Person sie so noch hat (Kap. 8). Mehr
+    Gebühr als Zins an einem Tag ist eine Ausgabe."""
+    if richtung is Kategorierichtung.AUSGABE:
+        return gebuehrenkategorie(session, person=person, bund=bund)
+    return next(
+        (
+            k.id
+            for k in _eigene(session, person)
+            if k.richtung == richtung.value and not k.ausgeblendet and _name(bund, k) == ZINSEN
         ),
         None,
     )

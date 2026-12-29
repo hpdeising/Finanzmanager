@@ -35,6 +35,8 @@ const PLAN = {
   frage: null,
   abweichung: null,
   saldo_hinweis: null,
+  anfang_fehlt: false,
+  wiederanlagen_storniert: 0,
   toepfe: [] as object[],
   nicht_zugeordnet: "87.50",
   offene: [] as object[],
@@ -143,6 +145,100 @@ async function koerper(attrappe: ReturnType<typeof bildeApiNach>, pfad: string) 
 }
 const letzte = async (attrappe: ReturnType<typeof bildeApiNach>) =>
   (await koerper(attrappe, `${AUSZUEGE}/vorschau`)).at(-1)!;
+
+const FONDS = { ...FREMD, eigen: true, name: "Revolut Geldmarktfonds", art: "geldmarktfonds" };
+
+function fondsvorschau(plan: object = {}, konto: object = {}) {
+  const ohne = { schlusssaldo: null, schlusssaldo_am: null, ...plan };
+  return {
+    ...mitPlan(ohne),
+    format: "revolut_geldmarkt",
+    konten: [
+      {
+        ...KONTO,
+        in_datei: "ZZ00000FOND1",
+        konto_id: FONDS.id,
+        name: FONDS.name,
+        art: "geldmarktfonds",
+        plan: { ...PLAN, ...ohne },
+        ...konto,
+      },
+    ],
+  };
+}
+
+describe("Kontoauszug eines Geldmarktfonds", () => {
+  it("zeigt den berechneten Stand und nimmt einen anderen aus der App", async () => {
+    const vorschau = {
+      ...fondsvorschau(),
+      uebergangen: [
+        { grund: "wiederanlage", name: null, zeilen: 1 },
+        { grund: "unbekannter_text", name: "Bonus Paid", zeilen: 2 },
+      ],
+    };
+    const attrappe = bereite(vorschau, "revolut_geldmarkt", { [LISTE]: [GIRO, FONDS] });
+    const { container } = render(<Kontoauszug />);
+    await zurVorschau();
+    expect(screen.getByText(/Berechnet sind heute 87,50 €\. Vergleiche das mit der App/)).toBeTruthy();
+    const uebergangen = screen.getByText(/^Nicht übernommen/).textContent;
+    expect(uebergangen).toContain("1 Zeile mit wieder angelegtem Ertrag");
+    expect(uebergangen).toContain("2 Zeilen mit unbekanntem Text „Bonus Paid“");
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Anderen Stand angeben" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stand übernehmen" }));
+    expect(within(dialog).getByText(/^Der Stand ist ungültig/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Stand in der App (EUR)"), {
+      target: { value: "1.090,05" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Am Ende dieses Tages"), {
+      target: { value: "2026-02-03" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stand übernehmen" }));
+    await waitFor(async () =>
+      expect(await letzte(attrappe)).toMatchObject({
+        entscheidungen: [{ nummer: 1, bekannter_stand: { tag: "2026-02-03", betrag: "1090.05" } }],
+      }),
+    );
+    expect(await screen.findByText(/Du hast 1\.090,05 € am 03\.02\.2026 angegeben/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Angabe entfernen" }));
+    await waitFor(async () =>
+      expect(await letzte(attrappe)).toMatchObject({
+        entscheidungen: [{ nummer: 1, bekannter_stand: null }],
+      }),
+    );
+  });
+
+  it("sagt, dass der Anfang fehlt, und fragt gleich nach einem Stand", async () => {
+    bereite(fondsvorschau({ anfang_fehlt: true }), "revolut_geldmarkt", { [LISTE]: [FONDS] });
+    const { container } = render(<Kontoauszug />);
+    await zurVorschau();
+    expect(screen.getByText(/fehlt der Anfang/)).toBeTruthy();
+    expect(screen.getByLabelText("Stand in der App (EUR)")).toBeTruthy();
+    expect(screen.queryByText(/Vergleiche das mit der App/)).toBeNull();
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("nennt die neue Art eines vorhandenen Kontos und stornierte Käufe", async () => {
+    const sparen = { ...FONDS, art: "sparen" };
+    bereite(
+      fondsvorschau({ neu: 0, wiederanlagen_storniert: 2 }, { weg: "vorschlag" }),
+      "revolut_geldmarkt",
+      { [LISTE]: [GIRO, sparen] },
+    );
+    render(<Kontoauszug />);
+    await zurVorschau();
+    expect(screen.getByText(/bekommt dabei die Art „Geldmarktfonds“/)).toBeTruthy();
+    expect(screen.getByText(/^2 Käufe aus früheren Auszügen/)).toBeTruthy();
+    expect(screen.queryByText(/schon eingelesen/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Anderes Konto wählen" }));
+    const wahl = within(await screen.findByRole("dialog")).getByLabelText<HTMLSelectElement>(
+      "Umsätze einlesen in",
+    );
+    // Das Giro kann kein Fonds sein.
+    expect([...wahl.options].map((o) => o.text)).toEqual([FONDS.name, "Neues Konto", "Nicht einlesen"]);
+  });
+});
 
 describe("Kontoauszug", () => {
   it("zeigt zuerst die Vorschau und liest erst danach ein", async () => {

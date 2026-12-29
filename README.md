@@ -18,7 +18,7 @@ Der Finanzmanager besteht aus einem gemeinsamen Kern und Fachmodulen. Das erste 
 
 Dazu kommen vier weitere Module:
 
-- **Konten:** heutiger Kontostand genügt, Umsätze aus CSV und CAMT.053 oder von Hand, auch nachträglich ältere, Kategorien, Monatsbudgets; jedes Konto in seiner Währung, Summen in Euro. Unterkonten und Töpfe erkennt es aus der Datei, Auszüge von Revolut ohne Zuordnung der Spalten
+- **Konten:** heutiger Kontostand genügt, Umsätze aus CSV und CAMT.053 oder von Hand, auch nachträglich ältere, Kategorien, Monatsbudgets; jedes Konto in seiner Währung, Summen in Euro. Unterkonten und Töpfe erkennt es aus der Datei, Auszüge von Revolut ohne Zuordnung der Spalten, auch die eines Geldmarktfonds, mit Zinsen, Gebühren und Einfluss des Wechselkurses
 - **Liquidität:** frei verfügbar je Monat, Vorschau über zwölf Monate, „Was wäre, wenn“
 - **Eigene Forderungen:** offener Betrag mit Zinsen, Zahlungen, Verjährung, zwei Schreiben
 - **Depot:** Bestand, Einstand, Kurse und Ausschüttungen als Tabelle zum Sortieren, Filtern und Speichern, dazu Ertrag und eigene Ziele; auf Wunsch holt es Tagesschlusskurse von einer Quelle deiner Wahl. Auszüge von Revolut liest es ohne Zuordnung der Spalten
@@ -359,7 +359,7 @@ Läuft die Quelle auf demselben Rechner, erreichst du sie wie ein lokales Modell
 
 ## Kontoauszug einlesen
 
-Wähle unter „Konten“ den Knopf „Kontoauszug einlesen“ und deine Datei. CAMT.053 und Kontoauszüge von Revolut (CSV oder Excel mit deutschen Überschriften) erkennt das Programm selbst; für andere CSV- und Excel-Dateien legst du unter „Import“ einmal ein CSV-Profil an. Eine Datei darf mehrere Konten und bis zu 25.000 Umsätze enthalten.
+Wähle unter „Konten“ den Knopf „Kontoauszug einlesen“ und deine Datei. CAMT.053 und Kontoauszüge von Revolut (CSV oder Excel mit deutschen Überschriften) erkennt das Programm selbst; für andere CSV- und Excel-Dateien legst du unter „Import“ einmal ein CSV-Profil an. Eine Datei darf mehrere Konten und bis zu 25.000 Umsätze enthalten. Auch der Auszug eines Geldmarktfonds von Revolut geht als CSV oder Excel, nicht als PDF; er nennt keinen Kontostand, deshalb vergleichst du den berechneten mit der App.
 
 - **Vorschau:** Zuerst siehst du, welche Konten und Töpfe die Datei enthält und welche davon neu sind. Du kannst sie umbenennen, einem vorhandenen Konto zuordnen oder auslassen. Beim nächsten Auszug sind sie bekannt. Gespeichert wird erst mit „Einlesen“.
 - **Unterkonten und Töpfe:** Ein Unterkonto hat einen eigenen Kontostand, etwa ein Konto derselben Bank in Dollar. Ein Topf ist Geld, das die Bank im Stand eines Kontos mitzählt, etwa ein Pocket, ein Space oder ein Sparziel.

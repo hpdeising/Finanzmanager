@@ -212,10 +212,13 @@ def lies_tabelle(
     trennzeichen: str,
     kopfzeilen_ueberspringen: int = 0,
     erwartet: Sequence[str] = (),
+    bereite_vor: Callable[[str], str] | None = None,
 ) -> tuple[tuple[str, ...], list[Tabellenzeile]]:
     """Überschriften und Zeilen; leere Zeilen fallen weg.
 
-    Bei Excel zählt das Blatt, dessen Überschriften alle ``erwartet`` enthalten.
+    Bei Excel zählt das Blatt, dessen Überschriften alle ``erwartet`` enthalten. ``bereite_vor``
+    ändert den Text einer Zeile, bevor er an den Trennzeichen geteilt wird; bei Excel nur, wenn die
+    ganze Zeile in Spalte A steht.
 
     Raises:
         KodierungError: wenn die Kodierung nicht passt.
@@ -229,6 +232,7 @@ def lies_tabelle(
             msg = f"Die Datei passt nicht zur Kodierung des Profils ({kodierung})."
             raise KodierungError(msg) from fehler
         zeilen = text.removeprefix(_BOM).splitlines()[kopfzeilen_ueberspringen:]
+        zeilen = _vorbereitet(zeilen, bereite_vor)
         return _aus_text(zeilen, trennzeichen, davor=kopfzeilen_ueberspringen)
 
     def passt(blatt: Blatt) -> bool:
@@ -239,7 +243,14 @@ def lies_tabelle(
     if not blatt.zeichen_eindeutig:
         msg = f"Umlaute und Sonderzeichen sind in der Excel-Datei zum Teil verfälscht. {_NEU_LADEN}"
         raise ImportUngueltigError(msg)
-    return _aus_blatt(blatt, trennzeichen, kopfzeilen_ueberspringen, ab_1904=datei.mappe.ab_1904)
+    beginn, kopfzellen = _kopfzeile(blatt, kopfzeilen_ueberspringen)
+    if _nicht_aufgeteilt(kopfzellen, trennzeichen) is not None:
+        return _setze_zusammen(blatt, trennzeichen, beginn, bereite_vor)
+    return _aus_blatt(blatt, beginn, kopfzellen, ab_1904=datei.mappe.ab_1904)
+
+
+def _vorbereitet(zeilen: list[str], bereite_vor: Callable[[str], str] | None) -> list[str]:
+    return zeilen if bereite_vor is None else [bereite_vor(z) for z in zeilen]
 
 
 def pruefe_schreibweise(
@@ -255,21 +266,29 @@ def pruefe_schreibweise(
     return [replace(z, andere_schreibweise=anders) for z in zeilen] if anders else list(zeilen)
 
 
+def ueberschriften(daten: Dateiinhalt, trennzeichen: str = ",") -> list[list[str]]:
+    """Die erste Zeile, bei Excel die jedes Blatts, das infrage kommt. CSV muss in UTF-8
+    vorliegen, sonst ist die Liste leer."""
+    datei = oeffne(daten)
+    if datei.mappe is not None:
+        zeilen = [
+            _kopf(b, trennzeichen, 0)
+            for b in datei.mappe.blaetter
+            if datei.blatt in (None, b.nummer)
+        ]
+    else:
+        try:
+            erste = datei.daten.split(b"\n", 1)[0].decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return []
+        zeilen = [_teile(erste, trennzeichen)]
+    return [[s.strip() for s in zeile] for zeile in zeilen]
+
+
 def hat_ueberschriften(daten: Dateiinhalt, kopf: Sequence[str], trennzeichen: str = ",") -> bool:
     """Ob die erste Zeile genau diese Überschriften nennt, in beliebiger Reihenfolge; bei Excel, ob
     es ein solches Blatt gibt. CSV muss in UTF-8 vorliegen."""
-    datei = oeffne(daten)
-    if datei.mappe is not None:
-        return any(
-            nennt_genau(_kopf(b, trennzeichen, 0), kopf)
-            for b in datei.mappe.blaetter
-            if datei.blatt in (None, b.nummer)
-        )
-    try:
-        erste = datei.daten.split(b"\n", 1)[0].decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return False
-    return nennt_genau(_teile(erste, trennzeichen), kopf)
+    return any(nennt_genau(zeile, kopf) for zeile in ueberschriften(daten, trennzeichen))
 
 
 def nennt_genau(gefunden: Sequence[str], kopf: Sequence[str]) -> bool:
@@ -354,12 +373,8 @@ def _kopf(blatt: Blatt, trennzeichen: str, ueberspringen: int) -> list[str]:
 
 
 def _aus_blatt(
-    blatt: Blatt, trennzeichen: str, ueberspringen: int, *, ab_1904: bool
+    blatt: Blatt, beginn: int, kopfzellen: Mapping[int, Zelle], *, ab_1904: bool
 ) -> tuple[tuple[str, ...], list[Tabellenzeile]]:
-    beginn, kopfzellen = _kopfzeile(blatt, ueberspringen)
-    zeilen = {n: z for n, z in blatt.zeilen.items() if n >= beginn}
-    if _nicht_aufgeteilt(kopfzellen, trennzeichen) is not None:
-        return _setze_zusammen(zeilen, trennzeichen, beginn)
     kopf = _ueberschriften(kopfzellen)
     letzte = max(kopfzellen, default=0)
     ergebnis = [
@@ -373,18 +388,19 @@ def _aus_blatt(
             ueberzaehlig=max(zellen) > letzte,
             ab_1904=ab_1904,
         )
-        for nummer, zellen in zeilen.items()
-        if nummer != beginn
+        for nummer, zellen in blatt.zeilen.items()
+        if nummer > beginn
     ]
     return tuple(kopf.values()), [z for z in ergebnis if not z.leer]
 
 
 def _setze_zusammen(
-    zeilen: Mapping[int, Mapping[int, Zelle]], trennzeichen: str, beginn: int
+    blatt: Blatt, trennzeichen: str, beginn: int, bereite_vor: Callable[[str], str] | None
 ) -> tuple[tuple[str, ...], list[Tabellenzeile]]:
     """Texte Zeile für Zeile zur CSV zusammensetzen. Geteilt sein kann eine Zeile nur am
     Trennzeichen von Excel, das nicht das der Datei ist."""
     von_excel = {",": ";", ";": ","}.get(trennzeichen)
+    zeilen = {n: z for n, z in blatt.zeilen.items() if n >= beginn}
     texte = [""] * (max(zeilen) - beginn + 1)
     fehler: dict[int, str] = {}
     for nummer, zellen in zeilen.items():
@@ -401,4 +417,5 @@ def _setze_zusammen(
             continue
         texte[nummer - beginn] = (von_excel or "").join("" if t is None else t.wert for t in teile)
     texte[0] = texte[0].removeprefix(_BOM)
+    texte = _vorbereitet(texte, bereite_vor)
     return _aus_text(texte, trennzeichen, davor=beginn - 1, fehler=fehler)

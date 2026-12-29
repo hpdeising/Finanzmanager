@@ -49,7 +49,7 @@ from app.module.konten.api.schemas import (
 )
 from app.module.konten.auszug.datei import Neu, Ort
 from app.module.konten.auszug.einlesen import lies_ein, zeige_vorschau
-from app.module.konten.auszug.erkennung import Entscheidung, Erkannt, Wahl
+from app.module.konten.auszug.erkennung import Entscheidung, Erkannt, GenannterStand, Wahl
 from app.module.konten.auszug.plan import Auszug, Kontoplan, Plan
 from app.module.konten.auszug.rechnung import Art
 from app.module.konten.auszug.vorlagen import erkenne_format, lies_auszug
@@ -108,6 +108,11 @@ def _auszug(blick: Blick, eingabe: KontoauszugEingabe) -> Auszug:
                 mit=e.mit,
                 im_stand_enthalten=e.im_stand_enthalten,
                 stand_uebernehmen=e.stand_uebernehmen,
+                bekannter_stand=(
+                    None
+                    if e.bekannter_stand is None
+                    else GenannterStand(e.bekannter_stand.tag, e.bekannter_stand.betrag)
+                ),
             )
             for e in eingabe.entscheidungen
         },
@@ -135,7 +140,7 @@ def vorschau_eines_auszugs(eingabe: KontoauszugEingabe, blick: BlickAbh) -> Kont
     with fachfehler():
         auszug = _auszug(blick, eingabe)
         plan = zeige_vorschau(blick.session, person=blick.person, bund=blick.bund, auszug=auszug)
-    datei = auszug.datei
+    datei = plan.datei
     return KontoauszugVorschau(
         format=datei.format,
         konten=[_konto(plan, auszug, k) for k in plan.erkennung.konten],
@@ -175,7 +180,7 @@ def _konto(plan: Plan, auszug: Auszug, konto: Erkannt) -> KontoVorschau:
         art=konto.art,
         unter_nummer=unter.nummer if isinstance(unter, Neu) else None,
         unter_id=unter if isinstance(unter, uuid.UUID) else None,
-        zeilen=sum(z.konto.ohne_topf == kennung for z in auszug.datei.zeilen),
+        zeilen=sum(z.konto.ohne_topf == kennung for z in plan.datei.zeilen),
         plan=None if kontoplan is None else _kontoplan(plan, auszug, kontoplan),
     )
 
@@ -206,6 +211,8 @@ def _kontoplan(plan: Plan, auszug: Auszug, konto: Kontoplan) -> KontoplanAusgabe
             None if konto.abweichung is None else AbweichungAusgabe.model_validate(konto.abweichung)
         ),
         saldo_hinweis=konto.salden.hinweis,
+        anfang_fehlt=konto.anfang_fehlt,
+        wiederanlagen_storniert=konto.wiederanlagen_storniert,
         toepfe=toepfe,
         nicht_zugeordnet=konto.nicht_zugeordnet,
         offene=[

@@ -40,6 +40,11 @@ class KontoauszugErkannt(BaseModel):
     )
 
 
+class GenannterStandEingabe(_Eingabe):
+    tag: date
+    betrag: Betragstext
+
+
 class EntscheidungEingabe(_Eingabe):
     """Was mit einem Konto oder Topf der Datei geschieht. Ohne ``wahl`` gilt der Vorschlag."""
 
@@ -56,6 +61,9 @@ class EntscheidungEingabe(_Eingabe):
     )
     stand_uebernehmen: bool = Field(
         default=False, description="Schlusssaldo der Datei als bekannten Stand eintragen."
+    )
+    bekannter_stand: GenannterStandEingabe | None = Field(
+        default=None, description="Nur bei einem Geldmarktfonds; sein Auszug nennt keinen Stand."
     )
 
 
@@ -131,6 +139,12 @@ class KontoplanAusgabe(BaseModel):
     frage: TagesfrageAusgabe | None
     abweichung: AbweichungAusgabe | None
     saldo_hinweis: str | None = Field(description="Warum Salden der Datei nicht zählen.")
+    anfang_fehlt: bool = Field(
+        description="Die Datei verkauft mehr Anteile, als bekannt sind; ein Stand fehlt (E-84)."
+    )
+    wiederanlagen_storniert: int = Field(
+        description="Frühere Käufe, die sich jetzt als Wiederanlage herausstellen (E-84)."
+    )
     toepfe: list[TopfVorschau]
     nicht_zugeordnet: Betragstext = Field(description="Teil des Stands, der in keinem Topf liegt.")
     offene: list[OffeneZeile] = Field(description=f"Höchstens {OFFENE_HOECHSTENS}.")

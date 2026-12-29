@@ -16,7 +16,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.kern.austausch import Blick, Teilzuordnung
@@ -40,6 +40,7 @@ from app.module.konten.db import (
     Bankkonto,
     Herkunft,
     Kategorierichtung,
+    Kontotyp,
     UmsatzKategorie,
     Umsatzstand,
     UmsatzZeile,
@@ -184,6 +185,7 @@ class Umsatzdaten:
     """Nur an einer möglichen oder bestätigten Dublette."""
     begonnen_am: date | None = None
     gebuehr: Decimal | None = None
+    vor_gebuehr: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,6 +214,15 @@ class OhneKurs:
 
 
 @dataclass(frozen=True, slots=True)
+class Zinsmonat:
+    """Tägliche Zinsen eines Geldmarktfonds in einem Monat (Kap. 5.11, E-84)."""
+
+    umsatz_ids: tuple[uuid.UUID, ...]
+    betrag: Decimal
+    gebuehren: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class Umsatzliste:
     """Eine Seite der Umsätze; ``eingaenge`` und ``ausgaenge`` summieren alle gebuchten der
     Auswahl, nicht nur die der Seite.
@@ -221,7 +232,10 @@ class Umsatzliste:
     """
 
     umsaetze: tuple[Umsatzdaten, ...]
+    zinsmonate: tuple[Zinsmonat, ...]
     anzahl: int
+    eintraege: int
+    """Zeilen der Liste; danach richten sich die Seiten."""
     waehrung: str
     eingaenge: Decimal
     ausgaenge: Decimal
@@ -582,8 +596,14 @@ def umsatzliste(
     Am selben Tag gilt die Reihenfolge der Datei; darin steht der jüngste bei den meisten Banken
     oben.
     """
+    zins = and_(
+        Bankkonto.art == Kontotyp.GELDMARKTFONDS.value,
+        UmsatzZeile.merkmal.is_not(None),
+        UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
+        ~zugeordnet(),
+    )
     auswahl = (
-        select(UmsatzZeile, Bankkonto.eigentuemer_id, Bankkonto.waehrung)
+        select(UmsatzZeile, Bankkonto.eigentuemer_id, Bankkonto.waehrung, zins)
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
         .where(konto_sichtbar(person), UmsatzZeile.stand.in_([s.value for s in filter_.staende]))
         .order_by(
@@ -624,7 +644,9 @@ def umsatzliste(
         auswahl = auswahl.where(UmsatzZeile.buchungstag >= filter_.von)
     if filter_.bis is not None:
         auswahl = auswahl.where(UmsatzZeile.buchungstag <= filter_.bis)
-    zeilen = list(session.execute(auswahl))
+    gefunden = list(session.execute(auswahl))
+    zinsen = {z.id for z, _, _, ist_zins in gefunden if ist_zins}
+    zeilen = [(z, eigentuemer, w) for z, eigentuemer, w, _ in gefunden]
     if suche := " ".join((filter_.suche or "").split()).casefold():
         zeilen = [zeile for zeile in zeilen if _trifft(bund, zeile[0], suche)]
     kursbuch = _kursbuch(session, person, ((z, w) for z, _, w in zeilen))
@@ -639,7 +661,9 @@ def umsatzliste(
             )
         ),
     )
-    ausschnitt = zeilen[(seite - 1) * SEITE : seite * SEITE]
+    eintraege = _eintraege(zeilen, zinsen)
+    gezeigt = eintraege[(seite - 1) * SEITE : seite * SEITE]
+    ausschnitt = [zeile for eintrag in gezeigt for zeile in eintrag]
     return Umsatzliste(
         umsaetze=_mit_kategorien(
             session,
@@ -663,13 +687,43 @@ def umsatzliste(
                 ],
             ),
         ),
+        zinsmonate=tuple(
+            Zinsmonat(
+                umsatz_ids=tuple(z.id for z, _, _ in eintrag),
+                betrag=sum((z.betrag for z, _, _ in eintrag), Decimal(0)),
+                gebuehren=sum((z.gebuehr or Decimal(0) for z, _, _ in eintrag), Decimal(0)),
+            )
+            for eintrag in gezeigt
+            if len(eintrag) > 1
+        ),
         anzahl=len(zeilen),
+        eintraege=len(eintraege),
         waehrung=summen.waehrung,
         eingaenge=summen.eingaenge,
         ausgaenge=summen.ausgaenge,
         umgerechnet=summen.umgerechnet,
         ohne_kurs=summen.ohne_kurs,
     )
+
+
+_Zeile = tuple[UmsatzZeile, uuid.UUID, str]
+
+
+def _eintraege(zeilen: Sequence[_Zeile], zinsen: Collection[uuid.UUID]) -> list[list[_Zeile]]:
+    """Zeilen der Liste: jeder Umsatz für sich, nur die Zinsen eines Geldmarktfonds je Monat
+    zusammen, an der Stelle des jüngsten (Kap. 5.11, E-84). Eine Seite zerreißt keinen Monat."""
+    ergebnis: list[list[_Zeile]] = []
+    monate: dict[tuple[uuid.UUID, date], list[_Zeile]] = {}
+    for zeile in zeilen:
+        umsatz = zeile[0]
+        monat = (umsatz.bankkonto_id, umsatz.buchungstag.replace(day=1))
+        if umsatz.id in zinsen and monat in monate:
+            monate[monat].append(zeile)
+            continue
+        ergebnis.append([zeile])
+        if umsatz.id in zinsen:
+            monate[monat] = ergebnis[-1]
+    return ergebnis
 
 
 def _kursbuch(
@@ -856,4 +910,5 @@ def umsatzdaten(
         eigen=eigen,
         begonnen_am=zeile.begonnen_am,
         gebuehr=zeile.gebuehr,
+        vor_gebuehr=None if zeile.gebuehr is None else zeile.betrag + zeile.gebuehr,
     )

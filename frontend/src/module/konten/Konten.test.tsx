@@ -44,6 +44,64 @@ describe("Konten", () => {
     expect(await barrieren(container)).toEqual([]);
   });
 
+  it("zeigt am Geldmarktfonds die Entwicklung im gewählten Zeitraum", async () => {
+    const fonds = { ...GIRO, art: "geldmarktfonds", name: "Geldmarkt USD", iban: null, waehrung: "USD" };
+    const pfad = `${LISTE}/${GIRO.id}/entwicklung`;
+    const werte = {
+      von: "2026-01-01",
+      bestand: "0.00",
+      eingezahlt: "100.00",
+      ausgezahlt: "40.02",
+      zinsen: "0.0736",
+      gebuehren: "0.0036",
+      wechselkurs: "-1.25",
+      kurs_fehlt_am: null,
+    };
+    const antworten: Record<string, unknown> = { [LISTE]: [fonds], [pfad]: werte };
+    const attrappe = bildeApiNach(antworten);
+    const { container } = render(<Konten />);
+    const bereich = await screen.findByRole("region", { name: "Entwicklung von Geldmarkt USD" });
+    const zeile = async (name: string) =>
+      (await within(bereich).findByText(name)).nextSibling!.textContent;
+    expect(await zeile("Eingezahlt")).toBe("100,00\u00a0USD");
+    expect(await zeile("Ausgezahlt")).toBe("40,02\u00a0USD");
+    expect(await zeile("Zinsen")).toBe("0,0736\u00a0USD");
+    expect(await zeile("Gebühren")).toBe("0,0036\u00a0USD");
+    expect(await zeile("Wechselkurs")).toBe("−1,25\u00a0€");
+    expect(within(bereich).queryByText(/^Bestand am/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Töpfe: Geldmarkt USD" })).toBeNull();
+    expect(await barrieren(container)).toEqual([]);
+    antworten[pfad] = { ...werte, bestand: "20.00", wechselkurs: null, kurs_fehlt_am: "2026-03-04" };
+    fireEvent.change(within(bereich).getByLabelText("Zeitraum"), {
+      target: { value: "zwoelf_monate" },
+    });
+    expect(await zeile("Bestand am 01.01.2026")).toBe("20,00\u00a0USD");
+    expect(await zeile("Wechselkurs")).toBe("Kurs fehlt");
+    expect(within(bereich).getByText(/Für den 04\.03\.2026 gibt es keinen Wechselkurs/)).toBeTruthy();
+    const anfrage = gesendet(attrappe, "POST").at(-1)!;
+    expect(await anfrage.json()).toEqual({ zeitraum: "zwoelf_monate" });
+  });
+
+  it("nennt am Geldmarktfonds in Euro keinen Wechselkurs", async () => {
+    const pfad = `${LISTE}/${GIRO.id}/entwicklung`;
+    bildeApiNach({
+      [LISTE]: [{ ...GIRO, art: "geldmarktfonds" }],
+      [pfad]: {
+        von: null,
+        bestand: "0.00",
+        eingezahlt: "5.00",
+        ausgezahlt: "0.00",
+        zinsen: "0.00",
+        gebuehren: "0.00",
+        wechselkurs: null,
+        kurs_fehlt_am: null,
+      },
+    });
+    render(<Konten />);
+    expect(await screen.findByText("Eingezahlt")).toBeTruthy();
+    expect(screen.queryByText("Wechselkurs")).toBeNull();
+  });
+
   it("legt ein Konto mit dem Stand von heute an, nicht sichtbar für andere", async () => {
     const attrappe = bildeApiNach({ [LISTE]: [] });
     render(<Konten />);

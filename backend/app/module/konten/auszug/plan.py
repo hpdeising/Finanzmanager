@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.kern.import_ import Dateisalden, iban_normiert
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.texte import lies_texte
-from app.kern.zeit import heute
+from app.kern.zeit import heute, zukunftsmeldung
 from app.module.konten.auszug import umbuchung
 from app.module.konten.auszug.abgleich import Freier, Gesucht, gleiche_ab, vergleichbar
 from app.module.konten.auszug.datei import (
@@ -38,12 +38,16 @@ from app.module.konten.auszug.erkennung import (
     Entscheidung,
     Erkannt,
     Erkennung,
+    GenannterStand,
     Kontenbestand,
     Wahl,
     Weg,
     erkenne,
+    ist_fondskonto,
     lade_bestand,
 )
+from app.module.konten.auszug.fonds import Fondslage, lies_lage
+from app.module.konten.auszug.geldmarkt import als_auszug
 from app.module.konten.auszug.rechnung import (
     Abweichung,
     Antwort,
@@ -92,6 +96,7 @@ from app.module.konten.hinweise import (
     Vorschlag,
     fasse_zusammen,
     ist_frage,
+    nennt_geldmarkt,
     ohne_andere_seite,
 )
 from app.module.konten.kategorien import gebuehrenkategorie, ohne_kategorie
@@ -150,6 +155,12 @@ class Kontoplan:
     toepfe: tuple[Topfstand, ...]
     frage: Tagesfrage | None
     abweichung: Abweichung | None
+    fondstage: tuple[date, ...] = ()
+    """Tage aller Zeilen eines Geldmarktfonds, auch derer ohne Umsatz (E-84)."""
+    anfang_fehlt: bool = False
+    """Die Datei verkauft mehr Anteile, als bekannt sind, und es gibt keinen bekannten Stand."""
+    wiederanlagen_storniert: int = 0
+    """Käufe aus einem früheren Auszug, die sich jetzt als Wiederanlage herausstellen."""
 
     @property
     def nicht_zugeordnet(self) -> Decimal:
@@ -170,7 +181,7 @@ class Kontoplan:
 
     @property
     def zeitraum(self) -> tuple[date, date]:
-        tage = [z.tag for z in self.zeilen]
+        tage = [*(z.tag for z in self.zeilen), *self.fondstage]
         return min(tage), max(tage)
 
 
@@ -195,12 +206,18 @@ class Plan:
     """Ohne die ausgelassenen."""
     paare: tuple[Paar, ...]
     gegenseiten: Gegenseitenplan
+    datei: Auszugsdatei = field(repr=False)
+    """Bei einem Geldmarktfonds hängt von früheren Auszügen ab, welche Zeilen Umsätze sind."""
+    fonds: Fondslage | None = None
 
     @property
     def geaendert(self) -> bool:
         """Ob überhaupt etwas gespeichert würde, außer einem bekannten Stand."""
-        return bool(self.paare) or any(
-            k.anzahl(Art.NEU, Art.NACHTRAG, Art.UMZUG) for k in self.konten
+        fonds = self.fonds
+        return (
+            bool(self.paare)
+            or any(k.anzahl(Art.NEU, Art.NACHTRAG, Art.UMZUG) for k in self.konten)
+            or (fonds is not None and bool(fonds.zu_merken or fonds.zu_stornieren))
         )
 
 
@@ -210,8 +227,16 @@ def plane(session: Session, person: Person, bund: Schluesselbund, auszug: Auszug
     NichtMoeglichError: wenn ein Konto geschlossen ist.
     EingabeUngueltigError: ohne Umsätze, bei zu vielen, oder wenn eine Entscheidung nicht passt.
     """
+    lage: Fondslage | None = None
+    if auszug.datei.fonds is not None:
+        lage = lies_lage(session, person, bund, auszug.datei.fonds)
+        auszug = replace(auszug, datei=als_auszug(auszug.datei.fonds, lage.bekannte))
     datei = auszug.datei
-    if not datei.zeilen:
+    if datei.fonds is not None and not datei.fonds.zeilen and datei.fehler:
+        erster = datei.fehler[0]
+        msg = f"Keine Zeile der Datei lässt sich einlesen. Zeile {erster.nummer}: {erster.fehler}"
+        raise EingabeUngueltigError(msg)
+    if not datei.zeilen and (datei.fonds is None or not datei.fonds.zeilen):
         msg = "Die Datei enthält keine Umsätze. Wähle beim Export einen längeren Zeitraum."
         raise EingabeUngueltigError(msg)
     if len(datei.zeilen) > HOECHSTENS_ZEILEN:
@@ -222,10 +247,16 @@ def plane(session: Session, person: Person, bund: Schluesselbund, auszug: Auszug
         raise EingabeUngueltigError(msg)
     ziel = _ziel(session, person, auszug.konto_id)
     bestand = lade_bestand(session, person, bund)
+    vorschlag = None if datei.fonds is None else _fondskonto(session, person, bund, bestand, datei)
     erkennung = erkenne(
-        session, bestand=bestand, datei=datei, ziel=ziel, entscheidungen=auszug.entscheidungen
+        session,
+        bestand=bestand,
+        datei=datei,
+        ziel=ziel,
+        entscheidungen=auszug.entscheidungen,
+        vorschlag=vorschlag,
     )
-    planung = _Planung(session, person, bund, auszug, bestand, erkennung)
+    planung = _Planung(session, person, bund, auszug, bestand, erkennung, lage)
     return planung.plane()
 
 
@@ -240,6 +271,32 @@ def _ziel(session: Session, person: Person, konto_id: uuid.UUID | None) -> Bankk
     return ziel
 
 
+def _fondskonto(
+    session: Session,
+    person: Person,
+    bund: Schluesselbund,
+    bestand: Kontenbestand,
+    datei: Auszugsdatei,
+) -> uuid.UUID | None:
+    """Das einzige schon angelegte Konto, das dieser Geldmarktfonds sein kann: Es heißt so, oder
+    eine Antwort zu einem festen Text der Bank nennt es (Kap. 8, E-84)."""
+    genannt = {
+        a.bankkonto_id
+        for kennung, a in lade_antworten(session, person, bund).items()
+        if a.bankkonto_id is not None and nennt_geldmarkt(kennung)
+    }
+    [fonds] = datei.konten
+    passende = [
+        k.id
+        for k in bestand.konten.values()
+        if ist_fondskonto(bestand, k, fonds)
+        and k.geschlossen_am is None
+        and k.id not in bestand.gemerkt.values()
+        and (k.id in genannt or "geldmarkt" in bestand.namen.get(k.id, "").casefold())
+    ]
+    return passende[0] if len(passende) == 1 else None
+
+
 class _Planung:
     """Hält, was alle Schritte brauchen; ``plane`` geht sie der Reihe nach durch."""
 
@@ -251,6 +308,7 @@ class _Planung:
         auszug: Auszug,
         bestand: Kontenbestand,
         erkennung: Erkennung,
+        lage: Fondslage | None,
     ) -> None:
         self._session = session
         self._person = person
@@ -259,6 +317,7 @@ class _Planung:
         self._datei = auszug.datei
         self._bestand = bestand
         self._erkennung = erkennung
+        self._lage = lage
         self._wahlen = tuple(self._mit_konten(w) for w in auszug.gegenseiten)
         self._tage = [t for z in self._datei.zeilen for t in _tage(z)]
         self._gespeichert: dict[uuid.UUID, list[Bestandsumsatz]] = {}
@@ -277,8 +336,14 @@ class _Planung:
             for z in liste
             if z.bestand is not None and _bucht_um(z)
         }
+        if self._lage is not None:
+            bewegt |= set(self._lage.zu_stornieren)
         plaene = tuple(self._plane_konto(k, zeilen[k.nummer], bewegt) for k in konten)
         self._pruefe_toepfe(plaene)
+        if self._lage is not None:
+            # Die Bank bündelt Bewegungen des Giros zu einer Order; Paare wären geraten (E-84).
+            keine = Gegenseitenplan((), (), {}, ())
+            return Plan(self._erkennung, plaene, (), keine, self._datei, self._lage)
         seiten = self._seiten(plaene)
         paare = tuple(self._paare(plaene, seiten))
         antworten = lade_antworten(self._session, self._person, self._bund)
@@ -294,7 +359,7 @@ class _Planung:
         gegenseiten = self._gegenseitenplan(plaene, paare, funde, geber, antworten, bekannt)
         if self._wahlen:
             paare += self._paare_mit_ziel(plaene, seiten, paare, funde, bekannt | self._ziele())
-        return Plan(self._erkennung, plaene, paare, gegenseiten)
+        return Plan(self._erkennung, plaene, paare, gegenseiten, self._datei)
 
     def _zeilen(self, konto: Erkannt) -> list[Planzeile]:
         """Alle Zeilen des Kontos als neu, je in ihrem Topf, wenn die Datei ihn nennt."""
@@ -328,7 +393,15 @@ class _Planung:
             }
             liste = zeilen[konto.nummer]
             for platz, z in enumerate(liste):
-                umsatz = bekannte.get(z.zeile.angaben.merkmal or "")
+                merkmal = z.zeile.angaben.merkmal or ""
+                umsatz = bekannte.get(merkmal)
+                if (
+                    umsatz is not None
+                    and umsatz.stand is Umsatzstand.STORNIERT
+                    and self._lage is not None
+                    and merkmal in self._lage.wieder_da
+                ):
+                    continue
                 if umsatz is None:
                     gesucht.append((liste, platz, konto))
                 elif umsatz.stand is Umsatzstand.STORNIERT:
@@ -522,7 +595,9 @@ class _Planung:
         zeilen = self._mit_dubletten(vorhanden, zeilen)
         salden = self._datei.salden.get(konto.kennung, Dateisalden())
         entscheidung = self._auszug.entscheidungen.get(konto.nummer, KEINE)
-        fixpunkt, ersetzt = self._fixpunkt(vorhanden, salden, entscheidung, zeilen, gespeichert)
+        fixpunkt, ersetzt = self._fixpunkt(
+            vorhanden, salden, entscheidung, zeilen, gespeichert, konto.waehrung
+        )
         # Was außer den neuen Zeilen zählt: das Gespeicherte, umgezogen, wohin der Plan es stellt.
         bleibt = [
             Tagesbetrag(u.tag, u.betrag, u.nach_stand and not ersetzt)
@@ -536,7 +611,8 @@ class _Planung:
         if (
             vorhanden is not None
             and not ersetzt
-            and not self._datei.mit_vorlage
+            # Eine Vorlage mit Kontostand setzt den bekannten Stand selbst.
+            and not (self._datei.mit_vorlage and salden.schlusssaldo is not None)
             and fixpunkt is not None
             and fixpunkt.offen
         ):
@@ -574,6 +650,13 @@ class _Planung:
             toepfe=self._topfstaende(toepfe, zeilen, gespeichert, bewegt),
             frage=frage,
             abweichung=rechnung.vergleiche(zeilen, salden),
+            fondstage=(
+                ()
+                if self._datei.fonds is None
+                else tuple(e.tag for e in self._datei.fonds.ereignisse)
+            ),
+            anfang_fehlt=self._lage is not None and self._lage.anfang_fehlt and fixpunkt is None,
+            wiederanlagen_storniert=0 if self._lage is None else len(self._lage.zu_stornieren),
         )
 
     def _fixpunkt(
@@ -583,9 +666,12 @@ class _Planung:
         entscheidung: Entscheidung,
         zeilen: Sequence[Planzeile],
         gespeichert: Sequence[Bestandsumsatz],
+        waehrung: str,
     ) -> tuple[Fixpunkt | None, bool]:
         """Bekannter Stand nach dem Einlesen und ob er aus der Datei kommt."""
         bisher = None if konto is None else fixpunkt_von(konto)
+        if entscheidung.bekannter_stand is not None:
+            return self._genannter_stand(entscheidung.bekannter_stand, waehrung), True
         schluss = salden.schlusssaldo
         if schluss is None:
             if entscheidung.stand_uebernehmen:
@@ -609,6 +695,16 @@ class _Planung:
             if fehlt and not setzt_fort:
                 return bisher, False
         return neu, True
+
+    def _genannter_stand(self, genannt: GenannterStand, waehrung: str) -> Fixpunkt:
+        """Stand, den die Person zu einem Geldmarktfonds nennt; die Datei hat keinen (E-84)."""
+        if self._lage is None:
+            msg = "Den Kontostand gibst du hier nur bei einem Geldmarktfonds an."
+            raise EingabeUngueltigError(msg)
+        if genannt.tag > heute():
+            raise EingabeUngueltigError(zukunftsmeldung("Der Tag des Stands"))
+        geprueft_betrag(genannt.betrag, waehrung)
+        return Fixpunkt(genannt.tag, genannt.betrag, genannt.tag >= heute())
 
     def _mit_dubletten(self, konto: Bankkonto | None, zeilen: list[Planzeile]) -> list[Planzeile]:
         """Neue Zeilen, denen ein Umsatz des Kontos gleicht. Zeilen einer Vorlage unterscheidet ihr

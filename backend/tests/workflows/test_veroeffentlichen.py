@@ -769,8 +769,8 @@ def test_text_der_vierzehnten_vorabversion() -> None:
     assert "Änderst du nur die Kennung, bleiben die schon abgerufenen Kurse stehen" in kurse
     assert "**Deine Daten, Konten und Einstellungen bleiben unverändert.**" in update
     assert "Es gibt keine neue Migration" in update
-    versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
-    assert [v.name for v in versionen if v.name[:4] > "0062"] == []
+    # Die Fassung endet wie v0.1.0a13 bei 0062; spätere Migrationen gehören in den nächsten Text.
+    assert not re.search(r"(?m)^- \d{4}: ", update)
     assert "Docker Engine 25 und Docker Compose 2.24" in update
     assert "finanzmanager-v0.1.0a14.tar.gz" in installation
     assert "0.1.0a13" not in installation

@@ -22,6 +22,8 @@ from app.module.konten.api.schemas import (
     BankkontoEingabe,
     BudgetEingabe,
     Dublettenentscheidung,
+    EntwicklungAusgabe,
+    EntwicklungEingabe,
     GegenumsatzAusgabe,
     GemeinsameKategorie,
     KategorieAenderung,
@@ -48,8 +50,10 @@ from app.module.konten.api.schemas import (
     VerknuepfungEingabe,
     Vorschlagssuche,
     ZahlungsvorschlagAusgabe,
+    ZinsmonatAusgabe,
     ZuordnungsvorschlaegeAusgabe,
 )
+from app.module.konten.entwicklung import entwicklung
 from app.module.konten.gegenseiten import ordne_neue_ein
 from app.module.konten.kategorien import (
     Kategorieteil,
@@ -165,6 +169,24 @@ def _umsatzangaben(eingabe: UmsatzEingabe) -> Umsatzangaben:
     return Umsatzangaben(**angaben)
 
 
+@router.post("/bankkonten/{konto_id}/entwicklung")
+def lies_entwicklung(
+    konto_id: uuid.UUID, eingabe: EntwicklungEingabe, blick: BlickAbh
+) -> EntwicklungAusgabe:
+    """Ein- und Auszahlungen, Zinsen und Gebühren eines Geldmarktfonds und bei fremder Währung der
+    Einfluss des Wechselkurses; gespeichert wird nichts."""
+    with fachfehler():
+        return EntwicklungAusgabe.model_validate(
+            entwicklung(
+                blick.session,
+                person=blick.person,
+                konto_id=konto_id,
+                zeitraum=eingabe.zeitraum,
+                stichtag=heute(),
+            )
+        )
+
+
 @router.post("/umsaetze/suche")
 def liste_umsaetze(eingabe: Umsatzsuche, blick: BlickAbh) -> UmsatzlisteAusgabe:
     """Umsätze aller sichtbaren Konten, der jüngste zuerst, ohne stornierte und Dubletten."""
@@ -187,7 +209,9 @@ def liste_umsaetze(eingabe: Umsatzsuche, blick: BlickAbh) -> UmsatzlisteAusgabe:
     )
     return UmsatzlisteAusgabe(
         umsaetze=_ausgabe(blick, liste.umsaetze),
+        zinsmonate=[ZinsmonatAusgabe(**asdict(z)) for z in liste.zinsmonate],
         anzahl=liste.anzahl,
+        eintraege=liste.eintraege,
         je_seite=SEITE,
         waehrung=liste.waehrung,
         eingaenge=liste.eingaenge,

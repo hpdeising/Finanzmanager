@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
+from typing import Final
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -60,6 +61,14 @@ class Weg(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class GenannterStand:
+    """Kontostand am Ende eines Tages, wie ihn die Person bei der Bank sieht."""
+
+    tag: date
+    betrag: Decimal = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class Entscheidung:
     """Angaben der Person zu einem Konto oder Topf der Datei, nach seiner Nummer."""
 
@@ -76,6 +85,8 @@ class Entscheidung:
     """Antwort zum Tag des bekannten Stands (Kap. 5.8, Nummer 6)."""
     stand_uebernehmen: bool = False
     """Schlusssaldo der Datei als bekannten Stand eintragen."""
+    bekannter_stand: GenannterStand | None = None
+    """Nur bei einem Geldmarktfonds: Sein Auszug nennt keinen Kontostand (E-84)."""
 
 
 KEINE = Entscheidung()
@@ -185,16 +196,26 @@ def erkenne(
     datei: Auszugsdatei,
     ziel: Bankkonto | None,
     entscheidungen: Mapping[int, Entscheidung],
+    vorschlag: uuid.UUID | None = None,
 ) -> Erkennung:
     """Konten und Töpfe der Datei, durchgezählt nach ihrem ersten Auftreten: erst die Konten.
+    ``vorschlag`` ist ein vorhandenes Konto für einen neuen Geldmarktfonds.
 
     Raises:
         UnbekanntError: wenn eine Entscheidung ein Konto nennt, das der Person nicht gehört.
         EingabeUngueltigError: wenn eine Entscheidung nicht passt.
     """
-    konten = list(dict.fromkeys(z.konto.ohne_topf for z in datei.zeilen))
+    konten = list(datei.konten)
     toepfe = list(dict.fromkeys(z.konto for z in datei.zeilen if z.konto.topf is not None))
-    gefunden = _finde_konten(session, bestand, datei, konten, ziel, entscheidungen)
+    gefunden = (
+        _finde_konten(session, bestand, datei, konten, ziel, entscheidungen)
+        if datei.fonds_kennung is None
+        else {
+            datei.fonds_kennung: _finde_fonds(
+                bestand, datei.fonds_kennung, ziel, entscheidungen.get(1, KEINE), vorschlag
+            )
+        }
+    )
     erkannte = _benenne(bestand, konten, gefunden, ziel, entscheidungen)
     _pruefe_doppelte(erkannte)
     je_kennung = {k.kennung: k for k in erkannte}
@@ -277,6 +298,70 @@ def _finde_konten(
     if ziel is not None and ziel.id not in belegt and (rest := passende()) and datei.mit_vorlage:
         fund[rest[0]] = (Weg.VORSCHLAG, ziel.id)
     return fund
+
+
+FONDSKONTEN: Final = (Kontotyp.SPAREN, Kontotyp.GELDMARKTFONDS)
+
+
+def ist_fondskonto(bestand: Kontenbestand, konto: Bankkonto, kennung: Kontokennung) -> bool:
+    """Ob ein Geldmarktfonds dieses Konto sein kann (Kap. 8, E-84): eine Geldanlage in seiner
+    Währung, ohne Töpfe und nicht schon das Konto eines anderen Fonds."""
+    andere = (
+        Kontokennung.aus_text(text)
+        for text, konto_id in bestand.gemerkt.items()
+        if konto_id == konto.id
+    )
+    return (
+        konto.art in FONDSKONTEN
+        and not konto.topf
+        and konto.waehrung == kennung.waehrung
+        and not bestand.toepfe_von(konto.id)
+        and all(k == kennung or k.vorlage != kennung.vorlage for k in andere)
+    )
+
+
+def _finde_fonds(
+    bestand: Kontenbestand,
+    kennung: Kontokennung,
+    ziel: Bankkonto | None,
+    entscheidung: Entscheidung,
+    vorschlag: uuid.UUID | None,
+) -> _Fund:
+    if entscheidung.wahl is Wahl.VORHANDEN:
+        konto = _gewaehlt(bestand, entscheidung.konto_id)
+        if not ist_fondskonto(bestand, konto, kennung):
+            msg = (
+                "In dieses Konto passt der Geldmarktfonds nicht. Wähle ein Konto der Art"
+                " „Geldmarktfonds“ oder „Tagesgeld oder Sparen“ in derselben Währung, in das du"
+                " keinen anderen Fonds einliest, oder lege ein neues an."
+            )
+            raise EingabeUngueltigError(msg)
+        return Weg.PERSON, konto.id
+    if entscheidung.wahl is Wahl.AUSLASSEN:
+        return Weg.PERSON, None
+    if entscheidung.wahl is Wahl.ZUSAMMEN:
+        msg = "Zusammenlegen lassen sich nur Töpfe desselben Kontos."
+        raise EingabeUngueltigError(msg)
+    if entscheidung.wahl is Wahl.NEU:
+        return None
+    bekannt = _bekanntes(bestand, kennung)
+    if bekannt is not None:
+        return bekannt
+    if ziel is not None and ist_fondskonto(bestand, ziel, kennung):
+        return Weg.VORSCHLAG, ziel.id
+    return None if vorschlag is None else (Weg.VORSCHLAG, vorschlag)
+
+
+def _hauptkonto_der_bank(bestand: Kontenbestand, kennung: Kontokennung) -> uuid.UUID | None:
+    """Das einzige offene Hauptkonto, in das die Person schon Auszüge derselben Bank einliest."""
+    bank = next((v.bank for n, v in VORLAGEN.items() if n.value == kennung.vorlage), None)
+    haupt = {
+        bestand.konten[konto_id].hauptkonto_id or konto_id
+        for konto_id, vorlagen in bestand.vorlagen_je_konto().items()
+        if any(VORLAGEN[v].bank == bank for v in vorlagen)
+    }
+    offene = [k for k in haupt if bestand.konten[k].geschlossen_am is None]
+    return offene[0] if len(offene) == 1 else None
 
 
 def _neben(
@@ -394,6 +479,8 @@ def _benenne(
         hauptkonto = erstes.hauptkonto_id or erstes.id
         if bestand.konten[hauptkonto].geschlossen_am is not None:
             hauptkonto = None
+    elif len(konten) == 1 and _kontoart(konten[0]) is Kontotyp.GELDMARKTFONDS:
+        hauptkonto = _hauptkonto_der_bank(bestand, konten[0])
     ergebnis: list[Erkannt] = []
     for nummer, kennung in enumerate(konten, start=1):
         entscheidung = entscheidungen.get(nummer, KEINE)
@@ -433,7 +520,12 @@ def _benenne(
                 wahl=Wahl.VORHANDEN,
                 ort=vorhanden,
                 name=bestand.namen.get(vorhanden, "Nicht lesbar"),
-                art=Kontotyp(bestand.konten[vorhanden].art),
+                art=(
+                    # Mit dem Auszug eines Geldmarktfonds wird das Konto einer (E-84).
+                    erkannt.art
+                    if erkannt.art is Kontotyp.GELDMARKTFONDS
+                    else Kontotyp(bestand.konten[vorhanden].art)
+                ),
             )
         ergebnis.append(erkannt)
     return ergebnis

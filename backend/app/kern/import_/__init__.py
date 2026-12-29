@@ -54,6 +54,7 @@ from app.kern.import_.tabelle import (
     lies_tabelle,
     oeffne,
     pruefe_schreibweise,
+    ueberschriften,
 )
 from app.kern.import_.umsatz import (
     WERTSTELLUNG_VORGABE,
@@ -140,5 +141,6 @@ __all__ = [
     "sichtbare_zeile",
     "sichtbarer_lauf",
     "speichere_profil",
+    "ueberschriften",
     "wertstellung",
 ]

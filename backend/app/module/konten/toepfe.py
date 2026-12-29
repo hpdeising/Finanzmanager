@@ -32,6 +32,7 @@ from app.module.konten.db import (
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.konten.kategorien import sperre_eigene_konten
 from app.module.konten.konten import (
+    OHNE_TOEPFE,
     Kontoangaben,
     eigenes_konto,
     geprueft_betrag,
@@ -334,8 +335,11 @@ def schlage_aufteilung_vor(
 
 def _pruefe_aufteilbar(konto: Bankkonto) -> None:
     pruefe_offen(konto)
-    if konto.topf or konto.art == Kontotyp.KREDITKARTE:
-        msg = "Töpfe gibt es nur unter einem Konto, nicht unter einem Topf oder einer Kreditkarte."
+    if konto.topf or konto.art in OHNE_TOEPFE:
+        msg = (
+            "Töpfe gibt es nur unter einem Konto, nicht unter einem Topf, einer Kreditkarte oder"
+            " einem Geldmarktfonds."
+        )
         raise NichtMoeglichError(msg)
 
 

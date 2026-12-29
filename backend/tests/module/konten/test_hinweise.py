@@ -44,8 +44,9 @@ def finde(text: str | None, waehrung: str = "EUR", **angaben: str) -> Hinweis | 
 @pytest.mark.parametrize(
     ("rest", "art", "waehrung", "name"),
     [
-        ("USD Geldmarktinvest", Kontotyp.SPAREN, "USD", "Revolut Geldmarkt USD"),
-        ("EUR geldmarktinvest", Kontotyp.SPAREN, "EUR", "Revolut Geldmarkt"),
+        ("USD Geldmarktinvest", Kontotyp.GELDMARKTFONDS, "USD", "Revolut Geldmarkt USD"),
+        ("EUR geldmarktinvest", Kontotyp.GELDMARKTFONDS, "EUR", "Revolut Geldmarkt"),
+        ("Flexible Geldmarktfonds", Kontotyp.GELDMARKTFONDS, "EUR", "Revolut Geldmarktfonds"),
         ("Anlagekonto", Kontotyp.SPAREN, "EUR", "Revolut Anlagekonto"),
         ("Robo portfolio", Kontotyp.SPAREN, "EUR", "Revolut Robo-Portfolio"),
         ("USD Personal", Kontotyp.GIRO, "USD", "Revolut Giro USD"),

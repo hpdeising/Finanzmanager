@@ -143,6 +143,12 @@ function Angaben({ umsatz: u, konten }: { umsatz: Umsatz; konten: Konto[] }) {
     ],
     ["Konto", kontotitel(konten, u.bankkonto_id)],
     [
+      "Zinsen vor Gebühren",
+      u.vor_gebuehr &&
+        konten.find((k) => k.id === u.bankkonto_id)?.art === "geldmarktfonds" &&
+        formatiereBetrag(u.vor_gebuehr, u.waehrung),
+    ],
+    [
       "Gebühr",
       u.gebuehr && `${formatiereBetrag(u.gebuehr, u.waehrung)}, im Betrag schon abgezogen`,
     ],

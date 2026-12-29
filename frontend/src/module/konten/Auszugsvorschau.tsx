@@ -28,6 +28,8 @@ const UEBERGANGEN: Record<Schemas["Auslassungsgrund"], string> = {
   ohne_betrag: "ohne Betrag",
   unbekanntes_produkt: "mit unbekanntem Produkt",
   unbekannter_status: "mit unbekanntem Status",
+  unbekannter_text: "mit unbekanntem Text",
+  wiederanlage: "mit wieder angelegtem Ertrag, der im Stand schon enthalten ist",
 };
 
 function Uebergangen({ v }: { v: Vorschau }) {
@@ -151,7 +153,9 @@ export function Auszugsvorschau({
   melde: (fehler: string) => void;
 }) {
   const plaene = v.konten.flatMap((k) => k.plan ?? []);
-  const nichts = plaene.every((p) => p.neu === 0 && p.nachgetragen === 0);
+  const nichts = plaene.every(
+    (p) => p.neu === 0 && p.nachgetragen === 0 && p.wiederanlagen_storniert === 0,
+  );
   const storniert = plaene.reduce((n, p) => n + p.storniert, 0);
   const entsteht = neues(v, entschieden);
   const verbindet = verbunden(v);
