@@ -65,6 +65,12 @@ function viele(anzahl: number) {
   };
 }
 
+/** Der feste Verweis neben der Überschrift, nicht der im Hinweis darunter. */
+const verweisZumAbruf = () =>
+  within(screen.getByRole("heading", { name: "Wertpapiere" }).parentElement!)
+    .getByRole("link", { name: "Kursabruf" })
+    .getAttribute("href");
+
 const kennzahl = (titel: string) => screen.getByText(titel, { selector: "dt" }).parentElement!;
 const tabelle = (name: string) => screen.getByRole("table", { name });
 const namen = (name: string) =>
@@ -297,13 +303,22 @@ describe("Bestand", () => {
     expect(screen.getByText(/Geschlossen am 01.06.2025/)).toBeTruthy();
     expect(kennzahl("Kurswert").textContent).toContain("0,00\u00a0€");
     expect(screen.getByText(/^Kein Bestand an diesem Tag/)).toBeTruthy();
+    expect(verweisZumAbruf()).toBe("#/depot/kursabruf");
+  });
+
+  it("führt immer zum Kursabruf, ohne dass etwas fehlt", async () => {
+    const { container } = await zeige("bestand", mitWerten({ aeltere_kurse_fehlen: false }));
+    expect(verweisZumAbruf()).toBe("#/depot/kursabruf");
+    expect(await barrieren(container)).toEqual([]);
   });
 
   it("führt bei vielen fehlenden Kursen zum Nachladen", async () => {
     await zeige("bestand", mitWerten({ aeltere_kurse_fehlen: true }));
-    expect(screen.getByRole("link", { name: "Kursabruf" }).getAttribute("href")).toBe(
+    const hinweis = screen.getByText(/^Vielen Wertpapieren fehlen ältere Kurse/);
+    expect(within(hinweis).getByRole("link", { name: "Kursabruf" }).getAttribute("href")).toBe(
       "#/depot/kursabruf",
     );
+    expect(verweisZumAbruf()).toBe("#/depot/kursabruf");
   });
 });
 
