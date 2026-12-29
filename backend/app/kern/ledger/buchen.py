@@ -16,8 +16,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Final
 
 from sqlalchemy import select
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
 from app.kern.geld import EURO, ist_waehrung, speicherbar
@@ -46,6 +48,9 @@ from app.kern.ledger.sperre import sperrdaten, uebersetze_sperrfehler
 from app.kern.zeit import datum_text
 
 _NAME = re.compile(NAMENSMUSTER)
+
+VIELE_BUCHUNGEN: Final = 100
+"""Ab so vielen Buchungen auf einmal plant die Datenbank ihre Prüfungen neu, siehe ``_schreibe``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -370,7 +375,17 @@ def _pruefe_sperre(
 def _schreibe(
     session: Session, buchungen: Sequence[tuple[Buchung, Sequence[PostingEingabe]]]
 ) -> list[Buchung]:
+    """Erst alle Buchungen, dann alle Postings.
+
+    PostgreSQL merkt sich je Verbindung, wie es die Abfragen in den Triggern und
+    Fremdschlüsselprüfungen ausführt. Stammt so ein Plan aus der Zeit einer kleinen Tabelle, liest
+    er sie ganz. Er bliebe bis zum Commit gültig, und jede Zeile eines großen Imports läse alle
+    anderen. ``DISCARD PLANS`` verwirft nur diese Pläne: Jede Prüfung läuft weiter, und bei wenigen
+    Buchungen lohnt das neue Planen nicht.
+    """
     with uebersetze_sperrfehler():
+        if len(buchungen) >= VIELE_BUCHUNGEN:
+            session.execute(sql_text("DISCARD PLANS"))
         session.add_all(buchung for buchung, _ in buchungen)
         session.flush()
         session.add_all(

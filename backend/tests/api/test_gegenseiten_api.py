@@ -1102,8 +1102,8 @@ def test_fuenfundzwanzigtausend_umsaetze(client: TestClient) -> None:
     assert nimm_zurueck(client, ergebnis["id"])["umsaetze"] == ergebnis["eingeordnet"]
     gemessen("rueckgaengig", start)
     logging.getLogger(__name__).info("Eigene Konten als Gegenseite: %s", dauer)
-    # Das Buchen selbst dauert länger, wenn die Datenbank noch mit der Statistik kleiner Tabellen
-    # plant; das hängt daran, was vorher lief, und nicht an den Gegenseiten.
+    # Ob das Buchen mit der Menge zu langsam wird, prüft tests/kern/ledger/test_abfrageplaene.py
+    # ohne Uhr; diese Grenzen fangen nur grobe Ausreißer ab.
     grenzen = {"vorschau": 30, "zweite_vorschau": 30, "einlesen": 120}
     zu_langsam = {w: s for w, s in dauer.items() if s >= grenzen.get(w, 15)}
     assert not zu_langsam
