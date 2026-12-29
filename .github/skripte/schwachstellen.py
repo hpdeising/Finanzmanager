@@ -288,14 +288,21 @@ def _fundtabelle(funde: Iterable[Fund]) -> str:
     return tabelle((*SPALTEN, "Gefunden in"), zeilen, GRENZE_ZUSAMMENFASSUNG)
 
 
+def _je_bestandteil(ergebnis: Ergebnis, geprueft: Sequence[tuple[str, int]]) -> list[str]:
+    """Was geprüft wurde und wie viele Funde je Bestandteil das Release verhindern."""
+    return [
+        f"{ort}: {zahl} Pakete, {sum(ort in f.orte for f in ergebnis.verhindernd)} Funde „hoch“ "
+        "oder „kritisch“ mit korrigierter Fassung"
+        for ort, zahl in geprueft
+    ]
+
+
 def zusammenfassung(ergebnis: Ergebnis, geprueft: Sequence[tuple[str, int]]) -> str:
     """Text für die Zusammenfassung des Laufs, mit allen Funden."""
     schwer = ergebnis.verhindernd
     uebrig = [f for f in ergebnis.offen if not (f.schwer and f.korrigiert)]
-    teile = ["## Bekannte Schwachstellen\n"]
-    teile.append(
-        "Geprüft: " + ", ".join(f"{ort} ({zahl} Pakete)" for ort, zahl in geprueft) + ".\n"
-    )
+    teile = ["## Bekannte Schwachstellen\n", "Geprüft:\n"]
+    teile.append("".join(f"- {zeile}\n" for zeile in _je_bestandteil(ergebnis, geprueft)))
     teile.append("### „hoch“ oder „kritisch“ mit korrigierter Fassung\n")
     teile.append(_fundtabelle(schwer) if schwer else "Keine.\n")
     teile.append("### Übrige Funde\n")
@@ -390,6 +397,7 @@ def _werte_aus(modus: str, berichte: Path, ausnahmen: Path, heute: date) -> int:
     funde, geprueft = lies_berichte(berichte)
     ergebnis = bewerte(funde, lies_ausnahmen(ausnahmen.read_text(encoding="utf-8")), heute)
     _anhaengen("GITHUB_STEP_SUMMARY", zusammenfassung(ergebnis, geprueft))
+    sys.stdout.write("".join(f"{zeile}\n" for zeile in _je_bestandteil(ergebnis, geprueft)))
     if modus == "woechentlich":
         text = issue_text(ergebnis, heute)
         _anhaengen("GITHUB_OUTPUT", f"funde={'ja' if text else 'nein'}\n" + _ausgabe("text", text))

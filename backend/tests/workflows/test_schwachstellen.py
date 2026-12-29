@@ -308,7 +308,10 @@ def test_nur_schwere_und_behebbare_funde_verhindern_das_release(
 def test_ohne_funde_gruen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     lauf = Auswertung(tmp_path, monkeypatch, "vor-release", ("release", "Backend", []))
     assert lauf.code == 0
-    assert "Geprüft: Backend (3 Pakete)." in lauf.zusammenfassung
+    assert (
+        "- Backend: 3 Pakete, 0 Funde „hoch“ oder „kritisch“ mit korrigierter"
+        in lauf.zusammenfassung
+    )
 
 
 def test_zusammenfassung(
@@ -335,7 +338,9 @@ def test_zusammenfassung(
         "| `openssl` | `3.5.1` | `CVE-2026-0001` | hoch | `3.5.9` | Backend, postgres:18.7 |",
         "| `zlib` | `3.5.1` | `CVE-2026-0003` | mittel | keine | Backend |",
     ]
-    fehler = capsys.readouterr().err
+    ausgabe, fehler = capsys.readouterr()
+    assert "Backend: 3 Pakete, 1 Funde „hoch“" in ausgabe
+    assert "postgres:18.7: 3 Pakete, 2 Funde „hoch“" in ausgabe
     assert "perl 3.5.1: CVE-2026-0002 (kritisch), korrigiert: 3.5.9; in postgres:18.7" in fehler
     assert "zlib" not in fehler
 
