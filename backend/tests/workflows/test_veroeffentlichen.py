@@ -637,13 +637,10 @@ def test_text_der_zwoelften_vorabversion() -> None:
 
 
 def test_text_der_dreizehnten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: je Neuerung, was sie kann, wie man anfängt und
-    was sie nicht kann, die Reihenfolge beim Nachladen älterer Kurse, was vorhandene Installationen
-    wissen müssen und alle Migrationen (E-69, E-80 bis E-83)."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a13"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text zu v0.1.0a13: je Neuerung, was sie kann, wie man anfängt und was sie nicht kann, die
+    Reihenfolge beim Nachladen älterer Kurse, was vorhandene Installationen wissen müssen und alle
+    Migrationen (E-69, E-80 bis E-83)."""
+    text = (VERSIONEN / "v0.1.0a13.md").read_text(encoding="utf-8")
     aenderungen, rest = text.split("## Änderungen seit v0.1.0a12", 1)[1].split(
         "## Die Neuerungen im Einzelnen", 1
     )
@@ -716,7 +713,8 @@ def test_text_der_dreizehnten_vorabversion() -> None:
         assert hinweis in hinweise, hinweis
     assert "Docker Engine 25 und Docker Compose 2.24" in technik
     versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
-    neue = sorted(v.name[:4] for v in versionen if v.name[:4] > "0058")
+    # Der Text einer veröffentlichten Fassung bleibt; spätere Migrationen gehören in den nächsten.
+    neue = sorted(v.name[:4] for v in versionen if "0058" < v.name[:4] <= "0062")
     assert re.findall(r"(?m)^- (\d{4}): ", technik) == neue
     assert "finanzmanager-v0.1.0a13.tar.gz" in text
     assert "0.1.0a12.tar.gz" not in text
@@ -730,6 +728,60 @@ def test_text_der_dreizehnten_vorabversion() -> None:
     assert "Dort nichts Vertrauliches eintragen." in grenzen
     assert "Die Übernahme läuft nur im Terminal" in grenzen
     assert "IPv6" in grenzen
+
+
+def test_text_der_vierzehnten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: eine Sicherheitsfassung, die das Update
+    empfiehlt, die Regel für eigene und fremde Images nennt, sagt, was offen bleibt, und ohne neue
+    Migration auskommt (Fachkonzept 11.2)."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a14"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    einleitung, rest = text.split("## Änderungen seit v0.1.0a13", 1)
+    aenderungen, rest = rest.split("## Bekannte Schwachstellen", 1)
+    schwachstellen, rest = rest.split("## Ältere Kurse nachladen", 1)
+    kurse, rest = rest.split("## Update von v0.1.0a13", 1)
+    update, rest = rest.split("## Installation", 1)
+    installation, grenzen = rest.split("## Bekannte Einschränkungen", 1)
+    assert "Sicherheitsfassung ohne neue Funktionen" in einleitung
+    assert "**Wir empfehlen allen das Update.**" in einleitung
+    assert "v0.1.0a13 und ältere Fassungen enthalten solche Schwachstellen" in einleitung
+    for neuerung in ("nginx 1.31.11", "PostgreSQL 18.7", "ohne den Browser Chromium", "0.168.5"):
+        assert neuerung in aenderungen, neuerung
+    regel, offen = schwachstellen.split("### Was offen bleibt", 1)
+    assert "- **Eigene Images** (Programm und Oberfläche): " in regel
+    assert "- **Fremde Images** (PostgreSQL, Gotenberg und Caddy): " in regel
+    assert "Jede Woche" in regel
+    # „Diese Fassung hat keine“ Ausnahme: Kommt eine dazu, muss der Text sie nennen.
+    ausnahmen = REPO / ".github" / "skripte" / "schwachstellen-ausnahmen.toml"
+    assert "diese Fassung hat keine" in regel
+    assert tomllib.loads(ausnahmen.read_text(encoding="utf-8")) == {}
+    assert "haben zwei fremde Images bekannte schwere Schwachstellen" in offen
+    # Je Image die Zahl aus dem Probelauf dieser Fassung.
+    zahlen = re.findall(r"(?m)^- (.+?)(?: \(.+\))?: (\d+)$", offen)
+    assert [name for name, _ in zahlen] == ["Gotenberg", "Caddy", "PostgreSQL", "Eigene Images"]
+    # Die Reihenfolge und die Falle bei geänderter Kennung stehen ausführlich im Text zu v0.1.0a13.
+    vorher = (VERSIONEN / "v0.1.0a13.md").read_text(encoding="utf-8")
+    assert "releases/tag/v0.1.0a13" in kurse
+    assert "„Ältere Kurse nachladen: die richtige Reihenfolge“" in kurse
+    assert "## Ältere Kurse nachladen: die richtige Reihenfolge" in vorher
+    assert "Änderst du nur die Kennung, bleiben die schon abgerufenen Kurse stehen" in kurse
+    assert "**Deine Daten, Konten und Einstellungen bleiben unverändert.**" in update
+    assert "Es gibt keine neue Migration" in update
+    versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
+    assert [v.name for v in versionen if v.name[:4] > "0062"] == []
+    assert "Docker Engine 25 und Docker Compose 2.24" in update
+    assert "finanzmanager-v0.1.0a14.tar.gz" in installation
+    assert "0.1.0a13" not in installation
+    # Seit v0.1.0a13 ist keine Einschränkung weggefallen.
+    punkte = vorher.split("## Bekannte Einschränkungen", 1)[1].strip().splitlines()
+    assert len(punkte) > 15
+    for punkt in punkte:
+        assert punkt in grenzen, punkt
+    assert (
+        "In den Images von Gotenberg und Caddy bleiben bekannte schwere Schwachstellen" in grenzen
+    )
 
 
 # --- Vorprüfung --------------------------------------------------------------------------------
