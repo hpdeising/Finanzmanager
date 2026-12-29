@@ -13,7 +13,8 @@
 // Wechselkurse, #/liquiditaet die Vorschau der Liquidität, #/liquiditaet/posten Einnahmen und Ausgaben, #/liquiditaet/staende die
 // Stände, #/forderungen die eigenen Forderungen, #/forderungen/schuldner die Schuldner,
 // #/forderungen/<id> eine Forderung (dahinter optional /rechenweg, /unterlagen, /schreiben),
-// #/depot die eigenen Depots, #/depot/wertpapiere Wertpapiere und Kurse, #/depot/kurse das
+// #/depot die eigenen Depots, #/depot/wertpapiere Wertpapiere und Kurse (mit /<id> dahinter springt
+// die Seite zu einem davon), #/depot/kurse das
 // Einlesen von Kursen, #/depot/kursabruf den Abruf bei einer Quelle, #/depot/<id> ein Depot
 // (dahinter optional /vorgaenge, /ergebnis, /sparplaene, /einlesen),
 // #/zugang Passwort und Wiederherstellungsschlüssel,
@@ -242,6 +243,7 @@ export function App() {
   const forderung = /^#\/forderungen\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(hash);
   const forderungsreiter = forderung?.[2] ?? "ueberblick";
   const depot = /^#\/depot\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(hash);
+  const wertpapiere = /^#\/depot\/wertpapiere(?:\/([0-9a-f-]{36}))?$/.exec(hash);
   const depotreiter = depot?.[2] ?? "bestand";
   const glaeubiger = /^#\/glaeubiger\/([0-9a-f-]{36})$/.exec(hash);
   const vertreter = /^#\/vertreter\/([0-9a-f-]{36})$/.exec(hash);
@@ -328,8 +330,8 @@ export function App() {
     seite = <Forderung key={forderung[1]} id={forderung[1]} reiter={forderungsreiter} />;
   } else if (hash === "#/depot") {
     seite = <Depots />;
-  } else if (hash === "#/depot/wertpapiere") {
-    seite = <Wertpapiere />;
+  } else if (wertpapiere) {
+    seite = <Wertpapiere ziel={wertpapiere[1]} />;
   } else if (hash === "#/depot/kursabruf") {
     seite = <Kursabruf />;
   } else if (hash === "#/depot/kurse") {

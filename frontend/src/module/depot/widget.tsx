@@ -4,7 +4,7 @@
 // Zuerst kommen die Namen der Depots; damit steht der Platz fest. Danach hält das Widget nichts
 // mehr auf, und beim Eintreffen der Zahlen verschiebt sich nichts. Der Import dieser Datei
 // registriert das Widget beim Kern.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { WidgetLaedt, WidgetSatz } from "../../kern/dashboard/bausteine";
@@ -12,6 +12,7 @@ import { registriereWidget } from "../../kern/dashboard/register";
 import { formatiereDatum } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Fehlende, ganz, luecke } from "./Fehlende";
 import { gewinnbetrag, gewinnfarbe, gewinnprozent, NICHT_LESBAR } from "./texte";
 import { Verlaufsbild, type Punkt } from "./Verlaufsbild";
 
@@ -80,19 +81,37 @@ function Kopf({ verlauf, punkt }: { verlauf: Verlauf | null; punkt: Punkt | null
 }
 
 /** Was im Verlauf oder im Kurswert heute fehlt oder anders zählt. */
-function Hinweise({ verlauf, linie }: { verlauf: Verlauf; linie: Linie }) {
+function Hinweise({
+  verlauf,
+  linie,
+  ...umschalten
+}: {
+  verlauf: Verlauf;
+  linie: Linie;
+  vorher: () => void;
+  nachher: (offen: boolean) => void;
+}) {
   const { luecken, ohne_kurs: ohneKurs, ohne_einstand: ohneEinstand, nachladbar } = linie;
   const saetze: [string, ReactNode][] = [];
-  if (luecken > 0) {
+  if (luecken.length > 0) {
     saetze.push([
       "luecken",
-      `Für ${papiere(luecken)} fehlen Kurse. An diesen Stellen ist die Linie unterbrochen.`,
+      <Fehlende
+        satz={`Für ${papiere(luecken.length)} fehlen Kurse. An diesen Stellen ist die Linie unterbrochen.`}
+        eintraege={luecken.map(luecke)}
+        {...umschalten}
+      />,
     ]);
   }
-  if (ohneKurs > 0) {
+  if (ohneKurs.length > 0) {
+    const eines = ohneKurs.length === 1;
     saetze.push([
       "ohne",
-      `${papiere(ohneKurs)} ${ohneKurs === 1 ? "hat" : "haben"} in diesem Zeitraum keinen Kurs und ${ohneKurs === 1 ? "fehlt" : "fehlen"} in beiden Linien.`,
+      <Fehlende
+        satz={`${papiere(ohneKurs.length)} ${eines ? "hat" : "haben"} in diesem Zeitraum keinen Kurs und ${eines ? "fehlt" : "fehlen"} in beiden Linien.`}
+        eintraege={ohneKurs.map(ganz)}
+        {...umschalten}
+      />,
     ]);
   }
   if (nachladbar) {
@@ -107,10 +126,15 @@ function Hinweise({ verlauf, linie }: { verlauf: Verlauf; linie: Linie }) {
       </>,
     ]);
   }
-  if (verlauf.ohne_kurs > 0) {
+  if (verlauf.ohne_kurs.length > 0) {
+    const eines = verlauf.ohne_kurs.length === 1;
     saetze.push([
       "heute",
-      `Im Kurswert heute ${verlauf.ohne_kurs === 1 ? "fehlt" : "fehlen"} ${papiere(verlauf.ohne_kurs)}, weil ${verlauf.ohne_kurs === 1 ? "es keinen Kurs hat" : "sie keinen Kurs haben"}.`,
+      <Fehlende
+        satz={`Im Kurswert heute ${eines ? "fehlt" : "fehlen"} ${papiere(verlauf.ohne_kurs.length)}, weil ${eines ? "es keinen Kurs hat" : "sie keinen Kurs haben"}.`}
+        eintraege={verlauf.ohne_kurs.map((papier) => ({ papier }))}
+        {...umschalten}
+      />,
     ]);
   }
   if (verlauf.alter_kurs > 0) {
@@ -200,6 +224,9 @@ export function Depotverlauf() {
   const [fehler, setFehler] = useState<string | null>(null);
   const [zeitraum, setZeitraum] = useState<Zeitraum>("jahr");
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
+  // Klappt ein Hinweis auf, wächst die Karte. Das Diagramm behält seine Höhe.
+  const diagramm = useRef<HTMLDivElement>(null);
+  const [hoehe, setHoehe] = useState<number | null>(null);
   useEffect(() => {
     void api.GET("/api/depot/dashboard/depots").then(({ data, error }) => {
       if (error || !data) setFehler(fehlertext(error));
@@ -233,6 +260,7 @@ export function Depotverlauf() {
               onClick={() => {
                 setZeitraum(wert);
                 setGewaehlt(null);
+                setHoehe(null);
               }}
             >
               {name}
@@ -244,14 +272,29 @@ export function Depotverlauf() {
         {fehler && <Meldung art="danger">{fehler}</Meldung>}
         {verlauf && linie && (
           <>
-            <Verlaufsbild
-              punkte={linie.punkte}
-              abNull={zeitraum === "gesamt"}
-              gewaehlt={gewaehlt}
-              waehle={setGewaehlt}
-              text={punkttext(linie.punkte[gewaehlt ?? letzter]!)}
+            <div
+              ref={diagramm}
+              className="fm-depotverlauf__diagramm"
+              style={hoehe === null ? undefined : { minHeight: hoehe }}
+            >
+              <Verlaufsbild
+                punkte={linie.punkte}
+                abNull={zeitraum === "gesamt"}
+                gewaehlt={gewaehlt}
+                waehle={setGewaehlt}
+                text={punkttext(linie.punkte[gewaehlt ?? letzter]!)}
+              />
+            </div>
+            <Hinweise
+              key={zeitraum}
+              verlauf={verlauf}
+              linie={linie}
+              vorher={() => setHoehe((h) => h ?? diagramm.current!.offsetHeight)}
+              nachher={(offen) => {
+                const nochOffen = diagramm.current?.parentElement?.querySelector("details[open]");
+                if (!offen && !nochOffen) setHoehe(null);
+              }}
             />
-            <Hinweise verlauf={verlauf} linie={linie} />
           </>
         )}
       </div>

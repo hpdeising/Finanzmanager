@@ -62,13 +62,23 @@ class Punkt(Summe):
 
 
 @dataclass(frozen=True, slots=True)
+class Fehlend:
+    """Ein Wertpapier im Bestand und die Punkte des Zeitraums, für die es keinen Kurs hat."""
+
+    papier: Wertpapier
+    ab: date
+    """Der früheste dieser Punkte."""
+    punkte: int
+
+
+@dataclass(frozen=True, slots=True)
 class Linie:
     zeitraum: Zeitraum
     punkte: tuple[Punkt, ...]
-    luecken: int
-    """Wertpapiere, für die Kurse fehlen, sodass beide Reihen reißen (Nr. 6)."""
-    ohne_kurs: int
-    """Wertpapiere, die im ganzen Zeitraum keinen Kurs haben und deshalb fehlen (Nr. 7)."""
+    luecken: tuple[Fehlend, ...]
+    """Wertpapiere, für die Kurse fehlen, sodass beide Reihen reißen (Nr. 6, 10)."""
+    ohne_kurs: tuple[Fehlend, ...]
+    """Wertpapiere, die im ganzen Zeitraum keinen Kurs haben und deshalb fehlen (Nr. 7, 10)."""
     ohne_einstand: int
     """Wertpapiere, bei denen der Einstand von Stücken unbekannt ist (Nr. 8)."""
     nachladbar: bool
@@ -87,7 +97,8 @@ class Stand:
 
     summe: Summe
     je_depot: tuple[Depotstand, ...]
-    ohne_kurs: int
+    ohne_kurs: tuple[Wertpapier, ...]
+    """Wertpapiere im Bestand ohne Kurs, nach Namen (Nr. 10)."""
     alter_kurs: int
     """Wertpapiere, deren letzter Kurs älter als ``HOECHSTENS_ALT`` ist (Nr. 9)."""
 
@@ -183,34 +194,41 @@ def _je_tag(
     return ergebnis
 
 
+def _nach_namen(papier: Wertpapier) -> tuple[str, str]:
+    return papier.anzeige.casefold(), str(papier.id)
+
+
+def _meiste_zuerst(fehlend: Iterable[Fehlend]) -> tuple[Fehlend, ...]:
+    return tuple(sorted(fehlend, key=lambda f: (-f.punkte, _nach_namen(f.papier))))
+
+
 def _linie(
     zeitraum: Zeitraum, tage: Sequence[date], je_tag: Mapping[date, Sequence[Position]]
 ) -> Linie:
     mit_kurs = {p.wertpapier.id for tag in tage for p in je_tag[tag] if p.kurs is not None}
-    luecken: dict[uuid.UUID, Wertpapier] = {}
-    ohne_kurs: dict[uuid.UUID, Wertpapier] = {}
+    ohne: dict[uuid.UUID, Fehlend] = {}
     ohne_einstand: set[uuid.UUID] = set()
     punkte: list[Punkt] = []
     for tag in tage:
         gehalten = [p for p in je_tag[tag] if p.bestand.posten]
         fehlend = {p.wertpapier.id: p.wertpapier for p in gehalten if p.kurs is None}
-        reisst = {i: w for i, w in fehlend.items() if i in mit_kurs}
-        luecken |= reisst
-        ohne_kurs |= {i: w for i, w in fehlend.items() if i not in mit_kurs}
+        for i, papier in fehlend.items():
+            bisher = ohne.get(i, Fehlend(papier, tag, 0))
+            ohne[i] = replace(bisher, punkte=bisher.punkte + 1)
         ohne_einstand |= {
             p.wertpapier.id
             for p in gehalten
             if p.kurs is not None and p.bestand.stueck_ohne_einstand
         }
-        s = Summe() if reisst else _summiere(gehalten)
+        s = _summiere(gehalten) if mit_kurs.isdisjoint(fehlend) else Summe()
         punkte.append(Punkt(s.kurswert, s.einstand, s.gewinn, s.gewinn_prozent, tag=tag))
     return Linie(
         zeitraum=zeitraum,
         punkte=tuple(punkte),
-        luecken=len(luecken),
-        ohne_kurs=len(ohne_kurs),
+        luecken=_meiste_zuerst(f for i, f in ohne.items() if i in mit_kurs),
+        ohne_kurs=_meiste_zuerst(f for i, f in ohne.items() if i not in mit_kurs),
         ohne_einstand=len(ohne_einstand),
-        nachladbar=any(w.art is not Wertpapierart.ANLEIHE for w in (luecken | ohne_kurs).values()),
+        nachladbar=any(f.papier.art is not Wertpapierart.ANLEIHE for f in ohne.values()),
     )
 
 
@@ -229,7 +247,12 @@ def stand_heute(depots: Sequence[Depot], heute: date) -> Stand:
     return Stand(
         summe=_summiere(alle),
         je_depot=tuple(Depotstand(d.id, _summiere(d.bestaende).kurswert) for d in depots),
-        ohne_kurs=len({p.wertpapier.id for p in alle if p.kurs is None}),
+        ohne_kurs=tuple(
+            sorted(
+                {p.wertpapier.id: p.wertpapier for p in alle if p.kurs is None}.values(),
+                key=_nach_namen,
+            )
+        ),
         alter_kurs=sum(heute - k.tag > HOECHSTENS_ALT for k in kurse.values()),
     )
 

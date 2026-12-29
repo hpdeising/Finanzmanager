@@ -68,6 +68,17 @@ describe("Depots und Wertpapiere", () => {
     expect(await screen.findByText(/^Noch kein Wertpapier/)).toBeTruthy();
   });
 
+  it("springt zu dem Wertpapier, das die Adresse nennt", async () => {
+    bildeApiNach({ [`${D}/wertpapiere`]: [PAPIER, ANLEIHE] });
+    render(<Wertpapiere ziel={ANLEIHE.id} />);
+    const zeile = (await screen.findByText("Musteranleihe")).closest("li")!;
+    expect(document.activeElement).toBe(zeile);
+    cleanup();
+    render(<Wertpapiere ziel="unbekannt" />);
+    await screen.findByText("Musteranleihe");
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("nennt neben dem Kurswert, was ohne Kurs fehlt", async () => {
     const ohne = { ...KURZ, id: PAPIER.id, name: "Neu", wertpapiere: 1, kurswert: "0.00" };
     bildeApiNach({ [`${D}/depots`]: [KURZ, ohne] });

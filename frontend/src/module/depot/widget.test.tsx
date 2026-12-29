@@ -44,8 +44,8 @@ const JAHR = [
 const linie = (zeitraum: Linie["zeitraum"], punkte: Punkt[], mehr: Partial<Linie> = {}): Linie => ({
   zeitraum,
   punkte,
-  luecken: 0,
-  ohne_kurs: 0,
+  luecken: [],
+  ohne_kurs: [],
   ohne_einstand: 0,
   nachladbar: false,
   ...mehr,
@@ -61,7 +61,7 @@ function verlauf(mehr: Partial<Verlauf> = {}, jahr: Partial<Linie> = {}): Verlau
       { id: "d2", kurswert: null },
       { id: "zu", kurswert: "0.00" },
     ],
-    ohne_kurs: 0,
+    ohne_kurs: [],
     alter_kurs: 0,
     linien: [
       linie("halbjahr", JAHR.slice(2)),
@@ -71,6 +71,18 @@ function verlauf(mehr: Partial<Verlauf> = {}, jahr: Partial<Linie> = {}): Verlau
     ...mehr,
   };
 }
+
+const papier = (id: string, name: string | null, art: "etf" | "anleihe" = "etf") => ({
+  id,
+  isin: `ZZ-${id}`,
+  name,
+  art,
+});
+const fehlend = (id: string, name: string | null, punkte: number, art?: "anleihe") => ({
+  papier: papier(id, name, art),
+  ab: "2026-12-14",
+  punkte,
+});
 
 const NAMEN = [
   { id: "d1", name: "Altersvorsorge" },
@@ -171,12 +183,17 @@ describe("Widget Vermögen in deinen Depots", () => {
   it("sagt, was fehlt, und verweist auf das Nachladen", async () => {
     const { container } = await zeige(
       verlauf(
-        { ohne_kurs: 1, alter_kurs: 1 },
-        { luecken: 2, ohne_kurs: 1, ohne_einstand: 1, nachladbar: true },
+        { ohne_kurs: [papier("c", "Gamma")], alter_kurs: 1 },
+        {
+          luecken: [fehlend("a", "Alfa", 3), fehlend("b", null, 1)],
+          ohne_kurs: [fehlend("c", "Gamma", 4)],
+          ohne_einstand: 1,
+          nachladbar: true,
+        },
       ),
     );
-    const hinweise = [...container.querySelectorAll(".fm-depotverlauf__hinweise li")].map(
-      (h) => h.textContent,
+    const hinweise = [...container.querySelectorAll(".fm-depotverlauf__hinweise > li")].map(
+      (h) => (h.querySelector("summary") ?? h).textContent,
     );
     expect(hinweise).toEqual([
       "Für 2 Wertpapiere fehlen Kurse. An diesen Stellen ist die Linie unterbrochen.",
@@ -189,6 +206,68 @@ describe("Widget Vermögen in deinen Depots", () => {
     expect(screen.getByRole("link", { name: "Kursabruf" }).getAttribute("href")).toBe("#/depot/kursabruf");
     fireEvent.click(screen.getByRole("button", { name: "6 Monate" }));
     expect(container.textContent).not.toContain("Für 2 Wertpapiere");
+  });
+
+  /** Was unter einem Hinweis steht, Zeile für Zeile. */
+  const genannt = (satz: RegExp) =>
+    [...screen.getByText(satz).closest("details")!.querySelectorAll("li")].map((z) => z.textContent);
+
+  it("nennt die Wertpapiere mit fehlenden Kursen und führt zu ihnen", async () => {
+    const { container } = await zeige(
+      verlauf(
+        { ohne_kurs: [papier("c", "Musteranleihe", "anleihe"), papier("d", "Delta")] },
+        {
+          luecken: [fehlend("a", "Alfa", 3), fehlend("b", null, 1)],
+          ohne_kurs: [fehlend("c", "Musteranleihe", 4, "anleihe")],
+          nachladbar: true,
+        },
+      ),
+    );
+    expect(genannt(/fehlen Kurse/)).toEqual([
+      "Alfa · ab 14.12.2026, 3 Punkte ohne Kurs",
+      "Nicht lesbar (ZZ-b) · ab 14.12.2026, 1 Punkt ohne Kurs",
+    ]);
+    expect(genannt(/in diesem Zeitraum keinen Kurs/)).toEqual([
+      "Musteranleihe · Anleihe · 4 Punkte ohne Kurs",
+    ]);
+    expect(genannt(/Im Kurswert heute fehlen 2/)).toEqual(["Musteranleihe · Anleihe", "Delta"]);
+    expect(container.querySelectorAll("details[open]").length).toBe(0);
+    const link = container.querySelector(".fm-depotverlauf__hinweise details a")!;
+    expect(link.getAttribute("href")).toBe("#/depot/wertpapiere/a");
+    // Nur wo eine Anleihe steht, sagt der Hinweis, dass es dafür keinen Abruf gibt.
+    const saetze = screen.getAllByText(/^Für Anleihen gibt es keinen Abruf/);
+    expect(saetze.map((s) => s.closest("details")!.querySelector("li")!.textContent)).toEqual([
+      "Musteranleihe · Anleihe · 4 Punkte ohne Kurs",
+      "Musteranleihe · Anleihe",
+    ]);
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("zeigt zuerst zehn Wertpapiere und den Rest auf Klick", async () => {
+    const zwoelf = Array.from({ length: 12 }, (_, i) => fehlend(`p${i}`, `Papier ${i}`, 12 - i));
+    await zeige(verlauf({}, { luecken: zwoelf }));
+    expect(genannt(/Für 12 Wertpapiere/).length).toBe(10);
+    fireEvent.click(screen.getByText("Alle 12 anzeigen"));
+    expect(genannt(/Für 12 Wertpapiere/).length).toBe(12);
+    expect(screen.queryByText("Alle 12 anzeigen")).toBeNull();
+    expect(document.activeElement!.textContent).toBe("Papier 10");
+  });
+
+  it("lässt dem Diagramm beim Aufklappen seine Höhe", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(240);
+    await zeige(verlauf({}, { luecken: [fehlend("a", "Alfa", 3)] }));
+    const hinweis = screen.getByText(/fehlen Kurse/);
+    const diagramm = document.querySelector<HTMLElement>(".fm-depotverlauf__diagramm")!;
+    const schalte = (offen: boolean) => {
+      fireEvent.click(hinweis);
+      hinweis.closest("details")!.open = offen;
+      fireEvent(hinweis.closest("details")!, new Event("toggle"));
+    };
+    expect(diagramm.style.minHeight).toBe("");
+    schalte(true);
+    expect(diagramm.style.minHeight).toBe("240px");
+    schalte(false);
+    expect(diagramm.style.minHeight).toBe("");
   });
 
   it("nennt ohne Kurs keine Null und ohne Einstand keinen Gewinn", async () => {
