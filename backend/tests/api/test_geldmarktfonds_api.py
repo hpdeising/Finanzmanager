@@ -221,6 +221,150 @@ def test_datei_ohne_anfang_fragt_nach_dem_stand(client: TestClient) -> None:
     assert (plan["anfang_fehlt"], plan["nachher"]["stand_heute"]) == (False, "10.02")
 
 
+def stimmt(betrag: str) -> dict[str, Any]:
+    """Der berechnete Stand gilt ab heute als bekannter."""
+    return {"nummer": 1, "bekannter_stand": {"tag": heute().isoformat(), "betrag": betrag}}
+
+
+def fondsplan(client: TestClient, daten: bytes, *angaben: dict[str, Any]) -> Any:
+    [k] = vorschau(client, daten, *angaben)["konten"]
+    return k["plan"]
+
+
+def seit_kurzem() -> Fondsbau:
+    """Kauf vor zehn Tagen, Zins vor neun."""
+    bau = Fondsbau(tag=(heute() - timedelta(days=10)).isoformat())
+    return bau.kauf("100.00").tag_spaeter().zins("0.0212")
+
+
+def test_berechneter_stand_stimmt(client: TestClient) -> None:
+    daten = beispiel().daten()
+    assert fondsplan(client, daten)["stand_weicht_ab"] is False
+    lies_ein(client, daten, stimmt("60.05"))
+    ist = namens(client, FONDS)
+    assert (ist["stand"], ist["bekannter_stand"], ist["bekannt_am"], ist["stand_fehlt"]) == (
+        "60.05",
+        "60.05",
+        heute().isoformat(),
+        False,
+    )
+    assert ist["anfangsbestand"] == "0.00"
+
+
+def test_ohne_antwort_bleibt_der_stand_unbekannt(client: TestClient) -> None:
+    lies_ein(client, beispiel().daten())
+    assert namens(client, FONDS)["bekannter_stand"] is None
+    # Derselbe Auszug noch einmal, jetzt mit Antwort: Neue Umsätze braucht es dafür nicht.
+    ergebnis = lies_ein(client, beispiel().daten(), stimmt("60.05"))
+    assert (ergebnis["neu"], namens(client, FONDS)["bekannter_stand"]) == (0, "60.05")
+
+
+@pytest.mark.parametrize("ueberlappt", [False, True])
+def test_auszug_nach_stimmt_fragt_nicht_erneut(client: TestClient, ueberlappt: bool) -> None:
+    """Was am bestätigten Tag noch kam, war nicht enthalten: Ohne es geht die Rechnung auf."""
+    bau = seit_kurzem()
+    lies_ein(client, bau.daten(), stimmt("100.02"))
+    vorher = len(bau.zeilen)
+    bau.am(f"{heute()} 00:00:01").zins("0.0312")
+    daten = bau.daten(slice(1 if ueberlappt else vorher, None))
+    plan = fondsplan(client, daten)
+    assert (plan["frage"], plan["stand_weicht_ab"]) == (None, False)
+    assert plan["nachher"]["stand_heute"] == "100.05"
+    lies_ein(client, daten)
+    ist = namens(client, FONDS)
+    assert (ist["stand"], ist["bekannter_stand"], ist["anfangsbestand"]) == (
+        "100.05",
+        "100.02",
+        "0.00",
+    )
+
+
+def test_fehlender_umsatz_vor_dem_bekannten_stand_faellt_auf(client: TestClient) -> None:
+    """Die Bank nennt nachträglich einen Zins aus der Zeit, für die der Stand bestätigt ist."""
+    bau = seit_kurzem()
+    lies_ein(client, bau.daten(), stimmt("100.02"))
+    daten = bau.tag_spaeter().zins("0.0312").daten()
+    plan = fondsplan(client, daten)
+    assert (plan["stand_weicht_ab"], plan["nachher"]["stand_heute"]) == (True, "100.02")
+    # Mit dem Stand aus der App geht es wieder auf.
+    assert fondsplan(client, daten, stimmt("100.05"))["stand_weicht_ab"] is False
+    lies_ein(client, daten, stimmt("100.05"))
+    assert namens(client, FONDS)["anfangsbestand"] == "0.00"
+    assert fondsplan(client, daten)["stand_weicht_ab"] is False
+
+
+def test_abweichung_wird_nur_einmal_gemeldet(client: TestClient) -> None:
+    bau = seit_kurzem()
+    lies_ein(client, bau.daten(), stimmt("100.02"))
+    lies_ein(client, bau.tag_spaeter().zins("0.0312").daten())
+    daten = bau.am(f"{heute()} 00:00:01").kauf("5.00").daten()
+    assert (
+        fondsplan(client, daten, {"nummer": 1, "im_stand_enthalten": False})["stand_weicht_ab"]
+        is False
+    )
+
+
+def test_genannter_stand_mit_umsaetzen_die_der_datei_noch_fehlen(client: TestClient) -> None:
+    """Die App war schon weiter als die Datei. Der nächste Auszug bringt den Rest, auch vom Tag
+    des Stands, und fragt nichts."""
+    bau = seit_kurzem()
+    lies_ein(client, bau.daten(), stimmt("100.08"))
+    assert namens(client, FONDS)["anfangsbestand"] == "0.06"
+    bau.tag_spaeter().zins("0.0312").am(f"{heute()} 00:00:01").zins("0.0312")
+    plan = fondsplan(client, bau.daten())
+    assert (plan["frage"], plan["stand_weicht_ab"]) == (None, False)
+    assert plan["nachher"]["anfangsbestand"] == "0.00"
+    lies_ein(client, bau.daten())
+    assert namens(client, FONDS)["stand"] == "100.08"
+
+
+def test_tagesfrage_bleibt_wenn_die_rechnung_nicht_aufgeht(client: TestClient) -> None:
+    """Fehlt der Anfang, weiß nur die Person, was am Tag des Stands schon enthalten war."""
+    bau = Fondsbau(tag=(heute() - timedelta(days=5)).isoformat()).verkauf("40.00")
+    lies_ein(client, bau.daten(), stimmt("60.00"))
+    daten = bau.am(f"{heute()} 00:00:01").kauf("5.00").daten()
+    plan = fondsplan(client, daten)
+    assert (plan["frage"]["antwort"], plan["stand_weicht_ab"]) == ("offen", False)
+
+
+def test_aelterer_auszug_nach_bekanntem_stand(client: TestClient) -> None:
+    """Er verschiebt nur den Beginn; der bekannte Stand passt weiter."""
+    bau = beispiel()
+    lies_ein(client, bau.daten(slice(7, None)), stimmt("60.05"))
+    daten = bau.daten(slice(0, 7))
+    assert fondsplan(client, daten)["stand_weicht_ab"] is False
+    lies_ein(client, daten)
+    ist = namens(client, FONDS)
+    assert (ist["stand"], ist["anfangsbestand"]) == ("60.05", "0.00")
+
+
+def test_storno_nach_stimmt(client: TestClient) -> None:
+    """Der bekannte Stand bleibt fester Punkt, auch ohne Umsätze (E-76)."""
+    lies_ein(client, beispiel().daten(), stimmt("60.05"))
+    storniere_import(client, namens(client, FONDS)["id"])
+    assert namens(client, FONDS)["stand"] == "60.05"
+    [k] = vorschau(client, beispiel().daten(), nochmal=True)["konten"]
+    assert (k["plan"]["frage"], k["plan"]["stand_weicht_ab"]) == (None, False)
+    lies_ein(client, beispiel().daten(), nochmal=True)
+    ist = namens(client, FONDS)
+    assert (ist["stand"], ist["anfangsbestand"]) == ("60.05", "0.00")
+
+
+def test_bekannter_stand_unter_den_umsaetzen_weicht_ab(client: TestClient) -> None:
+    """Der Anfangsbestand wäre negativ; das kann ein Fonds nicht sein."""
+    vorhanden = neues_konto(
+        client,
+        art="geldmarktfonds",
+        name="Geldmarkt",
+        bank="Revolut",
+        iban=None,
+        bekannter_stand="50.00",
+        bekannt_am=heute().isoformat(),
+    )
+    [k] = vorschau(client, beispiel().daten())["konten"]
+    assert (k["konto_id"], k["plan"]["stand_weicht_ab"]) == (vorhanden, True)
+
+
 def test_datei_ohne_anfang_geht_auch_ohne_angabe(client: TestClient) -> None:
     """Dann gilt E-76: Der Anfang ist null, und das Programm sagt, dass er nicht bekannt ist."""
     lies_ein(client, Fondsbau().verkauf("40.00").daten())
@@ -388,6 +532,30 @@ def test_fester_text_nennt_den_fonds(client: TestClient, text: str) -> None:
     assert (k["weg"], k["konto_id"]) == ("vorschlag", fonds["id"])
 
 
+@pytest.mark.parametrize("fonds_zuerst", [True, False])
+@pytest.mark.parametrize("text", ["To Flexible Geldmarktfonds", "Nach EUR Geldmarktinvest"])
+def test_vorhandener_fonds_steht_am_vorschlag(
+    client: TestClient, text: str, fonds_zuerst: bool
+) -> None:
+    dateien = [beispiel().daten(), Auszugsbau(Giro="500.00").zeile("-50.00", text).daten()]
+    for daten in dateien if fonds_zuerst else reversed(dateien):
+        lies_ein(client, daten)
+    fonds = namens(client, FONDS)["id"]
+    [v] = uebersicht(client)["vorschlaege"]
+    assert v["passende_konten"] == [fonds]
+    beantworte(client, {"kennung": v["kennung"], "antwort": "konto", "konto_id": fonds})
+    assert len(konten(client)) == 2
+
+
+def test_zwei_fonds_derselben_waehrung_stehen_beide_da(client: TestClient) -> None:
+    lies_ein(client, beispiel().daten())
+    lies_ein(client, Fondsbau(isin=ANDERE_ISIN).kauf("5.00").daten())
+    fonds = sorted(k["id"] for k in konten(client))
+    giro = Auszugsbau(Giro="500.00").zeile("-50.00", "To Flexible Geldmarktfonds")
+    [v] = vorschau(client, giro.daten())["gegenseiten"]
+    assert sorted(v["passende_konten"]) == fonds
+
+
 def test_umtausch_nennt_giro_und_fonds(client: TestClient) -> None:
     lies_ein(client, beispiel("USD").daten())
     fonds = namens(client, f"{FONDS} USD")["id"]
@@ -535,6 +703,21 @@ def test_zweite_person(umgebung: Umgebung) -> None:
     assert client.post(pfad, json={"zeitraum": "gesamt"}).status_code == 404
     als(client, ANMELDENAME)
     assert konto(client, erikas)["stand"] == "100.05"
+
+
+def test_stimmt_und_hinweis_nur_fuer_die_eigene_person(umgebung: Umgebung) -> None:
+    client = umgebung.client
+    zu_zweit(client, "haushalt_gemeinsam")
+    lies_ein(client, beispiel().daten(), stimmt("60.05"))
+    als(client, GAST)
+    giro = Auszugsbau(Giro="500.00").zeile("-50.00", "To Flexible Geldmarktfonds").daten()
+    [v] = vorschau(client, giro)["gegenseiten"]
+    assert v["passende_konten"] == []
+    lies_ein(client, beispiel().daten())
+    eigene = [k for k in konten(client) if k["name"] == FONDS and k["bekannter_stand"] is None]
+    assert len(eigene) == 1
+    [v] = vorschau(client, giro)["gegenseiten"]
+    assert v["passende_konten"] == [eigene[0]["id"]]
 
 
 def test_logs_ohne_inhalt(client: TestClient, caplog: pytest.LogCaptureFixture) -> None:

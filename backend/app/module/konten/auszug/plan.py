@@ -58,6 +58,8 @@ from app.module.konten.auszug.rechnung import (
     Rechnung,
     Tagesfrage,
     beantworte,
+    beantworte_fonds,
+    weicht_ab,
 )
 from app.module.konten.auszug.topfwahl import Bewegung, waehle_toepfe
 from app.module.konten.auszug.umbuchung import Paar, Seite
@@ -159,6 +161,8 @@ class Kontoplan:
     """Tage aller Zeilen eines Geldmarktfonds, auch derer ohne Umsatz (E-84)."""
     anfang_fehlt: bool = False
     """Die Datei verkauft mehr Anteile, als bekannt sind, und es gibt keinen bekannten Stand."""
+    stand_weicht_ab: bool = False
+    """Neue Umsätze eines Geldmarktfonds passen nicht zu seinem bekannten Stand."""
     wiederanlagen_storniert: int = 0
     """Käufe aus einem früheren Auszug, die sich jetzt als Wiederanlage herausstellen."""
 
@@ -616,13 +620,12 @@ class _Planung:
             and fixpunkt is not None
             and fixpunkt.offen
         ):
-            geordnet, frage = beantworte(
-                rechnung,
-                fixpunkt.tag,
-                tuple(zeilen),
-                salden,
-                entscheidung.im_stand_enthalten,
-                {u.id for u in self._umsaetze(vorhanden.id) if u.nach_stand},
+            nach_stand = {u.id for u in self._umsaetze(vorhanden.id) if u.nach_stand}
+            antwort = entscheidung.im_stand_enthalten
+            geordnet, frage = (
+                beantworte(rechnung, fixpunkt.tag, tuple(zeilen), salden, antwort, nach_stand)
+                if self._lage is None
+                else beantworte_fonds(rechnung, fixpunkt.tag, tuple(zeilen), antwort, nach_stand)
             )
             zeilen = list(geordnet)
         anfang, _ = rechnung.mit(zeilen)
@@ -630,6 +633,16 @@ class _Planung:
         zeilen = self._waehle_toepfe(
             konto, zeilen, toepfe, gespeichert, bewegt, anfang.betrag, bekannt=fixpunkt is not None
         )
+        vorher = (
+            None
+            if vorhanden is None
+            else Rechnung(
+                fixpunkt_von(vorhanden),
+                tuple(Tagesbetrag(u.tag, u.betrag, u.nach_stand) for u in gespeichert),
+                angelegt_tag(vorhanden),
+            ).lagebild(())
+        )
+        nachher = rechnung.lagebild(zeilen)
         return Kontoplan(
             erkannt=konto,
             ort=ort,
@@ -637,16 +650,8 @@ class _Planung:
             salden=salden,
             fixpunkt=fixpunkt,
             neuer_fixpunkt=ersetzt,
-            vorher=(
-                None
-                if vorhanden is None
-                else Rechnung(
-                    fixpunkt_von(vorhanden),
-                    tuple(Tagesbetrag(u.tag, u.betrag, u.nach_stand) for u in gespeichert),
-                    angelegt_tag(vorhanden),
-                ).lagebild(())
-            ),
-            nachher=rechnung.lagebild(zeilen),
+            vorher=vorher,
+            nachher=nachher,
             toepfe=self._topfstaende(toepfe, zeilen, gespeichert, bewegt),
             frage=frage,
             abweichung=rechnung.vergleiche(zeilen, salden),
@@ -656,6 +661,14 @@ class _Planung:
                 else tuple(e.tag for e in self._datei.fonds.ereignisse)
             ),
             anfang_fehlt=self._lage is not None and self._lage.anfang_fehlt and fixpunkt is None,
+            stand_weicht_ab=(
+                self._lage is not None
+                and vorher is not None
+                and fixpunkt is not None
+                and not ersetzt
+                and (frage is None or frage.antwort is not Antwort.OFFEN)
+                and weicht_ab(vorher, nachher, zeilen, fixpunkt.tag)
+            ),
             wiederanlagen_storniert=0 if self._lage is None else len(self._lage.zu_stornieren),
         )
 
