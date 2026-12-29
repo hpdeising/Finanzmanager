@@ -114,12 +114,14 @@ def test_nur_nach_der_vorpruefung(workflow: dict[Any, Any]) -> None:
 
 
 def test_tag_erst_nach_der_pruefung(workflow: dict[Any, Any]) -> None:
-    """Images und Quellarchive prüfen, dann Tag, Images, Stücklisten, Signaturen, Release."""
+    """Images, Quellarchive und Schwachstellen prüfen, dann Tag, Images, Stücklisten,
+    Signaturen, Release."""
     job = _jobs(workflow)["veroeffentlichen"]
     assert _schritte(job) == [
         "Code auschecken",
         "Images bauen und prüfen",
         "Quellarchive laden und prüfen",
+        "Auf bekannte Schwachstellen prüfen",
         "Tag setzen",
         "Images ablegen",
         "Stücklisten erzeugen",
@@ -128,12 +130,12 @@ def test_tag_erst_nach_der_pruefung(workflow: dict[Any, Any]) -> None:
         "Stücklisten signieren",
         "Release anlegen",
     ]
-    tag = job["steps"][3]
+    tag = job["steps"][4]
     assert tag["if"] == "needs.vorpruefung.outputs.tag_setzen == 'ja'"
     assert 'sha="$GITHUB_SHA"' in tag["run"]
     assert tag["env"]["GH_TOKEN"] == "${{ secrets.GITHUB_TOKEN }}"  # noqa: S105 - kein Geheimnis
     # Kein Schritt hängt mehr am Ereignis: Abgelegt wird, wenn die Vorprüfung es sagt.
-    assert all("if" not in schritt for schritt in job["steps"][4:])
+    assert all("if" not in schritt for schritt in job["steps"][5:])
 
 
 def test_probelauf_und_veroeffentlichen_pruefen_dasselbe(workflow: dict[Any, Any]) -> None:

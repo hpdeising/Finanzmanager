@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Wöchentliche Prüfung auf bekannte Schwachstellen (SECURITY.md, „Prüfung der Abhängigkeiten“).
+# Nach dem Veröffentlichen ändert sich ein Release nicht mehr, die Schwachstellen-Datenbank aber
+# täglich. Geprüft werden
+#   - das jüngste veröffentlichte Release: die eigenen Images über die Digests aus dessen bilder.env,
+#     die fremden aus dessen docker-compose.yml und die npm-Pakete seiner Oberfläche,
+#   - der Stand von main: backend/uv.lock und frontend/package-lock.json.
+# Bei einem Fund der Stufe „hoch“ oder „kritisch“, mit oder ohne korrigierte Fassung, legt der Lauf
+# ein Issue an oder aktualisiert das offene; ohne Fund schließt er es. Alle Funde stehen in der
+# Zusammenfassung des Laufs. Scheitert die Prüfung selbst, ist der Lauf rot, und das Issue bleibt,
+# wie es ist.
+# Die Prüfung steht in .github/skripte/schwachstellen.sh, die vor einem Release in
+# .github/workflows/veroeffentlichen.yml.
+
+name: Schwachstellen
+
+on:
+  schedule:
+    # Montags um 04:37 UTC; nicht zur vollen Stunde, weil GitHub dann Läufe verzögert.
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# Nie zwei Läufe zugleich, sonst könnten zwei Issues entstehen.
+concurrency:
+  group: schwachstellen
+  cancel-in-progress: false
+
+jobs:
+  pruefen:
+    name: Release und main prüfen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      funde: ${{ steps.pruefen.outputs.funde }}
+      text: ${{ steps.pruefen.outputs.text }}
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Jüngstes Release laden
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/skripte/schwachstellen-release.sh "$RUNNER_TEMP/release"
+
+      # Ohne Token in der Umgebung.
+      - name: Auf bekannte Schwachstellen prüfen
+        id: pruefen
+        run: .github/skripte/schwachstellen.sh woechentlich "$RUNNER_TEMP/release"
+
+  # Nur dieser Job darf schreiben, und nur Issues. Er läuft nur nach einer vollständigen Prüfung und
+  # nur für main; per Knopf auf einem anderen Zweig bleibt es bei der Zusammenfassung.
+  issue:
+    name: Issue pflegen
+    needs: pruefen
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Issue anlegen, aktualisieren oder schließen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FUNDE: ${{ needs.pruefen.outputs.funde }}
+          TEXT: ${{ needs.pruefen.outputs.text }}
+        run: .github/skripte/schwachstellen-issue.sh

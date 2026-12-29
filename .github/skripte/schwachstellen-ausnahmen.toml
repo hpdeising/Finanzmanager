@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Ausnahmen der Prüfung auf bekannte Schwachstellen (.github/skripte/schwachstellen.sh). Eine
+# Ausnahme nimmt einen Fund aus der Regel, dass „hoch“ und „kritisch“ mit verfügbarer Korrektur das
+# Release verhindern, und aus dem Issue der wöchentlichen Prüfung. In der Zusammenfassung des Laufs
+# steht der Fund weiter, mit Begründung.
+#
+# Je Ausnahme:
+#
+#   [[ausnahme]]
+#   kennung = "CVE-2026-0000"      Kennung aus der Tabelle oder eine andere Kennung desselben Funds
+#   begruendung = "Warum die Schwachstelle uns nicht betrifft oder warum sie warten kann."
+#   ablaufdatum = 2027-01-31       letzter Tag, an dem die Ausnahme gilt (Datum in UTC)
+#
+# Alle drei Angaben sind Pflicht. Eine abgelaufene Ausnahme gilt nicht mehr. Fehlt eine Angabe oder
+# steht eine Kennung doppelt da, bricht die Prüfung ab.

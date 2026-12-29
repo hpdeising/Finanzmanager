@@ -23,7 +23,11 @@ Bitte keine echten personenbezogenen Daten oder Finanzdaten in die Meldung aufne
 
 ## Unterstützte Versionen
 
-Es gibt noch keine Releases. Bis Version 1.0 wird nur der aktuelle Stand von `main` unterstützt.
+Unterstützt wird die jeweils jüngste veröffentlichte Fassung. Sicherheitskorrekturen kommen als neue Fassung; ältere Fassungen bekommen keine.
+
+## Prüfung der Abhängigkeiten
+
+Dependabot schlägt neue Fassungen der Abhängigkeiten vor. Vor jedem Release gleicht der Workflow „Veröffentlichen“ die eigenen und die mitgenutzten Images (PostgreSQL, Gotenberg, Caddy) mit einer Schwachstellen-Datenbank ab: Eine bekannte Schwachstelle der Stufe „hoch“ oder „kritisch“, für die es eine korrigierte Fassung gibt, verhindert das Release. Begründete Ausnahmen mit Ablaufdatum stehen in [`schwachstellen-ausnahmen.toml`](.github/skripte/schwachstellen-ausnahmen.toml). Die jüngste veröffentlichte Fassung und der Stand von `main` werden jede Woche erneut geprüft; Funde dieser Stufen stehen dann in einem öffentlichen Issue.
 
 ## Geltungsbereich
 
