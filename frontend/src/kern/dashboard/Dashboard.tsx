@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Übersicht der ganzen Finanzverwaltung (Fachkonzept Kap. 10): zeigt die beim Kern angemeldeten
-// Widgets, geordnet allein nach dem Bereich, den jedes Widget anmeldet. Links stehen Aufgaben,
-// große Verläufe und breite Tabellen, rechts die Lage, je Modul eine Gruppe und zuletzt das System.
-// Der Rahmen kennt kein Modul; ein neues Modul erscheint durch seine Anmeldung. Jedes Widget fragt
-// seine Daten selbst ab.
+// Widgets, geordnet allein nach dem Bereich, den jedes Widget anmeldet. Links stehen Aufgaben und
+// breite Tabellen, rechts die Lage, je Modul eine Gruppe und zuletzt das System. Der Rahmen kennt
+// kein Modul; ein neues Modul erscheint durch seine Anmeldung. Jedes Widget fragt seine Daten
+// selbst ab.
 // Damit beim Laden nichts springt, wächst jede Spalte von oben nach unten: Unter einem Widget, das
 // noch lädt (WidgetLaedt), erscheint das nächste erst, wenn sein Inhalt da ist.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -17,7 +17,7 @@ type Widget = Schemas["WidgetAusgabe"];
 type Bereich = Widget["bereich"];
 
 /** Bereiche je Spalte in ihrer Reihenfolge; schmal steht die linke Spalte über der rechten. */
-const LINKS: readonly Bereich[] = ["aufgaben", "verlauf", "tabelle"];
+const LINKS: readonly Bereich[] = ["aufgaben", "tabelle"];
 const RECHTS: readonly Bereich[] = ["lage", "modul", "system"];
 
 /** Eine Karte der Übersicht: ein einzelnes Widget oder die Gruppe eines Moduls. */

@@ -43,23 +43,35 @@ export function abruffehler(stand: Kursabrufstand): string | null {
   return `${letzter.meldung}${fehlt}`;
 }
 
-/** Statuszeile über den Depots; ohne eingeschalteten Kursabruf steht hier nichts. */
-export function Kursstatus({ geaendert }: { geaendert: () => void }) {
+/**
+ * Statuszeile über den Depots; ohne eingeschalteten Kursabruf steht hier nichts. `bereit` meldet,
+ * sobald feststeht, was hier steht; vorher kann die Zeile noch nach unten schieben, was folgt.
+ */
+export function Kursstatus({
+  geaendert,
+  bereit,
+}: {
+  geaendert: () => void;
+  bereit?: () => void;
+}) {
   const [stand, setStand] = useState<Kursabrufstand | null>(null);
   const [laeuft, setLaeuft] = useState(false);
-  const melde = useRef(geaendert);
+  const melde = useRef({ geaendert, bereit });
   useEffect(() => {
-    melde.current = geaendert;
-  }, [geaendert]);
+    melde.current = { geaendert, bereit };
+  }, [geaendert, bereit]);
 
   const starte = useCallback(async (nochDa: () => boolean) => {
-    let neu = laufend ? null : await hole();
+    let neu = laufend ? null : await hole().catch(() => null);
     if (neu?.faellig && !laufend) {
       laufend = api.POST("/api/depot/kursabruf", { body: { anlass: "oeffnen" } });
     }
     const abruf = laufend;
     if (abruf) {
-      if (nochDa()) setLaeuft(true);
+      if (nochDa()) {
+        setLaeuft(true);
+        melde.current.bereit?.();
+      }
       await abruf.catch(() => null);
       if (laufend === abruf) laufend = null;
       neu = await hole();
@@ -67,7 +79,8 @@ export function Kursstatus({ geaendert }: { geaendert: () => void }) {
     if (!nochDa()) return;
     setStand(neu);
     setLaeuft(false);
-    if (abruf) melde.current();
+    melde.current.bereit?.();
+    if (abruf) melde.current.geaendert();
   }, []);
 
   useEffect(() => {

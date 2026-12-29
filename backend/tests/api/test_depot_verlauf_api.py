@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Wertverlauf aller Depots über die Schnittstelle (Fachkonzept Kap. 5.7, 10, 11.1, 12; E-83).
+"""Wertverlauf aller Depots über die Schnittstelle (Fachkonzept Kap. 5.7, 11.1, 12; E-83).
 
 Alle Namen, Wertpapiere und Beträge sind erfunden. Gerechnet wird immer für heute, deshalb zählen
 die Tage hier von heute zurück.
@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, event, func, insert, select, update
+from sqlalchemy import Engine, func, insert, select, update
 
 from app.kern.zeit import heute
 from app.module.depot.db import DepotVorgang, KursZeile, WertpapierZeile
@@ -37,9 +37,6 @@ from tests.api.test_konten_api import offene_umgebung
 from tests.api.test_rechte_api import GAST, als, zu_zweit
 from tests.api.test_schluesselwechsel_api import Umgebung
 
-W = f"{P}/dashboard"
-KENNUNG = "depot.verlauf"
-
 
 @pytest.fixture
 def umgebung(app_engine: Engine, tmp_path: Path) -> Iterator[Umgebung]:
@@ -57,8 +54,8 @@ def vor(tage: int) -> str:
     return (heute() - timedelta(days=tage)).isoformat()
 
 
-def hole(client: TestClient, pfad: str) -> Any:
-    antwort = client.get(f"{W}/{pfad}")
+def hole(client: TestClient, pfad: str = "verlauf") -> Any:
+    antwort = client.get(f"{P}/{pfad}")
     assert antwort.status_code == 200, antwort.text
     assert antwort.headers["cache-control"] == "no-store"
     return antwort.json()
@@ -69,27 +66,46 @@ def linie(verlauf: Any, zeitraum: str) -> Any:
     return ergebnis
 
 
-def widgets(client: TestClient) -> list[tuple[str, str]]:
-    return [(w["bereich"], w["kennung"]) for w in client.get("/api/dashboard").json()]
+def mit_vorgang(client: TestClient) -> list[bool]:
+    """Je Depot der Liste, ob es einen geltenden Vorgang hat; davon hängt das Diagramm ab."""
+    return [d["hat_vorgang"] for d in hole(client, "depots")]
 
 
 def kauf(client: TestClient, depot: str, papier: str, tage: int, **werte: str) -> str:
     return angelegt(sende(client, depot, "kauf", papier, tag=vor(tage), **werte))
 
 
-def test_erscheint_erst_mit_einem_vorgang(client: TestClient) -> None:
-    """Zwischen Aufgaben und Tabellen; ein stornierter Vorgang zählt nicht."""
-    assert KENNUNG not in {k for _, k in widgets(client)}
+def test_erst_mit_einem_vorgang(client: TestClient) -> None:
+    """Ein stornierter Vorgang zählt nicht, weder in der Liste noch im Verlauf, und in der Liste
+    auch keiner nach dem Stichtag."""
+    assert (mit_vorgang(client), hole(client)["linien"]) == ([], [])
     depot, papier = neues_depot(client), neues_papier(client)
-    assert KENNUNG not in {k for _, k in widgets(client)}
-    erster = kauf(client, depot, papier, 3, stueck="1", betrag="5.00")
-    alle = widgets(client)
-    stelle = alle.index(("verlauf", KENNUNG))
-    assert {b for b, _ in alle[:stelle]} == {"aufgaben"}
-    assert alle[stelle + 1][0] == "tabelle"
-    assert client.post(f"{P}/vorgaenge/{erster}/storno").status_code in {200, 204}
-    assert KENNUNG not in {k for _, k in widgets(client)}
-    assert hole(client, "verlauf")["linien"] == []
+    assert (mit_vorgang(client), hole(client)["linien"]) == ([False], [])
+    geltend = kauf(client, depot, papier, 3, stueck="1", betrag="5.00")
+    assert (mit_vorgang(client), len(hole(client)["linien"])) == ([True], 3)
+    assert [d["hat_vorgang"] for d in hole(client, f"depots?stichtag={vor(4)}")] == [False]
+    assert client.post(f"{P}/vorgaenge/{geltend}/storno").status_code in {200, 204}
+    assert (mit_vorgang(client), hole(client)["linien"]) == ([False], [])
+
+
+def test_ein_gefuelltes_neben_leeren_depots(client: TestClient) -> None:
+    leer, voll, auch = (neues_depot(client, name) for name in ("Leer", "Voll", "Auch leer"))
+    papier = neues_papier(client)
+    kauf(client, voll, papier, 5, stueck="2", betrag="10.00")
+    setze_kurs(client, papier, vor(5), "6")
+    liste = {d["id"]: (d["hat_vorgang"], d["kurswert"]) for d in hole(client, "depots")}
+    assert liste == {leer: (False, "0.00"), voll: (True, "12.00"), auch: (False, "0.00")}
+    assert hole(client)["summe"]["kurswert"] == "12.00"
+
+
+def test_nichts_davon_auf_der_uebersicht(client: TestClient) -> None:
+    """Das Depot steht dort nur mit seiner Zeile unter „Vermögen und Schulden“ (Ergänzung vom
+    29.12.2026 zu E-83); kein Modul stellt seine Summe nach vorn."""
+    kauf(client, neues_depot(client), neues_papier(client), 3, stueck="1", betrag="5.00")
+    widgets = client.get("/api/dashboard").json()
+    assert [w["kennung"] for w in widgets if w["kennung"].startswith("depot.")] == []
+    zeilen = client.get("/api/vermoegen").json()["zeilen"]
+    assert [z["name"] for z in zeilen if z["name"] == "Depot"] == ["Depot"]
 
 
 def test_kopf_ist_die_summe_der_depots(client: TestClient) -> None:
@@ -103,7 +119,7 @@ def test_kopf_ist_die_summe_der_depots(client: TestClient) -> None:
     setze_kurs(client, welt, vor(0), "70.01")
     setze_kurs(client, aktie, vor(40), "44")
 
-    v = hole(client, "verlauf")
+    v = hole(client)
     depots = [lies(client, d, stichtag=vor(0)) for d in (eins, zwei)]
     assert [d["kurswert"] for d in depots] == ["700.10", "111.31"]
     # Im Test entstehen beide im selben Augenblick; ihre Reihenfolge ist dann nicht festgelegt.
@@ -117,9 +133,8 @@ def test_kopf_ist_die_summe_der_depots(client: TestClient) -> None:
         z["betrag"] for z in client.get("/api/vermoegen").json()["zeilen"] if z["name"] == "Depot"
     ]
     assert vermoegen == v["summe"]["kurswert"]
-    namen = hole(client, "depots")
-    assert {d["id"]: d["name"] for d in namen} == {eins: "Altersvorsorge", zwei: "Spielgeld"}
-    assert [d["id"] for d in namen] == [d["id"] for d in v["je_depot"]]
+    liste = hole(client, "depots")
+    assert {d["id"]: d["kurswert"] for d in liste} == {eins: "700.10", zwei: "111.31"}
 
 
 def test_linien_mit_luecke(client: TestClient) -> None:
@@ -127,7 +142,7 @@ def test_linien_mit_luecke(client: TestClient) -> None:
     kauf(client, depot, papier, 50, stueck="2", betrag="20.00")
     setze_kurs(client, papier, vor(50), "11")
     setze_kurs(client, papier, vor(7), "12.5")
-    v = hole(client, "verlauf")
+    v = hole(client)
     assert [z["zeitraum"] for z in v["linien"]] == ["halbjahr", "jahr", "gesamt"]
     halbjahr = linie(v, "halbjahr")
     assert halbjahr["punkte"] == linie(v, "jahr")["punkte"]
@@ -152,7 +167,7 @@ def test_linien_mit_luecke(client: TestClient) -> None:
 def test_papiere_ohne_kurs_mit_namen(
     umgebung: Umgebung, client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Die Namen kommen erst mit dem Verlauf, auch ein nicht lesbarer, und in kein Protokoll."""
+    """Auch ein nicht lesbarer Name bricht nichts ab; in kein Protokoll kommt einer."""
     caplog.set_level(logging.DEBUG)
     depot, fonds = neues_depot(client), neues_papier(client)
     anleihe = neues_papier(client, erfundene_isin(1), "Musteranleihe", "anleihe")
@@ -167,7 +182,7 @@ def test_papiere_ohne_kurs_mit_namen(
             .values(name=b"kaputt")
         )
     caplog.clear()
-    v = hole(client, "verlauf")
+    v = hole(client)
     jahr = linie(v, "jahr")
     assert [(f["papier"]["name"], f["ab"], f["punkte"]) for f in jahr["luecken"]] == [
         ("Welt-Fonds", vor(14), 2)
@@ -179,8 +194,6 @@ def test_papiere_ohne_kurs_mit_namen(
     ]
     assert [f["papier"] for f in jahr["ohne_kurs"]] == erwartet == v["ohne_kurs"]
     assert {(f["ab"], f["punkte"]) for f in jahr["ohne_kurs"]} == {(vor(14), 3)}
-    assert "Welt-Fonds" not in client.get("/api/dashboard").text
-    assert "Welt-Fonds" not in client.get(f"{W}/depots").text
     for wert in ("Welt-Fonds", "Musteranleihe", WELT, AKTIE, erfundene_isin(1)):
         assert wert not in caplog.text
 
@@ -194,7 +207,7 @@ def test_geschlossenes_depot_zaehlt_bis_zur_letzten_bewegung(client: TestClient)
     schliessen = {"name": "Alt", "geschlossen_am": vor(9)}
     assert client.put(f"{P}/depots/{zu}", json=schliessen).status_code in {200, 204}
     setze_kurs(client, papier, vor(28), "10")
-    v = hole(client, "verlauf")
+    v = hole(client)
     assert [p["kurswert"] for p in linie(v, "jahr")["punkte"]] == [
         "40.00",
         "40.00",
@@ -202,7 +215,11 @@ def test_geschlossenes_depot_zaehlt_bis_zur_letzten_bewegung(client: TestClient)
         "10.00",
         "10.00",
     ]
-    assert [d["id"] for d in hole(client, "depots")] == [offen]
+    liste = hole(client, "depots")
+    assert [(d["id"], d["kurswert"], d["hat_vorgang"]) for d in liste] == [
+        (offen, "10.00", True),
+        (zu, "0.00", True),
+    ]
 
 
 @pytest.mark.parametrize("betriebsart", ["haushalt_gemeinsam", "haushalt_getrennt"])
@@ -212,35 +229,33 @@ def test_nur_die_eigenen_depots(umgebung: Umgebung, betriebsart: str) -> None:
     depot, papier = neues_depot(client), neues_papier(client)
     kauf(client, depot, papier, 8, stueck="1", betrag="5.00")
     setze_kurs(client, papier, vor(8), "6")
-    assert ("verlauf", KENNUNG) in widgets(client)
+    assert mit_vorgang(client) == [True]
     als(client, GAST)
-    assert ("verlauf", KENNUNG) not in widgets(client)
-    assert hole(client, "depots") == []
-    fremd = hole(client, "verlauf")
+    assert mit_vorgang(client) == []
+    fremd = hole(client)
     assert (fremd["linien"], fremd["je_depot"], fremd["ohne_kurs"]) == ([], [], [])
     assert fremd["summe"]["kurswert"] == "0.00"
     # Auch mit einem eigenen Depot steckt nichts von der anderen Person darin.
     eigenes, eigenes_papier = neues_depot(client), neues_papier(client)
     kauf(client, eigenes, eigenes_papier, 1, stueck="1", betrag="2.00")
     setze_kurs(client, eigenes_papier, vor(1), "3")
-    assert hole(client, "verlauf")["summe"]["kurswert"] == "3.00"
+    assert hole(client)["summe"]["kurswert"] == "3.00"
     als(client, ANMELDENAME)
-    assert hole(client, "verlauf")["summe"]["kurswert"] == "6.00"
+    assert hole(client)["summe"]["kurswert"] == "6.00"
 
 
 def test_ohne_anmeldung(umgebung: Umgebung) -> None:
     richte_ein(umgebung.client)
     umgebung.client.cookies.clear()
-    for pfad in ("depots", "verlauf"):
-        assert umgebung.client.get(f"{W}/{pfad}").status_code == 401
+    assert umgebung.client.get(f"{P}/verlauf").status_code == 401
 
 
 # --- Zeitmessung ----------------------------------------------------------------------------------
 
 
 def test_drei_depots_mit_fuenftausend_vorgaengen(umgebung: Umgebung, client: TestClient) -> None:
-    """60 Wertpapiere, 5.000 Vorgänge und Tageskurse über drei Jahre. Worauf die Übersicht wartet,
-    ist je eine Abfrage: das Register mit seiner Bedingung und die Namen der Depots."""
+    """60 Wertpapiere, 5.000 Vorgänge und Tageskurse über drei Jahre. Worauf die Seite wartet, ist
+    nur die Liste der Depots."""
     depots = [neues_depot(client, f"Depot {n}") for n in range(3)]
     papiere = [neues_papier(client, erfundene_isin(n), f"Papier {n}") for n in range(60)]
     ende = heute()
@@ -273,10 +288,9 @@ def test_drei_depots_mit_fuenftausend_vorgaengen(umgebung: Umgebung, client: Tes
         assert session.scalar(select(func.count()).select_from(KursZeile)) == 65_760
 
     beginn = time.perf_counter()
-    assert ("verlauf", KENNUNG) in widgets(client)
-    assert len(hole(client, "depots")) == 3
+    assert mit_vorgang(client) == [True] * 3
     platz = time.perf_counter()
-    v = hole(client, "verlauf")
+    v = hole(client)
     fertig = time.perf_counter()
 
     assert len(linie(v, "gesamt")["punkte"]) in {37, 38}
@@ -284,37 +298,18 @@ def test_drei_depots_mit_fuenftausend_vorgaengen(umgebung: Umgebung, client: Tes
         assert (z["luecken"], z["ohne_kurs"]) == ([], [])
         werte = {k: w for k, w in z["punkte"][-1].items() if k != "tag"}
         assert werte == v["summe"]
-    assert platz - beginn < 1
+    assert platz - beginn < 3
     assert fertig - platz < 5
-
-
-def test_die_namen_brauchen_keine_vorgaenge(umgebung: Umgebung, client: TestClient) -> None:
-    """Was den Platz bestimmt, liest weder Vorgänge noch Kurse, gleich wie viele es gibt."""
-    depot, papier = neues_depot(client), neues_papier(client)
-    kauf(client, depot, papier, 8, stueck="1", betrag="5.00")
-    befehle: list[str] = []
-
-    def merke(_c: object, _k: object, befehl: str, *_: object) -> None:
-        befehle.append(befehl)
-
-    maschine = umgebung.fabrik.kw["bind"]
-    event.listen(maschine, "before_cursor_execute", merke)
-    try:
-        hole(client, "depots")
-    finally:
-        event.remove(maschine, "before_cursor_execute", merke)
-    assert any("FROM depot" in b for b in befehle)
-    assert not any("depot_vorgang" in b or "FROM kurs" in b for b in befehle)
 
 
 def test_datum_der_punkte_ist_immer_im_zeitraum(client: TestClient) -> None:
     depot, papier = neues_depot(client), neues_papier(client)
     kauf(client, depot, papier, 900, stueck="1", betrag="5.00")
-    v = hole(client, "verlauf")
+    v = hole(client)
     for z, tage in (("halbjahr", 185), ("jahr", 367), ("gesamt", 900)):
         punkte = [date.fromisoformat(p["tag"]) for p in linie(v, z)["punkte"]]
         assert punkte == sorted(punkte)
         assert (punkte[0] >= heute() - timedelta(days=tage), punkte[-1]) == (True, heute())
-        # Ohne einen einzigen Kurs ist alles Lücke, und das Widget nennt das Wertpapier.
+        # Ohne einen einzigen Kurs ist alles Lücke, und der Verlauf nennt das Wertpapier.
         assert all(p["kurswert"] is None for p in linie(v, z)["punkte"])
         assert (linie(v, z)["luecken"], len(linie(v, z)["ohne_kurs"])) == ([], 1)

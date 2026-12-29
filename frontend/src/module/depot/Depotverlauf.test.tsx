@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Widget „Vermögen in deinen Depots“ (Fachkonzept Kap. 5.7, 10, E-83). Alle Werte sind erfunden.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+// „Vermögen in deinen Depots“ und sein Platz auf der Seite „Depot“ (Fachkonzept Kap. 5.7, E-83).
+// Alle Werte sind erfunden.
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "../../kern/api/client";
-import { Dashboard } from "../../kern/dashboard/Dashboard";
-import { registriereWidget, widgetKomponente } from "../../kern/dashboard/register";
+import { widgetKomponente } from "../../kern/dashboard/register";
 import { barrieren, bildeApiNach } from "../../testhilfen";
+import { Depots } from "./Depots";
+import { Depotverlauf } from "./Depotverlauf";
+import { KURZ } from "./testdepot";
 import { beschriftungen } from "./Verlaufsbild";
-import { Depotverlauf } from "./widget";
 
 type Verlauf = Schemas["DepotverlaufAusgabe"];
 type Linie = Schemas["VerlaufslinieAusgabe"];
 type Punkt = Schemas["VerlaufspunktAusgabe"];
 
-const DEPOTS = "/api/depot/dashboard/depots";
-const VERLAUF = "/api/depot/dashboard/verlauf";
+const DEPOTS = "/api/depot/depots";
+const VERLAUF = "/api/depot/verlauf";
+const KURSABRUF = "/api/depot/kursabruf";
 
 afterEach(() => {
   cleanup();
@@ -84,14 +87,9 @@ const fehlend = (id: string, name: string | null, punkte: number, art?: "anleihe
   punkte,
 });
 
-const NAMEN = [
-  { id: "d1", name: "Altersvorsorge" },
-  { id: "d2", name: null },
-];
-
 async function zeige(daten: Verlauf = verlauf()) {
-  bildeApiNach({ [DEPOTS]: NAMEN, [VERLAUF]: daten });
-  const ansicht = render(<Depotverlauf />);
+  bildeApiNach({ [VERLAUF]: daten });
+  const ansicht = render(<Depotverlauf stand={0} />);
   await screen.findByRole("slider");
   return ansicht;
 }
@@ -100,20 +98,16 @@ const kopf = () => document.querySelector(".fm-depotverlauf__kopf")!.textContent
 const linien = () =>
   [...document.querySelectorAll("polyline")].map((l) => l.getAttribute("points")!.split(" ").length);
 
-describe("Widget Vermögen in deinen Depots", () => {
-  it("ist beim Kern registriert", () => {
-    expect(widgetKomponente("depot.verlauf")).toBe(Depotverlauf);
+describe("Vermögen in deinen Depots", () => {
+  it("ist kein Widget der Übersicht", () => {
+    expect(widgetKomponente("depot.verlauf")).toBeUndefined();
   });
 
-  it("nennt heute, je Depot eine Zeile und dieselben Zahlen als Tabelle", async () => {
+  it("nennt heute und dieselben Zahlen als Tabelle, aber keine Liste der Depots", async () => {
     const { container } = await zeige();
     expect(kopf()).toContain("Kurswert heute1.100,00 €+100,00 € (+10,0 %) nicht realisierter Gewinn");
-    const zeilen = [...container.querySelectorAll(".fm-depotverlauf__depots li")];
-    expect(zeilen.map((z) => z.textContent!.replace(/\s/g, " "))).toEqual([
-      "Altersvorsorge1.100,00 €",
-      "Nicht lesbarKein Kurs",
-    ]);
-    expect(screen.getByRole("link", { name: "Altersvorsorge" }).getAttribute("href")).toBe("#/depot/d1");
+    expect(screen.getByRole("region", { name: "Vermögen in deinen Depots" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Kurswert heute je Depot" })).toBeNull();
     const tabelle = [...container.querySelectorAll("tbody tr")].map((z) =>
       z.textContent!.replace(/\s/g, " "),
     );
@@ -286,51 +280,186 @@ describe("Widget Vermögen in deinen Depots", () => {
     expect(document.querySelector(".fm-verlaufslinie__stellen")!.textContent).toBe("28.12.2026");
   });
 
-  it("meldet einen Fehler", async () => {
-    bildeApiNach({ [DEPOTS]: NAMEN });
-    render(<Depotverlauf />);
+  it("meldet einen Fehler und lädt dann nicht weiter", async () => {
+    bildeApiNach({});
+    render(<Depotverlauf stand={0} />);
     expect(await screen.findByText("Nicht gefunden.")).toBeTruthy();
+    expect(kopf()).toBe("Kurswert heute– Kurswert: –Einstand: –");
   });
 });
 
-describe("Übersicht mit dem Verlauf", () => {
-  it("wartet nicht auf die Rechnung; der Platz steht schon fest", async () => {
-    let fertig = (_: Response) => undefined as void;
-    const antwort = (koerper: unknown) =>
-      new Response(JSON.stringify(koerper), { headers: { "Content-Type": "application/json" } });
-    const widgets = [
-      { kennung: "depot.verlauf", titel: "Vermögen in deinen Depots", bereich: "verlauf" },
-      { kennung: "test.raten", titel: "Raten", bereich: "tabelle" },
-      { kennung: "test.frist", titel: "Fristen", bereich: "aufgaben" },
-    ].map((w) => ({ ...w, pfad: "/api/x", modulname: null }));
-    vi.stubGlobal("fetch", (anfrage: Request) => {
-      const pfad = new URL(anfrage.url).pathname;
-      if (pfad === "/api/dashboard") return Promise.resolve(antwort(widgets));
-      if (pfad === DEPOTS) return Promise.resolve(antwort(NAMEN));
-      return new Promise<Response>((erledigt) => {
-        fertig = erledigt;
-      });
+/**
+ * Die Seite „Depot“ mit einem Server, dessen Antworten sich ändern lassen. ``halte`` lässt die
+ * Antwort des Verlaufs offen, bis ``weiter`` sie freigibt.
+ */
+function seite(antworten: Record<string, unknown>, halte = false) {
+  let weiter = () => undefined as void;
+  const warte = new Promise<void>((erledigt) => (weiter = erledigt));
+  const gefragt: string[] = [];
+  vi.stubGlobal("fetch", async (anfrage: Request) => {
+    const pfad = new URL(anfrage.url).pathname;
+    gefragt.push(`${anfrage.method} ${pfad}`);
+    if (anfrage.method === "GET" && pfad === VERLAUF && halte) await warte;
+    const koerper = antworten[`${anfrage.method} ${pfad}`] ?? antworten[pfad];
+    return new Response(JSON.stringify(koerper ?? { detail: "Nicht gefunden." }), {
+      status: koerper === undefined ? 404 : 200,
+      headers: { "Content-Type": "application/json" },
     });
-    registriereWidget("test.raten", () => <p>Erfundene Rate</p>);
-    registriereWidget("test.frist", () => <p>Erfundene Frist</p>);
-    const { container } = render(<Dashboard />);
-    const link = await screen.findByRole("link", { name: "Altersvorsorge" });
-    expect([...container.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([
-      "Fristen",
-      "Vermögen in deinen Depots",
-      "Raten",
-    ]);
-    expect(container.querySelector(".fm-wartet, .fm-laedt")).toBeNull();
+  });
+  const ansicht = render(<Depots />);
+  const anzahl = (was: string) => gefragt.filter((g) => g === was).length;
+  return { ...ansicht, antworten, gefragt, anzahl, weiter: () => weiter() };
+}
+
+const VOLL = { ...KURZ, id: "d1", kurswert: "1100.00", ohne_kurs: 0, hat_vorgang: true };
+const LEER = { ...KURZ, id: "d2", kurswert: "0.00", wertpapiere: 0, ohne_kurs: 0, hat_vorgang: false };
+const diagramm = () => screen.queryByRole("region", { name: "Vermögen in deinen Depots" });
+const SATZ = /^Deine Depots mit dem Wert zum jeweils letzten Kurs/;
+const ABRUF = {
+  eingeschaltet: true,
+  faellig: false,
+  braucht_kennung: false,
+  ezb_zugestimmt: true,
+  nicht_lesbar: false,
+  papiere: [],
+  letzter: { am: "2026-12-29T08:00:00Z", offen: 0, meldung: null },
+};
+
+describe("Seite Depot mit dem Verlauf", () => {
+  it("stellt ihn unter die Statuszeile und über Satz, Knopf und Liste", async () => {
+    const { container } = seite({
+      [DEPOTS]: [{ ...LEER, name: "Leer" }, { ...VOLL, name: "Voll" }],
+      [VERLAUF]: verlauf(),
+      [KURSABRUF]: ABRUF,
+    });
+    await screen.findByRole("slider");
+    const folge = [
+      screen.getByText(/^Kurse zuletzt abgerufen/),
+      diagramm()!,
+      screen.getByText(SATZ),
+      screen.getByRole("button", { name: "Depot anlegen" }),
+      screen.getByRole("region", { name: "Depots" }),
+    ];
+    for (const [i, element] of folge.slice(1).entries()) {
+      const lage = folge[i]!.compareDocumentPosition(element);
+      expect(lage & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.getAllByRole("link", { name: "Voll" })).toHaveLength(1);
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it.each([
+    ["ohne Depot", []],
+    ["nur mit leeren Depots", [LEER, { ...LEER, id: "d3" }]],
+  ])("zeigt %s kein Diagramm und fragt nicht danach", async (_, liste) => {
+    const { anzahl } = seite({ [DEPOTS]: liste, [KURSABRUF]: ABRUF });
+    await screen.findByRole("button", { name: "Depot anlegen" });
+    expect(diagramm()).toBeNull();
+    expect(anzahl(`GET ${VERLAUF}`)).toBe(0);
+  });
+
+  it("zeigt es auch, wenn nur ein geschlossenes Depot Vorgänge hat", async () => {
+    const zu = { ...VOLL, kurswert: "0.00", wertpapiere: 0, geschlossen_am: "2026-12-01" };
+    seite({ [DEPOTS]: [LEER, zu], [VERLAUF]: verlauf(), [KURSABRUF]: ABRUF });
+    expect(await screen.findByRole("slider")).toBeTruthy();
+  });
+
+  it("fragt zuerst nach der Liste; sie steht da, bevor gerechnet ist, und nichts verschiebt sich", async () => {
+    const s = seite({ [DEPOTS]: [VOLL], [VERLAUF]: verlauf(), [KURSABRUF]: ABRUF }, true);
+    expect(await screen.findByRole("link", { name: "Altersvorsorge" })).toBeTruthy();
+    expect(diagramm()).toBeTruthy();
     expect(screen.queryByRole("slider")).toBeNull();
-    const elemente = () => container.querySelectorAll(".fm-depotverlauf__kopf > *").length;
+    // Der Server beantwortet die Anfragen einer Sitzung nacheinander.
+    await waitFor(() => expect(s.gefragt.at(-1)).toBe(`GET ${VERLAUF}`));
+    const elemente = () => s.container.querySelectorAll(".fm-depotverlauf__kopf > *").length;
     const vorher = elemente();
     await act(async () => {
-      fertig(antwort(verlauf()));
+      s.weiter();
       await Promise.resolve();
     });
     await screen.findByRole("slider");
     expect(elemente()).toBe(vorher);
-    expect(within(link.closest("li")!).getByText(/1\.100,00/)).toBeTruthy();
+  });
+
+  it("wartet mit allem auf die Statuszeile, damit sie nichts nach unten schiebt", async () => {
+    let weiter = (_: Response) => undefined as void;
+    const json = (koerper: unknown) =>
+      new Response(JSON.stringify(koerper), { headers: { "Content-Type": "application/json" } });
+    vi.stubGlobal("fetch", (anfrage: Request) => {
+      if (!anfrage.url.endsWith(KURSABRUF))
+        return Promise.resolve(json(anfrage.url.endsWith(DEPOTS) ? [VOLL] : verlauf()));
+      return new Promise<Response>((erledigt) => (weiter = erledigt));
+    });
+    render(<Depots />);
+    await act(async () => {
+      await new Promise((fertig) => setTimeout(fertig, 20));
+    });
+    expect(diagramm()).toBeNull();
+    expect(screen.queryByText(SATZ)).toBeNull();
+    await act(async () => {
+      weiter(json(ABRUF));
+      await Promise.resolve();
+    });
+    await screen.findByText(SATZ);
+    expect(screen.getByText(/^Kurse zuletzt abgerufen/)).toBeTruthy();
+    expect(diagramm()).toBeTruthy();
+  });
+
+  it("lässt die Liste bedienbar, wenn nur das Diagramm scheitert", async () => {
+    seite({ [DEPOTS]: [VOLL], [KURSABRUF]: ABRUF });
+    const meldung = await screen.findByText("Nicht gefunden.");
+    expect(diagramm()!.contains(meldung)).toBe(true);
+    expect(screen.getByRole("link", { name: "Altersvorsorge" }).getAttribute("href")).toBe("#/depot/d1");
+    fireEvent.click(screen.getByRole("button", { name: "Depot anlegen" }));
+    expect(screen.getByLabelText("Name")).toBeTruthy();
+  });
+
+  it("lädt nach einem Kursabruf Liste und Diagramm neu", async () => {
+    const antworten: Record<string, unknown> = {
+      [DEPOTS]: [VOLL],
+      [VERLAUF]: verlauf(),
+      [`GET ${KURSABRUF}`]: { ...ABRUF, faellig: true, letzter: null },
+    };
+    let abgerufen = () => undefined as void;
+    const s = seite(antworten);
+    const vorhin = globalThis.fetch;
+    vi.stubGlobal("fetch", async (anfrage: Request) => {
+      if (anfrage.method === "POST") await new Promise<void>((erledigt) => (abgerufen = erledigt));
+      return vorhin(anfrage);
+    });
+    await screen.findByRole("slider");
+    expect(kopf()).toContain("1.100,00 €");
+    const summe = { ...verlauf().summe, kurswert: "1234.00" };
+    antworten[DEPOTS] = [{ ...VOLL, kurswert: "1234.00" }];
+    antworten[VERLAUF] = verlauf({ summe });
+    antworten[`GET ${KURSABRUF}`] = ABRUF;
+    await act(async () => {
+      abgerufen();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(kopf()).toContain("1.234,00 €"));
+    const zeile = screen.getByRole("link", { name: "Altersvorsorge" }).closest("li")!;
+    expect(zeile.textContent).toContain("1.234,00\u00a0€");
+    expect([s.anzahl(`GET ${DEPOTS}`), s.anzahl(`GET ${VERLAUF}`)]).toEqual([2, 2]);
+  });
+
+  it("lädt nach dem Anlegen eines Depots Liste und Diagramm neu", async () => {
+    const s = seite({
+      [`GET ${DEPOTS}`]: [VOLL],
+      [`POST ${DEPOTS}`]: { id: "neu" },
+      [VERLAUF]: verlauf(),
+      [KURSABRUF]: ABRUF,
+    });
+    await screen.findByRole("slider");
+    s.antworten[`GET ${DEPOTS}`] = [VOLL, { ...LEER, name: "Neu dazu" }];
+    fireEvent.click(screen.getByRole("button", { name: "Depot anlegen" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Neu dazu" } });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByRole("link", { name: "Neu dazu" })).toBeTruthy();
+    await waitFor(() => expect(s.anzahl(`GET ${VERLAUF}`)).toBe(2));
+    // Bis die neuen Zahlen da sind, bleiben die alten stehen.
+    expect(screen.getByRole("slider")).toBeTruthy();
+    expect(s.gefragt.filter((g) => g === `POST ${KURSABRUF}`)).toEqual([]);
   });
 });
 

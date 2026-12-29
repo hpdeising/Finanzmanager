@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Liste der eigenen Depots mit ihrem Kurswert (Fachkonzept E-71). Ein Depot sieht nur, wer es
-// anlegt.
+// Liste der eigenen Depots mit ihrem Kurswert (Fachkonzept E-71), darüber der Verlauf aller
+// zusammen (E-83). Ein Depot sieht nur, wer es anlegt.
 import { ChartLine } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -10,6 +10,7 @@ import { Dialogknopf } from "../../kern/Dialogknopf";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Kursstatus } from "./abruf";
+import { Depotverlauf } from "./Depotverlauf";
 import { DepotFormular } from "./formulare";
 import { Depotkopf } from "./Kopf";
 import { NICHT_LESBAR, type DepotKurz } from "./texte";
@@ -47,6 +48,7 @@ function Zeile({ d }: { d: DepotKurz }) {
 export function Depots() {
   const [liste, setListe] = useState<DepotKurz[] | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
+  const [statusSteht, setStatusSteht] = useState(false);
   const lade = useCallback(() => {
     void api.GET("/api/depot/depots").then(({ data, error }) => {
       if (data) {
@@ -62,11 +64,14 @@ export function Depots() {
     <article className="kern-stack fm-reiterinhalt">
       <Depotkopf aktiv="#/depot" />
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
-      <Kursstatus geaendert={lade} />
-      {liste === null ? (
+      <Kursstatus geaendert={lade} bereit={() => setStatusSteht(true)} />
+      {liste === null || !statusSteht ? (
         !fehler && <p className="kern-body">Lädt …</p>
       ) : (
         <>
+          {/* Erst nach der Liste: Der Server beantwortet die Anfragen einer Sitzung nacheinander,
+              und die Liste soll nicht auf die Rechnung warten. Jede neue Liste lädt ihn neu. */}
+          {liste.some((d) => d.hat_vorgang) && <Depotverlauf stand={liste} />}
           <p className="kern-body">
             {liste.length === 0
               ? "Noch kein Depot. Lege zuerst eines an und erfasse dann Käufe oder lies sie aus einer CSV- oder Excel-Datei ein."

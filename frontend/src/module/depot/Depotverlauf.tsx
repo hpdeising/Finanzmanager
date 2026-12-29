@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Widget „Vermögen in deinen Depots“ der Übersicht (Fachkonzept Kap. 5.7, 10, E-83): Kurswert
-// aller eigenen Depots über die Zeit, im Vergleich zum Einstand. Gerechnet wird im Backend.
-// Zuerst kommen die Namen der Depots; damit steht der Platz fest. Danach hält das Widget nichts
-// mehr auf, und beim Eintreffen der Zahlen verschiebt sich nichts. Der Import dieser Datei
-// registriert das Widget beim Kern.
+// „Vermögen in deinen Depots“ auf der Seite „Depot“ (Fachkonzept Kap. 5.7, E-83): Kurswert aller
+// eigenen Depots über die Zeit, im Vergleich zum Einstand. Gerechnet wird im Backend. Der Platz
+// steht fest, bevor die Zahlen da sind; darunter verschiebt sich nichts.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
-import { WidgetLaedt, WidgetSatz } from "../../kern/dashboard/bausteine";
-import { registriereWidget } from "../../kern/dashboard/register";
 import { formatiereDatum } from "../../kern/datum";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Fehlende, ganz, luecke } from "./Fehlende";
-import { gewinnbetrag, gewinnfarbe, gewinnprozent, NICHT_LESBAR } from "./texte";
+import { gewinnbetrag, gewinnfarbe, gewinnprozent } from "./texte";
 import { Verlaufsbild, type Punkt } from "./Verlaufsbild";
 
 type Verlauf = Schemas["DepotverlaufAusgabe"];
@@ -49,7 +45,15 @@ function Gewinn({ werte: { gewinn, gewinn_prozent: prozent, kurswert } }: { wert
   );
 }
 
-function Kopf({ verlauf, punkt }: { verlauf: Verlauf | null; punkt: Punkt | null }) {
+function Kopf({
+  verlauf,
+  punkt,
+  laedt,
+}: {
+  verlauf: Verlauf | null;
+  punkt: Punkt | null;
+  laedt: boolean;
+}) {
   const werte: Werte | undefined = punkt ?? verlauf?.summe;
   return (
     <div className="fm-depotverlauf__kopf">
@@ -58,14 +62,16 @@ function Kopf({ verlauf, punkt }: { verlauf: Verlauf | null; punkt: Punkt | null
       </p>
       <p className="fm-kennzahl">
         {werte === undefined
-          ? PLATZ
+          ? laedt
+            ? PLATZ
+            : STRICH
           : werte.kurswert === null
             ? punkt === null
               ? "Kein Kurs"
               : FEHLT
             : formatiereBetrag(werte.kurswert)}
       </p>
-      <p>{werte === undefined ? "Lädt …" : <Gewinn werte={werte} />}</p>
+      <p>{werte ? <Gewinn werte={werte} /> : laedt ? "Lädt …" : PLATZ}</p>
       <ul className="fm-depotverlauf__legende">
         <li>
           <span className="fm-depotverlauf__muster" />
@@ -218,8 +224,8 @@ const punkttext = (p: Punkt) =>
           : `Einstand ${formatiereBetrag(p.einstand)}, Unterschied ${gewinnbetrag(p.gewinn)}`
       }`;
 
-export function Depotverlauf() {
-  const [depots, setDepots] = useState<Schemas["DepotnameAusgabe"][] | null>(null);
+/** Ändert sich `stand`, lädt der Verlauf neu; bis die neuen Zahlen da sind, bleiben die alten. */
+export function Depotverlauf({ stand }: { stand: unknown }) {
   const [verlauf, setVerlauf] = useState<Verlauf | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [zeitraum, setZeitraum] = useState<Zeitraum>("jahr");
@@ -228,28 +234,33 @@ export function Depotverlauf() {
   const diagramm = useRef<HTMLDivElement>(null);
   const [hoehe, setHoehe] = useState<number | null>(null);
   useEffect(() => {
-    void api.GET("/api/depot/dashboard/depots").then(({ data, error }) => {
-      if (error || !data) setFehler(fehlertext(error));
-      else setDepots(data);
-    });
-    void api.GET("/api/depot/dashboard/verlauf").then(({ data, error }) => {
-      if (error || !data) setFehler(fehlertext(error));
-      else setVerlauf(data);
-    });
-  }, []);
-  if (depots === null) {
-    return fehler ? <Meldung art="danger">{fehler}</Meldung> : <WidgetLaedt />;
-  }
-  if (verlauf?.linien.length === 0) return <WidgetSatz>Noch kein Vorgang erfasst.</WidgetSatz>;
+    let aktuell = true;
+    void api
+      .GET("/api/depot/verlauf")
+      .catch(() => ({ data: undefined, error: undefined }))
+      .then(({ data, error }) => {
+        if (!aktuell) return;
+        setVerlauf(data ?? null);
+        setFehler(data ? null : fehlertext(error));
+        setGewaehlt(null);
+      });
+    return () => {
+      aktuell = false;
+    };
+  }, [stand]);
+  // Der letzte geltende Vorgang ist seit der Liste der Depots weggefallen.
+  if (verlauf?.linien.length === 0) return null;
   const linie = verlauf?.linien.find((l) => l.zeitraum === zeitraum);
   const letzter = (linie?.punkte.length ?? 0) - 1;
   // Der letzte Punkt ist heute; dann gelten im Kopf die Zahlen aus den Depots.
   const punkt = gewaehlt === null || gewaehlt === letzter ? null : (linie?.punkte[gewaehlt] ?? null);
-  const kurswert = new Map(verlauf?.je_depot.map((d) => [d.id, d.kurswert]));
   return (
-    <div className="fm-depotverlauf">
+    <section className="fm-depotverlauf" aria-labelledby="depotverlauf">
+      <h2 className="kern-heading-medium" id="depotverlauf">
+        Vermögen in deinen Depots
+      </h2>
       <div className="fm-depotverlauf__oben">
-        <Kopf verlauf={verlauf} punkt={punkt} />
+        <Kopf verlauf={verlauf} punkt={punkt} laedt={fehler === null} />
         <div className="fm-depotverlauf__wahl" role="group" aria-label="Zeitraum">
           {ZEITRAEUME.map(([wert, name]) => (
             <button
@@ -298,26 +309,7 @@ export function Depotverlauf() {
           </>
         )}
       </div>
-      {depots.length > 0 && (
-        <ul className="fm-depotverlauf__depots" aria-label="Kurswert heute je Depot">
-          {depots.map((d) => {
-            const wert = kurswert.get(d.id);
-            return (
-              <li key={d.id}>
-                <a className="kern-link fm-umbruch" href={`#/depot/${d.id}`}>
-                  {d.name ?? NICHT_LESBAR}
-                </a>
-                <span className="fm-zahl">
-                  {wert === undefined ? PLATZ : wert === null ? "Kein Kurs" : formatiereBetrag(wert)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
       <Tabelle linie={linie} />
-    </div>
+    </section>
   );
 }
-
-registriereWidget("depot.verlauf", Depotverlauf);

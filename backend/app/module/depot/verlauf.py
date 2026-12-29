@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Wertverlauf aller eigenen Depots (Fachkonzept Kap. 5.7 „Wertverlauf aller Depots“, 10; E-83).
+"""Wertverlauf aller eigenen Depots (Fachkonzept Kap. 5.7 „Wertverlauf aller Depots“; E-83).
 
 Gerechnet wird bei jeder Abfrage aus Vorgängen und gespeicherten Kursen. Geschätzt, aufgefüllt
 und abgerufen wird nichts: Fehlt ein Kurs, haben beide Reihen an diesem Punkt eine Lücke. Die

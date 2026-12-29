@@ -35,7 +35,6 @@ from app.kern.sicherheit import (
 from app.kern.stammdaten import LAENDER
 from app.kern.web.abhaengigkeiten import (
     AngemeldetAbh,
-    BlickAbh,
     PasswortHasherAbh,
     Sitzung,
     haushalt,
@@ -123,8 +122,8 @@ def lizenzen() -> list[Lizenz]:
 
 
 @geschuetzt.get("/dashboard")
-def dashboard(blick: BlickAbh) -> list[WidgetAusgabe]:
-    """Widgets, die für die Person erscheinen, nach Bereich und Reihenfolge (Kap. 10)."""
+def dashboard() -> list[WidgetAusgabe]:
+    """Angemeldete Widgets nach Bereich und Reihenfolge (Fachkonzept Kap. 10)."""
     return [
         WidgetAusgabe(
             kennung=w.kennung,
@@ -134,7 +133,6 @@ def dashboard(blick: BlickAbh) -> list[WidgetAusgabe]:
             modulname=w.modulname,
         )
         for w in REGISTER.widgets()
-        if w.erscheint is None or w.erscheint(blick)
     ]
 
 

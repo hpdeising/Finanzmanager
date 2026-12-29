@@ -1330,7 +1330,7 @@ jobs:
   # Bildschirmfotos der wichtigsten Seiten im Testbetrieb mit der Beispielakte, in drei Größen
   # (1920×1080, 1366×768, 390×844), als Artefakt „bildschirmfotos“ zum Ansehen vor dem Merge.
   # Das Skript prüft dabei die Grundgröße 75 %, Zielgrößen ab 24×24 CSS-Pixel, kein waagerechtes
-  # Scrollen bei 320 CSS-Pixel Breite und bei 200 % Zoom auf Übersicht und Akte (WCAG 2.2 AA),
+  # Scrollen bei 320 CSS-Pixel Breite und bei 200 % Zoom auf Übersicht, Depot und Akte (WCAG 2.2 AA),
   # keine scrollende oder abgeschnittene Kachel der Übersicht bei 1366 und 1920 px und Fehler in
   # der Konsole. Der Browser läuft deutsch (de-DE, Europe/Berlin). Playwright gibt es nur hier,
   # nicht in der ausgelieferten Oberfläche. Zum Schluss bringt eine Wiederherstellung die

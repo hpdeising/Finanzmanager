@@ -94,7 +94,6 @@ import { Zuordnung } from "./module/verbindlichkeiten/Zuordnung";
 import "./module/verbindlichkeiten/widgets";
 // Registriert das Dashboard-Widget des Moduls Liquidität beim Kern.
 import "./module/liquiditaet/widget";
-import "./module/depot/widget";
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash);

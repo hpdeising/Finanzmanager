@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Hinweise auf fehlende Kurse im Widget „Vermögen in deinen Depots“ (Fachkonzept Kap. 5.7 Nr. 10,
-// Kap. 10, E-83): Der Satz lässt sich aufklappen und nennt dann die Wertpapiere, zuerst zehn.
+// Hinweise auf fehlende Kurse in „Vermögen in deinen Depots“ (Fachkonzept Kap. 5.7 Nr. 10,
+// E-83): Der Satz lässt sich aufklappen und nennt dann die Wertpapiere, zuerst zehn.
 import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 

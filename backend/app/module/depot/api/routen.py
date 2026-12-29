@@ -69,6 +69,7 @@ from app.module.depot.auswertung import Auswertung, Zeile, summiere, werte_aus
 from app.module.depot.bestand import Posten, Verbrauch, Vorgangsart
 from app.module.depot.inhalt import Depot, Wertpapier, kurse_von, lade, wertpapiere
 from app.module.depot.kurslinie import aeltere_kurse_fehlen, lade_linien
+from app.module.depot.verlauf import erster_vorgang
 
 PFAD: Final = "/api/depot"
 
@@ -174,7 +175,7 @@ def loesche_einen_kurs(kurs_id: uuid.UUID, blick: BlickAbh) -> None:
 # --- Depots -------------------------------------------------------------------------------------
 
 
-def _kurz(depot: Depot) -> DepotKurz:
+def _kurz(depot: Depot, stichtag: date) -> DepotKurz:
     return DepotKurz(
         id=depot.id,
         name=depot.name,
@@ -184,6 +185,7 @@ def _kurz(depot: Depot) -> DepotKurz:
         kurswert=depot.kurswert,
         wertpapiere=len(depot.bestaende),
         ohne_kurs=depot.ohne_kurs,
+        hat_vorgang=erster_vorgang([depot], stichtag) is not None,
     )
 
 
@@ -193,7 +195,7 @@ def _posten(posten: Iterable[Posten | Verbrauch]) -> list[DepotpostenAusgabe]:
 
 def _depot(depot: Depot, stichtag: date) -> DepotAusgabe:
     return DepotAusgabe(
-        **dict(_kurz(depot)),
+        **dict(_kurz(depot, stichtag)),
         stichtag=stichtag,
         positionen=[
             DepotpositionAusgabe(
@@ -250,11 +252,10 @@ def _depot(depot: Depot, stichtag: date) -> DepotAusgabe:
 @router.get("/depots")
 def liste_depots(blick: BlickAbh, stichtag: Stichtag = None) -> list[DepotKurz]:
     """Eigene Depots, offene zuerst."""
+    tag = stichtag or heute()
     return [
-        _kurz(d)
-        for d in lade(
-            blick.session, person=blick.person, bund=blick.bund, stichtag=stichtag or heute()
-        )
+        _kurz(d, tag)
+        for d in lade(blick.session, person=blick.person, bund=blick.bund, stichtag=tag)
     ]
 
 

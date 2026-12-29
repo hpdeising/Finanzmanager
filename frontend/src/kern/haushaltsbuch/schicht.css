@@ -384,9 +384,10 @@ main.fm-inhalt:focus {
   gap: var(--fm-abstand-4);
 }
 
-/* Tabellen der Übersicht stehen dicht; Schriftgrößen bleiben die des Design-Systems. */
-.fm-uebersicht .kern-table th,
-.fm-uebersicht .kern-table td {
+/* Tabellen der Übersicht und des Verlaufs der Depots stehen dicht; Schriftgrößen bleiben die des
+   Design-Systems. */
+:is(.fm-uebersicht, .fm-depotverlauf) .kern-table th,
+:is(.fm-uebersicht, .fm-depotverlauf) .kern-table td {
   padding-block: 0.375rem;
 }
 
@@ -427,12 +428,12 @@ main.fm-inhalt:focus {
   text-transform: uppercase;
 }
 
-/* Breite Tabellen der linken Spalte in einer schmalen Karte, etwa bei 390 px: Jede Zeile wird ein
-   Block, ihre Zellen stehen untereinander, mit der Spalte davor (data-spalte). So schneidet keine
-   Spalte am Rand der Karte ab. Die Tabelle bleibt eine Tabelle; der Kopf bleibt für Screenreader,
-   die Bezeichnung davor ist nur zu sehen. */
+/* Breite Tabellen der linken Spalte und des Verlaufs der Depots in einer schmalen Karte, etwa bei
+   390 px: Jede Zeile wird ein Block, ihre Zellen stehen untereinander, mit der Spalte davor
+   (data-spalte). So schneidet keine Spalte am Rand der Karte ab. Die Tabelle bleibt eine Tabelle;
+   der Kopf bleibt für Screenreader, die Bezeichnung davor ist nur zu sehen. */
 @container kachel (max-width: 44rem) {
-  .fm-uebersicht__links .kern-table thead {
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -441,29 +442,29 @@ main.fm-inhalt:focus {
     white-space: nowrap;
   }
 
-  .fm-uebersicht__links .kern-table,
-  .fm-uebersicht__links .kern-table caption,
-  .fm-uebersicht__links .kern-table tbody,
-  .fm-uebersicht__links .kern-table tr,
-  .fm-uebersicht__links .kern-table tbody th,
-  .fm-uebersicht__links .kern-table td {
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table,
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table caption,
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table tbody,
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table tr,
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table tbody th,
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table td {
     display: block;
   }
 
-  .fm-uebersicht__links .kern-table tr {
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table tr {
     padding-block: var(--fm-abstand-2);
     border-bottom: var(--fm-strich) solid var(--fm-linie);
   }
 
-  .fm-inhalt .fm-uebersicht__links .kern-table tbody th,
-  .fm-inhalt .fm-uebersicht__links .kern-table td {
+  .fm-inhalt :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table tbody th,
+  .fm-inhalt :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table td {
     padding: 0.125rem 0;
     border: 0;
     box-shadow: none;
     text-align: start;
   }
 
-  .fm-uebersicht__links .kern-table td[data-spalte]::before {
+  :is(.fm-uebersicht__links, .fm-depotverlauf) .kern-table td[data-spalte]::before {
     content: attr(data-spalte) ": ";
     content: attr(data-spalte) ": " / "";
     font-weight: 600;
@@ -2010,19 +2011,29 @@ a.kern-btn--secondary > .fm-symbol {
   }
 }
 
-/* Vermögen in deinen Depots (Fachkonzept Kap. 10, E-83). Kopf, Bild und Zeilen haben ihre Höhe,
-   bevor die Zahlen da sind; so verschiebt sich darunter nichts. Hinweise nehmen dem Diagramm Platz,
-   nicht der Karte. */
+/* Vermögen in deinen Depots (Fachkonzept Kap. 5.7, E-83). Kopf und Bild haben ihre Höhe, bevor die
+   Zahlen da sind; so verschiebt sich darunter nichts. Hinweise nehmen dem Diagramm Platz, nicht der
+   Karte. Wie eine Karte der Übersicht ist sie der Bezug für das, was sich schmal umordnet. */
 .fm-depotverlauf {
+  container: kachel / inline-size;
   color: var(--fm-text);
   display: flex;
   flex-direction: column;
   gap: var(--fm-abstand-4);
 }
 
+.fm-depotverlauf > h2 {
+  padding: 0;
+}
+
+.fm-inhalt .fm-depotverlauf p {
+  margin: 0;
+}
+
+/* Kein Umbruch nach Inhalt: Der Kopf wird breiter, sobald die Zahlen da sind, und die Knöpfe daneben
+   sprängen sonst in die nächste Zeile. */
 .fm-depotverlauf__oben {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--fm-abstand-4);
@@ -2033,6 +2044,7 @@ a.kern-btn--secondary > .fm-symbol {
 }
 
 .fm-depotverlauf__wahl {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   gap: var(--fm-abstand-2);
@@ -2145,22 +2157,10 @@ a.kern-btn--secondary > .fm-symbol {
   margin-left: var(--fm-abstand-4);
 }
 
-.fm-inhalt .fm-depotverlauf .fm-depotverlauf__depots > li {
-  max-width: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--fm-abstand-4);
-  border-top: var(--fm-strich) solid var(--fm-linie);
-}
-
-.fm-depotverlauf__depots > li > .fm-zahl {
-  white-space: nowrap;
-}
-
-/* Schmal: je Reihe eine Zeile in der Legende, mehr Platz für Hinweise und nur jede zweite
-   Beschriftung der Zeitachse. */
+/* Schmal: Zeitraum unter dem Kopf, je Reihe eine Zeile in der Legende, mehr Platz für Hinweise und
+   nur jede zweite Beschriftung der Zeitachse. */
 @container kachel (max-width: 44rem) {
+  .fm-depotverlauf__oben,
   .fm-inhalt .fm-depotverlauf .fm-depotverlauf__legende {
     flex-direction: column;
   }

@@ -43,11 +43,12 @@
 // die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Eine Excel-Datei mit
 // zwei Blättern (E-79) sieht es nur an: Wahl des Blatts und eine Zeile, die Excel verändert hat.
 // Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
-// Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es zwei Depots und
-// später eines mit fehlenden Kursen an und fotografiert den Verlauf aller Depots auf der Übersicht
-// (E-83), auch mit einem gewählten Punkt und den Wertpapieren mit fehlenden Kursen; die Zahlen
-// kommen dabei absichtlich spät. Danach legt es ein weiteres Depot an, liest Vorgänge aus einer erfundenen CSV-Datei ein, trägt Kurs,
-// Einbuchung und Sparplan ein und fotografiert dessen Seiten.
+// Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es leere Depots
+// an, füllt eines und später noch eines mit fehlenden Kursen und fotografiert die Seite „Depot“ mit
+// dem Verlauf aller Depots (E-83), hell und dunkel, auch mit einem gewählten Punkt und den
+// Wertpapieren mit fehlenden Kursen; die Zahlen kommen dabei absichtlich spät. Auf der Übersicht
+// darf der Verlauf nicht stehen. Danach legt es ein weiteres Depot an, liest Vorgänge aus einer
+// erfundenen CSV-Datei ein, trägt Kurs, Einbuchung und Sparplan ein und fotografiert dessen Seiten.
 // Zum Kursabruf (E-73) fotografiert es Einrichtung, Zuordnung, Erfolg
 // und Fehler; die Antworten der Quelle bildet es nur im Browser nach. Danach liest es in ein zweites Depot je
 // Größe einen erfundenen Auszug mit der Vorlage „Revolut“ ein (E-74) und fotografiert Vorschlag,
@@ -78,8 +79,8 @@
 //
 // Geprüft wird, unabhängig von den Fotos:
 // - Die Wurzel hat 75 % der Schriftgröße des Browsers (bei der Vorgabe 16 px also 12 px).
-// - Bei 320 CSS-Pixeln Breite scrollen Übersicht und Akte nicht waagerecht (WCAG 2.2, 1.4.10);
-//   breite Tabellen scrollen in ihrem eigenen Rahmen.
+// - Bei 320 CSS-Pixeln Breite scrollen Übersicht, Depot und Akte nicht waagerecht (WCAG 2.2,
+//   1.4.10); breite Tabellen scrollen in ihrem eigenen Rahmen.
 // - Bei 200 % Zoom (1920 × 1080 mit doppelter Pixeldichte, also 960 CSS-Pixel Breite) ebenso
 //   (WCAG 2.2, 1.4.4).
 // - Bedienelemente sind mindestens 24 × 24 CSS-Pixel groß (WCAG 2.2, 2.5.8); Links im Fließtext
@@ -91,9 +92,10 @@
 // - Die Übersicht steht bei 1920, 1440 und 1366 px in zwei Spalten ohne Lücken, bei 390 px in
 //   einer, in der Reihenfolge aus dem Fachkonzept (Kap. 10); beim Laden springt keine Karte. Das
 //   gilt mit der Beispielakte, mit ausgebliebener Sicherung (deren Stand das Skript nur im Browser
-//   nachbildet), mit dem Verlauf der Depots und im Massenfall; dort ohne die Prüfung auf Sprünge,
-//   weil die Übersicht nach zehn Sekunden alles zeigt und ein langsamer Rechner so lange brauchen
-//   kann.
+//   nachbildet), mit Depots und im Massenfall; dort ohne die Prüfung auf Sprünge, weil die
+//   Übersicht nach zehn Sekunden alles zeigt und ein langsamer Rechner so lange brauchen kann.
+// - Auf der Seite „Depot“ steht die Liste da, bevor der Verlauf gerechnet ist; beim Laden springt
+//   nichts, und der Verlauf ist so breit wie der Inhalt (Kap. 5.7).
 //
 // Der Browser läuft deutsch (Sprache de-DE, Zeitzone Europe/Berlin), damit Datumsfelder und
 // Dateiauswahl so erscheinen wie bei Henry. Dafür das volle Chromium mit --lang und LANG: Die
@@ -3394,49 +3396,44 @@ async function vorschlaege(browser) {
   process.stdout.write("Vorschläge übernommen und verworfen, aufgenommen.\n");
 }
 
-/** Zwei erfundene Depots für den Verlauf auf der Übersicht (E-83): Name, Stückzahl, Preis, Kurs. */
-const VERLAUFSDEPOTS = {
-  "Fürs Alter": [
-    ["Verlaufsfonds Welt", 120, 88, 119.4],
-    ["Verlaufsfonds Europa", 210, 41, 46.2],
-  ],
-  "Spielgeld mit einem längeren Namen für das Depot": [
-    ["Verlaufswerke AG", 35, 64, 57.3],
-    ["Verlauf Energie AG", 80, 22.5, 34.1],
-  ],
-};
+/** Erfundene Depots für den Verlauf (E-83): eines füllt sich, die anderen bleiben leer. */
+const LEERE_DEPOTS = ["Fürs Alter", "Spielgeld mit einem längeren Namen für das Depot", "Kinder"];
+
+/** Name, Stückzahl, Preis und Kurs. */
+const VERLAUFSPAPIERE = [
+  ["Verlaufsfonds Welt", 120, 88, 119.4],
+  ["Verlaufsfonds Europa", 210, 41, 46.2],
+  ["Verlaufswerke AG", 35, 64, 57.3],
+  ["Verlauf Energie AG", 80, 22.5, 34.1],
+];
 
 /** Je Wertpapier zwei Käufe und ein Verkauf; Kurse je Woche über gut zwei Jahre. */
-async function verlaufsdepots(sende) {
+async function fuelleDepot(sende, depot) {
   const kurse = [];
-  let nr = 200;
-  for (const [name, papiere] of Object.entries(VERLAUFSDEPOTS)) {
-    const depot = await sende("/depots", { name });
-    for (const [papier, stueck, preis, kurs] of papiere) {
-      const isin = erfundeneIsin(nr);
-      const wertpapier_id = await sende("/wertpapiere", { isin, name: papier, art: "etf" });
-      const kursAm = (tage) => {
-        const weg = 1 - tage / 800;
-        return (preis + (kurs - preis) * weg) * (1 + 0.05 * Math.sin(tage / 40 + nr));
-      };
-      for (const [art, tage, anteil] of [
-        ["kauf", 770, 1],
-        ["kauf", 330 - (nr % 4) * 20, 0.5],
-        ["verkauf", 90, 0.3],
-      ]) {
-        const menge = Math.round(stueck * anteil);
-        await sende(`/depots/${depot}/vorgaenge`, {
-          art,
-          wertpapier_id,
-          tag: tagAb(-tage),
-          stueck: String(menge),
-          betrag: (menge * kursAm(tage)).toFixed(2),
-        });
-      }
-      for (let tage = 798; tage >= 0; tage -= 7) {
-        kurse.push(kurszeile(tagAb(-tage), isin, kursAm(tage)));
-      }
-      nr += 1;
+  for (const [i, [papier, stueck, preis, kurs]] of VERLAUFSPAPIERE.entries()) {
+    const nr = 200 + i;
+    const isin = erfundeneIsin(nr);
+    const wertpapier_id = await sende("/wertpapiere", { isin, name: papier, art: "etf" });
+    const kursAm = (tage) => {
+      const weg = 1 - tage / 800;
+      return (preis + (kurs - preis) * weg) * (1 + 0.05 * Math.sin(tage / 40 + nr));
+    };
+    for (const [art, tage, anteil] of [
+      ["kauf", 770, 1],
+      ["kauf", 330 - (nr % 4) * 20, 0.5],
+      ["verkauf", 90, 0.3],
+    ]) {
+      const menge = Math.round(stueck * anteil);
+      await sende(`/depots/${depot}/vorgaenge`, {
+        art,
+        wertpapier_id,
+        tag: tagAb(-tage),
+        stueck: String(menge),
+        betrag: (menge * kursAm(tage)).toFixed(2),
+      });
+    }
+    for (let tage = 798; tage >= 0; tage -= 7) {
+      kurse.push(kurszeile(tagAb(-tage), isin, kursAm(tage)));
     }
   }
   await liesKurseEin(sende, kurse);
@@ -3471,14 +3468,81 @@ async function verlaufsluecke(sende) {
   await liesKurseEin(sende, kurse);
 }
 
+/** Wo der Verlauf und die Liste der Depots auf der Seite „Depot“ stehen, ohne zu warten. */
+const verlaufskarte = (seite) => seite.getByRole("region", { name: "Vermögen in deinen Depots" });
+const depotliste = (seite) => seite.getByRole("region", { name: "Depots", exact: true });
+
 /**
- * Verlauf aller Depots auf der Übersicht (E-83), zuerst ohne, dann mit einer Lücke. Die Antwort
- * mit den Zahlen kommt absichtlich spät: Was darunter steht, muss vorher da sein und stehen
- * bleiben.
+ * Seite „Depot“ im jetzigen Datenstand in allen Größen, hell und dunkel. Mit ``verlauf`` kommen
+ * dessen Zahlen absichtlich spät: Die Liste muss vorher da sein und stehen bleiben. ``danach``
+ * bekommt die helle Seite nach den Fotos.
+ */
+async function depotseite(browser, name, verlauf, danach = async () => {}) {
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await kontext.route("**/api/depot/verlauf", async (route) => {
+      await new Promise((weiter) => setTimeout(weiter, 1_000));
+      await route.continue();
+    });
+    await anmelden(seite);
+    await merkeSpruenge(seite, ".fm-reiterinhalt");
+    await laden(seite, "#/depot", async () => {
+      await seite.goto(`${ADRESSE}/#/depot`);
+      await seite.reload();
+      await depotliste(seite).waitFor();
+      if (verlauf && (await seite.getByRole("slider").count()) > 0) {
+        melde(`${name} bei ${groesse.name}: Die Liste der Depots wartet auf den Verlauf`);
+      }
+    });
+    const karten = await verlaufskarte(seite).count();
+    if (karten !== (verlauf ? 1 : 0)) {
+      melde(`${name} bei ${groesse.name}: ${karten} Diagramme`);
+    }
+    if (verlauf) {
+      await seite.getByRole("slider").waitFor();
+      const breite = async (ort) => (await ort.boundingBox()).width;
+      const [karte, inhalt] = [verlaufskarte(seite), seite.locator(".fm-reiterinhalt")];
+      if (Math.abs((await breite(karte)) - (await breite(inhalt))) > 1) {
+        melde(`${name} bei ${groesse.name}: Das Diagramm ist nicht so breit wie der Inhalt`);
+      }
+    }
+    for (const sprung of await seite.evaluate(() => window.fmSpruenge)) {
+      melde(`${name} bei ${groesse.name}: Beim Laden gesprungen: ${sprung}`);
+    }
+    await foto(seite, groesse, name);
+    await seite.emulateMedia({ colorScheme: "dark" });
+    await foto(seite, groesse, `${name}-dunkel`);
+    await seite.emulateMedia({ colorScheme: "light" });
+    await danach(seite, groesse);
+    for (const text of konsole) {
+      melde(`Konsole bei ${name} (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/**
+ * Verlauf aller Depots auf der Seite „Depot“ (E-83): ohne Vorgang, mit einem gefüllten Depot neben
+ * zwei leeren und mit einer Lücke; danach die Übersicht, auf der er nicht steht.
  */
 async function verlaufAblauf(browser) {
+  /** Ein gewählter Punkt, dann „Gesamt“ mit der Tabelle. */
+  const waehle = (name) => async (seite, groesse) => {
+    const karte = verlaufskarte(seite);
+    const regler = karte.getByRole("slider");
+    await regler.focus();
+    for (let i = 0; i < 14; i += 1) await regler.press("ArrowLeft");
+    await karte.getByText(/^Kurswert am /).waitFor();
+    await foto(seite, groesse, `${name}-punkt`);
+    await regler.press("Escape");
+    await karte.getByRole("button", { name: "Gesamt" }).click();
+    await karte.getByText("Als Tabelle").click();
+    await karte.getByRole("table").waitFor();
+    await foto(seite, groesse, `${name}-gesamt`);
+  };
   /** Hinweise aufgeklappt, das Diagramm gleich hoch; ein Name führt zu seinem Wertpapier. */
-  const zeigeFehlendeKurse = async (seite, groesse, karte) => {
+  const zeigeFehlendeKurse = async (seite, groesse) => {
+    const karte = verlaufskarte(seite);
     await karte.getByText("Als Tabelle").click();
     await karte.getByRole("button", { name: "1 Jahr" }).click();
     const hoehe = async () => (await karte.getByRole("slider").boundingBox()).height;
@@ -3488,39 +3552,28 @@ async function verlaufAblauf(browser) {
     if (Math.abs((await hoehe()) - vorher) > 1) {
       melde(`Verlauf bei ${groesse.name}: Diagramm ${await hoehe()} statt ${vorher} px hoch`);
     }
-    await foto(seite, groesse, "uebersicht-verlauf-papiere");
+    await foto(seite, groesse, "depot-verlauf-papiere");
     await karte.getByRole("link", { name: "Verlauf Lücke AG" }).click();
     await seite.locator("li:focus", { hasText: "Verlauf Lücke AG" }).waitFor();
     // Die Seite gleitet zu dem Eintrag.
     await seite.waitForTimeout(800);
     await foto(seite, groesse, "wertpapiere-ziel", { fullPage: false });
   };
-  const spaet = (kontext) =>
-    kontext.route("**/api/depot/dashboard/verlauf", async (route) => {
-      await new Promise((weiter) => setTimeout(weiter, 1_000));
-      await route.continue();
-    });
-  for (const [lege, name] of [
-    [verlaufsdepots, "uebersicht-verlauf"],
-    [verlaufsluecke, "uebersicht-verlauf-luecke"],
-  ]) {
-    await mitDepotschnittstelle(browser, lege);
-    await uebersichtAblauf(browser, name, false, spaet, async (seite, groesse) => {
-      const karte = seite.getByRole("region", { name: "Vermögen in deinen Depots" });
-      const regler = karte.getByRole("slider");
-      await regler.focus();
-      for (let i = 0; i < 14; i += 1) await regler.press("ArrowLeft");
-      await karte.getByText(/^Kurswert am /).waitFor();
-      await foto(seite, groesse, `${name}-punkt`);
-      await regler.press("Escape");
-      await karte.getByRole("button", { name: "Gesamt" }).click();
-      await karte.getByText("Als Tabelle").click();
-      await karte.getByRole("table").waitFor();
-      await foto(seite, groesse, `${name}-gesamt`);
-      if (lege === verlaufsluecke) await zeigeFehlendeKurse(seite, groesse, karte);
-    });
-  }
-  process.stdout.write("Verlauf der Depots auf der Übersicht aufgenommen.\n");
+  const depots = await mitDepotschnittstelle(browser, async (sende) => {
+    const angelegt = [];
+    for (const name of LEERE_DEPOTS) angelegt.push(await sende("/depots", { name }));
+    return angelegt;
+  });
+  await depotseite(browser, "depot-ohne-vorgang", false);
+  await mitDepotschnittstelle(browser, (sende) => fuelleDepot(sende, depots[0]));
+  await depotseite(browser, "depot-verlauf", true, waehle("depot-verlauf"));
+  await mitDepotschnittstelle(browser, verlaufsluecke);
+  await depotseite(browser, "depot-verlauf-luecke", true, async (seite, groesse) => {
+    await waehle("depot-verlauf-luecke")(seite, groesse);
+    await zeigeFehlendeKurse(seite, groesse);
+  });
+  await uebersichtAblauf(browser, "uebersicht-mit-depots", false);
+  process.stdout.write("Verlauf der Depots aufgenommen.\n");
 }
 
 /** Größen für die Übersicht: zwei Spalten in drei Breiten, darunter eine (Fachkonzept Kap. 10). */
@@ -3534,8 +3587,6 @@ const UEBERSICHTSGROESSEN = [
 /** Karten der Übersicht je Spalte und Abschnitte darin, in ihrer Reihenfolge (Kap. 10). */
 const ANORDNUNG = {
   links: "Fristen|Wiedervorlagen|Nachwirkung|Raten",
-  // Mit einem Depot, in dem es einen Vorgang gibt (E-83).
-  linksMitVerlauf: "Fristen|Wiedervorlagen|Nachwirkung|Vermögen in deinen Depots|Raten",
   rechts: "Vermögen und Schulden|Liquidität|Verbindlichkeiten|Restschuld|Zinszuwachs|Status|Sicherung",
 };
 
@@ -3558,7 +3609,6 @@ function ausgebliebeneSicherung() {
  * Warnung zur Sicherung über beiden Spalten in voller Breite.
  */
 async function anordnungsBefunde(seite) {
-  const verlauf = await seite.getByRole("region", { name: "Vermögen in deinen Depots" }).count();
   return seite.evaluate((soll) => {
     const funde = [];
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -3643,37 +3693,30 @@ async function anordnungsBefunde(seite) {
       }
     }
     return funde;
-  }, { ...ANORDNUNG, links: verlauf > 0 ? ANORDNUNG.linksMitVerlauf : ANORDNUNG.links });
+  }, ANORDNUNG);
 }
 
-/** Karten der Übersicht, die nach dem Erscheinen noch gerutscht sind (Layout Shift). */
-async function merkeSpruenge(seite) {
-  await seite.addInitScript(() => {
+/** Was in ``bereich`` nach dem Erscheinen noch gerutscht ist (Layout Shift). */
+async function merkeSpruenge(seite, bereich = ".fm-uebersicht") {
+  await seite.addInitScript((auswahl) => {
     window.fmSpruenge = [];
     new PerformanceObserver((liste) => {
       for (const quelle of liste.getEntries().flatMap((eintrag) => eintrag.sources)) {
         const element = quelle.node instanceof Element ? quelle.node : quelle.node?.parentElement;
         const weg = quelle.currentRect.y - quelle.previousRect.y;
-        if (element?.closest(".fm-uebersicht") && quelle.currentRect.height > 0 && weg !== 0) {
+        if (element?.closest(auswahl) && quelle.currentRect.height > 0 && weg !== 0) {
           window.fmSpruenge.push(`${element.textContent.slice(0, 30)}: ${weg} px`);
         }
       }
     }).observe({ type: "layout-shift", buffered: true });
-  });
+  }, bereich);
 }
 
 /**
  * Übersicht im jetzigen Datenstand in allen Größen: Anordnung, nichts springt beim Laden, Foto.
- * Mit ``ausgeblieben`` bleibt die Sicherung aus, dann muss die Warnung zu sehen sein. ``vorher``
- * bekommt den Kontext, bevor etwas geladen ist, ``danach`` die Seite nach dem Foto.
+ * Mit ``ausgeblieben`` bleibt die Sicherung aus, dann muss die Warnung zu sehen sein.
  */
-async function uebersichtAblauf(
-  browser,
-  name,
-  ausgeblieben,
-  vorher = async () => {},
-  danach = async () => {},
-) {
+async function uebersichtAblauf(browser, name, ausgeblieben) {
   for (const groesse of UEBERSICHTSGROESSEN) {
     const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
     if (ausgeblieben) {
@@ -3681,7 +3724,6 @@ async function uebersichtAblauf(
         route.fulfill({ json: ausgebliebeneSicherung() }),
       );
     }
-    await vorher(kontext);
     await anmelden(seite);
     await merkeSpruenge(seite);
     await laden(seite, "der Übersicht", async () => {
@@ -3700,7 +3742,6 @@ async function uebersichtAblauf(
       melde(`${name} bei ${groesse.name}: ${fund}`);
     }
     await foto(seite, groesse, name);
-    await danach(seite, groesse);
     for (const text of konsole) {
       melde(`Konsole bei ${name} (${groesse.name}): ${text}`);
     }
@@ -4314,7 +4355,7 @@ async function alleSeiten(browser) {
   await auszugAblauf(browser);
   await alleReiter(browser, akte);
 
-  // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht und Akte.
+  // Umbruch bei 320 CSS-Pixeln und bei 200 % Zoom auf Übersicht, Depot und Akte.
   const pruefungen = [
     { width: 320, height: 640, beschreibung: "320 px Breite" },
     { width: 960, height: 540, dichte: 2, beschreibung: "200 % Zoom (1920 × 1080)" },
@@ -4322,6 +4363,7 @@ async function alleSeiten(browser) {
   for (const groesse of pruefungen) {
     groesse.zustand = zustand;
     await pruefeUmbruch(browser, `${ADRESSE}/#/`, "Übersicht", "Übersicht", groesse);
+    await pruefeUmbruch(browser, `${ADRESSE}/#/depot`, "Depot", "Depot", groesse);
     await pruefeUmbruch(browser, akte, "Akte", null, groesse);
     for (const reiter of REITER) {
       await pruefeUmbruch(browser, `${akte}/${reiter}`, `Akte, Reiter ${reiter}`, null, groesse);
