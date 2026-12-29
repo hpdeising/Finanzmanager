@@ -731,13 +731,10 @@ def test_text_der_dreizehnten_vorabversion() -> None:
 
 
 def test_text_der_vierzehnten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: eine Sicherheitsfassung, die das Update
-    empfiehlt, die Regel für eigene und fremde Images nennt, sagt, was offen bleibt, und ohne neue
-    Migration auskommt (Fachkonzept 11.2)."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a14"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text zu v0.1.0a14: eine Sicherheitsfassung, die das Update empfiehlt, die Regel für
+    eigene und fremde Images nennt, sagt, was offen bleibt, und ohne neue Migration auskommt
+    (Fachkonzept 11.2)."""
+    text = (VERSIONEN / "v0.1.0a14.md").read_text(encoding="utf-8")
     einleitung, rest = text.split("## Änderungen seit v0.1.0a13", 1)
     aenderungen, rest = rest.split("## Bekannte Schwachstellen", 1)
     schwachstellen, rest = rest.split("## Ältere Kurse nachladen", 1)
@@ -753,10 +750,7 @@ def test_text_der_vierzehnten_vorabversion() -> None:
     assert "- **Eigene Images** (Programm und Oberfläche): " in regel
     assert "- **Fremde Images** (PostgreSQL, Gotenberg und Caddy): " in regel
     assert "Jede Woche" in regel
-    # „Diese Fassung hat keine“ Ausnahme: Kommt eine dazu, muss der Text sie nennen.
-    ausnahmen = REPO / ".github" / "skripte" / "schwachstellen-ausnahmen.toml"
     assert "diese Fassung hat keine" in regel
-    assert tomllib.loads(ausnahmen.read_text(encoding="utf-8")) == {}
     assert "haben zwei fremde Images bekannte schwere Schwachstellen" in offen
     # Je Image die Zahl aus dem Probelauf dieser Fassung.
     zahlen = re.findall(r"(?m)^- (.+?)(?: \(.+\))?: (\d+)$", offen)
@@ -781,6 +775,94 @@ def test_text_der_vierzehnten_vorabversion() -> None:
         assert punkt in grenzen, punkt
     assert (
         "In den Images von Gotenberg und Caddy bleiben bekannte schwere Schwachstellen" in grenzen
+    )
+
+
+def test_text_der_fuenfzehnten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: je Neuerung, was sie kann, wie man anfängt und
+    was sie nicht kann, die Reihenfolge bei Geldmarktfonds von Revolut, den Ausweg aus der Falle bei
+    geänderter Kennung, was offen bleibt, alle Migrationen und den Rückweg (E-73, E-80, E-81, E-83,
+    E-84)."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a15"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen, rest = text.split("## Änderungen seit v0.1.0a14", 1)[1].split(
+        "## Die Neuerungen im Einzelnen", 1
+    )
+    neues, rest = rest.split("## Geldmarktfonds von Revolut: die richtige Reihenfolge", 1)
+    reihenfolge, rest = rest.split("## Bekannte Schwachstellen", 1)
+    schwachstellen, rest = rest.split("## Update von v0.1.0a14", 1)
+    update, rest = rest.split("## Installation", 1)
+    installation, grenzen = rest.split("## Bekannte Einschränkungen", 1)
+    # Die Schaltflächen und Felder heißen in der Oberfläche genauso.
+    beschriftungen = {
+        "Geldmarktfonds als Konto": [
+            "Kontoauszug einlesen",
+            "Stimmt",
+            "Anderen Stand angeben",
+            "Entwicklung",
+            "Wechselkurs",
+        ],
+        "Kurse vom falschen Wertpapier entfernen": [
+            "Kursabruf",
+            "Entfernen und speichern",
+            "Behalten und speichern",
+            "Wertpapiere und Kurse",
+            "Alle Kurse",
+            "Abgerufene Kurse entfernen",
+        ],
+        "Wertverlauf auf der Seite „Depot“": ["Vermögen in deinen Depots", "Kursabruf", "Bestand"],
+    }
+    dateien = (REPO / "frontend" / "src").rglob("*.ts*")
+    quelle = "".join(d.read_text(encoding="utf-8") for d in dateien if ".test." not in d.name)
+    abschnitte = {a.split("\n", 1)[0]: a for a in neues.split("\n### ")[1:]}
+    assert list(abschnitte) == list(beschriftungen)
+    for name in beschriftungen:
+        assert f"- {name}: " in aenderungen, name
+        for angabe in ("Was es kann", "Anfangen", "Was es nicht kann"):
+            assert f"- **{angabe}:** " in abschnitte[name], (name, angabe)
+    antworten = ["Deine Antworten zu eigenen Konten", "Rückgängig machen"]
+    stellen = [
+        *((abschnitte[name], texte) for name, texte in beschriftungen.items()),
+        (reihenfolge, ["Vorhandenes Konto wählen", *antworten]),
+        (update, ["Wertpapiere und Kurse", "Alle Kurse", "Abgerufene Kurse entfernen"]),
+    ]
+    for stelle, texte in stellen:
+        for beschriftung in texte:
+            assert f"„{beschriftung}“" in stelle, beschriftung
+            assert beschriftung in quelle, beschriftung
+    # Erst die Fonds, dann die Vorschläge.
+    assert reihenfolge.index("Auszüge deiner Geldmarktfonds") < reihenfolge.index("Vorschläge")
+    assert "„Umgetauscht in ⟨Währung⟩“" in reihenfolge
+    # Eine Ausnahme müsste der Text nennen.
+    ausnahmen = REPO / ".github" / "skripte" / "schwachstellen-ausnahmen.toml"
+    assert "Eine Ausnahme gibt es in dieser Fassung nicht." in schwachstellen
+    assert tomllib.loads(ausnahmen.read_text(encoding="utf-8")) == {}
+    # Darauf verweisen die Einschränkungen. Je Image die Zahl aus dem Probelauf dieser Fassung.
+    offen = schwachstellen.split("### Was offen bleibt", 1)[1]
+    assert "oben unter „Was offen bleibt“" in grenzen
+    zahlen = re.findall(r"(?m)^- (.+?)(?: \(.+\))?: (\d+)$", offen)
+    assert [name for name, _ in zahlen] == ["Gotenberg", "Caddy", "PostgreSQL", "Eigene Images"]
+    hinweise, technik = update.split("Das Update läuft wie bisher mit `update.sh`", 1)
+    assert "**Deine Kontostände und Depots bleiben unverändert.**" in hinweise
+    assert "v0.1.0a13 oder v0.1.0a14" in hinweise
+    assert "Docker Engine 25 und Docker Compose 2.24" in technik
+    versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
+    neue = sorted(v.name[:4] for v in versionen if v.name[:4] > "0062")
+    assert re.findall(r"(?m)^- (\d{4}): ", technik) == neue == ["0063"]
+    assert "solange es keinen Geldmarktfonds gibt" in technik
+    assert "finanzmanager-v0.1.0a15.tar.gz" in installation
+    assert "0.1.0a14" not in installation
+    # Seit v0.1.0a14 ist nur die Einschränkung zu erfundenen Auszügen genauer gefasst.
+    vorher = (VERSIONEN / "v0.1.0a14.md").read_text(encoding="utf-8")
+    punkte = vorher.split("## Bekannte Einschränkungen", 1)[1].strip().splitlines()
+    geaendert = [punkt for punkt in punkte if punkt not in grenzen]
+    assert [punkt.split(",", 1)[0] for punkt in geaendert] == [
+        "- Kontoauszüge und Dateien von Depotbanken"
+    ]
+    assert (
+        "Nur den Auszug eines Geldmarktfonds haben wir auch mit echten Dateien geprüft" in grenzen
     )
 
 
