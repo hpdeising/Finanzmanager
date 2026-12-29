@@ -11604,6 +11604,11 @@
             ],
             "title": "Schlusssaldo Am"
           },
+          "stand_weicht_ab": {
+            "description": "Neue Umsätze eines Geldmarktfonds passen nicht zu seinem bekannten Stand (E-84).",
+            "title": "Stand Weicht Ab",
+            "type": "boolean"
+          },
           "storniert": {
             "description": "Schon übernommen und dann storniert.",
             "title": "Storniert",
@@ -11661,6 +11666,7 @@
           "abweichung",
           "saldo_hinweis",
           "anfang_fehlt",
+          "stand_weicht_ab",
           "wiederanlagen_storniert",
           "toepfe",
           "nicht_zugeordnet",

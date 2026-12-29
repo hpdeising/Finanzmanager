@@ -791,6 +791,49 @@ def test_geldanlage_derselben_bank_ist_kein_passendes_konto(client: TestClient) 
     assert _passend(uebersicht(client)["vorschlaege"]) == erwartet
 
 
+FONDSTEXTE = ("To Flexible Geldmarktfonds", "Von EUR Geldmarktinvest")
+
+
+@pytest.mark.parametrize("text_", FONDSTEXTE)
+def test_geldmarktfonds_derselben_bank_und_waehrung_wird_genannt(
+    client: TestClient, text_: str
+) -> None:
+    """Mehrere stehen alle da; vorausgewählt ist keiner (E-84)."""
+    zu = {"art": "geldmarktfonds", "bank": "revolut ", "iban": None}
+    erster = neues_konto(client, **zu | {"name": "Erster"})
+    zweiter = neues_konto(client, **zu | {"name": "Zweiter", "hauptkonto_id": erster})
+    neues_konto(client, **zu | {"name": "Andere Bank", "bank": "Musterbank"})
+    neues_konto(client, **zu | {"name": "Ohne Bank", "bank": None})
+    neues_konto(client, **zu | {"name": "Andere Währung", "waehrung": "USD"})
+    sparen = neues_konto(client, **zu | {"name": "Andere Art", "art": "sparen"})
+    topf = {"art": "sparen", "name": "Topf", "topf": True, "hauptkonto_id": sparen}
+    assert client.post(f"{K}/bankkonten", json=topf).status_code == 201
+    geschlossen = f"{K}/bankkonten/{neues_konto(client, **zu | {'name': 'Geschlossen'})}"
+    angaben = kontoangaben(**zu | {"name": "Geschlossen"}, geschlossen_am="2025-03-01")
+    assert client.put(geschlossen, json=angaben).status_code == 204
+    daten = Auszugsbau(Giro="500.00").zeile("-8.00", text_).daten()
+    erwartet = {text_: sorted([erster, zweiter])}
+    [v] = vorschau(client, daten)["gegenseiten"]
+    assert {text_: sorted(v["passende_konten"])} == erwartet
+    lies_ein(client, daten)
+    [v] = uebersicht(client)["vorschlaege"]
+    assert {text_: sorted(v["passende_konten"])} == erwartet
+    giro = namens(client, "Revolut Giro")["id"]
+    assert [art for _, art, _ in arten(client, konto_id=giro)] == [None]
+
+
+def test_geldmarktfonds_in_anderer_waehrung_ist_auch_nach_einer_antwort_nicht_gemeint(
+    client: TestClient,
+) -> None:
+    """Die Währung dieses Texts ist die des Kontos, auf dem der Umsatz steht."""
+    bau = Auszugsbau(Giro="500.00").zeile("-8.00", FONDSTEXTE[0])
+    lies_ein(client, bau.daten())
+    [v] = uebersicht(client)["vorschlaege"]
+    beantworte(client, neu(v))
+    bau.zeile("9.00", waehrung="USD").zeile("-7.00", FONDSTEXTE[0], waehrung="USD")
+    assert _passend(vorschau(client, bau.daten())["gegenseiten"]) == {FONDSTEXTE[0]: []}
+
+
 @pytest.mark.parametrize("text_", [ANLAGE, "To Erika Muster"])
 def test_fruehere_antwort_zum_selben_text_in_anderer_waehrung(
     client: TestClient, text_: str

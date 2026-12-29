@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Der Stand eines Geldmarktfonds in der Vorschau (Fachkonzept Kap. 5.11 und 8, E-84): Sein Auszug
 // nennt keinen. Die Person vergleicht den berechneten mit der App ihrer Bank und kann einen
-// bekannten angeben; fehlt der Anfang, fragt das Programm danach.
+// bekannten angeben; fehlt der Anfang, fragt das Programm danach. Hat das Konto schon einen
+// bekannten Stand, fragt es nur noch, wenn die Umsätze der Datei nicht dazu passen.
 import { useState, type FormEvent } from "react";
 
 import type { Schemas } from "../../kern/api/client";
@@ -62,6 +63,7 @@ export function Fondsstand({
   k,
   p,
   wirdFonds,
+  bekanntAm,
   angabe,
   setAngabe,
   gesperrt,
@@ -70,13 +72,17 @@ export function Fondsstand({
   p: Kontoplan;
   /** Das vorhandene Konto hat noch eine andere Art. */
   wirdFonds: boolean;
-  /** Stand, den die Person genannt hat. */
+  /** Tag des Stands, der am Konto schon bekannt ist. */
+  bekanntAm: string | null;
+  /** Stand, den die Person zu dieser Datei genannt hat. */
   angabe: Angabe | null;
   setAngabe: (angabe: Angabe | null) => void;
   gesperrt: boolean;
 }) {
   const betrag = (text: string) => formatiereBetrag(text, k.waehrung);
   const id = `v-fonds-${k.nummer}`;
+  const fragt = bekanntAm === null || p.stand_weicht_ab;
+  const vergleich = `Berechnet sind heute ${betrag(p.nachher.stand_heute)}. Vergleiche das mit der App.`;
   return (
     <>
       {wirdFonds && (
@@ -92,7 +98,7 @@ export function Fondsstand({
       {angabe ? (
         <div className="fm-aktionen">
           <span>
-            Du hast {betrag(angabe.betrag)} am {formatiereDatum(angabe.tag)} angegeben.
+            Als bekannter Stand gilt danach {betrag(angabe.betrag)} am {formatiereDatum(angabe.tag)}.
           </span>
           <Knopf gesperrt={gesperrt} onClick={() => setAngabe(null)}>
             Angabe entfernen
@@ -109,12 +115,26 @@ export function Fondsstand({
         </>
       ) : (
         <>
-          <p className="kern-body">
-            Die Datei nennt keinen Kontostand. Berechnet sind heute {betrag(p.nachher.stand_heute)}.
-            Vergleiche das mit der App.
-          </p>
+          {bekanntAm !== null && p.stand_weicht_ab ? (
+            <Meldung art="warning">
+              Umsätze der Datei passen nicht zum Kontostand vom {formatiereDatum(bekanntAm)}, den du
+              angegeben hast. {vergleich}
+            </Meldung>
+          ) : (
+            <p className="kern-body">
+              Die Datei nennt keinen Kontostand.{" "}
+              {bekanntAm === null
+                ? vergleich
+                : `Gerechnet wird mit dem vom ${formatiereDatum(bekanntAm)}, den du angegeben hast.`}
+            </p>
+          )}
           {!gesperrt && (
             <div className="fm-aktionen">
+              {fragt && (
+                <Knopf onClick={() => setAngabe({ tag: heute(), betrag: p.nachher.stand_heute })}>
+                  Stimmt
+                </Knopf>
+              )}
               <Dialogknopf text="Anderen Stand angeben" klein>
                 {(schliessen) => (
                   <Standformular

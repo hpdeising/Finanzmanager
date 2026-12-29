@@ -43,7 +43,8 @@
 // die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Eine Excel-Datei mit
 // zwei Blättern (E-79) sieht es nur an: Wahl des Blatts und eine Zeile, die Excel verändert hat.
 // Zu den Gegenseiten (E-80) liest es danach den erfundenen Auszug eines Geldmarktfonds ein (E-84) und
-// fotografiert Vorschau, fehlenden Anfang, Entwicklung und die Zinsen je Monat.
+// fotografiert Vorschau, fehlenden Anfang, „Stimmt“, einen späteren Auszug, der nicht dazu passt, den
+// Hinweis auf das vorhandene Konto, Entwicklung und die Zinsen je Monat.
 // Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
 // Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es leere Depots
 // an, füllt eines und später noch eines mit fehlenden Kursen und fotografiert die Seite „Depot“ mit
@@ -1328,8 +1329,8 @@ function fondsauszug(beginn, ende, { kauf = "BUY", weitere = [] } = {}) {
 
 /**
  * Geldmarktfonds als Konto (Fachkonzept Kap. 5.11, E-84): Vorschlag des Kontos, das die Antwort zu
- * den Gegenseiten angelegt hat, eine Datei ohne Anfang, Entwicklung mit eigenem Wechselkurs und die
- * Zinsen je Monat.
+ * den Gegenseiten angelegt hat, eine Datei ohne Anfang, „Stimmt“ und ein späterer Auszug, der Hinweis
+ * auf das vorhandene Konto, Entwicklung mit eigenem Wechselkurs und die Zinsen je Monat.
  */
 async function geldmarktAblauf(browser) {
   const DATEI = "account-statement.csv";
@@ -1356,8 +1357,27 @@ async function geldmarktAblauf(browser) {
       await seite.getByText(/Vergleiche das mit der App/).waitFor();
       await seite.getByText("Vorschlag", { exact: true }).waitFor();
       await inAllenGroessen("geldmarkt-vorschau");
+      await seite.getByRole("button", { name: "Stimmt", exact: true }).click();
+      await seite.getByText(/^Als bekannter Stand gilt danach/).waitFor();
+      await inAllenGroessen("geldmarkt-stimmt");
       await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
       await seite.getByText(/^Der Auszug ist eingelesen/).waitFor();
+      const vorschauVon = async (inhalt, text) => {
+        await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+        await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
+        await zurVorschau(seite, inhalt, DATEI);
+        await seite.getByText(text).first().waitFor();
+      };
+      await vorschauVon(fondsauszug(-45, -5), /Gerechnet wird mit dem vom/);
+      await inAllenGroessen("geldmarkt-bekannter-stand");
+      await vorschauVon(fondsauszug(-45, -3), /passen nicht zum Kontostand vom/);
+      await inAllenGroessen("geldmarkt-weicht-ab");
+      const zumFonds = [-9, "Transfer", "Giro", "To Flexible Geldmarktfonds", -3000, 0, "CHF"];
+      await vorschauVon(
+        topfauszug([...GEGENSEITEN.slice(0, -1), zumFonds, ...GEGENSEITEN.slice(-1)]),
+        "Ein passendes Konto gibt es schon: Revolut Geldmarkt CHF.",
+      );
+      await inAllenGroessen("geldmarkt-passendes-konto");
       for (const [tage, kurs] of [
         [-46, "0,9520"],
         [-1, "0,9310"],

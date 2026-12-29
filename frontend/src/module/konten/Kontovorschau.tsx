@@ -359,6 +359,7 @@ export function Kontovorschau({
               k={k}
               p={p}
               wirdFonds={vorhanden !== undefined && vorhanden.art !== "geldmarktfonds"}
+              bekanntAm={vorhanden?.bekannt_am ?? null}
               angabe={entscheidung?.bekannter_stand ?? null}
               setAngabe={(bekannter_stand) => entscheide(k.nummer, { bekannter_stand })}
               gesperrt={gesperrt}

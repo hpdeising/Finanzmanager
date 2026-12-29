@@ -188,6 +188,43 @@ def beantworte(
     return _markiere(zeilen, danach), frage
 
 
+def beantworte_fonds(
+    rechnung: Rechnung,
+    tag: date,
+    zeilen: tuple[Planzeile, ...],
+    im_stand_enthalten: bool | None,
+    nach_stand: Collection[uuid.UUID],
+) -> tuple[tuple[Planzeile, ...], Tagesfrage | None]:
+    """Wie ``beantworte`` für einen Geldmarktfonds, dessen Datei keinen Saldo nennt (Kap. 5.11,
+    Nummer 9; E-84). Ergeben die Umsätze mit einer der beiden Antworten genau den bekannten Stand,
+    ist sie richtig, und es gibt keine Frage."""
+    ohne = Dateisalden()
+    for enthalten in (False, True):
+        geordnet, _ = beantworte(rechnung, tag, zeilen, ohne, enthalten, nach_stand)
+        anfang, _ = rechnung.mit(geordnet)
+        if not anfang.betrag:
+            return geordnet, None
+    return beantworte(rechnung, tag, zeilen, ohne, im_stand_enthalten, nach_stand)
+
+
+def weicht_ab(
+    vorher: Lagebild, nachher: Lagebild, zeilen: Sequence[Planzeile], bekannt_am: date
+) -> bool:
+    """Ob neue Umsätze eines Geldmarktfonds nicht zu seinem bekannten Stand passen (Kap. 5.11,
+    Nummer 9; E-84): Sie fallen in die Zeit, für die er schon galt, oder ergeben mehr als ihn.
+    Ältere verschieben nur den Beginn."""
+    if not nachher.anfangsbestand:
+        return False
+    if nachher.anfangsbestand < 0 <= vorher.anfangsbestand:
+        return True
+    dazu = (
+        z.betrag
+        for z in zeilen
+        if z.zaehlt_neu and not z.nach_stand and vorher.anfang_am <= z.tag <= bekannt_am
+    )
+    return bool(sum(dazu, Decimal(0)))
+
+
 def _antwort_der_datei(
     rechnung: Rechnung,
     stellen: Sequence[int],

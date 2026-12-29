@@ -60,6 +60,7 @@ from app.module.konten.hinweise import (
     geprueft_name,
     ist_frage,
     nennen_dasselbe,
+    nennt_geldmarkt,
     ohne_andere_seite,
     vergleichbar,
 )
@@ -293,8 +294,9 @@ def passende_konten(
 ) -> list[uuid.UUID]:
     """Eigene offene Konten, die es wirklich schon sein können (Kap. 8): das Konto, das die Vorlage
     eindeutig nennt, oder das einer früheren Antwort zum selben Text, wenn nur die Währung des
-    Umsatzkontos abweicht. Ein Umtausch kann auch direkt in einen Geldmarktfonds gehen (E-84)."""
-    if hinweis.dateikonto is not None:
+    Umsatzkontos abweicht. Nennt der Text einen Geldmarktfonds, ist es jeder derselben Bank und
+    Währung; auch ein Umtausch kann direkt in einen gehen (E-84)."""
+    if hinweis.dateikonto is not None or nennt_geldmarkt(hinweis.kennung):
         arten = {hinweis.art.value}
         if hinweis.umtausch:
             arten.add(Kontotyp.GELDMARKTFONDS.value)

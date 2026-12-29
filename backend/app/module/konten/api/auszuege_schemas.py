@@ -142,6 +142,10 @@ class KontoplanAusgabe(BaseModel):
     anfang_fehlt: bool = Field(
         description="Die Datei verkauft mehr Anteile, als bekannt sind; ein Stand fehlt (E-84)."
     )
+    stand_weicht_ab: bool = Field(
+        description="Neue Umsätze eines Geldmarktfonds passen nicht zu seinem bekannten Stand"
+        " (E-84)."
+    )
     wiederanlagen_storniert: int = Field(
         description="Frühere Käufe, die sich jetzt als Wiederanlage herausstellen (E-84)."
     )

@@ -212,6 +212,7 @@ def _kontoplan(plan: Plan, auszug: Auszug, konto: Kontoplan) -> KontoplanAusgabe
         ),
         saldo_hinweis=konto.salden.hinweis,
         anfang_fehlt=konto.anfang_fehlt,
+        stand_weicht_ab=konto.stand_weicht_ab,
         wiederanlagen_storniert=konto.wiederanlagen_storniert,
         toepfe=toepfe,
         nicht_zugeordnet=konto.nicht_zugeordnet,

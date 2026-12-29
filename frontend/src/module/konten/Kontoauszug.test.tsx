@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { heute } from "../../kern/datum";
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
 import { Kontoauszug } from "./Kontoauszug";
 import { FREMD, GIRO, TOPF } from "./testkonten";
@@ -36,6 +37,7 @@ const PLAN = {
   abweichung: null,
   saldo_hinweis: null,
   anfang_fehlt: false,
+  stand_weicht_ab: false,
   wiederanlagen_storniert: 0,
   toepfe: [] as object[],
   nicht_zugeordnet: "87.50",
@@ -146,7 +148,14 @@ async function koerper(attrappe: ReturnType<typeof bildeApiNach>, pfad: string) 
 const letzte = async (attrappe: ReturnType<typeof bildeApiNach>) =>
   (await koerper(attrappe, `${AUSZUEGE}/vorschau`)).at(-1)!;
 
-const FONDS = { ...FREMD, eigen: true, name: "Revolut Geldmarktfonds", art: "geldmarktfonds" };
+const FONDS = {
+  ...FREMD,
+  eigen: true,
+  name: "Revolut Geldmarktfonds",
+  art: "geldmarktfonds",
+  bekannter_stand: null as string | null,
+  bekannt_am: null as string | null,
+};
 
 function fondsvorschau(plan: object = {}, konto: object = {}) {
   const ohne = { schlusssaldo: null, schlusssaldo_am: null, ...plan };
@@ -200,13 +209,52 @@ describe("Kontoauszug eines Geldmarktfonds", () => {
         entscheidungen: [{ nummer: 1, bekannter_stand: { tag: "2026-02-03", betrag: "1090.05" } }],
       }),
     );
-    expect(await screen.findByText(/Du hast 1\.090,05 € am 03\.02\.2026 angegeben/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Als bekannter Stand gilt danach 1\.090,05 € am 03\.02\.2026/),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stimmt" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Angabe entfernen" }));
     await waitFor(async () =>
       expect(await letzte(attrappe)).toMatchObject({
         entscheidungen: [{ nummer: 1, bekannter_stand: null }],
       }),
     );
+  });
+
+  it("nimmt den berechneten Stand von heute mit „Stimmt“ als bekannten", async () => {
+    const attrappe = bereite(fondsvorschau(), "revolut_geldmarkt", { [LISTE]: [GIRO, FONDS] });
+    render(<Kontoauszug />);
+    await zurVorschau();
+    fireEvent.click(screen.getByRole("button", { name: "Stimmt" }));
+    await waitFor(async () =>
+      expect(await letzte(attrappe)).toMatchObject({
+        entscheidungen: [{ nummer: 1, bekannter_stand: { tag: heute(), betrag: "87.50" } }],
+      }),
+    );
+    expect(await screen.findByText(/^Als bekannter Stand gilt danach 87,50 €/)).toBeTruthy();
+  });
+
+  it("fragt mit bekanntem Stand nicht erneut, solange nichts abweicht", async () => {
+    const bekannt = { ...FONDS, bekannter_stand: "80.00", bekannt_am: "2026-02-03" };
+    bereite(fondsvorschau(), "revolut_geldmarkt", { [LISTE]: [bekannt] });
+    const { container } = render(<Kontoauszug />);
+    await zurVorschau();
+    expect(screen.getByText(/Gerechnet wird mit dem vom 03\.02\.2026/)).toBeTruthy();
+    expect(screen.queryByText(/Vergleiche das mit der App/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stimmt" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Anderen Stand angeben" })).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("sagt, dass die Umsätze nicht zum bekannten Stand passen, und fragt dann", async () => {
+    const bekannt = { ...FONDS, bekannter_stand: "80.00", bekannt_am: "2026-02-03" };
+    bereite(fondsvorschau({ stand_weicht_ab: true }), "revolut_geldmarkt", { [LISTE]: [bekannt] });
+    const { container } = render(<Kontoauszug />);
+    await zurVorschau();
+    expect(screen.getByText(/passen nicht zum Kontostand vom 03\.02\.2026/)).toBeTruthy();
+    expect(screen.getByText(/Berechnet sind heute 87,50 €\. Vergleiche das mit der App/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stimmt" })).toBeTruthy();
+    expect(await barrieren(container)).toEqual([]);
   });
 
   it("sagt, dass der Anfang fehlt, und fragt gleich nach einem Stand", async () => {
@@ -216,6 +264,7 @@ describe("Kontoauszug eines Geldmarktfonds", () => {
     expect(screen.getByText(/fehlt der Anfang/)).toBeTruthy();
     expect(screen.getByLabelText("Stand in der App (EUR)")).toBeTruthy();
     expect(screen.queryByText(/Vergleiche das mit der App/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stimmt" })).toBeNull();
     expect(await barrieren(container)).toEqual([]);
   });
 
