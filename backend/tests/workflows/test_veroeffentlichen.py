@@ -568,13 +568,10 @@ def test_text_der_elften_vorabversion() -> None:
 
 
 def test_text_der_zwoelften_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: je Neuerung, was sie kann, wie man anfängt und
-    was sie nicht kann, was die EZB erfährt, was vorhandene Installationen wissen müssen und alle
-    Migrationen (E-69, E-71, E-75 bis E-79)."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a12"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text nennt je Neuerung, was sie kann, wie man anfängt und was sie nicht kann, was die EZB
+    erfährt, was vorhandene Installationen wissen müssen und alle Migrationen (E-69, E-71, E-75 bis
+    E-79)."""
+    text = (VERSIONEN / "v0.1.0a12.md").read_text(encoding="utf-8")
     aenderungen, rest = text.split("## Änderungen seit v0.1.0a11", 1)[1].split(
         "## Die Neuerungen im Einzelnen", 1
     )
@@ -625,6 +622,102 @@ def test_text_der_zwoelften_vorabversion() -> None:
     assert re.findall(r"(?m)^- (\d{4}): ", update) == neue
     assert "finanzmanager-v0.1.0a12.tar.gz" in text
     assert "0.1.0a11.tar.gz" not in text
+    grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
+    assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
+    assert "Kursabruf ist bisher nur gegen einen nachgestellten Anbieter getestet" in grenzen
+    assert "Excel-Dateien" in grenzen
+    assert "Feiertage der Börsen kennt das Programm nicht" in grenzen
+    assert "**Was noch nicht geht:** Eine Zahlung auf eine eigene Forderung" in grenzen
+    assert "Die Trennung der Akten leistet nur die Oberfläche." in grenzen
+    assert "Dort nichts Vertrauliches eintragen." in grenzen
+    assert "Die Übernahme läuft nur im Terminal" in grenzen
+    assert "IPv6" in grenzen
+
+
+def test_text_der_dreizehnten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: je Neuerung, was sie kann, wie man anfängt und
+    was sie nicht kann, die Reihenfolge beim Nachladen älterer Kurse, was vorhandene Installationen
+    wissen müssen und alle Migrationen (E-69, E-80 bis E-83)."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a13"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen, rest = text.split("## Änderungen seit v0.1.0a12", 1)[1].split(
+        "## Die Neuerungen im Einzelnen", 1
+    )
+    neues, rest = rest.split("## Ältere Kurse nachladen: die richtige Reihenfolge", 1)
+    reihenfolge, rest = rest.split("## Update von v0.1.0a12", 1)
+    update = rest.split("## Installation", 1)[0]
+    # Die Schaltflächen und Felder heißen in der Oberfläche genauso.
+    beschriftungen = {
+        "Eigene Konten vorschlagen": [
+            "Vielleicht gehören dir auch diese Konten",
+            "Konto anlegen",
+            "Vorhandenes Konto wählen",
+            "Nur als Umschichtung zählen",
+            "Gehört mir nicht",
+            "Stand noch nicht bekannt",
+            "Eigenen Namen angeben",
+        ],
+        "Falsches Wertpapier früher erkennen": [
+            "Kursabruf",
+            "Kurs testen",
+            "Trotzdem speichern",
+            "Wertpapier ändern",
+            "Wechselkurse ansehen und eintragen",
+        ],
+        "Depot auswerten": [
+            "Bestand",
+            "Als CSV speichern",
+            "Ertrag und Ziele",
+            "Ziel festlegen",
+            "Grenze festlegen",
+        ],
+        "Wertverlauf auf der Übersicht": [
+            "Vermögen in deinen Depots",
+            "6 Monate",
+            "1 Jahr",
+            "Gesamt",
+        ],
+        "Große Auszüge schneller einlesen": ["Kontoauszug einlesen"],
+    }
+    dateien = (REPO / "frontend" / "src").rglob("*.ts*")
+    quelle = "".join(d.read_text(encoding="utf-8") for d in dateien if ".test." not in d.name)
+    abschnitte = {a.split("\n", 1)[0]: a for a in neues.split("\n### ")[1:]}
+    assert list(abschnitte) == list(beschriftungen)
+    for name in beschriftungen:
+        assert f"- {name}: " in aenderungen, name
+        for angabe in ("Was es kann", "Anfangen", "Was es nicht kann"):
+            assert f"- **{angabe}:** " in abschnitte[name], (name, angabe)
+    schritte = ["Zuordnung ändern", "Kurs testen", "Ältere Kurse nachladen"]
+    stellen = [
+        *((abschnitte[name], texte) for name, texte in beschriftungen.items()),
+        (reihenfolge, [*schritte, "Alle Kurse"]),
+        (update, ["Deine Antworten zu eigenen Konten", "Rückgängig machen", *schritte[:2]]),
+    ]
+    for stelle, texte in stellen:
+        for beschriftung in texte:
+            assert f"„{beschriftung}“" in stelle, beschriftung
+            assert beschriftung in quelle, beschriftung
+    # Erst zuordnen, dann prüfen, dann nachladen.
+    orte = [reihenfolge.index(f"„{schritt}“") for schritt in schritte]
+    assert orte == sorted(orte)
+    assert "Geschätzt wird nichts." in reihenfolge
+    assert "Das Programm rät dir zu nichts" in abschnitte["Depot auswerten"]
+    hinweise, technik = update.split("Das Update läuft wie bisher mit `update.sh`", 1)
+    for hinweis in (
+        "**Deine Kontostände bleiben unverändert,**",
+        "**Prüfe einmal ISIN und Börsenplatz deiner Wertpapiere,**",
+        "Hinterlegungsscheinen (ADR)",
+        "**Ziel und Grenze sind leer,**",
+    ):
+        assert hinweis in hinweise, hinweis
+    assert "Docker Engine 25 und Docker Compose 2.24" in technik
+    versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
+    neue = sorted(v.name[:4] for v in versionen if v.name[:4] > "0058")
+    assert re.findall(r"(?m)^- (\d{4}): ", technik) == neue
+    assert "finanzmanager-v0.1.0a13.tar.gz" in text
+    assert "0.1.0a12.tar.gz" not in text
     grenzen = text.split("## Bekannte Einschränkungen", 1)[1]
     assert "Vorabversion, nicht für den produktiven Einsatz freigegeben." in grenzen
     assert "Kursabruf ist bisher nur gegen einen nachgestellten Anbieter getestet" in grenzen
