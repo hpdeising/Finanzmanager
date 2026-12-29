@@ -2867,10 +2867,9 @@
         "type": "object"
       },
       "Bereich": {
-        "description": "Bereiche der Übersicht in ihrer Reihenfolge (Fachkonzept Kap. 10).\n\n``aufgaben``, ``verlauf`` und ``tabelle`` stehen links, ``lage``, ``modul`` und\n``system`` rechts; in einer Spalte stehen sie in dieser Reihenfolge untereinander.",
+        "description": "Bereiche der Übersicht in ihrer Reihenfolge (Fachkonzept Kap. 10).\n\n``aufgaben`` und ``tabelle`` stehen links, ``lage``, ``modul`` und ``system`` rechts; in einer\nSpalte stehen sie in dieser Reihenfolge untereinander.",
         "enum": [
           "aufgaben",
-          "verlauf",
           "tabelle",
           "lage",
           "modul",
@@ -4340,6 +4339,11 @@
             ],
             "title": "Geschlossen Am"
           },
+          "hat_vorgang": {
+            "description": "Ob es bis zum Stichtag einen geltenden Vorgang gibt.",
+            "title": "Hat Vorgang",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4417,6 +4421,7 @@
           "kurswert",
           "wertpapiere",
           "ohne_kurs",
+          "hat_vorgang",
           "stichtag",
           "positionen",
           "abgaenge",
@@ -4628,6 +4633,11 @@
             ],
             "title": "Geschlossen Am"
           },
+          "hat_vorgang": {
+            "description": "Ob es bis zum Stichtag einen geltenden Vorgang gibt.",
+            "title": "Hat Vorgang",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4677,7 +4687,8 @@
           "geschlossen_am",
           "kurswert",
           "wertpapiere",
-          "ohne_kurs"
+          "ohne_kurs",
+          "hat_vorgang"
         ],
         "title": "DepotKurz",
         "type": "object"
@@ -4981,33 +4992,6 @@
           "prozent"
         ],
         "title": "DepotgrenzeEingabe",
-        "type": "object"
-      },
-      "DepotnameAusgabe": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Fehlt, wenn er sich nicht entschlüsseln lässt.",
-            "title": "Name"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "DepotnameAusgabe",
         "type": "object"
       },
       "DepotpositionAusgabe": {
@@ -20757,7 +20741,7 @@
     },
     "/api/dashboard": {
       "get": {
-        "description": "Widgets, die für die Person erscheinen, nach Bereich und Reihenfolge (Kap. 10).",
+        "description": "Angemeldete Widgets nach Bereich und Reihenfolge (Fachkonzept Kap. 10).",
         "operationId": "dashboard_api_dashboard_get",
         "responses": {
           "200": {
@@ -20902,54 +20886,6 @@
           }
         },
         "summary": "Lies Spalten Einer Datei",
-        "tags": [
-          "depot"
-        ]
-      }
-    },
-    "/api/depot/dashboard/depots": {
-      "get": {
-        "description": "Die offenen eigenen Depots, ohne Beträge.",
-        "operationId": "lies_depotnamen_api_depot_dashboard_depots_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/DepotnameAusgabe"
-                  },
-                  "title": "Response Lies Depotnamen Api Depot Dashboard Depots Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Lies Depotnamen",
-        "tags": [
-          "depot"
-        ]
-      }
-    },
-    "/api/depot/dashboard/verlauf": {
-      "get": {
-        "description": "Kurswert und Einstand aller eigenen Depots über die Zeit; löst keinen Abruf aus.",
-        "operationId": "lies_verlauf_api_depot_dashboard_verlauf_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepotverlaufAusgabe"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Lies Verlauf",
         "tags": [
           "depot"
         ]
@@ -22289,6 +22225,28 @@
           }
         },
         "summary": "Aendere Einen Sparplan",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/verlauf": {
+      "get": {
+        "description": "Kurswert und Einstand aller eigenen Depots über die Zeit; löst keinen Abruf aus.",
+        "operationId": "lies_verlauf_api_depot_verlauf_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepotverlaufAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lies Verlauf",
         "tags": [
           "depot"
         ]

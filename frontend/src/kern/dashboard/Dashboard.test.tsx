@@ -41,7 +41,6 @@ const ALLE: Widget[] = [
   widget("kern.sicherung", "Sicherung", "system"),
   widget("alt.summe", "Summe", "modul", "Altes Modul"),
   widget("alt.liste", "Liste", "tabelle"),
-  widget("alt.verlauf", "Verlauf", "verlauf"),
   widget("alt.frist", "Termine", "aufgaben"),
   widget("alt.status", "Stand", "modul", "Altes Modul"),
   widget("geld.lage", "Lage", "lage"),
@@ -50,10 +49,10 @@ const ALLE: Widget[] = [
 registriereWidget("test.bekannt", ({ titel: t }) => <p>Inhalt von {t}</p>);
 
 describe("Übersicht: Verteilung und Reihenfolge", () => {
-  it("links Aufgaben, Verlauf und Tabellen, rechts Lage, Module und System", async () => {
+  it("links Aufgaben und Tabellen, rechts Lage, Module und System", async () => {
     zeige(ALLE);
     await screen.findByRole("heading", { name: "Termine" });
-    expect(titel(links())).toEqual(["Termine", "Verlauf", "Liste"]);
+    expect(titel(links())).toEqual(["Termine", "Liste"]);
     expect(titel(rechts())).toEqual(["Lage", "Altes Modul", "Summe", "Stand", "Sicherung"]);
     // Im Dokument steht die linke Spalte vor der rechten, wie in einer Spalte untereinander.
     expect(titel(document.body)).toEqual([...titel(links()), ...titel(rechts())]);
@@ -80,7 +79,7 @@ describe("Übersicht: Verteilung und Reihenfolge", () => {
       widget("sparziele.stand", "Angespart", "modul", "Sparziele"),
     ]);
     expect(await screen.findByText("Drei erfundene Ziele")).toBeTruthy();
-    expect(titel(links())).toEqual(["Termine", "Einzahlungen", "Verlauf", "Liste", "Ziele"]);
+    expect(titel(links())).toEqual(["Termine", "Einzahlungen", "Liste", "Ziele"]);
     expect(titel(rechts())).toEqual([
       "Lage",
       "Altes Modul",

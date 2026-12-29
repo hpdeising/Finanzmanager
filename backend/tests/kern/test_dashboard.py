@@ -36,14 +36,8 @@ def test_bereich_geht_vor_reihenfolge() -> None:
     register.melde_an(widget("test.modul", 1, Bereich.MODUL, "Test"))
     register.melde_an(widget("test.lage", 2, Bereich.LAGE))
     register.melde_an(widget("test.tabelle", 3, Bereich.TABELLE))
-    register.melde_an(widget("test.verlauf", 4, Bereich.VERLAUF))
-    register.melde_an(widget("test.aufgaben", 5, Bereich.AUFGABEN))
+    register.melde_an(widget("test.aufgaben", 4, Bereich.AUFGABEN))
     assert [w.bereich for w in register.widgets()] == list(Bereich)
-
-
-def test_verlauf_steht_unter_den_aufgaben_und_ueber_den_tabellen() -> None:
-    """Kap. 10, Entscheidung vom 28.12.2026 (E-83)."""
-    assert list(Bereich)[:3] == [Bereich.AUFGABEN, Bereich.VERLAUF, Bereich.TABELLE]
 
 
 def test_erfundenes_modul_meldet_widgets_ohne_aenderung_am_kern() -> None:

@@ -8,17 +8,13 @@ ein Modul eine Komponente registriert hat.
 
 Jedes Widget meldet einen Bereich an; nur danach ordnet die Übersicht (Kap. 10, Festlegung vom
 22.12.2026). Sie gehört der ganzen Finanzverwaltung: Was nur ein Modul betrifft, steht im Bereich
-``modul`` in der Gruppe dieses Moduls. Ein Widget kann eine Bedingung nennen, unter der es für
-eine Person erscheint (E-83).
+``modul`` in der Gruppe dieses Moduls.
 """
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
-
-from app.kern.austausch import Blick
 
 KENNUNG: Final = re.compile(r"[a-z_]+\.[a-z_]+")
 
@@ -26,12 +22,11 @@ KENNUNG: Final = re.compile(r"[a-z_]+\.[a-z_]+")
 class Bereich(StrEnum):
     """Bereiche der Übersicht in ihrer Reihenfolge (Fachkonzept Kap. 10).
 
-    ``aufgaben``, ``verlauf`` und ``tabelle`` stehen links, ``lage``, ``modul`` und
-    ``system`` rechts; in einer Spalte stehen sie in dieser Reihenfolge untereinander.
+    ``aufgaben`` und ``tabelle`` stehen links, ``lage``, ``modul`` und ``system`` rechts; in einer
+    Spalte stehen sie in dieser Reihenfolge untereinander.
     """
 
     AUFGABEN = "aufgaben"
-    VERLAUF = "verlauf"
     TABELLE = "tabelle"
     LAGE = "lage"
     MODUL = "modul"
@@ -48,9 +43,6 @@ class Widget:
     ``bereich`` ordnet das Widget in der Übersicht ein; das Modul entscheidet das bei der
     Anmeldung, weil der Rahmen des Dashboards kein Modul kennt. ``modulname`` ist die Überschrift
     der Gruppe des Moduls; ihn nennt jedes Widget im Bereich ``modul`` und nur dort.
-
-    ``erscheint`` entscheidet je Person, ob das Widget in der Übersicht steht; ohne Angabe steht es
-    immer dort. Die Übersicht wartet darauf, die Antwort muss also schnell sein.
     """
 
     kennung: str
@@ -59,7 +51,6 @@ class Widget:
     reihenfolge: int
     bereich: Bereich
     modulname: str | None = None
-    erscheint: Callable[[Blick], bool] | None = None
 
     def __post_init__(self) -> None:
         if KENNUNG.fullmatch(self.kennung) is None:

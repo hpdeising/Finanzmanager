@@ -132,6 +132,7 @@ class DepotKurz(BaseModel):
     kurswert: Betragstext = Field(description="Summe der Bestände mit Kurs.")
     wertpapiere: int = Field(description="Wertpapiere mit Bestand.")
     ohne_kurs: int = Field(description="Davon ohne Kurs; sie fehlen im Kurswert.")
+    hat_vorgang: bool = Field(description="Ob es bis zum Stichtag einen geltenden Vorgang gibt.")
 
 
 class DepotpostenAusgabe(BaseModel):
@@ -330,11 +331,6 @@ class AuswertungszeileAusgabe(BaseModel):
         description="Kurse der zwölf Monate, um Teilungen bereinigt; ein neuer Abschnitt beginnt,"
         " wo mehr als 31 Tage fehlen."
     )
-
-
-class DepotnameAusgabe(BaseModel):
-    id: uuid.UUID
-    name: str | None = Field(description="Fehlt, wenn er sich nicht entschlüsseln lässt.")
 
 
 class VerlaufswerteAusgabe(BaseModel):

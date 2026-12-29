@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Kurswert und Einstand aller Depots als zwei Linien (Fachkonzept Kap. 5.7, 10, E-83). Fehlt ein
+// Kurswert und Einstand aller Depots als zwei Linien (Fachkonzept Kap. 5.7, E-83). Fehlt ein
 // Kurs, reißen beide. Ein Punkt lässt sich mit Zeiger, Finger oder Pfeiltasten wählen; was er
-// nennt, zeigt der Kopf des Widgets. Dieselben Zahlen stehen als Tabelle darunter. Zahlen aus
+// nennt, zeigt der Kopf darüber. Dieselben Zahlen stehen als Tabelle darunter. Zahlen aus
 // Beträgen entstehen hier nur für die Lage auf dem Bildschirm.
 import type { KeyboardEvent, PointerEvent } from "react";
 

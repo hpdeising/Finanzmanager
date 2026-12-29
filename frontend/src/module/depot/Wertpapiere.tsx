@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Die eigenen Wertpapiere mit ihrem letzten Kurs und allen erfassten Kursen (Fachkonzept E-71).
 // Kurse kommen von Hand, aus einer CSV- oder Excel-Datei oder aus dem Kursabruf (E-73). Mit
-// ``ziel`` springt die Seite zu einem Wertpapier, etwa aus dem Verlauf auf der Übersicht (E-83).
+// ``ziel`` springt die Seite zu einem Wertpapier, etwa aus dem Verlauf der Depots (E-83).
 import { useCallback, useEffect, useState } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";

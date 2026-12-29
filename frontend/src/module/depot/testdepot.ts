@@ -35,6 +35,7 @@ export const KURZ = {
   kurswert: "92.59",
   wertpapiere: 2,
   ohne_kurs: 1,
+  hat_vorgang: true,
 };
 const POSTEN = {
   vorgang_id: "11111111-1111-4111-8111-111111111111",

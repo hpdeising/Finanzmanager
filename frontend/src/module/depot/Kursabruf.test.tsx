@@ -518,7 +518,7 @@ describe("Abruf", () => {
         await warte;
         return antwort(LEER);
       }
-      if (!anfrage.url.endsWith(K)) return antwort([KURZ]);
+      if (!anfrage.url.endsWith(K)) return antwort([{ ...KURZ, hat_vorgang: false }]);
       const letzter = { am: "2025-06-11T08:00:00Z", offen: 1, meldung: "Die Quelle ist gestört." };
       return antwort({ ...ZUGEORDNET, faellig, letzter: faellig ? null : letzter });
     });
