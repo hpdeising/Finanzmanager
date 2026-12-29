@@ -185,18 +185,22 @@ def _pruefe_schliessen(
 
 
 def eigenes_wertpapier(
-    session: Session, person: Person, wertpapier_id: uuid.UUID
+    session: Session, person: Person, wertpapier_id: uuid.UUID, *, sperren: bool = False
 ) -> WertpapierZeile:
-    """Raises:
-    UnbekanntError: wenn es das Wertpapier nicht gibt oder es einer anderen Person gehört.
+    """``sperren`` hält es bis zum Ende der Transaktion fest. So speichert ein laufender Abruf
+    nichts, während sich Zuordnung oder ISIN ändern und abgerufene Kurse entfernt werden (E-81).
+
+    Raises:
+        UnbekanntError: wenn es das Wertpapier nicht gibt oder es einer anderen Person gehört.
     """
-    papier = session.scalars(
-        select(WertpapierZeile).where(
-            WertpapierZeile.id == wertpapier_id,
-            WertpapierZeile.haushalt_id == person.haushalt_id,
-            WertpapierZeile.eigentuemer_id == person.benutzer_id,
-        )
-    ).one_or_none()
+    abfrage = select(WertpapierZeile).where(
+        WertpapierZeile.id == wertpapier_id,
+        WertpapierZeile.haushalt_id == person.haushalt_id,
+        WertpapierZeile.eigentuemer_id == person.benutzer_id,
+    )
+    if sperren:
+        abfrage = abfrage.with_for_update().execution_options(populate_existing=True)
+    papier = session.scalars(abfrage).one_or_none()
     if papier is None:
         raise UnbekanntError(str(wertpapier_id))
     return papier
@@ -271,7 +275,7 @@ def aendere_wertpapier(
         UnbekanntError: siehe ``eigenes_wertpapier``.
         NichtMoeglichError: wenn ein anderes Wertpapier die ISIN schon hat.
     """
-    papier = eigenes_wertpapier(session, person, wertpapier_id)
+    papier = eigenes_wertpapier(session, person, wertpapier_id, sperren=True)
     _pruefe_isin_frei(
         session,
         papier,
@@ -291,35 +295,16 @@ def aendere_wertpapier(
 
 
 def _abgerufenes(session: Session, wertpapier_id: uuid.UUID) -> Abgerufenes:
-    tage = union(
-        select(KursZeile.tag).where(
-            KursZeile.wertpapier_id == wertpapier_id,
-            or_(KursZeile.herkunft == Kursherkunft.QUELLE.value, KursZeile.abgerufen.is_not(None)),
-        ),
-        select(KursOffenZeile.tag).where(KursOffenZeile.wertpapier_id == wertpapier_id),
-    ).subquery()
     kennungen = select(func.count()).where(KurskennungZeile.wertpapier_id == wertpapier_id)
     return Abgerufenes(
-        session.scalar(kennungen) or 0,
-        session.scalar(select(func.count()).select_from(tage)) or 0,
+        session.scalar(kennungen) or 0, abgerufene_kurse(session, wertpapier_id).kurse
     )
 
 
 def _entferne_abgerufenes(session: Session, wertpapier_id: uuid.UUID) -> None:
     """Kennungen und Kurse der Quelle; Kurse von Hand und aus einer Datei bleiben."""
-    session.execute(
-        delete(KursZeile).where(
-            KursZeile.wertpapier_id == wertpapier_id,
-            KursZeile.herkunft == Kursherkunft.QUELLE.value,
-        )
-    )
-    session.execute(
-        update(KursZeile)
-        .where(KursZeile.wertpapier_id == wertpapier_id, KursZeile.abgerufen.is_not(None))
-        .values(abgerufen=None, vorlaeufig=False, **_umrechnungsspalten(None))
-    )
-    for modell in (KursOffenZeile, KurskennungZeile):
-        session.execute(delete(modell).where(modell.wertpapier_id == wertpapier_id))
+    entferne_abgerufene_kurse(session, wertpapier_id)
+    session.execute(delete(KurskennungZeile).where(KurskennungZeile.wertpapier_id == wertpapier_id))
 
 
 def loesche_wertpapier(session: Session, *, person: Person, wertpapier_id: uuid.UUID) -> None:
@@ -682,6 +667,69 @@ def loesche_kurs(session: Session, *, person: Person, kurs_id: uuid.UUID) -> Non
         kurs.kurs, kurs.abgerufen = kurs.abgerufen, None
         kurs.herkunft = Kursherkunft.QUELLE.value
     session.flush()
+
+
+# --- Abgerufene Kurse ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class AbgerufeneKurse:
+    """Tage mit einem Kurs der Quelle, auch neben einem anderen oder noch nicht umgerechnet."""
+
+    kurse: int
+    von: date | None
+    bis: date | None
+
+
+def abgerufene_kurse(session: Session, wertpapier_id: uuid.UUID) -> AbgerufeneKurse:
+    tage = union(
+        select(KursZeile.tag).where(
+            KursZeile.wertpapier_id == wertpapier_id,
+            or_(KursZeile.herkunft == Kursherkunft.QUELLE.value, KursZeile.abgerufen.is_not(None)),
+        ),
+        select(KursOffenZeile.tag).where(KursOffenZeile.wertpapier_id == wertpapier_id),
+    ).subquery()
+    kurse, von, bis = session.execute(
+        select(func.count(), func.min(tage.c.tag), func.max(tage.c.tag)).select_from(tage)
+    ).one()
+    return AbgerufeneKurse(kurse, von, bis)
+
+
+def entferne_abgerufene_kurse(session: Session, wertpapier_id: uuid.UUID) -> None:
+    """Alle Kurse der Quelle, auch noch nicht umgerechnete und die neben einem anderen. Kurse von
+    Hand, aus einer Datei und ohne Herkunft bleiben (Kap. 5.7, E-81)."""
+    session.execute(
+        delete(KursZeile).where(
+            KursZeile.wertpapier_id == wertpapier_id,
+            KursZeile.herkunft == Kursherkunft.QUELLE.value,
+        )
+    )
+    session.execute(
+        update(KursZeile)
+        .where(KursZeile.wertpapier_id == wertpapier_id, KursZeile.abgerufen.is_not(None))
+        .values(abgerufen=None, vorlaeufig=False, **_umrechnungsspalten(None))
+    )
+    session.execute(delete(KursOffenZeile).where(KursOffenZeile.wertpapier_id == wertpapier_id))
+
+
+def loesche_abgerufene_kurse(
+    session: Session, *, person: Person, wertpapier_id: uuid.UUID, erwartet: int
+) -> AbgerufeneKurse | None:
+    """Abgerufene Kurse auf Wunsch entfernen; die Kennung bleibt (Kap. 5.7, E-81).
+
+    ``erwartet`` ist die Zahl aus der Rückfrage. Stimmt sie nicht mehr, entfernt die Funktion
+    nichts und liefert den neuen Stand, sonst ``None``.
+
+    Raises:
+        UnbekanntError: siehe ``eigenes_wertpapier``.
+    """
+    papier = eigenes_wertpapier(session, person, wertpapier_id, sperren=True)
+    vorhanden = abgerufene_kurse(session, papier.id)
+    if vorhanden.kurse != erwartet:
+        return vorhanden
+    entferne_abgerufene_kurse(session, papier.id)
+    session.flush()
+    return None
 
 
 # --- Sparplan -----------------------------------------------------------------------------------

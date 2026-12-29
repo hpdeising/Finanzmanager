@@ -12,6 +12,8 @@ import { Rueckfrage } from "../../kern/Rueckfrage";
 import { KursFormular, WertpapierFormular } from "./formulare";
 import { Depotkopf } from "./Kopf";
 import {
+  abgerufeneKurse,
+  ANZAHL_GEAENDERT,
   KURSHERKUNFT,
   geltendeUmrechnung,
   KANN_ABWEICHEN,
@@ -24,18 +26,49 @@ import {
 
 function Kursliste({ papier, geaendert }: { papier: Wertpapier; geaendert: () => void }) {
   const [kurse, setKurse] = useState<Schemas["KursAusgabe"][] | null>(null);
+  const [abgerufen, setAbgerufen] = useState<Schemas["AbgerufeneKurseAusgabe"] | null>(null);
+  const [entfernt, setEntfernt] = useState<boolean | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const lade = useCallback(async () => {
-    const { data, error } = await api.GET("/api/depot/wertpapiere/{wertpapier_id}/kurse", {
-      params: { path: { wertpapier_id: papier.id } },
-    });
-    if (data) setKurse(data);
-    else setFehler(fehlertext(error));
+    const params = { path: { wertpapier_id: papier.id } };
+    const [liste, stand] = await Promise.all([
+      api.GET("/api/depot/wertpapiere/{wertpapier_id}/kurse", { params }),
+      api.GET("/api/depot/wertpapiere/{wertpapier_id}/abgerufene-kurse", { params }),
+    ]);
+    if (liste.data) setKurse(liste.data);
+    if (stand.data) setAbgerufen(stand.data);
+    const error = liste.error ?? stand.error;
+    if (error) setFehler(fehlertext(error));
   }, [papier.id]);
   useEffect(() => void lade(), [lade]);
   return (
     <>
       {fehler && <Meldung art="danger">{fehler}</Meldung>}
+      {entfernt !== null && (
+        <Meldung art={entfernt ? "success" : "warning"}>
+          {entfernt ? "Die abgerufenen Kurse sind entfernt." : ANZAHL_GEAENDERT}
+        </Meldung>
+      )}
+      {abgerufen !== null && abgerufen.kurse > 0 && (
+        <Rueckfrage
+          text="Abgerufene Kurse entfernen"
+          frage={`Danach ${abgerufen.kurse === 1 ? "ist" : "sind"} ${abgerufeneKurse(abgerufen)} weg. Kurse von Hand und aus Dateien bleiben, ebenso die Kennung für den Kursabruf. Der nächste Abruf beginnt wie beim ersten Mal.`}
+          ja="Ja, entfernen"
+          tue={async () => {
+            const { data, error } = await api.POST(
+              "/api/depot/wertpapiere/{wertpapier_id}/abgerufene-kurse/entfernen",
+              {
+                params: { path: { wertpapier_id: papier.id } },
+                body: { kurse: abgerufen.kurse },
+              },
+            );
+            setFehler(error ? fehlertext(error) : null);
+            setEntfernt(data?.entfernt ?? null);
+            await lade();
+            geaendert();
+          }}
+        />
+      )}
       {kurse?.length === 0 && <p className="kern-body">Noch kein Kurs.</p>}
       {kurse?.some((k) => k.umrechnung !== null) && (
         <p className="fm-klein fm-leise">{KANN_ABWEICHEN}</p>
@@ -169,11 +202,9 @@ export function Wertpapiere({ ziel }: { ziel?: string | undefined }) {
                           <KursFormular papier={p} fertig={mitSchluss(schliessen)} />
                         )}
                       </Dialogknopf>
-                      {p.kurs && (
-                        <Dialogknopf text="Alle Kurse" titel={`Kurse: ${papiername(p)}`} klein>
-                          {() => <Kursliste papier={p} geaendert={() => void lade()} />}
-                        </Dialogknopf>
-                      )}
+                      <Dialogknopf text="Alle Kurse" titel={`Kurse: ${papiername(p)}`} klein>
+                        {() => <Kursliste papier={p} geaendert={() => void lade()} />}
+                      </Dialogknopf>
                       <Dialogknopf text="Wertpapier ändern" klein>
                         {(schliessen) => (
                           <WertpapierFormular papier={p} fertig={mitSchluss(schliessen)} />

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.kern.web import Dezimaltext
 from app.module.depot.api.auszuege_schemas import AuszugMitKuerzel
-from app.module.depot.api.schemas import UmrechnungAusgabe
+from app.module.depot.api.schemas import AbgerufeneKurseAusgabe, UmrechnungAusgabe
 from app.module.depot.bestand import Vorgangsart
 from app.module.depot.db import Quellenart
 from app.module.depot.kursabruf.einrichtung import (
@@ -179,6 +179,17 @@ class KurstestAusgabe(BaseModel):
     )
 
 
+class AntwortZuAbgerufenen(_Eingabe):
+    """Antwort auf die Frage nach den abgerufenen Kursen der bisherigen Zuordnung (E-81)."""
+
+    entfernen: bool = Field(
+        description="Sonst bleiben sie. Kurse von Hand und aus Dateien bleiben immer."
+    )
+    kurse: int = Field(
+        ge=0, description="Ihre Zahl aus der Frage; stimmt sie nicht mehr, fragt das Programm neu."
+    )
+
+
 class KurskennungEingabe(_Eingabe):
     """Zuordnung, wie „Kurs testen“ sie gezeigt hat."""
 
@@ -190,6 +201,17 @@ class KurskennungEingabe(_Eingabe):
     waehrung: str = Field(max_length=10)
     name: str | None = Field(default=None, max_length=HOECHSTLAENGE_NAME)
     boersenplatz: str | None = Field(default=None, max_length=HOECHSTLAENGE_NAME)
+    abgerufene: AntwortZuAbgerufenen | None = Field(
+        default=None, description="Erst nach der Frage; ohne sie ist nichts gespeichert."
+    )
+
+
+class KurskennungGespeichert(BaseModel):
+    """Ändern sich Kennung, Währung oder Quelle und gibt es abgerufene Kurse, speichert erst eine
+    Anfrage mit ``abgerufene`` (E-81)."""
+
+    gespeichert: bool
+    abgerufen: AbgerufeneKurseAusgabe | None = Field(description="Fehlt nach dem Speichern.")
 
 
 class KursabrufStart(_Eingabe):

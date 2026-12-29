@@ -29,7 +29,12 @@ from app.module.depot.db import (
     KursquelleZeile,
     Quellenart,
 )
-from app.module.depot.depots import eigenes_wertpapier
+from app.module.depot.depots import (
+    AbgerufeneKurse,
+    abgerufene_kurse,
+    eigenes_wertpapier,
+    entferne_abgerufene_kurse,
+)
 from app.module.depot.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.depot.kursabruf import eodhd, offen
 from app.module.depot.kursabruf.eigene import pruefe_fundstelle, pruefe_vorlage
@@ -78,6 +83,15 @@ class Kennungsangaben:
             object.__setattr__(self, "waehrung", gepruefte_waehrung(self.waehrung))
         except KursabrufError as fehler:
             raise EingabeUngueltigError(str(fehler)) from None
+
+
+@dataclass(frozen=True, slots=True)
+class AntwortZuKursen:
+    """Was bei einer geänderten Zuordnung mit den abgerufenen Kursen geschieht (E-81)."""
+
+    entfernen: bool
+    kurse: int
+    """Ihre Zahl aus der Frage; stimmt sie nicht mehr, gilt die Antwort nicht."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,16 +307,20 @@ def ordne_zu(
     wertpapier_id: uuid.UUID,
     quelle: Quellenart,
     angaben: Kennungsangaben,
-) -> None:
+    antwort: AntwortZuKursen | None = None,
+) -> AbgerufeneKurse | None:
     """Kennung eines eigenen Wertpapiers bei der Quelle setzen; eine vorhandene wird ersetzt.
-    Ändert sie sich oder ihre Währung, entfallen noch nicht umgerechnete Kurse (E-75).
+
+    Ändern sich Kennung, Währung oder Quelle, gehören abgerufene Kurse vielleicht zu einem anderen
+    Papier (Kap. 5.7, E-81). Gibt es welche und passt ``antwort`` nicht zu ihrer Zahl, speichert
+    die Funktion nichts und liefert Zahl und Zeitraum, sonst ``None``.
 
     Raises:
         UnbekanntError: siehe ``eigenes_wertpapier``.
         NichtMoeglichError: bei einer Anleihe und bei fremder Währung ohne Zustimmung zu den
             Wechselkursen.
     """
-    papier = eigenes_wertpapier(session, person, wertpapier_id)
+    papier = eigenes_wertpapier(session, person, wertpapier_id, sperren=True)
     if papier.art == Wertpapierart.ANLEIHE.value:
         msg = (
             "Für Anleihen gibt es keinen Kursabruf, weil dort Kurse in Prozent gelten. Trage den "
@@ -312,11 +330,17 @@ def ordne_zu(
     if angaben.waehrung != EURO and not hat_zugestimmt(session, person.benutzer_id):
         raise NichtMoeglichError(ZUSTIMMUNG_FEHLT)
     zeile = _kennungszeile(session, papier.id, quelle)
-    if zeile is not None and (
-        zeile.waehrung != angaben.waehrung
-        or lies_texte(bund, KURSKENNUNG, zeile)["kennung"] != angaben.kennung
-    ):
-        offen.verwirf(session, papier.id)
+    gleich = (
+        zeile is not None
+        and zeile.waehrung == angaben.waehrung
+        and lies_texte(bund, KURSKENNUNG, zeile)["kennung"] == angaben.kennung
+    )
+    vorhanden = abgerufene_kurse(session, papier.id)
+    if vorhanden.kurse and not (gleich and antwort is None):
+        if antwort is None or antwort.kurse != vorhanden.kurse:
+            return vorhanden
+        if antwort.entfernen:
+            entferne_abgerufene_kurse(session, papier.id)
     if zeile is None:
         zeile = KurskennungZeile(id=uuid.uuid4(), wertpapier_id=papier.id, quelle=quelle.value)
         session.add(zeile)
@@ -329,6 +353,7 @@ def ordne_zu(
     zeile.schluesselversion = bund.version  # auch ohne Texte, wenn nur die Währung gespeichert ist
     zeile.waehrung = angaben.waehrung
     session.flush()
+    return None
 
 
 def loesche_zuordnung(

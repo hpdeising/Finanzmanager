@@ -70,6 +70,16 @@ def lege_ab(
         )
 
 
+def wartende(session: Session, wertpapier_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Wertpapiere mit Kursen, die noch gar nicht umgerechnet sind."""
+    ids = list(wertpapier_ids)
+    return set(
+        session.scalars(
+            select(KursOffenZeile.wertpapier_id).where(KursOffenZeile.wertpapier_id.in_(ids))
+        )
+    )
+
+
 def umzurechnen(session: Session, wertpapier_ids: Iterable[uuid.UUID]) -> list[OffenerKurs]:
     """Offene Kurse dieser Wertpapiere, vorläufig und zu einem eigenen Kurs umgerechnete, nach
     Tag. Liegt für einen Tag beides vor, zählt der offene; er ist der neuere."""

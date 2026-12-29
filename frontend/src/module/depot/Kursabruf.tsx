@@ -20,6 +20,8 @@ import { abruffehler, ohneZustimmung, type Kursabrufstand } from "./abruf";
 import { WertpapierAendern } from "./formulare";
 import { Depotkopf } from "./Kopf";
 import {
+  abgerufeneKurse,
+  ANZAHL_GEAENDERT,
   KANN_ABWEICHEN,
   NICHT_LESBAR,
   reihenfolge,
@@ -379,6 +381,55 @@ function Probeanzeige({ probe }: { probe: Probe }) {
   );
 }
 
+type AbgerufeneKurse = Schemas["AbgerufeneKurseAusgabe"];
+
+/** Mit einer anderen Zuordnung fragt der Server, was mit den abgerufenen Kursen geschieht (E-81). */
+function Kursfrage({
+  abgerufen,
+  geaendert,
+  gesperrt,
+  antworte,
+  zurueck,
+}: {
+  abgerufen: AbgerufeneKurse;
+  /** Seit der letzten Frage hat sich ihre Zahl geändert. */
+  geaendert: boolean;
+  gesperrt: boolean;
+  antworte: (entfernen: boolean) => void;
+  zurueck: () => void;
+}) {
+  const feld = useRef<HTMLDivElement>(null);
+  useEffect(() => feld.current?.focus(), [abgerufen]);
+  return (
+    <div
+      ref={feld}
+      tabIndex={-1}
+      className="kern-stack"
+      role="group"
+      aria-label="Andere Zuordnung"
+    >
+      {geaendert && <Meldung art="warning">{ANZAHL_GEAENDERT}</Meldung>}
+      <p className="kern-body">
+        Eine andere Kennung, Währung oder Quelle kann heißen: ein anderes Papier. Zur bisherigen
+        Zuordnung {abgerufen.kurse === 1 ? "gehört" : "gehören"} {abgerufeneKurse(abgerufen)}. Soll
+        das Programm sie entfernen? Kurse von Hand und aus Dateien bleiben immer, ebenso Vorgänge,
+        Sparpläne und Kürzel.
+      </p>
+      <div className="fm-aktionen">
+        <Knopf art="secondary" gesperrt={gesperrt} onClick={() => antworte(true)}>
+          Entfernen und speichern
+        </Knopf>
+        <Knopf art="secondary" gesperrt={gesperrt} onClick={() => antworte(false)}>
+          Behalten und speichern
+        </Knopf>
+        <Knopf gesperrt={gesperrt} onClick={zurueck}>
+          Abbrechen
+        </Knopf>
+      </div>
+    </div>
+  );
+}
+
 function Zuordnung({
   papier,
   stand,
@@ -393,18 +444,21 @@ function Zuordnung({
   const [kennung, setKennung] = useState(papier.kennung ?? "");
   const [treffer, setTreffer] = useState<Treffer[] | null>(null);
   const [getestet, setGetestet] = useState<{ kennung: string; probe: Probe } | null>(null);
-  const [laeuft, setLaeuft] = useState<"suche" | "test" | null>(null);
+  const [laeuft, setLaeuft] = useState<"suche" | "test" | "speichern" | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [frage, setFrage] = useState<{ abgerufen: AbgerufeneKurse; geaendert: boolean } | null>(
+    null,
+  );
   const [begriff, setBegriff] = useState("");
   const [aendern, setAendern] = useState(false);
-  const { fehler, setFehler, laeuft: speichert, sende } = useSenden(fertig);
   const fenster = useRef<HTMLDivElement>(null);
   const gewechselt = useRef(false);
   useEffect(() => {
     // Der gedrückte Knopf ist nach dem Wechsel weg; der Fokus bleibt im Fenster.
     if (gewechselt.current) fenster.current?.focus();
     gewechselt.current = true;
-  }, [aendern]);
-  const gesperrt = laeuft !== null || speichert;
+  }, [aendern, frage === null]);
+  const gesperrt = laeuft !== null;
   const passt = getestet?.kennung === kennung.trim() ? getestet : null;
   const erfolgreich = passt !== null && passt.probe.kurs !== null;
   // Ohne Kennung gibt es nur etwas zu speichern, wenn die Quelle eine andere Währung nennt.
@@ -433,6 +487,34 @@ function Zuordnung({
     setFehler(data ? null : fehlertext(error));
   }
 
+  async function speichere(entfernen: boolean | null) {
+    if (!passt) return;
+    const { name, boersenplatz, waehrung } = passt.probe;
+    const body = { kennung: passt.kennung || null, waehrung, name, boersenplatz };
+    const abgerufene =
+      frage !== null && entfernen !== null ? { entfernen, kurse: frage.abgerufen.kurse } : null;
+    setLaeuft("speichern");
+    const { data, error } = await api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
+      params: { path: { wertpapier_id: papier.wertpapier_id } },
+      body: abgerufene ? { ...body, abgerufene } : body,
+    });
+    setLaeuft(null);
+    setFehler(data ? null : fehlertext(error));
+    if (data?.abgerufen) setFrage({ abgerufen: data.abgerufen, geaendert: abgerufene !== null });
+    else setFrage(null);
+    if (data?.gespeichert) fertig();
+  }
+
+  if (frage) {
+    return (
+      <Kursfrage
+        {...frage}
+        gesperrt={gesperrt}
+        antworte={(entfernen) => void speichere(entfernen)}
+        zurueck={() => setFrage(null)}
+      />
+    );
+  }
   if (aendern) {
     return (
       <div ref={fenster} tabIndex={-1} className="kern-stack">
@@ -564,16 +646,7 @@ function Zuordnung({
               type="button"
               className="kern-btn kern-btn--primary"
               disabled={gesperrt || !erfolgreich}
-              onClick={() => {
-                if (!passt) return;
-                const { name, boersenplatz, waehrung } = passt.probe;
-                void sende(
-                  api.PUT("/api/depot/kursabruf/kennungen/{wertpapier_id}", {
-                    params: { path: { wertpapier_id: papier.wertpapier_id } },
-                    body: { kennung: passt.kennung || null, waehrung, name, boersenplatz },
-                  }),
-                );
-              }}
+              onClick={() => void speichere(null)}
             >
               <span className="kern-label">
                 {vergleich
