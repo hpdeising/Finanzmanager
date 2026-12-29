@@ -16,6 +16,8 @@ const SUCHE = "/api/konten/umsaetze/suche";
 const liste = (umsaetze: unknown[], anzahl = umsaetze.length) => ({
   umsaetze,
   anzahl,
+  eintraege: anzahl,
+  zinsmonate: [] as object[],
   je_seite: 50,
   eingaenge: "0.00",
   ausgaenge: "-12.50",
@@ -64,6 +66,48 @@ describe("Umsaetze", () => {
       }),
     );
     expect(anfragen(attrappe).some((a) => a.url.includes("Markt"))).toBe(false);
+  });
+
+  it("fasst die täglichen Zinsen eines Monats zusammen und klappt sie auf", async () => {
+    const FONDS = { ...GIRO, id: FREMD.id, art: "geldmarktfonds", name: "Geldmarkt" };
+    const zinsen = [1, 2].map((n) => ({
+      ...EINKAUF,
+      id: `55555555-5555-4555-8555-55555555555${n}`,
+      bankkonto_id: FONDS.id,
+      buchungstag: `2026-02-0${3 - n}`,
+      betrag: "0.02",
+      gegenueber: null,
+      verwendungszweck: `Zinsen Tag ${n}`,
+      gebuehr: "0.0012",
+      vor_gebuehr: "0.0212",
+    }));
+    bildeApiNach({
+      "/api/konten/bankkonten": [GIRO, FONDS],
+      [SUCHE]: {
+        ...liste([EINKAUF, zinsen[0], DOPPELT, zinsen[1]], 60),
+        eintraege: 50,
+        zinsmonate: [
+          { umsatz_ids: zinsen.map((z) => z.id), betrag: "0.04", gebuehren: "0.0024" },
+        ],
+      },
+    });
+    const { container } = render(<Umsaetze />);
+    const kopf = (await screen.findByText("Zinsen im Februar 2026")).closest("summary")!;
+    expect(kopf.textContent).toContain("2 Tage · nach Abzug von 0,0024\u00a0€ Gebühren · Geldmarkt");
+    expect(kopf.textContent).toContain("0,04\u00a0€");
+    // Seiten zählen Zeilen der Liste, nicht Umsätze.
+    expect(screen.queryByRole("button", { name: "Ältere" })).toBeNull();
+    const aufklapper = kopf.closest("details")!;
+    expect(aufklapper.open).toBe(false);
+    const tage = within(aufklapper);
+    expect(tage.getAllByRole("listitem", { hidden: true })).toHaveLength(2);
+    aufklapper.open = true;
+    expect(await barrieren(container)).toEqual([]);
+    fireEvent.click(tage.getByRole("button", { name: "Zinsen Tag 1" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Zinsen vor Gebühren").nextSibling!.textContent).toBe(
+      "0,0212\u00a0€",
+    );
   });
 
   it("erfasst eine Ausgabe mit Minus", async () => {

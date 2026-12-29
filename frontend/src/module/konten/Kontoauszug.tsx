@@ -23,6 +23,8 @@ type Auszugsformat = Schemas["Auszugsformat"];
 
 const ERKANNT: Record<Exclude<Auszugsformat, "csv">, string> = {
   revolut: "Das ist ein Kontoauszug von Revolut. Du ordnest keine Spalten zu.",
+  revolut_geldmarkt:
+    "Das ist der Auszug eines Geldmarktfonds von Revolut. Du ordnest keine Spalten zu.",
   camt053: "Das ist ein Kontoauszug im Format CAMT.053. Du ordnest keine Spalten zu.",
 };
 

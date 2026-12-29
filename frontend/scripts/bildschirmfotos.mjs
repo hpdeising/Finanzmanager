@@ -42,6 +42,8 @@
 // Revolut mit mehreren Konten und Töpfen ein (E-78) und fotografiert Erkennung, Vorschau, Zuordnen,
 // die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Eine Excel-Datei mit
 // zwei Blättern (E-79) sieht es nur an: Wahl des Blatts und eine Zeile, die Excel verändert hat.
+// Zu den Gegenseiten (E-80) liest es danach den erfundenen Auszug eines Geldmarktfonds ein (E-84) und
+// fotografiert Vorschau, fehlenden Anfang, Entwicklung und die Zinsen je Monat.
 // Danach legt es eine eigene Forderung mit Zinsregel, Zahlung,
 // Ratenplan, Wiedervorlage und Titel an und fotografiert ihre Seiten. Danach legt es leere Depots
 // an, füllt eines und später noch eines mit fehlenden Kursen und fotografiert die Seite „Depot“ mit
@@ -1288,6 +1290,106 @@ async function gegenseitenAblauf(browser) {
     await foto(seite, groesse, "gegenseiten-zuordnen");
     for (const text of konsole) {
       melde(`Konsole bei den Gegenseiten (${groesse.name}): ${text}`);
+    }
+    await kontext.close();
+  }
+}
+
+/**
+ * Erfundener Auszug eines Geldmarktfonds in Franken (Fachkonzept Kap. 5.11, E-84): Kauf, tägliche
+ * Zinsen, Wiederanlage, Verkauf. Die Bank nennt die jüngste Zeile zuerst. `beginn` und `ende` sind
+ * Tage vor heute.
+ */
+function fondsauszug(beginn, ende, { kauf = "BUY", weitere = [] } = {}) {
+  const deutsch = (tag) => tag.split("-").reverse().join(".");
+  const zeile = (tage, uhr, text, wert, anteile = false) =>
+    [
+      `"${deutsch(tagAb(tage))}, ${uhr}"`,
+      `${text} ZZ00000FOND1`,
+      `"${wert}"`,
+      '"1,00"',
+      "0.9400",
+      anteile ? "1.00" : "",
+      anteile ? `"${wert.replace("-", "")}"` : "",
+    ].join(",");
+  const zeilen = [zeile(beginn, "10:15:00", `${kauf} CHF Class R`, kauf === "BUY" ? "350" : "-350", true)];
+  for (let tag = beginn + 1; tag <= ende; tag += 1) {
+    zeilen.push(zeile(tag, "05:02:11", "Return PAID CHF Class R", "0,0312"));
+    zeilen.push(zeile(tag, "05:02:12", "Service Fee Charged CHF Class R", "-0,0012"));
+  }
+  zeilen.push(zeile(ende, "06:30:00", "Return Reinvested Class R CHF", "-0,60"));
+  zeilen.push(zeile(ende, "06:30:05", "BUY CHF Class R", "0,60", true));
+  zeilen.push(zeile(ende, "11:00:00", "SELL CHF Class R", "-50", true));
+  for (const text of weitere) zeilen.push(zeile(ende, "12:00:00", text, "1,00"));
+  const kopf =
+    'Date,Description,"Value, CHF","Value, EUR",FX Rate,Price per share,Quantity of shares';
+  return Buffer.from([kopf, ...zeilen.reverse()].join("\n"));
+}
+
+/**
+ * Geldmarktfonds als Konto (Fachkonzept Kap. 5.11, E-84): Vorschlag des Kontos, das die Antwort zu
+ * den Gegenseiten angelegt hat, eine Datei ohne Anfang, Entwicklung mit eigenem Wechselkurs und die
+ * Zinsen je Monat.
+ */
+async function geldmarktAblauf(browser) {
+  const DATEI = "account-statement.csv";
+  let angelegt = false;
+  for (const groesse of GROESSEN) {
+    const { kontext, seite, konsole } = await neuerKontext(browser, groesse);
+    await anmelden(seite);
+    const dialog = seite.locator("dialog[open]");
+    if (!angelegt) {
+      const inAllenGroessen = async (name) => {
+        for (const g of GROESSEN) {
+          await seite.setViewportSize({ width: g.width, height: g.height });
+          await foto(seite, g, name);
+        }
+        await seite.setViewportSize({ width: groesse.width, height: groesse.height });
+      };
+      await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
+      await zurVorschau(seite, fondsauszug(-45, -5, { kauf: "SELL" }), DATEI);
+      await seite.getByText(/fehlt der Anfang/).waitFor();
+      await inAllenGroessen("geldmarkt-ohne-anfang");
+      await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+      await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
+      await zurVorschau(seite, fondsauszug(-45, -5, { weitere: ["Bonus Muster"] }), DATEI);
+      await seite.getByText(/Vergleiche das mit der App/).waitFor();
+      await seite.getByText("Vorschlag", { exact: true }).waitFor();
+      await inAllenGroessen("geldmarkt-vorschau");
+      await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
+      await seite.getByText(/^Der Auszug ist eingelesen/).waitFor();
+      for (const [tage, kurs] of [
+        [-46, "0,9520"],
+        [-1, "0,9310"],
+      ]) {
+        await oeffne(seite, `${ADRESSE}/#/konten/wechselkurse`, "Konten");
+        await seite.getByRole("button", { name: "Kurs eintragen" }).click();
+        await dialog.getByLabel("Währung").selectOption("CHF");
+        await dialog.getByLabel("Tag").fill(tagAb(tage));
+        await dialog.getByLabel("So viel CHF bekommst du für 1 €").fill(kurs);
+        await dialog.getByRole("button", { name: "Speichern" }).click();
+        await dialog.waitFor({ state: "detached" });
+      }
+      angelegt = true;
+    }
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    const entwicklung = seite.getByRole("region", { name: /^Entwicklung von/ });
+    await entwicklung.getByLabel("Zeitraum").selectOption("gesamt");
+    await entwicklung.getByText("Eingezahlt").waitFor();
+    await foto(seite, groesse, "geldmarkt-konten");
+    await entwicklung.scrollIntoViewIfNeeded();
+    await foto(seite, groesse, "geldmarkt-entwicklung", { fullPage: false });
+    await seite.getByRole("link", { name: "Revolut Geldmarkt CHF", exact: true }).click();
+    const zinsen = seite.getByText(/^Zinsen im /);
+    await zinsen.first().waitFor();
+    await foto(seite, groesse, "geldmarkt-umsaetze");
+    await zinsen.last().click();
+    await foto(seite, groesse, "geldmarkt-zinsen-offen");
+    await seite.locator(".fm-zinszeile[open] .fm-zeilenknopf").first().click();
+    await dialog.getByText("Zinsen vor Gebühren").waitFor();
+    await foto(seite, groesse, "geldmarkt-zinstag", { fullPage: false });
+    for (const text of konsole) {
+      melde(`Konsole beim Geldmarktfonds (${groesse.name}): ${text}`);
     }
     await kontext.close();
   }
@@ -4359,6 +4461,7 @@ async function alleSeiten(browser) {
   await fremdwaehrungAblauf(browser);
   await unterkontenAblauf(browser);
   await gegenseitenAblauf(browser);
+  await geldmarktAblauf(browser);
   await excelAblauf(browser);
   await forderungenAblauf(browser);
   // Zuerst: Die Depots danach haben kaum Kurse; mit ihnen bestünde der Verlauf nur aus Lücken.

@@ -84,10 +84,24 @@ _VORSILBE: Final = r"(?:von|nach|auf|from|to)"
 _UMTAUSCH: Final = re.compile(r"umgetauscht in ([a-z]{3})")
 _PERSONAL: Final = re.compile(rf"{_VORSILBE} ([a-z]{{3}}) personal")
 _ANLAGEN: Final = (
-    (re.compile(rf"{_VORSILBE} ([a-z]{{3}}) geldmarktinvest"), "geldmarkt", "Geldmarkt"),
-    (re.compile(rf"{_VORSILBE} anlagekonto"), "anlagekonto", "Anlagekonto"),
-    (re.compile(rf"{_VORSILBE} robo portfolio"), "robo", "Robo-Portfolio"),
+    (
+        re.compile(rf"{_VORSILBE} ([a-z]{{3}}) geldmarktinvest"),
+        "geldmarkt",
+        "Geldmarkt",
+        Kontotyp.GELDMARKTFONDS,
+    ),
+    (
+        re.compile(rf"{_VORSILBE} flexible geldmarktfonds"),
+        "geldmarktfonds",
+        "Geldmarktfonds",
+        Kontotyp.GELDMARKTFONDS,
+    ),
+    (re.compile(rf"{_VORSILBE} anlagekonto"), "anlagekonto", "Anlagekonto", Kontotyp.SPAREN),
+    (re.compile(rf"{_VORSILBE} robo portfolio"), "robo", "Robo-Portfolio", Kontotyp.SPAREN),
 )
+UMTAUSCH: Final = "umtausch"
+GELDMARKT: Final = ("geldmarkt", "geldmarktfonds")
+"""Schlüssel der festen Texte, die einen Geldmarktfonds nennen (E-84)."""
 WEITERES_KONTO: Final = "Weiteres Konto"
 NAMENSVORSILBEN: Final = (
     "To",
@@ -209,23 +223,23 @@ def _gegenkonto(text: str, waehrung: str, art: Kontotyp) -> Gegenkonto | None:
     if (treffer := _UMTAUSCH.fullmatch(klein)) is not None:
         genannt = treffer[1].upper()
         # Nennt der Text die eigene Währung, kam das Geld aus einer anderen, die nicht dasteht.
-        return _unbekannt("umtausch") if genannt == waehrung else _giro("umtausch", genannt)
+        return _unbekannt(UMTAUSCH) if genannt == waehrung else _giro(UMTAUSCH, genannt)
     if (treffer := _PERSONAL.fullmatch(klein)) is not None:
         genannt = treffer[1].upper()
         frueher = ("personal", genannt)
         # Auf dem Giro in dieser Währung nennt der Text nur das Konto des Umsatzes selbst. Nur von
         # einer Geldanlage aus ist es sicher ein anderes.
-        if genannt == waehrung and art is not Kontotyp.SPAREN:
+        if genannt == waehrung and art not in (Kontotyp.SPAREN, Kontotyp.GELDMARKTFONDS):
             return _unbekannt("personal", frueher)
         return _giro("giro", genannt, frueher)
-    for muster, schluessel, name in _ANLAGEN:
+    for muster, schluessel, name, anlageart in _ANLAGEN:
         if (treffer := muster.fullmatch(klein)) is not None:
             genannt = treffer[1].upper() if muster.groups else waehrung
             if ist_waehrung(genannt):
                 return Gegenkonto(
                     schluessel,
                     genannt,
-                    Kontotyp.SPAREN,
+                    anlageart,
                     _kontoname(name, genannt),
                     waehrung_vermutet=not muster.groups,
                 )

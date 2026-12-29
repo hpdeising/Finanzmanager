@@ -21,7 +21,7 @@ from app.kern.rhythmus import Rhythmus
 from app.kern.texte import NICHT_LESBAR, lies_texte
 from app.kern.wechselkurse import lade_kursbuch
 from app.kern.zeit import monate_spaeter
-from app.module.konten.db import Bankkonto, Umsatzstand, UmsatzZeile
+from app.module.konten.db import Bankkonto, Kontotyp, Umsatzstand, UmsatzZeile
 from app.module.konten.db.texte import UMSATZ
 from app.module.konten.kategorien import zugeordnet
 
@@ -118,6 +118,8 @@ def _reihe(umsaetze: Sequence[Eintrag], stichtag: date) -> Regelzahlung | None:
 def regelzahlungen(blick: Blick, stichtag: date) -> tuple[Regelzahlung, ...]:
     """Aus den eigenen Konten; ohne Umbuchungen und ohne, was zu einem anderen Modul gehört.
 
+    Ein Geldmarktfonds zahlt täglich Zinsen; daraus wird keine Regelzahlung (Kap. 5.11, E-84).
+
     Verglichen wird je Währung. In Euro schwankt ein Betrag in fremder Währung immer.
     """
     zeilen = blick.session.execute(
@@ -125,6 +127,7 @@ def regelzahlungen(blick: Blick, stichtag: date) -> tuple[Regelzahlung, ...]:
         .join(Bankkonto, Bankkonto.id == UmsatzZeile.bankkonto_id)
         .where(
             Bankkonto.eigentuemer_id == blick.person.benutzer_id,
+            Bankkonto.art != Kontotyp.GELDMARKTFONDS.value,
             UmsatzZeile.stand == Umsatzstand.GEBUCHT.value,
             UmsatzZeile.buchungstag.between(monate_spaeter(stichtag, -ZEITRAUM_MONATE), stichtag),
             UmsatzZeile.gegenueber.is_not(None),

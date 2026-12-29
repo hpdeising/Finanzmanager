@@ -167,7 +167,7 @@ def beantworte(
     Stehen in der Datei für den Tag nur mögliche Dubletten, gilt für sie dasselbe wie für den
     Umsatz, dem sie gleichen.
     """
-    stellen = [i for i, z in enumerate(zeilen) if z.tag == tag]
+    stellen = [i for i, z in enumerate(zeilen) if z.tag == tag and z.art is Art.NEU]
     neue = [i for i in stellen if zeilen[i].gleicht is None]
     if not neue:
         spaeter: set[int] = set()

@@ -27,6 +27,7 @@ import { UmsatzFormular } from "./UmsatzFormular";
 import { Umsatzzeile } from "./Umsatzzeile";
 import { useKategorien } from "./useKategorien";
 import { useKonten } from "./useKonten";
+import { Zinszeile } from "./Zinszeile";
 
 type Liste = Schemas["UmsatzlisteAusgabe"];
 type Suche = Schemas["Umsatzsuche"];
@@ -158,7 +159,7 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
     });
 
   const eigene = beschreibbar(konten ?? []);
-  const seiten = liste ? Math.max(1, Math.ceil(liste.anzahl / liste.je_seite)) : 1;
+  const seiten = liste ? Math.max(1, Math.ceil(liste.eintraege / liste.je_seite)) : 1;
   const aktive = [
     filter.konto,
     filter.von,
@@ -173,6 +174,25 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
     (u) => kategorisierbar(u) || verschiebbar(konten ?? [], u),
   );
   const gewaehlte = waehlbar.filter((u) => auswahl.has(u.id));
+  const zinsmonate = new Map(
+    (liste?.zinsmonate ?? []).flatMap((z) => z.umsatz_ids.map((id) => [id, z] as const)),
+  );
+  // Was zugeklappt ist, wählt „Alle auf dieser Seite“ nicht mit aus.
+  const alle = waehlbar.filter((u) => !zinsmonate.has(u.id));
+  const mitKonto = filter.konto === "" && (konten ?? []).length > 1;
+  const zeile = (u: Umsatz) => (
+    <Umsatzzeile
+      key={u.id}
+      umsatz={u}
+      konten={konten ?? []}
+      kategorien={kategorien ?? []}
+      mitKonto={mitKonto}
+      ausgewaehlt={auswahl.has(u.id)}
+      waehle={(ja) => waehle([u.id], ja)}
+      ersetze={ersetze}
+      geaendert={geaendert}
+    />
+  );
 
   return (
     <article className="kern-stack fm-reiterinhalt">
@@ -304,14 +324,14 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                   {liste.umgerechnet && " · teils umgerechnet"}
                 </p>
                 <OhneKurs liste={liste} />
-                {waehlbar.length > 1 && (
+                {alle.length > 1 && (
                   <Haken
                     id="alle-waehlen"
                     label="Alle auf dieser Seite auswählen, die sich einordnen lassen"
-                    wert={gewaehlte.length === waehlbar.length}
+                    wert={alle.every((u) => auswahl.has(u.id))}
                     setWert={(ja) =>
                       waehle(
-                        waehlbar.map((u) => u.id),
+                        alle.map((u) => u.id),
                         ja,
                       )
                     }
@@ -321,19 +341,22 @@ export function Umsaetze({ kontoId = "" }: { kontoId?: string | undefined }) {
                   <section key={monat} aria-label={monat}>
                     <h3 className="fm-monat">{monat}</h3>
                     <ul className="fm-zeilen">
-                      {eintraege.map((u) => (
-                        <Umsatzzeile
-                          key={u.id}
-                          umsatz={u}
-                          konten={konten ?? []}
-                          kategorien={kategorien ?? []}
-                          mitKonto={filter.konto === "" && (konten ?? []).length > 1}
-                          ausgewaehlt={auswahl.has(u.id)}
-                          waehle={(ja) => waehle([u.id], ja)}
-                          ersetze={ersetze}
-                          geaendert={geaendert}
-                        />
-                      ))}
+                      {eintraege.map((u) => {
+                        const zinsen = zinsmonate.get(u.id);
+                        if (!zinsen) return zeile(u);
+                        if (zinsen.umsatz_ids[0] !== u.id) return null;
+                        return (
+                          <Zinszeile
+                            key={`zinsen-${u.id}`}
+                            zinsen={zinsen}
+                            waehrung={u.waehrung}
+                            monat={monat}
+                            konto={mitKonto ? kontotitel(konten ?? [], u.bankkonto_id) : null}
+                          >
+                            {eintraege.filter((e) => zinsen.umsatz_ids.includes(e.id)).map(zeile)}
+                          </Zinszeile>
+                        );
+                      })}
                     </ul>
                   </section>
                 ))}

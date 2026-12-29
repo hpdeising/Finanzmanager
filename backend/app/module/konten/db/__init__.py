@@ -11,6 +11,7 @@ from app.module.konten.db.modelle import (
     Bankkonto,
     Budget,
     EigenerName,
+    Fondszeile,
     Gegenseite,
     Gegenseitenantwort,
     GegenseiteVorher,
@@ -32,6 +33,7 @@ from app.module.konten.db.modelle import (
 from app.module.konten.db.texte import (
     BANKKONTO,
     EIGENER_NAME,
+    FONDSZEILE,
     GEGENSEITE,
     KATEGORIE,
     KONTOMERKMAL,
@@ -42,6 +44,7 @@ from app.module.konten.db.texte import (
 __all__ = [
     "BANKKONTO",
     "EIGENER_NAME",
+    "FONDSZEILE",
     "GEGENSEITE",
     "GEGENUEBER_LAENGE",
     "KATEGORIE",
@@ -55,6 +58,7 @@ __all__ = [
     "Bankkonto",
     "Budget",
     "EigenerName",
+    "Fondszeile",
     "Gegenseite",
     "GegenseiteVorher",
     "Gegenseitenantwort",

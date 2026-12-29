@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Final
 
 from app.kern.import_ import CsvProfil, Dateiinhalt, Format, oeffne
-from app.module.konten.auszug import revolut
+from app.module.konten.auszug import geldmarkt, revolut
 from app.module.konten.auszug.datei import (
     Auszugsdatei,
     Gegenkonto,
@@ -20,7 +20,10 @@ from app.module.konten.auszug.datei import (
 from app.module.konten.db import Auszugsformat, Kontotyp
 from app.module.konten.fehler import EingabeUngueltigError
 
-VORLAGEN: Final[Mapping[Auszugsformat, Kontovorlage]] = {Auszugsformat.REVOLUT: revolut.VORLAGE}
+VORLAGEN: Final[Mapping[Auszugsformat, Kontovorlage]] = {
+    Auszugsformat.REVOLUT: revolut.VORLAGE,
+    Auszugsformat.REVOLUT_GELDMARKT: geldmarkt.VORLAGE,
+}
 
 
 def erkenne_format(daten: Dateiinhalt) -> Auszugsformat:

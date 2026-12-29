@@ -70,6 +70,7 @@ export const EINKAUF = {
   verwendungszweck: "Einkauf 4711",
   begonnen_am: null,
   gebuehr: null,
+  vor_gebuehr: null,
   notiz: null,
   nicht_lesbar: false,
   herkunft: "import",

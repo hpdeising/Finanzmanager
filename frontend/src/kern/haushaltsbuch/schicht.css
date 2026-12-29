@@ -2889,3 +2889,39 @@ th[aria-sort="descending"] .fm-spaltenknopf {
     height: 2rem;
   }
 }
+
+/* Tägliche Zinsen eines Monats als eine Zeile: Text neben dem Pfeil, Betrag rechts wie darunter. */
+.fm-zinszeile > summary {
+  color: var(--fm-text);
+}
+
+.fm-zinszeile > summary > .fm-symbol {
+  flex: none;
+  color: var(--fm-aktion);
+}
+
+.fm-zinszeile__titel {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--fm-abstand-1);
+}
+
+.fm-zinszeile__titel > .fm-klein {
+  font-weight: 400;
+}
+
+/* Entwicklung unter dem Stand eines Kontos: Name links, Betrag rechts. */
+.fm-entwicklung {
+  max-width: 28rem;
+}
+
+.fm-entwicklung__werte {
+  display: grid;
+  gap: var(--fm-abstand-1);
+  margin: 0;
+}
+
+.fm-entwicklung__werte dd {
+  margin: 0;
+}

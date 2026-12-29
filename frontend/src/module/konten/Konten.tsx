@@ -9,6 +9,7 @@ import { formatiereDatum } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { Entwicklung } from "./Entwicklung";
 import { flusstext, useGegenseiten } from "./gegenseitenantwort";
 import { EigeneNamen, Gegenseitenantworten, Gegenseitenvorschlaege } from "./Gegenseiten";
 import { Kontenkopf } from "./Kontenkopf";
@@ -20,6 +21,7 @@ import {
   kontostand,
   KONTOTYP,
   NICHT_ZUGEORDNET,
+  ohneToepfe,
   STAND_FEHLT,
   toepfeVon,
   umgerechnet,
@@ -94,7 +96,7 @@ function Aktionen({ konto, konten, geaendert }: Teile & { konto: Konto }) {
           />
         )}
       </Dialogknopf>
-      {konto.art !== "kreditkarte" && offen && (
+      {!ohneToepfe(konto) && offen && (
         <Dialogknopf text={`Töpfe: ${name}`} kurz="Töpfe" klein>
           {(schliessen) => (
             <Toepfe
@@ -205,6 +207,7 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
         </p>
       )}
       <Hinweise konto={konto} unter={unter} />
+      {konto.art === "geldmarktfonds" && !konto.stand_fehlt && <Entwicklung konto={konto} />}
       <Aktionen konto={konto} konten={konten} geaendert={geaendert} />
       {teile.length > 0 && (
         <details className="fm-aufklapper" open>

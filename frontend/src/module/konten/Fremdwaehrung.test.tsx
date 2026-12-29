@@ -59,6 +59,8 @@ const LEER = () => new Response(null, { status: 204 });
 const liste = (umsatz: unknown, weitere: object = {}) => ({
   umsaetze: [umsatz],
   anzahl: 1,
+  eintraege: 1,
+  zinsmonate: [],
   je_seite: 50,
   eingaenge: "0.00",
   ausgaenge: "-10.00",

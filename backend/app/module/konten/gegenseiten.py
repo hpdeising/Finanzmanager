@@ -36,6 +36,7 @@ from app.module.konten.db import (
     Auszugsformat,
     Bankkonto,
     EigenerName,
+    Fondszeile,
     Gegenseite,
     Gegenseitenantwort,
     GegenseiteVorher,
@@ -292,14 +293,18 @@ def passende_konten(
 ) -> list[uuid.UUID]:
     """Eigene offene Konten, die es wirklich schon sein können (Kap. 8): das Konto, das die Vorlage
     eindeutig nennt, oder das einer früheren Antwort zum selben Text, wenn nur die Währung des
-    Umsatzkontos abweicht."""
+    Umsatzkontos abweicht. Ein Umtausch kann auch direkt in einen Geldmarktfonds gehen (E-84)."""
     if hinweis.dateikonto is not None:
+        arten = {hinweis.art.value}
+        if hinweis.umtausch:
+            arten.add(Kontotyp.GELDMARKTFONDS.value)
         return [
             k.id
             for k in bestand.konten.values()
             if not k.topf
             and k.geschlossen_am is None
-            and (k.art, k.waehrung) == (hinweis.art.value, hinweis.waehrung)
+            and k.art in arten
+            and k.waehrung == hinweis.waehrung
             and vergleichbar(bestand.banken.get(k.id, "")) == vergleichbar(hinweis.bank or "")
         ]
     if not hinweis.waehrung_vermutet:
@@ -583,7 +588,8 @@ def _zielkonto(
                 hauptkonto_id=None if haupt is None else konto_von(haupt),
             ),
         )
-        _merke_dateikonto(session, person, bund, hinweis, konto_id, antwort.neu.waehrung)
+        if antwort.neu.art is not Kontotyp.GELDMARKTFONDS:  # Seine Datei nennt die ISIN.
+            _merke_dateikonto(session, person, bund, hinweis, konto_id, antwort.neu.waehrung)
         return konto_id
     if antwort.wie is not None:
         anderer = schon.get(antwort.wie)
@@ -760,11 +766,12 @@ def seiten_an(
     neu: bool,
 ) -> list[Seite]:
     """Gespeicherte Umschichtungen mit einem dieser Konten als Ziel und die Umsätze dieser Konten,
-    die ihre andere Seite sein können (Kap. 5.10, Nummer 23)."""
+    die ihre andere Seite sein können (Kap. 5.10, Nummer 23), außer beim Geldmarktfonds."""
     ids = [
         k.id
         for k in bestand.konten.values()
-        if k.id in konto_ids or (k.topf and k.hauptkonto_id in konto_ids)
+        if (k.id in konto_ids or (k.topf and k.hauptkonto_id in konto_ids))
+        and k.art != Kontotyp.GELDMARKTFONDS.value  # Kap. 5.11: keine einzelnen Paare
     ]
     if not ids:
         return []
@@ -774,7 +781,7 @@ def seiten_an(
         .where(
             UmsatzZeile.bankkonto_id.in_(bestand.konten.keys()),
             or_(
-                and_(UmsatzZeile.umgeschichtet, Gegenseite.bankkonto_id.in_(konto_ids)),
+                and_(UmsatzZeile.umgeschichtet, Gegenseite.bankkonto_id.in_(ids)),
                 and_(
                     UmsatzZeile.bankkonto_id.in_(ids),
                     or_(
@@ -957,6 +964,7 @@ def _entferne_leeres(session: Session, konto_id: uuid.UUID) -> bool:
     benutzt = or_(
         exists().where(UmsatzZeile.bankkonto_id == konto_id),
         exists().where(Umsatzimport.bankkonto_id == konto_id),
+        exists().where(Fondszeile.bankkonto_id == konto_id),
         exists().where(Gegenseite.bankkonto_id == konto_id),
         exists().where(Bankkonto.hauptkonto_id == konto_id),
     )

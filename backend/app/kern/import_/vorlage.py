@@ -8,7 +8,7 @@ nie den Wert.
 
 import json
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, cast
 
@@ -37,10 +37,15 @@ class Fehlerzeile:
 
 
 def lies_vorlagentabelle(
-    daten: Dateiinhalt, *, kopf: Sequence[str], bank: str, zeilen_hoechstens: int
+    daten: Dateiinhalt,
+    *,
+    kopf: Sequence[str],
+    bank: str,
+    zeilen_hoechstens: int,
+    bereite_vor: Callable[[str], str] | None = None,
 ) -> list[Tabellenzeile]:
     """Zeilen einer CSV-Datei in UTF-8 mit Komma oder einer Excel-Datei mit genau diesen
-    Überschriften.
+    Überschriften. ``bereite_vor`` siehe ``lies_tabelle``.
 
     Raises:
         ImportUngueltigError: wenn die Datei kein solcher Auszug, beschädigt, leer oder zu lang ist.
@@ -55,7 +60,9 @@ def lies_vorlagentabelle(
         )
         raise ImportUngueltigError(msg)
     try:
-        _, tabelle = lies_tabelle(datei, kodierung="utf-8", trennzeichen=",", erwartet=kopf)
+        _, tabelle = lies_tabelle(
+            datei, kodierung="utf-8", trennzeichen=",", erwartet=kopf, bereite_vor=bereite_vor
+        )
     except KodierungError:
         msg = "Die Datei ist beschädigt. Bitte lade den Auszug neu herunter."
         raise ImportUngueltigError(msg) from None

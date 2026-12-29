@@ -328,6 +328,9 @@ def lege_bankkonto_an(
     return konto.id
 
 
+OHNE_TOEPFE: Final = (Kontotyp.KREDITKARTE.value, Kontotyp.GELDMARKTFONDS.value)
+
+
 def _topfart(konto: Bankkonto) -> Kontotyp:
     art = Kontotyp(konto.art)
     return Kontotyp.SPAREN if art is Kontotyp.GIRO else art
@@ -342,6 +345,8 @@ def _pruefe_hauptkonto(hauptkonto: Bankkonto, *, topf: bool) -> None:
         msg = "Unter einem Topf kann kein weiteres Konto stehen."
     elif topf and hauptkonto.art == Kontotyp.KREDITKARTE:
         msg = "Eine Kreditkarte hat keine Töpfe."
+    elif topf and hauptkonto.art == Kontotyp.GELDMARKTFONDS:
+        msg = "Ein Geldmarktfonds hat keine Töpfe."
     elif not topf and hauptkonto.hauptkonto_id is not None:
         msg = "Dieses Konto ist selbst ein Unterkonto. Wähle sein Hauptkonto."
     elif hauptkonto.geschlossen_am is not None:
@@ -385,6 +390,14 @@ def aendere_bankkonto(
         msg = "Eine Kreditkarte bleibt eine Kreditkarte. Lege für ein anderes Konto ein neues an."
         raise NichtMoeglichError(msg)
     gruppe = gruppe_von(session, konto)
+    if (
+        angaben.art is Kontotyp.GELDMARKTFONDS
+        and konto.art != Kontotyp.GELDMARKTFONDS
+        and not konto.topf
+        and gruppe.toepfe
+    ):
+        msg = "Ein Geldmarktfonds hat keine Töpfe. Lege für ihn ein neues Konto an."
+        raise NichtMoeglichError(msg)
     betroffen = (konto,) if konto.topf else gruppe.alle
     _pruefe_schluss(session, betroffen, angaben.geschlossen_am)
     if konto.topf:

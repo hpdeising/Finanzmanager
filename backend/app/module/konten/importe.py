@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.kern.ledger import salden
@@ -19,6 +19,7 @@ from app.module.konten.auszug.plan import glieder_von
 from app.module.konten.db import (
     Auszugsformat,
     Bankkonto,
+    Fondszeile,
     Umsatzimport,
     Umsatzstand,
     UmsatzZeile,
@@ -232,6 +233,7 @@ def nimm_zurueck(session: Session, *, person: Person, import_id: uuid.UUID) -> i
         msg = "Alle Umsätze dieses Imports sind schon storniert. Lade die Seite neu."
         raise NichtMoeglichError(msg)
     storniere_zeilen(session, zeilen)
+    session.execute(delete(Fondszeile).where(Fondszeile.datei_id == lauf.datei_id))
     for konto in session.scalars(
         select(Bankkonto)
         .join(Umsatzimport, Umsatzimport.bankkonto_id == Bankkonto.id)

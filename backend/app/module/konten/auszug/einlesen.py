@@ -17,8 +17,9 @@ from sqlalchemy.orm import Session
 
 from app.kern.sicherheit import Person, Schluesselbund
 from app.kern.texte import setze_texte
-from app.module.konten.auszug.datei import Neu, Ort
+from app.module.konten.auszug.datei import Einordnung, Neu, Ort
 from app.module.konten.auszug.erkennung import Erkannt, Weg, lies_gemerkte
+from app.module.konten.auszug.fonds import merke
 from app.module.konten.auszug.plan import Auszug, Kontoplan, Plan, offene_frage, plane
 from app.module.konten.auszug.rechnung import Art, Planzeile
 from app.module.konten.auszug.umbuchung import Paar, Platz
@@ -29,8 +30,10 @@ from app.module.konten.db import (
     Bankkonto,
     Gegenseite,
     Kontomerkmal,
+    Kontotyp,
     Umbuchung,
     Umsatzimport,
+    UmsatzKategorie,
     Umsatzstand,
     UmsatzZeile,
 )
@@ -42,7 +45,14 @@ from app.module.konten.gegenseiten import (
     ordne_ein,
     verbinde_mit_ziel,
 )
-from app.module.konten.kategorien import gebuehrenkategorie, sperre_eigene_konten
+from app.module.konten.kategorien import (
+    gebuehrenkategorie,
+    ohne_kategorie,
+    richtung_von,
+    schichte_um,
+    sperre_eigene_konten,
+    zinskategorie,
+)
 from app.module.konten.konten import Kontoangaben, gepruefte_iban, lege_bankkonto_an
 from app.module.konten.stand import setze_fixpunkt, ziehe_anfang_nach
 from app.module.konten.umsaetze import frage_enthalten, neue_zeile
@@ -52,6 +62,7 @@ from app.module.konten.zeilen import (
     Umzug,
     buche_zeilen,
     konten_von,
+    storniere_zeilen,
     ziehe_um,
 )
 
@@ -101,7 +112,7 @@ def lies_ein(
 
 
 def _pruefe_antworten(auszug: Auszug, plan: Plan) -> None:
-    if (auszug.datei.luecken or auszug.datei.fehler) and not auszug.trotz_luecken:
+    if (plan.datei.luecken or plan.datei.fehler) and not auszug.trotz_luecken:
         msg = (
             "In der Datei fehlen Zeilen, oder einige sind nicht lesbar. Bestätige in der Vorschau,"
             " dass du sie trotzdem einlesen willst."
@@ -150,6 +161,7 @@ class _Schreiber:
         }
         self._buche(auftraege)
         self._ordne_gespeicherte_ein(festgelegt)
+        betroffen |= self._schliesse_fonds_ab(datei_id)
         for konto in self._anzufassende(betroffen):
             ziehe_anfang_nach(self.session, konto)
         return Eingelesen(
@@ -255,12 +267,74 @@ class _Schreiber:
 
     def _auftrag(self, z: Planzeile, konto: Bankkonto, umsatz: UmsatzZeile) -> Buchungsauftrag:
         """Einnahme oder Ausgabe, oder Umschichtung, wenn die Gegenseite ein eigenes Konto ist."""
+        if z.zeile.einordnung is Einordnung.UMSCHICHTUNG:
+            return Buchungsauftrag(konto, umsatz, Weise.UMSCHICHTUNG)
         kennung = self.plan.gegenseiten.neue.get(z.zeile.nummer)
         if kennung is None:
             return Buchungsauftrag(konto, umsatz)
         return Buchungsauftrag(
             konto, umsatz, Weise.UMSCHICHTUNG, gegenseite_id=self.gegenseiten[kennung]
         )
+
+    # --- Geldmarktfonds -------------------------------------------------------------------------
+
+    def _schliesse_fonds_ab(self, datei_id: uuid.UUID) -> set[uuid.UUID]:
+        """Was der Auszug eines Geldmarktfonds außer neuen Umsätzen ändert (Kap. 5.11, E-84).
+        Liefert die Konten, aus denen Umsätze wegfallen."""
+        lage, fonds = self.plan.fonds, self.plan.datei.fonds
+        if lage is None or fonds is None or not self.plan.konten:
+            return set()
+        [plan] = self.plan.konten
+        konto = self._konto(plan.ort)
+        konto.art = Kontotyp.GELDMARKTFONDS.value
+        zugaenge = [
+            z
+            for z in self.session.scalars(
+                select(UmsatzZeile)
+                .where(UmsatzZeile.id.in_(lage.zu_stornieren))
+                .execution_options(populate_existing=True)
+            )
+            if z.stand != Umsatzstand.STORNIERT.value
+        ]
+        if zugaenge:
+            storniere_zeilen(self.session, zugaenge)
+        merke(self.session, self.bund, konto=konto, datei_id=datei_id, fonds=fonds, lage=lage)
+        zeilen = [(z.zeile, self.umsaetze.get(z.zeile.nummer)) for z in plan.zeilen]
+        gebucht = [(z, u) for z, u in zeilen if u is not None and u.buchung_id is not None]
+        self._ordne_zinsen_zu([u for z, u in gebucht if z.einordnung is Einordnung.ZINS])
+        # Umsätze aus einem früheren freien Import, die bisher Einnahme oder Ausgabe waren.
+        umschichtungen = {u.id: u for z, u in gebucht if z.einordnung is Einordnung.UMSCHICHTUNG}
+        frei = self.session.scalars(
+            select(UmsatzZeile.id).where(UmsatzZeile.id.in_(umschichtungen), ohne_kategorie())
+        ).all()
+        if frei:
+            schichte_um(self.session, [umschichtungen[i] for i in frei])
+        return {z.bankkonto_id for z in zugaenge}
+
+    def _ordne_zinsen_zu(self, umsaetze: Sequence[UmsatzZeile]) -> None:
+        """Die Kategorie der Grundausstattung, wenn die Person sie so noch hat."""
+        ohne = set(
+            self.session.scalars(
+                select(UmsatzZeile.id).where(
+                    UmsatzZeile.id.in_([u.id for u in umsaetze]), ohne_kategorie()
+                )
+            )
+        )
+        kategorien = {
+            richtung: zinskategorie(
+                self.session, person=self.person, bund=self.bund, richtung=richtung
+            )
+            for richtung in {richtung_von(u.betrag) for u in umsaetze}
+        }
+        for umsatz in umsaetze:
+            kategorie_id = kategorien[richtung_von(umsatz.betrag)]
+            if umsatz.id in ohne and kategorie_id is not None:
+                self.session.add(
+                    UmsatzKategorie(
+                        umsatz_id=umsatz.id, kategorie_id=kategorie_id, betrag=umsatz.betrag
+                    )
+                )
+        self.session.flush()
 
     def _gibt_es(self, erkannt: Erkannt) -> bool:
         """Töpfe eines ausgelassenen Kontos legt niemand an."""
@@ -368,7 +442,7 @@ class _Schreiber:
             haushalt_id=self.person.haushalt_id,
             bankkonto_id=self._konto(plan.ort).id,
             datei_id=datei_id,
-            format=self.auszug.datei.format.value,
+            format=self.plan.datei.format.value,
             zeilen=len(zeilen),
             von=min(tage),
             bis=max(tage),

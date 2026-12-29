@@ -26,6 +26,7 @@ from app.module.konten.db import (
     Suchfeld,
     Umsatzstand,
 )
+from app.module.konten.entwicklung import Fondszeitraum
 from app.module.konten.umsaetze import SEITE, ZAEHLT
 from app.module.konten.verknuepfung import Zugehoerigkeit
 
@@ -292,6 +293,43 @@ class UmsatzAusgabe(BaseModel):
     gleicht: GleicherUmsatz | None = Field(description="Nur an Dubletten.")
     begonnen_am: date | None = Field(description="Laut Vorlage; die Bank hat später gebucht.")
     gebuehr: Betragstext | None = Field(description="Laut Vorlage; im Betrag enthalten.")
+    vor_gebuehr: Betragstext | None = Field(
+        description="Betrag vor Abzug der Gebühr, beim Geldmarktfonds der Bruttozins."
+    )
+
+
+class ZinsmonatAusgabe(BaseModel):
+    """Tägliche Zinsen eines Geldmarktfonds in einem Monat; die Liste zeigt sie als eine Zeile."""
+
+    umsatz_ids: list[uuid.UUID] = Field(description="Stehen in ``umsaetze`` hintereinander.")
+    betrag: Betragstext = Field(description="Nach Abzug der Gebühren.")
+    gebuehren: Betragstext = Field(description="Positiv; im Betrag enthalten.")
+
+
+class EntwicklungEingabe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    zeitraum: Fondszeitraum
+
+
+class EntwicklungAusgabe(BaseModel):
+    """Entwicklung eines Geldmarktfonds in seiner Währung (Kap. 5.11, E-84)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    von: date
+    bis: date
+    waehrung: str
+    bestand: Betragstext = Field(description="Zu Beginn des ersten Tages.")
+    eingezahlt: Betragstext
+    ausgezahlt: Betragstext = Field(description="Positiv.")
+    zinsen: Betragstext = Field(description="Vor Abzug der Gebühren.")
+    gebuehren: Betragstext = Field(description="Positiv.")
+    stand: Betragstext
+    wechselkurs: Betragstext | None = Field(
+        description="In Euro; null bei einem Konto in Euro und wenn ein Kurs fehlt."
+    )
+    kurs_fehlt_am: date | None = Field(description="Der erste Tag ohne nötigen Kurs.")
 
 
 class OhneKursAusgabe(BaseModel):
@@ -305,7 +343,11 @@ class UmsatzlisteAusgabe(BaseModel):
     gewählten Konto in dessen Währung, sonst in Euro."""
 
     umsaetze: list[UmsatzAusgabe]
+    zinsmonate: list[ZinsmonatAusgabe]
     anzahl: int
+    eintraege: int = Field(
+        description="Zeilen aller Seiten; die Zinsen eines Monats sind eine (E-84)."
+    )
     je_seite: int
     waehrung: str = Field(description="Währung der Summen.")
     eingaenge: Betragstext

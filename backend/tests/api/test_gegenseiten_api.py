@@ -138,7 +138,7 @@ def grundauszug() -> Auszugsbau:
     [
         ("Umgetauscht in USD", None, "USD", "giro"),
         ("Umgetauscht in EUR", None, None, "giro"),
-        ("Nach USD Geldmarktinvest", "Von USD Geldmarktinvest", "USD", "sparen"),
+        ("Nach USD Geldmarktinvest", "Von USD Geldmarktinvest", "USD", "geldmarktfonds"),
         ("Auf Anlagekonto", "Von Anlagekonto", "EUR", "sparen"),
         ("To Robo portfolio", "From Robo portfolio", "EUR", "sparen"),
         ("To GBP Personal", "FROM GBP PERSONAL", "GBP", "giro"),

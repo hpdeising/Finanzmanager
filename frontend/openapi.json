@@ -1270,7 +1270,9 @@
           "storniert",
           "ohne_betrag",
           "unbekanntes_produkt",
-          "unbekannter_status"
+          "unbekannter_status",
+          "unbekannter_text",
+          "wiederanlage"
         ],
         "title": "Auslassungsgrund",
         "type": "string"
@@ -2242,7 +2244,8 @@
         "enum": [
           "csv",
           "camt053",
-          "revolut"
+          "revolut",
+          "revolut_geldmarkt"
         ],
         "title": "Auszugsformat",
         "type": "string"
@@ -6422,6 +6425,17 @@
         "additionalProperties": false,
         "description": "Was mit einem Konto oder Topf der Datei geschieht. Ohne ``wahl`` gilt der Vorschlag.",
         "properties": {
+          "bekannter_stand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenannterStandEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei einem Geldmarktfonds; sein Auszug nennt keinen Stand."
+          },
           "im_stand_enthalten": {
             "anyOf": [
               {
@@ -6511,6 +6525,134 @@
           "nummer"
         ],
         "title": "EntscheidungEingabe",
+        "type": "object"
+      },
+      "EntwicklungAusgabe": {
+        "description": "Entwicklung eines Geldmarktfonds in seiner Währung (Kap. 5.11, E-84).",
+        "properties": {
+          "ausgezahlt": {
+            "description": "Positiv.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ausgezahlt",
+            "type": "string"
+          },
+          "bestand": {
+            "description": "Zu Beginn des ersten Tages.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Bestand",
+            "type": "string"
+          },
+          "bis": {
+            "format": "date",
+            "title": "Bis",
+            "type": "string"
+          },
+          "eingezahlt": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Eingezahlt",
+            "type": "string"
+          },
+          "gebuehren": {
+            "description": "Positiv.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Gebuehren",
+            "type": "string"
+          },
+          "kurs_fehlt_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der erste Tag ohne nötigen Kurs.",
+            "title": "Kurs Fehlt Am"
+          },
+          "stand": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stand",
+            "type": "string"
+          },
+          "von": {
+            "format": "date",
+            "title": "Von",
+            "type": "string"
+          },
+          "waehrung": {
+            "title": "Waehrung",
+            "type": "string"
+          },
+          "wechselkurs": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In Euro; null bei einem Konto in Euro und wenn ein Kurs fehlt.",
+            "title": "Wechselkurs"
+          },
+          "zinsen": {
+            "description": "Vor Abzug der Gebühren.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Zinsen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "von",
+          "bis",
+          "waehrung",
+          "bestand",
+          "eingezahlt",
+          "ausgezahlt",
+          "zinsen",
+          "gebuehren",
+          "stand",
+          "wechselkurs",
+          "kurs_fehlt_am"
+        ],
+        "title": "EntwicklungAusgabe",
+        "type": "object"
+      },
+      "EntwicklungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "zeitraum": {
+            "$ref": "#/components/schemas/Fondszeitraum"
+          }
+        },
+        "required": [
+          "zeitraum"
+        ],
+        "title": "EntwicklungEingabe",
         "type": "object"
       },
       "EreignisAusgabe": {
@@ -7522,6 +7664,15 @@
         ],
         "title": "Folgen",
         "type": "object"
+      },
+      "Fondszeitraum": {
+        "enum": [
+          "dieses_jahr",
+          "zwoelf_monate",
+          "gesamt"
+        ],
+        "title": "Fondszeitraum",
+        "type": "string"
       },
       "ForderungAenderung": {
         "additionalProperties": false,
@@ -10005,6 +10156,30 @@
         "title": "GemeinsameKategorie",
         "type": "object"
       },
+      "GenannterStandEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "tag": {
+            "format": "date",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "betrag"
+        ],
+        "title": "GenannterStandEingabe",
+        "type": "object"
+      },
       "GespraechAusgabe": {
         "properties": {
           "begonnen_am": {
@@ -11322,6 +11497,11 @@
               }
             ]
           },
+          "anfang_fehlt": {
+            "description": "Die Datei verkauft mehr Anteile, als bekannt sind; ein Stand fehlt (E-84).",
+            "title": "Anfang Fehlt",
+            "type": "boolean"
+          },
           "bekannt": {
             "description": "Schon übernommene Zeilen.",
             "title": "Bekannt",
@@ -11456,6 +11636,11 @@
               }
             ],
             "description": "Fehlt bei einem neuen Konto."
+          },
+          "wiederanlagen_storniert": {
+            "description": "Frühere Käufe, die sich jetzt als Wiederanlage herausstellen (E-84).",
+            "title": "Wiederanlagen Storniert",
+            "type": "integer"
           }
         },
         "required": [
@@ -11475,6 +11660,8 @@
           "frage",
           "abweichung",
           "saldo_hinweis",
+          "anfang_fehlt",
+          "wiederanlagen_storniert",
           "toepfe",
           "nicht_zugeordnet",
           "offene",
@@ -11488,7 +11675,8 @@
           "giro",
           "sparen",
           "bargeld",
-          "kreditkarte"
+          "kreditkarte",
+          "geldmarktfonds"
         ],
         "title": "Kontotyp",
         "type": "string"
@@ -17225,6 +17413,22 @@
             ],
             "title": "Verwendungszweck"
           },
+          "vor_gebuehr": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Betrag vor Abzug der Gebühr, beim Geldmarktfonds der Bruttozins.",
+            "title": "Vor Gebuehr"
+          },
           "vorschlag": {
             "anyOf": [
               {
@@ -17273,7 +17477,8 @@
           "zuordnung",
           "gleicht",
           "begonnen_am",
-          "gebuehr"
+          "gebuehr",
+          "vor_gebuehr"
         ],
         "title": "UmsatzAusgabe",
         "type": "object"
@@ -17449,6 +17654,11 @@
             "title": "Eingaenge",
             "type": "string"
           },
+          "eintraege": {
+            "description": "Zeilen aller Seiten; die Zinsen eines Monats sind eine (E-84).",
+            "title": "Eintraege",
+            "type": "integer"
+          },
           "je_seite": {
             "title": "Je Seite",
             "type": "integer"
@@ -17477,11 +17687,20 @@
             "description": "Währung der Summen.",
             "title": "Waehrung",
             "type": "string"
+          },
+          "zinsmonate": {
+            "items": {
+              "$ref": "#/components/schemas/ZinsmonatAusgabe"
+            },
+            "title": "Zinsmonate",
+            "type": "array"
           }
         },
         "required": [
           "umsaetze",
+          "zinsmonate",
           "anzahl",
+          "eintraege",
           "je_seite",
           "waehrung",
           "eingaenge",
@@ -20238,6 +20457,45 @@
         ],
         "title": "Zinsbeginn",
         "type": "string"
+      },
+      "ZinsmonatAusgabe": {
+        "description": "Tägliche Zinsen eines Geldmarktfonds in einem Monat; die Liste zeigt sie als eine Zeile.",
+        "properties": {
+          "betrag": {
+            "description": "Nach Abzug der Gebühren.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "gebuehren": {
+            "description": "Positiv; im Betrag enthalten.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Gebuehren",
+            "type": "string"
+          },
+          "umsatz_ids": {
+            "description": "Stehen in ``umsaetze`` hintereinander.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Umsatz Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "umsatz_ids",
+          "betrag",
+          "gebuehren"
+        ],
+        "title": "ZinsmonatAusgabe",
+        "type": "object"
       },
       "ZinsregelAnBestandteil": {
         "additionalProperties": false,
@@ -25221,6 +25479,60 @@
           }
         },
         "summary": "Teile Ein Konto Auf",
+        "tags": [
+          "konten"
+        ]
+      }
+    },
+    "/api/konten/bankkonten/{konto_id}/entwicklung": {
+      "post": {
+        "description": "Ein- und Auszahlungen, Zinsen und Gebühren eines Geldmarktfonds und bei fremder Währung der\nEinfluss des Wechselkurses; gespeichert wird nichts.",
+        "operationId": "lies_entwicklung_api_konten_bankkonten__konto_id__entwicklung_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "konto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Konto Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntwicklungEingabe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntwicklungAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lies Entwicklung",
         "tags": [
           "konten"
         ]

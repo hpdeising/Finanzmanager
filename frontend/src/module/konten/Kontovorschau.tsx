@@ -11,6 +11,7 @@ import { formatiereBetrag, ohneVorzeichen } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { EURO, WAEHRUNGSWAHL } from "../../kern/waehrungen";
 import type { Entscheidung, KontoVorschau, Kontoplan, Topfziel, Vorschau } from "./auszug";
+import { Fondsstand } from "./Fondsstand";
 import { beschreibbar, kontoname, kontotitel, umsatzzahl, type Konto } from "./texte";
 import { Topfvorschau } from "./Topfvorschau";
 
@@ -50,6 +51,7 @@ function Kontowahl({
     (konto) =>
       !konto.topf &&
       konto.art !== "bargeld" &&
+      (k.art !== "geldmarktfonds" || konto.art === "geldmarktfonds" || konto.art === "sparen") &&
       (k.waehrung_waehlbar || konto.waehrung === k.waehrung),
   );
   function absenden(ereignis: FormEvent) {
@@ -352,7 +354,18 @@ export function Kontovorschau({
               setEnthalten={(im_stand_enthalten) => entscheide(k.nummer, { im_stand_enthalten })}
             />
           )}
-          <Saldovergleich p={p} waehrung={k.waehrung} ohneStand={ohneStand} />
+          {k.art === "geldmarktfonds" ? (
+            <Fondsstand
+              k={k}
+              p={p}
+              wirdFonds={vorhanden !== undefined && vorhanden.art !== "geldmarktfonds"}
+              angabe={entscheidung?.bekannter_stand ?? null}
+              setAngabe={(bekannter_stand) => entscheide(k.nummer, { bekannter_stand })}
+              gesperrt={gesperrt}
+            />
+          ) : (
+            <Saldovergleich p={p} waehrung={k.waehrung} ohneStand={ohneStand} />
+          )}
           {anbieten && (
             <Haken
               id={`v-stand-${k.nummer}`}

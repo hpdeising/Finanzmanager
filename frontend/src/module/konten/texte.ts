@@ -16,7 +16,12 @@ export const KONTOTYP: Record<Schemas["Kontotyp"], string> = {
   sparen: "Tagesgeld oder Sparen",
   bargeld: "Bargeld",
   kreditkarte: "Kreditkarte",
+  geldmarktfonds: "Geldmarktfonds",
 };
+
+/** Kontoarten ohne Töpfe (Fachkonzept Kap. 5.10 und 5.11). */
+export const ohneToepfe = (konto: Konto) =>
+  konto.art === "kreditkarte" || konto.art === "geldmarktfonds";
 
 export const UMSATZSTAND: Record<Schemas["Umsatzstand"], string> = {
   gebucht: "Gebucht",

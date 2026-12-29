@@ -20,6 +20,7 @@ from typing import Final
 from app.kern.geld import EURO
 from app.kern.import_ import Kontokennung, iban_normiert
 from app.module.konten.auszug.datei import Ort
+from app.module.konten.auszug.revolut import GELDMARKT, UMTAUSCH
 from app.module.konten.auszug.vorlagen import VORLAGEN, gegenkonto
 from app.module.konten.db import Auszugsformat, Kontotyp
 from app.module.konten.fehler import EingabeUngueltigError
@@ -53,6 +54,12 @@ def geprueft_name(name: str) -> str:
     return ordentlich
 
 
+def nennt_geldmarkt(kennung: str) -> bool:
+    """Ob die Gegenseite nach einem festen Text der Bank ein Geldmarktfonds ist (E-84)."""
+    grund, _, schluessel, *_ = json.loads(kennung)
+    return grund == Hinweisgrund.TEXT.value and schluessel in GELDMARKT
+
+
 @dataclass(frozen=True, slots=True)
 class Hinweis:
     """Ein vermutetes eigenes Konto. ``kennung`` ist für alle Umsätze mit ihm dieselbe."""
@@ -74,6 +81,7 @@ class Hinweis:
     """Bei ``NAME`` nur der Name, ohne Vorsilbe."""
     waehrung_vermutet: bool = False
     """Die Währung ist nur die des Kontos, auf dem der Umsatz steht."""
+    umtausch: bool = False
     fruehere_kennung: str | None = field(default=None, repr=False)
     """Darunter stehen Antworten aus der Zeit vor der jetzigen Kennung."""
 
@@ -144,6 +152,7 @@ class Hinweisgeber:
                 bank=VORLAGEN[vorlage].bank,
                 dateikonto=konto.kennung,
                 waehrung_vermutet=konto.waehrung_vermutet,
+                umtausch=konto.schluessel == UMTAUSCH,
                 fruehere_kennung=None
                 if konto.frueher is None
                 else _kennung(Hinweisgrund.TEXT.value, vorlage.value, *konto.frueher, None),
