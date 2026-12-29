@@ -136,7 +136,7 @@ def test_warnung_beim_testen_sperrt_nichts(client: TestClient, server: Server) -
         "kurs_hoeher": True,
         "bereinigt": False,
     }
-    assert ordne_zu(client, papier).status_code == 204
+    assert ordne_zu(client, papier).status_code == 200
 
 
 def test_vergleich_ueber_alle_depots_mit_teilung(client: TestClient, server: Server) -> None:
@@ -539,7 +539,7 @@ def test_ohne_jeden_wechselkurs_zuerst_das_papier_pruefen(
     """Ein eigener Kurs, der erst später beginnt, hilft nicht. Andere Papiere laufen weiter."""
     papier = mit_dollar(client, "TWD")
     zweites = mit_bestand(client, AKTIE, "Test AG", art="aktie")
-    assert ordne_zu(client, zweites, "ANDERS.XX").status_code == 204
+    assert ordne_zu(client, zweites, "ANDERS.XX").status_code == 200
     eigener_kurs(client, "2025-06-07", "40")
     ezb.antwortet(ezb_antwort(KURSTAFEL))
     server.antwortet(als_json([TREFFER | {"Currency": "TWD"}]), zeilen(("2025-06-06", 850)))

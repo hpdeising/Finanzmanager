@@ -487,6 +487,14 @@ def _erkennt_falsches_papier(person: Person, papier: str) -> None:
         {"gespeichert": False, "kennungen": 1, "kurse": 1},
         "Frage zur neuen ISIN",
     )
+    # Dieselbe Frage bei einer anderen Zuordnung, mit Zahl und Zeitraum.
+    gleich(
+        person.tue(
+            "PUT", f"/api/depot/kursabruf/kennungen/{papier}", {"kennung": None, "waehrung": "EUR"}
+        ),
+        {"gespeichert": False, "abgerufen": {"kurse": 1, "von": TAG, "bis": TAG}},
+        "Frage zur anderen Zuordnung",
+    )
     vergeben = person.anfrage("PUT", wertpapier, {**angaben, "isin": ISIN})
     gleich(vergeben[0], 409, "Schon vergebene ISIN")
     isins = {p["id"]: p["isin"] for p in person.lies("/api/depot/wertpapiere")}

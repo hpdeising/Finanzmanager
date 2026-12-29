@@ -1640,6 +1640,7 @@ const KURSABRUF = {
     vorlaeufig: false,
     eigener: false,
   },
+  abgerufen: { kurse: 99, von: "2025-02-03", bis: "2025-06-30" },
   grenze:
     "Die Grenze deines Tarifs beim Anbieter ist erreicht. Versuche es später noch einmal, bei" +
     " einer Tagesgrenze morgen.",
@@ -1789,8 +1790,13 @@ async function kursabrufAblauf(browser) {
     await foto(seite, groesse, "kursabruf-zuordnung");
     await dialog.getByRole("button", { name: "Zuordnung speichern" }).scrollIntoViewIfNeeded();
     await foto(seite, groesse, "kursabruf-zuordnung-ergebnis", { fullPage: false });
+    // Erst die Frage nach den abgerufenen Kursen (E-81), danach ist gespeichert.
     await kontext.route("**/api/depot/kursabruf/kennungen/*", (route) =>
-      route.fulfill({ status: 204 }),
+      route.fulfill({
+        json: route.request().postDataJSON().abgerufene
+          ? { gespeichert: true, abgerufen: null }
+          : { gespeichert: false, abgerufen: KURSABRUF.abgerufen },
+      }),
     );
     const zugeordnet = {
       ...fonds,
@@ -1801,6 +1807,9 @@ async function kursabrufAblauf(browser) {
     };
     stand = { ...stand, papiere: [zugeordnet, aktie, anleihe] };
     await dialog.getByRole("button", { name: "Zuordnung speichern" }).click();
+    await dialog.getByRole("group", { name: "Andere Zuordnung" }).waitFor();
+    await foto(seite, groesse, "kursabruf-andere-zuordnung", { fullPage: false });
+    await dialog.getByRole("button", { name: "Entfernen und speichern" }).click();
     await dialog.waitFor({ state: "detached" });
     await seite.getByText("Kennung BSPW.YY").waitFor();
 
@@ -1853,6 +1862,9 @@ async function kursabrufAblauf(browser) {
       const [neuester, ...rest] = await (await route.fetch()).json();
       await route.fulfill({ json: [umgerechnet(neuester), ...rest] });
     });
+    await kontext.route("**/api/depot/wertpapiere/*/abgerufene-kurse", (route) =>
+      route.fulfill({ json: KURSABRUF.abgerufen }),
+    );
     await oeffne(seite, `${ADRESSE}/#/depot/wertpapiere`, "Depot");
     const eintrag = seite.getByRole("listitem").filter({ hasText: "umgerechnet zum EZB-Kurs" });
     await eintrag.waitFor();
@@ -1860,6 +1872,9 @@ async function kursabrufAblauf(browser) {
     await eintrag.getByRole("button", { name: "Alle Kurse" }).click();
     await seite.locator("dialog[open]").getByText(/umgerechnet zum EZB-Kurs/).waitFor();
     await foto(seite, groesse, "kurse-fremde-waehrung", { fullPage: false });
+    await seite.getByRole("button", { name: "Abgerufene Kurse entfernen" }).click();
+    await seite.getByRole("group", { name: "Abgerufene Kurse entfernen" }).waitFor();
+    await foto(seite, groesse, "kurse-abgerufene-entfernen", { fullPage: false });
     for (const text of konsole) {
       melde(`Konsole beim Kursabruf (${groesse.name}): ${text}`);
     }
@@ -1915,7 +1930,7 @@ async function auszugAblauf(browser) {
     let probe = KURSABRUF.probe;
     await kontext.route("**/api/depot/kursabruf/test", (route) => route.fulfill({ json: probe }));
     await kontext.route("**/api/depot/kursabruf/kennungen/*", (route) =>
-      route.fulfill({ status: 204 }),
+      route.fulfill({ json: { gespeichert: true, abgerufen: null } }),
     );
     await oeffne(seite, `${adresse}/einlesen`, "Einzelaktien");
     await seite.getByLabel("Datei", { exact: true }).setInputFiles({

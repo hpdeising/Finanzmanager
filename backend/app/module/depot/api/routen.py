@@ -29,6 +29,9 @@ from app.module.depot.angaben import (
 from app.module.depot.api.fehler import fachfehler, ohne_zwischenspeicher
 from app.module.depot.api.schemas import (
     DATEI_HOECHSTENS,
+    AbgerufeneKurseAusgabe,
+    AbgerufeneKurseEntfernen,
+    AbgerufeneKurseEntfernt,
     AusschuettungenAusgabe,
     DepotabgangAusgabe,
     DepotAenderung,
@@ -170,6 +173,29 @@ def setze_einen_kurs(wertpapier_id: uuid.UUID, eingabe: KursEingabe, blick: Blic
 def loesche_einen_kurs(kurs_id: uuid.UUID, blick: BlickAbh) -> None:
     with fachfehler():
         fach.loesche_kurs(blick.session, person=blick.person, kurs_id=kurs_id)
+
+
+@router.get("/wertpapiere/{wertpapier_id}/abgerufene-kurse")
+def zaehle_abgerufene_kurse(wertpapier_id: uuid.UUID, blick: BlickAbh) -> AbgerufeneKurseAusgabe:
+    """Wie viele Kurse der Quelle es gibt und aus welchem Zeitraum."""
+    with fachfehler():
+        papier = fach.eigenes_wertpapier(blick.session, blick.person, wertpapier_id)
+        return AbgerufeneKurseAusgabe(**asdict(fach.abgerufene_kurse(blick.session, papier.id)))
+
+
+@router.post("/wertpapiere/{wertpapier_id}/abgerufene-kurse/entfernen")
+def entferne_abgerufene_kurse(
+    wertpapier_id: uuid.UUID, eingabe: AbgerufeneKurseEntfernen, blick: BlickAbh
+) -> AbgerufeneKurseEntfernt:
+    """Nur die Kurse der Quelle; Kurse von Hand und aus Dateien und die Kennung bleiben."""
+    with fachfehler():
+        offen = fach.loesche_abgerufene_kurse(
+            blick.session, person=blick.person, wertpapier_id=wertpapier_id, erwartet=eingabe.kurse
+        )
+        stand = offen or fach.abgerufene_kurse(blick.session, wertpapier_id)
+    return AbgerufeneKurseEntfernt(
+        entfernt=offen is None, abgerufen=AbgerufeneKurseAusgabe(**asdict(stand))
+    )
 
 
 # --- Depots -------------------------------------------------------------------------------------

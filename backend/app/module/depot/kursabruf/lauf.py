@@ -41,7 +41,7 @@ from app.kern.sprachmodell import Ausgang, Grenzen, Leitung
 from app.kern.wechselkurse import Kursbuch, Referenzkurse, hole, lade_kursbuch
 from app.kern.zeit import heute
 from app.module.depot.bestand import NULL, AbgerufenerKurs, Umrechnung, Wertpapierart
-from app.module.depot.db import Kursherkunft, KursOffenZeile, KursquelleZeile, KursZeile
+from app.module.depot.db import Kursherkunft, KursOffenZeile, KursquelleZeile, KursZeile, Quellenart
 from app.module.depot.depots import eigenes_wertpapier, speichere_abgerufene
 from app.module.depot.fehler import NichtMoeglichError, UnbekanntError
 from app.module.depot.inhalt import Depot, Wertpapier, lade
@@ -273,7 +273,8 @@ def _zeitraum(
 class Plan:
     eintraege: list[Auftrag | Papierergebnis]
     fremd: frozenset[uuid.UUID]
-    """Zugeordnete Wertpapiere mit Bestand in fremder Währung; nur ihretwegen geht etwas zur EZB."""
+    """Wertpapiere mit Bestand, die in fremder Währung zugeordnet sind oder aus einer früheren
+    Zuordnung noch Kurse zum Umrechnen haben; nur ihretwegen geht etwas zur EZB."""
 
 
 def plane(
@@ -291,6 +292,7 @@ def plane(
     ids = [p.id for p in papiere]
     zugeordnet = kennungen(session, bund=bund, quelle=zugang.quelle, wertpapier_ids=ids)
     vorhanden = _tage_der_quelle(session, ids, tag)
+    offene = offen.wartende(session, ids)
     beginn: dict[uuid.UUID, date] = {}
     for depot in depots:
         for v in depot.vorgaenge:
@@ -313,7 +315,7 @@ def plane(
             continue
         bekannt = vorhanden.get(papier.id)
         zeitraum = _zeitraum(anlass, tag, bekannt, beginn[papier.id])
-        if waehrung != EURO:
+        if waehrung != EURO or (zugang.ezb and papier.id in offene):
             fremd.add(papier.id)
         if zeitraum is None:
             plan.append(Papierergebnis(papier.id, papier.anzeige, Abrufstand.AKTUELL))
@@ -568,7 +570,9 @@ class _Lauf:
         neu = 0
         if geprueft.kurse:
             neu = await self.kontext.tue(
-                lambda session, wer, _: _speichere(session, wer, auftrag, geprueft, self.tag)
+                lambda session, wer, bund: _speichere(
+                    session, wer, bund, zugang.quelle, auftrag, geprueft, self.tag
+                )
             )
         self.neue_kurse += neu
         self._vermerke(auftrag, self._stand(auftrag, neu, bool(geprueft.kurse)))
@@ -639,7 +643,7 @@ class _Lauf:
             else:
                 fertig[eintrag.tag] = kurs
         neu = await self.kontext.tue(
-            lambda session, wer, _: _uebernimm(session, wer, papier, fertig, entfallen)
+            lambda session, wer, _: _uebernimm(session, wer, papier, eintraege, fertig, entfallen)
         )
         self.neue_kurse += neu
         bisher = self.papiere[papier]
@@ -654,11 +658,36 @@ class _Lauf:
         self.papiere[papier] = replace(bisher, stand=stand, meldung=meldung)
 
 
+def _gilt_noch(
+    session: Session, wer: Person, bund: Schluesselbund, quelle: Quellenart, auftrag: Auftrag
+) -> bool:
+    """Ob ISIN und Zuordnung noch die sind, mit denen gefragt wurde (E-81). Sonst brächte die
+    Antwort Kurse zurück, die die Person gerade entfernt hat. Das Wertpapier ist danach gesperrt."""
+    papier = eigenes_wertpapier(session, wer, auftrag.wertpapier_id, sperren=True)
+    eintrag = kennungen(session, bund=bund, quelle=quelle, wertpapier_ids=[papier.id]).get(
+        papier.id
+    )
+    jetzige = (None, EURO) if eintrag is None else (eintrag.kennung, eintrag.waehrung)
+    return (papier.isin, *jetzige) == (
+        auftrag.papier.isin,
+        auftrag.papier.kennung,
+        auftrag.waehrung,
+    )
+
+
 def _speichere(
-    session: Session, wer: Person, auftrag: Auftrag, geprueft: Geprueft, tag: date
+    session: Session,
+    wer: Person,
+    bund: Schluesselbund,
+    quelle: Quellenart,
+    auftrag: Auftrag,
+    geprueft: Geprueft,
+    tag: date,
 ) -> int:
     """Kurse in Euro speichern, andere ablegen, bis sie umgerechnet sind."""
     try:
+        if not _gilt_noch(session, wer, bund, quelle, auftrag):
+            return 0
         if geprueft.waehrung == EURO:
             return speichere_abgerufene(
                 session,
@@ -686,12 +715,21 @@ def _uebernimm(
     session: Session,
     wer: Person,
     papier: uuid.UUID,
+    eintraege: list[offen.OffenerKurs],
     fertig: dict[date, AbgerufenerKurs],
     entfallen: list[date],
 ) -> int:
+    """Nur, was noch so gespeichert ist wie beim Umrechnen; Entferntes bleibt entfernt (E-81)."""
     try:
+        eigenes_wertpapier(session, wer, papier, sperren=True)
+        vorhanden = set(offen.umzurechnen(session, [papier]))
+        gueltig = {eintrag.tag for eintrag in eintraege if eintrag in vorhanden}
         return offen.uebernimm(
-            session, person=wer, wertpapier_id=papier, kurse=fertig, entfallen=entfallen
+            session,
+            person=wer,
+            wertpapier_id=papier,
+            kurse={t: kurs for t, kurs in fertig.items() if t in gueltig},
+            entfallen=[t for t in entfallen if t in gueltig],
         )
     except UnbekanntError:  # inzwischen gelöscht
         return 0

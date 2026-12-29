@@ -59,6 +59,25 @@ class WertpapierGeaendert(BaseModel):
     kurse: int = Field(description="Abgerufene Kurse der bisherigen ISIN; null nach dem Speichern.")
 
 
+class AbgerufeneKurseAusgabe(BaseModel):
+    """Kurse der Quelle, auch die neben einem anderen Kurs und die noch nicht umgerechneten."""
+
+    kurse: int
+    von: date | None = Field(description="Tag des ältesten; fehlt ohne Kurse.")
+    bis: date | None = Field(description="Tag des jüngsten; fehlt ohne Kurse.")
+
+
+class AbgerufeneKurseEntfernen(_Eingabe):
+    kurse: int = Field(ge=0, description="Ihre Zahl aus der Rückfrage.")
+
+
+class AbgerufeneKurseEntfernt(BaseModel):
+    """Entfernt wird nur, wenn die Zahl aus der Rückfrage noch stimmt (E-81)."""
+
+    entfernt: bool
+    abgerufen: AbgerufeneKurseAusgabe = Field(description="Was danach gespeichert ist.")
+
+
 class KursEingabe(_Eingabe):
     tag: date
     kurs: Dezimaltext = Field(description=_KURS)

@@ -241,7 +241,7 @@ describe("Zuordnung der Kürzel", () => {
       "PUT /api/wechselkurse/zustimmung": {},
       [`${D}/auszuege/kuerzel`]: { wertpapier_id: PAPIER.id },
       [`${D}/kursabruf/test`]: PROBE,
-      [`${D}/kursabruf/kennungen/${PAPIER.id}`]: {},
+      [`${D}/kursabruf/kennungen/${PAPIER.id}`]: { gespeichert: true, abgerufen: null },
       ...mehr,
     });
     await klicke("WXYZ zuordnen");
@@ -311,6 +311,23 @@ describe("Zuordnung der Kürzel", () => {
     expect(meldung.textContent).toContain(grund);
     expect(anfragen(attrappe).some((a) => a.url.includes("/kennungen/"))).toBe(false);
     expect(screen.getByRole("button", { name: "WXYZ anders zuordnen" })).toBeTruthy();
+  });
+
+  it("ersetzt keine Kennung mit abgerufenen Kursen, sondern verweist auf den Kursabruf", async () => {
+    const abgerufen = { kurse: 12, von: "2025-02-03", bis: "2025-06-10" };
+    const { attrappe, container } = await uebernimm(TREFFER, {
+      [`${D}/kursabruf/kennungen/${PAPIER.id}`]: { gespeichert: false, abgerufen },
+    });
+    fireEvent.click(haken()!);
+    await klicke("Zuordnung speichern");
+    const meldung = await screen.findByText(/^Das Kürzel ist zugeordnet\. Für den Kursabruf/);
+    expect(meldung.textContent).toContain("12 abgerufene Kurse vom 03.02.2025 bis 10.06.2025");
+    expect(screen.getByRole("link", { name: "Zum Kursabruf" }).getAttribute("href")).toBe(
+      "#/depot/kursabruf",
+    );
+    // Gefragt wird hier nicht, also geht auch keine Antwort zum Server.
+    expect(await gesendet(attrappe, `/kennungen/${PAPIER.id}`)).not.toHaveProperty("abgerufene");
+    expect(await barrieren(container)).toEqual([]);
   });
 
   it("lässt bei einer anderen ISIN gleich das Wertpapier ändern", async () => {

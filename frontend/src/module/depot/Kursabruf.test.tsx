@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Kursabruf im Depot (Fachkonzept Kap. 5.7, 11.1; E-73). Alle Werte sind erfunden.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anfragen, barrieren, bildeApiNach } from "../../testhilfen";
@@ -91,6 +91,7 @@ const UMRECHNUNG = {
   eigener: false,
 };
 const IN_DOLLAR = { ...PROBE, waehrung: "USD", kurs: "112.8", umrechnung: UMRECHNUNG };
+const GESPEICHERT = { gespeichert: true, abgerufen: null };
 const LEER = {
   papiere: [],
   neue_kurse: 0,
@@ -180,7 +181,7 @@ describe("Zuordnung", () => {
         { ...TREFFER, kennung: "TESTW.YY", boersenplatz: "YY", waehrung: "USD" },
       ],
       [`${K}/test`]: { ...PROBE, andere_isin: true },
-      [pfad]: {},
+      [pfad]: GESPEICHERT,
     });
     const { container } = render(<Kursabruf />);
     expect(await screen.findByText(/Anleihe, kein Abruf/)).toBeTruthy();
@@ -218,6 +219,83 @@ describe("Zuordnung", () => {
   });
 });
 
+describe("Abgerufene Kurse der bisherigen Zuordnung", () => {
+  const pfad = `${K}/kennungen/${PAPIER.id}`;
+  const frage = (kurse: number, von = "2025-02-03") => ({
+    gespeichert: false,
+    abgerufen: { kurse, von, bis: "2025-06-10" },
+  });
+  const gesendete = (attrappe: ReturnType<typeof bildeApiNach>) =>
+    Promise.all(
+      finde(attrappe, "PUT", pfad).map(
+        async (a) => ((await a.clone().json()) as Record<string, unknown>)["abgerufene"],
+      ),
+    );
+  async function bisZurFrage() {
+    const antworten: Record<string, unknown> = {
+      [K]: ZUGEORDNET,
+      [`${K}/test`]: PROBE,
+      [pfad]: frage(12),
+    };
+    const attrappe = bildeApiNach(antworten);
+    const { container } = render(<Kursabruf />);
+    await klicke("Zuordnung ändern");
+    setze("Kennung bei der Quelle", "ANDERS.YY");
+    await klicke("Kurs testen");
+    await screen.findByRole("status", { name: "Ergebnis des Tests" });
+    await klicke("Zuordnung speichern");
+    const gruppe = await screen.findByRole("group", { name: "Andere Zuordnung" });
+    return { antworten, attrappe, container, gruppe };
+  }
+
+  it("fragt vor dem Speichern mit Zahl und Zeitraum und wählt nichts vor", async () => {
+    const { attrappe, container, gruppe } = await bisZurFrage();
+    for (const teil of [
+      "12 abgerufene Kurse vom 03.02.2025 bis 10.06.2025",
+      "Kurse von Hand und aus Dateien bleiben immer, ebenso Vorgänge, Sparpläne und Kürzel",
+    ]) {
+      expect(gruppe.textContent).toContain(teil);
+    }
+    expect(document.activeElement).toBe(gruppe);
+    expect(within(gruppe).getAllByRole("button").map((k) => k.textContent)).toEqual([
+      "Entfernen und speichern",
+      "Behalten und speichern",
+      "Abbrechen",
+    ]);
+    expect(await barrieren(container)).toEqual([]);
+    await klicke("Abbrechen");
+    // Nichts gespeichert; die Eingabe steht noch da.
+    expect(screen.getByLabelText<HTMLInputElement>("Kennung bei der Quelle").value).toBe(
+      "ANDERS.YY",
+    );
+    expect(await gesendete(attrappe)).toEqual([undefined]);
+  });
+
+  it.each([
+    ["Entfernen und speichern", true],
+    ["Behalten und speichern", false],
+  ])("speichert mit der Antwort: %s", async (knopf, entfernen) => {
+    const { antworten, attrappe } = await bisZurFrage();
+    antworten[pfad] = GESPEICHERT;
+    await klicke(knopf);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await gesendete(attrappe)).toEqual([undefined, { entfernen, kurse: 12 }]);
+  });
+
+  it("fragt neu, wenn sich die Zahl der Kurse geändert hat", async () => {
+    const { antworten, attrappe } = await bisZurFrage();
+    antworten[pfad] = frage(1, "2025-06-10");
+    await klicke("Entfernen und speichern");
+    expect(await screen.findByText(/^Inzwischen hat sich die Zahl/)).toBeTruthy();
+    const gruppe = screen.getByRole("group", { name: "Andere Zuordnung" });
+    expect(gruppe.textContent).toContain("gehört ein abgerufener Kurs vom 10.06.2025");
+    antworten[pfad] = GESPEICHERT;
+    await klicke("Entfernen und speichern");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await gesendete(attrappe)).at(-1)).toEqual({ entfernen: true, kurse: 1 });
+  });
+});
+
 describe("Falsches Wertpapier", () => {
   const AUFFAELLIG = {
     preis: "10",
@@ -234,7 +312,7 @@ describe("Falsches Wertpapier", () => {
     const attrappe = bildeApiNach({
       [K]: AN,
       [`${K}/test`]: { ...PROBE, kurs: "104.56", auffaellig: AUFFAELLIG },
-      [pfad]: {},
+      [pfad]: GESPEICHERT,
     });
     const { container } = render(<Kursabruf />);
     await klicke("Zuordnen");
@@ -395,7 +473,7 @@ describe("Fremde Währung", () => {
       [K]: AN,
       [`${K}/test`]: { ...IN_DOLLAR, ...ohne },
       "PUT /api/wechselkurse/zustimmung": {},
-      [pfad]: {},
+      [pfad]: GESPEICHERT,
     };
     const attrappe = bildeApiNach(antworten);
     const { container } = render(<Kursabruf />);
@@ -430,7 +508,7 @@ describe("Fremde Währung", () => {
     const attrappe = bildeApiNach({
       [K]: { ...AN, quelle: "eigene", kann_suchen: false, braucht_kennung: false },
       [`${K}/test`]: { ...IN_DOLLAR, umrechnung: { ...UMRECHNUNG, vorlaeufig: true } },
-      [pfad]: {},
+      [pfad]: GESPEICHERT,
     });
     render(<Kursabruf />);
     await klicke("Kurs testen");

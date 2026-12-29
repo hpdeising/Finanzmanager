@@ -112,6 +112,20 @@ export const reihenfolge = (treffer: Treffer[]) =>
     ? "Treffer mit Kürzel und Währung wie in deinem Auszug stehen oben"
     : "Treffer in Euro stehen oben";
 
+type AbgerufeneKurse = Schemas["AbgerufeneKurseAusgabe"];
+
+/** "12 abgerufene Kurse vom 03.02.2025 bis 10.06.2025" */
+export function abgerufeneKurse({ kurse, von, bis }: AbgerufeneKurse): string {
+  const zahl = kurse === 1 ? "ein abgerufener Kurs" : `${kurse} abgerufene Kurse`;
+  if (von === null || bis === null) return zahl;
+  return von === bis
+    ? `${zahl} vom ${formatiereDatum(von)}`
+    : `${zahl} vom ${formatiereDatum(von)} bis ${formatiereDatum(bis)}`;
+}
+
+export const ANZAHL_GEAENDERT =
+  "Inzwischen hat sich die Zahl der abgerufenen Kurse geändert. Entfernt und gespeichert ist noch nichts.";
+
 type Probe = Schemas["KurstestAusgabe"];
 
 /** Warnung, wenn der getestete Kurs nicht zum letzten Handel passt; sonst null. */

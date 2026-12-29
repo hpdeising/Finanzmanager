@@ -105,6 +105,70 @@ describe("Depots und Wertpapiere", () => {
     const koerper = await gesendet(attrappe, "POST", "/kurse");
     expect(koerper).toEqual({ tag: "2025-06-03", kurs: "1012.5" });
   });
+
+  describe("Alle Kurse", () => {
+    const pfad = `${D}/wertpapiere/${PAPIER.id}`;
+    const stand = (kurse: number) =>
+      kurse === 0
+        ? { kurse, von: null, bis: null }
+        : { kurse, von: "2025-02-03", bis: "2025-06-10" };
+    async function oeffneKurse(papier: object, anzahl: number) {
+      const antworten: Record<string, unknown> = {
+        [`${D}/wertpapiere`]: [papier],
+        [`${pfad}/kurse`]: [PAPIER.kurs],
+        [`${pfad}/abgerufene-kurse`]: stand(anzahl),
+      };
+      const attrappe = bildeApiNach(antworten);
+      const { container } = render(<Wertpapiere />);
+      await klicke("Alle Kurse");
+      await screen.findByRole("button", { name: "Kurs löschen" });
+      return { antworten, attrappe, container };
+    }
+    const entfernen = { name: "Abgerufene Kurse entfernen" };
+    const geloescht = (attrappe: ReturnType<typeof bildeApiNach>) =>
+      anfragen(attrappe)
+        .filter((a) => a.url.endsWith("/abgerufene-kurse/entfernen"));
+
+    it("entfernt nach Rückfrage nur die abgerufenen", async () => {
+      const { antworten, attrappe, container } = await oeffneKurse(PAPIER, 12);
+      await klicke(entfernen.name);
+      const frage = screen.getByRole("group", entfernen);
+      expect(frage.textContent).toContain("12 abgerufene Kurse vom 03.02.2025 bis 10.06.2025");
+      expect(frage.textContent).toContain("Kurse von Hand und aus Dateien bleiben");
+      expect(await barrieren(container)).toEqual([]);
+      expect(geloescht(attrappe)).toEqual([]);
+      antworten[`POST ${pfad}/abgerufene-kurse/entfernen`] = { entfernt: true, abgerufen: stand(0) };
+      antworten[`${pfad}/abgerufene-kurse`] = stand(0);
+      await klicke("Ja, entfernen");
+      await waitFor(() => expect(screen.queryByRole("button", entfernen)).toBeNull());
+      expect(screen.getByText("Die abgerufenen Kurse sind entfernt.")).toBeTruthy();
+      expect(await gesendet(attrappe, "POST", "/entfernen")).toEqual({ kurse: 12 });
+    });
+
+    it("entfernt nichts, wenn sich die Zahl geändert hat", async () => {
+      const { antworten } = await oeffneKurse(PAPIER, 12);
+      await klicke(entfernen.name);
+      antworten[`POST ${pfad}/abgerufene-kurse/entfernen`] = { entfernt: false, abgerufen: stand(13) };
+      antworten[`${pfad}/abgerufene-kurse`] = stand(13);
+      await klicke("Ja, entfernen");
+      expect(await screen.findByText(/^Inzwischen hat sich die Zahl/)).toBeTruthy();
+      await klicke(entfernen.name);
+      expect(screen.getByRole("group", entfernen).textContent).toContain("13 abgerufene Kurse");
+    });
+
+    it("bietet ohne abgerufene Kurse nichts zum Entfernen an", async () => {
+      const { attrappe } = await oeffneKurse(PAPIER, 0);
+      await waitFor(() =>
+        expect(anfragen(attrappe).some((a) => a.url.endsWith("/abgerufene-kurse"))).toBe(true),
+      );
+      expect(screen.queryByRole("button", entfernen)).toBeNull();
+    });
+
+    it("zeigt den Knopf auch, wenn die Kurse noch auf die Umrechnung warten", async () => {
+      await oeffneKurse({ ...PAPIER, kurs: null }, 2);
+      expect(await screen.findByRole("button", entfernen)).toBeTruthy();
+    });
+  });
 });
 
 describe("Depot", () => {

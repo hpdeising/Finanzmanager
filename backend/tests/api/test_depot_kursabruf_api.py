@@ -128,7 +128,7 @@ def mit_bestand(
 def eingerichtet(client: TestClient) -> str:
     papier = mit_bestand(client)
     assert schalte_ein(client).status_code == 200
-    assert ordne_zu(client, papier).status_code == 204
+    assert ordne_zu(client, papier).status_code == 200
     return papier
 
 
@@ -186,7 +186,7 @@ def test_einschalten_und_entfernen(client: TestClient) -> None:
     assert (stand["quelle"], stand["schluessel_gespeichert"]) == ("eodhd", True)
     assert (stand["faellig"], stand["kann_suchen"]) == (True, True)
     assert [(p["wertpapier_id"], p["kennung"]) for p in stand["papiere"]] == [(papier, None)]
-    assert ordne_zu(client, papier).status_code == 204
+    assert ordne_zu(client, papier).status_code == 200
     assert client.delete(K).status_code == 204
     assert client.get(K).json()["eingeschaltet"] is False
     # Die Zuordnung bleibt für das nächste Einschalten.
@@ -522,7 +522,7 @@ def test_nur_wertpapiere_mit_bestand_und_kennung(client: TestClient, server: Ser
     offen = neues_papier(client, AKTIE, "Zett-Aktie", "aktie")
     angelegt(sende(client, depot, "kauf", offen, stueck="1", betrag="5.00"))
     schalte_ein(client)
-    assert ordne_zu(client, weg).status_code == 204
+    assert ordne_zu(client, weg).status_code == 200
     antwort = ordne_zu(client, anleihe)
     assert antwort.status_code == 409
     assert "Anleihen" in antwort.json()["detail"]
@@ -537,7 +537,7 @@ def test_nur_wertpapiere_mit_bestand_und_kennung(client: TestClient, server: Ser
 def zwei_papiere(client: TestClient) -> tuple[str, str]:
     erstes = eingerichtet(client)
     zweites = mit_bestand(client, AKTIE, "Zett-Aktie", art="aktie")
-    assert ordne_zu(client, zweites, "ZETT.XX").status_code == 204
+    assert ordne_zu(client, zweites, "ZETT.XX").status_code == 200
     return erstes, zweites
 
 
@@ -747,7 +747,7 @@ def test_eigene_adresse_mit_zeitraum_und_unix_zeit(client: TestClient, server: S
 def test_eigene_adresse_mit_schluessel_in_der_url(client: TestClient, server: Server) -> None:
     papier = mit_bestand(client)
     mit_eigener(client, server, "/k?p={kennung}&key={schluessel}", schluessel="a&b=c")
-    assert ordne_zu(client, papier, "x&y/z").status_code == 204
+    assert ordne_zu(client, papier, "x&y/z").status_code == 200
     server.antwortet(als_json({"waehrung": "USD", "kurse": [{"tag": "2025-06-10", "schluss": 1}]}))
     ergebnis = rufe_ab(client)
     assert pfad(server) == ("/k", {"p": ["x&y/z"], "key": ["a&b=c"]})
@@ -785,7 +785,7 @@ def test_jede_person_nur_fuer_sich(umgebung: Umgebung, server: Server) -> None:
     als(client, "jonas")
     papier = mit_bestand(client)
     schalte_ein(client, passwort=PASSWOERTER["jonas"], schluessel="schluessel-jonas")
-    assert ordne_zu(client, papier).status_code == 204
+    assert ordne_zu(client, papier).status_code == 200
     als(client, ANMELDENAME)
     assert client.get(K).json()["eingeschaltet"] is False
     assert client.post(K, json={"anlass": "knopf"}).status_code == 409
@@ -973,7 +973,7 @@ def test_entfernen_einer_person_und_schluesselwechsel(umgebung: Umgebung) -> Non
 def test_wertpapier_loeschen_nimmt_kennung_mit(client: TestClient, umgebung: Umgebung) -> None:
     papier = neues_papier(client)
     schalte_ein(client)
-    assert ordne_zu(client, papier).status_code == 204
+    assert ordne_zu(client, papier).status_code == 200
     assert client.delete(f"{P}/wertpapiere/{papier}").status_code == 204
     with umgebung.fabrik() as session:
         assert session.scalar(text("SELECT count(*) FROM kurs_kennung")) == 0

@@ -47,6 +47,7 @@ from app.module.depot.api.kursabruf_schemas import (
     KursabrufStart,
     KursFundstellen,
     KurskennungEingabe,
+    KurskennungGespeichert,
     KursquelleAdresse,
     KurssucheEingabe,
     KurstestAusgabe,
@@ -55,7 +56,7 @@ from app.module.depot.api.kursabruf_schemas import (
     KursvergleichAusgabe,
     LetzterAbruf,
 )
-from app.module.depot.api.schemas import UmrechnungAusgabe
+from app.module.depot.api.schemas import AbgerufeneKurseAusgabe, UmrechnungAusgabe
 from app.module.depot.auszug.einlesen import vorgaenge_der_datei
 from app.module.depot.auszug.kuerzel import waehrungen
 from app.module.depot.bestand import Vorgang, Wertpapierart
@@ -229,11 +230,12 @@ def _quelle(blick: BlickAbh) -> Quellenart:
     return Quellenart(zeile.quelle)
 
 
-@router.put("/kennungen/{wertpapier_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.put("/kennungen/{wertpapier_id}")
 def ordne_wertpapier_zu(
     wertpapier_id: uuid.UUID, eingabe: KurskennungEingabe, blick: BlickAbh
-) -> None:
-    """Kennung und Währung eines Wertpapiers bei der eingeschalteten Quelle speichern."""
+) -> KurskennungGespeichert:
+    """Kennung und Währung eines Wertpapiers bei der eingeschalteten Quelle speichern. Ändern sie
+    sich, fragt die Antwort zuerst, was mit den abgerufenen Kursen geschieht."""
     quelle = _quelle(blick)
     bekannt = gemerkt.gemerkter(blick.person.benutzer_id, quelle, eingabe.kennung)
     if bekannt is not None and (bekannt.waehrung or "").upper() != eingabe.waehrung.upper():
@@ -244,14 +246,22 @@ def ordne_wertpapier_zu(
             einrichtung.zugang_der_person(blick.session, blick.person.benutzer_id, blick.bund)
         ):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, KENNUNG_FEHLT)
-        einrichtung.ordne_zu(
+        antwort = eingabe.abgerufene
+        offen = einrichtung.ordne_zu(
             blick.session,
             person=blick.person,
             bund=blick.bund,
             wertpapier_id=wertpapier_id,
             quelle=quelle,
-            angaben=einrichtung.Kennungsangaben(**eingabe.model_dump()),
+            angaben=einrichtung.Kennungsangaben(**eingabe.model_dump(exclude={"abgerufene"})),
+            antwort=(
+                None if antwort is None else einrichtung.AntwortZuKursen(**antwort.model_dump())
+            ),
         )
+    return KurskennungGespeichert(
+        gespeichert=offen is None,
+        abgerufen=None if offen is None else AbgerufeneKurseAusgabe(**asdict(offen)),
+    )
 
 
 @router.delete("/kennungen/{wertpapier_id}", status_code=status.HTTP_204_NO_CONTENT)

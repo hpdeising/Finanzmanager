@@ -15,6 +15,7 @@ import { Wechselkurshinweis } from "../../kern/Wechselkurshinweis";
 import type { Kursabrufstand } from "./abruf";
 import { LEERES_PAPIER, WertpapierFelder, WertpapierFormular } from "./formulare";
 import {
+  abgerufeneKurse,
   papiername,
   reihenfolge,
   trefferhinweis,
@@ -132,6 +133,14 @@ async function richteAbrufEin(
     body: { kennung, waehrung, name, boersenplatz },
   });
   if (gespeichert.error) return gescheitert(fehlertext(gespeichert.error));
+  const { abgerufen } = gespeichert.data;
+  if (abgerufen) {
+    // Ob diese Kurse bleiben, entscheidet die Person auf der Seite „Kursabruf“ (E-81).
+    return gescheitert(
+      `Zur bisherigen Zuordnung ${abgerufen.kurse === 1 ? "gehört" : "gehören"} ${abgerufeneKurse(abgerufen)}. Ändere die Kennung unter „Kursabruf“; dort entscheidest du, ob sie bleiben.`,
+      { verweis: ZUM_KURSABRUF },
+    );
+  }
   return {
     art: "success",
     text: `Der Kursabruf nutzt jetzt ${kennung}. Letzter Kurs: ${formatiereBetrag(probe.kurs)} vom ${formatiereDatum(probe.tag)}${
@@ -272,7 +281,8 @@ function Zuordnung({
           />
           <p className="fm-klein fm-leise">
             Das Programm testet dabei den Kurs von {passend.kennung}; das zählt als Abfrage. Eine
-            bisherige Kennung des Wertpapiers wird ersetzt.
+            bisherige Kennung des Wertpapiers wird ersetzt, solange es noch keine abgerufenen Kurse
+            gibt.
             {waehrung !== "EUR" &&
               ` Die Kurse stehen in ${waehrungstext(waehrung)}; das Programm rechnet sie in Euro um.`}
           </p>

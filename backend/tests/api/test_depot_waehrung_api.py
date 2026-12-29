@@ -99,7 +99,7 @@ def mit_dollar(client: TestClient, waehrung: str = "USD") -> str:
     papier = mit_bestand(client)
     assert schalte_ein(client).status_code == 200
     stimme_zu(client)
-    assert ordne_zu(client, papier, waehrung=waehrung).status_code == 204
+    assert ordne_zu(client, papier, waehrung=waehrung).status_code == 200
     return papier
 
 
@@ -151,7 +151,7 @@ def test_vor_der_zustimmung_geht_nichts_zur_ezb(
         "vorlaeufig": False,
         "eigener": False,
     }
-    assert ordne_zu(client, papier, waehrung="USD").status_code == 204
+    assert ordne_zu(client, papier, waehrung="USD").status_code == 200
     assert client.get(K).json()["papiere"][0]["waehrung"] == "USD"
     # Die Wechselkurse sind nun da; der erste Abruf fragt nur den Anbieter.
     server.antwortet(zeilen(("2025-06-10", 141)))
@@ -189,7 +189,7 @@ def test_depot_nur_in_euro_ruft_die_ezb_nie(
     eingerichtet(client)
     stimme_zu(client)
     verkauft = mit_bestand(client, AKTIE, "Zett-Aktie", art="aktie")
-    assert ordne_zu(client, verkauft, "ZETT.XX", waehrung="USD").status_code == 204
+    assert ordne_zu(client, verkauft, "ZETT.XX", waehrung="USD").status_code == 200
     # Beide Depots können denselben Zeitstempel haben; die Reihenfolge der Liste sagt nichts.
     alle = [client.get(f"{P}/depots/{d['id']}").json() for d in client.get(f"{P}/depots").json()]
     [depot] = [d["id"] for d in alle if d["vorgaenge"][0]["wertpapier_id"] == verkauft]
@@ -361,7 +361,7 @@ def test_von_selbst_hoechstens_einmal_am_tag_fuer_alle(
         papier = mit_bestand(client)
         schalte_ein(client, passwort=passwort)
         stimme_zu(client)
-        assert ordne_zu(client, papier, waehrung="USD").status_code == 204
+        assert ordne_zu(client, papier, waehrung="USD").status_code == 200
         server.antwortet(zeilen(("2025-06-13", 105)))
         assert rufe_ab(client, "oeffnen")["papiere"][0]["stand"] == "nicht_umgerechnet"
     assert len(ezb.anfragen) == 1
@@ -383,7 +383,7 @@ def test_zustimmung_und_offene_kurse_je_person(
     papier = mit_bestand(client)
     schalte_ein(client, passwort=PASSWOERTER["jonas"])
     stimme_zu(client)
-    assert ordne_zu(client, papier, waehrung="USD").status_code == 204
+    assert ordne_zu(client, papier, waehrung="USD").status_code == 200
     server.antwortet(zeilen(("2025-06-10", 105)))
     ezb.antwortet(als_json({}, 503))
     rufe_ab(client)
@@ -419,7 +419,7 @@ def test_quelle_nennt_ploetzlich_eine_andere_waehrung(
     probe = client.post(f"{K}/test", json={"wertpapier_id": papier}).json()
     assert (probe["waehrung"], probe["kurs"]) == ("USD", "70")
     # Die Adresse kommt ohne Kennung aus; gespeichert wird dann nur die Währung.
-    assert ordne_zu(client, papier, None, waehrung="USD").status_code == 204
+    assert ordne_zu(client, papier, None, waehrung="USD").status_code == 200
     assert rufe_ab(client)["neue_kurse"] == 1
     assert kurse(client, papier)[0][:2] == ("2025-06-10", "70")
 
@@ -432,7 +432,7 @@ def test_nur_die_waehrung_als_erste_zuordnung(
     mit_eigener(client, server)
     stimme_zu(client)
     antwort = ordne_zu(client, papier, None, waehrung="USD", name=None, boersenplatz=None)
-    assert antwort.status_code == 204, antwort.text
+    assert antwort.status_code == 200, antwort.text
     kurs = {"waehrung": "USD", "kurse": [{"tag": "2025-06-10", "schluss": "105"}]}
     server.antwortet(als_json(kurs))
     ezb.antwortet(ezb_antwort(KURSTAFEL))
@@ -440,7 +440,7 @@ def test_nur_die_waehrung_als_erste_zuordnung(
     assert kurse(client, papier)[0][:2] == ("2025-06-10", "70")
 
 
-def test_neue_zuordnung_verwirft_offene_kurse(
+def test_geloeschte_zuordnung_verwirft_offene_kurse(
     client: TestClient, server: Server, ezb: Server, umgebung: Umgebung
 ) -> None:
     papier = mit_dollar(client)
@@ -452,9 +452,9 @@ def test_neue_zuordnung_verwirft_offene_kurse(
         with umgebung.fabrik() as session:
             return session.scalar(text("SELECT count(*) FROM kurs_offen"))
 
-    assert ordne_zu(client, papier, waehrung="USD").status_code == 204
+    assert ordne_zu(client, papier, waehrung="USD").status_code == 200
     assert offen() == 1  # nichts geändert
-    assert ordne_zu(client, papier).status_code == 204
+    assert client.delete(f"{K}/kennungen/{papier}").status_code == 204
     assert offen() == 0
 
 

@@ -1,6 +1,83 @@
 {
   "components": {
     "schemas": {
+      "AbgerufeneKurseAusgabe": {
+        "description": "Kurse der Quelle, auch die neben einem anderen Kurs und die noch nicht umgerechneten.",
+        "properties": {
+          "bis": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tag des jüngsten; fehlt ohne Kurse.",
+            "title": "Bis"
+          },
+          "kurse": {
+            "title": "Kurse",
+            "type": "integer"
+          },
+          "von": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tag des ältesten; fehlt ohne Kurse.",
+            "title": "Von"
+          }
+        },
+        "required": [
+          "kurse",
+          "von",
+          "bis"
+        ],
+        "title": "AbgerufeneKurseAusgabe",
+        "type": "object"
+      },
+      "AbgerufeneKurseEntfernen": {
+        "additionalProperties": false,
+        "properties": {
+          "kurse": {
+            "description": "Ihre Zahl aus der Rückfrage.",
+            "minimum": 0.0,
+            "title": "Kurse",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kurse"
+        ],
+        "title": "AbgerufeneKurseEntfernen",
+        "type": "object"
+      },
+      "AbgerufeneKurseEntfernt": {
+        "description": "Entfernt wird nur, wenn die Zahl aus der Rückfrage noch stimmt (E-81).",
+        "properties": {
+          "abgerufen": {
+            "$ref": "#/components/schemas/AbgerufeneKurseAusgabe",
+            "description": "Was danach gespeichert ist."
+          },
+          "entfernt": {
+            "title": "Entfernt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entfernt",
+          "abgerufen"
+        ],
+        "title": "AbgerufeneKurseEntfernt",
+        "type": "object"
+      },
       "AbrufAusgabe": {
         "properties": {
           "ezb_meldung": {
@@ -1037,6 +1114,29 @@
         ],
         "title": "Antwort",
         "type": "string"
+      },
+      "AntwortZuAbgerufenen": {
+        "additionalProperties": false,
+        "description": "Antwort auf die Frage nach den abgerufenen Kursen der bisherigen Zuordnung (E-81).",
+        "properties": {
+          "entfernen": {
+            "description": "Sonst bleiben sie. Kurse von Hand und aus Dateien bleiben immer.",
+            "title": "Entfernen",
+            "type": "boolean"
+          },
+          "kurse": {
+            "description": "Ihre Zahl aus der Frage; stimmt sie nicht mehr, fragt das Programm neu.",
+            "minimum": 0.0,
+            "title": "Kurse",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entfernen",
+          "kurse"
+        ],
+        "title": "AntwortZuAbgerufenen",
+        "type": "object"
       },
       "AufgabeAusgabe": {
         "properties": {
@@ -12110,6 +12210,17 @@
         "additionalProperties": false,
         "description": "Zuordnung, wie „Kurs testen“ sie gezeigt hat.",
         "properties": {
+          "abgerufene": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AntwortZuAbgerufenen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Erst nach der Frage; ohne sie ist nichts gespeichert."
+          },
           "boersenplatz": {
             "anyOf": [
               {
@@ -12159,6 +12270,32 @@
           "waehrung"
         ],
         "title": "KurskennungEingabe",
+        "type": "object"
+      },
+      "KurskennungGespeichert": {
+        "description": "Ändern sich Kennung, Währung oder Quelle und gibt es abgerufene Kurse, speichert erst eine\nAnfrage mit ``abgerufene`` (E-81).",
+        "properties": {
+          "abgerufen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbgerufeneKurseAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fehlt nach dem Speichern."
+          },
+          "gespeichert": {
+            "title": "Gespeichert",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "gespeichert",
+          "abgerufen"
+        ],
+        "title": "KurskennungGespeichert",
         "type": "object"
       },
       "KurslosesPapierAusgabe": {
@@ -21896,7 +22033,7 @@
         ]
       },
       "put": {
-        "description": "Kennung und Währung eines Wertpapiers bei der eingeschalteten Quelle speichern.",
+        "description": "Kennung und Währung eines Wertpapiers bei der eingeschalteten Quelle speichern. Ändern sie\nsich, fragt die Antwort zuerst, was mit den abgerufenen Kursen geschieht.",
         "operationId": "ordne_wertpapier_zu_api_depot_kursabruf_kennungen__wertpapier_id__put",
         "parameters": [
           {
@@ -21921,7 +22058,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KurskennungGespeichert"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -22522,6 +22666,104 @@
           }
         },
         "summary": "Aendere Ein Wertpapier",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/wertpapiere/{wertpapier_id}/abgerufene-kurse": {
+      "get": {
+        "description": "Wie viele Kurse der Quelle es gibt und aus welchem Zeitraum.",
+        "operationId": "zaehle_abgerufene_kurse_api_depot_wertpapiere__wertpapier_id__abgerufene_kurse_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wertpapier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wertpapier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbgerufeneKurseAusgabe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Zaehle Abgerufene Kurse",
+        "tags": [
+          "depot"
+        ]
+      }
+    },
+    "/api/depot/wertpapiere/{wertpapier_id}/abgerufene-kurse/entfernen": {
+      "post": {
+        "description": "Nur die Kurse der Quelle; Kurse von Hand und aus Dateien und die Kennung bleiben.",
+        "operationId": "entferne_abgerufene_kurse_api_depot_wertpapiere__wertpapier_id__abgerufene_kurse_entfernen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wertpapier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Wertpapier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbgerufeneKurseEntfernen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbgerufeneKurseEntfernt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entferne Abgerufene Kurse",
         "tags": [
           "depot"
         ]
