@@ -757,7 +757,10 @@ def test_text_der_vierzehnten_vorabversion() -> None:
     ausnahmen = REPO / ".github" / "skripte" / "schwachstellen-ausnahmen.toml"
     assert "diese Fassung hat keine" in regel
     assert tomllib.loads(ausnahmen.read_text(encoding="utf-8")) == {}
-    assert "Auch in dieser Fassung haben fremde Images bekannte schwere Schwachstellen" in offen
+    assert "haben zwei fremde Images bekannte schwere Schwachstellen" in offen
+    # Je Image die Zahl aus dem Probelauf dieser Fassung.
+    zahlen = re.findall(r"(?m)^- (.+?)(?: \(.+\))?: (\d+)$", offen)
+    assert [name for name, _ in zahlen] == ["Gotenberg", "Caddy", "PostgreSQL", "Eigene Images"]
     # Die Reihenfolge und die Falle bei geänderter Kennung stehen ausführlich im Text zu v0.1.0a13.
     vorher = (VERSIONEN / "v0.1.0a13.md").read_text(encoding="utf-8")
     assert "releases/tag/v0.1.0a13" in kurse
@@ -776,7 +779,9 @@ def test_text_der_vierzehnten_vorabversion() -> None:
     assert len(punkte) > 15
     for punkt in punkte:
         assert punkt in grenzen, punkt
-    assert "In den fremden Images bleiben bekannte Schwachstellen" in grenzen
+    assert (
+        "In den Images von Gotenberg und Caddy bleiben bekannte schwere Schwachstellen" in grenzen
+    )
 
 
 # --- Vorprüfung --------------------------------------------------------------------------------
