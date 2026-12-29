@@ -591,9 +591,14 @@ export function Bestand({ auswertung, seite }: { auswertung: Auswertung; seite: 
     <>
       <Kennzahlen auswertung={auswertung} seite={seite} />
       <section aria-labelledby="d-bestand" className="kern-stack fm-dicht">
-        <h2 className="kern-heading-medium" id="d-bestand">
-          Wertpapiere
-        </h2>
+        <div className="fm-neben fm-zwischen">
+          <h2 className="kern-heading-medium" id="d-bestand">
+            Wertpapiere
+          </h2>
+          <a className="kern-link" href="#/depot/kursabruf">
+            Kursabruf
+          </a>
+        </div>
         {daten.positionen.length === 0 ? (
           <p className="kern-body">
             Kein Bestand an diesem Tag. Erfasse zuerst einen Kauf oder eine Einbuchung.
