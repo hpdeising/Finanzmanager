@@ -2,8 +2,8 @@
 """Prüfung auf bekannte Schwachstellen vor und nach dem Release (Fachkonzept Kap. 11.2).
 
 Statisch: Einbau in ``veroeffentlichen.yml``, Zeitplan und Rechte in ``schwachstellen.yml``.
-``schwachstellen.py`` läuft mit festen Beispielausgaben von Grype, die beiden Skripte für Release
-und Issue mit Attrappen für ``gh`` und ``curl``. Ohne Netz; die echten Images prüft erst der
+``schwachstellen.py`` läuft mit festen Beispielausgaben von Grype, die Skripte mit Attrappen für
+``grype``, ``docker``, ``gh`` und ``curl``. Ohne Netz; die echten Images prüft erst der
 Probelauf.
 """
 
@@ -32,6 +32,7 @@ AUSNAHMEN = SKRIPTE / "schwachstellen-ausnahmen.toml"
 SYSTEMPFAD = "/usr/local/bin:/usr/bin:/bin"
 HEUTE = date(2026, 12, 29)
 DIGEST = "@sha256:" + "ab" * 32
+FEST, NEU = "sha256:" + "ab" * 32, "sha256:" + "cd" * 32
 TITEL = "Sicherheit: bekannte Schwachstellen"
 SCHRITT = "Auf bekannte Schwachstellen prüfen"
 
@@ -161,6 +162,9 @@ def test_fremde_images_wie_in_der_compose_datei() -> None:
         ("postgres:18.7", "ohne festen Digest: postgres:18.7"),
         ("${ANDERES_BILD:-x:1}", "ohne festen Digest"),
         (f"postgres:18.7{DIGEST} # Kommentar", "ohne festen Digest"),
+        # Ohne Tag gibt es nichts, womit sich der Digest vergleichen ließe.
+        (f"postgres{DIGEST}", "Image ohne Tag: postgres@"),
+        (f"registry.example:5000/postgres{DIGEST}", "Image ohne Tag: registry.example:5000/"),
         ("${FINANZMANAGER_BACKEND_BILD:-finanzmanager-backend:lokal}", "keine fremden Images"),
     ],
 )
@@ -181,13 +185,39 @@ def test_images_des_releases(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     aufruf = ["bilder", "--compose", str(compose), "--env", str(env)]
     assert schwachstellen.main(aufruf) == 0
     assert capsys.readouterr().out.splitlines() == [
-        f"Backend\tghcr.io/beispiel/finanzmanager-backend{DIGEST}",
-        f"Oberfläche\tghcr.io/beispiel/finanzmanager-frontend{DIGEST}",
-        f"postgres:18.7\tpostgres:18.7{DIGEST}",
+        f"eigen\trelease\tBackend\tghcr.io/beispiel/finanzmanager-backend{DIGEST}",
+        f"eigen\trelease\tOberfläche\tghcr.io/beispiel/finanzmanager-frontend{DIGEST}",
+        f"fremd\trelease\tpostgres:18.7\tpostgres:18.7{DIGEST}",
     ]
     env.write_text("FINANZMANAGER_BACKEND_BILD=finanzmanager-backend:lokal\n", encoding="utf-8")
     assert schwachstellen.main(aufruf) == 2
     assert "FINANZMANAGER_BACKEND_BILD nicht mit festem Digest" in capsys.readouterr().err
+
+
+def test_fremde_images_von_release_und_main(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Gemeinsame Images stehen einmal da; verschiedene sind an der Bezeichnung zu erkennen."""
+    release, main = tmp_path / "release.yml", tmp_path / "main.yml"
+    caddy = f"  https:\n    image: caddy:2{DIGEST}\n"
+    release.write_text(f"{caddy}  db:\n    image: postgres:18@{FEST}\n", encoding="utf-8")
+    main.write_text(f"{caddy}  db:\n    image: postgres:18@{NEU}\n", encoding="utf-8")
+    assert schwachstellen.main(["bilder", "--compose", str(release), "--main", str(main)]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        f"fremd\trelease+main\tcaddy:2\tcaddy:2{DIGEST}",
+        f"fremd\trelease\tpostgres:18 (Release)\tpostgres:18@{FEST}",
+        f"fremd\tmain\tpostgres:18 (main)\tpostgres:18@{NEU}",
+    ]
+
+
+def test_ueberall_dasselbe_image() -> None:
+    """Die Service-Container der CI nehmen PostgreSQL und Gotenberg aus docker-compose.yml."""
+    compose = (REPO / "docker-compose.yml").read_text(encoding="utf-8")
+    fremde = {image for _, image in schwachstellen.fremde_images(compose)}
+    jobs = _workflow("ci.yml")["jobs"].values()
+    images = [d["image"] for job in jobs for d in job.get("services", {}).values()]
+    assert {re.split("[/:]", image)[0] for image in images} == {"postgres", "gotenberg"}
+    assert set(images) <= fremde
 
 
 # --- Auswertung --------------------------------------------------------------------------------
@@ -224,21 +254,23 @@ def treffer(
     }
 
 
-Bestandteil = tuple[str, str, list[dict[str, Any]]]
+Bestandteil = tuple[str, str, list[dict[str, Any]]] | tuple[str, str, list[dict[str, Any]], str]
+"""Bereich, Ort, Einträge; bei fremden Images dazu der Digest, den die Registry nennt."""
 
 
 def _berichte(tmp_path: Path, *bestandteile: Bestandteil, pakete: int = 3) -> Path:
     ordner = tmp_path / "berichte"
     ordner.mkdir()
     zeilen: list[str] = []
-    for nummer, (bereich, ort, eintraege) in enumerate(bestandteile, start=1):
+    for nummer, (bereich, ort, eintraege, *aktuell) in enumerate(bestandteile, start=1):
         (ordner / f"{nummer}.json").write_text(json.dumps({"matches": eintraege}), encoding="utf-8")
         bausteine: list[dict[str, str]] = [{"type": "file", "name": "/etc/passwd"}]
         bausteine += [{"type": "library", "purl": f"pkg:deb/debian/p{i}@1"} for i in range(pakete)]
         (ordner / f"{nummer}.pakete.json").write_text(
             json.dumps({"bomFormat": "CycloneDX", "components": bausteine}), encoding="utf-8"
         )
-        zeilen.append(f"{bereich}\t{ort}\t{nummer}\n")
+        digests = f"\t{FEST}\t{aktuell[0]}" if aktuell else ""
+        zeilen.append(f"{bereich}\t{ort}\t{nummer}{digests}\n")
     (ordner / "liste.tsv").write_text("".join(zeilen), encoding="utf-8")
     return ordner
 
@@ -305,6 +337,69 @@ def test_nur_schwere_und_behebbare_funde_verhindern_das_release(
     assert "| `openssl` | `3.5.1` | `CVE-2026-0001` | " in lauf.zusammenfassung
 
 
+@pytest.mark.parametrize(
+    ("eintrag", "aktuell", "code"),
+    [
+        (treffer(stufe="Critical"), NEU, 1),
+        (treffer(stufe="High"), NEU, 1),
+        # Kein neuer Bau: Wir können nichts einspielen.
+        (treffer(stufe="Critical"), FEST, 0),
+        # Neuer Bau, aber nichts Schweres und Behebbares: kein Zwang zum Aktualisieren.
+        (treffer(stufe="Critical", korrektur=None), NEU, 0),
+        (treffer(stufe="Medium"), NEU, 0),
+    ],
+)
+def test_fremdes_image_verhindert_das_release_nur_mit_neuem_bau(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    eintrag: dict[str, Any],
+    aktuell: str,
+    code: int,
+) -> None:
+    lauf = Auswertung(
+        tmp_path, monkeypatch, "vor-release", ("release", "postgres:18.7", [eintrag], aktuell)
+    )
+    assert lauf.code == code
+    assert "| `openssl` | `3.5.1` | `CVE-2026-0001` | " in lauf.zusammenfassung
+    meldung = (
+        "postgres:18.7: Ein neuer Bau ist verfügbar; der Digest in docker-compose.yml muss "
+        f"aktualisiert werden, auf {NEU}."
+    )
+    assert (meldung in capsys.readouterr().err) == (code == 1)
+    assert (meldung in lauf.zusammenfassung) == (code == 1)
+
+
+def test_derselbe_fund_in_eigenem_und_fremdem_image(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Entschieden wird je Image: Verhindert ihn nur das eigene, bleibt der fremde „übrig“."""
+    lauf = Auswertung(
+        tmp_path,
+        monkeypatch,
+        "vor-release",
+        ("release", "caddy:2", [treffer()], FEST),
+        ("release", "Oberfläche", [treffer()]),
+    )
+    assert lauf.code == 1
+    verhindert, uebrig = lauf.zusammenfassung.split("### Übrige Funde")
+    assert "| hoch | `3.5.9` | Oberfläche |" in verhindert
+    assert "| hoch | `3.5.9` | caddy:2 |" in uebrig
+
+
+@pytest.mark.parametrize("aktuell", ["", "sha256:ab", "Fehler"])
+def test_ohne_digest_des_tags_nie_gruen(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    aktuell: str,
+) -> None:
+    lauf = Auswertung(tmp_path, monkeypatch, "woechentlich", ("release", "caddy:2", [], aktuell))
+    assert lauf.code == 2
+    assert lauf.ausgabe == ""
+    assert "caddy:2: Der Digest des Tags ist unbekannt" in capsys.readouterr().err
+
+
 def test_ohne_funde_gruen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     lauf = Auswertung(tmp_path, monkeypatch, "vor-release", ("release", "Backend", []))
     assert lauf.code == 0
@@ -326,23 +421,37 @@ def test_zusammenfassung(
             "Backend",
             [treffer("zlib", "CVE-2026-0003", "Medium", korrektur=None), treffer(), treffer()],
         ),
-        ("release", "postgres:18.7", [treffer(), treffer("perl", "CVE-2026-0002", "Critical")]),
+        (
+            "release",
+            "postgres:18.7",
+            [treffer(), treffer("perl", "CVE-2026-0002", "Critical")],
+            NEU,
+        ),
+        ("release", "caddy:2", [treffer("musl", "CVE-2026-0004", "Critical")], FEST),
     )
     assert lauf.code == 1
     kopf = "| Paket | Fassung | Kennung | Stufe | Korrigierte Fassung | Gefunden in |"
     assert lauf.zusammenfassung.count(kopf) == 2
-    # Schwerste zuerst; derselbe Fund in zwei Images ist eine Zeile.
+    # Erst, was das Release verhindert; darin die schwersten zuerst. Derselbe Fund in zwei Images
+    # ist eine Zeile.
     zeilen = [z for z in lauf.zusammenfassung.splitlines() if z.startswith("| `")]
     assert zeilen == [
         "| `perl` | `3.5.1` | `CVE-2026-0002` | kritisch | `3.5.9` | postgres:18.7 |",
         "| `openssl` | `3.5.1` | `CVE-2026-0001` | hoch | `3.5.9` | Backend, postgres:18.7 |",
+        "| `musl` | `3.5.1` | `CVE-2026-0004` | kritisch | `3.5.9` | caddy:2 |",
         "| `zlib` | `3.5.1` | `CVE-2026-0003` | mittel | keine | Backend |",
     ]
     ausgabe, fehler = capsys.readouterr()
-    assert "Backend: 3 Pakete, 1 Funde „hoch“" in ausgabe
-    assert "postgres:18.7: 3 Pakete, 2 Funde „hoch“" in ausgabe
-    assert "perl 3.5.1: CVE-2026-0002 (kritisch), korrigiert: 3.5.9; in postgres:18.7" in fehler
+    fund = "„hoch“ oder „kritisch“ mit korrigierter Fassung"
+    assert ausgabe.splitlines() == [
+        f"Backend: 3 Pakete, 1 Fund {fund}; verhindert das Release",
+        f"postgres:18.7: 3 Pakete, 2 Funde {fund}, neuer Bau verfügbar; verhindert das Release",
+        f"caddy:2: 3 Pakete, 1 Fund {fund}, kein neuer Bau; verhindert nichts",
+    ]
+    assert "openssl 3.5.1: CVE-2026-0001 (hoch), korrigiert: 3.5.9; in Backend" in fehler
+    assert "postgres:18.7: Ein neuer Bau ist verfügbar" in fehler
     assert "zlib" not in fehler
+    assert "caddy" not in fehler
 
 
 def test_log_nennt_nur_die_ersten_funde(
@@ -398,6 +507,25 @@ def test_ausnahme_gilt_auch_fuer_die_andere_kennung(
     assert "perl" in offen
     assert "| `lxml` | `3.5.1` | `GHSA-aaaa-bbbb-cccc` | hoch |" in ausgenommen
     assert "31.01.2027" in ausgenommen
+
+
+def test_ausnahme_wirkt_nur_auf_verhindernde_funde(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lauf = Auswertung(
+        tmp_path,
+        monkeypatch,
+        "vor-release",
+        ("release", "Backend", [treffer("perl", stufe="Medium"), treffer()]),
+        ("release", "caddy:2", [treffer("musl")], FEST),
+        ("release", "postgres:18.7", [treffer("zlib")], NEU),
+        ausnahmen=AUSNAHME.format("CVE-2026-0001", "2027-01-31"),
+    )
+    assert lauf.code == 0
+    uebrig, ausgenommen = lauf.zusammenfassung.split("### Ausgenommen")
+    for paket, wirkt in (("openssl", True), ("zlib", True), ("perl", False), ("musl", False)):
+        assert (f"| `{paket}` |" in ausgenommen) == wirkt, paket
+        assert (f"| `{paket}` |" in uebrig) != wirkt, paket
 
 
 def test_liste_der_ausnahmen_ist_gueltig() -> None:
@@ -456,7 +584,7 @@ def test_ohne_erkannte_pakete_nie_gruen(
 )
 def test_unbekanntes_format_bricht_ab(bericht: dict[str, Any], meldung: str) -> None:
     with pytest.raises(schwachstellen.PruefungError, match=meldung):
-        schwachstellen.lies_bericht(bericht, "release", "Backend")
+        schwachstellen.lies_bericht(bericht, "Backend")
 
 
 # --- Issue -------------------------------------------------------------------------------------
@@ -467,32 +595,51 @@ def test_text_des_issues(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         tmp_path,
         monkeypatch,
         "woechentlich",
-        ("release", "Backend", [treffer("lxml"), treffer("perl", "CVE-2026-0002", "Medium")]),
-        ("release", "gotenberg/gotenberg:8", [treffer("curl", korrektur=None)]),
+        (
+            "release",
+            "Backend",
+            [treffer("lxml"), treffer("perl", stufe="Medium"), treffer("curl", korrektur=None)],
+        ),
+        ("release+main", "caddy:2", [treffer("musl"), treffer("go", korrektur=None)], FEST),
+        ("release", "postgres:18 (Release)", [treffer("zlib"), treffer(korrektur=None)], NEU),
+        ("main", "postgres:18 (main)", [], FEST),
         ("main", "uv.lock", [treffer("lxml"), treffer("@bei/spiel|x", stufe="Critical")]),
     )
     # Die wöchentliche Prüfung wird durch Funde nicht rot.
     assert lauf.code == 0
     assert lauf.ausgabe.startswith("funde=ja\n")
-    # Auch ohne korrigierte Fassung; nichts unter „hoch“, kein Name eines Images.
+    kopf = "| Paket | Fassung | Kennung | Stufe | Korrigierte Fassung |\n|---|---|---|---|---|\n"
     assert lauf.issue == (
-        "Bekannte Schwachstellen der Stufe „hoch“ oder „kritisch“, "
-        "Stand der wöchentlichen Prüfung vom 29.12.2026:\n\n"
-        "| Paket | Fassung | Kennung | Stufe | Korrigierte Fassung | Betroffen |\n"
-        "|---|---|---|---|---|---|\n"
-        "| `@bei/spiel\\|x` | `3.5.1` | `CVE-2026-0001` | kritisch | `3.5.9` | main |\n"
-        "| `lxml` | `3.5.1` | `CVE-2026-0001` | hoch | `3.5.9` | Release und main |\n"
-        "| `curl` | `3.5.1` | `CVE-2026-0001` | hoch | keine | Release |\n"
+        "Das würde heute ein Release verhindern, "
+        "Stand der wöchentlichen Prüfung vom 29.12.2026.\n\n"
+        "### Release\n\n"
+        "- postgres:18 (Release): Ein neuer Bau ist verfügbar; der Digest in docker-compose.yml "
+        f"muss aktualisiert werden, auf {NEU}. Das festgeschriebene Image hat 1 Fund „hoch“ oder "
+        "„kritisch“ mit korrigierter Fassung.\n\n"
+        f"{kopf}| `lxml` | `3.5.1` | `CVE-2026-0001` | hoch | `3.5.9` |\n\n"
+        "Ein veröffentlichtes Release ändert sich nicht; das behebt die nächste Fassung.\n\n"
+        "### main\n\n"
+        f"{kopf}| `@bei/spiel\\|x` | `3.5.1` | `CVE-2026-0001` | kritisch | `3.5.9` |\n"
+        "| `lxml` | `3.5.1` | `CVE-2026-0001` | hoch | `3.5.9` |\n\n"
+        "### Übrige Funde in fremden Images\n\n"
+        "Sie verhindern kein Release.\n\n"
+        "- caddy:2: 2 Funde „hoch“ oder „kritisch“\n"
+        "- postgres:18 (Release): 1 Fund „hoch“ oder „kritisch“\n"
+        "- postgres:18 (main): 0 Funde „hoch“ oder „kritisch“\n"
     )
     assert "perl" in lauf.zusammenfassung
 
 
-def test_kein_issue_ohne_schwere_funde(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_kein_issue_wenn_nichts_ein_release_verhindert(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     lauf = Auswertung(
         tmp_path,
         monkeypatch,
         "woechentlich",
         ("release", "Backend", [treffer(stufe="Medium"), treffer("lxml", "CVE-2026-0009")]),
+        ("main", "uv.lock", [treffer(stufe="Critical", korrektur=None)]),
+        ("release+main", "caddy:2", [treffer(stufe="Critical")], FEST),
         ausnahmen=AUSNAHME.format("CVE-2026-0009", "2027-01-31"),
     )
     assert lauf.code == 0
@@ -501,8 +648,11 @@ def test_kein_issue_ohne_schwere_funde(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def _issue(*eintraege: dict[str, Any]) -> str:
-    funde = schwachstellen.lies_bericht({"matches": list(eintraege)}, "release", "Backend")
-    return cast(str, schwachstellen.issue_text(schwachstellen.bewerte(funde, [], HEUTE), HEUTE))
+    """Dieselben Funde im Release und auf main, also zwei Tabellen."""
+    funde = tuple(schwachstellen.lies_bericht({"matches": list(eintraege)}, "Backend"))
+    bereiche = frozenset({"release", "main"})
+    teil = schwachstellen.Bestandteil(bereiche, "Backend", 3, funde)
+    return cast(str, schwachstellen.issue_text(schwachstellen.bewerte([teil], [], HEUTE), HEUTE))
 
 
 def test_viele_kennungen_eines_pakets_verdraengen_kein_anderes_aus_dem_issue() -> None:
@@ -510,13 +660,13 @@ def test_viele_kennungen_eines_pakets_verdraengen_kein_anderes_aus_dem_issue() -
     assert "| `CVE-2026-1000`, `CVE-2026-1001`, `CVE-2026-1002`, `CVE-2026-1003`, " in text
     assert "`CVE-2026-1004` und 995 weitere | hoch |" in text
     assert "| `openssl` |" in text
-    assert text.count("\n| `") == 2
+    assert text.count("\n| `") == 4
 
 
 def test_issue_bleibt_unter_der_grenze_von_github() -> None:
     text = _issue(*(treffer(f"paket-{i}", f"CVE-2026-{i}") for i in range(3000)))
     assert len(text) < 65_536
-    zeilen = text.count("\n| `")
+    zeilen = text.count("\n| `") // 2
     assert f"Gekürzt: {3000 - zeilen} weitere Zeilen stehen hier nicht." in text
 
 
@@ -598,6 +748,112 @@ def test_issue_bleibt_ohne_ergebnis_der_pruefung(tmp_path: Path, funde: str, tex
     assert aufrufe == []
 
 
+# --- Ablauf von schwachstellen.sh --------------------------------------------------------------
+
+
+# Steht statt des Archivs von Grype in der „Lieferung“ von curl.
+GRYPE = """#!/bin/sh
+case "$1" in db) exit 0 ;; esac
+for angabe in "$@"; do
+    case "$angabe" in
+        json=*) echo '{"matches": []}' > "${angabe#*=}" ;;
+        cyclonedx-json=*) echo '{"components": [{"purl": "pkg:deb/a@1"}]}' > "${angabe#*=}" ;;
+    esac
+done
+"""
+DOCKER = """#!/bin/sh
+printf '%s\\n' "$*" >> "$PROTOKOLL"
+case "$1 $2" in
+    "save --output") : > "$3" ;;
+    "buildx imagetools")
+        [ "$4" != "$ATTRAPPE_FEHLT" ] || { echo "ERROR: $4: not found" >&2; exit 1; }
+        printf 'sha256:%064d' 0 ;;
+esac
+"""
+
+
+def _ablauf(tmp_path: Path, *argumente: str, fehlt: str = "") -> tuple[int, str, str, list[str]]:
+    fassung = re.search(r"(?m)^GRYPE_FASSUNG=(.*)$", SKRIPT.read_text(encoding="utf-8"))
+    assert fassung is not None
+    lieferung = tmp_path / "lieferung"
+    _attrappe(lieferung, "grype", GRYPE)
+    with tarfile.open(lieferung / f"grype_{fassung[1]}_linux_amd64.tar.gz", "w:gz") as tar:
+        tar.add(lieferung / "grype", arcname="grype")
+    _attrappe(tmp_path / "bin", "curl", CURL)
+    _attrappe(tmp_path / "bin", "docker", DOCKER)
+    _attrappe(tmp_path / "bin", "sha256sum", "#!/bin/sh\n")  # Die Attrappe hat eine andere Summe.
+    protokoll = tmp_path / "protokoll"
+    lauf = subprocess.run(  # noqa: S603 - Skript aus diesem Repository, feste Argumente
+        ["/bin/sh", str(SKRIPT), *argumente],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": f"{tmp_path / 'bin'}:{Path(sys.executable).parent}:{SYSTEMPFAD}",
+            "PROTOKOLL": str(protokoll),
+            "ATTRAPPE_ORDNER": str(lieferung),
+            "ATTRAPPE_FEHLT": fehlt,
+            "GITHUB_OUTPUT": str(tmp_path / "ausgabe"),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "zusammenfassung.md"),
+        },
+        check=False,
+        timeout=60,
+    )
+    return lauf.returncode, lauf.stdout, lauf.stderr, protokoll.read_text("utf-8").splitlines()
+
+
+def _fremde() -> list[str]:
+    text = (REPO / "docker-compose.yml").read_text(encoding="utf-8")
+    return [name for name, _ in schwachstellen.fremde_images(text)]
+
+
+def test_digest_nur_bei_fremden_images_abgefragt(tmp_path: Path) -> None:
+    code, ausgabe, fehler, docker = _ablauf(tmp_path, "vor-release", "backend:x", "frontend:x")
+    assert code == 0, fehler
+    abfragen = [z.split()[3] for z in docker if z.startswith("buildx imagetools inspect")]
+    assert abfragen == _fremde()
+    for name in _fremde():
+        assert re.search(rf"(?m)^{re.escape(name)}: .*, neuer Bau verfügbar; ", ausgabe)
+    assert re.search(r"(?m)^Backend: 1 Pakete, 0 Funde .* Fassung; verhindert nichts$", ausgabe)
+
+
+def test_digest_nicht_abfragbar_bricht_ab(tmp_path: Path) -> None:
+    letztes = _fremde()[-1]
+    code, ausgabe, fehler, _ = _ablauf(tmp_path, "vor-release", "b:x", "f:x", fehlt=letztes)
+    assert code == 2
+    assert f"Der Digest von {letztes} ließ sich nicht abfragen" in fehler
+    assert "verhindert nichts" not in ausgabe
+
+
+def test_woche_prueft_auch_die_fremden_images_von_main(tmp_path: Path) -> None:
+    release = tmp_path / "release"
+    (release / "frontend").mkdir(parents=True)
+    compose = (REPO / "docker-compose.yml").read_text(encoding="utf-8")
+    alt = re.sub(r"(image: postgres:18[^@]*@sha256:)[0-9a-f]{64}", rf"\g<1>{'ab' * 32}", compose)
+    (release / "docker-compose.yml").write_text(alt, encoding="utf-8")
+    (release / "frontend" / "package-lock.json").write_text("{}", encoding="utf-8")
+    (release / "bilder.env").write_text(
+        f"FINANZMANAGER_BACKEND_BILD=ghcr.io/beispiel/b{DIGEST}\n"
+        f"FINANZMANAGER_FRONTEND_BILD=ghcr.io/beispiel/f{DIGEST}\n",
+        encoding="utf-8",
+    )
+    code, ausgabe, fehler, _ = _ablauf(tmp_path, "woechentlich", str(release))
+    assert code == 0, fehler
+    namen = [z.split(": ")[0] for z in ausgabe.splitlines() if " Pakete, " in z]
+    postgres, *andere = _fremde()
+    assert postgres.startswith("postgres:18")
+    assert namen == [
+        "Backend",
+        "Oberfläche",
+        *andere,
+        f"{postgres} (Release)",
+        f"{postgres} (main)",
+        "Oberfläche (npm)",
+        "backend/uv.lock",
+        "frontend/package-lock.json",
+    ]
+    assert (tmp_path / "ausgabe").read_text(encoding="utf-8").startswith("funde=nein\n")
+
+
 # --- Release laden -----------------------------------------------------------------------------
 
 
@@ -675,3 +931,6 @@ def test_sicherheitsrichtlinie_nennt_die_pruefung() -> None:
     assert "noch keine Releases" not in text
     assert "jeweils jüngste veröffentlichte Fassung" in text
     assert "## Prüfung der Abhängigkeiten" in text
+    # Der Unterschied zwischen eigenen und mitgenutzten Images.
+    assert "- **Eigene Images:**" in text
+    assert "- **Mitgenutzte Images:**" in text

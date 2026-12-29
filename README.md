@@ -414,7 +414,12 @@ Eine Fassung veröffentlichen die Maintainer über GitHub: unter Actions den Wor
 
 Mach vor dem Veröffentlichen einen Probelauf auf demselben Stand: Eine Lücke in den Stücklisten fällt dann auf, bevor der Tag gesetzt ist. Nennt der Lauf nativen Code „ohne Angabe, was darin steckt“, hat ein Python-Paket eine Bibliothek ohne eigene Stückliste dazubekommen; sie gehört in `.github/skripte/stueckliste_nativ.py`. Passen die Quellarchive nicht zum Image, gehört die neue Fassung mit Prüfsumme in `.github/skripte/quellarchive.toml`.
 
-**Bekannte Schwachstellen:** Ein Fund der Stufe „hoch“ oder „kritisch“, für den es eine korrigierte Fassung gibt, verhindert Tag und Release. Alle Funde stehen als Tabelle in der Zusammenfassung des Laufs. Behoben wird er mit der korrigierten Fassung. Geht das nicht, kommt eine Ausnahme mit Begründung und Ablaufdatum in `.github/skripte/schwachstellen-ausnahmen.toml`. Der Workflow „Schwachstellen“ prüft jede Woche und per Knopf das jüngste Release und den Stand von `main`. Findet er etwas der Stufe „hoch“ oder „kritisch“, steht es im Issue „Sicherheit: bekannte Schwachstellen“; ohne Fund schließt er das Issue.
+**Bekannte Schwachstellen:** Alle Funde stehen als Tabelle in der Zusammenfassung des Laufs. Tag und Release verhindern nur Funde der Stufe „hoch“ oder „kritisch“, für die es eine korrigierte Fassung gibt:
+
+- In den eigenen Images und den npm-Paketen immer. Behoben werden sie mit der korrigierten Fassung.
+- In fremden Images (PostgreSQL, Gotenberg, Caddy) nur, wenn es für denselben Tag inzwischen einen neuen Bau gibt. Der Lauf nennt dann das Image und den neuen Digest. Trag ihn in `docker-compose.yml` ein und bei PostgreSQL und Gotenberg auch in `.github/workflows/ci.yml`.
+
+Geht das nicht, kommt eine Ausnahme mit Begründung und Ablaufdatum in `.github/skripte/schwachstellen-ausnahmen.toml`. Der Workflow „Schwachstellen“ prüft jede Woche und per Knopf das jüngste Release und den Stand von `main`. Was danach ein Release verhindern würde, steht im Issue „Sicherheit: bekannte Schwachstellen“, darunter je fremdem Image die Zahl der übrigen Funde. Verhindert nichts ein Release, schließt der Lauf das Issue.
 
 Vorher die Fassung in `backend/pyproject.toml` erhöhen, mit `uv lock` und neu erzeugter `frontend/openapi.json`. Den Text des Releases legst du als `docs/versionen/v<Fassung>.md` an; fehlt die Datei, steht dort nur ein allgemeiner Hinweis zur Installation. Ein Tag `v<Fassung>`, von Hand auf einen Stand von `main` gesetzt, löst denselben Lauf ebenfalls aus.
 

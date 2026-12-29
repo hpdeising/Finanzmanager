@@ -12,7 +12,11 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7
+FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+# Korrekturen von Alpine, die das Basis-Image noch nicht enthält; sonst verhindern sie als bekannte
+# Schwachstellen das Release (Fachkonzept 11.2). Ohne Paketquelle bricht der Bau ab. nginx selbst
+# bleibt bei der Fassung des Basis-Images: Es ist dort auf sie festgelegt.
+RUN apk upgrade --no-cache
 COPY betrieb/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=bau /repo/frontend/dist /usr/share/nginx/html
 EXPOSE 80

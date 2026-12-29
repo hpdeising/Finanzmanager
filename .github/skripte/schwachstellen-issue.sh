@@ -4,6 +4,7 @@
 # Pflegt das eine Issue der wöchentlichen Prüfung (.github/workflows/schwachstellen.yml):
 #   mit Funden      das offene Issue aktualisieren oder, wenn es keines gibt, eines anlegen
 #   ohne Funde      das offene Issue mit einem Satz schließen
+# „Funde“ sind solche, die ein Release verhindern würden (schwachstellen.py).
 # Umgebung: FUNDE (ja oder nein), TEXT (Inhalt des Issues), GITHUB_REPOSITORY und GH_TOKEN für gh
 # (Rechte: issues write).
 #
@@ -45,7 +46,7 @@ if [ "$FUNDE" = ja ]; then
     fi
 elif [ -n "$nummer" ]; then
     gh api --method POST "$PFAD/$nummer/comments" --silent \
-        -f body="Die wöchentliche Prüfung findet keine bekannte Schwachstelle der Stufe „hoch“ oder „kritisch“ mehr."
+        -f body="Die wöchentliche Prüfung findet keine bekannte Schwachstelle mehr, die ein Release verhindert."
     gh api --method PATCH "$PFAD/$nummer" -f state=closed -f state_reason=completed --silent
     echo "Issue $nummer geschlossen."
 else

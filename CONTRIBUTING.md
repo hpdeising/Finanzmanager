@@ -106,7 +106,7 @@ Die Property-Tests mit Datenbank laufen lokal gründlich (Profil `db-gruendlich`
 Die Tests von `kern/dokumente` wandeln ein Word-Dokument mit einem echten Gotenberg in ein PDF um. Ohne Gotenberg schlagen sie fehl; sie werden nicht übersprungen.
 
 ```bash
-docker run --rm -d --name fm-test-gotenberg -p 127.0.0.1:3001:3000 gotenberg/gotenberg:8.40.0
+docker run --rm -d --name fm-test-gotenberg -p 127.0.0.1:3001:3000 gotenberg/gotenberg:8.40.0-libreoffice
 export FINANZMANAGER_TEST_GOTENBERG_URL=http://127.0.0.1:3001
 ```
 

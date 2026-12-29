@@ -6,13 +6,14 @@
     schwachstellen.py woechentlich --berichte ORDNER --ausnahmen DATEI
 
 ``bilder`` nennt die zu prüfenden Images mit Digest. Die beiden anderen lesen die Berichte von
-Grype, schreiben die Tabelle in die Zusammenfassung des Laufs (``GITHUB_STEP_SUMMARY``) und
-entscheiden:
+Grype und schreiben die Tabelle in die Zusammenfassung des Laufs (``GITHUB_STEP_SUMMARY``). Das
+Release verhindert ein Fund der Stufe „hoch“ oder „kritisch“ mit korrigierter Fassung und ohne
+gültige Ausnahme, in einem fremden Image aber nur, wenn es davon einen neuen Bau gibt: Die Registry
+nennt für denselben Tag einen anderen Digest als den festgeschriebenen (Fachkonzept 11.2).
 
-- ``vor-release``: Code 1, wenn ein Fund der Stufe „hoch“ oder „kritisch“ eine korrigierte Fassung
-  hat und keine gültige Ausnahme.
-- ``woechentlich``: Code 0; ob es Funde der Stufe „hoch“ oder „kritisch“ gibt, mit und ohne
-  korrigierte Fassung, und der Text des Issues stehen in ``GITHUB_OUTPUT``.
+- ``vor-release``: Code 1, wenn etwas das Release verhindert.
+- ``woechentlich``: Code 0; ob etwas ein Release verhindern würde und der Text des Issues stehen in
+  ``GITHUB_OUTPUT``.
 
 Code 2 heißt: Die Prüfung ist unvollständig oder eine Eingabe ist falsch. Nur Standardbibliothek.
 """
@@ -24,7 +25,7 @@ import re
 import secrets
 import sys
 import tomllib
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -44,8 +45,9 @@ SCHWER = frozenset({"kritisch", "hoch"})
 OHNE_FASSUNG = "verfügbar, Fassung nicht genannt"
 ANGABEN = {"kennung", "begruendung", "ablaufdatum"}
 
-# GitHub nimmt im Issue höchstens 65.536 Zeichen an, in der Zusammenfassung 1 MiB.
-GRENZE_ISSUE = 60_000
+# Zeichen je Tabelle. GitHub nimmt im Issue höchstens 65.536 Zeichen an, in der Zusammenfassung
+# 1 MiB.
+GRENZE_ISSUE_TABELLE = 28_000  # zwei Tabellen, dazu die Zeilen zu den fremden Images
 GRENZE_ZUSAMMENFASSUNG = 400_000
 # Mehr davon macht Log und Issue unlesbar; vollständig ist die Zusammenfassung des Laufs.
 HOECHSTENS_IM_LOG = 50
@@ -55,6 +57,8 @@ EIGENE = {"FINANZMANAGER_BACKEND_BILD": "Backend", "FINANZMANAGER_FRONTEND_BILD"
 IMAGE_ZEILE = re.compile(r"^\s+image:\s*(.*?)\s*$", re.M)
 EIGENES_IMAGE = re.compile(r"\$\{(\w+):-[^}]*\}")
 IMAGE_MIT_DIGEST = re.compile(r"([a-z0-9][a-z0-9._/:-]*)@sha256:[0-9a-f]{64}")
+TAG = re.compile(r":[^:/]+$")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 class PruefungError(Exception):
@@ -65,7 +69,7 @@ class PruefungError(Exception):
 
 
 def fremde_images(compose: str) -> list[tuple[str, str]]:
-    """Bezeichnung und Image der fremden Dienste; jedes Image braucht seinen Digest."""
+    """Bezeichnung und Image der fremden Dienste; jedes Image braucht Tag und Digest."""
     images: dict[str, str] = {}
     for angabe in IMAGE_ZEILE.findall(compose):
         eigenes = EIGENES_IMAGE.fullmatch(angabe)
@@ -74,10 +78,30 @@ def fremde_images(compose: str) -> list[tuple[str, str]]:
         treffer = IMAGE_MIT_DIGEST.fullmatch(angabe)
         if treffer is None:
             raise PruefungError(f"docker-compose.yml: Image ohne festen Digest: {angabe}")
+        if not TAG.search(treffer[1]):
+            raise PruefungError(f"docker-compose.yml: Image ohne Tag: {angabe}")
         images[angabe] = treffer[1]
     if not images:
         raise PruefungError("docker-compose.yml nennt keine fremden Images.")
     return [(name, image) for image, name in images.items()]
+
+
+def nach_bereich(
+    release: Sequence[tuple[str, str]], main: Sequence[tuple[str, str]] | None
+) -> list[tuple[str, str, str]]:
+    """Bereich, Bezeichnung und Image; was Release und main gemeinsam haben, steht einmal da."""
+    if main is None:
+        return [("release", name, image) for name, image in release]
+    beide = [i for i in release if i in main]
+    return [
+        *(("release+main", name, image) for name, image in beide),
+        *(
+            ("release", f"{name} (Release)", image)
+            for name, image in release
+            if (name, image) not in beide
+        ),
+        *(("main", f"{name} (main)", image) for name, image in main if (name, image) not in beide),
+    ]
 
 
 def eigene_images(bilder_env: str) -> list[tuple[str, str]]:
@@ -149,8 +173,6 @@ class Fund:
     korrekturen: tuple[str, ...]
     weitere_kennungen: frozenset[str]
     """Andere Kennungen desselben Funds, etwa die CVE zu einer GHSA."""
-    bereiche: frozenset[str]
-    """``release``, ``main`` oder beide."""
     orte: tuple[str, ...]
     """Geprüfte Bestandteile, in denen das Paket steckt."""
 
@@ -165,7 +187,7 @@ class Fund:
         return ", ".join(self.korrekturen) or OHNE_FASSUNG
 
 
-def _fund(treffer: dict[str, Any], bereich: str, ort: str) -> Fund:
+def _fund(treffer: dict[str, Any], ort: str) -> Fund:
     schwachstelle, paket = treffer["vulnerability"], treffer["artifact"]
     stufe = schwachstelle.get("severity") or "Unknown"
     if stufe not in STUFEN:
@@ -181,15 +203,14 @@ def _fund(treffer: dict[str, Any], bereich: str, ort: str) -> Fund:
         weitere_kennungen=frozenset(
             verwandt["id"] for verwandt in treffer.get("relatedVulnerabilities") or ()
         ),
-        bereiche=frozenset({bereich}),
         orte=(ort,),
     )
 
 
-def lies_bericht(bericht: dict[str, Any], bereich: str, ort: str) -> list[Fund]:
+def lies_bericht(bericht: dict[str, Any], ort: str) -> list[Fund]:
     """Funde aus einem Bericht von Grype (``--output json``)."""
     try:
-        return [_fund(treffer, bereich, ort) for treffer in bericht["matches"]]
+        return [_fund(treffer, ort) for treffer in bericht["matches"]]
     except (KeyError, TypeError, AttributeError) as fehler:
         raise PruefungError(f"{ort}: Bericht von Grype nicht lesbar ({fehler!r}).") from fehler
 
@@ -212,7 +233,6 @@ def fasse_zusammen(funde: Iterable[Fund]) -> list[Fund]:
                 korrigiert=alt.korrigiert or fund.korrigiert,
                 korrekturen=tuple(dict.fromkeys(alt.korrekturen + fund.korrekturen)),
                 weitere_kennungen=alt.weitere_kennungen | fund.weitere_kennungen,
-                bereiche=alt.bereiche | fund.bereiche,
                 orte=tuple(dict.fromkeys(alt.orte + fund.orte)),
             )
         je_schluessel[schluessel] = fund
@@ -223,36 +243,84 @@ def fasse_zusammen(funde: Iterable[Fund]) -> list[Fund]:
 
 
 @dataclass(frozen=True, slots=True)
-class Ergebnis:
-    offen: tuple[Fund, ...]
+class Bestandteil:
+    """Was in einem Schritt geprüft wurde: ein Image oder eine Lockdatei."""
+
+    bereiche: frozenset[str]
+    """``release``, ``main`` oder beide."""
+    name: str
+    pakete: int
+    funde: tuple[Fund, ...]
+    fremd: bool = False
+    neuer_bau: str = ""
+    """Digest, den die Registry für den Tag eines fremden Images nennt, wenn er neu ist."""
+
+
+@dataclass(frozen=True, slots=True)
+class Bewertung:
+    """Die Funde eines Bestandteils, aufgeteilt nach der Regel für das Release."""
+
+    bestandteil: Bestandteil
+    verhindernd: tuple[Fund, ...]
     ausgenommen: tuple[tuple[Fund, Ausnahme], ...]
+    uebrig: tuple[Fund, ...]
+
+
+def _schwer_und_behebbar(fund: Fund) -> bool:
+    return fund.schwer and fund.korrigiert
+
+
+def bewerte_bestandteil(bestandteil: Bestandteil, gueltig: Mapping[str, Ausnahme]) -> Bewertung:
+    """In ein fremdes Image können wir nichts einspielen; dort zählt nur, was ein neuer Bau hat."""
+    zaehlt = not bestandteil.fremd or bool(bestandteil.neuer_bau)
+    verhindernd: list[Fund] = []
+    ausgenommen: list[tuple[Fund, Ausnahme]] = []
+    uebrig: list[Fund] = []
+    for fund in fasse_zusammen(bestandteil.funde):
+        kennungen = [fund.kennung, *sorted(fund.weitere_kennungen)]
+        ausnahme = next((gueltig[k.upper()] for k in kennungen if k.upper() in gueltig), None)
+        if not (zaehlt and _schwer_und_behebbar(fund)):
+            uebrig.append(fund)
+        elif ausnahme is None:
+            verhindernd.append(fund)
+        else:
+            ausgenommen.append((fund, ausnahme))
+    return Bewertung(bestandteil, tuple(verhindernd), tuple(ausgenommen), tuple(uebrig))
+
+
+@dataclass(frozen=True, slots=True)
+class Ergebnis:
+    bewertungen: tuple[Bewertung, ...]
     abgelaufen: tuple[Ausnahme, ...]
 
     @property
-    def verhindernd(self) -> list[Fund]:
-        """„hoch“ oder „kritisch“ mit korrigierter Fassung: Damit entsteht kein Release."""
-        return [f for f in self.offen if f.schwer and f.korrigiert]
+    def verhindert_release(self) -> bool:
+        return any(b.verhindernd for b in self.bewertungen)
 
     @property
-    def schwere(self) -> list[Fund]:
-        """„hoch“ oder „kritisch“, auch ohne korrigierte Fassung: Damit gibt es ein Issue."""
-        return [f for f in self.offen if f.schwer]
+    def neue_bauten(self) -> list[Bewertung]:
+        """Fremde Images, die das Release verhindern."""
+        return [b for b in self.bewertungen if b.bestandteil.fremd and b.verhindernd]
+
+    def eigene(self, bereich: str | None = None) -> list[Fund]:
+        """Verhindernde Funde in eigenen Images und Lockdateien."""
+        return fasse_zusammen(
+            fund
+            for b in self.bewertungen
+            if not b.bestandteil.fremd and (bereich is None or bereich in b.bestandteil.bereiche)
+            for fund in b.verhindernd
+        )
 
 
-def bewerte(funde: Iterable[Fund], ausnahmen: Iterable[Ausnahme], heute: date) -> Ergebnis:
+def bewerte(
+    bestandteile: Iterable[Bestandteil], ausnahmen: Iterable[Ausnahme], heute: date
+) -> Ergebnis:
     ausnahmen = list(ausnahmen)
     gueltig = {a.kennung: a for a in ausnahmen if a.gilt(heute)}
-    offen: list[Fund] = []
-    ausgenommen: list[tuple[Fund, Ausnahme]] = []
-    for fund in fasse_zusammen(funde):
-        kennungen = [fund.kennung, *sorted(fund.weitere_kennungen)]
-        ausnahme = next((gueltig[k.upper()] for k in kennungen if k.upper() in gueltig), None)
-        if ausnahme is None:
-            offen.append(fund)
-        else:
-            ausgenommen.append((fund, ausnahme))
-    abgelaufen = tuple(a for a in ausnahmen if not a.gilt(heute))
-    return Ergebnis(tuple(offen), tuple(ausgenommen), abgelaufen)
+    return Ergebnis(
+        tuple(bewerte_bestandteil(b, gueltig) for b in bestandteile),
+        tuple(a for a in ausnahmen if not a.gilt(heute)),
+    )
 
 
 # --- Texte -------------------------------------------------------------------------------------
@@ -288,33 +356,58 @@ def _fundtabelle(funde: Iterable[Fund]) -> str:
     return tabelle((*SPALTEN, "Gefunden in"), zeilen, GRENZE_ZUSAMMENFASSUNG)
 
 
-def _je_bestandteil(ergebnis: Ergebnis, geprueft: Sequence[tuple[str, int]]) -> list[str]:
-    """Was geprüft wurde und wie viele Funde je Bestandteil das Release verhindern."""
-    return [
-        f"{ort}: {zahl} Pakete, {sum(ort in f.orte for f in ergebnis.verhindernd)} Funde „hoch“ "
-        "oder „kritisch“ mit korrigierter Fassung"
-        for ort, zahl in geprueft
-    ]
+def _anzahl(zahl: int) -> str:
+    return f"{zahl} {'Fund' if zahl == 1 else 'Funde'} „hoch“ oder „kritisch“"
 
 
-def zusammenfassung(ergebnis: Ergebnis, geprueft: Sequence[tuple[str, int]]) -> str:
+def _je_bestandteil(ergebnis: Ergebnis) -> list[str]:
+    """Was geprüft wurde, mit der Zahl der behebbaren schweren Funde vor allen Ausnahmen."""
+    zeilen: list[str] = []
+    for bewertung in ergebnis.bewertungen:
+        teil = bewertung.bestandteil
+        zahl = sum(_schwer_und_behebbar(f) for f in fasse_zusammen(teil.funde))
+        bau = ", neuer Bau verfügbar" if teil.neuer_bau else ", kein neuer Bau"
+        zeilen.append(
+            f"{teil.name}: {teil.pakete} Pakete, {_anzahl(zahl)} mit korrigierter Fassung"
+            f"{bau if teil.fremd else ''}; "
+            f"{'verhindert das Release' if bewertung.verhindernd else 'verhindert nichts'}"
+        )
+    return zeilen
+
+
+def _meldung_neuer_bau(bewertung: Bewertung) -> str:
+    teil = bewertung.bestandteil
+    return (
+        f"{teil.name}: Ein neuer Bau ist verfügbar; der Digest in docker-compose.yml muss "
+        f"aktualisiert werden, auf {teil.neuer_bau}. Das festgeschriebene Image hat "
+        f"{_anzahl(len(bewertung.verhindernd))} mit korrigierter Fassung."
+    )
+
+
+def _liste(zeilen: Iterable[str]) -> str:
+    return "".join(f"- {zeile}\n" for zeile in zeilen)
+
+
+def zusammenfassung(ergebnis: Ergebnis) -> str:
     """Text für die Zusammenfassung des Laufs, mit allen Funden."""
-    schwer = ergebnis.verhindernd
-    uebrig = [f for f in ergebnis.offen if not (f.schwer and f.korrigiert)]
-    teile = ["## Bekannte Schwachstellen\n", "Geprüft:\n"]
-    teile.append("".join(f"- {zeile}\n" for zeile in _je_bestandteil(ergebnis, geprueft)))
-    teile.append("### „hoch“ oder „kritisch“ mit korrigierter Fassung\n")
-    teile.append(_fundtabelle(schwer) if schwer else "Keine.\n")
+    verhindernd = fasse_zusammen(f for b in ergebnis.bewertungen for f in b.verhindernd)
+    uebrig = fasse_zusammen(f for b in ergebnis.bewertungen for f in b.uebrig)
+    teile = ["## Bekannte Schwachstellen\n", "Geprüft:\n", _liste(_je_bestandteil(ergebnis))]
+    teile.append("### Verhindert das Release\n")
+    if ergebnis.neue_bauten:
+        teile.append(_liste(map(_meldung_neuer_bau, ergebnis.neue_bauten)))
+    teile.append(_fundtabelle(verhindernd) if verhindernd else "Nichts.\n")
     teile.append("### Übrige Funde\n")
     teile.append(_fundtabelle(uebrig) if uebrig else "Keine.\n")
-    if ergebnis.ausgenommen:
+    ausgenommen = [
+        [*_angaben(f), ", ".join(f.orte), _zelle(a.begruendung), f"{a.ablaufdatum:%d.%m.%Y}"]
+        for b in ergebnis.bewertungen
+        for f, a in b.ausgenommen
+    ]
+    if ausgenommen:
         teile.append("### Ausgenommen\n")
-        zeilen = [
-            [*_angaben(f), _zelle(a.begruendung), f"{a.ablaufdatum:%d.%m.%Y}"]
-            for f, a in ergebnis.ausgenommen
-        ]
-        spalten = (*SPALTEN, "Begründung", "Gilt bis")
-        teile.append(tabelle(spalten, zeilen, GRENZE_ZUSAMMENFASSUNG // 4))
+        spalten = (*SPALTEN, "Gefunden in", "Begründung", "Gilt bis")
+        teile.append(tabelle(spalten, ausgenommen, GRENZE_ZUSAMMENFASSUNG // 4))
     if ergebnis.abgelaufen:
         namen = ", ".join(
             f"{_zelle(a.kennung)} ({a.ablaufdatum:%d.%m.%Y})" for a in ergebnis.abgelaufen
@@ -324,35 +417,56 @@ def zusammenfassung(ergebnis: Ergebnis, geprueft: Sequence[tuple[str, int]]) -> 
 
 
 def _issue_zeilen(funde: Iterable[Fund]) -> list[list[str]]:
-    """Eine Zeile je Paket, Fassung, Stufe, Korrektur und Betroffenheit.
+    """Eine Zeile je Paket, Fassung, Stufe und Korrektur.
 
-    Ein Paket wie Chromium bringt Hunderte Kennungen mit; einzeln verdrängten sie alle anderen
-    Pakete aus dem Issue.
+    Manche Pakete bringen Dutzende Kennungen mit; einzeln verdrängten sie die anderen Pakete aus
+    dem Issue.
     """
-    namen = {"release": "Release", "main": "main"}
     gruppen: dict[tuple[str, ...], list[str]] = {}
     for fund in funde:
         paket, fassung, kennung, stufe, korrektur = _angaben(fund)
-        betroffen = " und ".join(name for b, name in namen.items() if b in fund.bereiche)
-        gruppen.setdefault((paket, fassung, stufe, korrektur, betroffen), []).append(kennung)
+        gruppen.setdefault((paket, fassung, stufe, korrektur), []).append(kennung)
     zeilen: list[list[str]] = []
-    for (paket, fassung, stufe, korrektur, betroffen), kennungen in gruppen.items():
+    for (paket, fassung, stufe, korrektur), kennungen in gruppen.items():
         text = ", ".join(kennungen[:HOECHSTENS_KENNUNGEN])
         if (rest := len(kennungen) - HOECHSTENS_KENNUNGEN) > 0:
             text += f" und {rest} weitere"
-        zeilen.append([paket, fassung, text, stufe, korrektur, betroffen])
+        zeilen.append([paket, fassung, text, stufe, korrektur])
     return zeilen
 
 
 def issue_text(ergebnis: Ergebnis, heute: date) -> str:
-    """Text des Issues; leer, wenn es keinen Fund der Stufe „hoch“ oder „kritisch“ gibt."""
-    if not ergebnis.schwere:
+    """Text des Issues; leer, wenn nichts ein Release verhindern würde."""
+    if not ergebnis.verhindert_release:
         return ""
-    return (
-        "Bekannte Schwachstellen der Stufe „hoch“ oder „kritisch“, "
-        f"Stand der wöchentlichen Prüfung vom {heute:%d.%m.%Y}:\n\n"
-        + tabelle((*SPALTEN, "Betroffen"), _issue_zeilen(ergebnis.schwere), GRENZE_ISSUE)
+    teile = [
+        "Das würde heute ein Release verhindern, "
+        f"Stand der wöchentlichen Prüfung vom {heute:%d.%m.%Y}.\n"
+    ]
+    for bereich, name in (("release", "Release"), ("main", "main")):
+        teile.append(f"### {name}\n")
+        neue_bauten = [b for b in ergebnis.neue_bauten if bereich in b.bestandteil.bereiche]
+        eigene = ergebnis.eigene(bereich)
+        if neue_bauten:
+            teile.append(_liste(map(_meldung_neuer_bau, neue_bauten)))
+        if eigene:
+            teile.append(tabelle(SPALTEN, _issue_zeilen(eigene), GRENZE_ISSUE_TABELLE))
+        if not neue_bauten and not eigene:
+            teile.append("Nichts.\n")
+        elif bereich == "release":
+            teile.append(
+                "Ein veröffentlichtes Release ändert sich nicht; das behebt die nächste Fassung.\n"
+            )
+    teile.append("### Übrige Funde in fremden Images\n")
+    teile.append("Sie verhindern kein Release.\n")
+    teile.append(
+        _liste(
+            f"{b.bestandteil.name}: {_anzahl(sum(f.schwer for f in b.uebrig))}"
+            for b in ergebnis.bewertungen
+            if b.bestandteil.fremd
+        )
     )
+    return "\n".join(teile)
 
 
 # --- Aufruf ------------------------------------------------------------------------------------
@@ -373,12 +487,19 @@ def _ausgabe(name: str, wert: str) -> str:
     return f"{name}<<{ende}\n{wert}\n{ende}\n"
 
 
-def lies_berichte(ordner: Path) -> tuple[list[Fund], list[tuple[str, int]]]:
-    """Alle Berichte laut ``liste.tsv`` und die Zahl der Pakete je geprüftem Bestandteil."""
-    funde: list[Fund] = []
-    geprueft: list[tuple[str, int]] = []
+def _neuer_bau(ort: str, fest: str, aktuell: str) -> str:
+    """Digest des neuen Baus, leer ohne neuen Bau; ohne lesbaren Digest ist nichts geprüft."""
+    for digest in (fest, aktuell):
+        if not DIGEST.fullmatch(digest):
+            raise PruefungError(f"{ort}: Der Digest des Tags ist unbekannt ({digest or 'leer'}).")
+    return aktuell if aktuell != fest else ""
+
+
+def lies_berichte(ordner: Path) -> list[Bestandteil]:
+    """Alle Berichte laut ``liste.tsv``; fremde Images stehen dort mit ihren beiden Digests."""
+    bestandteile: list[Bestandteil] = []
     for zeile in (ordner / "liste.tsv").read_text(encoding="utf-8").splitlines():
-        bereich, ort, nummer = zeile.split("\t")
+        bereiche, ort, nummer, *digests = zeile.split("\t")
         bericht, stueckliste = (
             json.loads((ordner / f"{nummer}{endung}").read_text(encoding="utf-8"))
             for endung in (".json", ".pakete.json")
@@ -386,33 +507,43 @@ def lies_berichte(ordner: Path) -> tuple[list[Fund], list[tuple[str, int]]]:
         zahl = zahl_der_pakete(stueckliste)
         if zahl == 0:
             raise PruefungError(f"{ort}: Grype hat keine Pakete erkannt; geprüft ist damit nichts.")
-        geprueft.append((ort, zahl))
-        funde += lies_bericht(bericht, bereich, ort)
-    if not geprueft:
+        bestandteile.append(
+            Bestandteil(
+                frozenset(bereiche.split("+")),
+                ort,
+                zahl,
+                tuple(lies_bericht(bericht, ort)),
+                fremd=bool(digests),
+                neuer_bau=_neuer_bau(ort, *digests) if digests else "",
+            )
+        )
+    if not bestandteile:
         raise PruefungError("Es gibt keine Berichte.")
-    return funde, geprueft
+    return bestandteile
 
 
 def _werte_aus(modus: str, berichte: Path, ausnahmen: Path, heute: date) -> int:
-    funde, geprueft = lies_berichte(berichte)
-    ergebnis = bewerte(funde, lies_ausnahmen(ausnahmen.read_text(encoding="utf-8")), heute)
-    _anhaengen("GITHUB_STEP_SUMMARY", zusammenfassung(ergebnis, geprueft))
-    sys.stdout.write("".join(f"{zeile}\n" for zeile in _je_bestandteil(ergebnis, geprueft)))
+    liste = lies_ausnahmen(ausnahmen.read_text(encoding="utf-8"))
+    ergebnis = bewerte(lies_berichte(berichte), liste, heute)
+    _anhaengen("GITHUB_STEP_SUMMARY", zusammenfassung(ergebnis))
+    sys.stdout.write("".join(f"{zeile}\n" for zeile in _je_bestandteil(ergebnis)))
+    sys.stdout.flush()  # sonst steht im Log der Fehler vor dem Überblick
     if modus == "woechentlich":
         text = issue_text(ergebnis, heute)
         _anhaengen("GITHUB_OUTPUT", f"funde={'ja' if text else 'nein'}\n" + _ausgabe("text", text))
         return 0
-    verhindernd = ergebnis.verhindernd
-    if not verhindernd:
-        sys.stdout.write("Kein Fund „hoch“ oder „kritisch“ mit korrigierter Fassung.\n")
+    if not ergebnis.verhindert_release:
         return 0
-    sys.stderr.write("„hoch“ oder „kritisch“ mit korrigierter Fassung; so entsteht kein Release:\n")
-    for fund in verhindernd[:HOECHSTENS_IM_LOG]:
+    sys.stderr.write("So entsteht kein Release:\n")
+    for bewertung in ergebnis.neue_bauten:
+        sys.stderr.write(f"  {_meldung_neuer_bau(bewertung)}\n")
+    eigene = ergebnis.eigene()
+    for fund in eigene[:HOECHSTENS_IM_LOG]:
         sys.stderr.write(
             f"  {fund.paket} {fund.fassung}: {fund.kennung} ({fund.stufe}), "
             f"korrigiert: {fund.korrektur}; in {', '.join(fund.orte)}\n"
         )
-    if (rest := len(verhindernd) - HOECHSTENS_IM_LOG) > 0:
+    if (rest := len(eigene) - HOECHSTENS_IM_LOG) > 0:
         sys.stderr.write(f"  und {rest} weitere; alle stehen in der Zusammenfassung des Laufs.\n")
     return 1
 
@@ -422,7 +553,8 @@ def main(argumente: Sequence[str] | None = None, heute: date | None = None) -> i
     befehle = parser.add_subparsers(dest="befehl", required=True)
     bilder = befehle.add_parser("bilder")
     bilder.add_argument("--compose", type=Path, required=True)
-    bilder.add_argument("--env", type=Path)
+    bilder.add_argument("--env", type=Path, help="bilder.env mit den eigenen Images")
+    bilder.add_argument("--main", type=Path, help="docker-compose.yml von main")
     for modus in ("vor-release", "woechentlich"):
         auswertung = befehle.add_parser(modus)
         auswertung.add_argument("--berichte", type=Path, required=True)
@@ -430,9 +562,14 @@ def main(argumente: Sequence[str] | None = None, heute: date | None = None) -> i
     args = parser.parse_args(argumente)
     try:
         if args.befehl == "bilder":
-            images = eigene_images(args.env.read_text(encoding="utf-8")) if args.env else []
-            images += fremde_images(args.compose.read_text(encoding="utf-8"))
-            sys.stdout.write("".join(f"{name}\t{image}\n" for name, image in images))
+            eigene = eigene_images(args.env.read_text(encoding="utf-8")) if args.env else []
+            fremde = fremde_images(args.compose.read_text(encoding="utf-8"))
+            main = fremde_images(args.main.read_text(encoding="utf-8")) if args.main else None
+            for art, images in (
+                ("eigen", nach_bereich(eigene, None)),
+                ("fremd", nach_bereich(fremde, main)),
+            ):
+                sys.stdout.write("".join(f"{art}\t{b}\t{n}\t{i}\n" for b, n, i in images))
             return 0
         heute = heute or datetime.now(UTC).date()
         return _werte_aus(args.befehl, args.berichte, args.ausnahmen, heute)

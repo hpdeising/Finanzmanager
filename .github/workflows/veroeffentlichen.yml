@@ -185,7 +185,8 @@ jobs:
         run: .github/skripte/quellarchive.sh "$BACKEND:$TAG" quellarchive
 
       # Ein Fund „hoch“ oder „kritisch“, für den es eine korrigierte Fassung gibt, bricht hier ab:
-      # weder Tag noch Release. Alle Funde stehen in der Zusammenfassung des Laufs.
+      # weder Tag noch Release. In fremden Images gilt das nur, wenn es davon einen neuen Bau gibt.
+      # Alle Funde stehen in der Zusammenfassung des Laufs.
       - name: Auf bekannte Schwachstellen prüfen
         run: .github/skripte/schwachstellen.sh vor-release "$BACKEND:$TAG" "$FRONTEND:$TAG"
 
