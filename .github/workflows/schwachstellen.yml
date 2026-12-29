@@ -5,11 +5,12 @@
 # täglich. Geprüft werden
 #   - das jüngste veröffentlichte Release: die eigenen Images über die Digests aus dessen bilder.env,
 #     die fremden aus dessen docker-compose.yml und die npm-Pakete seiner Oberfläche,
-#   - der Stand von main: backend/uv.lock und frontend/package-lock.json.
-# Bei einem Fund der Stufe „hoch“ oder „kritisch“, mit oder ohne korrigierte Fassung, legt der Lauf
-# ein Issue an oder aktualisiert das offene; ohne Fund schließt er es. Alle Funde stehen in der
-# Zusammenfassung des Laufs. Scheitert die Prüfung selbst, ist der Lauf rot, und das Issue bleibt,
-# wie es ist.
+#   - der Stand von main: backend/uv.lock, frontend/package-lock.json und die fremden Images aus
+#     docker-compose.yml.
+# Findet er etwas, das nach den Regeln vor einem Release (schwachstellen.sh) das Release verhindern
+# würde, legt der Lauf ein Issue an oder aktualisiert das offene; sonst schließt er es, auch wenn
+# fremde Images noch Funde haben. Alle Funde stehen in der Zusammenfassung des Laufs. Scheitert die
+# Prüfung selbst, ist der Lauf rot, und das Issue bleibt, wie es ist.
 # Die Prüfung steht in .github/skripte/schwachstellen.sh, die vor einem Release in
 # .github/workflows/veroeffentlichen.yml.
 

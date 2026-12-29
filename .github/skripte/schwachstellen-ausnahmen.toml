@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Ausnahmen der Prüfung auf bekannte Schwachstellen (.github/skripte/schwachstellen.sh). Eine
-# Ausnahme nimmt einen Fund aus der Regel, dass „hoch“ und „kritisch“ mit verfügbarer Korrektur das
-# Release verhindern, und aus dem Issue der wöchentlichen Prüfung. In der Zusammenfassung des Laufs
-# steht der Fund weiter, mit Begründung.
+# Ausnahme wirkt nur auf Funde, die sonst das Release verhindern: Sie verhindern es dann nicht mehr
+# und stehen nicht im Issue der wöchentlichen Prüfung, aber weiter in der Zusammenfassung des Laufs,
+# mit Begründung. Auf alle anderen Funde hat sie keine Wirkung.
 #
 # Je Ausnahme:
 #

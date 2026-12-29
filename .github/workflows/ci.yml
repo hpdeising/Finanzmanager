@@ -32,7 +32,7 @@ jobs:
       postgres:
         # PostgreSQL 18 für die Datenbanktests. Der Digest wird von Hand aktualisiert;
         # Dependabot erfasst Images von Service-Containern nicht.
-        image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           # Kein Geheimnis: Wegwerf-Passwort eines Containers, der nur für diesen Job lebt
           # und nur an 127.0.0.1 lauscht. Ein Passwort statt „trust“, damit die Anmeldung
@@ -119,7 +119,7 @@ jobs:
       postgres:
         # PostgreSQL 18 für die Datenbanktests. Der Digest wird von Hand aktualisiert;
         # Dependabot erfasst Images von Service-Containern nicht.
-        image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           # Kein Geheimnis: Wegwerf-Passwort eines Containers, der nur für diesen Job lebt
           # und nur an 127.0.0.1 lauscht. Ein Passwort statt „trust“, damit die Anmeldung
@@ -136,7 +136,7 @@ jobs:
         # PDF aus Word für die Tests von kern/dokumente; dasselbe Image wie in
         # docker-compose.yml, Digest ebenfalls von Hand. Service-Container nehmen keine
         # Startargumente; die abgeschalteten Routen prüft der Job „Testbetrieb (Compose)“.
-        image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
+        image: gotenberg/gotenberg:8.40.0-libreoffice@sha256:ce2fc1d0a43de0ecc6bbaa2d1ec7b3df06384408dd74f5826c33eedfa4dec7ab
         ports:
           - 127.0.0.1:3000:3000
         options: >-

@@ -27,7 +27,12 @@ Unterstützt wird die jeweils jüngste veröffentlichte Fassung. Sicherheitskorr
 
 ## Prüfung der Abhängigkeiten
 
-Dependabot schlägt neue Fassungen der Abhängigkeiten vor. Vor jedem Release gleicht der Workflow „Veröffentlichen“ die eigenen und die mitgenutzten Images (PostgreSQL, Gotenberg, Caddy) mit einer Schwachstellen-Datenbank ab: Eine bekannte Schwachstelle der Stufe „hoch“ oder „kritisch“, für die es eine korrigierte Fassung gibt, verhindert das Release. Begründete Ausnahmen mit Ablaufdatum stehen in [`schwachstellen-ausnahmen.toml`](.github/skripte/schwachstellen-ausnahmen.toml). Die jüngste veröffentlichte Fassung und der Stand von `main` werden jede Woche erneut geprüft; Funde dieser Stufen stehen dann in einem öffentlichen Issue.
+Dependabot schlägt neue Fassungen der Abhängigkeiten vor. Vor jedem Release gleicht der Workflow „Veröffentlichen“ die eigenen und die mitgenutzten Images (PostgreSQL, Gotenberg, Caddy) mit einer Schwachstellen-Datenbank ab:
+
+- **Eigene Images:** Eine bekannte Schwachstelle der Stufe „hoch“ oder „kritisch“, für die es eine korrigierte Fassung gibt, verhindert das Release.
+- **Mitgenutzte Images:** Sie verhindert das Release, sobald der Hersteller das Image neu gebaut hat. Vorher können wir sie dort nicht beheben; eine veröffentlichte Fassung kann deshalb bekannte Schwachstellen in diesen Images enthalten.
+
+Begründete Ausnahmen mit Ablaufdatum stehen in [`schwachstellen-ausnahmen.toml`](.github/skripte/schwachstellen-ausnahmen.toml). Die jüngste veröffentlichte Fassung und der Stand von `main` werden jede Woche erneut geprüft. Ein öffentliches Issue nennt dann, was ein Release verhindern würde, und je mitgenutztem Image die Zahl der übrigen Funde.
 
 ## Geltungsbereich
 
