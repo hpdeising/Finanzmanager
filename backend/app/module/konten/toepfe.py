@@ -32,6 +32,7 @@ from app.module.konten.db import (
 from app.module.konten.fehler import EingabeUngueltigError, NichtMoeglichError, UnbekanntError
 from app.module.konten.kategorien import sperre_eigene_konten
 from app.module.konten.konten import (
+    OHNE_KONTOSTAND,
     OHNE_TOEPFE,
     Kontoangaben,
     eigenes_konto,
@@ -164,10 +165,17 @@ def verteile(
         EingabeUngueltigError: wenn ein Betrag nicht zur Währung passt.
     """
     gruppe = _gruppe(session, person, konto_id)
+    trage_staende_ein(session, gruppe, staende)
+    ziehe_anfang_nach(session, gruppe.konto)
+
+
+def trage_staende_ein(
+    session: Session, gruppe: Gruppe, staende: Mapping[uuid.UUID, Decimal | None]
+) -> None:
+    """Wie ``verteile`` für ein schon geprüftes Konto; danach ist ``ziehe_anfang_nach`` nötig."""
     tag = letzter_umsatztag(session, gruppe)
     if gruppe.konto.bekannt_am is None or tag is None:
-        msg = "Der Kontostand der Bank ist nicht bekannt. Trage ihn zuerst am Konto ein."
-        raise NichtMoeglichError(msg)
+        raise NichtMoeglichError(OHNE_KONTOSTAND)
     toepfe = {t.id: t for t in gruppe.toepfe}
     am_tag: dict[uuid.UUID, Decimal] = defaultdict(lambda: NULL)
     for topf_id, betrag in session.execute(
@@ -188,7 +196,6 @@ def verteile(
             geprueft_betrag(stand, topf.waehrung)
             fixpunkt = Fixpunkt(tag - timedelta(days=1), stand - am_tag[topf_id])
         setze_fixpunkt(session, topf, fixpunkt)
-    ziehe_anfang_nach(session, gruppe.konto)
 
 
 # --- Aufteilen ----------------------------------------------------------------------------------

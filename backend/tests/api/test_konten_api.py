@@ -181,6 +181,7 @@ def test_konto_anlegen_und_lesen(umgebung: Umgebung, client: TestClient) -> None
             "hauptkonto_id": None,
             "topf": False,
             "stand_mit_toepfen": None,
+            "stand_unklar": False,
             "summe": None,
             "stand_fehlt": False,
             "umschichtungen": [],

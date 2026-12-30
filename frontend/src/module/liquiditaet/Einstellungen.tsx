@@ -84,7 +84,7 @@ function Formular({ e, fertig }: { e: Einstellung; fertig: () => void }) {
                 <Haken
                   key={b.kennung}
                   id={`g-${b.kennung}`}
-                  label={`${b.bezeichnung}, ${b.betrag === null ? "Wechselkurs fehlt" : `heute ${formatiereBetrag(b.betrag)}`}`}
+                  label={`${b.bezeichnung}, ${b.unklar ? "Stand unklar" : b.betrag === null ? "Wechselkurs fehlt" : `heute ${formatiereBetrag(b.betrag)}`}`}
                   wert={bestaende.includes(b.kennung)}
                   setWert={(x) => setBestaende(mit(bestaende, b.kennung, x))}
                 />

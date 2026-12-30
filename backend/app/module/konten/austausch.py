@@ -85,6 +85,7 @@ def geldbestaende(blick: Blick, stichtag: date) -> tuple[Geldbestand, ...]:
             str(k.id),
             _bezeichnung(k, konten.get(k.hauptkonto_id) if k.topf and k.hauptkonto_id else None),
             k.stand_in_euro,
+            unklar=k.stand_unklar,
         )
         for k in konten.values()
         if k.geschlossen_am is None

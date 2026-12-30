@@ -58,6 +58,9 @@ export const umsatzzahl = (anzahl: number) =>
 /** Statt eines Betrags an einem Konto, das bisher nur als Gegenseite vorkommt (E-80). */
 export const STAND_FEHLT = "Stand noch nicht bekannt";
 
+/** Statt eines Betrags an einem Topf, dem Entnahmen fehlen (E-78). */
+export const STAND_UNKLAR = "Stand unklar";
+
 export const NICHT_ZUGEORDNET = "Noch nicht zugeordnet";
 
 /** Einordnung ohne Kategorie (Fachkonzept Kap. 5.10): Name und Wert in einer Auswahl. */

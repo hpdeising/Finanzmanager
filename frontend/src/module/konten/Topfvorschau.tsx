@@ -10,7 +10,16 @@ import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Auswahl, Haken, Knopf, Textfeld } from "../../kern/formular";
 import { formatiereBetrag } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import type { Entscheidung, KontoVorschau, Kontoplan, Topfziel, TopfVorschau } from "./auszug";
+import {
+  alsTopfziel,
+  topfschluessel,
+  type Entscheidung,
+  type Entscheidungen,
+  type KontoVorschau,
+  type Kontoplan,
+  type Topfziel,
+  type TopfVorschau,
+} from "./auszug";
 import {
   kontoname,
   NICHT_ZUGEORDNET,
@@ -18,6 +27,7 @@ import {
   umsatzzahl,
   type Konto,
 } from "./texte";
+import { fehltEntnahme, Standformular, Topfbetrag, Topfhinweis, Umsatzsumme } from "./Topfstaende";
 
 const NEU = "neu";
 const AUSLASSEN = "auslassen";
@@ -90,6 +100,61 @@ function zeichen(t: TopfVorschau, alle: TopfVorschau[]): string | null {
     return `Zusammen mit „${alle.find((a) => a.nummer === t.mit)?.name ?? ""}“`;
   }
   return null;
+}
+
+type Topfstaende = Entscheidungen["topfstaende"];
+
+/** Stände angeben, die mit dem Einlesen gespeichert werden. */
+function Standknopf({
+  k,
+  p,
+  staende,
+  setStaende,
+}: {
+  k: KontoVorschau;
+  p: Kontoplan;
+  staende: Topfstaende;
+  setStaende: (neu: Topfstaende) => void;
+}) {
+  const toepfe = new Map(
+    p.toepfe.filter((t) => t.stand !== null).map((t) => [topfschluessel(t), t]),
+  );
+  return (
+    <Dialogknopf text={`Stände angeben: ${k.name}`} titel="Stände angeben" kurz="Stände angeben">
+      {(schliessen) => (
+        <Standformular
+          id={`v-${k.nummer}`}
+          felder={[...toepfe].map(([schluessel, t]) => ({
+            id: schluessel,
+            name: t.name,
+            stand: t.stand!,
+            unklar: t.stand_unklar,
+            ohneAngabe: t.ohne_angabe,
+          }))}
+          gesamt={p.nachher.stand_heute}
+          waehrung={k.waehrung}
+          einleitung={
+            <>
+              Wie viel liegt in jedem Topf, wenn alle Umsätze der Datei eingelesen sind? Gespeichert
+              wird es erst mit „Einlesen“. Der Rest bleibt „{NICHT_ZUGEORDNET}“.
+            </>
+          }
+          knopf="Übernehmen"
+          ueberschrift={false}
+          sende={(angaben) => {
+            const neu = new Map(staende);
+            for (const { topf, stand } of angaben) {
+              if (stand === null) neu.delete(topf);
+              else neu.set(topf, { ...alsTopfziel(toepfe.get(topf)!), stand });
+            }
+            schliessen();
+            setStaende(neu);
+            return Promise.resolve(null);
+          }}
+        />
+      )}
+    </Dialogknopf>
+  );
 }
 
 /** So viele offene Zeilen stehen auf einmal da. */
@@ -242,6 +307,8 @@ export function Topfvorschau({
   entscheide,
   zugeordnet,
   ordneZu,
+  staende,
+  setStaende,
   gesperrt,
 }: {
   k: KontoVorschau;
@@ -250,47 +317,71 @@ export function Topfvorschau({
   entscheide: (nummer: number, neu: Entscheidung) => void;
   zugeordnet: ReadonlyMap<number, Topfziel>;
   ordneZu: (zeilen: number[], ziel: Topfziel | null) => void;
+  staende: Topfstaende;
+  setStaende: (neu: Topfstaende) => void;
   gesperrt: boolean;
 }) {
   const betrag = (text: string) => formatiereBetrag(text, k.waehrung);
+  const knopf = !gesperrt && (
+    <Standknopf k={k} p={p} staende={staende} setStaende={setStaende} />
+  );
   const vorhandene =
     k.konto_id === null
       ? []
       : toepfeVon(konten, k.konto_id).filter((t) => t.geschlossen_am === null);
   return (
     <div className="kern-stack">
+      <Topfhinweis
+        rest={p.nicht_zugeordnet}
+        waehrung={k.waehrung}
+        standBekannt={p.stand_bekannt}
+      >
+        {knopf}
+      </Topfhinweis>
       <ul className="fm-eintraege fm-eintraege--eng" aria-label={`Töpfe in ${k.name}`}>
         {p.toepfe.map((t) => {
           const hinweis = zeichen(t, p.toepfe);
           return (
-            <li className="fm-umsatz" key={t.nummer ?? t.topf_id}>
-              <div className="fm-neben fm-neben--eng">
-                <span className="fm-umbruch">{t.name}</span>
-                {hinweis && <span className="fm-etikett fm-etikett--umbruch">{hinweis}</span>}
-                {t.nummer !== null && !gesperrt && (
-                  <Dialogknopf
-                    text={`Ändern: ${t.name}`}
-                    titel={`Topf „${t.in_datei}“`}
-                    kurz="Ändern"
-                    klein
-                  >
-                    {(schliessen) => (
-                      <Topfwahl
-                        t={t}
-                        andere={p.toepfe.filter(
-                          (a) => a.nummer !== null && a.nummer !== t.nummer && a.wahl === "neu",
-                        )}
-                        vorhandene={vorhandene}
-                        fertig={(neu) => {
-                          schliessen();
-                          entscheide(t.nummer!, neu);
-                        }}
-                      />
+            <li key={t.nummer ?? t.topf_id}>
+              <div className="fm-stapel-eng">
+                <div className="fm-umsatz">
+                  <div className="fm-neben fm-neben--eng">
+                    <span className="fm-umbruch">{t.name}</span>
+                    {hinweis && <span className="fm-etikett fm-etikett--umbruch">{hinweis}</span>}
+                    {t.ohne_angabe !== null && (
+                      <span className="fm-etikett">Von dir angegeben</span>
                     )}
-                  </Dialogknopf>
+                    {t.nummer !== null && !gesperrt && (
+                      <Dialogknopf
+                        text={`Ändern: ${t.name}`}
+                        titel={`Topf „${t.in_datei}“`}
+                        kurz="Ändern"
+                        klein
+                      >
+                        {(schliessen) => (
+                          <Topfwahl
+                            t={t}
+                            andere={p.toepfe.filter(
+                              (a) => a.nummer !== null && a.nummer !== t.nummer && a.wahl === "neu",
+                            )}
+                            vorhandene={vorhandene}
+                            fertig={(neu) => {
+                              schliessen();
+                              entscheide(t.nummer!, neu);
+                            }}
+                          />
+                        )}
+                      </Dialogknopf>
+                    )}
+                  </div>
+                  {t.stand !== null && (
+                    <Topfbetrag stand={t.stand} unklar={t.stand_unklar} waehrung={k.waehrung} />
+                  )}
+                </div>
+                {t.stand !== null && t.stand_unklar && (
+                  <Umsatzsumme stand={t.stand} waehrung={k.waehrung} />
                 )}
               </div>
-              <span className="fm-betrag">{t.stand === null ? "" : betrag(t.stand)}</span>
             </li>
           );
         })}
@@ -303,6 +394,10 @@ export function Topfvorschau({
           <span className="fm-betrag">{betrag(p.nachher.stand_heute)}</span>
         </li>
       </ul>
+      {/* Über dem Hinweis steht der Knopf nur, solange etwas fehlt; ändern geht auch danach. */}
+      {knopf && !fehltEntnahme(p.nicht_zugeordnet) && p.toepfe.some((t) => t.ohne_angabe !== null) && (
+        <div className="fm-aktionen">{knopf}</div>
+      )}
       <Offene k={k} p={p} zugeordnet={zugeordnet} ordneZu={ordneZu} gesperrt={gesperrt} />
     </div>
   );
