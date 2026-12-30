@@ -10,13 +10,14 @@ import { Absenden, Auswahl, Frage, Haken, Textfeld } from "../../kern/formular";
 import { formatiereBetrag, ohneVorzeichen } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { EURO, WAEHRUNGSWAHL } from "../../kern/waehrungen";
-import type {
-  Entscheidung,
-  Entscheidungen,
-  KontoVorschau,
-  Kontoplan,
-  Topfziel,
-  Vorschau,
+import {
+  ungeklaert,
+  type Entscheidung,
+  type Entscheidungen,
+  type KontoVorschau,
+  type Kontoplan,
+  type Topfziel,
+  type Vorschau,
 } from "./auszug";
 import { Fondsstand } from "./Fondsstand";
 import { beschreibbar, kontoname, kontotitel, umsatzzahl, type Konto } from "./texte";
@@ -107,6 +108,52 @@ function Kontowahl({
       )}
       <Absenden>Übernehmen</Absenden>
     </form>
+  );
+}
+
+/** Ob das Konto der Datei eines ist, das die Person schon angelegt hat. */
+function Bankfrage({
+  k,
+  konten,
+  entscheide,
+  gesperrt,
+}: {
+  k: KontoVorschau;
+  konten: Konto[];
+  entscheide: (entscheidung: Entscheidung) => void;
+  gesperrt: boolean;
+}) {
+  const titel = (id: string) => kontotitel(konten, id);
+  const [erstes, ...weitere] = k.gleiche_bank;
+  if (erstes === undefined) return null;
+  const eines = weitere.length === 0;
+  return (
+    <Frage
+      id={`v-dasselbe-${k.nummer}`}
+      frage={
+        eines
+          ? `Du hast schon ein Konto „${titel(erstes)}“ bei dieser Bank. Ist es dasselbe?`
+          : `Du hast schon ${k.gleiche_bank.length} passende Konten bei dieser Bank. Ist es eines davon?`
+      }
+      werte={[
+        ...k.gleiche_bank.map(
+          (id): [string, string] => [
+            id,
+            eines ? "Ja, dorthin einlesen" : `Ja, in „${titel(id)}“ einlesen`,
+          ],
+        ),
+        [NEU, "Nein, neues Konto anlegen"],
+      ]}
+      wert={ungeklaert(k) ? "" : (k.konto_id ?? NEU)}
+      setWert={(ziel) => {
+        if (gesperrt) return;
+        entscheide(
+          ziel === NEU
+            ? { wahl: "neu", konto_id: null }
+            : { wahl: "vorhanden", konto_id: ziel, name: null },
+        );
+      }}
+    />
   );
 }
 
@@ -251,7 +298,7 @@ function Planangaben({ p, waehrung }: { p: Kontoplan; waehrung: string }) {
 
 function etikett(k: KontoVorschau): string | null {
   if (k.wahl === "auslassen") return "Wird nicht eingelesen";
-  if (k.weg === "offen") return null;
+  if (k.weg === "offen" || ungeklaert(k)) return null;
   if (k.wahl === "neu") return "Neu";
   return k.weg === "vorschlag" ? "Vorschlag" : null;
 }
@@ -343,7 +390,14 @@ export function Kontovorschau({
         )}
       </div>
       {offen && wahl()}
-      {p && !offen && (
+      <Bankfrage
+        k={k}
+        konten={konten}
+        entscheide={(neu) => entscheide(k.nummer, neu)}
+        gesperrt={gesperrt}
+      />
+      {/* Ohne Antwort ist offen, für welches Konto diese Zahlen gälten. */}
+      {p && !offen && !ungeklaert(k) && (
         <>
           <Planangaben p={p} waehrung={k.waehrung} />
           {p.toepfe.length > 0 && (

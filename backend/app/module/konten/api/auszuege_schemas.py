@@ -197,6 +197,12 @@ class KontoVorschau(BaseModel):
     art: Kontotyp
     unter_nummer: int | None = Field(description="Wird Unterkonto dieses neuen Kontos.")
     unter_id: uuid.UUID | None = Field(description="Wird Unterkonto dieses Kontos.")
+    gleiche_bank: list[uuid.UUID] = Field(
+        description=(
+            "Eigene Konten derselben Bank, Art und Währung, die es sein können. Mit ``weg`` ``neu``"
+            " fehlt die Antwort noch, und die Datei lässt sich nicht einlesen (Kap. 8)."
+        )
+    )
     zeilen: int
     plan: KontoplanAusgabe | None = Field(description="Fehlt bei einem ausgelassenen Konto.")
 

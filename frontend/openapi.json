@@ -11035,6 +11035,15 @@
           "art": {
             "$ref": "#/components/schemas/Kontotyp"
           },
+          "gleiche_bank": {
+            "description": "Eigene Konten derselben Bank, Art und Währung, die es sein können. Mit ``weg`` ``neu`` fehlt die Antwort noch, und die Datei lässt sich nicht einlesen (Kap. 8).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Gleiche Bank",
+            "type": "array"
+          },
           "in_datei": {
             "anyOf": [
               {
@@ -11136,6 +11145,7 @@
           "art",
           "unter_nummer",
           "unter_id",
+          "gleiche_bank",
           "zeilen",
           "plan"
         ],

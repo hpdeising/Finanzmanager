@@ -20,6 +20,8 @@ class Kontokennung:
     vorlage: str | None = None
     produkt: str | None = None
     topf: str | None = field(default=None, repr=False)
+    bank: str | None = field(default=None, repr=False, compare=False)
+    """Name der Bank laut Datei; er gehört nicht zu dem, woran ein Konto wiedererkannt wird."""
 
     @property
     def ohne_topf(self) -> "Kontokennung":

@@ -110,6 +110,18 @@ export const ZU_WECHSELKURSEN = "#/konten/wechselkurse";
 export const beschreibbar = (konten: Konto[]) =>
   konten.filter((k) => k.eigen && k.geschlossen_am === null);
 
+/**
+ * Geschlossene Konten, die in der Kontenliste am Ende stehen (Fachkonzept Kap. 5.10). Ein
+ * geschlossenes Konto mit einem offenen Unterkonto bleibt oben, sonst fehlte dieses dort.
+ */
+export const abgelegte = (konten: Konto[]) =>
+  konten.filter(
+    (k) =>
+      !k.topf &&
+      k.geschlossen_am !== null &&
+      !konten.some((u) => !u.topf && u.hauptkonto_id === k.id && u.geschlossen_am === null),
+  );
+
 /** Konten, unter denen dieses stehen kann: eigene, offene, die selbst oben stehen. */
 export function hauptkonten(konten: Konto[], konto: Konto | null): Konto[] {
   const hatUnterkonten = konten.some((k) => !k.topf && k.hauptkonto_id === konto?.id);

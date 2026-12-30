@@ -11,6 +11,7 @@ import {
   esFehlt,
   mitEntscheidung,
   ohneTopfstaende,
+  ungeklaert,
   type Entscheidung,
   type Entscheidungen,
   type Topfziel,
@@ -110,7 +111,7 @@ const zahl = (n: number, eins: string, viele: string) => (n === 1 ? eins : `${n}
 /** "Dabei entstehen 2 Konten und 3 Töpfe." */
 function neues(v: Vorschau, { gegenseiten }: Entscheidungen): string | null {
   const konten =
-    v.konten.filter((k) => k.wahl === "neu" && k.weg !== "offen").length +
+    v.konten.filter((k) => k.wahl === "neu" && k.weg !== "offen" && !ungeklaert(k)).length +
     [...gegenseiten.values()].filter((a) => a.neu).length;
   const toepfe = v.konten
     .flatMap((k) => k.plan?.toepfe ?? [])

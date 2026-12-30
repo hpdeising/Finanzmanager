@@ -57,6 +57,7 @@ const KONTO = {
   art: "giro",
   unter_nummer: null,
   unter_id: null,
+  gleiche_bank: [] as string[],
   zeilen: 3,
   plan: PLAN as object | null,
 };
@@ -414,6 +415,155 @@ describe("Kontoauszug", () => {
     await waitFor(async () =>
       expect((await letzte(attrappe)).zeilen).toEqual([{ zeile: 5, topf_id: TOPF.id }]),
     );
+  });
+
+  describe("bei einem Konto derselben Bank", () => {
+    const REISE = { ...GIRO, id: FREMD.id, name: "Reisekasse" };
+    const mitBank = (gleiche_bank: string[], angaben: object = NEUES) => ({
+      ...VORSCHAU,
+      konten: [{ ...KONTO, ...NEUES, name: "Revolut Giro", gleiche_bank, ...angaben }],
+    });
+
+    it("fragt, ob es dasselbe ist, und liest ohne Antwort nicht ein", async () => {
+      const antworten = [
+        mitBank([GIRO.id]),
+        mitBank([GIRO.id], { weg: "person", wahl: "vorhanden", konto_id: GIRO.id, name: "Alltag" }),
+      ];
+      const attrappe = bereite({
+        toJSON: () => (antworten.length > 1 ? antworten.shift() : antworten[0]),
+      });
+      const { container } = render(<Kontoauszug />);
+      const formular = await zurVorschau();
+      const frage = "Du hast schon ein Konto „Alltag“ bei dieser Bank. Ist es dasselbe?";
+      expect(screen.getByRole("group", { name: frage })).toBeTruthy();
+      const ja = () => screen.getByLabelText<HTMLInputElement>("Ja, dorthin einlesen");
+      const nein = screen.getByLabelText<HTMLInputElement>("Nein, neues Konto anlegen");
+      expect([ja().checked, nein.checked]).toEqual([false, false]);
+      expect(screen.queryByText("Neu")).toBeNull();
+      expect(screen.queryByText(/^Dabei entsteht/)).toBeNull();
+      expect(screen.queryByText("Stand heute")).toBeNull();
+      expect(await barrieren(container)).toEqual([]);
+      fireEvent.submit(formular);
+      expect(
+        await screen.findByText("Beantworte zuerst, ob du das Konto schon hast."),
+      ).toBeTruthy();
+      expect(await koerper(attrappe, AUSZUEGE)).toHaveLength(0);
+      fireEvent.click(ja());
+      await waitFor(async () =>
+        expect((await letzte(attrappe)).entscheidungen).toEqual([
+          { nummer: 1, wahl: "vorhanden", konto_id: GIRO.id, name: null },
+        ]),
+      );
+      // Die Frage bleibt mit ihrer Antwort stehen und lässt sich noch ändern.
+      await waitFor(() => expect(ja().checked).toBe(true));
+      fireEvent.submit(screen.getByRole("form", { name: "Vorschau" }));
+      expect(await screen.findByText(/^Der Auszug ist eingelesen/)).toBeTruthy();
+    });
+
+    it("lässt bei mehreren wählen oder ein neues anlegen", async () => {
+      const attrappe = bereite(mitBank([GIRO.id, REISE.id]), "camt053", { [LISTE]: [GIRO, REISE] });
+      render(<Kontoauszug />);
+      await zurVorschau();
+      const frage = screen.getByRole("group", {
+        name: "Du hast schon 2 passende Konten bei dieser Bank. Ist es eines davon?",
+      });
+      const wahl = within(frage).getAllByRole("radio");
+      expect(wahl.map((r) => r.closest("div")!.textContent)).toEqual([
+        "Ja, in „Alltag“ einlesen",
+        "Ja, in „Reisekasse“ einlesen",
+        "Nein, neues Konto anlegen",
+      ]);
+      fireEvent.click(wahl[1]!);
+      await waitFor(async () =>
+        expect((await letzte(attrappe)).entscheidungen).toMatchObject([{ konto_id: REISE.id }]),
+      );
+      fireEvent.click(await screen.findByLabelText("Nein, neues Konto anlegen"));
+      await waitFor(async () =>
+        expect((await letzte(attrappe)).entscheidungen).toMatchObject([
+          { wahl: "neu", konto_id: null },
+        ]),
+      );
+    });
+
+    /** Das erste Konto kann es schon geben, dem zweiten fehlen in den Töpfen Entnahmen. */
+    const mitToepfen = (beantwortet: boolean, angegeben: boolean) => {
+      const antwort = { weg: "person", wahl: "vorhanden", konto_id: GIRO.id, name: "Alltag" };
+      const [erstes] = mitBank([GIRO.id], beantwortet ? antwort : NEUES).konten;
+      const toepfe = TOEPFE.map((t) => ({
+        ...t,
+        stand: angegeben ? "20.00" : "250.00",
+        stand_unklar: !angegeben,
+        ohne_angabe: angegeben ? "250.00" : null,
+      }));
+      const plan = {
+        ...PLAN,
+        nachher: { ...PLAN.nachher, stand_heute: "40.00" },
+        toepfe,
+        nicht_zugeordnet: angegeben ? "0.00" : "-460.00",
+      };
+      const zweites = { ...KONTO, ...NEUES, nummer: 2, name: "Revolut Erspartes", art: "sparen", plan };
+      return { ...VORSCHAU, format: "revolut", konten: [erstes, zweites] };
+    };
+    const gibStaendeAn = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Stände angeben: Revolut Erspartes" }));
+      const formular = screen.getByRole("form", { name: "Stände angeben" });
+      for (const name of [/^Urlaub in Euro/, /^Uralub in Euro/]) {
+        fireEvent.change(within(formular).getByLabelText(name), { target: { value: "20" } });
+      }
+      fireEvent.submit(formular);
+    };
+    const sagJa = () => fireEvent.click(screen.getByLabelText("Ja, dorthin einlesen"));
+
+    it.each(["Stände zuerst", "Antwort zuerst"])(
+      "behält Topfstände und Antwort nebeneinander: %s",
+      async (reihenfolge) => {
+        const staendeZuerst = reihenfolge === "Stände zuerst";
+        const antworten = [
+          mitToepfen(false, false),
+          mitToepfen(!staendeZuerst, staendeZuerst),
+          mitToepfen(true, true),
+        ];
+        const attrappe = bereite(null, "revolut", {
+          [`${AUSZUEGE}/vorschau`]: {
+            toJSON: () => (antworten.length > 1 ? antworten.shift() : antworten[0]),
+          },
+        });
+        render(<Kontoauszug />);
+        await zurVorschau();
+        const [erster, zweiter] = staendeZuerst ? [gibStaendeAn, sagJa] : [sagJa, gibStaendeAn];
+        erster();
+        await waitFor(async () =>
+          expect(await koerper(attrappe, `${AUSZUEGE}/vorschau`)).toHaveLength(2),
+        );
+        if (staendeZuerst) expect(await screen.findAllByText("Von dir angegeben")).toHaveLength(2);
+        else {
+          const ja = () => screen.getByLabelText<HTMLInputElement>("Ja, dorthin einlesen");
+          await waitFor(() => expect(ja().checked).toBe(true));
+        }
+        zweiter();
+        const beides = {
+          entscheidungen: [{ nummer: 1, wahl: "vorhanden", konto_id: GIRO.id, name: null }],
+          topfstaende: [
+            { topf_nummer: 3, stand: "20" },
+            { topf_nummer: 4, stand: "20" },
+          ],
+        };
+        await waitFor(async () => expect(await letzte(attrappe)).toMatchObject(beides));
+        expect(await screen.findAllByText("Von dir angegeben")).toHaveLength(2);
+        fireEvent.submit(screen.getByRole("form", { name: "Vorschau" }));
+        expect(await screen.findByText(/^Der Auszug ist eingelesen/)).toBeTruthy();
+        expect((await koerper(attrappe, AUSZUEGE)).at(-1)).toMatchObject(beides);
+      },
+    );
+
+    it("fragt ohne passendes Konto nicht", async () => {
+      bereite(mitBank([]));
+      render(<Kontoauszug />);
+      await zurVorschau();
+      expect(screen.queryByText(/bei dieser Bank/)).toBeNull();
+      expect(screen.getByText("Neu")).toBeTruthy();
+      expect(screen.getByText("Dabei entsteht ein Konto.")).toBeTruthy();
+    });
   });
 
   it("nimmt Stände unvollständiger Töpfe in der Vorschau an und schickt sie beim Einlesen mit", async () => {

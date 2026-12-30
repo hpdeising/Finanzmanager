@@ -96,7 +96,8 @@ def _konto(auszug: Element) -> Kontokennung:
     kennung = _pfad(auszug, "Acct", "Id")
     iban = iban_normiert(_text(_pfad(kennung, "IBAN")))
     nummer = " ".join(_text(_pfad(kennung, "Othr", "Id")).split()) or None
-    return Kontokennung(iban=iban, nummer=None if iban else nummer)
+    bank = _text(_pfad(auszug, "Acct", "Svcr", "FinInstnId", "Nm")).strip() or None
+    return Kontokennung(iban=iban, nummer=None if iban else nummer, bank=bank)
 
 
 def _auszuege(daten: bytes) -> list[Element]:

@@ -122,6 +122,12 @@ def _pruefe_antworten(auszug: Auszug, plan: Plan) -> None:
     if any(k.weg is Weg.OFFEN for k in plan.erkennung.konten):
         msg = "Die Datei nennt kein Konto. Wähle, in welches Konto du sie einlesen willst."
         raise EingabeUngueltigError(msg)
+    if any(k.ungeklaert for k in plan.erkennung.konten):
+        msg = (
+            "Du hast schon ein Konto bei dieser Bank. Beantworte in der Vorschau, ob es dasselbe"
+            " ist."
+        )
+        raise EingabeUngueltigError(msg)
     tag = offene_frage(plan)
     if tag is not None:
         raise EingabeUngueltigError(frage_enthalten(tag))

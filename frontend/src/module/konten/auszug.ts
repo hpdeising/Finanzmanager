@@ -58,9 +58,15 @@ export const alsAnfrage = (e: Entscheidungen) => ({
   nochmal: e.nochmal,
 });
 
+/** Ob noch offen ist, ob dieses Konto eines der vorhandenen ist. */
+export const ungeklaert = (k: KontoVorschau) => k.weg === "neu" && k.gleiche_bank.length > 0;
+
 /** Was beim Einlesen noch fehlt, als Satz; `null`, wenn nichts fehlt. */
 export function esFehlt(v: Vorschau, e: Entscheidungen): string | null {
   if (v.konten.some((k) => k.weg === "offen")) return "Wähle zuerst das Konto für diese Datei.";
+  if (v.konten.some(ungeklaert)) {
+    return "Beantworte zuerst, ob du das Konto schon hast.";
+  }
   if (v.konten.some((k) => k.plan?.frage?.antwort === "offen")) {
     return "Beantworte zuerst die Frage zum angegebenen Kontostand.";
   }
