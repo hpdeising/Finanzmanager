@@ -83,6 +83,15 @@ const EINSTELLUNG = {
       quelle_name: "Konten",
       bezeichnung: "Alltagskonto",
       betrag: "500.00",
+      unklar: false,
+      gewaehlt: false,
+    },
+    {
+      kennung: "konten.konto:2",
+      quelle_name: "Konten",
+      bezeichnung: "Sparkonto: Topf A",
+      betrag: "300.00",
+      unklar: true,
       gewaehlt: false,
     },
   ],
@@ -250,6 +259,7 @@ describe("Vorschau", () => {
     tippe(await screen.findByLabelText("Startbestand"), "konten");
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Wähle mindestens ein Konto.")).toBeTruthy();
+    expect(screen.getByLabelText("Sparkonto: Topf A, Stand unklar")).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/^Alltagskonto, heute/));
     fireEvent.click(screen.getByLabelText("Eingänge"));
     fireEvent.click(screen.getByLabelText("Raten"));

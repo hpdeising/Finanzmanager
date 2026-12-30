@@ -40,6 +40,7 @@ const PLAN = {
   stand_weicht_ab: false,
   wiederanlagen_storniert: 0,
   toepfe: [] as object[],
+  stand_bekannt: true,
   nicht_zugeordnet: "87.50",
   offene: [] as object[],
   offene_gesamt: 0,
@@ -74,8 +75,8 @@ const mitPlan = (plan: object) => ({ ...VORSCHAU, konten: [{ ...KONTO, plan: { .
 
 /** Ein neues Girokonto und ein neues Sparkonto mit zwei Töpfen, wie aus einer Datei von Revolut. */
 const TOEPFE = [
-  { nummer: 3, in_datei: "Urlaub", weg: "neu", wahl: "neu", topf_id: null, mit: null, name: "Urlaub", stand: "30.00" },
-  { nummer: 4, in_datei: "Uralub", weg: "neu", wahl: "neu", topf_id: null, mit: null, name: "Uralub", stand: "5.00" },
+  { nummer: 3, in_datei: "Urlaub", weg: "neu", wahl: "neu", topf_id: null, mit: null, name: "Urlaub", stand: "30.00", stand_unklar: false, ohne_angabe: null },
+  { nummer: 4, in_datei: "Uralub", weg: "neu", wahl: "neu", topf_id: null, mit: null, name: "Uralub", stand: "5.00", stand_unklar: false, ohne_angabe: null },
 ];
 const NEUES = { wahl: "neu", weg: "neu", konto_id: null };
 const REVOLUT = {
@@ -314,6 +315,7 @@ describe("Kontoauszug", () => {
         profil_id: null,
         konto_id: GIRO.id,
         entscheidungen: [],
+        topfstaende: [],
         zeilen: [],
         gegenseiten: [],
         trotz_luecken: false,
@@ -391,6 +393,8 @@ describe("Kontoauszug", () => {
       mit: null,
       name: "Notgroschen",
       stand: "40.00",
+      stand_unklar: false,
+      ohne_angabe: null,
     };
     const offene = [
       { zeile: 5, tag: "2025-03-04", betrag: "-2.00", text: "Auszahlung bei Pocket", moeglich: [] },
@@ -410,6 +414,81 @@ describe("Kontoauszug", () => {
     await waitFor(async () =>
       expect((await letzte(attrappe)).zeilen).toEqual([{ zeile: 5, topf_id: TOPF.id }]),
     );
+  });
+
+  it("nimmt Stände unvollständiger Töpfe in der Vorschau an und schickt sie beim Einlesen mit", async () => {
+    const topf = (nr: number, name: string, stand: string, ohne: string | null = null) => ({
+      ...TOEPFE[0],
+      nummer: nr,
+      in_datei: name,
+      name,
+      stand,
+      stand_unklar: ohne === null,
+      ohne_angabe: ohne,
+    });
+    const mit = (toepfe: object[], rest: string) =>
+      mitPlan({
+        nachher: { ...PLAN.nachher, stand_heute: "100.00" },
+        toepfe,
+        nicht_zugeordnet: rest,
+      });
+    const antworten = [
+      mit([topf(3, "Topf A", "300.00"), topf(4, "Topf B", "200.00")], "-400.00"),
+      mit([topf(3, "Topf A", "60.00", "300.00"), topf(4, "Topf B", "40.00", "200.00")], "0.00"),
+    ];
+    const attrappe = bereite(null, "revolut", {
+      // Die erste Antwort einmal, danach immer die zweite.
+      [`${AUSZUEGE}/vorschau`]: {
+        toJSON: () => (antworten.length > 1 ? antworten.shift() : antworten[0]),
+      },
+    });
+    const { container } = render(<Kontoauszug />);
+    await zurVorschau();
+    const toepfe = screen.getByRole("list", { name: "Töpfe in Alltag" });
+    expect(toepfe.children[0]!.textContent).toBe(
+      "Topf ANeuÄndernStand unklarEingezahlt abzüglich zugeordneter Entnahmen: 300,00\u00a0€",
+    );
+    expect(screen.getByText(/Entnahmen über mindestens 400,00 € sind noch keinem Topf/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stände angeben: Alltag" }));
+    expect(await barrieren(container)).toEqual([]);
+    const formular = screen.getByRole("form", { name: "Stände angeben" });
+    const a = within(formular).getByLabelText<HTMLInputElement>(/^Topf A in Euro/);
+    expect(a.value).toBe("");
+    fireEvent.change(a, { target: { value: "60" } });
+    fireEvent.change(within(formular).getByLabelText(/^Topf B/), { target: { value: "40" } });
+    expect(within(formular).getByRole("status").textContent).toBe(
+      "Danach noch nicht zugeordnet0,00\u00a0€",
+    );
+    fireEvent.submit(formular);
+    const angaben = [
+      { topf_nummer: 3, stand: "60" },
+      { topf_nummer: 4, stand: "40" },
+    ];
+    await waitFor(async () => expect((await letzte(attrappe)).topfstaende).toEqual(angaben));
+    expect(await screen.findAllByText("Von dir angegeben")).toHaveLength(2);
+    expect(screen.queryByText(/sind noch keinem Topf/)).toBeNull();
+
+    // Eine gelöschte Angabe geht nicht mehr mit; ein Topf ohne Stand auch nicht.
+    fireEvent.click(screen.getByRole("button", { name: "Stände angeben: Alltag" }));
+    fireEvent.change(screen.getByLabelText(/^Topf B in Euro/), { target: { value: "" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Stände angeben" }));
+    await waitFor(async () =>
+      expect((await letzte(attrappe)).topfstaende).toEqual([angaben[0]]),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ändern: Topf A" }));
+    fireEvent.change(screen.getByLabelText(/^Umsätze für/), { target: { value: "auslassen" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Topf Topf A" }));
+    await waitFor(async () => expect((await letzte(attrappe)).topfstaende).toEqual([]));
+  });
+
+  it("weist nach dem Einlesen auf fehlende Entnahmen hin", async () => {
+    const konto = { ...GIRO, stand: "-400.00", stand_mit_toepfen: "100.00" };
+    const topf = { ...TOPF, stand: "500.00", stand_unklar: true };
+    bereite(VORSCHAU, "camt053", { [LISTE]: [konto, topf] });
+    render(<Kontoauszug />);
+    fireEvent.submit(await zurVorschau());
+    expect(await screen.findByText(/^Töpfe in „Alltag“: Die Bank nennt/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stände angeben: Alltag" })).toBeTruthy();
   });
 
   it("fragt nach dem Konto, wenn die Datei keines nennt", async () => {

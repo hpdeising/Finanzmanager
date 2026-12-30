@@ -156,6 +156,12 @@ def gruppe_von(session: Session, konto: Bankkonto) -> Gruppe:
     return Gruppe(konto, tuple(toepfe))
 
 
+def topf_unvollstaendig(nicht_zugeordnet: Decimal, *, angegeben: bool) -> bool:
+    """Ob dem Stand eines Topfs Entnahmen fehlen (Kap. 5.10, Nummer 8; E-78): „Noch nicht
+    zugeordnet“ ist negativ, und die Person hat für ihn keinen Stand angegeben."""
+    return nicht_zugeordnet < 0 and not angegeben
+
+
 def anfang_des_topfs(fixpunkt: Fixpunkt | None, umsaetze: Sequence[Tagesbetrag]) -> Decimal:
     """Anfangsbestand eines Topfs (Kap. 5.10, Nummern 7 und 9)."""
     ohne = [Tagesbetrag(u.tag, u.betrag) for u in umsaetze]  # nach_stand meint das ganze Konto

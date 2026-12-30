@@ -2652,6 +2652,11 @@
             "description": "Kontostand der Bank bei einem Konto mit Töpfen; ``stand`` ist dann, was zu keinem gehört.",
             "title": "Stand Mit Toepfen"
           },
+          "stand_unklar": {
+            "description": "Dem Topf fehlen Entnahmen; ``stand`` ist nur, was seine Umsätze ergeben. Summen rechnen weiter damit.",
+            "title": "Stand Unklar",
+            "type": "boolean"
+          },
           "summe": {
             "anyOf": [
               {
@@ -2714,6 +2719,7 @@
           "hauptkonto_id",
           "topf",
           "stand_mit_toepfen",
+          "stand_unklar",
           "summe",
           "stand_fehlt",
           "umschichtungen"
@@ -10110,6 +10116,11 @@
           "quelle_name": {
             "title": "Quelle Name",
             "type": "string"
+          },
+          "unklar": {
+            "description": "``betrag`` ist kein verlässlicher Stand.",
+            "title": "Unklar",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10117,6 +10128,7 @@
           "quelle_name",
           "bezeichnung",
           "betrag",
+          "unklar",
           "gewaehlt"
         ],
         "title": "GeldbestandAusgabe",
@@ -11205,6 +11217,16 @@
             "description": "Nur bei CSV oder Excel ohne Vorlage.",
             "title": "Profil Id"
           },
+          "topfstaende": {
+            "default": [],
+            "description": "Wird mit dem Einlesen gespeichert.",
+            "items": {
+              "$ref": "#/components/schemas/TopfstandZurDateiEingabe"
+            },
+            "maxItems": 1000,
+            "title": "Topfstaende",
+            "type": "array"
+          },
           "trotz_luecken": {
             "default": false,
             "description": "Auch einlesen, wenn Zeilen fehlen oder nicht lesbar sind.",
@@ -11604,6 +11626,11 @@
             ],
             "title": "Schlusssaldo Am"
           },
+          "stand_bekannt": {
+            "description": "Der Kontostand ist danach bekannt; nur dann lassen sich Töpfe angeben.",
+            "title": "Stand Bekannt",
+            "type": "boolean"
+          },
           "stand_weicht_ab": {
             "description": "Neue Umsätze eines Geldmarktfonds passen nicht zu seinem bekannten Stand (E-84).",
             "title": "Stand Weicht Ab",
@@ -11669,6 +11696,7 @@
           "stand_weicht_ab",
           "wiederanlagen_storniert",
           "toepfe",
+          "stand_bekannt",
           "nicht_zugeordnet",
           "offene",
           "offene_gesamt"
@@ -16795,6 +16823,22 @@
             "description": "Fehlt, wenn die Datei den Topf nicht nennt.",
             "title": "Nummer"
           },
+          "ohne_angabe": {
+            "anyOf": [
+              {
+                "examples": [
+                  "125.30"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stand ohne die Angabe in ``topfstaende``; null, wenn es keine gibt.",
+            "title": "Ohne Angabe"
+          },
           "stand": {
             "anyOf": [
               {
@@ -16810,6 +16854,11 @@
             ],
             "description": "Nach dem Einlesen.",
             "title": "Stand"
+          },
+          "stand_unklar": {
+            "description": "Dem Topf fehlen Entnahmen; ``stand`` ist nur, was seine Umsätze ergeben.",
+            "title": "Stand Unklar",
+            "type": "boolean"
           },
           "topf_id": {
             "anyOf": [
@@ -16846,7 +16895,9 @@
           "topf_id",
           "mit",
           "name",
-          "stand"
+          "stand",
+          "stand_unklar",
+          "ohne_angabe"
         ],
         "title": "TopfVorschau",
         "type": "object"
@@ -16951,6 +17002,50 @@
           "stand"
         ],
         "title": "TopfstandEingabe",
+        "type": "object"
+      },
+      "TopfstandZurDateiEingabe": {
+        "additionalProperties": false,
+        "description": "Stand eines Topfs nach dem letzten Umsatz, die der Datei eingeschlossen.",
+        "properties": {
+          "stand": {
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Stand",
+            "type": "string"
+          },
+          "topf_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vorhandener Topf.",
+            "title": "Topf Id"
+          },
+          "topf_nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Topf der Datei.",
+            "title": "Topf Nummer"
+          }
+        },
+        "required": [
+          "stand"
+        ],
+        "title": "TopfstandZurDateiEingabe",
         "type": "object"
       },
       "TopfvorschlagAusgabe": {

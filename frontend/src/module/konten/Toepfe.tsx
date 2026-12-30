@@ -5,11 +5,19 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { formatiereDatum } from "../../kern/datum";
+import { Dialogknopf } from "../../kern/Dialogknopf";
 import { Absenden, Haken, Textfeld } from "../../kern/formular";
-import { betragMitVorzeichen, betragZurEingabe, formatiereBetrag } from "../../kern/geld";
+import { formatiereBetrag, offenerRest } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
-import { inWaehrung } from "../../kern/waehrungen";
-import { kontoname, NICHT_ZUGEORDNET, toepfeVon, umsatzzahl, type Konto } from "./texte";
+import {
+  kontoname,
+  kontostand,
+  NICHT_ZUGEORDNET,
+  toepfeVon,
+  umsatzzahl,
+  type Konto,
+} from "./texte";
+import { Standformular, Topfhinweis, type Angaben } from "./Topfstaende";
 
 type Vorschlag = Schemas["TopfaufteilungAusgabe"];
 
@@ -97,83 +105,152 @@ function Aufteilen({
   );
 }
 
+type Verteilung = Schemas["VerteilungAusgabe"];
+
 function Verteilen({
   konto,
   toepfe,
   verteilung: v,
+  ueberschrift = true,
   fertig,
 }: {
   konto: Konto;
   toepfe: Konto[];
-  verteilung: Schemas["VerteilungAusgabe"];
+  verteilung: Verteilung;
+  ueberschrift?: boolean;
   fertig: () => void;
 }) {
   const offene = toepfe.filter((t) => v.toepfe.some((o) => o.topf_id === t.id));
-  const anfang = (t: Konto) => betragZurEingabe(t.stand, t.waehrung);
-  const [staende, setStaende] = useState<Record<string, string>>(() =>
-    Object.fromEntries(offene.map((t) => [t.id, anfang(t)])),
-  );
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, setLaeuft] = useState(false);
-  async function absenden(ereignis: FormEvent) {
-    ereignis.preventDefault();
-    const neu = [];
-    for (const t of offene) {
-      const eingabe = staende[t.id]!;
-      const schon = v.toepfe.find((o) => o.topf_id === t.id)!.angegeben;
-      if (eingabe.trim() === "") {
-        if (schon) neu.push({ topf_id: t.id, stand: null });
-        continue;
-      }
-      if (eingabe === anfang(t)) continue; // nicht angefasst
-      const stand = betragMitVorzeichen(eingabe);
-      if (stand === null) return setFehler(`Der Stand von „${kontoname(t)}“ ist ungültig.`);
-      neu.push({ topf_id: t.id, stand });
-    }
-    if (neu.length === 0) return setFehler("Ändere mindestens einen Stand.");
-    setLaeuft(true);
-    const { error } = await api.PUT("/api/konten/bankkonten/{konto_id}/verteilung", {
-      params: { path: { konto_id: konto.id } },
-      body: { toepfe: neu },
-    });
-    setLaeuft(false);
-    if (error) setFehler(fehlertext(error));
-    else fertig();
-  }
+  const andere = toepfe.filter((t) => !offene.includes(t));
   if (offene.length === 0) return null;
-  return (
-    <form className="kern-stack" onSubmit={(e) => void absenden(e)} aria-label="Stände angeben">
-      <h3 className="fm-titel-klein">Stände angeben</h3>
-      {v.tag === null ? (
+  if (v.tag === null) {
+    return (
+      <>
+        {ueberschrift && <h3 className="fm-titel-klein">Stände angeben</h3>}
         <p className="kern-body">
           Gib zuerst den Kontostand an, unter „Konto ändern“. Dann kannst du ihn auf die Töpfe
           verteilen.
         </p>
-      ) : (
+      </>
+    );
+  }
+  async function sende(neu: Angaben): Promise<string | null> {
+    const { error } = await api.PUT("/api/konten/bankkonten/{konto_id}/verteilung", {
+      params: { path: { konto_id: konto.id } },
+      body: { toepfe: neu.map((a) => ({ topf_id: a.topf, stand: a.stand })) },
+    });
+    if (error) return fehlertext(error);
+    fertig();
+    return null;
+  }
+  return (
+    <Standformular
+      id="tv"
+      felder={offene.map((t) => ({
+        id: t.id,
+        name: kontoname(t),
+        stand: t.stand,
+        unklar: t.stand_unklar,
+        // Was seine Umsätze allein ergeben: Ohne Angabe beginnt ein Topf bei null.
+        ohneAngabe: v.toepfe.some((o) => o.topf_id === t.id && o.angegeben)
+          ? offenerRest(t.stand, [t.anfangsbestand])
+          : null,
+      }))}
+      gesamt={
+        offenerRest(
+          kontostand(konto),
+          andere.map((t) => t.stand),
+        ) ?? konto.stand
+      }
+      waehrung={konto.waehrung}
+      einleitung={
         <>
-          <p className="kern-body">
-            Wie viel lag in jedem Topf nach dem letzten Umsatz vom {formatiereDatum(v.tag)}? Der Rest
-            bleibt „{NICHT_ZUGEORDNET}“, zurzeit {formatiereBetrag(konto.stand, konto.waehrung)}.
-          </p>
-          {fehler && <Meldung art="danger">{fehler}</Meldung>}
-          {offene.map((t) => (
-            <Textfeld
-              key={t.id}
-              id={`tv-${t.id}`}
-              label={`${kontoname(t)} in ${inWaehrung(t.waehrung)}`}
-              betrag
-              optional
-              wert={staende[t.id]!}
-              setWert={(wert) => setStaende((alt) => ({ ...alt, [t.id]: wert }))}
-            />
-          ))}
-          <p className="fm-klein fm-leise">
-            Leer heißt: Der Topf enthält nur, was seine Umsätze ergeben.
-          </p>
-          <Absenden laeuft={laeuft}>Stände speichern</Absenden>
+          Wie viel lag in jedem Topf nach dem letzten Umsatz vom {formatiereDatum(v.tag)}? Der Rest
+          bleibt „{NICHT_ZUGEORDNET}“.
         </>
-      )}
-    </form>
+      }
+      knopf="Stände speichern"
+      ueberschrift={ueberschrift}
+      sende={sende}
+    />
+  );
+}
+
+/** Nur das Formular „Stände angeben“, für den Hinweis über unvollständigen Töpfen. */
+export function Topfverteilung({
+  konto,
+  konten,
+  fertig,
+}: {
+  konto: Konto;
+  konten: Konto[];
+  fertig: () => void;
+}) {
+  const [verteilung, setVerteilung] = useState<Verteilung | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const kontoId = konto.id;
+  useEffect(() => {
+    void api
+      .GET("/api/konten/bankkonten/{konto_id}/verteilung", {
+        params: { path: { konto_id: kontoId } },
+      })
+      .then(({ data, error }) => {
+        if (data) setVerteilung(data);
+        else setFehler(fehlertext(error));
+      });
+  }, [kontoId]);
+  if (fehler) return <Meldung art="danger">{fehler}</Meldung>;
+  if (verteilung === null) return <p className="kern-body">Lädt …</p>;
+  return (
+    <Verteilen
+      konto={konto}
+      toepfe={toepfeVon(konten, konto.id)}
+      verteilung={verteilung}
+      ueberschrift={false}
+      fertig={fertig}
+    />
+  );
+}
+
+/** Hinweis über den Töpfen eines Kontos mit dem Knopf zum Formular. */
+export function HinweisZuToepfen({
+  konto,
+  konten,
+  geaendert,
+  mitNamen = false,
+}: {
+  konto: Konto;
+  konten: Konto[];
+  geaendert: () => void;
+  /** Wo das Konto nicht darüber steht. */
+  mitNamen?: boolean;
+}) {
+  if (toepfeVon(konten, konto.id).length === 0) return null;
+  return (
+    <Topfhinweis
+      name={mitNamen ? kontoname(konto) : null}
+      rest={konto.stand}
+      waehrung={konto.waehrung}
+      standBekannt={konto.bekannter_stand !== null}
+      aenderbar={konto.eigen && konto.geschlossen_am === null}
+    >
+      <Dialogknopf
+        text={`Stände angeben: ${kontoname(konto)}`}
+        titel="Stände angeben"
+        kurz="Stände angeben"
+      >
+        {(schliessen) => (
+          <Topfverteilung
+            konto={konto}
+            konten={konten}
+            fertig={() => {
+              schliessen();
+              geaendert();
+            }}
+          />
+        )}
+      </Dialogknopf>
+    </Topfhinweis>
   );
 }
 
@@ -218,7 +295,7 @@ export function Toepfe({
   fertig: () => void;
 }) {
   const [vorschlag, setVorschlag] = useState<Vorschlag | null>(null);
-  const [verteilung, setVerteilung] = useState<Schemas["VerteilungAusgabe"] | null>(null);
+  const [verteilung, setVerteilung] = useState<Verteilung | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const kontoId = konto.id;
   const lade = useCallback(async () => {

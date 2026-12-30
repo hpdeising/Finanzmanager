@@ -161,6 +161,7 @@ def zeige_einstellung(blick: BlickAbh, antwort: Response) -> EinstellungAusgabe:
                 quelle_name=b.quelle_name,
                 bezeichnung=b.bezeichnung,
                 betrag=b.betrag,
+                unklar=b.unklar,
                 gewaehlt=b.kennung in einstellung.geldbestaende,
             )
             for b in geldbestaende(blick, heute())

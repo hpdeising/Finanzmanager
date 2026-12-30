@@ -10,7 +10,14 @@ import { Absenden, Auswahl, Frage, Haken, Textfeld } from "../../kern/formular";
 import { formatiereBetrag, ohneVorzeichen } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { EURO, WAEHRUNGSWAHL } from "../../kern/waehrungen";
-import type { Entscheidung, KontoVorschau, Kontoplan, Topfziel, Vorschau } from "./auszug";
+import type {
+  Entscheidung,
+  Entscheidungen,
+  KontoVorschau,
+  Kontoplan,
+  Topfziel,
+  Vorschau,
+} from "./auszug";
 import { Fondsstand } from "./Fondsstand";
 import { beschreibbar, kontoname, kontotitel, umsatzzahl, type Konto } from "./texte";
 import { Topfvorschau } from "./Topfvorschau";
@@ -266,6 +273,8 @@ export function Kontovorschau({
   entscheide,
   zugeordnet,
   ordneZu,
+  topfstaende,
+  setTopfstaende,
   gesperrt,
 }: {
   k: KontoVorschau;
@@ -276,6 +285,8 @@ export function Kontovorschau({
   entscheide: (nummer: number, neu: Entscheidung) => void;
   zugeordnet: ReadonlyMap<number, Topfziel>;
   ordneZu: (zeilen: number[], ziel: Topfziel | null) => void;
+  topfstaende: Entscheidungen["topfstaende"];
+  setTopfstaende: (neu: Entscheidungen["topfstaende"]) => void;
   gesperrt: boolean;
 }) {
   const p = k.plan;
@@ -343,6 +354,8 @@ export function Kontovorschau({
               entscheide={entscheide}
               zugeordnet={zugeordnet}
               ordneZu={ordneZu}
+              staende={topfstaende}
+              setStaende={setTopfstaende}
               gesperrt={gesperrt}
             />
           )}

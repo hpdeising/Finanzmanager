@@ -47,7 +47,13 @@ from app.module.konten.fehler import (
     UnbekanntError,
 )
 from app.module.konten.kategorien import lege_grundausstattung_an, sperre_eigene_konten
-from app.module.konten.stand import Fixpunkt, gruppe_von, setze_fixpunkt, ziehe_anfang_nach
+from app.module.konten.stand import (
+    Fixpunkt,
+    gruppe_von,
+    setze_fixpunkt,
+    topf_unvollstaendig,
+    ziehe_anfang_nach,
+)
 
 _IBAN: Final = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")
 
@@ -204,6 +210,9 @@ class Kontodaten:
     stand_mit_toepfen: Decimal | None = None
     """Kontostand der Bank bei einem Konto mit Töpfen; ``stand`` ist dann „noch nicht
     zugeordnet“."""
+    stand_unklar: bool = False
+    """Dem Topf fehlen Entnahmen, deren Topf die Bank nicht nennt; ``stand`` ist dann nur, was
+    seine Umsätze ergeben (Kap. 5.10, Nummer 8)."""
     summe: Gruppensumme | None = None
     """Nur an einem Konto, unter dem andere stehen."""
     stand_fehlt: bool = False
@@ -328,6 +337,7 @@ def lege_bankkonto_an(
     return konto.id
 
 
+OHNE_KONTOSTAND: Final = "Der Kontostand der Bank ist nicht bekannt. Trage ihn zuerst am Konto ein."
 OHNE_TOEPFE: Final = (Kontotyp.KREDITKARTE.value, Kontotyp.GELDMARKTFONDS.value)
 
 
@@ -651,8 +661,18 @@ def _mit_summen(konten: Sequence[Kontodaten]) -> list[Kontodaten]:
     def alle(konto: Kontodaten) -> list[Kontodaten]:
         return [konto, *(d for k in darunter.get(konto.id, ()) for d in alle(k))]
 
+    reste = {k.id: k.stand for k in konten}
     ergebnis: list[Kontodaten] = []
     for konto in konten:
+        if konto.topf:
+            rest = None if konto.hauptkonto_id is None else reste.get(konto.hauptkonto_id)
+            unklar = (
+                rest is not None
+                and konto.geschlossen_am is None
+                and topf_unvollstaendig(rest, angegeben=konto.bekannt_am is not None)
+            )
+            ergebnis.append(replace(konto, stand_unklar=unklar))
+            continue
         kinder = darunter.get(konto.id, [])
         if not kinder:
             ergebnis.append(konto)

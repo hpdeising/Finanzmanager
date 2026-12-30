@@ -119,6 +119,11 @@ def _auszug(blick: Blick, eingabe: KontoauszugEingabe) -> Auszug:
         zeilen_in={
             z.zeile: z.topf_id if z.topf_nummer is None else z.topf_nummer for z in eingabe.zeilen
         },
+        topfstaende={
+            ziel: t.stand
+            for t in eingabe.topfstaende
+            if (ziel := t.topf_id if t.topf_nummer is None else t.topf_nummer) is not None
+        },
         gegenseiten=tuple(g.als_wahl() for g in eingabe.gegenseiten),
         trotz_luecken=eingabe.trotz_luecken,
         nochmal=eingabe.nochmal,
@@ -215,6 +220,7 @@ def _kontoplan(plan: Plan, auszug: Auszug, konto: Kontoplan) -> KontoplanAusgabe
         stand_weicht_ab=konto.stand_weicht_ab,
         wiederanlagen_storniert=konto.wiederanlagen_storniert,
         toepfe=toepfe,
+        stand_bekannt=konto.fixpunkt is not None,
         nicht_zugeordnet=konto.nicht_zugeordnet,
         offene=[
             OffeneZeile(
@@ -253,6 +259,8 @@ def _toepfe(
                 mit=None if entscheidung is None else entscheidung.mit,
                 name=topf.name,
                 stand=None if stand is None else stand.stand,
+                stand_unklar=stand is not None and konto.unvollstaendig(stand),
+                ohne_angabe=None if stand is None else stand.ohne_angabe,
             )
         )
     for ort, stand in staende.items():
@@ -268,6 +276,8 @@ def _toepfe(
                     mit=None,
                     name=stand.name,
                     stand=stand.stand,
+                    stand_unklar=konto.unvollstaendig(stand),
+                    ohne_angabe=stand.ohne_angabe,
                 )
             )
     return ergebnis, plaetze

@@ -136,6 +136,12 @@ class BankkontoAusgabe(BaseModel):
             " gehört."
         )
     )
+    stand_unklar: bool = Field(
+        description=(
+            "Dem Topf fehlen Entnahmen; ``stand`` ist nur, was seine Umsätze ergeben. Summen"
+            " rechnen weiter damit."
+        )
+    )
     summe: GruppensummeAusgabe | None = Field(
         description="Nur an einem Konto, unter dem andere stehen."
     )
