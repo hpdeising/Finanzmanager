@@ -173,6 +173,8 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
   const stand = konto.stand_fehlt
     ? STAND_FEHLT
     : formatiereBetrag(kontostand(konto), konto.waehrung);
+  // Wie der Betrag darüber: mit dem Geld in Töpfen.
+  const umrechnung = konto.umrechnung_mit_toepfen ?? konto.umrechnung;
   // Ein Hauptkonto nennt oben die Summe aus allem darunter; sein eigener Stand steht in der Liste.
   const summe = unterkonten.length > 0 ? konto.summe : null;
   const teile = [
@@ -215,8 +217,8 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
               .join(" · ")}
           </p>
         )}
-      {konto.umrechnung && !summe && !konto.stand_fehlt && (
-        <p className="fm-klein fm-leise">Umgerechnet {umgerechnet(konto.umrechnung, konto.waehrung)}</p>
+      {umrechnung && !summe && !konto.stand_fehlt && (
+        <p className="fm-klein fm-leise">Umgerechnet {umgerechnet(umrechnung, konto.waehrung)}</p>
       )}
       <p className="fm-klein fm-leise fm-umbruch">{angaben.filter(Boolean).join(" · ")}</p>
       {konto.umschichtungen.length > 0 && (

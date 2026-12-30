@@ -1146,6 +1146,12 @@ async function unklarerStartbestand(seite, inAllenGroessen) {
   const namen = await toepfe.evaluateAll((alle) => alle.map((feld) => feld.id));
   for (const id of namen) await dialog.locator(`[id="${id}"]`).click();
   await inAllenGroessen("liquiditaet-grundlagen-unklar");
+  // Mit dem ganzen Konto sind seine Teile gesperrt, und die Warnung entfällt.
+  const konto = dialog.getByLabel(/, mit allen Töpfen, heute/).first();
+  await konto.click();
+  await dialog.getByLabel(/, im Konto enthalten$/).first().waitFor();
+  await inAllenGroessen("liquiditaet-grundlagen-ganzes-konto");
+  await konto.click();
   await speichere();
   await seite.getByText(/unklar\. Die Vorschau rechnet/).waitFor();
   await inAllenGroessen("liquiditaet-startbestand-unklar");

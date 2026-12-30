@@ -3,9 +3,13 @@
 E-72): Vermögenslage und Geldbestände der Konten, die die Person sieht.
 """
 
+import uuid
+from collections import defaultdict
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from typing import Final
 
 from app.kern.austausch import (
     GELDBESTAENDE,
@@ -21,6 +25,10 @@ from app.kern.zeit import datum_text
 from app.module.konten.konten import Kontodaten, kontenliste
 
 OHNE_NAMEN = "Konto, Name nicht lesbar"
+NICHT_ZUGEORDNET: Final = "Noch nicht zugeordnet"
+REST: Final = "rest"
+"""Endung der Kennung von „noch nicht zugeordnet“; gespeicherte Auswahlen und Migration 0064 nennen
+sie."""
 
 
 def _konten(blick: Blick, stichtag: date) -> list[Kontodaten]:
@@ -77,19 +85,53 @@ def _bezeichnung(konto: Kontodaten, darueber: Kontodaten | None) -> str:
     return name if konto.bekannt_am is not None else f"{name} (Kontostand nicht angegeben)"
 
 
-def geldbestaende(blick: Blick, stichtag: date) -> tuple[Geldbestand, ...]:
-    """Je offenem Konto ein Bestand, aus dem die Liquidität ihren Startbestand wählt (E-69)."""
-    konten = {k.id: k for k in _konten(blick, stichtag)}
+def geldbestaende(
+    blick: Blick, stichtag: date, gewaehlt: Collection[str]
+) -> tuple[Geldbestand, ...]:
+    """Je offenem Konto ein Bestand mit dem ganzen Kontostand, aus dem die Liquidität ihren
+    Startbestand wählt (E-69, E-78). Töpfe und „noch nicht zugeordnet“ sind Teile davon."""
+    konten = _konten(blick, stichtag)
+    toepfe: dict[uuid.UUID, list[Kontodaten]] = defaultdict(list)
+    for k in konten:
+        if k.topf and k.hauptkonto_id is not None and k.geschlossen_am is None:
+            toepfe[k.hauptkonto_id].append(k)
     return tuple(
-        Geldbestand(
-            str(k.id),
-            _bezeichnung(k, konten.get(k.hauptkonto_id) if k.topf and k.hauptkonto_id else None),
-            k.stand_in_euro,
-            unklar=k.stand_unklar,
-        )
-        for k in konten.values()
-        if k.geschlossen_am is None
+        bestand
+        for k in konten
+        if not k.topf and k.geschlossen_am is None
+        for bestand in _bestaende(k, toepfe[k.id], gewaehlt)
     )
+
+
+def _bestaende(
+    konto: Kontodaten, toepfe: Sequence[Kontodaten], gewaehlt: Collection[str]
+) -> list[Geldbestand]:
+    """Das Konto und seine Teile. „Noch nicht zugeordnet“ steht nur dabei, wenn dort Geld liegt
+    oder die Person es schon gewählt hat."""
+    kennung = str(konto.id)
+    teile = [
+        Geldbestand(
+            str(t.id), _bezeichnung(t, konto), t.stand_in_euro, t.stand_unklar, teil_von=kennung
+        )
+        for t in toepfe
+    ]
+    teile.sort(key=lambda t: t.bezeichnung.casefold())
+    rest = f"{kennung}:{REST}"
+    if rest in gewaehlt or (toepfe and konto.stand > 0):
+        teile.append(
+            Geldbestand(
+                rest,
+                _bezeichnung(replace(konto, name=NICHT_ZUGEORDNET), konto),
+                konto.stand_in_euro,
+                unklar=any(t.stand_unklar for t in toepfe),
+                teil_von=kennung,
+            )
+        )
+    name = _bezeichnung(konto, None)
+    ganzes = Geldbestand(
+        kennung, f"{name}, mit allen Töpfen" if teile else name, konto.kontostand_in_euro
+    )
+    return [ganzes, *teile]
 
 
 LAGEN.melde_an(Lagequelle("konten.guthaben", "Konten", 10, lage))

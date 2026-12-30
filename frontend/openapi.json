@@ -2683,6 +2683,17 @@
             ],
             "description": "Stand in Euro; null bei einem Konto in Euro und ohne Wechselkurs."
           },
+          "umrechnung_mit_toepfen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EurobetragAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``stand_mit_toepfen`` in Euro; null wie bei ``umrechnung``."
+          },
           "umschichtungen": {
             "description": "Was dann hinein- und herausging; nur beim eigenen Konto.",
             "items": {
@@ -2719,6 +2730,7 @@
           "hauptkonto_id",
           "topf",
           "stand_mit_toepfen",
+          "umrechnung_mit_toepfen",
           "stand_unklar",
           "summe",
           "stand_fehlt",
@@ -10117,6 +10129,18 @@
             "title": "Quelle Name",
             "type": "string"
           },
+          "teil_von": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung des Bestands, in dem dieser enthalten ist; mit ihm zählt er mit.",
+            "title": "Teil Von"
+          },
           "unklar": {
             "description": "``betrag`` ist kein verlässlicher Stand.",
             "title": "Unklar",
@@ -10129,6 +10153,7 @@
           "bezeichnung",
           "betrag",
           "unklar",
+          "teil_von",
           "gewaehlt"
         ],
         "title": "GeldbestandAusgabe",

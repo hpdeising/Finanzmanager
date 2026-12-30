@@ -91,7 +91,7 @@ def test_negativer_rest_ohne_angaben_macht_alle_toepfe_unklar(client: TestClient
     alle = client.get("/api/liquiditaet/einstellung").json()["geldbestaende"]
     assert {b["bezeichnung"]: b["unklar"] for b in alle} == {
         "Revolut Giro": False,
-        "Revolut Erspartes": False,
+        "Revolut Erspartes, mit allen Töpfen": False,
         "Revolut Erspartes: Topf A": True,
         "Revolut Erspartes: Topf B": True,
     }

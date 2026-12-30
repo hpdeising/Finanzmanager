@@ -175,6 +175,21 @@ describe("Töpfe", () => {
     );
   });
 
+  it("rechnen am Konto in fremder Währung den ganzen Kontostand um, nicht nur den Rest", async () => {
+    const kurs = { kurs: "2.00", tag: "2026-01-30", eigener: false };
+    const dollar = {
+      ...GIRO,
+      waehrung: "USD",
+      stand: "20.00",
+      stand_mit_toepfen: "100.00",
+      umrechnung: { ...kurs, betrag: "10.00" },
+      umrechnung_mit_toepfen: { ...kurs, betrag: "50.00" },
+    };
+    bildeApiNach({ [LISTE]: [dollar, { ...TOPF, waehrung: "USD", stand: "80.00" }] });
+    render(<Konten />);
+    expect((await screen.findByText(/^Umgerechnet/)).textContent).toMatch(/^Umgerechnet 50,00\u00a0€/);
+  });
+
   describe("denen Entnahmen fehlen", () => {
     const KONTO = { ...GIRO, stand: "-400.00", stand_mit_toepfen: "100.00" };
     const A = { ...TOPF, name: "Topf A", stand: "300.00", anfangsbestand: "0.00", stand_unklar: true };

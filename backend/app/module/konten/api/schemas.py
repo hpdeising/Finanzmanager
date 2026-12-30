@@ -136,6 +136,9 @@ class BankkontoAusgabe(BaseModel):
             " gehört."
         )
     )
+    umrechnung_mit_toepfen: EurobetragAusgabe | None = Field(
+        description="``stand_mit_toepfen`` in Euro; null wie bei ``umrechnung``."
+    )
     stand_unklar: bool = Field(
         description=(
             "Dem Topf fehlen Entnahmen; ``stand`` ist nur, was seine Umsätze ergeben. Summen"

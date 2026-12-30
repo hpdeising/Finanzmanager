@@ -849,7 +849,7 @@ def test_text_der_fuenfzehnten_vorabversion() -> None:
     assert "v0.1.0a13 oder v0.1.0a14" in hinweise
     assert "Docker Engine 25 und Docker Compose 2.24" in technik
     versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
-    neue = sorted(v.name[:4] for v in versionen if v.name[:4] > "0062")
+    neue = sorted(v.name[:4] for v in versionen if "0062" < v.name[:4] <= "0063")
     assert re.findall(r"(?m)^- (\d{4}): ", technik) == neue == ["0063"]
     assert "solange es keinen Geldmarktfonds gibt" in technik
     assert "finanzmanager-v0.1.0a15.tar.gz" in installation

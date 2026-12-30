@@ -7,7 +7,7 @@ weiß dieses Modul nicht. Jede Quelle liefert nur, was die Person sehen darf.
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -95,19 +95,25 @@ def lies_einstellung(session: Session, person: Person) -> Einstellung:
 
 
 def setze_einstellung(blick: Blick, einstellung: Einstellung) -> None:
-    """Die Einstellung der Person ersetzen.
+    """Die Einstellung der Person ersetzen. Teile eines Bestands, der selbst gewählt ist, werden
+    nicht gespeichert; sie zählen schon mit ihm.
 
     Raises:
         PostenUngueltigError: bei einem Bestand oder einer Quelle, die es für sie nicht gibt, und
             bei einem neu gewählten Bestand ohne Wechselkurs.
     """
-    bestaende = {b.kennung: b.betrag for b in geldbestaende(blick, heute())}
+    bisher = lies_einstellung(blick.session, blick.person).geldbestaende
+    bestaende = {b.kennung: b for b in geldbestaende(blick, heute(), bisher)}
     quellen = {q.kennung for q in ZAHLUNGSPLAENE.alle()}
     if not set(einstellung.geldbestaende) <= bestaende.keys():
         msg = "Eines der gewählten Konten gibt es nicht mehr. Lade die Seite neu."
         raise PostenUngueltigError(msg)
-    bisher = lies_einstellung(blick.session, blick.person).geldbestaende
-    if any(bestaende[k] is None for k in set(einstellung.geldbestaende).difference(bisher)):
+    auswahl = {
+        k
+        for k in einstellung.geldbestaende
+        if bestaende[k].teil_von not in einstellung.geldbestaende
+    }
+    if any(bestaende[k].betrag is None for k in auswahl.difference(bisher)):
         msg = "Für eines der gewählten Konten fehlt der Wechselkurs. Trage ihn bei den Konten ein."
         raise PostenUngueltigError(msg)
     if not {*einstellung.quellen_ein, *einstellung.quellen_aus} <= quellen:
@@ -127,7 +133,7 @@ def setze_einstellung(blick: Blick, einstellung: Einstellung) -> None:
     zeile.puffer = einstellung.puffer
     zeile.startbestand = einstellung.startbestand
     zeile.startbestand_am = einstellung.startbestand_am
-    zeile.geldbestaende = sorted(set(einstellung.geldbestaende))
+    zeile.geldbestaende = sorted(auswahl)
     zeile.quellen_ein = sorted(set(einstellung.quellen_ein))
     zeile.quellen_aus = sorted(set(einstellung.quellen_aus))
     session.flush()
@@ -144,14 +150,28 @@ class Bestand:
     """In Euro; ``None`` ohne Wechselkurs."""
     unklar: bool
     """Die Quelle kennt ihn allein nicht verlässlich."""
+    teil_von: str | None
+    """Kennung des Bestands, in dem er enthalten ist."""
 
 
-def geldbestaende(blick: Blick, stichtag: date) -> list[Bestand]:
-    return [
-        Bestand(f"{q.kennung}:{b.kennung}", q.name, b.bezeichnung, b.betrag, b.unklar)
-        for q in GELDBESTAENDE.alle()
-        for b in q.lies(blick, stichtag)
-    ]
+def geldbestaende(blick: Blick, stichtag: date, gewaehlt: Collection[str]) -> list[Bestand]:
+    """Alle wählbaren Bestände und dazu die schon gewählten, soweit es sie noch gibt."""
+    ergebnis: list[Bestand] = []
+    for q in GELDBESTAENDE.alle():
+        vorn = f"{q.kennung}:"
+        eigene = {k.removeprefix(vorn) for k in gewaehlt if k.startswith(vorn)}
+        ergebnis += [
+            Bestand(
+                kennung=vorn + b.kennung,
+                quelle_name=q.name,
+                bezeichnung=b.bezeichnung,
+                betrag=b.betrag,
+                unklar=b.unklar,
+                teil_von=None if b.teil_von is None else vorn + b.teil_von,
+            )
+            for b in q.lies(blick, stichtag, eigene)
+        ]
+    return ergebnis
 
 
 BIS_HEUTE = "Zahlungen bis heute stecken schon im Startbestand."
@@ -196,8 +216,7 @@ class Startbestand:
     ohne_kurs: int = 0
     """Gewählte Konten, deren Wechselkurs fehlt; sie zählen nicht mit."""
     unklar: tuple[Bestand, ...] = ()
-    """Gewählte Bestände, die mitzählen, deren Betrag aber kein verlässlicher Stand ist (E-78),
-    nach Namen."""
+    """Gewählte Bestände, deren Betrag kein verlässlicher Stand ist (E-78), nach Namen."""
 
     @property
     def unklarer_betrag(self) -> Decimal:
@@ -271,21 +290,41 @@ def berechne(blick: Blick, *, zusatz: Zusatz | None = None) -> Ergebnis:
 
 
 def _startbestand(blick: Blick, e: Einstellung, stichtag: date) -> Startbestand:
+    """Summe der gewählten Bestände; die Teile eines gewählten zählen nicht noch einmal (Kap. 5.6
+    Nr. 1)."""
     if e.startbestand is not None:
         return Startbestand(e.startbestand)
     if not e.geldbestaende:
         return Startbestand(Decimal(0))
-    vorhanden = [b for b in geldbestaende(blick, stichtag) if b.kennung in e.geldbestaende]
+    alle = geldbestaende(blick, stichtag, e.geldbestaende)
+    vorhanden = [b for b in alle if b.kennung in e.geldbestaende]
+    zaehlen = [b for b in vorhanden if b.teil_von not in e.geldbestaende]
+    vollstaendig = {b.kennung for b in alle if _ganz_in_teilen(b, alle, zaehlen)}
     return Startbestand(
-        betrag=sum((b.betrag for b in vorhanden if b.betrag is not None), Decimal(0)),
+        betrag=sum((b.betrag for b in zaehlen if b.betrag is not None), Decimal(0)),
         fehlend=len(e.geldbestaende) - len(vorhanden),
-        ohne_kurs=sum(b.betrag is None for b in vorhanden),
+        ohne_kurs=sum(b.betrag is None for b in zaehlen),
         unklar=tuple(
             sorted(
-                (b for b in vorhanden if b.unklar and b.betrag is not None),
+                (
+                    b
+                    for b in zaehlen
+                    if b.unklar and b.betrag is not None and b.teil_von not in vollstaendig
+                ),
                 key=lambda b: (b.bezeichnung.casefold(), b.kennung),
             )
         ),
+    )
+
+
+def _ganz_in_teilen(ganzes: Bestand, alle: Sequence[Bestand], zaehlen: Sequence[Bestand]) -> bool:
+    """Alle Teile sind einzeln gewählt und ergeben zusammen den ganzen Bestand. Wie viel in jedem
+    steckt, ist dann gleichgültig."""
+    teile = [b for b in alle if b.teil_von == ganzes.kennung]
+    return (
+        bool(teile)
+        and all(t in zaehlen for t in teile)
+        and sum((t.betrag for t in teile if t.betrag is not None), Decimal(0)) == ganzes.betrag
     )
 
 

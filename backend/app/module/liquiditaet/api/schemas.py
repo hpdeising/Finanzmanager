@@ -157,6 +157,9 @@ class GeldbestandAusgabe(BaseModel):
         description="In Euro. Ohne Wechselkurs null; der Bestand ist dann nicht wählbar."
     )
     unklar: bool = Field(description="``betrag`` ist kein verlässlicher Stand.")
+    teil_von: str | None = Field(
+        description="Kennung des Bestands, in dem dieser enthalten ist; mit ihm zählt er mit."
+    )
     gewaehlt: bool
 
 
