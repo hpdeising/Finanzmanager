@@ -40,7 +40,9 @@
 // Umtausch mit Gebühr und fotografiert Hinweis, Konten, Umtausch, Wechselkurse und den Vorschlag
 // zu einer Datei in anderer Währung. Danach liest es ohne gewähltes Konto zwei erfundene Auszüge von
 // Revolut mit mehreren Konten und Töpfen ein (E-78) und fotografiert Erkennung, Vorschau, Zuordnen,
-// die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Eine Excel-Datei mit
+// die gegliederten Konten, das Verteilen auf Töpfe und eine Umschichtung. Danach legt es
+// zwei Konten derselben Bank von Hand an, fotografiert die Frage der Vorschau, ob eines davon das der
+// Datei ist, und schließt das andere. Eine Excel-Datei mit
 // zwei Blättern (E-79) sieht es nur an: Wahl des Blatts und eine Zeile, die Excel verändert hat.
 // Zu den Gegenseiten (E-80) liest es danach den erfundenen Auszug eines Geldmarktfonds ein (E-84) und
 // fotografiert Vorschau, fehlenden Anfang, „Stimmt“, einen späteren Auszug, der nicht dazu passt, den
@@ -1215,6 +1217,74 @@ async function unterkontenAblauf(browser) {
     }
     await kontext.close();
   }
+}
+
+/** In Kronen, damit kein Konto aus den anderen Abläufen passt. */
+const VON_HAND = [
+  [-30, "Einzahlung", "Giro", "Aufladung", 90000, 0, "SEK"],
+  [-12, "Kartenbezahlung", "Giro", "Fähre Beispiel", -25000, 0, "SEK"],
+];
+
+/**
+ * Von Hand angelegte Konten derselben Bank beim Einlesen erkennen (Fachkonzept Kap. 8, E-78): die
+ * Frage bei einem und bei mehreren, „Ja“, und das übrige Konto, geschlossen am Ende der Liste.
+ */
+async function vorhandenesKontoAblauf(browser) {
+  const { kontext, seite, konsole } = await neuerKontext(browser, GROESSEN[1]);
+  await anmelden(seite);
+  const dialog = seite.locator("dialog[open]");
+  const inAllenGroessen = async (name) => {
+    for (const g of GROESSEN) {
+      await seite.setViewportSize({ width: g.width, height: g.height });
+      await foto(seite, g, name);
+      await seite.emulateMedia({ colorScheme: "dark" });
+      await foto(seite, g, `${name}-dunkel`);
+      await seite.emulateMedia({ colorScheme: "light" });
+    }
+    await seite.setViewportSize({ width: GROESSEN[1].width, height: GROESSEN[1].height });
+  };
+  const legeAn = async (name) => {
+    await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+    await seite.getByRole("button", { name: "Konto anlegen", exact: true }).click();
+    await dialog.getByLabel("Währung").selectOption("SEK");
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel(/^Bank/).fill("revolut");
+    await dialog.getByLabel(/^Kontostand in/).fill("600");
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await dialog.waitFor({ state: "detached" });
+    await seite.getByRole("link", { name, exact: true }).waitFor();
+  };
+  const vorschau = async () => {
+    await oeffne(seite, `${ADRESSE}/#/konten/auszug`, "Konten");
+    await zurVorschau(seite, topfauszug(VON_HAND), "kontoauszug.csv");
+  };
+  await legeAn("Mein Giro");
+  await vorschau();
+  await seite.getByRole("group", { name: /^Du hast schon ein Konto „Mein Giro“/ }).waitFor();
+  await inAllenGroessen("vorhandenes-konto-frage");
+  await legeAn("Reise nach Schweden");
+  await vorschau();
+  await seite.getByRole("group", { name: /Ist es eines davon\?$/ }).waitFor();
+  await inAllenGroessen("vorhandenes-konto-mehrere");
+  await seite.getByLabel("Ja, in „Mein Giro“ einlesen").click();
+  await seite.getByText(/Das sind .* Unterschied\./).waitFor();
+  await inAllenGroessen("vorhandenes-konto-ja");
+  await seite.getByRole("button", { name: "Einlesen", exact: true }).click();
+  await seite.getByText(/^Der Auszug ist eingelesen/).waitFor();
+  await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
+  await seite.getByRole("button", { name: "Konto ändern: Reise nach Schweden" }).click();
+  await dialog.getByLabel(/^Geschlossen am/).fill(tagAb(0));
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await seite.getByText("Geschlossene Konten", { exact: true }).waitFor();
+  await inAllenGroessen("geschlossene-konten");
+  await seite.getByText("Geschlossene Konten", { exact: true }).click();
+  await seite.getByRole("link", { name: "Reise nach Schweden", exact: true }).waitFor();
+  await inAllenGroessen("geschlossene-konten-offen");
+  for (const text of konsole) {
+    melde(`Konsole beim vorhandenen Konto: ${text}`);
+  }
+  await kontext.close();
 }
 
 /** In Franken, damit kein Konto aus den anderen Abläufen passt. */
@@ -4480,6 +4550,7 @@ async function alleSeiten(browser) {
   await vorschauAblauf(browser);
   await fremdwaehrungAblauf(browser);
   await unterkontenAblauf(browser);
+  await vorhandenesKontoAblauf(browser);
   await gegenseitenAblauf(browser);
   await geldmarktAblauf(browser);
   await excelAblauf(browser);

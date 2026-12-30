@@ -365,6 +365,20 @@ def test_bekannter_stand_unter_den_umsaetzen_weicht_ab(client: TestClient) -> No
     assert (k["konto_id"], k["plan"]["stand_weicht_ab"]) == (vorhanden, True)
 
 
+def test_mehrere_vorhandene_fondskonten_zur_auswahl(client: TestClient) -> None:
+    """Eines allein schlägt das Programm vor; bei zweien fragt es nach (E-78)."""
+    angaben: dict[str, Any] = {
+        **{"art": "geldmarktfonds", "bank": "Revolut", "iban": None},
+        **{"bekannter_stand": None, "bekannt_am": None},
+    }
+    erstes = neues_konto(client, name="Geldmarkt", **angaben)
+    [k] = vorschau(client, beispiel().daten())["konten"]
+    assert (k["weg"], k["konto_id"], k["gleiche_bank"]) == ("vorschlag", erstes, [])
+    zweites = neues_konto(client, name="Geldmarkt zwei", **angaben)
+    [k] = vorschau(client, beispiel().daten())["konten"]
+    assert (k["weg"], k["gleiche_bank"]) == ("neu", [erstes, zweites])
+
+
 def test_datei_ohne_anfang_geht_auch_ohne_angabe(client: TestClient) -> None:
     """Dann gilt E-76: Der Anfang ist null, und das Programm sagt, dass er nicht bekannt ist."""
     lies_ein(client, Fondsbau().verkauf("40.00").daten())

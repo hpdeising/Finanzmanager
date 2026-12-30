@@ -7,7 +7,7 @@ import { ChevronDown, FileUp, Landmark } from "lucide-react";
 
 import { formatiereDatum } from "../../kern/datum";
 import { Dialogknopf } from "../../kern/Dialogknopf";
-import { formatiereBetrag } from "../../kern/geld";
+import { formatiereBetrag, istNull } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
 import { Entwicklung } from "./Entwicklung";
 import { flusstext, useGegenseiten } from "./gegenseitenantwort";
@@ -15,6 +15,7 @@ import { EigeneNamen, Gegenseitenantworten, Gegenseitenvorschlaege } from "./Geg
 import { Kontenkopf } from "./Kontenkopf";
 import { KontoFormular } from "./KontoFormular";
 import {
+  abgelegte,
   formatiereIban,
   istFremd,
   kontoname,
@@ -154,8 +155,19 @@ const anzahl = (n: number, eins: string, viele: string) => (n === 1 ? `1 ${eins}
 
 function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto: Konto; unter?: boolean }) {
   const toepfe = toepfeVon(konten, konto.id);
-  const unterkonten = konten.filter((k) => !k.topf && k.hauptkonto_id === konto.id);
-  const angaben = [KONTOTYP[konto.art], konto.bank, konto.iban && formatiereIban(konto.iban)];
+  const abgelegt = abgelegte(konten);
+  const liegtUnten = abgelegt.includes(konto);
+  const darunter = konten.filter((k) => !k.topf && k.hauptkonto_id === konto.id);
+  const unterkonten = darunter.filter((k) => liegtUnten || !abgelegt.includes(k));
+  // In der Summe zählen auch geschlossene Unterkonten; sie stehen am Ende der Liste.
+  const fehlende = darunter.filter((k) => !unterkonten.includes(k) && !istNull(kontostand(k)));
+  const hauptkonto = !unter && konten.find((k) => k.id === konto.hauptkonto_id);
+  const angaben = [
+    KONTOTYP[konto.art],
+    konto.bank,
+    konto.iban && formatiereIban(konto.iban),
+    hauptkonto && `Unterkonto von „${kontoname(hauptkonto)}“`,
+  ];
   const stand = konto.stand_fehlt
     ? STAND_FEHLT
     : formatiereBetrag(kontostand(konto), konto.waehrung);
@@ -182,20 +194,25 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
           )}
         </span>
       </div>
-      {summe && (summe.umgerechnet || summe.unvollstaendig || summe.ohne_stand > 0) && (
-        <p className="fm-klein fm-leise">
-          {[
-            summe.umgerechnet && "Teils umgerechnet",
-            summe.unvollstaendig && "Beträge ohne Wechselkurs fehlen in der Summe",
-            summe.ohne_stand > 0 &&
-              (summe.ohne_stand === 1
-                ? "1 Konto ohne bekannten Stand fehlt in der Summe"
-                : `${summe.ohne_stand} Konten ohne bekannten Stand fehlen in der Summe`),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      )}
+      {summe &&
+        (summe.umgerechnet ||
+          summe.unvollstaendig ||
+          summe.ohne_stand > 0 ||
+          fehlende.length > 0) && (
+          <p className="fm-klein fm-leise">
+            {[
+              summe.umgerechnet && "Teils umgerechnet",
+              fehlende.length > 0 && "Mit geschlossenen Unterkonten",
+              summe.unvollstaendig && "Beträge ohne Wechselkurs fehlen in der Summe",
+              summe.ohne_stand > 0 &&
+                (summe.ohne_stand === 1
+                  ? "1 Konto ohne bekannten Stand fehlt in der Summe"
+                  : `${summe.ohne_stand} Konten ohne bekannten Stand fehlen in der Summe`),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
       {konto.umrechnung && !summe && !konto.stand_fehlt && (
         <p className="fm-klein fm-leise">Umgerechnet {umgerechnet(konto.umrechnung, konto.waehrung)}</p>
       )}
@@ -247,9 +264,14 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
 export function Konten() {
   const { konten, fehler, lade } = useKonten();
   const gegenseiten = useGegenseiten();
+  const abgelegt = abgelegte(konten ?? []);
   const oben = (konten ?? []).filter(
-    (k) => k.hauptkonto_id === null || !konten!.some((h) => h.id === k.hauptkonto_id),
+    (k) =>
+      !abgelegt.includes(k) &&
+      (k.hauptkonto_id === null || !konten!.some((h) => h.id === k.hauptkonto_id)),
   );
+  // Liegt auch das Hauptkonto dort, steht ein Unterkonto unter ihm.
+  const unten = abgelegt.filter((k) => !abgelegt.some((h) => h.id === k.hauptkonto_id));
   return (
     <article className="kern-stack fm-reiterinhalt">
       <Kontenkopf aktiv="#/konten" />
@@ -292,6 +314,19 @@ export function Konten() {
                   <Kontozeile key={k.id} konto={k} konten={konten} geaendert={lade} />
                 ))}
               </ul>
+              {unten.length > 0 && (
+                <details className="fm-aufklapper">
+                  <summary>
+                    <ChevronDown aria-hidden="true" className="fm-symbol" />
+                    Geschlossene Konten
+                  </summary>
+                  <ul className="fm-eintraege">
+                    {unten.map((k) => (
+                      <Kontozeile key={k.id} konto={k} konten={konten} geaendert={lade} />
+                    ))}
+                  </ul>
+                </details>
+              )}
             </section>
           )}
           <Gegenseitenvorschlaege stand={gegenseiten} konten={konten} geaendert={lade} />

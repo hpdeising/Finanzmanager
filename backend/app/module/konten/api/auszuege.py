@@ -180,6 +180,7 @@ def _konto(plan: Plan, auszug: Auszug, konto: Erkannt) -> KontoVorschau:
         art=konto.art,
         unter_nummer=unter.nummer if isinstance(unter, Neu) else None,
         unter_id=unter if isinstance(unter, uuid.UUID) else None,
+        gleiche_bank=list(konto.gleiche_bank),
         zeilen=sum(z.konto.ohne_topf == kennung for z in plan.datei.zeilen),
         plan=None if kontoplan is None else _kontoplan(plan, auszug, kontoplan),
     )

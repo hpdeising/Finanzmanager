@@ -44,6 +44,52 @@ describe("Konten", () => {
     expect(await barrieren(container)).toEqual([]);
   });
 
+  it("legt geschlossene Konten ans Ende, zugeklappt", async () => {
+    const zu = { geschlossen_am: "2026-01-31", stand: "0.00", moegliche_dubletten: 0 };
+    const alt = { ...GIRO, ...zu, id: "a1", name: "Altes Giro" };
+    const darunter = { ...GIRO, ...zu, id: "a2", name: "Altes Tagesgeld", hauptkonto_id: "a1" };
+    const summe = {
+      betrag: "42.50",
+      waehrung: "EUR",
+      umgerechnet: false,
+      unvollstaendig: false,
+      ohne_stand: 0,
+    };
+    const haupt = { ...GIRO, id: "a3", name: "Reisen", summe };
+    const dollar = { ...GIRO, id: "a4", name: "Reisen USD", hauptkonto_id: "a3", stand: "50.00" };
+    const einzeln = { ...darunter, id: "a5", name: "Urlaub 2025", hauptkonto_id: "a3", stand: "5.00" };
+    // Geschlossen, aber mit offenem Unterkonto: Es bleibt oben, sonst fehlte dieses.
+    const halb = { ...alt, id: "a6", name: "Halb zu", summe };
+    const offen = { ...GIRO, id: "a7", name: "Noch offen", hauptkonto_id: "a6" };
+    bildeApiNach({ [LISTE]: [alt, darunter, haupt, dollar, einzeln, halb, offen] });
+    const { container } = render(<Konten />);
+    const kopf = await screen.findByText("Geschlossene Konten");
+    const abschnitt = kopf.closest("details")!;
+    expect(abschnitt.open).toBe(false);
+    // Nach dem Abschnitt kommt kein Konto mehr.
+    expect(abschnitt.parentElement!.lastElementChild).toBe(abschnitt);
+    const namen = (e: Element) => [...e.querySelectorAll("a.fm-fett")].map((a) => a.textContent);
+    expect(namen(abschnitt)).toEqual(["Altes Giro", "Altes Tagesgeld", "Urlaub 2025"]);
+    expect(namen(abschnitt.previousElementSibling!)).toEqual([
+      "Reisen",
+      "Reisen USD",
+      "Halb zu",
+      "Noch offen",
+    ]);
+    expect(within(abschnitt).getByText(/Unterkonto von „Reisen“/)).toBeTruthy();
+    expect(screen.getByText("Reisen").closest("li")!.textContent).toContain(
+      "Mit geschlossenen Unterkonten",
+    );
+    expect(await barrieren(container)).toEqual([]);
+  });
+
+  it("zeigt ohne geschlossenes Konto keinen Abschnitt dafür", async () => {
+    bildeApiNach({ [LISTE]: [GIRO] });
+    render(<Konten />);
+    await screen.findByText("Alltag");
+    expect(screen.queryByText("Geschlossene Konten")).toBeNull();
+  });
+
   it("zeigt am Geldmarktfonds die Entwicklung im gewählten Zeitraum", async () => {
     const fonds = { ...GIRO, art: "geldmarktfonds", name: "Geldmarkt USD", iban: null, waehrung: "USD" };
     const pfad = `${LISTE}/${GIRO.id}/entwicklung`;

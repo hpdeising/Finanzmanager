@@ -4,7 +4,8 @@ Kap. 8 „Mehrere Konten in einer Datei“, E-78).
 
 Der Reihe nach gelten: was die Person jetzt entscheidet, was sie früher entschieden hat, dieselbe
 IBAN und Währung, das Konto, von dem aus sie einliest, und frühere Importe derselben Umsätze. Der
-Rest ist neu. Geschrieben wird hier nichts.
+Rest ist neu; hat die Person schon ein Konto derselben Bank, Art und Währung, fragt die Vorschau,
+ob es dasselbe ist. Geschrieben wird hier nichts.
 """
 
 import uuid
@@ -108,6 +109,13 @@ class Erkannt:
     """Bei einem Topf die Nummer seines Kontos."""
     hauptkonto: Ort | None = None
     """Nur bei einem neuen Konto, das Unterkonto wird."""
+    gleiche_bank: tuple[uuid.UUID, ...] = ()
+    """Vorhandene Konten, die es sein können; danach fragt die Vorschau (Kap. 8)."""
+
+    @property
+    def ungeklaert(self) -> bool:
+        """Die Person hat noch nicht gesagt, ob es eines ihrer vorhandenen Konten ist."""
+        return self.weg is Weg.NEU and bool(self.gleiche_bank)
 
     @property
     def neu(self) -> bool:
@@ -218,6 +226,7 @@ def erkenne(
     )
     erkannte = _benenne(bestand, konten, gefunden, ziel, entscheidungen)
     _pruefe_doppelte(erkannte)
+    erkannte = _finde_gleiche_bank(bestand, erkannte)
     je_kennung = {k.kennung: k for k in erkannte}
     ergebnis: list[Erkannt] = []
     for nummer, kennung in enumerate(toepfe, start=len(konten) + 1):
@@ -354,7 +363,7 @@ def _finde_fonds(
 
 def _hauptkonto_der_bank(bestand: Kontenbestand, kennung: Kontokennung) -> uuid.UUID | None:
     """Das einzige offene Hauptkonto, in das die Person schon Auszüge derselben Bank einliest."""
-    bank = next((v.bank for n, v in VORLAGEN.items() if n.value == kennung.vorlage), None)
+    bank = _bank_der_vorlage(kennung)
     haupt = {
         bestand.konten[konto_id].hauptkonto_id or konto_id
         for konto_id, vorlagen in bestand.vorlagen_je_konto().items()
@@ -543,7 +552,7 @@ def _name(text: str | None) -> str | None:
 
 
 def _vorschlag(kennung: Kontokennung, waehrung: str, ziel: str | None) -> str:
-    bank = next((v.bank for n, v in VORLAGEN.items() if n.value == kennung.vorlage), None)
+    bank = _bank_der_vorlage(kennung)
     if bank is not None:
         teile = (bank, kennung.produkt, None if waehrung == EURO else waehrung)
         return " ".join(t for t in teile if t)
@@ -566,6 +575,51 @@ def _pruefe_doppelte(erkannte: Sequence[Erkannt]) -> None:
             " eigenes, sonst stimmt der Kontostand nicht."
         )
         raise EingabeUngueltigError(msg)
+
+
+def _bank_der_vorlage(kennung: Kontokennung) -> str | None:
+    return next((v.bank for n, v in VORLAGEN.items() if n.value == kennung.vorlage), None)
+
+
+def _finde_gleiche_bank(bestand: Kontenbestand, erkannte: Sequence[Erkannt]) -> list[Erkannt]:
+    """Je Konto, das neu entstehen soll, die vorhandenen, die es sein können (Kap. 8): offen, kein
+    Topf, dieselbe Bank, Art und Währung, noch keinem Konto eines Auszugs zugeordnet. Nennen beide
+    Seiten eine IBAN, muss es dieselbe sein. Hat die Person eines davon gewählt, bleibt es dabei."""
+    vergeben = {bestand.uebergeordnet(k) for k in bestand.gemerkt.values() if k is not None}
+    nach_namen = sorted(
+        bestand.konten.values(), key=lambda k: (bestand.namen.get(k.id, "").casefold(), k.id)
+    )
+
+    def moegliche(erkannt: Erkannt) -> tuple[uuid.UUID, ...]:
+        kennung = erkannt.kennung
+        bank = _vergleichbar(_bank_der_vorlage(kennung) or kennung.bank)
+        if bank is None or erkannt.weg not in (Weg.NEU, Weg.PERSON):
+            return ()
+        belegt = vergeben | {k.ort for k in erkannte if k is not erkannt}
+        gefunden = tuple(
+            k.id
+            for k in nach_namen
+            if k.id not in belegt
+            and k.geschlossen_am is None
+            and not k.topf
+            and _vergleichbar(bestand.banken.get(k.id)) == bank
+            and k.art == _kontoart(kennung).value
+            and k.waehrung == erkannt.waehrung
+            and (kennung.iban is None or bestand.ibans.get(k.id) in (None, kennung.iban))
+            and (
+                _kontoart(kennung) is not Kontotyp.GELDMARKTFONDS
+                or ist_fondskonto(bestand, k, kennung)
+            )
+        )
+        return gefunden if erkannt.wahl is Wahl.NEU or erkannt.ort in gefunden else ()
+
+    return [replace(k, gleiche_bank=moegliche(k)) for k in erkannte]
+
+
+def _vergleichbar(bank: str | None) -> str | None:
+    """Name einer Bank ohne Leerzeichen am Rand und ohne Unterschied der Groß- und
+    Kleinschreibung."""
+    return (bank or "").strip().casefold() or None
 
 
 def _erkenne_topf(

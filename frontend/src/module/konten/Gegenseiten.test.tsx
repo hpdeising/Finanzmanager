@@ -437,6 +437,7 @@ describe("Vorschläge beim Einlesen", () => {
     in_datei: "Giro",
     waehrung: "EUR",
     waehrung_waehlbar: false,
+    gleiche_bank: [],
     weg: "neu",
     wahl: "neu",
     konto_id: null,

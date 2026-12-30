@@ -751,6 +751,10 @@ def test_fruehere_antwort_zum_namen_gilt_weiter_und_nur_fuer_ihn(client: TestCli
 # --- Ein passendes Konto gibt es schon ----------------------------------------------------------
 
 
+NEUES_GIRO = {"nummer": 1, "wahl": "neu"}
+"""Antwort auf die Frage, ob das Giro der Datei ein vorhandenes derselben Bank ist (E-78)."""
+
+
 def _passend(vorschlaege: Any) -> dict[str, list[str]]:
     return {v["texte"][0]: v["passende_konten"] for v in vorschlaege}
 
@@ -787,7 +791,7 @@ def test_geldanlage_derselben_bank_ist_kein_passendes_konto(client: TestClient) 
         bau.zeile("-8.00", text_)
     erwartet: dict[str, list[str]] = {text_: [] for text_ in texte}
     assert _passend(vorschau(client, bau.daten())["gegenseiten"]) == erwartet
-    lies_ein(client, bau.daten())
+    lies_ein(client, bau.daten(), NEUES_GIRO)
     assert _passend(uebersicht(client)["vorschlaege"]) == erwartet
 
 
@@ -909,7 +913,7 @@ def test_fruehere_antwort_zu_personal_gilt_weiter(
     anderes = neues_konto(client, name="Gemeinsam", bank="Revolut")
     with monkeypatch.context() as frueher:
         frueher.setattr("app.module.konten.auszug.revolut._gegenkonto", _wie_frueher)
-        lies_ein(client, personal(("-8.00", "EUR"), ("6.00", "USD")))
+        lies_ein(client, personal(("-8.00", "EUR"), ("6.00", "USD")), NEUES_GIRO)
         [v] = uebersicht(client)["vorschlaege"]
         assert v["anzahl"] == 2
         eingabe = {"kennung": v["kennung"], "antwort": antwort}
