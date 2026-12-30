@@ -9,6 +9,7 @@ import { Tabellentitel, WidgetLaedt, WidgetSatz } from "../../kern/dashboard/bau
 import { registriereWidget } from "../../kern/dashboard/register";
 import { formatiereDatum } from "../../kern/datum";
 import { Meldung } from "../../kern/Meldung";
+import { STARTBESTAND_UNKLAR } from "./texte";
 import { betrag, quote } from "./werte";
 
 export function JuengsterStand() {
@@ -35,6 +36,7 @@ export function JuengsterStand() {
             Vorschau
           </a>
           : {betrag(daten.niedrigster.betrag)} am {formatiereDatum(daten.niedrigster.tag)}
+          {daten.startbestand_unklar && ` (${STARTBESTAND_UNKLAR})`}
         </WidgetSatz>
       )}
     </>

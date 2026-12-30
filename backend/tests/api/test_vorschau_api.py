@@ -230,7 +230,11 @@ def test_vorschau_aus_posten_und_startbestand(client: TestClient) -> None:
     assert volle[0]["ueberschuss"] == "350.00"
     assert volle[-1]["stand"] == "4700.00"
     widget = client.get(f"{L}/dashboard/stand").json()
-    assert widget == {"stand": None, "niedrigster": v["niedrigster"]}
+    assert widget == {
+        "stand": None,
+        "niedrigster": v["niedrigster"],
+        "startbestand_unklar": False,
+    }
 
 
 def test_startbestand_aus_konten(client: TestClient) -> None:

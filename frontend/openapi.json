@@ -16246,11 +16246,17 @@
                 "type": "null"
               }
             ]
+          },
+          "startbestand_unklar": {
+            "description": "Die Vorschau rechnet mit einem Bestand, dessen Stand unklar ist (E-78).",
+            "title": "Startbestand Unklar",
+            "type": "boolean"
           }
         },
         "required": [
           "stand",
-          "niedrigster"
+          "niedrigster",
+          "startbestand_unklar"
         ],
         "title": "StandWidget",
         "type": "object"
@@ -18091,6 +18097,33 @@
         "title": "UnbekannteArtAusgabe",
         "type": "object"
       },
+      "UnklarerStartbestand": {
+        "description": "Gewählte Bestände, deren Betrag kein verlässlicher Stand ist (E-78). Gerechnet wird\ntrotzdem mit ihm.",
+        "properties": {
+          "betrag": {
+            "description": "Summe dieser Bestände.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "namen": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Namen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "namen",
+          "betrag"
+        ],
+        "title": "UnklarerStartbestand",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -19575,6 +19608,16 @@
             "title": "Startbestand",
             "type": "string"
           },
+          "startbestand_unklar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnklarerStartbestand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "stichtag": {
             "format": "date",
             "title": "Stichtag",
@@ -19588,6 +19631,7 @@
           "ohne_startbestand",
           "fehlende_bestaende",
           "bestaende_ohne_kurs",
+          "startbestand_unklar",
           "puffer",
           "frei_je_monat",
           "niedrigster",

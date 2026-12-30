@@ -33,6 +33,7 @@ const VORSCHAU = {
   ohne_startbestand: false,
   fehlende_bestaende: 0,
   bestaende_ohne_kurs: 0,
+  startbestand_unklar: null as object | null,
   puffer: "100.00",
   frei_je_monat: "120.83",
   niedrigster: { betrag: "-230.00", tag: "2027-02-01" },
@@ -169,6 +170,54 @@ describe("Vorschau", () => {
     expect(screen.getByText(/„Rate“ und „Muster Inkasso“ \(Raten\)/)).toBeTruthy();
   });
 
+  it.each([
+    [
+      ["Sparkonto: Urlaub"],
+      "Der Stand von „Sparkonto: Urlaub“ ist unklar. Die Vorschau rechnet mit 300,00\u00a0€," +
+        " wahrscheinlich ist es weniger. Zu den Konten",
+    ],
+    [
+      ["Sparkonto: Urlaub", "Sparkonto: Rad", "Sparkonto: Reserve"],
+      "Die Stände von „Sparkonto: Urlaub“, „Sparkonto: Rad“ und „Sparkonto: Reserve“ sind" +
+        " unklar. Die Vorschau rechnet dafür mit zusammen 300,00\u00a0€, wahrscheinlich ist es" +
+        " weniger. Zu den Konten",
+    ],
+  ])("warnt vor gewählten Beständen mit unklarem Stand: %s", async (namen, text) => {
+    const attrappe = bildeApiNach({
+      [`${L}/vorschau`]: { ...VORSCHAU, startbestand_unklar: { namen, betrag: "300.00" } },
+      [`POST ${L}/staende`]: ANGELEGT(),
+    });
+    const { container } = render(<Vorschau />);
+    const link = await screen.findByRole("link", { name: "Zu den Konten" });
+    expect(link.getAttribute("href")).toBe("#/konten");
+    expect(link.closest("p")!.textContent).toBe(text);
+    expect(await barrieren(container)).toEqual([]);
+    // Auch der festgehaltene Stand nennt das Ergebnis nicht ohne den Vermerk.
+    fireEvent.click(screen.getByRole("button", { name: "Als Stand festhalten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await screen.findByText("Der Stand ist gespeichert.");
+    const [body] = (await koerper(attrappe, "POST", `${L}/staende`)) as { notiz: string }[];
+    expect(body?.notiz).toMatch(/\nStartbestand unklar$/);
+  });
+
+  it("warnt in den Grundlagen am gewählten Topf und nur dort", async () => {
+    bildeApiNach({ [`${L}/vorschau`]: VORSCHAU, [`${L}/einstellung`]: EINSTELLUNG });
+    render(<Vorschau />);
+    await screen.findByRole("table", { name: "Ergebnis der Vorschau" });
+    expect(screen.queryByText(/ist unklar/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Grundlagen" }));
+    tippe(await screen.findByLabelText("Startbestand"), "konten");
+    expect(screen.queryByText(/ist unklar/)).toBeNull();
+    const topf = screen.getByLabelText("Sparkonto: Topf A, Stand unklar");
+    fireEvent.click(topf);
+    expect(screen.getByText(/ist unklar/).textContent).toBe(
+      "Der Stand von „Sparkonto: Topf A“ ist unklar. Die Vorschau rechnet mit 300,00\u00a0€," +
+        " wahrscheinlich ist es weniger. Zu den Konten",
+    );
+    fireEvent.click(topf);
+    expect(screen.queryByText(/ist unklar/)).toBeNull();
+  });
+
   it("stellt „Was wäre, wenn“ neben das Ergebnis und speichert nichts", async () => {
     const mit = {
       ...VORSCHAU,
@@ -246,6 +295,7 @@ describe("Vorschau", () => {
     const [body] = (await koerper(attrappe, "POST", `${L}/staende`)) as { notiz: string }[];
     expect(body).toMatchObject({ stichtag: "2027-01-20", einmalsumme: null });
     expect(body?.notiz).toContain("Frei je Monat im Durchschnitt: 120,83\u00a0€");
+    expect(body?.notiz).not.toContain("Startbestand unklar");
   });
 
   it("speichert die Grundlagen mit gewählten Konten und Quellen", async () => {

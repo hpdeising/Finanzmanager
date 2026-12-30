@@ -13,7 +13,8 @@ import { Verlaufslinie } from "../../kern/Verlaufslinie";
 import { Einstellungen } from "./Einstellungen";
 import { Liquiditaetskopf } from "./Liquiditaetskopf";
 import { PostenFormular } from "./PostenFormular";
-import type { Vorschau as Ergebnis, Zusatz } from "./texte";
+import { STARTBESTAND_UNKLAR, type Vorschau as Ergebnis, type Zusatz } from "./texte";
+import { UnklarerStand } from "./UnklarerStand";
 import { useZahlung, Zahlungsfelder } from "./Zahlungsfelder";
 
 const ZAHL = "kern-table__cell kern-table__cell--numeric fm-betrag";
@@ -101,6 +102,7 @@ function Hinweise({ v }: { v: Ergebnis }) {
           trage einen Betrag ein.
         </p>
       )}
+      {v.startbestand_unklar && <UnklarerStand {...v.startbestand_unklar} />}
       {v.fehlende_bestaende > 0 && (
         <Meldung art="warning">
           Ein gewähltes Konto gibt es nicht mehr. Es fehlt im Startbestand. Prüfe die Grundlagen.
@@ -130,7 +132,7 @@ function StandAusErgebnis({ v, fertig }: { v: Ergebnis; fertig: () => void }) {
   const [notiz, setNotiz] = useState(
     `Aus der Vorschau vom ${formatiereDatum(v.stichtag)}:\n${zeilen(v)
       .map(([name, wert]) => `${name}: ${wert(v)}`)
-      .join("\n")}`,
+      .join("\n")}${v.startbestand_unklar ? `\n${STARTBESTAND_UNKLAR}` : ""}`,
   );
   const [fehler, setFehler] = useState<string | null>(null);
   async function absenden(ereignis: FormEvent) {

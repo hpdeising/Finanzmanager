@@ -189,15 +189,29 @@ class Doppelung:
 
 
 @dataclass(frozen=True, slots=True)
+class Startbestand:
+    betrag: Decimal
+    fehlend: int = 0
+    """Gewählte Konten, die es für die Person nicht mehr gibt."""
+    ohne_kurs: int = 0
+    """Gewählte Konten, deren Wechselkurs fehlt; sie zählen nicht mit."""
+    unklar: tuple[Bestand, ...] = ()
+    """Gewählte Bestände, die mitzählen, deren Betrag aber kein verlässlicher Stand ist (E-78),
+    nach Namen."""
+
+    @property
+    def unklarer_betrag(self) -> Decimal:
+        """So viel des Startbestands ist unklar."""
+        return sum((b.betrag for b in self.unklar if b.betrag is not None), Decimal(0))
+
+
+@dataclass(frozen=True, slots=True)
 class Ergebnis:
     vorschau: Vorschau
     puffer: Decimal
     ohne_startbestand: bool
     """Weder Konten noch ein Betrag gewählt; gerechnet ist dann ab null."""
-    fehlende_bestaende: int
-    """Gewählte Konten, die es für die Person nicht mehr gibt."""
-    bestaende_ohne_kurs: int
-    """Gewählte Konten, deren Wechselkurs fehlt; sie zählen nicht mit."""
+    startbestand: Startbestand
     doppelungen: tuple[Doppelung, ...]
     leer: bool
     """Keine Zahlung und kein Startbestand: Es gibt noch nichts zu zeigen."""
@@ -219,7 +233,7 @@ def berechne(blick: Blick, *, zusatz: Zusatz | None = None) -> Ergebnis:
         hinweis = BIS_HEUTE
     von, bis = zeitraum(stichtag)
     einstellung = lies_einstellung(blick.session, blick.person)
-    startbestand, fehlend, ohne_kurs = _startbestand(blick, einstellung, stichtag)
+    startbestand = _startbestand(blick, einstellung, stichtag)
     eigene = posten(blick.session, person=blick.person, bund=blick.bund)
     zahlungen = [
         Zahlung(tag, p.betrag, p.richtung, p.bezeichnung or UNLESBAR)
@@ -243,33 +257,35 @@ def berechne(blick: Blick, *, zusatz: Zusatz | None = None) -> Ergebnis:
     return Ergebnis(
         vorschau=rechne(
             stichtag=stichtag,
-            startbestand=startbestand,
+            startbestand=startbestand.betrag,
             puffer=einstellung.puffer,
             zahlungen=zahlungen,
         ),
         puffer=einstellung.puffer,
         ohne_startbestand=ohne,
-        fehlende_bestaende=fehlend,
-        bestaende_ohne_kurs=ohne_kurs,
+        startbestand=startbestand,
         doppelungen=_doppelungen(eigene, geplante, von, bis),
         leer=leer,
         hinweis=hinweis,
     )
 
 
-def _startbestand(blick: Blick, e: Einstellung, stichtag: date) -> tuple[Decimal, int, int]:
-    """Startbestand, dazu wie viele gewählte Konten es nicht mehr gibt und wie viele ohne
-    Wechselkurs nicht mitzählen."""
+def _startbestand(blick: Blick, e: Einstellung, stichtag: date) -> Startbestand:
     if e.startbestand is not None:
-        return e.startbestand, 0, 0
+        return Startbestand(e.startbestand)
     if not e.geldbestaende:
-        return Decimal(0), 0, 0
-    nach_kennung = {b.kennung: b.betrag for b in geldbestaende(blick, stichtag)}
-    vorhanden = [nach_kennung[k] for k in e.geldbestaende if k in nach_kennung]
-    return (
-        sum((b for b in vorhanden if b is not None), Decimal(0)),
-        len(e.geldbestaende) - len(vorhanden),
-        vorhanden.count(None),
+        return Startbestand(Decimal(0))
+    vorhanden = [b for b in geldbestaende(blick, stichtag) if b.kennung in e.geldbestaende]
+    return Startbestand(
+        betrag=sum((b.betrag for b in vorhanden if b.betrag is not None), Decimal(0)),
+        fehlend=len(e.geldbestaende) - len(vorhanden),
+        ohne_kurs=sum(b.betrag is None for b in vorhanden),
+        unklar=tuple(
+            sorted(
+                (b for b in vorhanden if b.unklar and b.betrag is not None),
+                key=lambda b: (b.bezeichnung.casefold(), b.kennung),
+            )
+        ),
     )
 
 

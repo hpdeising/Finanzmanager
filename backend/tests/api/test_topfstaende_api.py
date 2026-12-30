@@ -275,3 +275,88 @@ def test_ohne_kontostand_lassen_sich_keine_topfstaende_angeben(client: TestClien
     assert ist["plan"]["stand_bekannt"] is False
     inhalt = anfrage(datei, topfstaende=[{"topf_id": topf, "stand": "1.00"}], **angaben)
     assert client.post(f"{K}/auszuege/vorschau", json=inhalt).status_code == 409
+
+
+# --- Alle Töpfe angegeben, Rest trotzdem negativ --------------------------------------------------
+
+
+def test_ueberzogenes_konto_mit_angaben_fuer_alle_toepfe(client: TestClient) -> None:
+    """Hier fehlt keine Entnahme: Das Konto ist überzogen, der Topf leer."""
+    konto_id = neues_konto(client, bekannter_stand="-50.00", bekannt_am="2026-01-31")
+    topf = topf_anlegen(client, konto_id, "Topf")
+    angabe = {"toepfe": [{"topf_id": topf, "stand": "0.00"}]}
+    antwort = client.put(f"{K}/bankkonten/{konto_id}/verteilung", json=angabe)
+    assert antwort.status_code == 204, antwort.text
+    assert konto(client, konto_id)["stand"] == "-50.00"
+    assert unklare(client) == {"Topf": False}
+
+
+# --- Liquidität (Kap. 5.6 Nr. 11) -----------------------------------------------------------------
+
+L = "/api/liquiditaet"
+
+
+def waehle(client: TestClient, *namen: str) -> None:
+    """Diese Geldbestände als Startbestand der Vorschau wählen."""
+    alle = client.get(f"{L}/einstellung").json()["geldbestaende"]
+    gewaehlt = [b["kennung"] for b in alle if b["bezeichnung"] in namen]
+    assert len(gewaehlt) == len(namen)
+    antwort = client.put(f"{L}/einstellung", json={"puffer": "0", "geldbestaende": gewaehlt})
+    assert antwort.status_code == 204, antwort.text
+
+
+def startbestand(client: TestClient) -> tuple[str, Any]:
+    v = client.get(f"{L}/vorschau").json()
+    widget = client.get(f"{L}/dashboard/stand").json()
+    # Die Übersicht vermerkt es genau dann, wenn die Vorschau davor warnt.
+    assert widget["startbestand_unklar"] is (v["startbestand_unklar"] is not None)
+    return v["startbestand"], v["startbestand_unklar"]
+
+
+@pytest.mark.parametrize(
+    ("gewaehlt", "betrag", "unklar"),
+    [
+        (["Revolut Erspartes: Topf A"], "300.00", (["Revolut Erspartes: Topf A"], "300.00")),
+        (
+            ["Revolut Giro", "Revolut Erspartes: Topf A", "Revolut Erspartes: Topf B"],
+            "1400.00",
+            (["Revolut Erspartes: Topf A", "Revolut Erspartes: Topf B"], "500.00"),
+        ),
+        (["Revolut Giro"], "900.00", None),
+        ([], "0.00", None),
+    ],
+    ids=["einer", "mehrere und ein Konto", "nicht gewählt", "gar nichts gewählt"],
+)
+def test_vorschau_warnt_vor_gewaehlten_unklaren_toepfen(
+    client: TestClient, gewaehlt: list[str], betrag: str, unklar: tuple[list[str], str] | None
+) -> None:
+    lies_ein(client, mit_entnahme().daten())
+    waehle(client, *gewaehlt)
+    erwartet = None if unklar is None else {"namen": unklar[0], "betrag": unklar[1]}
+    # Gerechnet wird wie bisher mit dem, was die Umsätze ergeben.
+    assert startbestand(client) == (betrag, erwartet)
+    zahlung = {"richtung": "ausgabe", "betrag": "10", "rhythmus": "monatlich"}
+    zusatz = {**zahlung, "beginn": "2020-01-01"}
+    mit = client.post(f"{L}/vorschau/was-waere-wenn", json=zusatz).json()
+    assert (mit["startbestand"], mit["startbestand_unklar"]) == (betrag, erwartet)
+
+
+def test_warnung_verschwindet_nach_der_angabe(client: TestClient) -> None:
+    lies_ein(client, mit_entnahme().daten())
+    waehle(client, "Revolut Erspartes: Topf A", "Revolut Erspartes: Topf B")
+    gib_an(client, A="60.00")
+    offen = {"namen": ["Revolut Erspartes: Topf B"], "betrag": "200.00"}
+    assert startbestand(client) == ("260.00", offen)
+    gib_an(client, B="40.00")
+    assert startbestand(client) == ("100.00", None)
+
+
+def test_vorschau_anderer_personen_warnt_nur_vor_dem_was_sie_gewaehlt_haben(
+    umgebung: Umgebung,
+) -> None:
+    client = umgebung.client
+    zu_zweit(client, "haushalt_gemeinsam")
+    lies_ein(client, mit_entnahme().daten())
+    waehle(client, "Revolut Erspartes: Topf A")
+    als(client, GAST)
+    assert startbestand(client) == ("0.00", None)

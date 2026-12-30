@@ -29,6 +29,7 @@ describe("Widget jüngster eigener Stand", () => {
           quote_insolvenzplan: "7",
         },
         niedrigster: { betrag: "-150.00", tag: "2027-01-31" },
+        startbestand_unklar: false,
       },
     });
     const { container } = render(<JuengsterStand />);
@@ -47,11 +48,22 @@ describe("Widget jüngster eigener Stand", () => {
     expect(container.textContent).toContain(
       "Niedrigster Stand der Vorschau: −150,00\u00a0€ am 31.01.2027",
     );
+    expect(container.textContent).not.toContain("Startbestand unklar");
     expect(await barrieren(container)).toEqual([]);
   });
 
+  it("vermerkt einen unklaren Startbestand", async () => {
+    const niedrigster = { betrag: "120.00", tag: "2027-01-31" };
+    bildeApiNach({ [PFAD]: { stand: null, niedrigster, startbestand_unklar: true } });
+    const { container } = render(<JuengsterStand />);
+    await screen.findByText(/Niedrigster Stand/);
+    expect(container.textContent).toContain(
+      "Vorschau: 120,00\u00a0€ am 31.01.2027 (Startbestand unklar)",
+    );
+  });
+
   it("verweist auf das Erfassen, solange kein eigener Stand besteht", async () => {
-    bildeApiNach({ [PFAD]: { stand: null, niedrigster: null } });
+    bildeApiNach({ [PFAD]: { stand: null, niedrigster: null, startbestand_unklar: false } });
     render(<JuengsterStand />);
     expect(await screen.findByText(/Noch kein eigener Stand/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Stand erfassen" })).toBeTruthy();

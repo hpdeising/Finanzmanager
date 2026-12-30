@@ -332,6 +332,7 @@ export function Topfvorschau({
   return (
     <div className="kern-stack">
       <Topfhinweis
+        toepfe={p.toepfe.filter((t) => t.stand !== null)}
         rest={p.nicht_zugeordnet}
         waehrung={k.waehrung}
         standBekannt={p.stand_bekannt}

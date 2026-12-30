@@ -27,6 +27,7 @@ from app.module.liquiditaet.api.schemas import (
     QuelleAusgabe,
     SchrittAusgabe,
     Tiefpunkt,
+    UnklarerStartbestand,
     VorschauAusgabe,
     ZusatzEingabe,
 )
@@ -222,14 +223,20 @@ def was_waere_wenn(eingabe: ZusatzEingabe, blick: BlickAbh, antwort: Response) -
 
 def _ausgabe(e: Ergebnis) -> VorschauAusgabe:
     v = e.vorschau
+    start = e.startbestand
     namen = {q.kennung: q.name for q in ZAHLUNGSPLAENE.alle()}
     return VorschauAusgabe(
         leer=e.leer,
         stichtag=v.stichtag,
         startbestand=v.startbestand,
         ohne_startbestand=e.ohne_startbestand,
-        fehlende_bestaende=e.fehlende_bestaende,
-        bestaende_ohne_kurs=e.bestaende_ohne_kurs,
+        fehlende_bestaende=start.fehlend,
+        bestaende_ohne_kurs=start.ohne_kurs,
+        startbestand_unklar=UnklarerStartbestand(
+            namen=[b.bezeichnung for b in start.unklar], betrag=start.unklarer_betrag
+        )
+        if start.unklar
+        else None,
         puffer=e.puffer,
         frei_je_monat=v.frei_je_monat,
         niedrigster=Tiefpunkt(betrag=v.niedrigster, tag=v.niedrigster_am),

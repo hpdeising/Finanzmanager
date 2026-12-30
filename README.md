@@ -365,7 +365,7 @@ Wähle unter „Konten“ den Knopf „Kontoauszug einlesen“ und deine Datei. 
 - **Schon angelegt:** Hast du bei derselben Bank schon ein passendes Konto von Hand angelegt, fragt die Vorschau, ob es dasselbe ist. So steht es nicht doppelt da.
 - **Unterkonten und Töpfe:** Ein Unterkonto hat einen eigenen Kontostand, etwa ein Konto derselben Bank in Dollar. Ein Topf ist Geld, das die Bank im Stand eines Kontos mitzählt, etwa ein Pocket, ein Space oder ein Sparziel.
 - **Noch nicht zugeordnet:** Nennt die Datei bei einer Auszahlung keinen Topf und kommen mehrere infrage, rät das Programm nicht. Der Umsatz steht dann hier, bis du ihn zuordnest. Die Summe stimmt immer mit dem Kontostand der Bank überein.
-- **Stand unklar:** Nennt die Bank bei Einzahlungen den Topf, bei Entnahmen aber nicht, kennt das Programm den Stand der Töpfe nicht. Unter „Stände angeben“ trägst du ein, wie viel in jedem liegt, auch schon in der Vorschau.
+- **Stand unklar:** Nennt die Bank bei Einzahlungen den Topf, bei Entnahmen aber nicht, kennt das Programm den Stand der Töpfe nicht. Unter „Stände angeben“ trägst du ein, wie viel in jedem liegt, auch schon in der Vorschau. Rechnet die Liquidität mit einem solchen Topf, warnt sie davor.
 - **Überschneidungen:** Schon eingelesene Umsätze erkennt das Programm, bei Revolut auch solche, die vorher mit einem CSV-Profil kamen.
 - **Umschichtung:** Geht Geld auf ein Konto, das du hier nicht führst, ordne den Umsatz als „Umschichtung“ ein. Er zählt dann weder als Einnahme noch als Ausgabe.
 

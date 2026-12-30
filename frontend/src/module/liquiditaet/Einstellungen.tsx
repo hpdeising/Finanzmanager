@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Womit die Vorschau rechnet: Startbestand, Puffer und Quellen (Fachkonzept E-69).
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 
 import { api, fehlertext, type Schemas } from "../../kern/api/client";
 import { heute } from "../../kern/datum";
@@ -12,6 +12,7 @@ import {
   formatiereBetrag,
 } from "../../kern/geld";
 import { Meldung } from "../../kern/Meldung";
+import { UnklarerStand } from "./UnklarerStand";
 
 type Einstellung = Schemas["EinstellungAusgabe"];
 type Start = "konten" | "hand" | "ohne";
@@ -81,13 +82,17 @@ function Formular({ e, fertig }: { e: Einstellung; fertig: () => void }) {
                   du einen eintragen.
                 </p>
               ) : (
-                <Haken
-                  key={b.kennung}
-                  id={`g-${b.kennung}`}
-                  label={`${b.bezeichnung}, ${b.unklar ? "Stand unklar" : b.betrag === null ? "Wechselkurs fehlt" : `heute ${formatiereBetrag(b.betrag)}`}`}
-                  wert={bestaende.includes(b.kennung)}
-                  setWert={(x) => setBestaende(mit(bestaende, b.kennung, x))}
-                />
+                <Fragment key={b.kennung}>
+                  <Haken
+                    id={`g-${b.kennung}`}
+                    label={`${b.bezeichnung}, ${b.unklar ? "Stand unklar" : b.betrag === null ? "Wechselkurs fehlt" : `heute ${formatiereBetrag(b.betrag)}`}`}
+                    wert={bestaende.includes(b.kennung)}
+                    setWert={(x) => setBestaende(mit(bestaende, b.kennung, x))}
+                  />
+                  {b.unklar && b.betrag !== null && bestaende.includes(b.kennung) && (
+                    <UnklarerStand namen={[b.bezeichnung]} betrag={b.betrag} />
+                  )}
+                </Fragment>
               ),
             )}
           </div>

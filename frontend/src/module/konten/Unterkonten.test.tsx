@@ -224,6 +224,63 @@ describe("Töpfe", () => {
       expect(screen.queryByRole("button", { name: /^Stände angeben/ })).toBeNull();
     });
 
+    const ALLE_ANGEGEBEN = /^Die Töpfe enthalten zusammen/;
+    const FEHLEN = /^Die Bank nennt/;
+    const NICHT_ZUGEORDNETE = { name: "Nicht zugeordnete Umsätze ansehen in Alltag" };
+
+    // Überzogen: Die Töpfe sind leer, das Konto steht im Minus. Spätere Entnahme: Es fehlt ein Topf.
+    it.each([
+      ["überzogenes Konto", "0.00", "-50.00"],
+      ["spätere Entnahme ohne Namen", "150.00", "100.00"],
+    ])("nennen mit Angabe für alle beide möglichen Gründe: %s", async (_, stand, zusammen) => {
+      const konto = { ...KONTO, stand: "-50.00", stand_mit_toepfen: zusammen };
+      bildeApiNach({ [LISTE]: [konto, { ...ANGEGEBEN, stand }] });
+      const { container } = render(<Konten />);
+      expect((await screen.findByText(ALLE_ANGEGEBEN)).textContent).toBe(
+        "Die Töpfe enthalten zusammen 50,00\u00a0€ mehr als das Konto. Entweder ist das Konto" +
+          " überzogen, oder seit deiner Angabe kamen Entnahmen dazu, bei denen die Bank keinen" +
+          " Topf nennt. Dann ordne sie einem Topf zu oder gib die Stände neu an.",
+      );
+      expect(screen.queryByText(FEHLEN)).toBeNull();
+      expect(screen.getByRole("button", { name: "Stände angeben: Alltag" })).toBeTruthy();
+      expect(screen.getByRole("link", NICHT_ZUGEORDNETE).getAttribute("href")).toBe(
+        `#/konten/umsaetze/${GIRO.id}`,
+      );
+      expect(await barrieren(container)).toEqual([]);
+    });
+
+    it("behalten mit Angabe nur für einen Teil den bisherigen Hinweis", async () => {
+      bildeApiNach({ [LISTE]: [{ ...KONTO, stand: "-160.00" }, ANGEGEBEN, B] });
+      render(<Konten />);
+      expect(await screen.findByText(FEHLEN)).toBeTruthy();
+      expect(screen.queryByText(ALLE_ANGEGEBEN)).toBeNull();
+      expect(screen.queryByRole("link", NICHT_ZUGEORDNETE)).toBeNull();
+    });
+
+    it("nennen bei einem Rest von null und ohne offenen Topf keinen Hinweis", async () => {
+      bildeApiNach({ [LISTE]: [{ ...KONTO, stand: "0.00" }, ANGEGEBEN] });
+      render(<Konten />);
+      await screen.findByText("Topf A");
+      expect(screen.queryByText(ALLE_ANGEGEBEN)).toBeNull();
+      cleanup();
+      const zu = { ...ANGEGEBEN, stand: "0.00", geschlossen_am: "2026-02-01" };
+      bildeApiNach({ [LISTE]: [{ ...KONTO, stand: "-50.00" }, zu] });
+      render(<Konten />);
+      await screen.findByText("Topf A");
+      expect(screen.queryByText(ALLE_ANGEGEBEN)).toBeNull();
+      expect(screen.queryByText(FEHLEN)).toBeNull();
+    });
+
+    it("sagen bei einem fremden Konto nur, was es sein kann", async () => {
+      const fremd = { ...KONTO, eigen: false, stand: "-50.00" };
+      bildeApiNach({ [LISTE]: [fremd, { ...ANGEGEBEN, eigen: false }] });
+      render(<Konten />);
+      const text = (await screen.findByText(ALLE_ANGEGEBEN)).textContent;
+      expect(text).toContain("seit der Angabe ihrer Stände");
+      expect(text).not.toContain("ordne");
+      expect(screen.queryByRole("link", NICHT_ZUGEORDNETE)).toBeNull();
+    });
+
     it("beginnen im Formular leer, und der Rest rechnet laufend mit", async () => {
       const pfad = `${LISTE}/${GIRO.id}/verteilung`;
       const attrappe = bildeApiNach({
