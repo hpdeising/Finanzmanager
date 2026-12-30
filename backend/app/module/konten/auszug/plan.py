@@ -102,13 +102,14 @@ from app.module.konten.hinweise import (
     ohne_andere_seite,
 )
 from app.module.konten.kategorien import gebuehrenkategorie, ohne_kategorie
-from app.module.konten.konten import eigenes_konto, geprueft_betrag
+from app.module.konten.konten import OHNE_KONTOSTAND, eigenes_konto, geprueft_betrag
 from app.module.konten.stand import (
     Fixpunkt,
     Tagesbetrag,
     anfang_des_topfs,
     angelegt_tag,
     fixpunkt_von,
+    topf_unvollstaendig,
 )
 from app.module.konten.umsaetze import pruefe_offen
 
@@ -126,6 +127,9 @@ class Auszug:
     """Je Nummer eines Kontos oder Topfs der Datei."""
     zeilen_in: Mapping[int, int | uuid.UUID | None] = MappingProxyType({})
     """Je Zeile ohne Topfnamen: Nummer eines Topfs der Datei, ein vorhandener Topf oder keiner."""
+    topfstaende: Mapping[int | uuid.UUID, Decimal] = field(default=MappingProxyType({}), repr=False)
+    """Bekannter Stand nach dem Einlesen, je Nummer eines Topfs der Datei oder vorhandenem Topf
+    (Kap. 5.10, Nummer 9)."""
     gegenseiten: tuple[Gegenseitenwahl, ...] = ()
     """Antworten zu eigenen Konten, die nur als Gegenseite vorkommen (E-80)."""
     trotz_luecken: bool = False
@@ -140,6 +144,10 @@ class Topfstand:
     ort: Ort
     name: str = field(repr=False)
     stand: Decimal = field(repr=False)
+    angegeben: bool = False
+    """Die Person hat für ihn einen Stand angegeben, jetzt oder früher."""
+    ohne_angabe: Decimal | None = field(default=None, repr=False)
+    """Stand ohne die Angabe zu dieser Datei; fehlt, wenn es zu ihr keine gibt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +178,9 @@ class Kontoplan:
     def nicht_zugeordnet(self) -> Decimal:
         """Teil des Stands, der in keinem Topf liegt."""
         return self.nachher.stand_heute - sum((t.stand for t in self.toepfe), NULL)
+
+    def unvollstaendig(self, topf: Topfstand) -> bool:
+        return topf_unvollstaendig(self.nicht_zugeordnet, angegeben=topf.angegeben)
 
     def anzahl(self, *arten: Art) -> int:
         return sum(z.art in arten for z in self.zeilen)
@@ -228,7 +239,8 @@ class Plan:
 def plane(session: Session, person: Person, bund: Schluesselbund, auszug: Auszug) -> Plan:
     """Raises:
     UnbekanntError, KeinRechtError: wenn die Person ein Konto nicht ändern darf.
-    NichtMoeglichError: wenn ein Konto geschlossen ist.
+    NichtMoeglichError: wenn ein Konto geschlossen ist oder für Stände von Töpfen der Kontostand
+        fehlt.
     EingabeUngueltigError: ohne Umsätze, bei zu vielen, oder wenn eine Entscheidung nicht passt.
     """
     lage: Fondslage | None = None
@@ -344,6 +356,7 @@ class _Planung:
             bewegt |= set(self._lage.zu_stornieren)
         plaene = tuple(self._plane_konto(k, zeilen[k.nummer], bewegt) for k in konten)
         self._pruefe_toepfe(plaene)
+        plaene = self._mit_topfstaenden(plaene)
         if self._lage is not None:
             # Die Bank bündelt Bewegungen des Giros zu einer Order; Paare wären geraten (E-84).
             keine = Gegenseitenplan((), (), {}, ())
@@ -915,8 +928,36 @@ class _Planung:
                 name,
                 anfang_des_topfs(self._topffixpunkt(topf), je_topf[topf])
                 + sum((u.betrag for u in je_topf[topf]), NULL),
+                angegeben=self._topffixpunkt(topf) is not None,
             )
             for topf, name in toepfe.items()
+        )
+
+    def _mit_topfstaenden(self, plaene: Sequence[Kontoplan]) -> tuple[Kontoplan, ...]:
+        """Stände, die die Person zu dieser Datei angibt (Kap. 5.10, Nummer 9). Sie gelten nach dem
+        letzten Umsatz und ändern nicht, welchem Topf eine Zeile zugeordnet wird."""
+        nummern = {t.nummer: t.ort for t in self._erkennung.toepfe}
+        je_topf: dict[Ort, Decimal] = {}
+        for genannt, stand in self._auszug.topfstaende.items():
+            ort = nummern.get(genannt) if isinstance(genannt, int) else genannt
+            plan = next((p for p in plaene if any(t.ort == ort for t in p.toepfe)), None)
+            if ort is None or plan is None:
+                msg = "Ein angegebener Stand gehört zu keinem Topf dieser Datei."
+                raise EingabeUngueltigError(msg)
+            if plan.fixpunkt is None:
+                raise NichtMoeglichError(OHNE_KONTOSTAND)
+            je_topf[ort] = geprueft_betrag(stand, plan.erkannt.waehrung)
+        return tuple(
+            replace(
+                plan,
+                toepfe=tuple(
+                    replace(t, stand=je_topf[t.ort], angegeben=True, ohne_angabe=t.stand)
+                    if t.ort in je_topf
+                    else t
+                    for t in plan.toepfe
+                ),
+            )
+            for plan in plaene
         )
 
     def _pruefe_toepfe(self, plaene: Sequence[Kontoplan]) -> None:

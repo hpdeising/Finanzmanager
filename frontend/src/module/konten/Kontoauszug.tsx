@@ -16,7 +16,8 @@ import { Auszugsvorschau } from "./Auszugsvorschau";
 import { nochGefragt } from "./gegenseitenantwort";
 import { Importliste } from "./Importliste";
 import { Kontenkopf } from "./Kontenkopf";
-import { kontoname, kontotitel, umsatzzahl } from "./texte";
+import { kontoname, kontotitel, umsatzzahl, type Konto } from "./texte";
+import { HinweisZuToepfen } from "./Toepfe";
 import { useKonten } from "./useKonten";
 
 type Auszugsformat = Schemas["Auszugsformat"];
@@ -33,19 +34,35 @@ interface Gewaehlt {
   format: Auszugsformat;
 }
 
-function Ergebnis({ e, konten }: { e: Schemas["KontoauszugEingelesen"]; konten: string[] }) {
+function Ergebnis({
+  e,
+  alle,
+  geaendert,
+}: {
+  e: Schemas["KontoauszugEingelesen"];
+  alle: Konto[];
+  geaendert: () => void;
+}) {
+  const konten = [...new Set(e.konten.map((k) => k.konto_id))];
   return (
-    <Meldung art="success">
-      {`Der Auszug ist eingelesen, ${e.neu === 0 ? "neue Umsätze gab es nicht" : umsatzzahl(e.neu)}.`}
-      {e.nachgetragen > 0 &&
-        ` ${umsatzzahl(e.nachgetragen)} aus einem früheren Import ${e.nachgetragen === 1 ? "ist" : "sind"} jetzt der Datei zugeordnet.`}{" "}
-      <a
-        className="kern-link"
-        href={konten.length === 1 ? `#/konten/umsaetze/${konten[0]}` : "#/konten"}
-      >
-        {konten.length === 1 ? "Umsätze ansehen" : "Konten ansehen"}
-      </a>
-    </Meldung>
+    <>
+      <Meldung art="success">
+        {`Der Auszug ist eingelesen, ${e.neu === 0 ? "neue Umsätze gab es nicht" : umsatzzahl(e.neu)}.`}
+        {e.nachgetragen > 0 &&
+          ` ${umsatzzahl(e.nachgetragen)} aus einem früheren Import ${e.nachgetragen === 1 ? "ist" : "sind"} jetzt der Datei zugeordnet.`}{" "}
+        <a
+          className="kern-link"
+          href={konten.length === 1 ? `#/konten/umsaetze/${konten[0]}` : "#/konten"}
+        >
+          {konten.length === 1 ? "Umsätze ansehen" : "Konten ansehen"}
+        </a>
+      </Meldung>
+      {alle
+        .filter((k) => konten.includes(k.id))
+        .map((k) => (
+          <HinweisZuToepfen key={k.id} konto={k} konten={alle} geaendert={geaendert} mitNamen />
+        ))}
+    </>
   );
 }
 
@@ -155,7 +172,7 @@ export function Kontoauszug({ kontoId = null }: { kontoId?: string | null }) {
         </Meldung>
       )}
       {ergebnis && (
-        <Ergebnis e={ergebnis} konten={[...new Set(ergebnis.konten.map((k) => k.konto_id))]} />
+        <Ergebnis e={ergebnis} alle={konten ?? []} geaendert={lade} />
       )}
       {konten !== null && passt && datei !== null && vorschau !== null && (
         <Auszugsvorschau

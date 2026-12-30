@@ -10,7 +10,9 @@ import { Meldung } from "../../kern/Meldung";
 import {
   esFehlt,
   mitEntscheidung,
+  ohneTopfstaende,
   ungeklaert,
+  type Entscheidung,
   type Entscheidungen,
   type Topfziel,
   type Vorschau,
@@ -170,6 +172,14 @@ export function Auszugsvorschau({
     if (fehlt) melde(fehlt);
     else einlesen();
   }
+  /** Ein Topf, der wegfällt, und die Töpfe eines Kontos, das wechselt, verlieren ihre Angabe. */
+  function entscheideOrt(nummer: number, neu: Entscheidung) {
+    const konto = v.konten.find((k) => k.nummer === nummer);
+    const topf = v.konten.flatMap((k) => k.plan?.toepfe ?? []).find((t) => t.nummer === nummer);
+    const bleibt = !neu.wahl || (neu.wahl === "neu" && (konto ?? topf)?.wahl === "neu");
+    const weg = bleibt ? [] : (konto?.plan?.toepfe ?? (topf ? [topf] : []));
+    entscheide(mitEntscheidung(ohneTopfstaende(entschieden, weg), nummer, neu));
+  }
   function ordneZu(zeilen: number[], ziel: Topfziel | null) {
     const neu = new Map(entschieden.zeilen);
     for (const zeile of zeilen) {
@@ -199,9 +209,11 @@ export function Auszugsvorschau({
           vorschau={v}
           konten={konten}
           entscheidung={entschieden.orte.get(k.nummer)}
-          entscheide={(nummer, neu) => entscheide(mitEntscheidung(entschieden, nummer, neu))}
+          entscheide={entscheideOrt}
           zugeordnet={entschieden.zeilen}
           ordneZu={ordneZu}
+          topfstaende={entschieden.topfstaende}
+          setTopfstaende={(topfstaende) => entscheide({ ...entschieden, topfstaende })}
           gesperrt={gesperrt}
         />
       ))}

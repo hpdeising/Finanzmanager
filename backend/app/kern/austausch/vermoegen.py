@@ -48,6 +48,8 @@ class Geldbestand:
     bezeichnung: str
     betrag: Decimal | None
     """In Euro; ``None``, wenn der Wechselkurs fehlt. Wählbar ist er dann nicht (E-77)."""
+    unklar: bool = False
+    """Der Betrag allein ist kein verlässlicher Stand und wird nicht genannt (E-78)."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -54,7 +54,8 @@ from app.module.konten.kategorien import (
     zinskategorie,
 )
 from app.module.konten.konten import Kontoangaben, gepruefte_iban, lege_bankkonto_an
-from app.module.konten.stand import setze_fixpunkt, ziehe_anfang_nach
+from app.module.konten.stand import gruppe_von, setze_fixpunkt, ziehe_anfang_nach
+from app.module.konten.toepfe import trage_staende_ein
 from app.module.konten.umsaetze import frage_enthalten, neue_zeile
 from app.module.konten.zeilen import (
     Auszugsangaben,
@@ -168,6 +169,7 @@ class _Schreiber:
         self._buche(auftraege)
         self._ordne_gespeicherte_ein(festgelegt)
         betroffen |= self._schliesse_fonds_ab(datei_id)
+        self._trage_topfstaende_ein()
         for konto in self._anzufassende(betroffen):
             ziehe_anfang_nach(self.session, konto)
         return Eingelesen(
@@ -281,6 +283,18 @@ class _Schreiber:
         return Buchungsauftrag(
             konto, umsatz, Weise.UMSCHICHTUNG, gegenseite_id=self.gegenseiten[kennung]
         )
+
+    def _trage_topfstaende_ein(self) -> None:
+        """Stände, die die Person in der Vorschau angegeben hat; sie gelten nach dem letzten
+        Umsatz, also mit denen dieser Datei (Kap. 5.10, Nummer 9)."""
+        for plan in self.plan.konten:
+            staende = {
+                self._konto(t.ort).id: t.stand for t in plan.toepfe if t.ohne_angabe is not None
+            }
+            if staende:
+                self.session.flush()
+                gruppe = gruppe_von(self.session, self._konto(plan.ort))
+                trage_staende_ein(self.session, gruppe, staende)
 
     # --- Geldmarktfonds -------------------------------------------------------------------------
 

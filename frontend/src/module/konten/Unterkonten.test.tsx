@@ -154,7 +154,7 @@ describe("Töpfe", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Töpfe: Alltag" }));
     const staende = await screen.findByRole("form", { name: "Stände angeben" });
     fireEvent.submit(staende);
-    expect(await within(staende).findByText("Ändere mindestens einen Stand.")).toBeTruthy();
+    expect(await within(staende).findByText("Gib mindestens einen Stand neu an.")).toBeTruthy();
     const feld = within(staende).getByLabelText<HTMLInputElement>(/^Notgroschen in Euro/);
     expect(feld.value).toBe("40,00");
     fireEvent.change(feld, { target: { value: "55,5" } });
@@ -173,5 +173,114 @@ describe("Töpfe", () => {
         { name: "Rad", hauptkonto_id: GIRO.id, topf: true, waehrung: "EUR" },
       ]),
     );
+  });
+
+  describe("denen Entnahmen fehlen", () => {
+    const KONTO = { ...GIRO, stand: "-400.00", stand_mit_toepfen: "100.00" };
+    const A = { ...TOPF, name: "Topf A", stand: "300.00", anfangsbestand: "0.00", stand_unklar: true };
+    const B = { ...A, id: FREMD.id, name: "Topf B", stand: "200.00" };
+    const ANGEGEBEN = {
+      ...A,
+      stand: "60.00",
+      stand_unklar: false,
+      bekannter_stand: "-240.00",
+      bekannt_am: "2026-02-02",
+      anfangsbestand: "-240.00",
+    };
+    const verteilung = (a: boolean, b: boolean) => ({
+      tag: "2026-02-03",
+      toepfe: [
+        { topf_id: A.id, angegeben: a },
+        { topf_id: B.id, angegeben: b },
+      ],
+    });
+
+    it("zeigen statt des Betrags „Stand unklar“ und einen Hinweis mit Knopf", async () => {
+      bildeApiNach({ [LISTE]: [KONTO, A, B] });
+      const { container } = render(<Konten />);
+      const zeile = (await screen.findByText("Topf A")).closest("li")!;
+      expect(zeile.textContent).toBe(
+        "Topf AÄndernStand unklarEingezahlt abzüglich zugeordneter Entnahmen: 300,00\u00a0€",
+      );
+      // Der Stand des Kontos und der Rest bleiben, wie sie sind.
+      expect(screen.getByText("Alltag").closest("li")!.textContent).toContain("Alltag100,00\u00a0€");
+      expect(screen.getByText("Noch nicht zugeordnet").closest("li")!.textContent).toBe(
+        "Noch nicht zugeordnet−400,00\u00a0€",
+      );
+      expect(screen.getByText(/^Die Bank nennt/).textContent).toBe(
+        "Die Bank nennt bei Entnahmen nicht, aus welchem Topf sie kamen. Entnahmen über mindestens" +
+          " 400,00\u00a0€ sind noch keinem Topf zugeordnet. Gib an, wie viel in jedem Topf liegt.",
+      );
+      expect(screen.getByRole("button", { name: "Stände angeben: Alltag" })).toBeTruthy();
+      expect(await barrieren(container)).toEqual([]);
+    });
+
+    it.each(["0.00", "50.00"])("zeigen bei einem Rest von %s ihren Betrag wie bisher", async (rest) => {
+      bildeApiNach({ [LISTE]: [{ ...KONTO, stand: rest }, { ...A, stand_unklar: false }] });
+      render(<Konten />);
+      const zeile = (await screen.findByText("Topf A")).closest("li")!;
+      expect(zeile.textContent).toBe("Topf AÄndern300,00\u00a0€");
+      expect(screen.queryByText(/^Die Bank nennt/)).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Stände angeben/ })).toBeNull();
+    });
+
+    it("beginnen im Formular leer, und der Rest rechnet laufend mit", async () => {
+      const pfad = `${LISTE}/${GIRO.id}/verteilung`;
+      const attrappe = bildeApiNach({
+        [`GET ${LISTE}`]: [{ ...KONTO, stand: "-160.00" }, ANGEGEBEN, B],
+        [`GET ${pfad}`]: verteilung(true, false),
+        [`PUT ${pfad}`]: LEER,
+      });
+      const { container } = render(<Konten />);
+      fireEvent.click(await screen.findByRole("button", { name: "Stände angeben: Alltag" }));
+      const formular = await screen.findByRole("form", { name: "Stände angeben" });
+      expect(await barrieren(container)).toEqual([]);
+      // Der Knopf öffnet nur dieses Formular.
+      expect(screen.queryByRole("form", { name: "Topf anlegen" })).toBeNull();
+      const a = within(formular).getByLabelText<HTMLInputElement>(/^Topf A/);
+      const b = within(formular).getByLabelText<HTMLInputElement>(/^Topf B/);
+      expect([a.value, b.value]).toEqual(["60,00", ""]);
+      const rest = within(formular).getByRole("status");
+      expect(rest.textContent).toBe(
+        "Danach noch nicht zugeordnet−160,00\u00a0€Töpfe ohne Angabe bleiben unklar.",
+      );
+      fireEvent.submit(formular);
+      expect(await within(formular).findByText("Gib mindestens einen Stand neu an.")).toBeTruthy();
+      fireEvent.change(b, { target: { value: "50" } });
+      expect(rest.textContent).toBe(
+        "Danach noch nicht zugeordnet−10,00\u00a0€Das ist zusammen mehr, als auf dem Konto liegt.",
+      );
+      fireEvent.change(b, { target: { value: "5o" } });
+      expect(rest.textContent).toBe("Danach noch nicht zugeordnet–");
+      fireEvent.submit(formular);
+      expect(await within(formular).findByText("Der Stand von „Topf B“ ist ungültig.")).toBeTruthy();
+      fireEvent.change(b, { target: { value: "40" } });
+      expect(rest.textContent).toBe("Danach noch nicht zugeordnet0,00\u00a0€");
+      // Gelöscht gilt wieder, was die Umsätze ergeben: 300 statt 60.
+      fireEvent.change(a, { target: { value: "" } });
+      expect(rest.textContent).toContain("−240,00\u00a0€");
+      fireEvent.change(a, { target: { value: "60,00" } });
+      fireEvent.submit(formular);
+      await waitFor(async () =>
+        expect(await koerper(attrappe, "PUT", pfad)).toEqual([
+          { toepfe: [{ topf_id: B.id, stand: "40" }] },
+        ]),
+      );
+    });
+
+    it("nennen ohne Kontostand zuerst diesen und bei fremden Konten keinen Knopf", async () => {
+      const ohne = { ...KONTO, bekannter_stand: null, bekannt_am: null };
+      bildeApiNach({ [LISTE]: [ohne, A] });
+      render(<Konten />);
+      expect((await screen.findByText(/^Die Umsätze der Töpfe/)).textContent).toContain(
+        "Gib ihn zuerst beim Konto an",
+      );
+      expect(screen.queryByRole("button", { name: /^Stände angeben/ })).toBeNull();
+      cleanup();
+      bildeApiNach({ [LISTE]: [{ ...KONTO, eigen: false }, { ...A, eigen: false }] });
+      render(<Konten />);
+      expect((await screen.findByText(/^Die Bank nennt/)).textContent).not.toContain("Gib an");
+      expect(screen.queryByRole("button", { name: /^Stände angeben/ })).toBeNull();
+    });
   });
 });

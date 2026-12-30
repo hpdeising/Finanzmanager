@@ -1186,7 +1186,16 @@ async function unterkontenAblauf(browser) {
       await wahl.getByRole("combobox").selectOption({ label: "Eiserne Reserve" });
       await wahl.getByRole("button", { name: "Übernehmen" }).click();
       await seite.getByText("1 Umsatz passt zu keinem Topf eindeutig").waitFor();
+      // Dieser eine fehlt den Töpfen: Ihr Stand ist unklar. Die Angabe für einen reicht nicht ganz.
+      await inAllenGroessen("unterkonten-stand-unklar");
+      await seite.getByRole("button", { name: /^Stände angeben/ }).click();
+      await dialog.getByLabel(/^Eiserne Reserve/).fill("170");
+      await inAllenGroessen("unterkonten-staende-vorschau");
+      await dialog.getByRole("button", { name: "Übernehmen" }).click();
+      await geschlossen();
+      await seite.getByText("Von dir angegeben").waitFor();
       await einlesen();
+      await inAllenGroessen("unterkonten-eingelesen-unklar");
       angelegt = true;
     }
     await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");
@@ -1195,6 +1204,11 @@ async function unterkontenAblauf(browser) {
     await seite.getByRole("button", { name: /^Töpfe: .*Erspartes/ }).click();
     await dialog.getByRole("form", { name: "Stände angeben" }).waitFor();
     await foto(seite, groesse, "unterkonten-toepfe");
+    await seite.keyboard.press("Escape");
+    await geschlossen();
+    await seite.getByRole("button", { name: /^Stände angeben: .*Erspartes/ }).click();
+    await dialog.getByRole("form", { name: "Stände angeben" }).waitFor();
+    await foto(seite, groesse, "unterkonten-staende");
     await seite.keyboard.press("Escape");
     await geschlossen();
     await oeffne(seite, `${ADRESSE}/#/konten/umsaetze`, "Konten");

@@ -13,6 +13,7 @@ import { EURO, WAEHRUNGSWAHL } from "../../kern/waehrungen";
 import {
   ungeklaert,
   type Entscheidung,
+  type Entscheidungen,
   type KontoVorschau,
   type Kontoplan,
   type Topfziel,
@@ -319,6 +320,8 @@ export function Kontovorschau({
   entscheide,
   zugeordnet,
   ordneZu,
+  topfstaende,
+  setTopfstaende,
   gesperrt,
 }: {
   k: KontoVorschau;
@@ -329,6 +332,8 @@ export function Kontovorschau({
   entscheide: (nummer: number, neu: Entscheidung) => void;
   zugeordnet: ReadonlyMap<number, Topfziel>;
   ordneZu: (zeilen: number[], ziel: Topfziel | null) => void;
+  topfstaende: Entscheidungen["topfstaende"];
+  setTopfstaende: (neu: Entscheidungen["topfstaende"]) => void;
   gesperrt: boolean;
 }) {
   const p = k.plan;
@@ -403,6 +408,8 @@ export function Kontovorschau({
               entscheide={entscheide}
               zugeordnet={zugeordnet}
               ordneZu={ordneZu}
+              staende={topfstaende}
+              setStaende={setTopfstaende}
               gesperrt={gesperrt}
             />
           )}

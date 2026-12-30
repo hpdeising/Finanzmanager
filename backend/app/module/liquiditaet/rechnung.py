@@ -142,11 +142,13 @@ class Bestand:
     bezeichnung: str
     betrag: Decimal | None
     """In Euro; ``None`` ohne Wechselkurs."""
+    unklar: bool
+    """Die Quelle kennt ihn allein nicht verlässlich."""
 
 
 def geldbestaende(blick: Blick, stichtag: date) -> list[Bestand]:
     return [
-        Bestand(f"{q.kennung}:{b.kennung}", q.name, b.bezeichnung, b.betrag)
+        Bestand(f"{q.kennung}:{b.kennung}", q.name, b.bezeichnung, b.betrag, b.unklar)
         for q in GELDBESTAENDE.alle()
         for b in q.lies(blick, stichtag)
     ]

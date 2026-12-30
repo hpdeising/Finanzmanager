@@ -28,7 +28,8 @@ import {
   umgerechnet,
   type Konto,
 } from "./texte";
-import { Toepfe } from "./Toepfe";
+import { HinweisZuToepfen, Toepfe } from "./Toepfe";
+import { Topfbetrag, Umsatzsumme } from "./Topfstaende";
 import { useKonten } from "./useKonten";
 import { Wechselkursstand } from "./Wechselkurse";
 
@@ -144,8 +145,9 @@ function Topfzeile({ topf, konten, geaendert }: Teile & { topf: Konto }) {
             </Dialogknopf>
           )}
         </div>
-        <span className="fm-betrag">{formatiereBetrag(topf.stand, topf.waehrung)}</span>
+        <Topfbetrag stand={topf.stand} unklar={topf.stand_unklar} waehrung={topf.waehrung} />
       </div>
+      {topf.stand_unklar && <Umsatzsumme stand={topf.stand} waehrung={topf.waehrung} />}
       <Hinweise konto={topf} unter />
     </li>
   );
@@ -226,6 +228,7 @@ function Kontozeile({ konto, konten, geaendert, unter = false }: Teile & { konto
       <Hinweise konto={konto} unter={unter} />
       {konto.art === "geldmarktfonds" && !konto.stand_fehlt && <Entwicklung konto={konto} />}
       <Aktionen konto={konto} konten={konten} geaendert={geaendert} />
+      <HinweisZuToepfen konto={konto} konten={konten} geaendert={geaendert} />
       {teile.length > 0 && (
         <details className="fm-aufklapper" open>
           <summary>

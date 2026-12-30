@@ -17,6 +17,8 @@ export interface Entscheidungen {
   orte: ReadonlyMap<number, Entscheidung>;
   /** Je Zeile der Datei. */
   zeilen: ReadonlyMap<number, Topfziel>;
+  /** Stand je Topf, den die Person angibt; der Schlüssel ist `topfschluessel`. */
+  topfstaende: ReadonlyMap<string, Topfziel & { stand: string }>;
   /** Je Kennung eines Vorschlags „Vielleicht gehören dir auch diese Konten“ (E-80). */
   gegenseiten: Antworten;
   trotzLuecken: boolean;
@@ -26,10 +28,22 @@ export interface Entscheidungen {
 export const NICHTS_ENTSCHIEDEN: Entscheidungen = {
   orte: new Map(),
   zeilen: new Map(),
+  topfstaende: new Map(),
   gegenseiten: new Map(),
   trotzLuecken: false,
   nochmal: false,
 };
+
+export const topfschluessel = (t: TopfVorschau) => t.topf_id ?? `${t.nummer}`;
+
+export const alsTopfziel = (t: TopfVorschau): Topfziel =>
+  t.topf_id === null ? { topf_nummer: t.nummer } : { topf_id: t.topf_id };
+
+/** Angaben zu diesen Töpfen fallen weg, etwa wenn die Umsätze in ein anderes Konto gehen. */
+export function ohneTopfstaende(e: Entscheidungen, toepfe: TopfVorschau[]): Entscheidungen {
+  const weg = new Set(toepfe.map(topfschluessel));
+  return { ...e, topfstaende: new Map([...e.topfstaende].filter(([topf]) => !weg.has(topf))) };
+}
 
 export function mitEntscheidung(e: Entscheidungen, nummer: number, neu: Entscheidung) {
   return { ...e, orte: new Map(e.orte).set(nummer, { ...e.orte.get(nummer), ...neu }) };
@@ -38,6 +52,7 @@ export function mitEntscheidung(e: Entscheidungen, nummer: number, neu: Entschei
 export const alsAnfrage = (e: Entscheidungen) => ({
   entscheidungen: [...e.orte].map(([nummer, angaben]) => ({ nummer, ...angaben })),
   zeilen: [...e.zeilen].map(([zeile, ziel]) => ({ zeile, ...ziel })),
+  topfstaende: [...e.topfstaende.values()],
   gegenseiten: [...e.gegenseiten].map(([kennung, antwort]) => ({ kennung, ...antwort })),
   trotz_luecken: e.trotzLuecken,
   nochmal: e.nochmal,

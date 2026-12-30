@@ -3,8 +3,9 @@
 
 import uuid
 from datetime import date
+from typing import Self
 
-from pydantic import Base64Bytes, BaseModel, ConfigDict, Field
+from pydantic import Base64Bytes, BaseModel, ConfigDict, Field, model_validator
 
 from app.kern.web import Betragstext, Blattnummer
 from app.module.konten.api.gegenseiten_schemas import (
@@ -75,6 +76,21 @@ class ZeileImTopfEingabe(_Eingabe):
     topf_id: uuid.UUID | None = Field(default=None, description="Vorhandener Topf.")
 
 
+class TopfstandZurDateiEingabe(_Eingabe):
+    """Stand eines Topfs nach dem letzten Umsatz, die der Datei eingeschlossen."""
+
+    topf_nummer: int | None = Field(default=None, description="Topf der Datei.")
+    topf_id: uuid.UUID | None = Field(default=None, description="Vorhandener Topf.")
+    stand: Betragstext
+
+    @model_validator(mode="after")
+    def _nennt_einen_topf(self) -> Self:
+        if (self.topf_nummer is None) == (self.topf_id is None):
+            msg = "Nenne genau einen Topf."
+            raise ValueError(msg)
+        return self
+
+
 class KontoauszugEingabe(KontoauszugErkennen):
     """Der Server liest die Datei nur im Speicher; sie geht bei jedem Schritt mit."""
 
@@ -86,6 +102,9 @@ class KontoauszugEingabe(KontoauszugErkennen):
     )
     entscheidungen: list[EntscheidungEingabe] = Field(default=[], max_length=1_000)
     zeilen: list[ZeileImTopfEingabe] = Field(default=[], max_length=HOECHSTENS_ZEILEN)
+    topfstaende: list[TopfstandZurDateiEingabe] = Field(
+        default=[], max_length=1_000, description="Wird mit dem Einlesen gespeichert."
+    )
     gegenseiten: list[GegenseiteZurDateiEingabe] = Field(
         default=[], max_length=1_000, description="Antworten zu ``gegenseiten`` der Vorschau."
     )
@@ -106,6 +125,12 @@ class TopfVorschau(BaseModel):
     mit: int | None = Field(description="Bei ``zusammen`` der andere Topf.")
     name: str
     stand: Betragstext | None = Field(description="Nach dem Einlesen.")
+    stand_unklar: bool = Field(
+        description="Dem Topf fehlen Entnahmen; ``stand`` ist nur, was seine Umsätze ergeben."
+    )
+    ohne_angabe: Betragstext | None = Field(
+        description="Stand ohne die Angabe in ``topfstaende``; null, wenn es keine gibt."
+    )
 
 
 class OffeneZeile(BaseModel):
@@ -150,6 +175,9 @@ class KontoplanAusgabe(BaseModel):
         description="Frühere Käufe, die sich jetzt als Wiederanlage herausstellen (E-84)."
     )
     toepfe: list[TopfVorschau]
+    stand_bekannt: bool = Field(
+        description="Der Kontostand ist danach bekannt; nur dann lassen sich Töpfe angeben."
+    )
     nicht_zugeordnet: Betragstext = Field(description="Teil des Stands, der in keinem Topf liegt.")
     offene: list[OffeneZeile] = Field(description=f"Höchstens {OFFENE_HOECHSTENS}.")
     offene_gesamt: int

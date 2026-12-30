@@ -15,6 +15,7 @@ from tests.anmeldung import richte_ein
 from tests.api.test_konten_api import IBAN, K, konten, konto, neues_konto, offene_umgebung
 from tests.api.test_rechte_api import GAST, als, zu_zweit
 from tests.api.test_schluesselwechsel_api import Umgebung
+from tests.api.test_topfstaende_api import mit_entnahme, nummern, sparplan, unklar_im_plan
 from tests.api.test_unterkonten_api import (
     ZWEITE_IBAN,
     anfrage,
@@ -186,3 +187,46 @@ def test_konten_anderer_personen_verraet_die_vorschau_nicht(
     von_hand(client, sichtbar=True)
     als(client, GAST)
     assert erstes(vorschau(client, giroauszug())) == ("neu", "neu", [])
+
+
+@pytest.mark.parametrize("antwort", ["vorhanden", "neu"])
+def test_antwort_und_topfstaende_gelten_nebeneinander(client: TestClient, antwort: str) -> None:
+    """Das Giro der Datei kann es schon geben, den Töpfen des zweiten Kontos fehlen Entnahmen. Was
+    die Person zum einen sagt, ändert am anderen nichts, egal, was zuerst kommt."""
+    giro = von_hand(client)
+    daten = mit_entnahme().daten()
+    plan = vorschau(client, daten)
+    assert erstes(plan) == ("neu", "neu", [giro])
+    assert unklar_im_plan(plan) == {"Topf A": True, "Topf B": True}
+    nr = nummern(plan)
+    staende = [
+        {"topf_nummer": nr["Topf A"], "stand": "60.00"},
+        {"topf_nummer": nr["Topf B"], "stand": "40.00"},
+    ]
+    wahl = {"nummer": 1, "wahl": antwort, "konto_id": giro if antwort == "vorhanden" else None}
+
+    nur_staende = vorschau(client, daten, topfstaende=staende)
+    nur_antwort = vorschau(client, daten, wahl)
+    beides = vorschau(client, daten, wahl, topfstaende=staende)
+    assert erstes(nur_staende) == ("neu", "neu", [giro])
+    assert erstes(nur_antwort) == erstes(beides) == (antwort, "person", [giro])
+    assert nummern(nur_antwort) == nummern(beides) == nr
+    assert unklar_im_plan(nur_antwort) == {"Topf A": True, "Topf B": True}
+    for gerechnet in (nur_staende, beides):
+        assert {
+            t["name"]: (t["stand"], t["stand_unklar"]) for t in sparplan(gerechnet)["toepfe"]
+        } == {
+            "Topf A": ("60.00", False),
+            "Topf B": ("40.00", False),
+        }
+        assert sparplan(gerechnet)["nicht_zugeordnet"] == "0.00"
+
+    # Ohne die Antwort wird auch mit Ständen nichts eingelesen, mit ihr gilt beides.
+    offen = client.post(f"{K}/auszuege", json=anfrage(daten, topfstaende=staende))
+    assert offen.status_code == 422
+    assert len(konten(client)) == 1
+    lies_ein(client, daten, wahl, topfstaende=staende)
+    toepfe = {k["name"]: (k["stand"], k["stand_unklar"]) for k in konten(client) if k["topf"]}
+    assert toepfe == {"Topf A": ("60.00", False), "Topf B": ("40.00", False)}
+    giros = sorted(k["name"] for k in konten(client) if k["art"] == "giro")
+    assert giros == (["Mein Giro"] if antwort == "vorhanden" else ["Mein Giro", "Revolut Giro"])
