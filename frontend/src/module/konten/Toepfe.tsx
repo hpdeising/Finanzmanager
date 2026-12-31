@@ -212,7 +212,8 @@ export function Topfverteilung({
   );
 }
 
-/** Hinweis über den Töpfen eines Kontos mit dem Knopf zum Formular. */
+/** Hinweis über den Töpfen eines Kontos mit dem Knopf zum Formular. Haben alle Töpfe eine Angabe,
+ * führt ein Link zu den Umsätzen des Kontos selbst; das sind die ohne Topf. */
 export function HinweisZuToepfen({
   konto,
   konten,
@@ -225,9 +226,10 @@ export function HinweisZuToepfen({
   /** Wo das Konto nicht darüber steht. */
   mitNamen?: boolean;
 }) {
-  if (toepfeVon(konten, konto.id).length === 0) return null;
+  const toepfe = toepfeVon(konten, konto.id).filter((t) => t.geschlossen_am === null);
   return (
     <Topfhinweis
+      toepfe={toepfe}
       name={mitNamen ? kontoname(konto) : null}
       rest={konto.stand}
       waehrung={konto.waehrung}
@@ -250,6 +252,12 @@ export function HinweisZuToepfen({
           />
         )}
       </Dialogknopf>
+      {!toepfe.some((t) => t.stand_unklar) && (
+        <a className="kern-link fm-linkziel" href={`#/konten/umsaetze/${konto.id}`}>
+          Nicht zugeordnete Umsätze ansehen
+          <span className="kern-sr-only"> in {kontoname(konto)}</span>
+        </a>
+      )}
     </Topfhinweis>
   );
 }

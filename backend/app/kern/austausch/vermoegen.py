@@ -6,7 +6,7 @@ das Widget „Vermögen und Schulden“. Geldbestände: Ein Modul meldet einzeln
 eine Person den Startbestand der Liquidität wählt (E-69).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -50,14 +50,20 @@ class Geldbestand:
     """In Euro; ``None``, wenn der Wechselkurs fehlt. Wählbar ist er dann nicht (E-77)."""
     unklar: bool = False
     """Der Betrag allein ist kein verlässlicher Stand und wird nicht genannt (E-78)."""
+    teil_von: str | None = None
+    """Kennung des Bestands derselben Quelle, in dessen Betrag dieser schon steckt. Ist der ganze
+    gewählt, zählt der Teil nicht noch einmal. Ein Teil hat selbst keine Teile."""
 
 
 @dataclass(frozen=True, slots=True)
 class Geldquelle:
+    """``lies`` bekommt die Kennungen, die die Person schon gewählt hat: Einen Bestand, den die
+    Quelle sonst nicht anbietet, meldet sie dann trotzdem. Teile folgen auf ihren Bestand."""
+
     kennung: str
     name: str
     reihenfolge: int
-    lies: Callable[[Blick, date], tuple[Geldbestand, ...]]
+    lies: Callable[[Blick, date, Collection[str]], tuple[Geldbestand, ...]]
 
 
 LAGEN: Final = Register[Lagequelle]()

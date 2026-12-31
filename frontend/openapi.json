@@ -2683,6 +2683,17 @@
             ],
             "description": "Stand in Euro; null bei einem Konto in Euro und ohne Wechselkurs."
           },
+          "umrechnung_mit_toepfen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EurobetragAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``stand_mit_toepfen`` in Euro; null wie bei ``umrechnung``."
+          },
           "umschichtungen": {
             "description": "Was dann hinein- und herausging; nur beim eigenen Konto.",
             "items": {
@@ -2719,6 +2730,7 @@
           "hauptkonto_id",
           "topf",
           "stand_mit_toepfen",
+          "umrechnung_mit_toepfen",
           "stand_unklar",
           "summe",
           "stand_fehlt",
@@ -10117,6 +10129,18 @@
             "title": "Quelle Name",
             "type": "string"
           },
+          "teil_von": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kennung des Bestands, in dem dieser enthalten ist; mit ihm zählt er mit.",
+            "title": "Teil Von"
+          },
           "unklar": {
             "description": "``betrag`` ist kein verlässlicher Stand.",
             "title": "Unklar",
@@ -10129,6 +10153,7 @@
           "bezeichnung",
           "betrag",
           "unklar",
+          "teil_von",
           "gewaehlt"
         ],
         "title": "GeldbestandAusgabe",
@@ -16246,11 +16271,17 @@
                 "type": "null"
               }
             ]
+          },
+          "startbestand_unklar": {
+            "description": "Die Vorschau rechnet mit einem Bestand, dessen Stand unklar ist (E-78).",
+            "title": "Startbestand Unklar",
+            "type": "boolean"
           }
         },
         "required": [
           "stand",
-          "niedrigster"
+          "niedrigster",
+          "startbestand_unklar"
         ],
         "title": "StandWidget",
         "type": "object"
@@ -18091,6 +18122,33 @@
         "title": "UnbekannteArtAusgabe",
         "type": "object"
       },
+      "UnklarerStartbestand": {
+        "description": "Gewählte Bestände, deren Betrag kein verlässlicher Stand ist (E-78). Gerechnet wird\ntrotzdem mit ihm.",
+        "properties": {
+          "betrag": {
+            "description": "Summe dieser Bestände.",
+            "examples": [
+              "125.30"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Betrag",
+            "type": "string"
+          },
+          "namen": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Namen",
+            "type": "array"
+          }
+        },
+        "required": [
+          "namen",
+          "betrag"
+        ],
+        "title": "UnklarerStartbestand",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -19575,6 +19633,16 @@
             "title": "Startbestand",
             "type": "string"
           },
+          "startbestand_unklar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnklarerStartbestand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "stichtag": {
             "format": "date",
             "title": "Stichtag",
@@ -19588,6 +19656,7 @@
           "ohne_startbestand",
           "fehlende_bestaende",
           "bestaende_ohne_kurs",
+          "startbestand_unklar",
           "puffer",
           "frei_je_monat",
           "niedrigster",

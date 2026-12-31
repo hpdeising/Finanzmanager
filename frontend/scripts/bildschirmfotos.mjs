@@ -1127,6 +1127,43 @@ async function excelAblauf(browser) {
   }
 }
 
+/** Warnung der Liquidität, wenn sie mit einem unklaren Topf rechnet; danach wie zuvor. */
+async function unklarerStartbestand(seite, inAllenGroessen) {
+  const dialog = seite.locator("dialog[open]");
+  const grundlagen = async () => {
+    await oeffne(seite, `${ADRESSE}/#/liquiditaet`, "Liquidität");
+    await seite.getByRole("button", { name: "Grundlagen" }).click();
+    await dialog.getByLabel("Startbestand").waitFor();
+  };
+  const speichere = async () => {
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await dialog.waitFor({ state: "detached" });
+  };
+  await grundlagen();
+  const vorher = await dialog.getByLabel("Startbestand").inputValue();
+  await dialog.getByLabel("Startbestand").selectOption("konten");
+  const toepfe = dialog.getByLabel(/, Stand unklar$/);
+  const namen = await toepfe.evaluateAll((alle) => alle.map((feld) => feld.id));
+  for (const id of namen) await dialog.locator(`[id="${id}"]`).click();
+  await inAllenGroessen("liquiditaet-grundlagen-unklar");
+  // Mit dem ganzen Konto sind seine Teile gesperrt, und die Warnung entfällt.
+  const konto = dialog.getByLabel(/, mit allen Töpfen, heute/).first();
+  await konto.click();
+  await dialog.getByLabel(/, im Konto enthalten$/).first().waitFor();
+  await inAllenGroessen("liquiditaet-grundlagen-ganzes-konto");
+  await konto.click();
+  await speichere();
+  await seite.getByText(/unklar\. Die Vorschau rechnet/).waitFor();
+  await inAllenGroessen("liquiditaet-startbestand-unklar");
+  await oeffne(seite, `${ADRESSE}/#/`, "Übersicht");
+  await seite.getByText(/\(Startbestand unklar\)/).waitFor();
+  await inAllenGroessen("uebersicht-startbestand-unklar");
+  await grundlagen();
+  for (const id of namen) await dialog.locator(`[id="${id}"]`).click();
+  await dialog.getByLabel("Startbestand").selectOption(vorher);
+  await speichere();
+}
+
 /**
  * Konten und Töpfe aus einer Datei erkennen (Fachkonzept Kap. 5.10, E-78): Vorlage „Revolut“ ohne
  * gewähltes Konto, ein Topf mit anderem Namen, Auszahlungen ohne Topfnamen, die gegliederte
@@ -1196,6 +1233,7 @@ async function unterkontenAblauf(browser) {
       await seite.getByText("Von dir angegeben").waitFor();
       await einlesen();
       await inAllenGroessen("unterkonten-eingelesen-unklar");
+      await unklarerStartbestand(seite, inAllenGroessen);
       angelegt = true;
     }
     await oeffne(seite, `${ADRESSE}/#/konten`, "Konten");

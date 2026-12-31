@@ -144,9 +144,34 @@ lege_an() {
         -d "$2" "$ADRESSE$1" | jq -r .id
 }
 
+# Etwas über die Schnittstelle ersetzen: Pfad, Körper als JSON.
+setze() {
+    curl --fail --silent --show-error --cookie "$ARBEIT/sitzung" -X PUT \
+        -H 'content-type: application/json' \
+        -H "X-CSRF-Token: $(jq -r .csrf_token "$ARBEIT/anmeldung.json")" \
+        -d "$2" "$ADRESSE$1"
+}
+
+# Konto $1 mit dem Stand $2 und je weiterem Argument einem Topf, in dem so viel liegt. Ausgabe sind
+# die Kennungen, zuerst die des Kontos.
+konto_mit_toepfen() {
+    local name="$1" konto topf betrag
+    konto="$(lege_an /api/konten/bankkonten "{\"art\": \"sparen\", \"name\": \"$name\",
+        \"bekannter_stand\": \"$2\", \"bekannt_am\": \"2026-02-28\"}")"
+    printf '%s\n' "$konto"
+    shift 2
+    for betrag in "$@"; do
+        topf="$(lege_an /api/konten/bankkonten "{\"art\": \"sparen\", \"name\": \"$name $betrag\",
+            \"hauptkonto_id\": \"$konto\", \"topf\": true}")"
+        lege_an "/api/konten/bankkonten/$topf/umsaetze" \
+            "{\"buchungstag\": \"2026-02-03\", \"betrag\": \"$betrag\"}" > /dev/null
+        printf '%s\n' "$topf"
+    done
+}
+
 # Was ein Update nicht ändern darf: Akte (Ereignisse und Berechnung zu festem Stichtag),
 # Buchungen mit ihren Postings (aus der Datenbank, nur feste Spalten), Dokument samt Inhalt,
-# Kontostände.
+# Kontostände, Startbestand der Liquidität.
 schnappschuss() {
     local ziel="$ARBEIT/$1" akte dokument
     mkdir -p "$ziel"
@@ -167,6 +192,8 @@ schnappschuss() {
         | jq -S '[.[] | {id, art, dateiname, groesse, angelegt_am}]' > "$ziel/dokumente.json"
     lies "/api/verbindlichkeiten/akten/$akte/dokumente/$dokument/inhalt" > "$ziel/dokument.pdf"
     lies /api/konten/bankkonten | jq -S '[.[] | {id, art, name, stand}]' > "$ziel/konten.json"
+    lies /api/liquiditaet/vorschau | jq -S '{startbestand, fehlende_bestaende}' \
+        > "$ziel/startbestand.json"
     docker compose exec -T db psql -U postgres -d finanzmanager -tA -c "
         SELECT b.id, b.art, b.wertstellung, b.buchungsdatum, b.erfasst_am, b.storno_von,
                p.id, p.konto_id, p.betrag
@@ -176,11 +203,12 @@ schnappschuss() {
 
 vergleiche() {
     local datei
-    for datei in akten.json akte.json dokumente.json dokument.pdf konten.json buchungen.txt; do
+    for datei in akten.json akte.json dokumente.json dokument.pdf konten.json startbestand.json \
+        buchungen.txt; do
         cmp "$ARBEIT/vorher/$datei" "$ARBEIT/$1/$datei" \
             || { diff "$ARBEIT/vorher/$datei" "$ARBEIT/$1/$datei" || true; fehler "$datei hat sich geändert."; }
     done
-    echo "Akte, Buchungen, Dokument und Kontostände unverändert."
+    echo "Akte, Buchungen, Dokument, Kontostände und Startbestand unverändert."
 }
 
 schritt_release() {
@@ -277,6 +305,23 @@ schritt_daten() {
     lege_an "/api/konten/bankkonten/$konto/umsaetze" "$umsatz" > /dev/null
     lies /api/konten/bankkonten | jq -e '.[0].stand == "420.50"' > /dev/null \
         || fehler "Das Konto im Release hat einen anderen Stand als 420.50."
+    # Drei Konten mit Töpfen für den Startbestand der Liquidität (E-78): vom ersten sind das Konto
+    # und alle Töpfe gewählt, vom zweiten das Konto und einer von zwei Töpfen, vom dritten nur der
+    # Topf. Migration 0064 stellt die Auswahl um, der Startbestand bleibt gleich: 100 + (900 - 200)
+    # + 50. Seitdem zählt ein gewähltes Konto ganz, also 100 + 900 + 50. Der erste Betrag entfällt,
+    # sobald das jüngste Release 0064 kennt.
+    local alles teils nur startbestand=850.00
+    if [[ ! "$(alembic_stand)" < "0064" ]]; then
+        startbestand=1050.00
+    fi
+    mapfile -t alles < <(konto_mit_toepfen "Alles" 100.00 300.00)
+    mapfile -t teils < <(konto_mit_toepfen "Teils" 900.00 300.00 200.00)
+    mapfile -t nur < <(konto_mit_toepfen "Nur Topf" 80.00 50.00)
+    setze /api/liquiditaet/einstellung "$(jq -n '{puffer: "0",
+        geldbestaende: ($ARGS.positional | map("konten.konto:" + .))}' \
+        --args "${alles[@]}" "${teils[@]:0:2}" "${nur[1]}")"
+    lies /api/liquiditaet/vorschau | jq -e --arg s "$startbestand" '.startbestand == $s' > /dev/null \
+        || fehler "Der Startbestand im Release ist nicht $startbestand."
     # Eine Sicherung mit der alten Fassung. Die Aufbewahrung behält je Tag nur die jüngste;
     # update.sh legt am selben Tag seine eigene von vor dem Update an, und über die läuft die
     # Probe nach dem Update.
@@ -553,7 +598,8 @@ schritt_windows_rueckweg() {
     curl --fail --silent --show-error "$ADRESSE/api/info" | jq -e --arg f "${neu#v}" '.version == $f'
     anmelden
     schnappschuss windows-rueckweg
-    for datei in akten.json akte.json dokumente.json dokument.pdf konten.json buchungen.txt; do
+    for datei in akten.json akte.json dokumente.json dokument.pdf konten.json startbestand.json \
+        buchungen.txt; do
         cmp "$ARBEIT/windows-vorher/$datei" "$ARBEIT/windows-rueckweg/$datei" \
             || fehler "$datei hat sich beim Rückweg unter Windows geändert."
     done

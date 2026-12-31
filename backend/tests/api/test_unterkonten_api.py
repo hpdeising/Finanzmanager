@@ -151,7 +151,7 @@ def frei_eingelesen(client: TestClient, konto_id: str, bau: Auszugsbau, **profil
     assert eingelesen.status_code == 201, eingelesen.text
 
 
-def topf_anlegen(client: TestClient, konto_id: str, name: str) -> str:
+def topf_anlegen(client: TestClient, konto_id: str, name: str, **werte: object) -> str:
     return neues_konto(
         client,
         name=name,
@@ -162,6 +162,7 @@ def topf_anlegen(client: TestClient, konto_id: str, name: str) -> str:
         bank=None,
         bekannter_stand=None,
         bekannt_am=None,
+        **werte,
     )
 
 

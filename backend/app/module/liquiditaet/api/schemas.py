@@ -81,6 +81,9 @@ class StandWidget(BaseModel):
 
     stand: Standwerte | None
     niedrigster: Tiefpunkt | None
+    startbestand_unklar: bool = Field(
+        description="Die Vorschau rechnet mit einem Bestand, dessen Stand unklar ist (E-78)."
+    )
 
 
 class ZusatzEingabe(BaseModel):
@@ -154,6 +157,9 @@ class GeldbestandAusgabe(BaseModel):
         description="In Euro. Ohne Wechselkurs null; der Bestand ist dann nicht wählbar."
     )
     unklar: bool = Field(description="``betrag`` ist kein verlässlicher Stand.")
+    teil_von: str | None = Field(
+        description="Kennung des Bestands, in dem dieser enthalten ist; mit ihm zählt er mit."
+    )
     gewaehlt: bool
 
 
@@ -210,6 +216,14 @@ class DoppelungAusgabe(BaseModel):
     herkunft: str
 
 
+class UnklarerStartbestand(BaseModel):
+    """Gewählte Bestände, deren Betrag kein verlässlicher Stand ist (E-78). Gerechnet wird
+    trotzdem mit ihm."""
+
+    namen: list[str]
+    betrag: Betragstext = Field(description="Summe dieser Bestände.")
+
+
 class VorschauAusgabe(BaseModel):
     """Die Vorschau über den Rest des Monats und zwölf volle Monate mit ihrem Rechenweg."""
 
@@ -221,6 +235,7 @@ class VorschauAusgabe(BaseModel):
     bestaende_ohne_kurs: int = Field(
         description="Gewählte Konten, die ohne Wechselkurs nicht mitzählen."
     )
+    startbestand_unklar: UnklarerStartbestand | None
     puffer: Betragstext
     frei_je_monat: Betragstext = Field(
         description="Einnahmen minus Ausgaben der zwölf vollen Monate, geteilt durch zwölf."

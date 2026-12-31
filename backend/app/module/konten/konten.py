@@ -210,6 +210,9 @@ class Kontodaten:
     stand_mit_toepfen: Decimal | None = None
     """Kontostand der Bank bei einem Konto mit Töpfen; ``stand`` ist dann „noch nicht
     zugeordnet“."""
+    umrechnung_mit_toepfen: Umrechnung | None = None
+    """``stand_mit_toepfen`` in Euro: die Summe der einzeln gerundeten Beträge, damit alle Summen
+    in Euro zusammenpassen."""
     stand_unklar: bool = False
     """Dem Topf fehlen Entnahmen, deren Topf die Bank nicht nennt; ``stand`` ist dann nur, was
     seine Umsätze ergeben (Kap. 5.10, Nummer 8)."""
@@ -226,6 +229,16 @@ class Kontodaten:
         if self.waehrung == EURO or not self.stand:
             return self.stand
         return None if self.umrechnung is None else self.umrechnung.betrag
+
+    @property
+    def kontostand_in_euro(self) -> Decimal | None:
+        """Kontostand der Bank samt Töpfen; ``None``, wenn der Wechselkurs fehlt."""
+        if self.stand_mit_toepfen is None:
+            return self.stand_in_euro
+        if self.umrechnung_mit_toepfen is not None:
+            return self.umrechnung_mit_toepfen.betrag
+        ohne_kurs = self.waehrung != EURO and self.stand_mit_toepfen
+        return None if ohne_kurs else self.stand_mit_toepfen
 
 
 def konto_sichtbar(person: Person) -> ColumnElement[bool]:
@@ -682,10 +695,19 @@ def _mit_summen(konten: Sequence[Kontodaten]) -> list[Kontodaten]:
             replace(
                 konto,
                 stand_mit_toepfen=(sum((t.stand for t in toepfe), konto.stand) if toepfe else None),
+                umrechnung_mit_toepfen=_umrechnung([konto, *toepfe]) if toepfe else None,
                 summe=_summe(alle(konto)),
             )
         )
     return ergebnis
+
+
+def _umrechnung(konten: Sequence[Kontodaten]) -> Umrechnung | None:
+    """Alle haben dieselbe Währung, also auch denselben Kurs."""
+    einzeln = [k.umrechnung for k in konten if k.umrechnung is not None]
+    if not einzeln:
+        return None
+    return replace(einzeln[0], betrag=sum((u.betrag for u in einzeln), Decimal(0)))
 
 
 def _summe(alle: Sequence[Kontodaten]) -> Gruppensumme:

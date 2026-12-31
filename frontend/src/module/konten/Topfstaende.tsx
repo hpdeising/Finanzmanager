@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Stände von Töpfen (Fachkonzept Kap. 5.10, Nummern 8 und 9, E-78). Nennt die Bank bei Entnahmen
 // keinen Topf, wird „Noch nicht zugeordnet“ negativ. Dann zeigt ein Topf ohne Angabe keinen Stand,
-// ein Hinweis nennt den Grund, und die Person gibt an, wie viel in jedem Topf liegt.
+// ein Hinweis nennt den Grund, und die Person gibt an, wie viel in jedem Topf liegt. Haben schon alle
+// eine Angabe, kann auch das Konto überzogen sein; der Hinweis nennt dann beides.
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Absenden, Textfeld } from "../../kern/formular";
@@ -20,6 +21,7 @@ import { NICHT_ZUGEORDNET, STAND_UNKLAR } from "./texte";
 export const fehltEntnahme = (rest: string) => rest.startsWith("-");
 
 export function Topfhinweis({
+  toepfe,
   name = null,
   rest,
   waehrung,
@@ -27,6 +29,8 @@ export function Topfhinweis({
   aenderbar = true,
   children,
 }: {
+  /** Offene Töpfe des Kontos; ohne einen gibt es keinen Hinweis. */
+  toepfe: readonly { stand_unklar: boolean }[];
   /** Name des Kontos, wo er nicht darüber steht. */
   name?: string | null;
   /** „Noch nicht zugeordnet“ des Kontos; ohne Minus gibt es keinen Hinweis. */
@@ -35,16 +39,24 @@ export function Topfhinweis({
   /** Der Kontostand der Bank ist angegeben. */
   standBekannt: boolean;
   aenderbar?: boolean;
-  /** Knopf zum Angeben der Stände. */
+  /** Was die Person tun kann: Stände angeben, nicht zugeordnete Umsätze ansehen. */
   children?: ReactNode;
 }) {
-  if (!fehltEntnahme(rest)) return null;
+  if (!fehltEntnahme(rest) || toepfe.length === 0) return null;
+  const alleAngegeben = !toepfe.some((t) => t.stand_unklar);
   const betrag = formatiereBetrag(ohneVorzeichen(rest), waehrung);
   return (
     <>
       <Meldung art="info">
         {name !== null && `Töpfe in „${name}“: `}
-        {standBekannt ? (
+        {standBekannt && alleAngegeben ? (
+          <>
+            Die Töpfe enthalten zusammen {betrag} mehr als das Konto. Entweder ist das Konto
+            überzogen, oder seit {aenderbar ? "deiner Angabe" : "der Angabe ihrer Stände"} kamen
+            Entnahmen dazu, bei denen die Bank keinen Topf nennt.
+            {aenderbar && " Dann ordne sie einem Topf zu oder gib die Stände neu an."}
+          </>
+        ) : standBekannt ? (
           <>
             Die Bank nennt bei Entnahmen nicht, aus welchem Topf sie kamen. Entnahmen über
             mindestens {betrag} sind noch keinem Topf zugeordnet.

@@ -25,6 +25,7 @@ export const GIRO: Konto = {
   hauptkonto_id: null,
   topf: false,
   stand_mit_toepfen: null,
+  umrechnung_mit_toepfen: null,
   stand_unklar: false,
   summe: null,
   stand_fehlt: false,

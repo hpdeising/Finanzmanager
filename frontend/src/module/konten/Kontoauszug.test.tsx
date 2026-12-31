@@ -631,6 +631,21 @@ describe("Kontoauszug", () => {
     await waitFor(async () => expect((await letzte(attrappe)).topfstaende).toEqual([]));
   });
 
+  it("nennt mit Angaben für alle Töpfe beide möglichen Gründe und die offenen Zeilen", async () => {
+    const [topf] = TOEPFE.map((t) => ({ ...t, stand: "150.00" }));
+    const zeile = { zeile: 7, tag: "2025-03-04", betrag: "-50.00", text: "Auszahlung", moeglich: [0] };
+    const plan = { toepfe: [topf], nicht_zugeordnet: "-50.00", offene: [zeile], offene_gesamt: 1 };
+    bereite(mitPlan(plan), "revolut");
+    render(<Kontoauszug />);
+    await zurVorschau();
+    expect(screen.getByText(/^Die Töpfe enthalten zusammen 50,00 € mehr als das Konto/)).toBeTruthy();
+    expect(screen.queryByText(/^Die Bank nennt/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Stände angeben: Alltag" })).toBeTruthy();
+    // Statt eines Links steht hier die Liste der offenen Zeilen.
+    expect(screen.queryByRole("link", { name: /^Nicht zugeordnete Umsätze/ })).toBeNull();
+    expect(screen.getByText("1 Umsatz passt zu keinem Topf eindeutig")).toBeTruthy();
+  });
+
   it("weist nach dem Einlesen auf fehlende Entnahmen hin", async () => {
     const konto = { ...GIRO, stand: "-400.00", stand_mit_toepfen: "100.00" };
     const topf = { ...TOPF, stand: "500.00", stand_unklar: true };

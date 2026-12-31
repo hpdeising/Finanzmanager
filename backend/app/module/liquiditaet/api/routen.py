@@ -180,4 +180,5 @@ def widget_stand(blick: BlickAbh) -> StandWidget:
         niedrigster=None
         if ergebnis.leer
         else Tiefpunkt(betrag=ergebnis.vorschau.niedrigster, tag=ergebnis.vorschau.niedrigster_am),
+        startbestand_unklar=bool(ergebnis.startbestand.unklar),
     )
