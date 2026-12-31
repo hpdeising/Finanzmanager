@@ -779,14 +779,10 @@ def test_text_der_vierzehnten_vorabversion() -> None:
 
 
 def test_text_der_fuenfzehnten_vorabversion() -> None:
-    """Die Fassung aus pyproject.toml hat ihren Text: je Neuerung, was sie kann, wie man anfängt und
-    was sie nicht kann, die Reihenfolge bei Geldmarktfonds von Revolut, den Ausweg aus der Falle bei
-    geänderter Kennung, was offen bleibt, alle Migrationen und den Rückweg (E-73, E-80, E-81, E-83,
-    E-84)."""
-    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
-        fassung = tomllib.load(datei)["project"]["version"]
-    assert fassung == "0.1.0a15"
-    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    """Der Text zu v0.1.0a15: je Neuerung, was sie kann, wie man anfängt und was sie nicht kann, die
+    Reihenfolge bei Geldmarktfonds von Revolut, den Ausweg aus der Falle bei geänderter Kennung, was
+    offen bleibt, alle Migrationen und den Rückweg (E-73, E-80, E-81, E-83, E-84)."""
+    text = (VERSIONEN / "v0.1.0a15.md").read_text(encoding="utf-8")
     aenderungen, rest = text.split("## Änderungen seit v0.1.0a14", 1)[1].split(
         "## Die Neuerungen im Einzelnen", 1
     )
@@ -835,10 +831,7 @@ def test_text_der_fuenfzehnten_vorabversion() -> None:
     # Erst die Fonds, dann die Vorschläge.
     assert reihenfolge.index("Auszüge deiner Geldmarktfonds") < reihenfolge.index("Vorschläge")
     assert "„Umgetauscht in ⟨Währung⟩“" in reihenfolge
-    # Eine Ausnahme müsste der Text nennen.
-    ausnahmen = REPO / ".github" / "skripte" / "schwachstellen-ausnahmen.toml"
     assert "Eine Ausnahme gibt es in dieser Fassung nicht." in schwachstellen
-    assert tomllib.loads(ausnahmen.read_text(encoding="utf-8")) == {}
     # Darauf verweisen die Einschränkungen. Je Image die Zahl aus dem Probelauf dieser Fassung.
     offen = schwachstellen.split("### Was offen bleibt", 1)[1]
     assert "oben unter „Was offen bleibt“" in grenzen
@@ -862,6 +855,85 @@ def test_text_der_fuenfzehnten_vorabversion() -> None:
         "- Kontoauszüge und Dateien von Depotbanken"
     ]
     assert "Die Tests des Projekts verwenden nur erfundene Kontoauszüge" in grenzen
+
+
+def test_text_der_sechzehnten_vorabversion() -> None:
+    """Die Fassung aus pyproject.toml hat ihren Text: je Neuerung, was sie kann, wie man anfängt und
+    was sie nicht kann, was nach dem Update zu prüfen ist, wie man ein doppeltes Konto loswird, was
+    offen bleibt, alle Migrationen und den Rückweg. Womit geprüft wurde, sagt er nicht (E-72,
+    E-78)."""
+    with (REPO / "backend" / "pyproject.toml").open("rb") as datei:
+        fassung = tomllib.load(datei)["project"]["version"]
+    assert fassung == "0.1.0a16"
+    text = (VERSIONEN / f"v{fassung}.md").read_text(encoding="utf-8")
+    aenderungen, rest = text.split("## Änderungen seit v0.1.0a15", 1)[1].split(
+        "## Die Neuerungen im Einzelnen", 1
+    )
+    neues, rest = rest.split("## Bekannte Schwachstellen", 1)
+    schwachstellen, rest = rest.split("## Update von v0.1.0a15", 1)
+    update, rest = rest.split("## Installation", 1)
+    installation, grenzen = rest.split("## Bekannte Einschränkungen", 1)
+    # Die Schaltflächen und Felder heißen in der Oberfläche genauso.
+    beschriftungen = {
+        "Töpfe mit unklarem Stand": ["Stand unklar", "Stände angeben", "Noch nicht zugeordnet"],
+        "Schon vorhandenes Konto beim Einlesen": [
+            "Ja, dorthin einlesen",
+            "Nein, neues Konto anlegen",
+        ],
+        "Ganzes Konto in der Liquidität": [
+            "Grundlagen",
+            "im Konto enthalten",
+            "Startbestand unklar",
+        ],
+        "Kontenliste": ["Geschlossene Konten"],
+    }
+    dateien = (REPO / "frontend" / "src").rglob("*.ts*")
+    quelle = "".join(d.read_text(encoding="utf-8") for d in dateien if ".test." not in d.name)
+    abschnitte = {a.split("\n", 1)[0]: a for a in neues.split("\n### ")[1:]}
+    assert list(abschnitte) == list(beschriftungen)
+    for name in beschriftungen:
+        assert f"- {name}: " in aenderungen, name
+        for angabe in ("Was es kann", "Anfangen", "Was es nicht kann"):
+            assert f"- **{angabe}:** " in abschnitte[name], (name, angabe)
+    hinweise, technik = update.split("Das Update läuft wie bisher mit `update.sh`", 1)
+    ablauf = ["Stand unklar", "Grundlagen", "Konto ändern", "Geschlossen am"]
+    stellen = [*((abschnitte[name], texte) for name, texte in beschriftungen.items())]
+    for stelle, texte in [*stellen, (hinweise, ablauf)]:
+        for beschriftung in texte:
+            assert f"„{beschriftung}“" in stelle, beschriftung
+            assert beschriftung in quelle, beschriftung
+    # Geschlossen allein nimmt ein doppeltes Konto nicht aus dem Vermögen.
+    assert hinweise.index("setze den Kontostand auf 0,00") < hinweise.index("„Geschlossen am“")
+    assert "**Der Startbestand der Liquidität bleibt gleich.**" in hinweise
+    # Eine Ausnahme müsste der Text nennen.
+    ausnahmen = REPO / ".github" / "skripte" / "schwachstellen-ausnahmen.toml"
+    assert "Eine Ausnahme gibt es in dieser Fassung nicht." in schwachstellen
+    assert tomllib.loads(ausnahmen.read_text(encoding="utf-8")) == {}
+    # Darauf verweisen die Einschränkungen. Je Image die Zahl aus dem Probelauf dieser Fassung.
+    offen = schwachstellen.split("### Was offen bleibt", 1)[1]
+    assert "oben unter „Was offen bleibt“" in grenzen
+    zahlen = re.findall(r"(?m)^- (.+?)(?: \(.+\))?: (\d+)$", offen)
+    assert [name for name, _ in zahlen] == ["Gotenberg", "Caddy", "PostgreSQL", "Eigene Images"]
+    assert "Docker Engine 25 und Docker Compose 2.24" in technik
+    versionen = (REPO / "backend" / "migrations" / "versions").glob("[0-9]*_*.py")
+    neue = sorted(v.name[:4] for v in versionen if v.name[:4] > "0063")
+    assert re.findall(r"(?m)^- (\d{4}): ", technik) == neue == ["0064"]
+    assert "Zurück zu v0.1.0a15 führt der Weg über die Sicherung" in technik
+    assert "finanzmanager-v0.1.0a16.tar.gz" in installation
+    assert "0.1.0a15" not in installation
+    # Womit geprüft wurde, steht nirgends. Nur dafür sind vier Einschränkungen anders gefasst als in
+    # v0.1.0a15.
+    for wort in ("erfunden", "nachgestellt", "echten Dateien", "echten Auszügen"):
+        assert wort not in text, wort
+    vorher = (VERSIONEN / "v0.1.0a15.md").read_text(encoding="utf-8")
+    punkte = vorher.split("## Bekannte Einschränkungen", 1)[1].strip().splitlines()
+    assert [" ".join(punkt.split()[1:4]) for punkt in punkte if punkt not in grenzen] == [
+        "Chat und Auslesen",
+        "Der Kursabruf ist",
+        "Das Laden der",
+        "Die Tests des",
+    ]
+    assert len(grenzen.strip().splitlines()) == len(punkte)
 
 
 # --- Vorprüfung --------------------------------------------------------------------------------
